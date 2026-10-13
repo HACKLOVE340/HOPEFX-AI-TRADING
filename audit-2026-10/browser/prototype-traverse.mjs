@@ -242,7 +242,33 @@ try {
     out.viewports.push({ viewport: vp, stage, ...m });
     await page.screenshot({ path: path.join(SHOTS, `vp-${vp}.png`) });
   }
-  // ── 6. the width readout must both warn and clear ─────────────────────────
+  // ── 6. the review chrome must not sit on the product it reviews ───────────
+  const geometry = () => page.evaluate(() => {
+    const box = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.x), right: Math.round(b.right), w: Math.round(b.width) }; };
+    const shell = box(document.querySelector(".shell"));
+    const who = document.getElementById("who");
+    const toggle = document.getElementById("revToggle");
+    const td = getComputedStyle(toggle).display;
+    const panel = document.getElementById("review");
+    return {
+      shell,
+      who: who ? box(who) : null,
+      who_inside_frame: who ? box(who).right <= shell.right : null,
+      toggle_display: td,
+      toggle: box(toggle),
+      toggle_over_frame: td !== "none" && box(toggle).right > shell.x && box(toggle).x < shell.right,
+      panel_display: getComputedStyle(panel).display,
+    };
+  });
+  const chromeOpen = await geometry();
+  await page.evaluate(() => document.getElementById("revCollapse").click());
+  await sleep(250);
+  const chromeCollapsed = await geometry();
+  await page.evaluate(() => document.getElementById("revToggle").click());
+  await sleep(250);
+  out.chrome = { panel_open: chromeOpen, panel_collapsed: chromeCollapsed };
+
+  // ── 7. the width readout must both warn and clear ─────────────────────────
   await page.setViewport({ width: 1200, height: 1000 });
   await sleep(250);
   const narrowed = await page.evaluate(() => {
@@ -267,7 +293,11 @@ try {
 // property it holds, so the injected-defect run fails with a reason rather than a
 // number the reader has to interpret.
 const failures = [];
-const check = (name, ok, detail) => { if (!ok) failures.push(`${name}${detail ? ` (${detail})` : ""}`); };
+let checksRun = 0;   // the artefact reports its own denominator rather than the prose
+const check = (name, ok, detail) => {
+  checksRun++;
+  if (!ok) failures.push(`${name}${detail ? ` (${detail})` : ""}`);
+};
 
 check("prototype loads", out.loaded === true);
 check("no page errors", out.page_errors.length === 0, out.page_errors[0]);
@@ -308,9 +338,21 @@ check("a narrow window makes the stage readout warn", out.stage_readout?.narrowe
   `warns=${out.stage_readout?.narrowed?.note_warns}`);
 check("a wide window clears the stage readout", out.stage_readout?.restored?.note_warns === false,
   `warns=${out.stage_readout?.restored?.note_warns}`);
+check("the identity chip stays inside the product frame",
+  out.chrome?.panel_open?.who_inside_frame === true,
+  out.chrome?.panel_open?.who ? `who right=${out.chrome.panel_open.who.right} frame right=${out.chrome.panel_open.shell.right}` : "no #who");
+check("the review opener is hidden while the panel is open",
+  out.chrome?.panel_open?.toggle_display === "none" && out.chrome?.panel_open?.toggle_over_frame === false,
+  `display=${out.chrome?.panel_open?.toggle_display} over_frame=${out.chrome?.panel_open?.toggle_over_frame}`);
+check("the review opener is reachable once the panel is collapsed",
+  out.chrome?.panel_collapsed?.toggle_display !== "none"
+  && out.chrome?.panel_collapsed?.toggle_over_frame === false
+  && out.chrome?.panel_collapsed?.panel_display === "none",
+  `display=${out.chrome?.panel_collapsed?.toggle_display} over_frame=${out.chrome?.panel_collapsed?.toggle_over_frame} panel=${out.chrome?.panel_collapsed?.panel_display}`);
 check("no viewport scrolls horizontally", out.viewports.every((v) => !v.scrolls),
   out.viewports.filter((v) => v.scrolls).map((v) => `${v.viewport}+${v.scroll_by}px`).join(","));
 check("all three viewports measured", out.viewports.length === 3, `measured=${out.viewports.length}`);
+out.checks_run = checksRun;
 out.failures = failures;
 out.verdict = failures.length === 0 ? "PASS" : "FAIL";
 
@@ -324,6 +366,9 @@ console.log(`export: textarea=${out.export?.had_textarea} parsed=${out.export?.p
 console.log(`trader role: refusal_named=${out.role_trader?.mentions_refusal} shows_measured_zero=${out.role_trader?.shows_measured_zero} head="${out.role_trader?.head}"`);
 console.log(`densities: ${out.densities.map((d) => `${d.density}=${d.row_px}px`).join(" ")}`);
 console.log(`window: requested ${out.requested_window} got ${out.actual_window}`);
+console.log(`chrome: opener display open=${out.chrome?.panel_open?.toggle_display} collapsed=${out.chrome?.panel_collapsed?.toggle_display}` +
+  ` over_frame=${out.chrome?.panel_open?.toggle_over_frame}/${out.chrome?.panel_collapsed?.toggle_over_frame}` +
+  ` who_inside_frame=${out.chrome?.panel_open?.who_inside_frame}`);
 for (const v of out.viewports) {
   console.log(`viewport ${v.viewport}: stage=${v.stage?.stage} main=${v.main_width} table=${v.table_width}` +
     (v.scrolls ? ` H-SCROLLS by ${v.scroll_by}px -> ${v.overflowing.map((o) => `${o.tag}.${o.cls} +${o.past_right_edge}`).join(" | ")}` : ""));
@@ -331,5 +376,6 @@ for (const v of out.viewports) {
 if (out.fatal) console.log(`FATAL: ${out.fatal}`);
 writeFileSync(OUT, JSON.stringify(out, null, 2));
 console.log(`wrote ${OUT}`);
+console.log(`checks_run=${checksRun} failures=${failures.length}`);
 console.log(`VERDICT: ${out.verdict}` + (failures.length ? `\n  ` + failures.join(`\n  `) : ""));
 process.exitCode = failures.length ? 1 : 0;

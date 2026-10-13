@@ -64,12 +64,20 @@
   .review .note.warn { color:var(--warn); }
   .review .verdict { display:flex; gap:6px; margin-top:8px; }
   .review .verdict button { flex:1; }
-  .rev-toggle { position:fixed; top:10px; right:352px; z-index:51; background:#0b0d10;
+  /* Measured at a 1920 px window: the fixed opener used to sit at right:352px, i.e.
+     x 1445–1568, while the topbar's identity chip sat at x 1526–1665 — the button
+     covered the chrome it was supposed to leave alone. It now exists only while the
+     panel is hidden, and the close control lives in the panel's own header. */
+  .rev-toggle { position:fixed; top:10px; right:10px; z-index:51; background:#0b0d10;
                 color:var(--gold); border:1px solid var(--gold-deep); border-radius:3px;
-                padding:6px 10px; cursor:pointer; font:12px ui-monospace, monospace; }
+                padding:6px 10px; cursor:pointer; font:12px ui-monospace, monospace;
+                display:none; }
   body.review-off .review { display:none; }
-  body.review-off .rev-toggle { right:10px; }
+  body.review-off .rev-toggle { display:inline-flex; }
   body.review-off .shell { margin-right:0; }
+  .review-head { display:flex; align-items:center; gap:8px; padding:0 12px; }
+  .review-head h2 { flex:1; margin:0; }
+  .review .review-head button { width:auto; }
 
   /* ── product shell ───────────────────────────────────────────────────── */
   .shell { margin-right:340px; min-height:100vh; display:flex; flex-direction:column; }
@@ -260,6 +268,10 @@
 
 <!-- ═══════════════ REVIEW LAYER (throwaway developer surface) ═══════════════ -->
 <div class="review" id="review" role="complementary" aria-label="Prototype review controls">
+  <div class="review-head">
+    <h2>Review layer</h2>
+    <button id="revCollapse" aria-controls="review" aria-expanded="true">Hide ▸</button>
+  </div>
   <h2>Scene / state (deterministic)</h2>
   <div class="grp">
     <label><input type="radio" name="scene" value="list-measured" checked /> 1 · Fired list — measured</label>
@@ -1000,11 +1012,20 @@ document.getElementById("kb").addEventListener("change", (e) => {
   }
 });
 
-document.getElementById("revToggle").addEventListener("click", (e) => {
-  const off = !document.body.classList.contains("review-off");
-  document.body.classList.toggle("review-off", off);
-  e.currentTarget.setAttribute("aria-expanded", String(!off));
-  e.currentTarget.textContent = off ? "Review layer ▸" : "Review layer ◂";
+// Two controls with one job each: the opener is only rendered while the panel is
+// hidden, and the close control lives inside the panel. Focus follows the panel, so
+// a keyboard reviewer is never left on a control that has just been removed.
+document.getElementById("revToggle").addEventListener("click", () => {
+  document.body.classList.remove("review-off");
+  document.getElementById("revToggle").setAttribute("aria-expanded", "true");
+  document.getElementById("revCollapse").setAttribute("aria-expanded", "true");
+  document.getElementById("revCollapse").focus();
+});
+document.getElementById("revCollapse").addEventListener("click", () => {
+  document.body.classList.add("review-off");
+  document.getElementById("revToggle").setAttribute("aria-expanded", "false");
+  document.getElementById("revCollapse").setAttribute("aria-expanded", "false");
+  document.getElementById("revToggle").focus();
 });
 
 let verdict = null;

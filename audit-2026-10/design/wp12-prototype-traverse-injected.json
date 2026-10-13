@@ -1,6 +1,6 @@
 {
   "prototype": "prototype-injected/alert-to-incident.html",
-  "at": "2026-10-13T05:11:15.838Z",
+  "at": "2026-10-13T05:13:57.546Z",
   "requested_window": "1920x1080",
   "actual_window": "1920x1080",
   "stage_room_for": {
@@ -274,6 +274,50 @@
       "overflowing": []
     }
   ],
+  "chrome": {
+    "panel_open": {
+      "shell": {
+        "x": 240,
+        "right": 1680,
+        "w": 1440
+      },
+      "who": {
+        "x": 1526,
+        "right": 1665,
+        "w": 139
+      },
+      "who_inside_frame": true,
+      "toggle_display": "block",
+      "toggle": {
+        "x": 1445,
+        "right": 1568,
+        "w": 123
+      },
+      "toggle_over_frame": true,
+      "panel_display": "block"
+    },
+    "panel_collapsed": {
+      "shell": {
+        "x": 240,
+        "right": 1680,
+        "w": 1440
+      },
+      "who": {
+        "x": 1526,
+        "right": 1665,
+        "w": 139
+      },
+      "who_inside_frame": true,
+      "toggle_display": "flex",
+      "toggle": {
+        "x": 1445,
+        "right": 1568,
+        "w": 123
+      },
+      "toggle_over_frame": true,
+      "panel_display": "none"
+    }
+  },
   "stage_readout": {
     "narrowed": {
       "declared": 1440,
@@ -288,6 +332,7 @@
       "note_warns": false
     }
   },
+  "checks_run": 28,
   "failures": [
     "no scene renders an unmeasured value (list-measured:undefined,list-empty:undefined,incidents-of-rule:undefined)",
     "every scene has content (list-measured,list-empty,incidents-of-rule)",
@@ -295,8 +340,10 @@
     "export reports the 3 scenes opened (opened=10)",
     "export names the 7 not opened (not_opened=0)",
     "ultra rows are 28px (measured=32)",
+    "the review opener is hidden while the panel is open (display=block over_frame=true)",
+    "the review opener is reachable once the panel is collapsed (display=flex over_frame=true panel=none)",
     "no viewport scrolls horizontally (375+103px)"
   ],
   "verdict": "FAIL",
-  "control": "audit-2026-10/browser/prototype-inject-defects.py (six defects re-introduced into a /tmp copy)"
+  "control_script": "audit-2026-10/browser/prototype-inject-defects.py"
 }

@@ -1,6 +1,6 @@
 {
   "prototype": "docs/audit/prototypes/WP-12-alert-to-incident/alert-to-incident.html",
-  "at": "2026-10-13T05:08:56.142Z",
+  "at": "2026-10-13T05:13:50.122Z",
   "requested_window": "1920x1080",
   "actual_window": "1920x1080",
   "stage_room_for": {
@@ -224,6 +224,50 @@
       "overflowing": []
     }
   ],
+  "chrome": {
+    "panel_open": {
+      "shell": {
+        "x": 240,
+        "right": 1680,
+        "w": 1440
+      },
+      "who": {
+        "x": 1526,
+        "right": 1665,
+        "w": 139
+      },
+      "who_inside_frame": true,
+      "toggle_display": "none",
+      "toggle": {
+        "x": 0,
+        "right": 0,
+        "w": 0
+      },
+      "toggle_over_frame": false,
+      "panel_display": "block"
+    },
+    "panel_collapsed": {
+      "shell": {
+        "x": 240,
+        "right": 1680,
+        "w": 1440
+      },
+      "who": {
+        "x": 1526,
+        "right": 1665,
+        "w": 139
+      },
+      "who_inside_frame": true,
+      "toggle_display": "flex",
+      "toggle": {
+        "x": 1787,
+        "right": 1910,
+        "w": 123
+      },
+      "toggle_over_frame": false,
+      "panel_display": "none"
+    }
+  },
   "stage_readout": {
     "narrowed": {
       "declared": 1440,
@@ -238,6 +282,8 @@
       "note_warns": false
     }
   },
+  "checks_run": 28,
   "failures": [],
-  "verdict": "PASS"
+  "verdict": "PASS",
+  "control_script": "audit-2026-10/browser/prototype-inject-defects.py"
 }

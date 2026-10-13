@@ -165,7 +165,7 @@ LD_LIBRARY_PATH=/tmp/al2023/lib node prototype-traverse.mjs /tmp/proto-traverse.
 ```
 
 The harness loads this page from disk and opens all ten scenes, then prints a verdict and sets the exit
-code. Twenty-five named checks; the run on this artefact: **VERDICT: PASS, exit 0**.
+code. Twenty-eight named checks; the run on this artefact: **VERDICT: PASS, exit 0**.
 
 | Check group | Result on this artefact |
 |---|---|
@@ -178,19 +178,23 @@ code. Twenty-five named checks; the run on this artefact: **VERDICT: PASS, exit 
 | Density tiers | 28 / 40 / 52 px |
 | Frames at their declared width | 375 / 768 / 1440 px |
 | Horizontal scroll at any frame | none |
+| Review chrome does not sit on the product | opener hidden while the panel is open; visible and clear of the frame once collapsed; identity chip inside the frame |
 
 **The gate is proven able to fail.** `audit-2026-10/browser/prototype-inject-defects.py` writes a disposable copy (the real
-file is untouched) with six defects re-introduced — the row double-fire, the pre-fix wrapping/auto-layout
+file is untouched) with seven defects re-introduced — the row double-fire, the pre-fix wrapping/auto-layout
 grid, the hard-coded scene list, a leaked `undefined`, the responsive column rule removed, and the
-pre-fix two-line row. The same harness on that copy: **VERDICT: FAIL, exit 1**, naming all six.
+pre-fix two-line row. The same harness on that copy: **VERDICT: FAIL, exit 1**, nine failure lines across all seven.
 
 Evidence: `audit-2026-10/design/wp12-prototype-traverse.json` (PASS),
 `audit-2026-10/design/wp12-prototype-traverse-injected.json` (FAIL), and three rendered frames
 (`wp12-prototype-frames-{list,incident,trader-refused}-1440.png`).
 
-Running it found five defects, all fixed: the row fired two handlers; the decision payload's
+Running it found six defects, all fixed: the row fired two handlers; the decision payload's
 `scenes_traversed` was a constant claiming all ten scenes; the clipboard fallback overwrote the
-reviewer's notes; five columns at 375 px scrolled the frame; and the frame labelled 1440 rendered 1580.
+reviewer's notes; five columns at 375 px scrolled the frame; the frame labelled 1440 rendered 1580;
+and the fixed "Review layer" opener was parked over the product's own topbar (measured x 1445–1568
+against the identity chip at x 1526–1665 — 42 px of overlap), so it now exists only while the panel
+is collapsed and the close control lives in the panel's header.
 
 **What it still does not prove:** backend correctness (the acknowledge and silence controls are local
 mocks), native haptics, native navigation, production performance, or that the real SPA renders these

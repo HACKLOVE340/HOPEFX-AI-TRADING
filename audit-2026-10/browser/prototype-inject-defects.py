@@ -11,6 +11,8 @@ against a disposable copy carrying the four defects it claims to detect:
   3. the hard-coded scene list (an unmeasured claim)        -> export checks
   4. a leaked `undefined` in a cell                         -> unmeasured-value check
   5. the responsive column rule removed                     -> horizontal-scroll check
+  6. the pre-fix two-line row                               -> density checks
+  7. the fixed opener floating over the frame                -> chrome-geometry checks
 
 The real prototype is never touched: the copy is written to /tmp.
 """
@@ -68,6 +70,14 @@ old = """            <td class="col-rule" title="rule ${esc(r.rule_id)}">${esc(r
 assert s.count(old) == 1
 s = s.replace(old, """            <td class="col-rule" title="rule ${esc(r.rule_id)}">${esc(r.rule_name)}<div class="muted mono" style="font-size:10px">${esc(r.rule_id)}</div></td>""", 1)
 applied.append("two-line rows (the pre-fix grid)")
+
+# 7 — the pre-fix review chrome: the opener always rendered, parked at right:352px,
+#     which measured x 1445-1568 against the topbar's identity chip at x 1526-1665
+old = """                padding:6px 10px; cursor:pointer; font:12px ui-monospace, monospace;
+                display:none; }"""
+assert s.count(old) == 1
+s = s.replace(old, """                padding:6px 10px; cursor:pointer; font:12px ui-monospace, monospace; right:352px; }""", 1)
+applied.append("review opener floating over the product frame")
 
 DST.write_text(s, encoding="utf-8")
 print("injected into", DST)
