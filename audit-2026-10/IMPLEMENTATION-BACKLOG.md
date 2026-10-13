@@ -1,5 +1,12 @@
 # HOPEFX — Combined implementation backlog
 
+> **Cross-registry:** the AI Hub expansion work is registered in
+> `audit-2026-10/AI-HUB-RECONCILIATION.md` — a 3 316-line specification that arrived in three commits
+> (`4564391`, `aa82fc3`, `a22119a`), not implemented by this audit. Its baseline claims are measured
+> there (233 declarations / 233 ids / 7 `consumer_evidence`, AST-confirmed), its phases E0-E6 are mapped
+> onto these work packages, and **F3 (alert to incident to recovery) is named as the cheapest complete
+> slice** because WP-12, the incident half, is landed and executed.
+
 **What this is.** One ordered backlog built by merging three evidence sources:
 
 | Source | What it contributes |
@@ -695,7 +702,19 @@ What landed in this commit:
   fired tab gained severity/rule filters read from the URL, and a count line that refuses to print a
   number when the store was unreadable.
 
-**Not yet verified — the next session's first task.** This environment has no interpreter: `.venv` and
+**VERIFIED 2026-10-13 (`57c7ce0`) — this section's earlier warning is resolved.** The environment was
+rebuilt (`audit-2026-10/bootstrap.sh`) and the flow executed: **14 backend tests** for the acknowledge
+contract (69 passed across the four alerting/redis/auth suites), **tsc exit 0** after fixing **six** type
+errors I had introduced by inventing props instead of reading them (`Surface` has no `right`, `accent` or
+`noPad`; `SurfaceBody` has no `role`), the **full frontend suite 234 files / 3316 tests** passing, and
+**13 new frontend tests** for the two pages in `src/test/alert_incident_flow.test.tsx`. `docs/API_ENDPOINTS.md`
+regenerated for the acknowledge routes. The prototype directory was then deleted, per its own README's
+term: the flow is absorbed and executed, and a throwaway review surface left in the tree is how it ends
+up imported by production code. The reusable half survives — `audit-2026-10/browser/prototype-traverse.mjs`
+takes any prototype path through the `PROTOTYPE` environment variable, ready for WP-07 step 3 / WP-10 /
+WP-11 — and the approval record plus its evidence stay in this backlog, X23, and `audit-2026-10/design/`.
+
+**Historical note (kept because it is the reason the environment file exists):** This environment has no interpreter: `.venv` and
 every `node_modules` are excluded from workspace snapshots, so after the sandbox was recycled nothing
 could be executed. The committed state is therefore *statically* checked (AST parse, 14 routes listed,
 brace balance, every edit anchored on text read from the file) and **not executed**. To close it:
