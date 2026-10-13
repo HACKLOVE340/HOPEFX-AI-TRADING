@@ -824,13 +824,15 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/stream/{symbol}/bars/{timeframe}` | None | Get aggregated bars for a symbol. | Streaming |
 | `GET` | `/api/stream/{symbol}/ticks` | None | Get recent ticks for a symbol. | Streaming |
 | `GET` | `/api/superadmin/alerting/channels` | JWT |  |  |
-| `GET` | `/api/superadmin/alerting/fired` | JWT |  |  |
-| `GET` | `/api/superadmin/alerting/history` | JWT |  |  |
+| `GET` | `/api/superadmin/alerting/fired` | JWT | Fired alerts, newest first, with the scope that produced this page. |  |
+| `GET` | `/api/superadmin/alerting/fired/{event_id}` | JWT | One fired alert and the context it can be explained with (WP-12). |  |
+| `GET` | `/api/superadmin/alerting/history` | JWT | Fired alerts, newest first, with the scope that produced this page. |  |
 | `GET` | `/api/superadmin/alerting/prometheus` | JWT | Return Prometheus scrape status and alert manager connectivity. |  |
 | `GET` | `/api/superadmin/alerting/rules` | JWT |  |  |
 | `POST` | `/api/superadmin/alerting/rules` | JWT |  |  |
 | `PATCH` | `/api/superadmin/alerting/rules/{rule_id}` | JWT |  |  |
 | `DELETE` | `/api/superadmin/alerting/rules/{rule_id}` | JWT |  |  |
+| `GET` | `/api/superadmin/alerting/rules/{rule_id}/incidents` | JWT | The reverse link: which fired incidents belong to this rule. |  |
 | `POST` | `/api/superadmin/alerting/rules/{rule_id}/silence` | JWT |  |  |
 | `POST` | `/api/superadmin/alerting/rules/{rule_id}/test` | JWT |  |  |
 | `GET` | `/api/superadmin/audit` | JWT |  |  |

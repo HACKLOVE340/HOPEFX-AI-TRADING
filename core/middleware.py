@@ -800,6 +800,38 @@ _STARTUP_GATE_ALWAYS_ALLOW: tuple[str, ...] = (
 _STARTUP_GATE_FLOOR: tuple[str, ...] = ("/api", "/api/")
 
 
+def _with_v1_aliases(prefixes: tuple[str, ...]) -> tuple[str, ...]:
+    """Add the `/api/v1` form of each `/api/...` allow-listed prefix.
+
+    `/api/billing` and `/api/v1/billing` are one namespace served twice (the alias
+    loop in `core.router_registry`), so an allow-list naming only the v0 form
+    gates the v1 form for exactly the namespaces it exists to keep readable while
+    the engine warms up. Measured live during warm-up: `/api/superadmin/alerting/
+    rules` answered **200** while `/api/v1/superadmin/alerting/rules` answered
+    **503** `{"detail": "Server is starting up..."}` — and the entries that matter
+    most are the ones whose comments say why they are pre-init: *"billing/plans
+    must be readable before startup completes"*, *"the landing + /pricing pages
+    need it pre-init"*. Derived from the list rather than written out a second
+    time, so the two forms cannot drift apart.
+
+    This widens nothing that is not already open in the v0 form: the floor in
+    `_STARTUP_GATE_FLOOR` still holds every other `/api` path closed, and a v1
+    path whose v0 form is *not* allow-listed stays gated (asserted by test).
+    """
+    expanded = list(prefixes)
+    for prefix in prefixes:
+        if prefix.startswith("/api/") and not prefix.startswith("/api/v1/"):
+            expanded.append("/api/v1/" + prefix[len("/api/") :])
+    return tuple(expanded)
+
+
+#: What `dispatch` actually matches against: the listed prefixes and their v1
+#: aliases. Computed once at import.
+_STARTUP_GATE_ALLOW_EFFECTIVE: tuple[str, ...] = _with_v1_aliases(
+    _STARTUP_GATE_ALWAYS_ALLOW
+)
+
+
 def _server_claims_path(app, path: str) -> bool:
     """True when a server route owns *path* — so the startup gate should hold it.
 
@@ -835,7 +867,7 @@ class StartupGateMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         path = request.url.path
-        if any(path.startswith(prefix) for prefix in _STARTUP_GATE_ALWAYS_ALLOW):
+        if any(path.startswith(prefix) for prefix in _STARTUP_GATE_ALLOW_EFFECTIVE):
             return await call_next(request)
 
         # Check app_state.initialized via app.state (set in startup_event)

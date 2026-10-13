@@ -785,6 +785,28 @@ def get_sync_redis() -> Any | None:
             return None
 
 
+def is_redis_substitute(client: Any) -> bool:
+    """Whether ``client`` is the in-process fakeredis substitute, not a server.
+
+    ``get_sync_redis()`` falls back to fakeredis when no real server answers, so
+    a caller holding a client cannot tell "connected, and the store is empty"
+    from "not connected, and this is a process-local stand-in that will be empty
+    and will not survive the process". Readings differ enormously between those
+    two. Anything that reports a count, a total or a "nothing has happened" has
+    to ask this first.
+
+    The substitute is deliberately still returned — 33 modules rely on it in
+    development and CI, and 18 test files pin that behaviour — so the fix is to
+    make the substitution *visible* to callers rather than to change what they
+    receive. Detected structurally: a fakeredis instance's class comes from the
+    ``fakeredis`` package, a real one's from ``redis``.
+    """
+    if client is None:
+        return False
+    module = type(client).__module__ or ""
+    return module.split(".")[0] == "fakeredis"
+
+
 # ── Aliases ───────────────────────────────────────────────────────────────────
 # get_redis_client is the ASYNC client factory (aliased to get_redis).
 # Always await it: `rc = await get_redis_client()`.

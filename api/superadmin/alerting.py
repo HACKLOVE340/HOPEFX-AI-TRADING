@@ -16,17 +16,26 @@ DELETE /superadmin/alerting/rules/{rule_id}              — delete rule
 POST  /superadmin/alerting/rules/{rule_id}/silence       — silence rule
 POST  /superadmin/alerting/rules/{rule_id}/test          — test-fire rule
 GET   /superadmin/alerting/history                       — alert fire history
+GET   /superadmin/alerting/fired                         — the same history (alias)
+GET   /superadmin/alerting/fired/{event_id}               — one incident, with its rule
+GET   /superadmin/alerting/rules/{rule_id}/incidents     — that rule's fired incidents
 GET   /superadmin/alerting/channels                      — notification channels
+
+WP-12: the drill-down the fired list was missing. `/alerting/fired` returns whole
+entries but nothing to fetch *one* with, so an operator reading a fired alert had
+nowhere to go — F-41's finding on `/observability` in a second place. Every entry
+already carried an `event_id`; what was missing was the read path.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow, _log_superadmin_action
@@ -120,28 +129,123 @@ def _save_alert_rules(rules: list[dict]) -> None:
         pass
 
 
-def _append_alert_history(rule_id: str, rule_name: str, severity: str, detail: str) -> None:
+def _append_alert_history(rule_id: str, rule_name: str, severity: str, detail: str) -> bool:
+    """Record one fired alert. Returns whether it was actually recorded.
+
+    It used to return nothing and swallow every failure in a bare `pass`, so a
+    call that wrote nothing was indistinguishable from one that wrote the
+    incident — the operator's "send test alert" reported success either way, and
+    the `fire_count` it incremented had no incident behind it. The return value
+    is what lets the caller say which happened. A substitute client counts as
+    not recorded: the incident would live and die inside this process.
+    """
     try:
-        from cache.redis_client import get_sync_redis_client
+        from cache.redis_client import get_sync_redis_client, is_redis_substitute
 
         rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_HISTORY_KEY)
-            history = json.loads(raw) if raw else []
-            history.insert(
-                0,
-                {
-                    "event_id": str(uuid.uuid4()),
-                    "rule_id": rule_id,
-                    "rule_name": rule_name,
-                    "severity": severity,
-                    "detail": detail,
-                    "fired_at": _utcnow().isoformat(),
-                },
+        if not rc:
+            logger.warning("Alert history write skipped: no Redis client")
+            return False
+        if is_redis_substitute(rc):
+            logger.warning(
+                "Alert history write skipped: Redis is the in-process substitute, "
+                "so the incident would not outlive this process"
             )
-            rc.set(_HISTORY_KEY, json.dumps(history[:500]), ex=86400 * 30)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+            return False
+        raw = rc.get(_HISTORY_KEY)
+        history = json.loads(raw) if raw else []
+        history.insert(
+            0,
+            {
+                "event_id": str(uuid.uuid4()),
+                "rule_id": rule_id,
+                "rule_name": rule_name,
+                "severity": severity,
+                "detail": detail,
+                "fired_at": _utcnow().isoformat(),
+            },
+        )
+        rc.set(_HISTORY_KEY, json.dumps(history[:500]), ex=86400 * 30)
+        return True
+    except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+        logger.warning("Alert history write failed: %s", exc)
+        return False
+    return False
+
+
+def _read_alert_history() -> tuple[list[dict], str | None]:
+    """The fired-alert history, and whether it could actually be read.
+
+    Returns `(entries, unavailable_reason)`. The reason matters: the list endpoint
+    used to swallow every Redis failure and answer `{"history": [], "total": 0}`,
+    which reports an unreadable store as "no alerts have ever fired" — an
+    unmeasured value presented as a measured zero. Callers now get the same keys
+    as before plus `availability`, so nothing that reads `history`/`fired`/`total`
+    breaks, and a caller that cares can tell the two apart.
+    """
+    try:
+        from cache.redis_client import get_sync_redis_client, is_redis_substitute
+
+        rc = get_sync_redis_client()
+        if rc is None:
+            return [], "redis_not_configured"
+        if is_redis_substitute(rc):
+            # Measured against a dead server (REDIS_URL pointed at a closed
+            # port): without this check the answer was `availability: measured`,
+            # `total: 0` — "no alert has ever fired" — read out of an empty
+            # in-process substitute. The alert store is not this object, so the
+            # honest answer is that the history is unreadable, not empty.
+            logger.warning(
+                "Alert history read would use the in-process fakeredis substitute — "
+                "the alert store is not connected"
+            )
+            return [], "redis_substitute_not_connected"
+        raw = rc.get(_HISTORY_KEY)
+    except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+        logger.warning("Alert history unreadable: %s", exc)
+        return [], "history_store_unreadable"
+    if not raw:
+        return [], None
+    try:
+        entries = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        # Corrupt JSON is not an empty history.
+        logger.warning("Alert history is not valid JSON: %s", exc)
+        return [], "history_corrupt"
+    if not isinstance(entries, list):
+        return [], "history_not_a_list"
+    return [e for e in entries if isinstance(e, dict)], None
+
+
+def _incident_id(entry: dict) -> str:
+    """The entry's own id, or a stable one derived from its content.
+
+    `_append_alert_history` has always written `event_id`, so the fallback is for
+    entries written by some other path. It is derived, never invented: the same
+    entry always yields the same id, and `id_origin` says which of the two a
+    caller is looking at rather than presenting both as equally durable.
+    """
+    stored = str(entry.get("event_id") or "").strip()
+    if stored:
+        return stored
+    digest = hashlib.sha256(
+        "|".join(
+            str(entry.get(key, ""))
+            for key in ("rule_id", "rule_name", "severity", "detail", "fired_at")
+        ).encode("utf-8")
+    ).hexdigest()[:32]
+    return f"derived-{digest}"
+
+
+def _id_origin(entry: dict) -> str:
+    return "stored" if str(entry.get("event_id") or "").strip() else "derived_from_content"
+
+
+def _find_incident(entries: list[dict], incident_id: str) -> dict | None:
+    for entry in entries:
+        if _incident_id(entry) == incident_id:
+            return entry
+    return None
 
 
 @router.get("/alerting/rules")
@@ -264,28 +368,224 @@ async def test_alert_rule(
     rule["fire_count"] = rule.get("fire_count", 0) + 1
     rule["last_fired"] = _utcnow().isoformat()
     _save_alert_rules(rules)
-    _append_alert_history(rule_id, rule["name"], rule["severity"], "Test fire by superadmin")
+    history_recorded = _append_alert_history(
+        rule_id, rule["name"], rule["severity"], "Test fire by superadmin"
+    )
     _log_superadmin_action(user, "alert_rule_test", {"rule_id": rule_id})
-    return {"ok": True, "sent_channels": sent_channels}
+    return {
+        "ok": True,
+        "sent_channels": sent_channels,
+        # `fire_count` was incremented either way; this says whether the incident
+        # that count refers to actually exists somewhere retrievable.
+        "history_recorded": history_recorded,
+        "history_note": None
+        if history_recorded
+        else (
+            "the incident could not be recorded — the alert store is not connected, so "
+            "/alerting/fired will not show this firing"
+        ),
+    }
 
 
 @router.get("/alerting/history")
 @router.get("/alerting/fired")  # alias used by frontend AlertingSection
 async def get_alert_history(
+    severity: str | None = Query(None, pattern="^(critical|warning|info)$"),
+    rule_id: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    history: list[dict] = []
-    try:
-        from cache.redis_client import get_sync_redis_client
+    """Fired alerts, newest first, with the scope that produced this page.
 
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_HISTORY_KEY)
-            if raw:
-                history = json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    return {"history": history, "fired": history, "total": len(history)}
+    Filters are additive — the default call returns what it always did — and the
+    response says what it applied, so a caller that drills into one incident can
+    come back to the same view rather than to an unfiltered list.
+
+    `total` counts the rows in the response, not the rows in the store: the
+    research's rule for filterable tables is that the number the operator sees
+    equals the number the server filtered, and a total that ignored the filter
+    would be the `138`-against-`3` defect this repository has already fixed twice
+    (WP-04). `total_unfiltered` is what the store holds.
+    """
+    entries, unavailable = _read_alert_history()
+
+    filtered = entries
+    if severity:
+        filtered = [e for e in filtered if e.get("severity") == severity]
+    if rule_id:
+        filtered = [e for e in filtered if e.get("rule_id") == rule_id]
+
+    # A copy per row, carrying both the id and where it came from. The earlier
+    # draft did `entry.setdefault("event_id", ...)` and then labelled the entry:
+    # writing the id first made `_id_origin` read back the value it had just
+    # stored, so a derived id was labelled `stored`. Copies also keep the
+    # caller's rows untouched.
+    page = [
+        {**entry, "event_id": _incident_id(entry), "id_origin": _id_origin(entry)}
+        for entry in filtered[:limit]
+    ]
+
+    return {
+        # Keys the existing frontend reads, unchanged.
+        "history": page,
+        "fired": page,
+        "total": len(page),
+        # `None`, not 0, when the store could not be read: the number of alerts the
+        # store holds is unmeasured in that case, and 0 would be a measurement
+        # nobody made. `total` stays a row count — it counts what was returned.
+        "total_unfiltered": None if unavailable else len(entries),
+        "scope": {"severity": severity, "rule_id": rule_id, "limit": limit},
+        "availability": "unavailable" if unavailable else "measured",
+        "measurement_status": "unmeasured" if unavailable else "measured",
+        "unavailable_reason": unavailable,
+    }
+
+
+@router.get("/alerting/fired/{event_id}")
+async def get_fired_incident(
+    event_id: str,
+    severity: str | None = Query(None, pattern="^(critical|warning|info)$"),
+    rule_id: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    user: TokenPayload = Depends(_require_superadmin),
+) -> dict:
+    """One fired alert and the context it can be explained with (WP-12).
+
+    Answers three questions the fired list cannot: *what fired* (the entry),
+    *what was supposed to fire it* (the rule, looked up by `rule_id`), and *what
+    the platform does not record about it* (`unstated`, and nulls with a reason).
+
+    Two distinctions this route keeps, because collapsing either one would make it
+    lie:
+
+    * **Unreadable is not absent.** If the store cannot be read the answer is 503
+      with `unavailable_reason` — a 404 would assert that no such incident exists,
+      which is exactly what the list used to do with its silent empty read.
+    * **A deleted rule is not a missing incident.** A fired alert outlives the rule
+      that produced it. That is reported as `rule: null` with
+      `rule_state: "not_found"` and the rule id preserved, not as an error.
+
+    The scope parameters are echoed back so the caller can restore the list it
+    came from without losing its filters.
+    """
+    entries, unavailable = _read_alert_history()
+    if unavailable:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "alert_history_unavailable",
+                "reason": unavailable,
+                "note": "the incident store could not be read — this is not a claim that it is absent",
+            },
+        )
+
+    entry = _find_incident(entries, event_id)
+    if entry is None:
+        known = [_incident_id(e) for e in entries][:20]
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "unknown_incident",
+                "incident_id": event_id,
+                "known_incident_count": len(entries),
+                "known_incident_ids": known,
+            },
+        )
+
+    incident_rule_id = str(entry.get("rule_id") or "")
+    rules = _load_alert_rules()
+    rule = next((r for r in rules if r.get("rule_id") == incident_rule_id), None)
+
+    return {
+        "incident_id": _incident_id(entry),
+        "id_origin": _id_origin(entry),
+        "incident": entry,
+        "rule": rule,
+        "rule_state": "found" if rule else ("not_found" if incident_rule_id else "not_recorded"),
+        "rule_id": incident_rule_id or None,
+        "rule_fire_count": (rule or {}).get("fire_count"),
+        "rule_last_fired": (rule or {}).get("last_fired"),
+        # What this platform does not record about a fired alert. Named rather
+        # than omitted, so a reader can tell "not recorded" from "empty".
+        "trace": {
+            "trace_id": entry.get("trace_id"),
+            "correlation_id": entry.get("correlation_id"),
+            "reason": None
+            if (entry.get("trace_id") or entry.get("correlation_id"))
+            else (
+                "the alert writer records no trace or correlation id "
+                "(api/superadmin/alerting.py::_append_alert_history), so an incident cannot be "
+                "joined to /api/observability/traces from here"
+            ),
+        },
+        "unstated": [
+            field
+            for field, present in (
+                ("trace_id", bool(entry.get("trace_id"))),
+                ("correlation_id", bool(entry.get("correlation_id"))),
+                ("measured_value", bool(entry.get("measured_value"))),
+                ("threshold", bool(entry.get("threshold"))),
+                ("acknowledged_by", bool(entry.get("acknowledged_by"))),
+                ("resolved_at", bool(entry.get("resolved_at"))),
+            )
+            if not present
+        ],
+        "scope": {"severity": severity, "rule_id": rule_id, "limit": limit},
+    }
+
+
+@router.get("/alerting/rules/{rule_id}/incidents")
+async def get_rule_incidents(
+    rule_id: str,
+    limit: int = Query(100, ge=1, le=500),
+    user: TokenPayload = Depends(_require_superadmin),
+) -> dict:
+    """The reverse link: which fired incidents belong to this rule.
+
+    "Alert → cause **and back** without losing filters" needs both directions; the
+    rule page otherwise shows a `fire_count` with no way to see the firings behind
+    it.
+    """
+    rules = _load_alert_rules()
+    rule = next((r for r in rules if r.get("rule_id") == rule_id), None)
+    if rule is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "unknown_rule",
+                "rule_id": rule_id,
+                "known_rule_ids": [r.get("rule_id") for r in rules],
+            },
+        )
+
+    entries, unavailable = _read_alert_history()
+    if unavailable:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "alert_history_unavailable",
+                "reason": unavailable,
+                "note": "the incidents for this rule could not be read — not a claim that there are none",
+            },
+        )
+
+    matching = [
+        {**entry, "event_id": _incident_id(entry), "id_origin": _id_origin(entry)}
+        for entry in entries
+        if entry.get("rule_id") == rule_id
+    ]
+
+    return {
+        "rule": rule,
+        "incidents": matching[:limit],
+        "total": len(matching[:limit]),
+        "total_matching": len(matching),
+        "rule_fire_count": rule.get("fire_count"),
+        "fire_count_disagrees_with_history": (
+            rule.get("fire_count") is not None and int(rule.get("fire_count") or 0) != len(matching)
+        ),
+        "scope": {"rule_id": rule_id, "limit": limit},
+    }
 
 
 @router.get("/alerting/prometheus")

@@ -47,8 +47,10 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | confirmed | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
 | 18 | **F-48** any authenticated user can read and delete another user's signal alerts | confirmed | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
 | 19 | **F-49** the trade journal cannot store or return a single entry | confirmed | The table and the API model disagree about what an entry *is*: `trade_journal` holds title/notes/tags/emotion, `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raises `ValidationError` → **500** for every stored row; the write path adds a foreign key to `trades`, a table holding **0** rows after two filled orders. `/journal` is therefore empty for every account, and WP-07's `/journal/:id` route is shipped but blocked on this. |
+| 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | confirmed | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
+| 21 | **F-51** the startup gate serves one spelling of a namespace and gates the other | confirmed | `_STARTUP_GATE_ALWAYS_ALLOW` lists `/api/superadmin`, `/api/billing`, … and the check is `path.startswith(prefix)`, so the `/api/v1/...` alias of each is refused with **503 “Server is starting up”** for the whole warm-up — while the file's own comments say those namespaces are exempt precisely so billing/plans/landing work before startup finishes. Measured live: same second, same token, v0 **200**, v1 **503**. **Fixed here** (derived, not re-listed): with the gate provably active, `/api/v1/superadmin/alerting/rules` → **401** while `/api/v1/trading/positions` and its v0 twin both stay **503**. |
 
-Methodology corrections `MC-1`…`MC-12` are grouped at the end and are **not** defects: they record where
+Methodology corrections `MC-1`…`MC-13` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
 caveated as a result.
@@ -1332,6 +1334,139 @@ migration and its own evidence. **What this audit did instead:** shipped `/journ
 work once the endpoint does), pinned the mismatch with a **strict `xfail`** in
 `tests/integration/test_record_routes_resolve.py` so the marker must be removed when it is fixed, and reported
 the page as blocked rather than pretending the drill-down is proven end-to-end.
+
+## F-50 — An unavailable Redis is silently replaced by an in-process store, so "not connected" and "empty" read the same
+
+**Class:** confirmed defect (an unmeasured value reported as a measurement; silent fallback) · **Confidence:**
+high — measured end to end against a server whose Redis was genuinely absent · **Blast radius:** 33 non-test
+modules import the sync factory; **one** reader (the alert history) was repaired here · **Found:** 2026-10-13,
+while verifying WP-12's incident route against a dead store
+
+`cache/redis_client.py::get_sync_redis()` tries a real connection and, when `ping()` fails, returns
+`_get_or_create_fakeredis()` — a process-local stand-in. The failure is logged at **debug** level; the
+substitution itself at **info**. Nothing in the returned object says which of the two a caller is holding, so
+this is what a caller sees either way:
+
+```python
+rc = get_sync_redis_client()
+raw = rc.get(_HISTORY_KEY)      # None — because the store is empty, or because there is no store?
+```
+
+**Measured, on a second uvicorn instance started with `REDIS_URL=redis://127.0.0.1:6399/0` (nothing
+listening), same code, same database:**
+
+| | response |
+|---|---|
+| `GET /api/superadmin/alerting/fired` | `availability: "measured"`, `measurement_status: "measured"`, `unavailable_reason: null`, `total: 0`, `total_unfiltered: 0` |
+| `GET /api/superadmin/alerting/fired/{event_id}` | **404** `{"error": "unknown_incident", "known_incident_count": 0}` |
+| `POST /api/superadmin/alerting/rules/ar_drawdown_10/test` | `{"ok": true, "sent_channels": []}` — the firing was written into the fake and reported as done |
+
+The same three requests against the live instance with a real Redis: `measured`, the incident returns **200**
+with its rule, and the test fire returns `history_recorded: true`.
+
+This is F-49's shape one layer down, and the same rule applies: an unmeasured value is absent, never zero. A
+404 is an assertion *about the incident*; it was being issued on the authority of a store that had never
+answered.
+
+**Not a hypothetical.** The fallback is deliberate — `_get_or_create_fakeredis` exists for development and CI,
+18 test files pin it, and `tests/integration/test_redis.py` asserts it — so removing it is not the fix. The
+fix is that the substitution must be **visible**: `is_redis_substitute(client)` decides structurally (a
+`fakeredis` class comes from the `fakeredis` package), and the alert-history reader refuses to take a count, a
+total or an absence out of an object that is not the store. `unavailable_reason` then reads
+`redis_substitute_not_connected`, the list is `unavailable`/`unmeasured`, `total_unfiltered` is `null` rather
+than `0`, the single incident is **503** with *"this is not a claim that it is absent"*, and a test fire reports
+`history_recorded: false` with the reason.
+
+**Why the rest is left open.** The same substitution governs every other sync reader — the superadmin surface,
+the TCA recorder, Celery tasks, `api/ws_live.py` — and each of them decides independently whether a `None`
+means "empty". Sweeping them is a package of its own, and each one needs its own behavioural test; claiming
+them fixed from this one would be exactly the kind of unverified statement this register exists to avoid. What
+is recorded here is the mechanism, the live reproduction, and the one reader that no longer lies.
+
+## MC-13 — The API-endpoint doc test failed inside a batch and passed in isolation, and the difference was not isolated
+
+**Not a defect in the product.** Recorded because it affects how much a "failed before and after" comparison
+is worth.
+
+`tests/unit/test_api_endpoint_doc_is_generated.py` reported **2 failures** (`test_the_committed_file_is_what_
+the_generator_produces`, `test_check_mode_agrees`) in earlier runs of the 39-file regression selection — in one
+run with the tree stashed to `HEAD` and in one with the working tree, i.e. **symmetrically**, which is the usual
+evidence that a change is blameless.
+
+The same file **passes on its own** (9/9), and `python scripts/api_documentation_generator.py --check` at `HEAD`
+prints `docs/API_ENDPOINTS.md is up to date.` — so the failures were not the committed doc being stale at
+`HEAD`. Splitting the batch and running each half with the doc test appended (`[1-5]` then `[6-10]`) also passes.
+The current batch run is **1035 passed / 3 skipped / 1 xfailed / 0 failed**. The mechanism was **not** isolated,
+so this is reported as an open question rather than as an explanation.
+
+**A hypothesis, tested and ruled out.** The most economical explanation was that the render depends on the
+built frontend (`static/`, gitignored, so it survives a stash and is present locally but absent in a clean CI
+checkout). Measured both ways: with `static/` present, `--check` prints *up to date*; with `static/` moved away,
+it prints *up to date*. The artifact is not an input to the documented route set.
+
+**X16 corrected.** X16's landing row says *"both HEAD failures were the stale generated doc"*. At `HEAD` the
+committed doc was **not** stale — `--check` at `HEAD` prints *up to date*, and its route set is `HEAD`'s. What
+is established is narrower, and X16's own body says it correctly: in the working tree the doc *was* stale
+(WP-07 step 2's and WP-08's routes had been added), and the two identical `FAILED` lines hid that difference
+because a failure-set diff does not carry the failure message. The `HEAD`-side cause is what this entry is
+about, and it remains unexplained.
+
+**Consequence for this audit's own claims.** Two tests that fail in a batch and pass alone mean a
+batch-vs-batch comparison is weaker evidence than it looks: a change could fix one failure while causing
+another, and the counts would agree. Where a claim rests on a before/after batch comparison, the individual
+file was also run alone. Anyone re-running these selections should treat the endpoint-doc test the same way.
+
+**Retracted/reworded as a result:** nothing in the register; the coverage table's unit-test denominator remains
+"unknown" (no full-suite run has completed here — it timed out at 61 % on the last attempt).
+
+## F-51 — The startup gate serves one spelling of a namespace and gates the other
+
+**Class:** confirmed defect (availability of an exempt surface, in one of its two forms) · **Confidence:** high —
+measured on the live server in both states · **Fixed:** yes, in this session (see below) · **Found:** 2026-10-13,
+while checking that WP-12's new routes answered on their `/api/v1` alias
+
+`StartupGateMiddleware` holds data-dependent endpoints at **503** until `app_state.initialized`, exempting a
+prefix list. `/api/billing` and `/api/v1/billing` are one namespace registered twice by the alias loop in
+`core.router_registry`, but the list names only the v0 spelling and the check is a plain `startswith`:
+
+```python
+_STARTUP_GATE_ALWAYS_ALLOW = (..., "/api/billing", "/api/superadmin", ...)
+if any(path.startswith(prefix) for prefix in _STARTUP_GATE_ALWAYS_ALLOW):   # never true for /api/v1/billing
+```
+
+**Measured on the live server, one second, one token, during warm-up:**
+
+| request | before | after the fix |
+|---|---|---|
+| `GET /api/superadmin/alerting/rules` | **200** | 401 (unauthenticated probe) |
+| `GET /api/v1/superadmin/alerting/rules` | **503** `{"detail": "Server is starting up."}` | **401** |
+| `GET /api/v1/trading/positions` (not exempt) | 503 | **503** — still gated |
+| `GET /api/trading/positions` (not exempt) | 503 | **503** — still gated |
+
+The last two rows are the point of the table: with the gate *provably active* — it is holding a namespace that is
+not exempt, in both spellings — the v1 form of an exempt namespace reaches its route. So the change is the
+allow-list and not warm-up having finished, which is the one way this measurement could have lied to me. The
+first attempt at this check ran *after* startup completed, when every path is served and the two forms agree
+whether or not the fix is present: an instrument that cannot see the difference it is being used to prove.
+
+**Why it matters beyond a few seconds.** The exempt entries carry their reasons in comments: *"billing/plans must
+be readable before startup completes"*, *"the public plan catalogue — the landing + /pricing pages need it
+pre-init"*, *"admin ops must not be gated"*. F-34 records the warm-up as **15 s** by design and **50 s** measured
+cold (three FRED retries). For that whole window a client using the versioned spelling is told the server is
+still starting, on exactly the surfaces that were exempted so a page could render — and the failure looks like an
+outage, not a routing difference.
+
+**The fix.** `_with_v1_aliases()` derives `/api/v1/...` for each `/api/...` entry, so the two spellings cannot
+drift apart, and `dispatch` matches against the derived tuple. Nothing is widened: every non-exempt `/api` path
+is still floored by `_STARTUP_GATE_FLOOR` and stays 503 during warm-up, asserted by test rather than assumed.
+`tests/unit/test_the_startup_gate_serves_both_forms_of_a_namespace.py` — **10 tests**, including the injected
+control (`monkeypatch` the effective list back to the original tuple → the v1 request is 503 again).
+
+**A trap in the test, recorded because it is instructive.** The first draft asserted a *gated* path was 503 and
+got 200: this repository's `tests/conftest.py:25` sets `STARTUP_GATE=false` for the whole unit suite, so the
+middleware under test was returning early and every assertion about it was vacuous. The fixture now sets
+`STARTUP_GATE=true` explicitly. A control that is switched off in the environment where its test runs is not
+being tested — the same shape as F-50, one layer up in the test harness.
 
 ## Coverage / limits of this register
 
