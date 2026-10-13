@@ -1855,6 +1855,22 @@ state = "active"
 note = "Provider-neutral security remediation sequence; planning only until private-disclosure and runner-source gates are resolved."
 
 [[document]]
+path = "docs/audit/prototypes/WP-07-step3-inspector/README.md"
+tier = "T3"
+subject = "wp07_step3_inspector_brief"
+owner = "hacklove340"
+state = "active"
+note = "Review brief and state map for the WP-07 step-3 evidence-inspector prototype (18 scenes): the container decision (route as the durable home, inline for hops, popover for provenance, drawer for a peek), the chain's endpoints, the state matrix, and what the traversal harness checks. Kept beside the prototype it describes."
+
+[[document]]
+path = "docs/audit/STEP_UP_AUTHORIZATION.md"
+tier = "T2"
+subject = "step_up_authorization_runbook"
+owner = "hacklove340"
+state = "active"
+note = "Operator runbook for stepped-up authorization (F-78): the HOPEFX_STEP_UP policy table, the challenge/verify/execute round trips, every named refusal and what it means, the explicit non-claims of the emulated matcher, and where the ledger records live. A test asserts this document exists and still describes the mechanism, so it cannot drift from the code silently."
+
+[[document]]
 path = "docs/ci_cd_pipeline.md"
 tier = "T2"
 subject = "ci_cd_pipeline"

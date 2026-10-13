@@ -1,0 +1,372 @@
+{
+  "harness": "audit-2026-10/inject_step_up_defects.py",
+  "suite": "tests/unit/test_step_up_authorization_is_bound_per_action.py",
+  "at": "2026-10-13T14:55:13.770010+00:00",
+  "worktree": "/tmp/step-up-injection-worktree",
+  "injected": 30,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "a proof is not bound to the session that asked for it",
+      "expected": [
+        "test_a_challenge_is_bound_to_the_session_that_asked_for_it",
+        "test_a_proof_minted_against_another_session_is_refused",
+        "test_a_proof_from_another_session_is_refused_at_execute"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_challenge_is_bound_to_the_session_that_asked_for_it"
+      ]
+    },
+    {
+      "label": "a proof can be spent twice",
+      "expected": [
+        "test_a_proof_is_single_use",
+        "test_a_replayed_proof_cannot_execute_twice"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_proof_is_single_use"
+      ]
+    },
+    {
+      "label": "the proof is not bound to the parameters it authorized",
+      "expected": [
+        "test_a_proof_spends_only_against_the_operation_it_was_bound_to",
+        "test_a_proof_minted_for_another_intervention_is_refused_at_execute"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_proof_spends_only_against_the_operation_it_was_bound_to",
+        "test_a_proof_minted_for_another_intervention_is_refused_at_execute"
+      ]
+    },
+    {
+      "label": "the proof can be presented from another operator's session",
+      "expected": [
+        "test_a_proof_minted_against_another_session_is_refused",
+        "test_a_proof_from_another_session_is_refused_at_execute"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_proof_minted_against_another_session_is_refused",
+        "test_a_proof_from_another_session_is_refused_at_execute"
+      ]
+    },
+    {
+      "label": "an expiry is not enforced on the challenge",
+      "expected": [
+        "test_an_expired_challenge_cannot_be_answered"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_expired_challenge_cannot_be_answered"
+      ]
+    },
+    {
+      "label": "an expiry is not enforced on the proof",
+      "expected": [
+        "test_an_expired_proof_cannot_be_spent"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_expired_proof_cannot_be_spent"
+      ]
+    },
+    {
+      "label": "a challenge can be answered twice",
+      "expected": [
+        "test_a_challenge_cannot_be_answered_twice"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_challenge_cannot_be_answered_twice",
+        "test_the_challenge_and_verify_routes_mint_a_proof_and_show_the_trail"
+      ]
+    },
+    {
+      "label": "the nonce is not checked",
+      "expected": [
+        "test_the_nonce_must_be_the_one_this_challenge_issued"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_nonce_must_be_the_one_this_challenge_issued"
+      ]
+    },
+    {
+      "label": "one frame is accepted as liveness",
+      "expected": [
+        "test_a_single_frame_is_not_liveness"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_single_frame_is_not_liveness",
+        "test_liveness_says_exactly_what_it_checked",
+        "test_a_refusal_names_every_check_that_failed"
+      ]
+    },
+    {
+      "label": "a repeated still frame is accepted as liveness",
+      "expected": [
+        "test_a_still_frame_repeated_is_not_liveness",
+        "test_liveness_says_exactly_what_it_checked"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_still_frame_repeated_is_not_liveness",
+        "test_liveness_says_exactly_what_it_checked"
+      ]
+    },
+    {
+      "label": "no matcher configured is treated as a pass",
+      "expected": [
+        "test_no_matcher_configured_is_a_named_refusal_not_a_pass"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_no_matcher_configured_is_a_named_refusal_not_a_pass"
+      ]
+    },
+    {
+      "label": "a missing enrolment is treated as a pass",
+      "expected": [
+        "test_no_enrolled_reference_is_a_named_refusal",
+        "test_the_status_route_says_an_enrolled_operator_is_ready"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_no_enrolled_reference_is_a_named_refusal"
+      ]
+    },
+    {
+      "label": "the second factor is not required",
+      "expected": [
+        "test_the_second_factor_is_required_not_optional",
+        "test_a_wrong_second_factor_refuses_even_when_the_face_matched",
+        "test_the_challenge_and_verify_routes_mint_a_proof_and_show_the_trail"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_second_factor_is_required_not_optional",
+        "test_a_wrong_second_factor_refuses_even_when_the_face_matched",
+        "test_a_refusal_names_every_check_that_failed",
+        "test_a_verifier_that_does_not_name_its_check_still_produces_a_named_refusal",
+        "test_a_refusal_leaves_a_record_of_the_factor_that_failed",
+        "test_the_challenge_and_verify_routes_mint_a_proof_and_show_the_trail"
+      ]
+    },
+    {
+      "label": "an unrecognised policy is downgraded to either instead of failing closed",
+      "expected": [
+        "test_an_unrecognised_policy_fails_closed_to_enforce"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unrecognised_policy_fails_closed_to_enforce"
+      ]
+    },
+    {
+      "label": "an unrecordable attempt is swallowed and the verification proceeds",
+      "expected": [
+        "test_an_attempt_that_cannot_be_recorded_refuses_rather_than_passes"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_attempt_that_cannot_be_recorded_refuses_rather_than_passes"
+      ]
+    },
+    {
+      "label": "a failed attempt is not written to the ledger",
+      "expected": [
+        "test_a_refusal_leaves_a_record_of_the_factor_that_failed"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_verifier_that_does_not_name_its_check_still_produces_a_named_refusal",
+        "test_a_refusal_leaves_a_record_of_the_factor_that_failed"
+      ]
+    },
+    {
+      "label": "an emulated verification is recorded as if a configured matcher produced it",
+      "expected": [
+        "test_a_pass_records_the_matcher_that_produced_it"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_pass_records_the_matcher_that_produced_it",
+        "test_the_challenge_and_verify_routes_mint_a_proof_and_show_the_trail"
+      ]
+    },
+    {
+      "label": "the enrolment refuses nothing when no matcher exists",
+      "expected": [
+        "test_the_enrol_route_refuses_when_there_is_no_matcher_to_enrol_against"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_enrol_route_refuses_when_there_is_no_matcher_to_enrol_against"
+      ]
+    },
+    {
+      "label": "the challenge route binds the action the caller typed, not the one the execute route checks",
+      "expected": [
+        "test_the_challenge_binds_the_action_from_the_ledger_not_the_body"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_challenge_binds_the_action_from_the_ledger_not_the_body"
+      ]
+    },
+    {
+      "label": "enforce is not enforced: an approval alone is accepted",
+      "expected": [
+        "test_enforce_mode_refuses_an_approval_alone"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_enforce_mode_refuses_an_approval_alone"
+      ]
+    },
+    {
+      "label": "a presented proof that is not valid is ignored on the way to the approval",
+      "expected": [
+        "test_a_proof_minted_for_another_intervention_is_refused_at_execute",
+        "test_a_proof_for_another_operator_is_refused_at_execute"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_proof_minted_for_another_intervention_is_refused_at_execute",
+        "test_a_proof_for_another_operator_is_refused_at_execute",
+        "test_a_proof_from_another_session_is_refused_at_execute"
+      ]
+    },
+    {
+      "label": "the ledger claims an approval was spent even when a proof authorized the execution",
+      "expected": [
+        "test_the_execute_route_spends_a_bound_proof_and_says_which_mechanism"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_execute_route_spends_a_bound_proof_and_says_which_mechanism"
+      ]
+    },
+    {
+      "label": "a proof is accepted on a deployment that has step-up switched off",
+      "expected": [
+        "test_off_mode_refuses_a_presented_proof_rather_than_ignoring_it"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_off_mode_refuses_a_presented_proof_rather_than_ignoring_it"
+      ]
+    },
+    {
+      "label": "any reference is enrolled as if a matcher produced it",
+      "expected": [
+        "test_the_enrol_route_labels_an_emulated_enrolment"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_enrol_route_labels_an_emulated_enrolment"
+      ]
+    },
+    {
+      "label": "the challenge is not bound to an identifiable session",
+      "expected": [
+        "test_a_challenge_needs_a_session_that_can_be_bound"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_challenge_needs_a_session_that_can_be_bound"
+      ]
+    },
+    {
+      "label": "the emulated matcher is described as production evidence",
+      "expected": [
+        "test_the_emulated_matcher_is_measured_not_assumed"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_emulated_matcher_is_measured_not_assumed"
+      ]
+    },
+    {
+      "label": "the emulated matcher's threshold is dropped to let impostors through",
+      "expected": [
+        "test_the_emulated_matcher_is_measured_not_assumed",
+        "test_a_face_that_does_not_match_refuses"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_challenge_is_bound_to_the_session_that_asked_for_it",
+        "test_a_token_without_a_session_cannot_be_bound_and_is_refused",
+        "test_a_challenge_is_bound_to_the_operator_it_was_issued_to",
+        "test_the_nonce_must_be_the_one_this_challenge_issued",
+        "test_a_proof_spends_only_against_the_operation_it_was_bound_to",
+        "test_a_proof_is_single_use",
+        "test_a_proof_minted_against_another_session_is_refused",
+        "test_an_expired_challenge_cannot_be_answered",
+        "test_an_expired_proof_cannot_be_spent",
+        "test_a_challenge_cannot_be_answered_twice",
+        "test_a_single_frame_is_not_liveness",
+        "test_a_still_frame_repeated_is_not_liveness",
+        "test_the_second_factor_is_required_not_optional",
+        "test_a_wrong_second_factor_refuses_even_when_the_face_matched",
+        "test_a_refusal_names_every_check_that_failed",
+        "test_a_verifier_that_does_not_name_its_check_still_produces_a_named_refusal",
+        "test_a_face_that_does_not_match_refuses",
+        "test_no_matcher_configured_is_a_named_refusal_not_a_pass",
+        "test_no_enrolled_reference_is_a_named_refusal",
+        "test_an_attempt_that_cannot_be_recorded_refuses_rather_than_passes",
+        "test_a_refusal_leaves_a_record_of_the_factor_that_failed",
+        "test_a_pass_records_the_matcher_that_produced_it",
+        "test_the_emulated_matcher_is_measured_not_assumed",
+        "test_the_status_route_says_an_enrolled_operator_is_ready",
+        "test_the_enrol_route_labels_an_emulated_enrolment",
+        "test_the_challenge_and_verify_routes_mint_a_proof_and_show_the_trail",
+        "test_another_operators_challenge_is_not_readable",
+        "test_an_unknown_challenge_is_refused_by_name",
+        "test_the_execute_route_spends_a_bound_proof_and_says_which_mechanism",
+        "test_a_replayed_proof_cannot_execute_twice",
+        "test_a_proof_minted_for_another_intervention_is_refused_at_execute",
+        "test_a_proof_for_another_operator_is_refused_at_execute",
+        "test_a_proof_from_another_session_is_refused_at_execute"
+      ]
+    },
+    {
+      "label": "the ledger accepts a process-local database",
+      "expected": [
+        "test_the_ledger_refuses_to_be_process_local"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_ledger_refuses_to_be_process_local"
+      ]
+    },
+    {
+      "label": "another operator's challenge trail is readable",
+      "expected": [
+        "test_another_operators_challenge_is_not_readable"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_another_operators_challenge_is_not_readable"
+      ]
+    },
+    {
+      "label": "the routes stop requiring a 2FA-verified superadmin",
+      "expected": [
+        "test_the_routes_are_superadmin_only_and_need_a_2fa_verified_token"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_status_route_says_what_would_refuse_before_the_operator_tries",
+        "test_the_status_route_says_an_enrolled_operator_is_ready",
+        "test_the_routes_are_superadmin_only_and_need_a_2fa_verified_token"
+      ]
+    }
+  ]
+}

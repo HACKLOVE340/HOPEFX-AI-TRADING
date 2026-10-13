@@ -54,11 +54,13 @@ from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload
 from core.ai_tool_permissions import ApprovalRef, authorization_binding_hash, parameters_hash
+from core.step_up import StepUpService, step_up_mode
 from persistence.approval_store import ApprovalStorageError, DurableApprovalStore
 from persistence.intervention_store import (
     DurableInterventionStore,
     InterventionStorageUnavailable,
 )
+from persistence.step_up_store import StepUpStorageUnavailable
 
 from ._shared import _log_superadmin_action, _utcnow, require_superadmin_2fa
 
@@ -83,10 +85,12 @@ class InterventionRefusal(HTTPException):
 def _require_intervention_authority(user: TokenPayload = Depends(require_superadmin_2fa)) -> TokenPayload:
     """Who may request, approve or execute an intervention.
 
-    One seam on purpose: superadmin **and** a 2FA-verified token today, plus the
-    face-recognition step-up when it lands. Every route below depends on this
-    function rather than on ``require_superadmin_2fa`` directly, so adding a
-    factor is a change in one place and cannot be forgotten on a new route.
+    One seam on purpose: superadmin **and** a 2FA-verified token. The stepped-up
+    proof is deliberately *not* here: it is asked for per action, at the execute
+    route, because a per-session gate cannot tell a fresh proof from a replay of
+    the session it was minted in. Every route below still depends on this
+    function rather than on ``require_superadmin_2fa`` directly, so the session
+    level of the check is a change in one place.
     """
     return user
 
@@ -128,6 +132,20 @@ def approval_store() -> DurableApprovalStore:
     return _APPROVALS
 
 
+def _step_up_service() -> StepUpService:
+    """The step-up verifier, built once per process in `api.superadmin.step_up`.
+
+    Imported inside the call rather than at module scope: `api.superadmin.step_up`
+    imports this module inside its own function, and a module-level pair of
+    imports between the two would be a cycle waiting for an import order to be
+    wrong. One direction is lazy, and this is the direction that is only needed
+    at request time.
+    """
+    from api.superadmin.step_up import step_up_service
+
+    return step_up_service()
+
+
 def reset_stores() -> None:
     """Drop the process-wide handles. Tests use this; production builds once."""
     global _STORE, _APPROVALS
@@ -161,9 +179,17 @@ class ApprovalGrant(BaseModel):
 
 
 class ExecutionRequest(BaseModel):
-    """Execute with the approval the second operator was given."""
+    """Execute with the approval the second operator was given, or a step-up proof.
 
-    approval_ref: str = Field(..., min_length=1, max_length=256)
+    ``approval_ref`` and ``step_up_proof`` are alternative ways to authorize the
+    same operation: a second operator's approval (dual control), or a proof that
+    the operator executing is present now, bound to this exact intervention
+    (face plus the account's second factor). Which one is acceptable is the
+    deployment's policy — see ``core.step_up.step_up_mode``.
+    """
+
+    approval_ref: str = Field(default="", max_length=256)
+    step_up_proof: str = Field(default="", max_length=256)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -483,35 +509,105 @@ async def execute_intervention(
     parameters = _binding_parameters(account_user_id, position_id, requester, reason)
     scope = account_user_id
 
-    approval_ref = body.approval_ref.strip()
-    binding_hash = authorization_binding_hash(INTERVENTION_ACTION, parameters, requester, scope)
-    params_hash = parameters_hash(parameters)
-    try:
-        consumed = approval_store().consume(
-            ref=approval_ref,
-            action=INTERVENTION_ACTION,
-            parameters_hash=params_hash,
-            requester=requester,
-            scope=scope,
-            binding_hash=binding_hash,
-            now=time.time(),
-        )
-    except (ApprovalStorageError, OSError) as exc:
+    # ── Who authorizes this, and with what ──────────────────────────────────
+    # Two mechanisms authorize the same operation, and the deployment chooses
+    # between them (HOPEFX_STEP_UP):
+    #   * an approval from a second operator — dual control, as it always was;
+    #   * a step-up proof that the operator executing is present now, bound to
+    #     this exact intervention's account, position, requester and reason.
+    # A proof is always spent against the parameters derived from the ledger
+    # above, never against anything the caller supplied, and a proof that is
+    # presented but not valid is refused by name in every mode — a failed
+    # biometric attempt must not be silently ignored on the way to the approval.
+    mode = step_up_mode()
+    proof_ref = (body.step_up_proof or "").strip()
+    approval_ref = (body.approval_ref or "").strip()
+    authorization_basis: str | None = None
+
+    if proof_ref:
+        if mode == "off":
+            raise InterventionRefusal(
+                "step_up_disabled",
+                "this deployment has stepped-up authorization switched off (HOPEFX_STEP_UP=off), so a proof "
+                "cannot be spent here; resubmit with the dual-control approval_ref the approver was given",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        try:
+            proof_spent = _step_up_service().consume_proof(
+                proof_ref,
+                user_ref=user.sub,
+                session_ref=str(getattr(user, "jti", "") or ""),
+                action=INTERVENTION_ACTION,
+                parameters=parameters,
+                scope=scope,
+            )
+        except StepUpStorageUnavailable as exc:
+            raise InterventionRefusal(
+                "step_up_unreadable",
+                f"the step-up ledger could not be read, so nothing was executed ({exc})",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        if not proof_spent:
+            raise InterventionRefusal(
+                "step_up_proof_not_valid",
+                "that step-up proof does not authorize this exact operation: it may be spent, expired, minted "
+                "for another session or another operator, or bound to a different intervention — mint a new "
+                "proof against this intervention, or resubmit with an approval_ref",
+            )
+        authorization_basis = "step_up_proof"
+    elif mode == "enforce":
         raise InterventionRefusal(
-            "approval_unreadable",
-            f"the approval store could not be read, so nothing was executed ({exc})",
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        ) from exc
-    if not consumed:
-        raise InterventionRefusal(
-            "approval_not_valid",
-            "that approval is not active for this exact account and position — it may be spent, "
-            "expired, revoked, or bound to a different intervention",
+            "step_up_proof_required",
+            "this deployment requires a stepped-up proof for this action (HOPEFX_STEP_UP=enforce) and none was "
+            "presented; an approval alone is not sufficient under this policy. Ask for a challenge at "
+            "POST /api/superadmin/step-up/challenge and present its proof here",
+            status_code=status.HTTP_403_FORBIDDEN,
         )
+
+    if authorization_basis is None:
+        if not approval_ref:
+            raise InterventionRefusal(
+                "authorization_missing",
+                "no authorization was presented: this operation needs either an approval_ref from a second "
+                "operator or a bound step_up_proof",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        binding_hash = authorization_binding_hash(INTERVENTION_ACTION, parameters, requester, scope)
+        params_hash = parameters_hash(parameters)
+        try:
+            consumed = approval_store().consume(
+                ref=approval_ref,
+                action=INTERVENTION_ACTION,
+                parameters_hash=params_hash,
+                requester=requester,
+                scope=scope,
+                binding_hash=binding_hash,
+                now=time.time(),
+            )
+        except (ApprovalStorageError, OSError) as exc:
+            raise InterventionRefusal(
+                "approval_unreadable",
+                f"the approval store could not be read, so nothing was executed ({exc})",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        if not consumed:
+            raise InterventionRefusal(
+                "approval_not_valid",
+                "that approval is not active for this exact account and position — it may be spent, "
+                "expired, revoked, or bound to a different intervention",
+            )
+        authorization_basis = "approval"
 
     # From here the approval is spent. Every exit path records an outcome, which
     # is why the ledger write is not in a `finally` that could mask a refusal.
-    _event(intervention_id, "executing", user.sub, executed_by=user.sub, approval_spent=True)
+    _event(
+        intervention_id,
+        "executing",
+        user.sub,
+        executed_by=user.sub,
+        approval_spent=authorization_basis == "approval",
+        authorization_basis=authorization_basis,
+    )
 
     from core.account_registry import get_account_registry
 
@@ -658,6 +754,7 @@ async def execute_intervention(
             "position_id": position_id,
             "requested_by": requester,
             "outcome": outcome,
+            "authorization_basis": authorization_basis,
         },
     )
     return {
@@ -671,5 +768,8 @@ async def execute_intervention(
         "detail": detail_text,
         "executed_by": user.sub,
         "requested_by": requester,
+        # Which mechanism authorized this, so a reader does not have to infer it
+        # from which reference happens to be spent.
+        "authorization_basis": authorization_basis,
         "confirmed_at": datetime.now(UTC).isoformat(),
     }

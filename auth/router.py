@@ -442,6 +442,18 @@ async def _login_rate_limit_dep(request: Request) -> None:
     _check_ip_rate_limit(_get_client_ip(request))
 
 
+def get_auth_service():
+    """The registered auth service, or ``None`` if none is installed yet.
+
+    :func:`_svc` raises for a request path, which is right for a route. Callers
+    that need to *skip* when auth is not up — the step-up second-factor check,
+    which must report "unavailable" rather than raise — need a non-raising
+    accessor, and reaching into the module global from outside is how this
+    becomes three copies of the same private access.
+    """
+    return _auth_service
+
+
 def _svc():
     if _auth_service is None:
         raise HTTPException(status_code=503, detail="Auth service not initialised") from None

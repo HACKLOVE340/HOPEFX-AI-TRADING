@@ -150,6 +150,10 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   grep -q "candidate artifact missing or empty" "$_d_log" \
     || { echo "the candidate gate refused without naming the candidate:"; tail -3 "$_d_log"; exit 1; }
   rm -f "$_d_log"
+  # The document registry's own gate: a file on disk with no registry entry is a
+  # blocking finding, and `ca0ae70` shipped one (the WP-07 step-3 brief) because
+  # nothing in this script ran the checker. A gate that is not run is not a gate.
+  .venv/bin/python -m pytest tests/unit/test_docs_registry.py -q
   .venv/bin/python scripts/doc_metrics.py --check
   .venv/bin/python scripts/docs_freshness.py
   .venv/bin/python scripts/gate_evidence.py --check
@@ -185,6 +189,11 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # F-77's controls and their deliberate-defect round (a disposable worktree):
   .venv/bin/python -m pytest tests/unit/test_a_refused_order_leaves_a_record.py -q
   .venv/bin/python audit-2026-10/inject_f77_defects.py
+  # F-78 (stepped-up authorization: face + the account's second factor, bound per
+  # action) and its deliberate-defect round. `-p no:randomly`-style ordering is
+  # not needed: the suite builds its own ledgers under tmp_path.
+  .venv/bin/python -m pytest tests/unit/test_step_up_authorization_is_bound_per_action.py -q
+  .venv/bin/python audit-2026-10/inject_step_up_defects.py
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
 

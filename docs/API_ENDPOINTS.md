@@ -1032,6 +1032,12 @@ They are excluded from the OpenAPI schema for the same reason.
 | `DELETE` | `/api/superadmin/security/sessions/user/{target_user_id}` | JWT |  |  |
 | `DELETE` | `/api/superadmin/security/sessions/{session_id}` | JWT |  |  |
 | `GET` | `/api/superadmin/security/threat-intel` | JWT |  |  |
+| `GET` | `/api/superadmin/step-up/attempts/{challenge_id}` | JWT | Every factor attempt for one challenge |  |
+| `POST` | `/api/superadmin/step-up/challenge` | JWT | Ask for a challenge bound to one operation |  |
+| `GET` | `/api/superadmin/step-up/emulation/measurement` | JWT | The measured behaviour of the emulated matcher |  |
+| `POST` | `/api/superadmin/step-up/enrol` | JWT | Enrol a reference (only where a matcher exists) |  |
+| `GET` | `/api/superadmin/step-up/status` | JWT | What this deployment would ask of you, before you try |  |
+| `POST` | `/api/superadmin/step-up/{challenge_id}/verify` | JWT | Answer a challenge with face frames and a TOTP code |  |
 | `GET` | `/api/superadmin/system-health/backups` | JWT |  |  |
 | `POST` | `/api/superadmin/system-health/backups/trigger` | JWT |  |  |
 | `GET` | `/api/superadmin/system-health/dependencies` | JWT | Return a dependency health graph for visualisation. |  |

@@ -77,6 +77,7 @@ from .compliance import router as _compliance_router
 from .gdpr import router as _gdpr_router
 from .nuclear_controls import router as _nuclear_controls_router
 from .rate_limiting import router as _rate_limiting_router
+from .step_up import router as _step_up_router
 from .reporting import router as _reporting_router
 from .risk_management import router as _risk_management_router
 from .security_infra import router as _security_infra_router
@@ -126,6 +127,7 @@ router.include_router(_compliance_router)
 router.include_router(_gdpr_router)
 router.include_router(_nuclear_controls_router)
 router.include_router(_rate_limiting_router)
+router.include_router(_step_up_router)  # /step-up/* — per-action stepped-up authorization
 router.include_router(_reporting_router)
 router.include_router(_risk_management_router)
 router.include_router(_security_infra_router)

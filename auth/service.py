@@ -1032,6 +1032,31 @@ class AuthService:
             session.commit()
             return True, "2FA enabled successfully"
 
+    def verify_totp_for_user(self, user_id: str, code: str) -> tuple[bool, str]:
+        """Verify one TOTP code against the account's own enrolled secret.
+
+        Written for the step-up authorization path, which must re-prove the
+        account's second factor at the moment of a high-risk action. It is here,
+        on the service that already owns secret decryption and the verifier, so
+        the login flow and the step-up flow cannot drift apart — a second TOTP
+        implementation would be a second thing to get wrong. Read-only: unlike
+        :meth:`confirm_2fa` it never enables or changes anything.
+        """
+        from database.user_models import User
+
+        if not code:
+            return False, "no code presented"
+        with self._sf() as session:
+            user = session.query(User).filter_by(id=user_id).first()
+            if user is None:
+                return False, "no account holds that id"
+            if not getattr(user, "totp_enabled", False) or not user.totp_secret:
+                return False, "this account has no active TOTP secret, so it cannot prove a second factor"
+            plain_secret = decrypt_totp_secret(user.totp_secret)
+            if not verify_totp(plain_secret, code):
+                return False, "Invalid code"
+        return True, "the TOTP code verified against this account's own secret"
+
     def disable_2fa(self, user_id: str, code: str) -> tuple[bool, str]:
         from database.user_models import User
 

@@ -60,6 +60,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 26 | **WP-10 (backend + review surface)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · surface built and traversed (**61/61**, 15 injected defects all caught) · UI half AWAITS YOUR VERDICT | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
 
 | 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **30 controls**, **16 injected defects, 16 failures** — the reachability assertion was added by the verification pass, together with its injection. |
+| 28 | **F-78** the highest-risk superadmin actions could only be authorized by a session that was already 2FA-verified at login | **FIXED 2026-10-13** | A session is stealable and a request is replayable: `require_superadmin_2fa` proves *someone* completed TOTP at some point, not that the operator is present now, nor that the submitted action is the one that was authorized. Now an action can be authorized by a **fresh, single-use proof bound to the session and to the exact operation** — face plus the account's own TOTP, re-proved at the action — with the dual-control approval retained as the other path. `HOPEFX_STEP_UP=off\|either\|enforce` (default `either`); an unreadable value fails closed to `enforce`. **49 controls**, **30 injected defects, 30 failures**; the emulated matcher's false-accept behaviour is *measured and labelled emulated*, and the runbook documents every named refusal. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -2573,6 +2574,117 @@ clause is part of the verdict question; the fix-list row is **F-77**.
 `frontend/src/` — and this surface is throwaway, deleted or absorbed once the flow is. The chain's
 *commission* hop is conditional by construction: it exists only once the trade closes, and until then the
 row reads `—` with that sentence rather than `0.00`.
+
+## F-78 — A stolen session could authorize the platform's highest-risk actions
+
+**Fixed 2026-10-13.** The finding, in the owner's words: *"let's make the authorization goes through face
+recognition… facial recognition with other available security."* The clarification that came with it is
+the whole design: nothing was blocking a superadmin — `require_superadmin_2fa` gates the nuclear routes
+already — but that gate proves *someone* completed TOTP at login. It cannot tell an operator at the
+keyboard now from a replay of a session taken from them an hour ago, and it cannot tell whether the
+action being submitted is the action that was authorized.
+
+**What was measured before anything was built.** `auth/router.py` has TOTP (`/2fa/setup`, `/2fa/confirm`,
+`/2fa/disable`), `auth/service.py` has `encrypt_totp_secret`/`decrypt_totp_secret`, and **no biometric
+code exists anywhere in the tree**. The binding primitives already exist and were reused rather than
+re-invented: `core/ai_tool_permissions.ApprovalRef`, `parameters_hash()`, and
+`authorization_binding_hash(action, parameters, requester, scope)` — the same three things the
+dual-control approval is bound with, so a step-up proof and an approval are bound the same *way*.
+
+**What the platform does now.** A high-risk action is authorized by either mechanism, and the deployment
+chooses between them with `HOPEFX_STEP_UP`:
+
+| mode | behaviour |
+|---|---|
+| `off` | proofs are refused by name (`step_up_disabled`); the dual-control approval authorizes, as before |
+| `either` *(default)* | an approval **or** a bound proof authorizes — a superadmin is never blocked |
+| `enforce` | a bound proof is required; an approval alone is refused as `step_up_proof_required` |
+
+**Any other value is treated as `enforce` and logged at `ERROR`**: a policy that cannot be read is not one
+to be quietly downgraded. There is a control for that (injection 14).
+
+**The proof is bound, single-use, and about *now*.** `POST /api/superadmin/step-up/challenge` issues a
+short-lived challenge bound to the operator, **the session (`jti`) that asked for it**, the action, the
+parameters hash, the binding hash and the scope. For an intervention the parameters are derived **from
+the request event in the ledger** — the operator proves the operation recorded there, not a description
+they typed, and a body naming a different action is refused rather than bound. The reply carries a
+one-time nonce and the expiry (120 s). `POST /api/superadmin/step-up/{challenge_id}/verify` runs every
+factor and issues a proof only if all of them passed. `POST …/execute` spends it once — compare-and-set,
+so two racing requests cannot both win — and reports `authorization_basis: "step_up_proof"`, which is
+also what the ledger's `executing` event records, so a reader never has to infer the mechanism from which
+reference happens to be spent.
+
+**Both factors, always.** Face **and** the account's own TOTP, re-proved in the same breath: the TOTP
+verifier is `AuthService.verify_totp_for_user`, added to the service that already owns secret decryption,
+so the login flow and the step-up flow cannot drift into two implementations of the same check. A refusal
+names **every** check that failed — and a factor always produces a *named* failure entry, whatever
+wording the pluggable verifier used (injection 13 removes the second factor; the test that catches it is
+the one asserting an unnamed verifier reason still reads `second_factor: …`).
+
+**Liveness, named for what it is.** Three frames minimum, and frames that differ from one another. It
+refuses `liveness_not_demonstrated` for a single frame and `frames_are_identical` for a still repeated —
+which is what a photograph held to the lens produces. It is **not** presentation-attack detection, the
+module says so, and that belongs to a configured matcher.
+
+**Fail closed, by name, everywhere.** No matcher configured is `biometric_matcher_not_configured` — never
+a pass (injection 11 turns it into `accepted=True` and the control notices); no enrolled reference is
+`no_enrolled_reference` (injection 12 invents a reference); an attempt that cannot be written to the
+ledger is a **refusal**, not a silent success (injection 15); the ledger refuses `:memory:` in its
+constructor (injection 28), because durability is not a property a caller can claim by accident.
+
+**Every factor attempt is appended, pass or fail**, with the matcher's name and version, the score it was
+decided on, and the reason. A refusal is the case somebody asks about afterwards, so
+`GET /api/superadmin/step-up/attempts/{challenge_id}` returns one challenge's whole trail, and it is
+readable only by the operator it belongs to (injection 29). Injection 16 stops writing the failing rows;
+the control that catches it is the one asserting an append-only trail exists *for the refusal*.
+
+**Emulation is labelled and measured, not asserted.** `GET /api/superadmin/step-up/emulation/measurement`
+runs the emulated matcher over 200 synthetic impostors and 200 genuine probes at request time and reports
+the rates, labelled `evidence_kind: emulated-device`, with a `basis` string saying in words that this is
+**not** a production false-accept measurement. Nothing in this work claims a biometric capability the
+deployment does not have: the matcher is a seam (`name`, `version`, `kind`, `match(reference, probe)`),
+`HOPEFX_STEP_UP_EMULATED=1` is a review instrument, and every record it writes says `emulated`
+(injections 17 and 24 relabel emulated enrolments and verifications as `configured`; both are caught).
+
+**It is checkable, not just written.** 49 controls in
+`tests/unit/test_step_up_authorization_is_bound_per_action.py`, and the gate's ability to fail is measured
+by `audit-2026-10/inject_step_up_defects.py`: **30 defects injected one at a time into a disposable
+worktree — 30 caught, `bad: 0`**. The defects are the design, inverted: the session binding dropped, a
+proof spent twice, the parameter binding dropped, another operator's session accepted, both expiries
+unenforced, a challenge answered twice, the nonce unchecked, one frame accepted as liveness, a repeated
+still accepted, no-matcher-as-pass, missing-enrolment-as-pass, the second factor made advisory, an
+unreadable policy downgraded to `either`, an unrecordable attempt swallowed, failing rows unwritten,
+emulated relabelled configured, enrolment without a matcher, the action taken from the body instead of the
+ledger, `enforce` accepting an approval alone, an invalid proof ignored on the way to the approval, the
+ledger claiming an approval was spent when a proof authorized, a proof accepted while step-up is `off`,
+an unconfigured enrolment stored as `configured`, an unidentifiable session bound anyway, emulated
+evidence labelled production, the emulated threshold dropped to zero, `:memory:` accepted, another
+operator's trail readable, and the routes' 2FA-verified superadmin dependency removed.
+
+**One defect was found by the controls themselves, before the injector ran.** The first run of the expiry
+control failed: the *service* had an injectable clock and the *store* used the wall clock, so the service's
+expiry check and the row it checked could disagree — and a test with an injected clock silently tested
+nothing. There is now one clock, the service's, and every timestamp the store writes for a service
+decision comes from it. The second: a pluggable verifier returning an unnamed reason produced a refusal
+reading `"checked"`. Failures now name their factor whatever the pluggable part says
+(`_named("second_factor", …)`), so the seam cannot produce an unactionable refusal.
+
+**Reachability, not resolution** (the X19 lesson the F-77 verification pass re-learned): the routes are
+asserted reachable in the **assembled** app — an unauthenticated `GET`/`POST` answers `401`/`403` from the
+auth dependency, with the control-for-control that an unclaimed path still answers the catch-all — and
+`api.superadmin.__init__` mounts the bundle so `/api/superadmin/step-up/*` and its `/api/v1/` alias are
+live rather than resolved.
+
+**The operator path is documented where an operator will look for it**: `docs/audit/STEP_UP_AUTHORIZATION.md`
+— the policy table, the two round trips with the actual request bodies, the full refusal table (each
+refusal, and what it means), what the mechanism explicitly is not, and where the records live. A test
+asserts that document exists and still describes this mechanism, so the runbook cannot drift away from
+the code silently.
+
+**What this does not claim.** No configured face matcher ships here; the emulated path is a review
+instrument whose measured false-accept rate is emulated evidence. Liveness is structural, not adversarial.
+The step-up does not replace the dual-control approval as a *control* — it is the second way to satisfy
+the same requirement, and `enforce` is what a deployment sets once real references exist.
 
 ## WP-10 — Saved views, and the rule that makes them trustworthy
 
