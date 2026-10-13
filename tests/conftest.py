@@ -169,7 +169,7 @@ def _clear_the_order_intent_journal():
 
         Unresolved order hopefx-…; reconcile with the broker before a replacement entry
 
-    Measured 2026-10-13: `pytest /tmp/loop_probe_first.py tests/unit/test_crash_recovery.py`
+    Measured 2026-10-13: `pytest audit-2026-10/loop_probe_first.py tests/unit/test_crash_recovery.py`
     failed 7 of 19 this way (and 11 of 19 in the full suite) while the same file
     passed alone. The session sweeper below does not cover this: it removes the
     `pytest:<run token>:` namespaces the paper broker builds, and the position

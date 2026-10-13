@@ -1769,6 +1769,58 @@ tests. **No deploy was run, and none can be from here**: it needs `VPS_*` secret
 that the path now deploys successfully; it is a claim that it now parses, admits its declared inputs, and binds
 the released digest — each of which was false before and is now checked by a test that can fail.
 
+## F-63 — A migration chain that moved left an assertion pinned to one head
+
+**Class:** confirmed defect (in the test, not the chain) · **Confidence:** high — the failing assertion, the
+repository's own chain gate, and both injected defects below · **Fixed:** yes, in this session ·
+**Found:** 2026-10-13, in the 2 nodes of `test_approval_persistence_migration.py` in the first full-suite run
+
+```
+assert ['e7f8a9b0c1d2'] == ['d1e2f3a4b5c6']
+```
+
+The test asserted that the approval-persistence revision *is* the head of the migration chain. That was true
+when it was written and false from the moment anything landed on top of it — WP-03's follows relation
+(`e7f8a9b0c1d2`) broke it earlier in this session, and F-49's journal snapshot columns (`a9b8c7d6e5f4`) kept it
+broken. The chain was never wrong: `scripts/ci/gate_i_migration_chain.py` reports **41 migrations forming a
+valid linear chain, root `1b0666c43575`, head `a9b8c7d6e5f4`**, and `alembic upgrade head` runs to completion
+(exit 0) on an empty database.
+
+**The fix.** The property the test meant is "this revision sits on the one chain that ends at head, and the chain
+has exactly one head". It now asserts the head *count* (a second head makes `alembic upgrade head` refuse
+outright, so that is the operationally important invariant), walks the chain to prove the revision is on it, and
+asserts that `upgrade head` lands the database at head rather than at a hardcoded id. The same edit adds the one
+check the suite had no other place for: this is the only test that downgrades through the revisions above
+`b7c8d9e0f1a2`, so it now asserts that F-49's snapshot columns are *gone* after the downgrade — a migration whose
+`downgrade()` silently stopped dropping its columns was, until now, unobserved by any test.
+
+**Evidence.** 3 passed. Injected defect 1 — a stray migration hanging off an older parent, creating a second
+head — fails all three tests, and `alembic heads` in that copy lists two. Injected defect 2 — the F-49 migration's
+`downgrade()` stops dropping its columns — fails exactly the reversibility test, on the new assertion, with the
+column set printed.
+
+## MC-15 — The first full-suite baseline overlapped the edits it was measuring
+
+The first run (75 failed / 28,594 passed / 82 skipped / 2 xfailed / 1 error, 2,535 s) was started while this
+session's work was being written, and its log's last write is `10:06:33` — seven minutes before F-49's commit,
+which is timestamped `10:13:44`. Five of its 76 nodes are artifacts of that overlap rather than defects in the
+tree, and they are named here so the denominator is not quietly inflated:
+
+| node(s) | why it failed | measured on the committed tree |
+|---|---|---|
+| `test_failed_migration_refuses_to_start.py::test_it_logs_critical_with_the_error_and_both_revisions` | its module-level `HEAD` is computed at import; the log's own text shows `target head=a9b8c7d6e5f4` while the constant still said `e7f8a9b0c1d2` — the file landed mid-run | 31 passed (file) |
+| `test_failed_migration_refuses_to_start.py::test_a_fresh_database_migrates_to_head_and_is_verified[development]`, `[test]` | same constant | same |
+| `test_migrated_schema_matches_models.py::test_migrated_schema_has_no_columns_the_models_dropped` | F-49's migration file existed while the model columns it pairs with did not yet | 11 passed (file) |
+| `test_migrated_schema_matches_models.py::test_primary_key_types_match_the_models_as_postgresql_renders_them` | same window; the tree now renders `BIGSERIAL` for both tables it named | same |
+
+Re-measured in one run on the committed tree: `test_failed_migration_refuses_to_start.py`,
+`test_migrated_schema_matches_models.py` and `test_approval_persistence_migration.py` — **42 passed, 3 skipped**.
+
+The lesson is not "the run was invalid": the whole point of a baseline is to be measured before the fixes, and
+this one was. It is that a run which overlaps the edits it measures reports the *editing* as well as the tree,
+and the difference has to be settled by re-running the nodes rather than by assuming either way. The second full
+run was started after these fixes and is the coherent re-measurement.
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,
