@@ -55,6 +55,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | 24 | **F-75** the operator surface could read every book and change nothing | **FIXED 2026-10-13** | There was no authorized action path. Now: request by one operator, approval by a different one, a one-use approval bound to that exact account and position, and the book read back before anything is called closed. A live venue needs `HOPEFX_OPERATOR_INTERVENTIONS=live`. |
 
+| 25 | **F-76** the AI Hub's tool surface reported a denial as a success | **FIXED 2026-10-13** | A refused tool call returned `200` + `allowed: false` with the exception's class name as the reason. Now 403 with the registry's codes, a separate 503 gate for an allowlist/bus disagreement, and a discoverable catalog saying what is offered, what is withheld and why. |
+
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
@@ -2350,6 +2352,51 @@ which is exactly the X14 lesson, so the delta is stated rather than the absolute
 there and a new route cannot forget it. The read-only oversight module is unchanged and still cannot
 act — the test asserts no write verb appears in it. Only close-position is implemented; the same
 workflow is the shape any further intervention (cancel order, flatten account) should take.
+
+## Observation — `test_the_suite_leaves_the_committed_register_untouched` failed once and did not reproduce
+
+2026-10-13: that control went red once, running the whole `test_correction_register_gate.py` file
+while two full suites were running concurrently in worktrees. The failing assertion was one of the
+three (exists / bytes / mtime) and its message was not captured — the run used the default `--tb`.
+It then passed **24/24 twice**: the whole file (356 s) and the inner `-k refused` subprocess run
+directly, whose only observable effect on the register is *none* (mtime unchanged across the run).
+The hypothesis is the mtime assertion's sensitivity to anything else opening the file, and the
+concurrency of that moment; it is recorded as an observation, not a defect, and **not** chased without
+a recurrence. If it recurs: capture `--tb=long` and the failing assertion, not the outcome.
+
+## F-76 — The AI Hub's tool surface reported a denial as a success
+
+`POST /api/ai-core/tools/{tool_name}` caught every exception and returned **200** with
+``allowed: false`` and, in ``reason_codes``, the exception's *class name* — ``ToolDenied``. A call the
+permission registry refused and a call that ran were the same HTTP outcome, and the registry's own
+codes (``tool_disabled``, ``human_approval_required``, ``tool_not_registered``) never reached the
+caller. Same family as the owner-reported "rejected `play()` caught without display": a refusal the
+caller cannot see is a refusal the caller cannot act on.
+
+**Fixed.**
+
+* **A denial is a 403 carrying the registry's reason codes** and the gate that produced them. The
+  class name is never the reason.
+* **A tool the allowlist offers and the deployed bus cannot run is its own gate**
+  (``tool_not_invokable``, 503, with a remedy). It is a configuration fault — the allowlist and
+  `implemented_actions()` disagreeing — and reporting it as an ordinary denial is how it stays
+  unnoticed.
+* **The refusal points at the catalog.** ``GET /api/ai-core/tools`` (new) lists the read-only
+  allowlist with what each call needs, everything withheld **and why** (48 of 54 declared actions,
+  each named as requiring a durable human approval bound to the exact invocation or as outside this
+  surface), and any allowlist/bus disagreement as ``disagreements``.
+
+**What is not weakened:** the route still takes no caller-supplied arguments (asserted by signature),
+still builds the bus with ``live_mode=False``, and still invokes with ``approved=False``. The test
+file asserts all three, because "read-only" is the property the new responses must not cost.
+
+**Controls** (`tests/unit/test_ai_hub_tool_surface_is_honest.py`, 10 tests). **Five injected defects,
+five failures**, one at a time in a disposable worktree: the denial back to a 200; the reason replaced
+by the class name; a configuration fault reported as a denial; the catalog claiming everything is
+callable; withheld tools silently omitted.
+
+**Not claimed:** the surface is still read-only — an approval-gated invocation from the Hub is not
+built, and the catalog says so per tool rather than implying the capability exists.
 
 ## Coverage / limits of this register
 
