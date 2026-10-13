@@ -461,7 +461,7 @@ column configuration, no saved views and no filter groups anywhere in the produc
 `tests/integration/test_record_routes_resolve.py` (each new parameterised route returns its record and 404s
 for an unknown id). Step 3's acceptance is the approval record itself, not a test.
 
-**Status:** step 1 `LANDED` (commit `<pending>`; evidence in `drilldown/`) · step 2 `READY` · step 3
+**Status:** step 1 `LANDED` (commit `2deb12e`; evidence in `drilldown/`) · step 2 `READY` · step 3
 `NEEDS-DESIGN-APPROVAL`.
 
 **Step 1 — landed, with what it measured.** Two labelled paper positions were created through
