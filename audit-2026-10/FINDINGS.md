@@ -44,6 +44,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 14 | **F-38** theme tokens below AA | confirmed | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
+| 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | confirmed | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
 
 Methodology corrections `MC-1`…`MC-12` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1146,6 +1147,57 @@ Consequence for the register: **cite 472 (or 460 excluding the mobile duplicates
 the pointer. **Evidence:** `api-inventory.json`, `api-uncalled.json`, `backend_uncalled.json`.
 
 ---
+
+## F-47 — The OANDA paper clock refuses to start by raising `NameError`, and the operator endpoint returns 500
+
+**Class:** confirmed defect (trading-gate control surface) · **Confidence:** high — the failure is a
+traceback, not an inference; the impact reading below is stated as code-reading, not as a measured
+outcome · **Blocked by:** nothing · **Found:** 2026-10-13, during the WP-07 regression run (the failures
+are pre-existing; they are not caused by the WP-07 patch — see the like-for-like below)
+
+`brokers/oanda_paper_clock.py:205-211` takes the branch that must **preserve an already-running clock**:
+
+```python
+if existing and not existing.get("requires_real_account", False):
+    logger.debug(
+        "OandaPaperClock: already running (account=%s…), not overwriting",
+        stored_account[:8],          # ← never assigned anywhere in this scope
+    )
+    return False
+```
+
+`stored_account` does not exist in the function, so the branch does not return `False`; it raises
+`NameError`. The value that was meant is in the stamp itself — the same mapping stores the masked
+identifier under `"account_id"` (`:234`), and the class already has a `_masked_account_id()` helper
+(`:92`) used for precisely this masking a few lines earlier (`:154`, `:217`). The printed message is
+therefore not just dead code: it is the message that documents the decision.
+
+**Why it is more than a typo, and why it is not more than it is.** Three callers reach `maybe_start`:
+
+- `core/startup_factories.py:2076` — the broker-agnostic 30-day paper-run gate. It catches the exception
+  and falls back to `_stamp_oanda_paper_start()`, whose own docstring (and `_resolve_clock_start_time()`)
+  guarantee that a real account already on file is **not** overwritten. So the exception does not reset
+  or extend the clock; read from the code, the gate's direction is unchanged and stays conservative.
+- `execution/paper_runner.py:857` — catches and logs `"clock init skipped"`. The stamp is still present,
+  so the already-started clock is unaffected.
+- `api/broker.py:557` — `POST /api/broker/stamp-oanda-clock` catches every exception and re-raises
+  `HTTPException(500, "Internal error — check server logs")`. **This is the concrete user-visible
+  consequence:** the endpoint whose documented success path is `updated: false`, *"Clock already running
+  with a real account — no change"*, instead fails whenever the clock is already genuinely running.
+
+**Evidence.** Five tests fail at the landed commit `7b038c7` in isolation
+(`tests/unit/test_oanda_paper_clock_full.py` ×4, `test_broker_factory_selection.py::TestOandaPaperClock::
+test_maybe_start_idempotent`), all with `NameError: name 'stored_account' is not defined` at
+`brokers/oanda_paper_clock.py:210`. The regression run over `tests/unit tests/integration -k
+"position or trading or projection or paper or account_isolation"` fails **9** at the unpatched tree
+(the five above, plus three order-state tests below, plus the WP-07 regression test that is *supposed*
+to fail there) and **8** with the WP-07 patch — the same eight, unchanged. Design intent cannot be
+recovered from the tests: they assert the return value, which the defect prevents.
+
+**Related, same run, unregistered until now:** `test_crash_recovery.py::TestFilledOrderIsNeverAbandoned`
+(×2) and `test_market_adapter_fill_integrity.py::test_uncertain_adapter_ack_keeps_executor_intent_without_position`
+fail in the broad run but pass when run as a narrow batch, so they are order-dependent state leaks in the
+suite rather than a proven product defect; they are recorded here for that reason and not claimed as one.
 
 ## Coverage / limits of this register
 

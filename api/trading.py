@@ -1516,8 +1516,20 @@ async def get_positions(
         current = float(getattr(p, "current_price", entry) or entry)
         pnl = float(getattr(p, "unrealized_pnl", 0) or 0)
         pnl_pct = ((current - entry) / entry * 100) if entry > 0 else 0.0
-        opened_at = getattr(p, "opened_at", None) or getattr(p, "created_at", None)
-        opened_at_str = opened_at.isoformat() if hasattr(opened_at, "isoformat") else str(opened_at or "")
+        # The broker's Position carries its open time in `timestamp` (base.py:238,
+        # set on fill at paper_trading.py:2061). This projection looked only for
+        # `opened_at`/`created_at`, so a live paper position arrived at the
+        # browser with `opened_at: ""` and both surfaces that read it rendered an
+        # invalid date. Absent is absent — but this value EXISTS and was dropped.
+        opened_at = (
+            getattr(p, "opened_at", None)
+            or getattr(p, "created_at", None)
+            or getattr(p, "timestamp", None)
+        )
+        if hasattr(opened_at, "isoformat"):
+            opened_at_str = opened_at.isoformat()
+        else:
+            opened_at_str = str(opened_at) if opened_at else ""
         sl = getattr(p, "stop_loss", None) or getattr(p, "sl_price", None) or getattr(p, "stop_price", None)
         tp = getattr(p, "take_profit", None) or getattr(p, "tp_price", None) or getattr(p, "take_profit_price", None)
         realized = float(getattr(p, "realized_pnl", 0) or 0)

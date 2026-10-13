@@ -39,7 +39,7 @@ import {
   selectSentiment,
 } from '../store';
 import { mlApi, tradingApi } from '../hooks/useApi';
-import { extractApiError, fmtSpread } from '../lib/utils';
+import { extractApiError, fmtDateTime, fmtSpread } from '../lib/utils';
 import type { EquityPoint } from '../types';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -331,8 +331,10 @@ const PositionsTable: React.FC = () => {
       <table style={{ ...s.table, minWidth: 560 }}>
         <thead>
           <tr>
-            {['Symbol', 'Side', 'Size', 'Entry', 'Current', 'Unreal. P&L', 'Opened'].map((h) => (
-              <th key={h} style={s.th}>{h}</th>
+            {['Symbol', 'Side', 'Size', 'Entry', 'Current', 'Unreal. P&L', 'Opened', ''].map((h, i) => (
+              <th key={h || `col-${i}`} style={s.th}>
+                {h || <span className="sr-only">Actions</span>}
+              </th>
             ))}
           </tr>
         </thead>
@@ -377,7 +379,24 @@ const PositionsTable: React.FC = () => {
                 {fmtUSD(p.unrealized_pnl)}
               </td>
               <td style={{ ...s.td, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
-                {new Date(p.opened_at).toLocaleString()}
+                {fmtDateTime(p.opened_at)}
+              </td>
+              {/* A real anchor, not only a click handler. The row already opened
+                  the position and stayed keyboard-operable, but `role="link"`
+                  with no `href` cannot be opened in a new tab, copied as a link,
+                  or seen by any link inventory — the audit's own pass recorded
+                  zero record-level links on this page while two rows rendered.
+                  The row handler is unchanged; this makes the destination
+                  addressable. Same pattern as PositionsTable's "Inspect". */}
+              <td style={s.td}>
+                <a
+                  href={`/positions/${encodeURIComponent(p.id)}`}
+                  aria-label={`Inspect position ${p.symbol}`}
+                  className="inline-flex items-center rounded border border-[var(--border-strong)] px-2 py-1 text-[var(--fs-body)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  Inspect
+                </a>
               </td>
             </tr>
           ))}

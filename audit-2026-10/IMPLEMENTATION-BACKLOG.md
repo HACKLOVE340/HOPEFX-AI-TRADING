@@ -49,6 +49,7 @@ disagreed. Each resolution is stated with what was actually checked.
 | X9 | **WP-05's remedy vs `tests/integration/test_auth_flow.py::TestTokenRefresh::test_refresh_token_cannot_be_reused`**, which asserted that a rotated refresh token is refused unconditionally. | **Both are kept, with the contract made explicit — this is a deliberate change to auth behaviour, not a test bent to fit.** Rotation still refuses a consumed token *outside* the grace window and *without* the rotation's own cookie. Measured at `dc2efab` with the remedy in place, the test as written returned **200**: the first rotation had also set `hopefx_refresh_token` on the same client and the router's healing retry used it. The test now pins the strict contract with `REFRESH_ROTATION_GRACE_SECONDS=0` **and** an empty cookie jar, and two new tests assert the window's other half — the same pair inside it, a 401 after 50 ms. Documented in `.env.example` and `docs/API_REFERENCE.md`; the switch is read per call, so an operator can turn the window off without a reload. | `auth/service.py::_rotation_grace_seconds`, the retry branch in `auth/router.py`, `tests/integration/test_auth_flow.py` (45 tests), `/tmp/wp05_live.py` sections 1–5 |
 | X10 | **`frontend/src/test/auth_flow_controls_have_names.test.tsx` was red at `dc2efab`** — WP-03 changed the profile payload and this neighbour kept the old fixture — while the package's own row claimed its gates were green. | **A gate-coverage gap, recorded rather than quietly fixed.** `frontend/package.json` has `vitest run` (231 files), but no ratchet or gate in `scripts/` runs the frontend unit suite, so a landed package can leave a file red and no gate notices. The fixture is repaired in `8d73170` (canonical `PublicProfile`) and the file is green. **A second file was red for the same reason:** `ai_chat_attaches_images_and_names_its_model.test.tsx` asserted the pre-WP-01 call shape (`toHaveBeenCalledWith(…, undefined)`) while `aiAssistantApi.send` now hands the non-streaming branch a live `AbortSignal` — repaired with `expect.any(AbortSignal)` in the WP-06 commit. Two landed packages, two neighbours left red, and no gate noticed either: the missing suite gate is WP-09's to add. | `npx vitest run src/test/auth_flow_controls_have_names.test.tsx` at `dc2efab` → **1 failed / 2 passed**; after the repair → **3/3**; `ls frontend/src/test/*.test.*` → 231 files |
 | X11 | **X2/F-43 recorded the composition of `#e8e6e1` as "a labelled hypothesis (a `filter`/blend on an ancestor)".** | **Resolved: it is neither a filter nor a blend — it is the configured palette.** `frontend/tailwind.config.ts:25-49` re-aims `slate`/`gray`/`zinc`/`neutral`/`stone` at literal hexes ("Obsidian & Gold stock-palette remap"), and `slate.100` is `#e8e6e1`. Every element whose class says `text-slate-100` therefore renders that exact grey in **both** themes: 1.12:1 on the light ground (`--bg: #f4f2ee`) and 15.28:1 on the dark one — which is why the defect stays invisible in the theme the audit captured. The same reading explains `text-slate-300` → `#b3b1ab` (measured 1.92:1) and `text-slate-200` → `#d5d3cd` (1.34:1), each matching the rendered hex exactly. | `tailwind.config.ts:26`; rendered fg hexes in `colour/contrast-rendered.json` and `colour/theme-legibility-before-light.json`; `frontend/src/test/page_titles_and_money_follow_the_theme.test.tsx` asserts the literal-against-token ratio so the reading cannot drift silently |
+| X12 | **The WP-07 patch vs the eight test failures its own regression run showed** — the run reports `8 failed, 2422 passed` and it is not obvious whether the patch caused any of them. | **None are its doing; one of them is its proof.** Re-run like-for-like over the same selection: **unpatched tree → 9 failed** (the same eight, *plus* `test_position_projection_keeps_what_the_broker_recorded.py::test_the_brokers_fill_time_reaches_the_response`, which is exactly the test that must fail while the `timestamp` fallback is missing), **patched tree → the same 8, unchanged**. So the new test demonstrably bites in the full suite and not only in isolation, and the pre-existing eight are untouched. Five of them are the new **F-47** (`NameError` in `brokers/oanda_paper_clock.py:210`); three are order-dependent and recorded with F-47 rather than claimed as product defects. | `pytest tests/unit tests/integration -k "position or trading or projection or paper or account_isolation"` at `7b038c7` with and without the patch; see F-47 for the failing test names |
 
 ---
 
@@ -433,11 +434,14 @@ route and return state), §6 (order → risk decision → fills/fees → positio
 **Approval:** **yes for the new inspector surfaces** (they are new interaction containers); the two
 sub-steps below are the pre-approval evidence
 
-**Current code facts.** Only `/positions/:id` and `/profile/:id` are parameterised (2 of 97). The position
-page is fully built (`PositionDetail.tsx`, with its own reachability test) and **is** linked from
-`PositionsTable.tsx:458` and `Dashboard.tsx:353` — but with an empty paper account no row renders, so the
-runtime capture could not reach it. Orders, trades, signals and instruments have **no** detail route; the
-blotter has no column configuration, no saved views and no filter groups anywhere in the product (F-40).
+**Current code facts (re-checked against the code, 2026-10-13).** Only `/positions/:id` and `/profile/:id`
+are parameterised (2 of 97). The position page is fully built (`PositionDetail.tsx`, with its own
+reachability test). The earlier reading here — *"linked from `PositionsTable.tsx:458` and
+`Dashboard.tsx:353`"* — was a **markup** reading, and half of it was wrong at runtime: `/portfolio` did
+carry a real `a[href]` ("Inspect", `PositionsTable.tsx`), while the dashboard row (`Dashboard.tsx`) carried
+`role="link"` + `onClick` and **no anchor at all**, so it was clickable, keyboard-operable and invisible to
+every link inventory. Orders, trades, signals and instruments have **no** detail route; the blotter has no
+column configuration, no saved views and no filter groups anywhere in the product (F-40).
 
 **Change, in dependency order.**
 1. **(no approval) Prove the path that exists:** seed a synthetic paper position in the **dev** database
@@ -457,8 +461,40 @@ blotter has no column configuration, no saved views and no filter groups anywher
 `tests/integration/test_record_routes_resolve.py` (each new parameterised route returns its record and 404s
 for an unknown id). Step 3's acceptance is the approval record itself, not a test.
 
-**Status:** step 1 `READY` (environment-dependent) · step 2 `READY` · step 3
+**Status:** step 1 `LANDED` (commit `<pending>`; evidence in `drilldown/`) · step 2 `READY` · step 3
 `NEEDS-DESIGN-APPROVAL`.
+
+**Step 1 — landed, with what it measured.** Two labelled paper positions were created through
+`POST /api/trading/orders` (never seeded rows), and the surface was measured twice:
+
+| route | rows | clickable with no anchor | real links to a record route |
+|---|---|---|---|
+| `/dashboard` before | 2 | **2** | **0** |
+| `/dashboard` after | 2 | 0 | **2** ("Inspect" per row) |
+| `/portfolio` (unchanged) | 2 | 0 | 2 |
+| `/orders` (unchanged) | 2 | 0 | 0 — still no drill-down; that is step 2 |
+
+The click-through reaches `/positions/fae7c60d-…`: heading `EURUSD`, `empty_state=false`, and the page
+reads `… SHORT · opened 11m ago …`. **Producing that evidence exposed two defects, both fixed here:**
+
+1. **Dropped, not absent.** `brokers/paper_trading.py:2061` records the fill time as `Position.timestamp`
+   (`brokers/base.py`), and `api/trading.py` projected only `opened_at`/`created_at` — so the API shipped
+   `"opened_at": ""` for a live paper position and the dashboard rendered `Invalid Date` per row while the
+   detail page rendered `Opened —`. The projection now falls back to `timestamp`, and a test that supplies
+   the broker's real attribute set (no `opened_at`, no `created_at`) fails on the pre-fix code with exactly
+   the observed `''`.
+2. **An unmeasured value rendered as a value.** `fmtRelative` guarded `null` only, so `''` produced
+   `"opened NaNd ago"`; `Dashboard.tsx:380` called `new Date(p.opened_at).toLocaleString()` directly
+   instead of the shared `fmtDateTime`. Both now read an unparseable timestamp as absent (`—`). This is the
+   "unmeasured is absent, never zero" rule applied to a date.
+
+**Note on the instrument, recorded so it is not mistaken for a result:** `browser/links.mjs` classifies a
+*record* link as `detail-child` only when it has more segments **and** the same first segment as the page
+it sits on, so a `/dashboard → /positions/<id>` link is structurally invisible to it. `links.mjs` therefore
+reports `detail=0` on `/dashboard` both before and after the fix, while the row-level probe counts two real
+anchors on the same page. The row probe (`browser/drilldown-proof.mjs`) is the measurement of record here;
+`links.json` is kept as the second opinion it is. Its `/positions` row is also not a page — there is no
+bare `/positions` route, so that line measured the sign-in fallback.
 
 ---
 
@@ -599,6 +635,7 @@ real money.
 | WP-05 | `auth/service.py`: rotation grace window (`_rotation_grace` + lock; `_rotation_grace_seconds()` reads `REFRESH_ROTATION_GRACE_SECONDS` per call, `0` = strict single-use; expired entries evicted on write; capped at 2 048; `get` returns a copy; `logout` pops the presented hash and purges the user, `logout_all` purges) and the replay branch that answers a just-rotated token with the same pair. `auth/router.py`: the refresh route resolves body and cookie separately and retries **once** with the cookie when the *body* token is refused — one direction only. `frontend/src/hooks/useWebSocket.ts`: the handshake calls `authApi.restoreSession()` instead of its own `fetch`. `.env.example` + `docs/API_REFERENCE.md` document the contract. | `tests/unit/test_refresh_rotation_is_idempotent.py` **13/13** (StaticPool in-memory engine — the route runs the service in `asyncio.to_thread`). **Three injected defects, three distinct failure sets:** drop `is_revoked=False` → **10 failed / 3 passed**; window never expires → **1 failed**; `_rotation_grace_purge` a no-op → **2 failed** — and *the first draft of the suite passed with a dead purge*, which is why those two tests exist. **Revert controls:** whole `auth/service.py` at `dc2efab` → 13 errors (implementation absent); whole `auth/router.py` → **1 failed** (cookie healing). Client: `only_one_refresh_per_page_load.test.tsx` 3/3 with the fix, **3 failed** pre-fix with `axios: 1, fetch: 1: expected 2 to be 1`, the axios refresh held open so the handshake lands mid-rotation. Live `/tmp/wp05_live.py` on the restarted dev stack: **13/13 PASS** (racing refreshes 200/200 same pair; rotate-again 200; replay refused 401 after 35 s; stale body + valid cookie 200; logout 200 then 401; garbage 401). Regression: all `tests/unit/test_auth_*.py` + `tests/integration/test_auth_flow.py` + doc suites → **367 passed / 11 skipped**; touched frontend suites 97 passed; `tsc` clean; `npm run build` ok; `doc_metrics --check` 0 drifted; generated endpoint doc unchanged. Contract change recorded as X9; the WP-03-stale a11y fixture repaired (X10). Commit `8d73170`, pushed. | **LANDED** |
 | WP-06 | **Mechanism resolved:** `frontend/tailwind.config.ts:25-49` maps the neutral ramps to literal hexes, so `text-slate-100` = `#e8e6e1` in both themes (1.12:1 on the light ground, 15.28:1 on the dark one). **(a)** 13 sites in 8 files → `text-strong`: `PageHeader.tsx`, `MetricCard.tsx`, `Modal.tsx`, `SuperAdminDashboard.tsx` (h1 + panel title), `Wallet.tsx` (h3), `PnLDashboard.tsx` (P&L value), `Trade.tsx` (mid price + Balance/Equity/Free Margin), `Watchlist.tsx` (symbol + mid). **(b)** `scripts/frontend_light_palette_ratchet.py` + `docs/FRONTEND_LIGHT_PALETTE_DEBT.json` (137 uses / 33 files, may only fall; tests excluded). New probe `audit-2026-10/browser/theme-legibility.mjs`. | Rendered before/after, both themes, 23 targeted elements on 6 routes: light **17 below floor → 5** (the 5 are the `--bull` 3.69:1 F-38 band, left for (c)); dark 0 → 0 (23/23 pass, worst 5.19:1, titles 15.28 → 17.92:1). JSONs: `colour/theme-legibility-{before,after}-{light,dark}.json`. Unit gate 8/8; **negative control** (three components at `dc2efab`) → 3 DOM tests fail, 5 arithmetic tests still pass. Ratchet control: injected class → `--check` exit 1 `RISE PageHeader.tsx: 1 -> 2`; restored → exit 0. Full frontend suite **232 files / 3 304 tests passed**; `tsc` clean; `npm run build` ok; `doc_metrics --check` 0 drifted; hex ratchet banked (1515/169). Also repaired a neighbour test left red by WP-01 (`ai_chat_attaches_images_and_names_its_model.test.tsx`, 14/14). Commit `00132e1`, pushed. | **(a)(b) LANDED** · (c) NEEDS-DESIGN-APPROVAL |
 | WP-02 | `pages/Portfolio.tsx` tri-state figures (`measured()`, `StatTile.measured`, `data-measured`, "Not measured" title), percent fields formatted in the endpoint's own units, CVaR signed as a loss; `components/charts/EquityCurveChart.tsx` header stops defaulting Return/Max DD to `0`, drops range-blind precedence and the two hard-coded hexes | `frontend/src/test/portfolio_shows_absent_not_zero.test.tsx` — 6 tests, 6/6 pass. **Injected defect:** both source files reverted to `b26ec0a` → **6 failed / 0 passed**, restored and verified by `sha256sum -c`, then 6/6 again. Neighbouring suites re-run green: `pages_portfolio_performance` 36/36, `metric_drilldown` 11/11. `python scripts/doc_metrics.py --check` → 13 documents · 39 figures · **0 drifted**. Commit `ba3b0cf`, pushed. | **LANDED** |
+| WP-07 (step 1) | `api/trading.py` `get_positions` falls back to `Position.timestamp` (and the comment names the source line); `frontend/src/pages/Dashboard.tsx` row gains a real `/positions/<id>` anchor (the `onClick`/keyboard handler is unchanged) and uses `fmtDateTime` instead of `new Date(...).toLocaleString()`; `frontend/src/lib/utils.ts` `fmtRelative` returns `—` for an unparseable time. New: `frontend/src/test/a_position_row_carries_its_own_address.test.tsx`, `tests/unit/test_position_projection_keeps_what_the_broker_recorded.py`, `audit-2026-10/browser/drilldown-proof.mjs`, `audit-2026-10/drilldown/` (before/after probe JSON, `links.json` re-runs, screenshots). | **Row-level probe:** `/dashboard` 2/2 rows clickable-with-no-anchor + 0 anchors → **0 + 2 anchors**, `/portfolio` 2 anchors unchanged, `/orders` unchanged (step 2's work); click-through renders `opened 11m ago` where it rendered `opened NaNd ago`. **Defect-sensitivity, both halves:** the frontend test **4 of 5 fail** with the two defects re-injected into a disposable copy of the two files (the fifth is the positive control, green in both states), files restored and verified by `sha256sum -c`; the backend test fails on the unpatched projection with `AssertionError: … returned ''`. **Regression:** full frontend suite **233 files / 3 309 tests passed**; backend selection `8 failed, 2 422 passed, 12 skipped` with the patch vs **9 failed** without it (see X12 — the eight are pre-existing, five of them the new F-47); `npx tsc --noEmit` clean; `npm run build` ok; `scripts/doc_metrics.py --check` 0 drifted. | **LANDED** |
 
 ---
 

@@ -295,6 +295,11 @@ export function fmtDateTime(iso: string | null | undefined): string {
 export function fmtRelative(iso: string | number | null | undefined): string {
   if (iso == null) return '—';
   const d = typeof iso === 'number' ? new Date(iso) : new Date(iso);
+  // `null` was the only guard, so the empty string the API used to send for a
+  // position's open time produced `new Date('')` → NaN and the UI printed
+  // "opened NaNd ago". An unparseable timestamp is absent, and absent reads as
+  // a dash — never as a number. (Measured 2026-10-13, WP-07.)
+  if (isNaN(d.getTime())) return '—';
   const diff = (Date.now() - d.getTime()) / 1000;
   if (diff < 60)   return `${Math.floor(diff)}s ago`;
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
