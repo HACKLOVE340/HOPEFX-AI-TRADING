@@ -45,7 +45,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
 | 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | confirmed | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
-| 18 | **F-48** any authenticated user can read and delete another user's signal alerts | confirmed | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
+| 18 | **F-48** any authenticated user can read and delete another user's signal alerts | **FIXED 2026-10-13** | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
 | 19 | **F-49** the trade journal cannot store or return a single entry | **FIXED 2026-10-13** (the ledger half remains) | The table and the API model disagreed about what an entry *is*: `trade_journal` held title/notes/tags/emotion while `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raised `ValidationError` → **500** for every stored row; the write path added a foreign key to `trades`, a table holding **0** rows after two filled orders; and behind the first break sat a second (driver `datetime`s against a model that declares strings). **Repaired:** the snapshot columns are added (migration `a9b8c7d6e5f4`, nullable, mirrored in the model), the model stops requiring what a note cannot supply, the write path stores what the model carries and refuses an unknown `trade_id` with 404 instead of an `IntegrityError`-as-500, PATCH persists the four fields it declared and dropped, statistics answer 503 rather than a measured zero, and the page renders absence as absence. A strict `xfail` became a passing test. **Remaining:** `trades` is still never written by a paper fill, so a named `trade_id` still meets the (now honest) 404. |
 | 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | confirmed | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
 | 21 | **F-51** the startup gate serves one spelling of a namespace and gates the other | confirmed | `_STARTUP_GATE_ALWAYS_ALLOW` lists `/api/superadmin`, `/api/billing`, … and the check is `path.startswith(prefix)`, so the `/api/v1/...` alias of each is refused with **503 “Server is starting up”** for the whole warm-up — while the file's own comments say those namespaces are exempt precisely so billing/plans/landing work before startup finishes. Measured live: same second, same token, v0 **200**, v1 **503**. **Fixed here** (derived, not re-listed): with the gate provably active, `/api/v1/superadmin/alerting/rules` → **401** while `/api/v1/trading/positions` and its v0 twin both stay **503**. |
@@ -1262,14 +1262,29 @@ silent to the owner. Contrast the *other* alert family, `api/alerts.py`, which i
 has `user_id` on the record, an `_get_owned_alert()` helper, and it answers **404** (not 403) for someone else's
 id so the response cannot be used to test which ids are real.
 
-**Not fixed here, and why.** The correct remedy is to give `SignalAlert` an owner and scope create/list/delete
-by it — a change to an authz-bearing store, which belongs in its own package with its own injected-defect
-evidence rather than being smuggled in beside a UI drill-down. What this audit did instead: **stopped building
-on it.** WP-07's alert route reads the ownership-checked `/api/alerts/{id}` family, and a test asserts that the
-page never calls `/signals/alerts` (see `a_record_page_resolves_or_says_why.test.tsx`). The frontend wrappers
-that would have used the unscoped family (`signalsApi.alerts` / `deleteAlert` / `setAlert`,
-`hooks/useApi.ts:758-760`) have **zero callers** — dead surface that should be removed or repointed when the
-store is fixed.
+**FIXED 2026-10-13**, and the remedy is the one this entry named: the record has an owner and every path is
+scoped by it. `SignalAlert` gained `user_id: str | None`; `create_alert(..., user_id=…)` records the owner and
+the route passes `user.sub`; `get_alerts(symbol=…, user_id=…)` returns only that account's alerts; a new
+`get_alert(alert_id)` answers "which record" without answering "whose"; and `DELETE /api/signals/alerts/{id}`
+resolves ownership first and answers **404** — the same answer `api/alerts.py::_get_owned_alert` gives, so the
+id's existence is never confirmed to another account.
+
+One rule beyond the obvious, taken from the neighbouring family because the same question had already been
+answered there: **`None` is not an owner.** An alert the platform created itself (no `user_id`) is held out of
+caller-scoped reads rather than shared into them, so "unowned" can never quietly mean "everyone's".
+
+**Controls** (`tests/unit/test_signal_alerts_are_owned.py`, 8 tests, two synthetic accounts over the router):
+another account's list is empty; another account's delete is 404 **and the record survives**; an unknown id is
+the same 404; creation records the owner; a scoped read excludes unowned records while the engine's unscoped
+read still sees the whole store; and the engine still triggers an owned alert, with the trigger event naming
+the owner. **Four injected defects, four failures** (route lists unscoped, route deletes unscoped, scoped read
+shares unowned records, creation forgets the owner), each applied one at a time in a disposable worktree.
+`tests/unit/test_signals_router.py` 13/13 unchanged — the engine's own unscoped primitives still work.
+
+**What is not claimed:** the store is still in-process (see F-52 for the persistence decision), so this fixes
+*who may read and delete*, not durability; and the frontend wrappers that pointed at the unscoped family
+(`signalsApi.alerts` / `deleteAlert` / `setAlert`) were left in place — they now reach a scoped API, but
+removing or repointing that dead surface is UI work, not an authz fix.
 
 ## F-49 — The trade journal cannot store or return a single entry, and the ledger it requires is empty
 
