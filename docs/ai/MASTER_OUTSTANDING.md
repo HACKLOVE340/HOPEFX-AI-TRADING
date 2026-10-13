@@ -6490,11 +6490,24 @@ process, so "sign out everywhere" leaves the token live on every other worker.
 
 Both logged `"Suppressed exception: %s"` at DEBUG.
 
-Both now log at ERROR naming the consequence. **Neither behaviour is changed** —
-failing closed would sign every user out during a Redis blip, and which side to
-fail on is an owner decision, filed rather than taken. Both are pinned as
-*observed* by `tests/unit/test_token_revocation_survives_redis.py`, so a future
-change of posture is deliberate and visible.
+Both now log at ERROR naming the consequence. **The posture has since changed, and
+this section was left describing the old one.** `revoke` and `is_revoked` no longer
+report a state they cannot know: they raise `TokenRevocationUnavailable`, and both
+`api/auth.py` and `auth/router.py` map it to **503 "Authentication service
+temporarily unavailable"** — the request is refused rather than the token accepted.
+`is_revoked` still consults process-local memory first, so a worker that really did
+revoke a JTI keeps that answer.
+
+That reverses the trade recorded above — sign a user out during a Redis blip rather
+than accept a token whose revocation state is unknown — and it is the right way
+round for this platform: the old behaviour failed **open** on a security check.
+
+Two artifacts were still asserting the old behaviour when this was checked on
+2026-10-13: this section, and
+`tests/unit/test_token_revocation_survives_redis.py`, where **5 of 6 tests were
+red at HEAD** — the only test of this control said the opposite of what the control
+does. The tests now assert the fail-closed contract, and fail (7 of 9) when the
+implementation is reverted to fail-open in a disposable copy.
 
 ### 3. TOTP secrets stored in plaintext
 
