@@ -376,10 +376,23 @@ fixed rather than recorded:
 Measured this turn, with the instrument named: the live route population (§1.1), the package-import
 graph and its violations, the four ratchets, the artifact declaration, the gate ledger (42/42/0), the
 doc metrics (13 documents / 39 figures / 0 drifted), the test populations above, and the five
-injected defects. Not measured, and therefore not claimed: live runner behaviour outside the fixture
+injected defects. Also measured on 2026-10-13: `tests/unit/test_correction_register_gate.py` **24/24** after the
+register's model-provenance probe was made to read the platform's own code (MC-14 in `FINDINGS.md`),
+`tests/unit/test_the_journal_can_store_and_return_an_entry.py` **8/8**, and the strict `xfail` in
+`tests/integration/test_record_routes_resolve.py` replaced by a passing test (F-49). Not measured, and therefore not claimed: live runner behaviour outside the fixture
 boundary (there is no deployed runner in this repository to measure), any physical device, any vendor
 service, render-level colour contrast for the new tab (the colour ratchet covers literals, not
 rendered pixels), and the platform's behaviour under a real operator's concurrent use.
+
+**Two facts about measuring here, stated rather than implied.** (1) The integration suite needs a Redis
+protocol server and this host has no `redis-server` binary; `fakeredis 2.39.0`'s `TcpFakeServer` serves
+the protocol, from `audit-2026-10/redis_protocol_standin.py` so the capability is reproducible from the
+tree. Every result that depends on it is labelled as an **emulated** server, and claims that need real
+Redis semantics (eviction, persistence across restarts) stay unverified. (2) `TestClient` teardown for
+`tests/integration/test_record_routes_resolve.py::test_alerts_route_is_registered_and_gated` exceeds
+**120 s** and is killed by `pytest-timeout` — the test passes, the *application does not finish shutting
+down*. Measured identically in a pristine worktree at `2c44b25`, so it is pre-existing rather than
+introduced here, and it is recorded as **F-57**.
 
 ## 10. A defect class, swept instead of read (2026-10-13)
 
@@ -437,55 +450,3 @@ new tests that pin the property: a fixture proving Markdown neither adds a calle
 that a `.ts` file still counts), the named row staying flagged, and the sweep asserting it flags
 *something*. **All three fail on the untouched tree** — the third because the screen really did flag
 nothing there.
-
-## 9. Measurement status (the owner's "measure everything")
-
-Measured this turn, with the instrument named: the live route population (§1.1), the package-import
-graph and its violations, the four ratchets, the artifact declaration, the gate ledger (42/42/0), the
-doc metrics (13 documents / 39 figures / 0 drifted), the test populations above, and the five
-injected defects. Not measured, and therefore not claimed: live runner behaviour outside the fixture
-boundary (there is no deployed runner in this repository to measure), any physical device, any vendor
-service, render-level colour contrast for the new tab (the colour ratchet covers literals, not
-rendered pixels), and the platform's behaviour under a real operator's concurrent use.
-
-## 10. A defect class, swept instead of read (2026-10-13)
-
-Reading finds what a reader thinks to look for. The `ai/jobs/runner.py` defect below was found by
-sweeping for its *class* — a name a module uses and never defines, which raises only when that line
-runs — and the sweep found nine more sites in three other files, two of them mine.
-
-**Instrument:** `ruff check --select F821`, excluding `.venv, node_modules, static, frontend,
-audit-2026-10`, run with the virtualenv's interpreter. **Population: 2 502 files examined.**
-**Result when the sweep first ran: 11 findings in 4 files. Result now: 0.**
-
-| # | Site | What it actually did | Repair |
-|---|---|---|---|
-| 1 | `ai/jobs/runner.py:71` — `os.getenv` with no `os` import | `get_runner()` is the single entry point for the AI job runner and `configured_max_concurrent()` is called inside it, so **every** call raised `NameError` and the whole job-runner surface could not start. Measured live: `RAISES: NameError name 'os' is not defined`; 4 tests red in `tests/unit/test_concurrent_ai_jobs.py` on the untouched tree. | `import os`. Verified live: capacity reads 4 by default, `8` from `HOPEFX_AI_MAX_CONCURRENT`, and falls back to 4 for `99` and for garbage; a job submitted through `get_runner()` ran to `succeeded` and returned its result. 21/21 in that suite. |
-| 2 | `ai/memory/tiers.py:187–213` — `tenant_id`, `scope`, `version` referenced in `remember()` but never parameters | `remember()` is the AI's only memory write door: every call raised `NameError`, so **no conversation, notification or department memory was ever stored** — while the route-facing callers caught the exception by design ("a memory outage never turns into a chat outage"), which is precisely why nobody saw it. **54 tests across 7 operator-memory suites were failing**, 47 on this single root cause. | The three are parameters now, validated as the body already validated them, recorded on the entry with the defaults the module's own reader already fell back to (tenant = operator, scope = tier/session, version = `MEMORY_ENTRY_VERSION`), plus `content_digest(value)` so a later edit is detectable. **125/125 in those suites.** |
-| 3 | `brokers/oanda_paper_clock.py:210` — `stored_account`, and behind it a second defect in the same guard | The "already running, do not overwrite" branch of `maybe_start` read a name that does not exist, so on the path a restarted qualified deployment takes the guard raised instead of preserving the 30-day clock. **Repairing that exposed the one behind it:** the *unverified*-stamp branch discards the stamp so the clock restarts, but left the discarded stamp's `started_utc` in scope — and `live_gate_opens` is that timestamp plus the target, so a seed file or a hand-edited stamp **opened the live gate on the day it was written**. The same guard was also duplicated verbatim, logging its warning twice. | The log reads the account from the stamp it is refusing to overwrite — masked, as the stamp stores it — the discarded stamp's start time is discarded with it so the clock restarts from the connection, and the duplicated guard is one guard. Measured: `test_oanda_paper_clock_full.py` was **4 failed / 32 passed on the untouched tree, 1 failed / 35 passed after the name repair, 36 passed now**. |
-| 4 | `devices/execution.py:961` — `Iterable` (mine) | Latent: a quoted annotation, so it would have failed only under `get_type_hints()`. | Imported from `typing`. |
-| 5 | `tests/unit/test_one_declaration_of_the_frontend_artifact.py:298` — `subprocess` (mine) | Latent: the name appears in an annotation whose import was function-local, so it worked by the accident of the quotes. | Imported once, at module scope. |
-| 6 | `examples/generate_proof_artifacts.py:383` | Not a name error but a malformed `# noqa` directive, which ruff warns about and which therefore suppressed nothing in the tooling that validates the rest of the file. | The reason moved to its own comment line; the directive takes a code. |
-
-**The contract for #2 was not invented — the repository already stated it.**
-`tests/unit/test_memory_provenance.py::test_memory_tier_entries_receive_migration_safe_provenance`
-asserts `entry["tenant_id"] == operator`, `entry["scope"] == "episodic:operator"`,
-`entry["version"] == "memory-v1"` and `entry["digest"] == content_digest(entry["value"])`, and the
-reader (`rows_to_envelopes`) already fell back with the same three expressions. One declaration was
-added for the version string and both sides use it.
-
-**The control, so the class cannot come back:**
-`tests/unit/test_no_module_uses_an_undefined_name.py` runs the same sweep and asserts zero findings,
-asserts the sweep examined at least 2 000 files (so a broadened exclude cannot read as clean), and
-demonstrates on a scratch file that the same invocation reports F821 for a name nobody defined.
-**Injected-defect evidence:** the three new tests were copied into the pristine worktree at
-`2c44b25`, where they fail — the sweep on the 11 real findings, both clock tests on the `NameError`,
-alongside the repository's own provenance test failing for the same reason.
-
-**Pre-existing red pair, carried rather than fixed here.**
-`tests/unit/test_capability_screen_triage.py` fails 2 of 11 in *both* trees — measured identically in
-`/tmp/pristine`, so it is not caused by this work. Both failures concern one row
-(`perf.bounded_concurrency` / `DEFAULT_MAX_CONCURRENT`) reporting `module_reached=True` with
-`uncalled=False` where the tests assert `uncalled is True`. Both readings make sense, so which is
-wrong is a question about that screen rather than about this class; it is recorded in the backlog as
-**F-56** with the evidence instead of being folded in.

@@ -46,11 +46,11 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
 | 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | confirmed | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
 | 18 | **F-48** any authenticated user can read and delete another user's signal alerts | confirmed | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
-| 19 | **F-49** the trade journal cannot store or return a single entry | confirmed | The table and the API model disagree about what an entry *is*: `trade_journal` holds title/notes/tags/emotion, `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raises `ValidationError` → **500** for every stored row; the write path adds a foreign key to `trades`, a table holding **0** rows after two filled orders. `/journal` is therefore empty for every account, and WP-07's `/journal/:id` route is shipped but blocked on this. |
+| 19 | **F-49** the trade journal cannot store or return a single entry | **FIXED 2026-10-13** (the ledger half remains) | The table and the API model disagreed about what an entry *is*: `trade_journal` held title/notes/tags/emotion while `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raised `ValidationError` → **500** for every stored row; the write path added a foreign key to `trades`, a table holding **0** rows after two filled orders; and behind the first break sat a second (driver `datetime`s against a model that declares strings). **Repaired:** the snapshot columns are added (migration `a9b8c7d6e5f4`, nullable, mirrored in the model), the model stops requiring what a note cannot supply, the write path stores what the model carries and refuses an unknown `trade_id` with 404 instead of an `IntegrityError`-as-500, PATCH persists the four fields it declared and dropped, statistics answer 503 rather than a measured zero, and the page renders absence as absence. A strict `xfail` became a passing test. **Remaining:** `trades` is still never written by a paper fill, so a named `trade_id` still meets the (now honest) 404. |
 | 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | confirmed | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
 | 21 | **F-51** the startup gate serves one spelling of a namespace and gates the other | confirmed | `_STARTUP_GATE_ALWAYS_ALLOW` lists `/api/superadmin`, `/api/billing`, … and the check is `path.startswith(prefix)`, so the `/api/v1/...` alias of each is refused with **503 “Server is starting up”** for the whole warm-up — while the file's own comments say those namespaces are exempt precisely so billing/plans/landing work before startup finishes. Measured live: same second, same token, v0 **200**, v1 **503**. **Fixed here** (derived, not re-listed): with the gate provably active, `/api/v1/superadmin/alerting/rules` → **401** while `/api/v1/trading/positions` and its v0 twin both stay **503**. |
 
-Methodology corrections `MC-1`…`MC-13` are grouped at the end and are **not** defects: they record where
+Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
 caveated as a result.
@@ -1335,6 +1335,43 @@ work once the endpoint does), pinned the mismatch with a **strict `xfail`** in
 `tests/integration/test_record_routes_resolve.py` so the marker must be removed when it is fixed, and reported
 the page as blocked rather than pretending the drill-down is proven end-to-end.
 
+### Repaired 2026-10-13 — and the canonical shape was in the route names
+
+The remedy needed a decision about which representation is canonical. The code already answered it:
+the endpoints are `/api/journal/trades`, the response is a trade snapshot with a note attached, the
+list filter reads a `symbol` column that did not exist, and `trade_id` is nullable with
+`ON DELETE SET NULL` precisely because a note may stand alone. So **both** shapes are real and the
+table was simply missing the half the API answers with. The fix adds it; nothing was dropped and no
+existing row was rewritten.
+
+**Changed** (all additive):
+
+| Where | What |
+|---|---|
+| `alembic/versions/a9b8c7d6e5f4_*.py`, `database/models.py` | `symbol, side, entry_price, exit_price, size, pnl, opened_at, closed_at, followed_rules` added to `trade_journal`, every one nullable. The migration is guarded per column like its siblings, because a deployment stood up by `create_all()` already has them and an unguarded `add_column` fails there — the MIGRATE-OVER-CREATEALL defect one migration later. A duplicate revision id (`f1a2b3c4d5e6` was already taken) was caught by `test_migrations_run_over_a_create_all_database.py`, which is what that test is for. |
+| `api/journal.py` — `JournalEntry` | The trade fields became optional. A note that records no trade is still an entry, and a field that was never recorded reads as `None` rather than as a zero or a default that looks like a measurement. `followed_rules` in particular: `null` (never assessed) and `false` (assessed, deviated) are different facts. |
+| `api/journal.py` — `_row_to_dict` | Converts driver `datetime`s to the ISO strings the model declares, treats NULL tags as an empty list, and accepts a driver row or a plain mapping. The datetime conversion was a **second** break behind the first: even with the columns present, every read would still have raised `ValidationError` on `created_at`. |
+| `api/journal.py` — `create_entry` | Stores every field the model carries (it previously hard-wired `title`/`rating`/`setup_quality` to NULL and dropped the snapshot), parses caller ISO timestamps into real `datetime`s (a string into a DateTime column works only on SQLite), and answers **404 "no trade …"** for a `trade_id` the ledger does not hold, where a raw `IntegrityError` used to surface as a generic 500. |
+| `api/journal.py` — `update_entry` | Persists `exit_price`, `pnl`, `closed_at` and `followed_rules`. `JournalUpdate` declared all four and the handler silently discarded them: a caller closing a trade got a 200 and no change. |
+| `api/journal.py` — `get_stats` | **503** when the store cannot be read, with the reason; a readable-but-empty store still answers a real zero. Same doctrine as the alerting and performance surfaces (F-50, WP-04, WP-12). |
+| `frontend/src/pages/TradeJournal.tsx` | Every trade field widened to `\| null`. Three render defects fixed: `{!entry.followed_rules && <Rule deviation>}` labelled an unassessed entry a deviation — the worst direction to be wrong in; `new Date(null)` rendered 1 January 1970 as though it were a date; `entry.side.toUpperCase()` would throw and the Inspect link pointed at `/journal/null`. Absence now renders as absence ("No trade", "Opened: —"), the re-trade button requires a symbol, and the Inspect link requires an id. |
+
+**Evidence.** `tests/unit/test_the_journal_can_store_and_return_an_entry.py` — 8 tests against a real
+SQLite database built by `create_all()`: a note round-trips with its absences absent, a snapshot
+round-trips, the list endpoint's `symbol` filter reads a column that now exists, a PATCH persists all
+four fields it declares, an unknown `trade_id` is refused 404, a malformed timestamp is refused 422,
+statistics on an unreadable store are 503, and on a readable empty one a real zero. The **strict
+`xfail`** in `tests/integration/test_record_routes_resolve.py` is gone — as designed, it turned into a
+failure when the mapping was repaired, forcing the marker's removal — and the test passes.
+**Injected defect (display half):** the three render defects re-injected into a disposable copy of the
+page fail exactly the three tests written for them (3 failed / 2 passed, the two positive controls
+green in both states), then the file was restored and verified by `sha256sum -c`.
+**Still open, and not claimed fixed here:** `trades` is still empty after filled orders — the paper
+broker keeps its fills in its own session state — so a client that names a `trade_id` still gets the
+honest 404 until a fill writes the ledger row. That is the second half of this finding and the next
+package.
+
+
 ## F-50 — An unavailable Redis is silently replaced by an in-process store, so "not connected" and "empty" read the same
 
 **Class:** confirmed defect (an unmeasured value reported as a measurement; silent fallback) · **Confidence:**
@@ -1407,6 +1444,50 @@ distinguishes unconfigured from unreachable, and the other 32 modules answer wha
 branch already said. That is a correctness-neutral, operator-facing polish item, not a lie, and it is recorded
 here rather than claimed as done.
 
+## MC-14 — The correction register shipped a status its own code did not measure
+
+**Not a defect in the product.** Recorded because it is the one place in this repository where a
+document's status column is supposed to *be* the measurement, and it was not.
+
+`scripts/correction_register.py`'s `_p_meta_registry_agree()` compared the shipped model's meta file
+against its provenance registry with `raw = meta.get("validated_at") or meta.get("trained_at")` — a
+**validation** timestamp preferred over a **training** one. On this tree the two differ: the sidecar's
+`validated_at` is `2026-06-26T22:30:44Z` and its `trained_at` is `2026-06-26T22:30:43.543760Z`, and the
+probe's registry side resolved the earliest sha-carrying historical version (`2026-04-01`). The result
+was a measured `OWNER — the meta file and the registry disagree by 87 days about the same bytes`, and an
+owner-decision row derived from it.
+
+Meanwhile the register's prose for that same finding had been rewritten to say the probe *now* compares
+`trained_at` only, and to state the disagreement was obsolete. **The document claimed a correction the
+code did not contain** — in a file whose stated proposition is that statuses are measured rather than
+remembered. The tests asserting the corrected contract were present and **red**: at `801245b`/PR #384
+(2026-10-12, `manus/hardening-p0` — the merge is the shallow boundary of this checkout, so the authoring
+commit inside it is not resolvable here) `tests/unit/test_correction_register_gate.py` measured
+**6 failed / 18 passed**, identically in the working tree and in a pristine worktree at `2c44b25`, with
+`correction_register.py --check` printing `STALE — owner-decision section omits measured OWNER
+finding(s): MODEL-PROVENANCE-DISAGREES`. Five other findings' rows were correct throughout; the
+register was not wholesale wrong, it was wrong about one thing and confident about it.
+
+**Both halves were wrong for the same reason: two implementations of one question.** The script kept its
+own `_model_path` / `_model_training_time` / `_model_metadata` helpers, reading `registry.json` directly
+and selecting across historical versions; the platform has `ml.inference_engine._model_training_time`,
+bound to the active registry entry and preferring `trained_at`. The two disagreed, so the register was
+reporting a disagreement the platform did not have.
+
+**Repaired 2026-10-13.** Both model probes now read the runtime's own seams — `ie._saved`,
+`ie._model_training_time`, `InferenceEngine._load_meta` — so there is one implementation and it is the
+one the platform trades on; missing or malformed `trained_at` is `UNVERIFIED`, never agreement. The
+three parallel helpers are deleted, not left beside the originals. Measured after the repair:
+`test_correction_register_gate.py` **24/24**, `--check` agreeing at **104 findings · OPEN 2 · PARTIAL 6 ·
+OWNER 5 · UNVERIFIED 0 · FIXED 91** (was OWNER 6 / FIXED 90), and `MODEL-PROVENANCE-DISAGREES` measuring
+`FIXED` — which is what the prose had been claiming all along. `MODEL-166-DAYS-OLD` remains `OWNER`: the
+shipped artifact is past a 30-day limit and that decision is the owner's, unaffected by this.
+
+**Consequence for this audit's claims.** A register status is now read through the code the platform
+runs, so a future divergence between the register's prose and the runtime surfaces as a red probe rather
+than as a document that reads correct. It also means the register's figures quoted elsewhere in this
+audit were re-measured rather than inherited: `OWNER` fell from 6 to 5 on the same tree.
+
 ## MC-13 — The API-endpoint doc test failed inside a batch and passed in isolation, and the difference was not isolated
 
 **Not a defect in the product.** Recorded because it affects how much a "failed before and after" comparison
@@ -1442,6 +1523,13 @@ file was also run alone. Anyone re-running these selections should treat the end
 
 **Retracted/reworded as a result:** nothing in the register; the coverage table's unit-test denominator remains
 "unknown" (no full-suite run has completed here — it timed out at 61 % on the last attempt).
+
+**Closed 2026-10-13 — the denominator exists now.** A full `python -m pytest tests/ -q` completed here:
+**28 594 passed · 75 failed · 82 skipped · 2 xfailed · 1 error in 42 min 15 s**, with the 76 failing
+nodes listed by file in `IMPLEMENTATION-BACKLOG.md` §F-54 and two of those files since repaired
+(`test_correction_register_gate.py` 24/24, `test_api_endpoint_doc_is_generated.py` 9/9). The batch-vs-
+batch caveat above still stands as a caution about *comparisons*; it is no longer an excuse for an
+unknown denominator.
 
 ## F-51 — The startup gate serves one spelling of a namespace and gates the other
 

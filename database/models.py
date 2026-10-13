@@ -2220,6 +2220,24 @@ if SQLALCHEMY_AVAILABLE:
         setup_quality = Column(String(20), nullable=True)  # "A","B","C"
         lessons_learned = Column(Text, nullable=True)
         screenshot_url = Column(String(500), nullable=True)
+        # ── The trade snapshot (F-49) ────────────────────────────────────────
+        # `api/journal.py` answers with a model that requires these, and this
+        # table did not have them: every read of a stored row raised
+        # ValidationError, so the journal was empty for every account and the
+        # single-entry route answered 500. The route names settle which shape is
+        # canonical — `/api/journal/trades` — so the snapshot is added here and
+        # the note columns above are untouched. All nullable: an entry that
+        # records no trade is a note, and an unrecorded value stays absent
+        # rather than becoming zero.
+        symbol = Column(String(32), nullable=True)
+        side = Column(String(16), nullable=True)
+        entry_price = Column(Float, nullable=True)
+        exit_price = Column(Float, nullable=True)
+        size = Column(Float, nullable=True)
+        pnl = Column(Float, nullable=True)
+        opened_at = Column(DateTime(timezone=True), nullable=True)
+        closed_at = Column(DateTime(timezone=True), nullable=True)
+        followed_rules = Column(Boolean, nullable=True)
         created_at = Column(
             DateTime(timezone=True),
             server_default=func.now(),

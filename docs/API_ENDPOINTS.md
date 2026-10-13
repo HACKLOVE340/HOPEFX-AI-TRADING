@@ -329,6 +329,14 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/quality` | JWT | Data quality report — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/sentiment` | JWT | Current news sentiment signal for gold — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/tick` | JWT | Latest validated consensus tick. | Data Layer |
+| `GET` | `/api/devices/actions` | JWT | What has been proposed and sent from this deployment, newest first. | Devices |
+| `GET` | `/api/devices/actions/{action_id}` | JWT |  | Devices |
+| `GET` | `/api/devices/inventory` | JWT | Every adapter this deployment knows, with how much is *proven* about it. | Devices |
+| `GET` | `/api/devices/ledger/summary` | JWT | What has been observed to work here — and, explicitly, that it authorizes nothing. | Devices |
+| `GET` | `/api/devices/operative/catalog` | JWT | What can be run right now, and — if nothing can — exactly what is missing. | Devices |
+| `POST` | `/api/devices/operative/jobs` | JWT | Submit one bounded job through the actuator, and report how it ended. | Devices |
+| `POST` | `/api/devices/operative/jobs/{job_id}/cancel` | JWT | Ask the runner to cancel a job. | Devices |
+| `GET` | `/api/devices/{device_id}/capability` | JWT | One device's honest capability state, with the reason for each state. | Devices |
 | `GET` | `/api/dom/` | None | Get all tracked symbols. | Depth of Market |
 | `GET` | `/api/dom/stats` | None | Get service statistics. | Depth of Market |
 | `GET` | `/api/dom/{symbol}` | None | Get order book for a symbol. | Depth of Market |

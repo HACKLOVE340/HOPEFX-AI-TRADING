@@ -211,23 +211,20 @@ def test_journal_route_answers_404_for_an_unknown_trade(client):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F-49: trade_journal has no symbol/side/entry_price/size/opened_at column, "
-    "so JournalEntry(**) raises ValidationError on any existing row — verified with a "
-    "seeded ledger row, see the WP-07 step 2 landing entry",
-)
-def test_the_journal_can_return_a_row_it_has_stored(monkeypatch):
-    """The journal's read path is expected to work once F-49 is fixed.
+def test_the_journal_can_return_a_row_it_has_stored():
+    """F-49, fixed 2026-10-13 — this test used to be a **strict** xfail.
 
-    This is a ``strict`` xfail on purpose. The defect is not "the endpoint is
-    missing" — it is that the response model describes a trade while the table
-    stores a note, so ``get_entry`` raises before it can answer, and the list
-    endpoint would do the same on any non-empty table (it only returns ``[]``
-    today because the table is empty everywhere). A strict xfail turns into a
-    failure the moment someone repairs the mapping, which forces the marker to be
-    removed rather than leaving a test that quietly starts passing for the wrong
-    reason or a known break that nobody notices.
+    The defect was that the response model described a trade while the table
+    stored a note, so ``get_entry`` raised ``ValidationError`` before it could
+    answer, on any stored row, and the list endpoint would have done the same on
+    any non-empty table. The strict marker was deliberate: it turned into a
+    failure the moment somebody repaired the mapping, forcing the marker to be
+    removed rather than letting a known break pass unnoticed. It did exactly
+    that — the row below is note-shaped and it now reads.
+
+    The repair added the snapshot columns and stopped the model requiring what a
+    note cannot supply; the assertion that the trade fields come back as
+    ``None`` is the part that keeps "absent" from being rendered as a zero.
     """
     import api.journal as journal
     from api.auth import TokenPayload
@@ -247,11 +244,17 @@ def test_the_journal_can_return_a_row_it_has_stored(monkeypatch):
         "created_at": "2026-10-13T00:00:00+00:00",
         "updated_at": "2026-10-13T00:00:00+00:00",
     }
-    user = TokenPayload(sub="u", role="trader")
-    # Whatever the fix is, this must stop raising and start returning an entry.
+    _user = TokenPayload(sub="u", role="trader")
     entry = journal.JournalEntry(**journal._row_to_dict(row))
     assert entry.trade_id == "t"
-    assert user.sub == "u"
+    # The note this row holds survives, and the trade fields it does not hold
+    # are absent rather than defaulted.
+    assert entry.notes == "words"
+    assert entry.emotion == "calm"
+    assert entry.symbol is None
+    assert entry.entry_price is None
+    assert entry.opened_at is None
+    assert entry.followed_rules is None
 
 
 def test_alerts_route_is_registered_and_gated(client):

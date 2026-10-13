@@ -97,7 +97,19 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   .venv/bin/python -m pytest tests/unit/test_an_incident_is_not_an_empty_store.py \
                                tests/unit/test_an_unreachable_redis_is_not_replaced_outside_development.py \
                                tests/unit/test_token_revocation_survives_redis.py -q
+  # The register's own gate, including the two model-provenance probes:
+  .venv/bin/python -m pytest tests/unit/test_correction_register_gate.py -q
+  .venv/bin/python scripts/correction_register.py --check
+  # The trade journal (F-49) — the unit suite needs no server; the integration
+  # route test needs the Redis protocol, which this host emulates:
+  .venv/bin/python -m pytest tests/unit/test_the_journal_can_store_and_return_an_entry.py -q
+  .venv/bin/python -m pytest tests/unit/test_no_module_uses_an_undefined_name.py \
+                               tests/unit/test_a_verified_stamp_is_read_not_guessed.py -q
+  .venv/bin/python -m pytest tests/unit/test_migrations_run_over_a_create_all_database.py -q
   .venv/bin/python scripts/doc_metrics.py --check
+  .venv/bin/python scripts/docs_freshness.py
+  .venv/bin/python scripts/gate_evidence.py --check
+  .venv/bin/python scripts/api_documentation_generator.py --check
   (cd frontend && npx tsc --noEmit)
   (cd frontend && npx vitest run src/test/)
   .venv/bin/python -m pytest tests/unit/test_operative_execution.py \
@@ -116,4 +128,14 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   (cd frontend && npx vitest run src/test/operative_surface_contract.test.tsx src/test/hub_media_depth.test.tsx)
   .venv/bin/python scripts/ci/gate_package_ownership.py
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node prototype-traverse.mjs)
+  # Frontend halves that belong to the repairs above:
+  (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
+
+Integration tests need a Redis-protocol server. With a real one:
+  redis-server --port 6379
+On a host that has no server binary, this repository ships an EMULATED stand-in —
+labelled as such, and so are any results that depend on it:
+  .venv/bin/python audit-2026-10/redis_protocol_standin.py --check
+  .venv/bin/python audit-2026-10/redis_protocol_standin.py &
+  .venv/bin/python -m pytest tests/integration/test_record_routes_resolve.py -q
 EOF
