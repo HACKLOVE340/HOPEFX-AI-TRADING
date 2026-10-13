@@ -903,16 +903,24 @@ number like "75 failed" is only useful with the queue attached:
 Not one of these is a *new* observation about the platform: each was already failing before this turn,
 and the value here is the denominator and the grouping.
 
-**Progress against that queue (2026-10-13, later):** 28 of the 76 nodes are now explained *and* fixed —
+**Progress against that queue (2026-10-13, latest):** 28 of the 76 nodes are explained *and* fixed —
 6 `test_correction_register_gate.py` (24/24), 11 `test_crash_recovery.py` (**F-58**, 20/20 with the
 app's store wired first), 10 `test_capability_broker_audit.py` and 1
 `test_capability_reference_vertical_slice.py` (**F-59**, 51/51 across the capability files). The
 remaining ~48 are **not** claimed: several are known to pass alone and fail in a batch, which is where
-F-58 and F-59 both came from, and each remaining family gets a measured diagnosis rather than a guess. None has been diagnosed yet, and each will be
-fixed under the owner's 2026-10-13 instruction rather than entered as a note — the sweep of a class
-(report §10) is the precedent for what that looks like when it works. The two largest families
-(crash recovery, broker capability audit) are named as families because they are plausibly one root
-cause each, which would make them two packages instead of twenty-one tests.
+F-58 and F-59 both came from, and each remaining family gets a measured diagnosis rather than a guess.
+Every one of them gets fixed, not noted — that is the owner's 2026-10-13 instruction, and the sweep of
+a class (report §10) is the precedent for what that looks like when it works. The two largest families
+(crash recovery, broker capability audit) were named as families because each was plausibly one root
+cause, and each turned out to be exactly that.
+
+**The gate sweep, separately.** Enumerating the gates with `ls scripts/ci/gate_*.py` and running all
+nineteen bare left two red. `gate_d_model_accuracy.py` was a real defect and is fixed (**F-60**).
+`gate_candidate_model.py` raises `ModuleNotFoundError: No module named 'ml'` when run bare: CI sets
+`PYTHONPATH: .`, so its red state is *by design* — with the path set it fails correctly closed
+(`BLOCKED — candidate artifact missing`), which report §7 measured on 2026-10-08. The bare-run
+ergonomics are the thing to fix (a gate a developer cannot run the way CI runs it is a gate that
+gets ignored), and that is the next item, not a claimed fix.
 
 ## 4. Deliberately not in the backlog
 
@@ -954,6 +962,9 @@ real money.
 | Repairs found while verifying (2026-10-13) | `gate_package_ownership`: `devices/` registered with `forbidden_importers = [brokers, execution, risk, strategies, backtesting]`; `persistence/` and `migrations/` registered as measured (F-53); `api`/`tests` allowed to import `devices`. `frontend_emoji_ratchet`: the hub's transport glyphs are Lucide SVGs. `frontend_size_ratchet`: eight numeric spacing utilities in four pages → the repository's own `px-chip-x`/`py-chip-y`/`mr-s1` tokens; count back to the 1 275 baseline. `test_one_declaration_of_the_frontend_artifact`: the build output was rebuilt from source. `audit-2026-10/bootstrap.sh`: the import check demanded `jose`, which this repository deliberately no longer installs (`tests/unit/test_jwt_pyjwt.py` asserts `from jose` is absent), so a correct environment failed the check and the script stopped before `npm ci`; it now checks `jwt`/`joserfc` and completes end to end. | All four controls now exit 0, each verified red at `2c44b25` in a **pristine worktree** before the repair. `gate_evidence.py --check` 42/42/0 with `note` fields recording each repair; `doc_metrics --check` 0 drifted; `docs_freshness` 0 blocking. Commits `d92e47b`, `3480e16`. | **LANDED** |
 | The undefined-name class, swept (2026-10-13) | `ai/jobs/runner.py`: `import os` (the job runner's capacity control could not run at all). `ai/memory/tiers.py`: `remember()` gains the `tenant_id`/`scope`/`version` parameters its body already referenced and validated, records them on the entry with the defaults the module's own reader already fell back to, and stores `content_digest(value)`; one `MEMORY_ENTRY_VERSION` declaration shared by writer and reader. `brokers/oanda_paper_clock.py`: the "do not overwrite a running stamp" branch reads the masked account from the stamp, the unverified-stamp branch now discards the discarded stamp's start time as well (it could open the live gate on the day a seed file was written), and the verbatim-duplicated guard is one guard. My own two sites: `Iterable` imported in `devices/execution.py`; `subprocess` imported once in the artifact test. `examples/generate_proof_artifacts.py`: the malformed `noqa` directive replaced by a reason on its own line. New tests: `test_no_module_uses_an_undefined_name.py` (3), `test_a_verified_stamp_is_read_not_guessed.py` (2). | **F-56 as well:** `scripts/capability_callers.py` now searches source files only, because a symbol named in a Markdown document was counting as a production caller — measured over one tree, **0 flagged rows with prose counted, 23 with source only**; `test_capability_screen_triage.py` 11/11 (was 2 failed in every worktree), and three new tests in `test_capability_callers.py` (14/14) that fail on the untouched instrument. **Instrument:** `ruff --select F821` over 2 502 files → **11 findings in 4 files; 0 now**. **54 → 125** in the seven operator-memory suites (47 of the failures were this one root cause). The four job-runner tests: **4 failed → 21 passed**, and a job submitted through `get_runner()` ran to `succeeded` with its result. Capacity measured live: default 4, `8` honoured, `99` and garbage fall back to 4. **Injected-defect evidence:** the new tests copied into `/tmp/pristine` → the sweep fails on the 11 findings, both clock tests fail on the `NameError`, and the repository's own provenance test fails with it. | **LANDED** |
 | F-49 — the trade journal (2026-10-13) | `alembic/versions/a9b8c7d6e5f4_*.py` (new) + `database/models.py`: the snapshot columns `symbol, side, entry_price, exit_price, size, pnl, opened_at, closed_at, followed_rules`, all nullable, each guarded so a create-all database is not broken. `api/journal.py`: the trade fields of `JournalEntry` became optional, `_row_to_dict` converts driver datetimes and accepts a row or a mapping, `create_entry` stores the whole snapshot and answers **404** for an unknown `trade_id` (was `IntegrityError`-as-500), `update_entry` persists the four fields it declared and silently dropped, `get_stats` answers **503** for an unreadable store instead of a measured zero. `frontend/src/pages/TradeJournal.tsx`: every trade field nullable, absence rendered as absence, the deviation badge only on an explicit `false`, the re-trade button requires a symbol, the Inspect link requires an id. New tests: `tests/unit/test_the_journal_can_store_and_return_an_entry.py` (8), `frontend/src/test/journal_absence_is_not_a_zero.test.tsx` (5). | **The strict `xfail` is gone** — as designed it turned into a failure the moment the mapping was repaired, forcing the marker off — and `test_record_routes_resolve.py::test_the_journal_can_return_a_row_it_has_stored` passes (Redis protocol served over TCP by fakeredis in this sandbox, labelled). The 8 tests run against a real SQLite database built by `create_all()`: a note round-trips with its absences absent, a snapshot round-trips, the `symbol` filter reads a column that exists, PATCH persists all four declared fields, an unknown trade is 404, a malformed timestamp 422, an unreadable store 503, a readable empty store a real zero — and one of them is the second break behind the first, the driver's `datetime`s against a model that declares strings. **The repository's own control caught my mistake:** the revision id I first chose was already taken, and `test_migrations_run_over_a_create_all_database.py` failed with `CycleDetected` until it was renamed, then 4/4. **Injected defect (display half):** the three render defects re-injected into a disposable copy of the page fail exactly the three tests written for them (3 failed / 2 passed, the two positive controls green in both states), then the file was restored and verified by `sha256sum -c`. `tsc` clean; all six frontend ratchets and `gate_frontend_artifact` pass. | **LANDED** (the ledger writer is F-49's remaining bullet in §6) |
+| F-58 — the state store follows the event loop (2026-10-13) | `execution/redis_state.py`: `client_factory` + `_client_for_running_loop()` (re-derives per running loop, reuses within one, keeps and logs the old client if the factory raises), `_r` becomes a property, `create_state_store(...)`. `core/startup_factories.py::init_position_manager` wires `aioredis.from_url(..., decode_responses=False)`. `tests/conftest.py`: autouse `_clear_the_order_intent_journal` clears the journal **before and after** each test (the session sweeper never covered it). New tests: `tests/unit/test_the_state_store_follows_the_event_loop.py` (3). | 3 passed here / 2 failed at `2c44b25`. Ordered repro `pytest /tmp/loop_probe_first.py tests/unit/test_crash_recovery.py`: 7 failed / 13 passed → **20 passed ×2**. | **LANDED** |
+| F-59 — a scope-less invocation can be recorded (2026-10-13) | `core/ai_tool_permissions.py`: `NO_ACTIVE_SCOPE = \"<none>\"` + `audit_binding_hash(action, parameters, requester, scope)` — the audit-side binding, same digest, absence as `<none>`, which cannot collide with a real scope; `ai/capabilities/broker.py::invoke_audited_enveloped` calls it. The approval-side guard is untouched. | 10 failures + 1 slice failure (`ValueError: scope is required`) → **51 passed** across the five capability/broker files; `test_tool_authorization_binding.py` still asserts the refusal. | **LANDED** |
+| F-60 — the sidecar digest has one declaration (2026-10-13) | `ml/artifact_provenance.py` (new): `SIDECAR_DIGEST_FIELDS` (`model_sha256` canonical, `artifact_sha256` the alias the shipped sidecar and the freshness path carry), `sidecar_digest()`, `recorded_digest_fields()`, `digest_matches()`. The four readers now go through it: `ml/verify_model.py` (both checks **and** the trade-ledger check), `ml/inference_engine.py::_model_training_time` (absent digest stays allowed and reported; a self-contradicting sidecar refuses), `portfolio/strategy_allocator.py` (pod seeding, with the reason logged instead of \"mismatch\"). `tests/unit/test_gate_d_model_accuracy_injections.py`: the mirror now carries the module the verifier imports, and the real-tree assertion no longer expects the defect's own message. New tests: `tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py` (34). | `python -m ml.verify_model` bare: two `model_sha256` refusals → one true one (`trade evidence unavailable`). CI form unchanged: `PAPER QUARANTINE`, exit 0. Allocator warning gone. 34 passed; 135 passed across the five digest-adjacent files; 263 passed across the eleven inference files. Five injected defects each failed exactly their tests in a disposable copy, then the copy returned to 34 passed. | **LANDED** |
 | A register status the code did not measure (2026-10-13, MC-14) | `scripts/correction_register.py`: both model probes now read `ml.inference_engine`'s own seams — `_saved`, `_model_training_time`, `InferenceEngine._load_meta` — so there is one implementation of "when was this model trained" and it is the one the platform trades on; the parallel `_model_path` / `_model_training_time` / `_model_metadata` helpers are deleted. `docs/audit/CORRECTION_REGISTER.md` regenerated; `docs/API_ENDPOINTS.md` regenerated (8 `/api/devices/*` routes had shipped without it). Also the backlog's own landed table: one row carried a fifth cell and two pipes inside a code span split another, so two rows of the record rendered wrong; both are now four-cell rows with the same text. | The probe preferred `validated_at` over `trained_at`, so it reported an **87-day disagreement the platform did not have** while the register's prose described the corrected comparison — a document claiming a fix the tree did not contain, in the file whose status column is supposed to *be* the measurement. `tests/unit/test_correction_register_gate.py` **6 failed / 18 passed** before (**identically in a pristine worktree at `2c44b25`**) and **24/24** after; `--check` now agrees at **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91** (was OWNER 6 / FIXED 90); `doc_metrics --check` 0 drifted; `docs_freshness` 0 blocking. | **LANDED** |
 | The Redis protocol stand-in, in the tree (2026-10-13) | `audit-2026-10/redis_protocol_standin.py` (new): serves the Redis protocol over loopback with `fakeredis.TcpFakeServer`, refuses any non-loopback bind, has a `--check` mode, and states in its own docstring that it is an emulated server and that claims needing real Redis semantics stay unverified. `audit-2026-10/bootstrap.sh` gained it plus the journal, migration and register suites in its verification block. | This host has no `redis-server` binary, so 11 integration tests were unrunnable. With the stand-in up, `tests/integration/test_record_routes_resolve.py` is **7 passed / 1 error** — the error being F-57, the shutdown hang, which is pre-existing. The capability now lives in the repository instead of in a chat log, which is what the owner's reset-proofing instruction asks for. | **LANDED** |
 
@@ -1084,6 +1095,54 @@ measured and not endorsed — a repository layer is a review decision. **F-49 is
 last item that was "documented, not patched"**, which the owner's 2026-10-13 instruction removes: it is
 next.
 
+### F-60 — four readers, two field names, one artifact digest (2026-10-13) — FIXED
+
+**The finding.** `scripts/ci/gate_d_model_accuracy.py` was one of two gates that fail when every
+`scripts/ci/gate_*.py` is run bare. Its report said
+`advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact`. Nothing was missing and
+nothing disagreed — the sidecar records the digest under `artifact_sha256`, and that value equals the
+recomputed digest of `advanced_oos.pkl` **and** the registry's `sha256` for `xgb_horizon5_v3`. Four readers
+asked for the digest by name and had picked two different names:
+
+| reader | asked for | behaviour before |
+|---|---|---|
+| `ml/verify_model.py::verify_live_evidence` | `model_sha256` | refused |
+| `ml/verify_model.py::verify` | `model_sha256` | refused |
+| `ml/verify_model.py::validate_trade_evidence` (the ledger) | `model_sha256` | refused |
+| `ml/inference_engine.py::_model_training_time` (freshness) | `artifact_sha256` | passed, and **silently skipped** the check when neither name was present |
+| `portfolio/strategy_allocator.py` (pod seeding) | `model_sha256` | logged *"Production pod not seeded: active model artifact mismatch"* and declined to seed |
+
+So the gate could not be passed by an artifact produced by the path that wrote the sidecar — a control that
+cannot pass, the mirror of the "control that cannot fail" this backlog keeps finding — and the one reader that
+did read the right name was also the one that would stay quiet if the name ever changed again.
+
+**The fix.** `ml/artifact_provenance.py` (new): `SIDECAR_DIGEST_FIELDS`, `CANONICAL_DIGEST_FIELD`,
+`sidecar_digest()`, `recorded_digest_fields()`, `digest_matches()`. Canonical is `model_sha256`, because that
+is what the only writer in the tree (`ml/train_advanced.py`) produces; `artifact_sha256` is read because that is
+what the shipped sidecar and the freshness path carry. Two known fields that disagree yield **no** digest. The
+freshness path keeps working on an absent digest — the binding there is the registry entry, checked against the
+recomputed digest first — but reports the absence, and refuses when the sidecar contradicts *itself* rather
+than downgrading a contradiction to an absence.
+
+**Measured.** `python -m ml.verify_model` bare: two `model_sha256` refusals → one refusal naming the true
+remaining reason (`trade evidence unavailable … No such file or directory`; this repository ships no live
+ledger). `ENVIRONMENT=testing ML_CI_MODE=true python -m ml.verify_model --ci-quarantine`:
+`PAPER QUARANTINE (no live evidence) — active=xgb_horizon5_v3 sharpe=1.52 n_trades=2016 horizon=5
+state=quarantined`, exit 0, before and after. `StrategyAllocator()` at `2c44b25` logs the spurious mismatch
+warning twice; in this tree, not once.
+
+**Evidence.** `tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py` — **34 tests** over the four
+readers and the declaration. Five injected defects in a disposable copy each failed exactly the tests that name
+them (single-name lookup in the verifier / the allocator / the freshness path, the contradiction rule removed,
+values stringified), and the copy returned to 34 passed after every restore.
+`tests/unit/test_gate_d_model_accuracy_injections.py` gained `ml/artifact_provenance.py` in its mirror — a
+mirror of a module that imports something is not a mirror without it — and its real-tree assertion stopped
+expecting the defect's own error message.
+
+**Also folded in, and honestly labelled:** `docs/audit/2026-10-08-full-repo-verification.md` §7 had recorded
+Gate D as *"not a defect — my first run was wrong, not the gate"*. The CI half of that was right; the bare half
+was a real defect and is now corrected in place, with the old wording kept so the correction is legible.
+
 **NOT landed — and why:**
 
 * **WP-07 step 3** (blotter columns and saved views) and **WP-10 / WP-11** — `NEEDS-DESIGN-APPROVAL`.
@@ -1120,12 +1179,11 @@ next.
    per-record freshness probe. Neither is invented.
 4. The registry's `type` for 28 of the 64 panels is `unknown` with `type_basis: null`, because no
    keyword rule matched. An absent type is reported as absent rather than defaulted to `chart`.
-5. `gate_package_ownership` fails — **21 violations**, all pre-existing: `core/ai_tool_permissions.py:24`,
-   17 in `social/profiles.py` (WP-03's `ProfileStore`/`FollowStore` are among them), and 3 in `tests/`. Not
-   repaired here: it is outside every package in this backlog, it was failing before the session's first
-   checkpoint, and the gate has no baseline mechanism — treating an existing violation as a threshold to
-   lower is the thing this repository's rules forbid. The count is stated as 21 rather than the "3" an
-   earlier row carried, which came from a filtered `grep` and was wrong.
+5. ~~`gate_package_ownership` fails — **21 violations**~~ — **SUPERSEDED 2026-10-13.** The count (21, from a
+   filtered `grep` that had earlier said "3") was accurate when written, and the limit no longer holds: the
+   register was repaired (23 violations at `2c44b25`, see §3, *Repairs found while verifying*) and the gate
+   now exits 0 — *"Package register and import edges match the repository"*. Kept rather than deleted, because
+   a limits list that quietly loses the limits it worried about stops being a limits list.
 
 **Known limits of WP-09, stated rather than implied:**
 

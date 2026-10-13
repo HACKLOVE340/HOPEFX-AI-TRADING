@@ -536,16 +536,24 @@ class StrategyAllocator:
                 active = manifest["versions"][manifest["active_version"]]
                 artifact = saved / "current.pkl"
                 digest = active["sha256"]
+                from ml.artifact_provenance import digest_matches
                 from ml.model_registry import sha256_file
 
+                recorded_ok, recorded_why = digest_matches(meta, digest)
                 if (
                     not artifact.is_symlink()
                     or not artifact.is_file()
                     or artifact.resolve() != (saved / Path(active["file"]).name).resolve()
                     or sha256_file(artifact) != digest
-                    or meta.get("model_sha256") != digest
+                    or not recorded_ok
                 ):
-                    logger.warning("Production pod not seeded: active model artifact mismatch")
+                    # The digest is recomputed above; this is the sidecar's own
+                    # record of it, read through the one declaration that knows both
+                    # field names. Before 2026-10-13 it asked only for
+                    # `model_sha256`, so the shipped sidecar's `artifact_sha256`
+                    # made this log "active model artifact mismatch" — and refuse to
+                    # seed the production pod — for a digest that matched exactly.
+                    logger.warning("Production pod not seeded: %s", recorded_why or "active model artifact mismatch")
                     return
                 pod = StrategyPod(
                     name="xgb_horizon5",

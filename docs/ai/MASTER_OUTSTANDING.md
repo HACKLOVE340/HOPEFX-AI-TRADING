@@ -7939,6 +7939,10 @@ returns but does not attest to the active serving model. Claimed metrics or a
 report's `model_sha256` field alone cannot prove that the model generated the
 trades or that market data was authentic.
 
+The field that carries that digest is declared once as of 2026-10-13 — the sidecar on disk records
+`artifact_sha256` and every reader now reads both that name and the trainer's `model_sha256`; see the dated
+entry at the end of this file.
+
 The shipped model lacks real artifact-associated trade evidence. CI's explicit
 paper-only quarantine is a negative proof that live authorization stays refused,
 not proof of a working trading edge. A current licensed XAUUSD data source,
@@ -8292,3 +8296,40 @@ resolved in `test_docs_freshness.py`, `test_execution_engine.py`, and
 file has one final newline. Changed-file Ruff lint, format check, and Python
 compilation pass. Full repository pre-commit and pytest remain unverified in
 this partial workspace.
+
+## 2026-10-13 — One declaration for the sidecar's artifact digest (Gate D's checks can be satisfied again)
+
+`scripts/ci/gate_d_model_accuracy.py` was the only red gate left in a sweep of all nineteen
+`scripts/ci/gate_*.py` that was not already explained, and its own report said
+`advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact`. Nothing was missing and
+nothing disagreed. The shipped `ml/saved_models/advanced_oos_meta.json` records the digest under
+`artifact_sha256`, the value equals the recomputed digest of `advanced_oos.pkl` and the registry's `sha256` for
+`xgb_horizon5_v3` — but four readers asked for it by name and had picked two different names: the verifier's two
+checks and the trade-ledger check asked for `model_sha256` (the name `ml/train_advanced.py` writes), the
+freshness path asked for `artifact_sha256` and **skipped the check when neither name was present**, and the
+allocator asked for `model_sha256` and so logged *"Production pod not seeded: active model artifact mismatch"* on
+every start-up for a digest that matched.
+
+`ml/artifact_provenance.py` now holds the field set and the read: canonical `model_sha256` (what the writer
+produces), alias `artifact_sha256` (what the shipped sidecar and the freshness path use), both read, and two
+known fields that disagree yield no digest rather than a winner. A sidecar with no digest keeps the freshness
+path working — the binding there is the registry entry, which is checked against the recomputed digest first —
+but the absence is reported instead of skipped, and a self-contradicting sidecar refuses instead of being
+downgraded to an absence.
+
+Measured, same tree and same files: `python -m ml.verify_model` bare went from two `model_sha256` refusals to
+one refusal that names the true remaining reason (`trade evidence unavailable … No such file or directory` —
+this repository ships no live ledger), and the CI form
+`ENVIRONMENT=testing ML_CI_MODE=true python -m ml.verify_model --ci-quarantine` prints
+`PAPER QUARANTINE (no live evidence)` and exits 0, as it did before. The allocator's spurious warning is gone.
+
+The gate's *bare* red state is by design and stays: this repository ships no `trade_evidence.json`, so a strict
+run refuses for the absence of a live ledger. What changed is that it no longer refuses for the digest.
+
+`tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py` (34 tests) covers the four readers and the
+declaration on real files; five injected defects in a disposable copy each failed exactly the tests that name
+them. `tests/unit/test_gate_d_model_accuracy_injections.py` also mirrors `ml/artifact_provenance.py` now — a
+mirror of a module that imports something is not a mirror without it — and its one assertion about the real tree
+was updated: it had recorded `model_sha256` as the expected bare failure, which was the defect's own error
+message.
+

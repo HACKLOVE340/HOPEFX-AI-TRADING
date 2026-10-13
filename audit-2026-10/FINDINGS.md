@@ -1580,6 +1580,73 @@ middleware under test was returning early and every assertion about it was vacuo
 `STARTUP_GATE=true` explicitly. A control that is switched off in the environment where its test runs is not
 being tested — the same shape as F-50, one layer up in the test harness.
 
+## F-60 — Four readers, two field names, one artifact digest: a control that could not pass
+
+**Class:** confirmed defect (a verification gate that refused a correct artifact, and a check that silently
+skipped) · **Confidence:** high — every claim below is a measured value, not a reading of the code ·
+**Fixed:** yes, in this session · **Found:** 2026-10-13, from the only red gate in an all-gates sweep
+
+`scripts/ci/gate_d_model_accuracy.py` was one of two gates that fail when every gate is enumerated with
+`ls scripts/ci/gate_*.py` and run bare. Its own report named the reason:
+
+```
+[1] trade evidence unavailable or invalid at ml/saved_models/trade_evidence.json
+[2] advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact   ← before the fix
+```
+
+Row [2] was the defect, and it describes a refusal, not a mismatch. What was actually on disk:
+
+| record | field | value |
+|---|---|---|
+| `ml/saved_models/advanced_oos_meta.json` | `artifact_sha256` | `dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4` |
+| recomputed from `ml/saved_models/advanced_oos.pkl` | — | `dc7454d8…` (identical) |
+| `ml/saved_models/registry.json` → `versions.xgb_horizon5_v3.sha256` | `sha256` | `dc7454d8…` (identical) |
+| `ml/saved_models/current.pkl` | symlink | resolves to `advanced_oos.pkl` |
+
+The digest was present, correct, and agreed with every other record of it. Four readers asked for it by name,
+and each had picked a different name:
+
+| reader | asked for | behaviour on this artifact |
+|---|---|---|
+| `ml/verify_model.py` (`verify_live_evidence`) | `model_sha256` | refused |
+| `ml/verify_model.py` (`verify`) | `model_sha256` | refused |
+| `ml/verify_model.py` (`validate_trade_evidence`, the ledger) | `model_sha256` | refused |
+| `ml/inference_engine.py` (`_model_training_time`, the staleness/freshness path) | `artifact_sha256` | passed — **and skipped the check entirely when neither name was there** |
+| `portfolio/strategy_allocator.py` (pod seeding) | `model_sha256` | logged *"Production pod not seeded: active model artifact mismatch"* and declined to seed |
+| `ml/train_advanced.py` (the writer) | `model_sha256` (writes) | — |
+
+So the gate could not be passed **by an artifact produced by the path that wrote that sidecar**, which is the
+mirror image of the defect this register keeps finding: not a control that cannot fail, a control that cannot
+pass. Every other promotion check — Sharpe, `n_trades`, `state`, `horizon`, `oos_accuracy` — passed on the same
+artifact. On top of it, the allocator's message reported a "mismatch" that did not exist: a lookup miss wearing
+the name of a integrity failure, which is exactly the kind of wording that teaches an operator to ignore it.
+
+**Measured before/after, same machine, same files:** `python -m ml.verify_model` bare → two `model_sha256`
+refusals (before) / one refusal, `trade evidence unavailable … No such file or directory` (after). The CI form
+`ENVIRONMENT=testing ML_CI_MODE=true python -m ml.verify_model --ci-quarantine` → `PAPER QUARANTINE`, exit 0,
+before and after. Construing the allocator: `StrategyAllocator()` in the pristine tree at `2c44b25` logs
+`Production pod not seeded: active model artifact mismatch` twice; in this tree it logs nothing.
+
+**The fix.** `ml/artifact_provenance.py` is the single declaration of the field set and the single reader.
+`model_sha256` is canonical because it is what the only writer in the tree produces; `artifact_sha256` is read
+because that is what the **shipped** sidecar and the freshness path use. Two known fields that disagree yield no
+digest at all — a contradiction between two records of the same fact is not a fact. A sidecar that records no
+digest keeps the freshness path working (the binding there is the *registry entry*, which is checked against the
+recomputed digest first) but now says so in the log instead of skipping in silence, and a sidecar that
+contradicts **itself** refuses rather than being downgraded to an absence.
+
+**Evidence:** `tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py` — **34 tests** over the four
+readers and the declaration, on real files and real subprocess-free calls, not source text. Five injected
+defects in a disposable copy of the tree each failed exactly the tests that name them (single-name lookup in the
+verifier, in the allocator, in the freshness path; the contradiction rule removed; values stringified), and the
+baseline returned to 34 passed after each restore.
+
+**A correction to this register's own record.** `docs/audit/2026-10-08-full-repo-verification.md` §7 listed Gate
+D under *"Verified as NOT defects"* with the note *"fails bare … My first run was wrong, not the gate."* The
+observation was right and the conclusion was wrong: the gate does fail bare, and for a reason it should not have
+failed for. Both halves are now recorded — the CI invocation was always fine, and the bare refusal was a real
+lookup defect.
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,
