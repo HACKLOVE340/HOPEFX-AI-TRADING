@@ -670,7 +670,48 @@ canvases but no time range, no variables, no drill-down) and the Grafana/Metabas
 **Approval:** none for the backend (alert rules already exist: `/api/superadmin/alerting/rules`,
 `/api/observability/alerts`); approval for the inspection UI
 
-**Status: backend LANDED (see §5) · UI prototype DELIVERED, awaiting approval.**
+**Status: APPROVED 2026-10-13 and being absorbed into production.** The verdict was *approve* (the
+approver is the platform owner; the question and its options are recorded in the prototype's README §8).
+What landed in this commit:
+
+* **The acknowledge control is real.** It was the honest hole in the artefact — the README's mocks table
+  said the API had no acknowledge route, so the control either got a backend or got dropped. It now has
+  `POST`/`DELETE /superadmin/alerting/fired/{event_id}/acknowledge`, and the write is a WATCH/MULTI
+  read-modify-write so an alert firing concurrently cannot be erased by the acknowledgement (bounded
+  retries, then a named `history_write_conflict` — never a silent success). The first acknowledgement
+  stands; a second operator is told who saw it first. A write that did not land is a 503 —
+  `incident_not_acknowledged` with the reason — and the substitute client is refused, because an
+  acknowledgement inside an in-process fakeredis is not a record.
+* **The flow, in `frontend/src/pages/`:** `AlertIncident.tsx` (the page: what fired, the `unstated` panel
+  given the same weight, the rule including the deleted one, inline acknowledge with withdraw, silence as
+  a modal commitment on the rule) and `AlertRuleIncidents.tsx` (the return trip). Routes
+  `/alerting/fired/:eventId` and `/alerting/rules/:ruleId/incidents`, both `superAdminOnly`.
+* **The entry point is a real link.** `AlertingSection`'s fired rows now carry an `<a href>` to the
+  incident — and the same pass fixed a live frontend defect: the table declared `name`/`message`/`value`,
+  none of which the writer stores, so it rendered an **empty Rule cell and an em dash for every row** on a
+  store that was answering correctly.
+* **Scope survives the round trip.** The dashboard's open section is now in the address (`?section=`),
+  which it never was — so "back to the fired list with the filters you had" is a link, not a guess. The
+  fired tab gained severity/rule filters read from the URL, and a count line that refuses to print a
+  number when the store was unreadable.
+
+**Not yet verified — the next session's first task.** This environment has no interpreter: `.venv` and
+every `node_modules` are excluded from workspace snapshots, so after the sandbox was recycled nothing
+could be executed. The committed state is therefore *statically* checked (AST parse, 14 routes listed,
+brace balance, every edit anchored on text read from the file) and **not executed**. To close it:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+(cd frontend && npm ci)
+.venv/bin/python -m pytest tests/unit/test_an_incident_is_not_an_empty_store.py -q      # + the new ack tests
+(cd frontend && npx tsc --noEmit && npx vitest run src/test/)
+```
+
+Then the browser pass this repository requires for UI work (`audit-2026-10/browser/`), the vitest files
+for the two new pages (reachable row → anchor; unreadable ≠ empty; ack failure never reads as success),
+and the prototype directory's deletion — deliberately deferred until the production pages have been run,
+because deleting the only traversable artefact before the flow has ever executed would leave nothing to
+compare against. Until those run, treat the UI half as **written, not verified**.
 **Approval artefact:** `docs/audit/prototypes/WP-12-alert-to-incident/` — `alert-to-incident.html` (one
 self-contained page: no server, no build, no network) and its `README.md` (compact working brief,
 state-and-transition map, container decisions, motion and haptic tables, mocks-and-proof-boundary, the

@@ -18,6 +18,8 @@ POST  /superadmin/alerting/rules/{rule_id}/test          — test-fire rule
 GET   /superadmin/alerting/history                       — alert fire history
 GET   /superadmin/alerting/fired                         — the same history (alias)
 GET   /superadmin/alerting/fired/{event_id}               — one incident, with its rule
+POST  /superadmin/alerting/fired/{event_id}/acknowledge   — record who has seen it
+DEL   /superadmin/alerting/fired/{event_id}/acknowledge   — take that back
 GET   /superadmin/alerting/rules/{rule_id}/incidents     — that rule's fired incidents
 GET   /superadmin/alerting/channels                      — notification channels
 
@@ -449,6 +451,271 @@ async def get_alert_history(
     }
 
 
+def _incident_payload(entry: dict, rules: list[dict], scope: dict) -> dict:
+    """One fired alert, its rule, and what the platform does not record about it.
+
+    Factored out of the GET route so the acknowledge routes answer the same shape
+    the page already renders — a second hand-built payload is how the record read
+    back differently from the list it came from (X18).
+    """
+    incident_rule_id = str(entry.get("rule_id") or "")
+    rule = next((r for r in rules if r.get("rule_id") == incident_rule_id), None)
+    return {
+        "incident_id": _incident_id(entry),
+        "id_origin": _id_origin(entry),
+        "incident": entry,
+        "rule": rule,
+        "rule_state": "found" if rule else ("not_found" if incident_rule_id else "not_recorded"),
+        "rule_id": incident_rule_id or None,
+        "rule_fire_count": (rule or {}).get("fire_count"),
+        "rule_last_fired": (rule or {}).get("last_fired"),
+        # What this platform does not record about a fired alert. Named rather
+        # than omitted, so a reader can tell "not recorded" from "empty".
+        "trace": {
+            "trace_id": entry.get("trace_id"),
+            "correlation_id": entry.get("correlation_id"),
+            "reason": None
+            if (entry.get("trace_id") or entry.get("correlation_id"))
+            else (
+                "the alert writer records no trace or correlation id "
+                "(api/superadmin/alerting.py::_append_alert_history), so an incident cannot be "
+                "joined to /api/observability/traces from here"
+            ),
+        },
+        "unstated": [
+            field
+            for field, present in (
+                ("trace_id", bool(entry.get("trace_id"))),
+                ("correlation_id", bool(entry.get("correlation_id"))),
+                ("measured_value", bool(entry.get("measured_value"))),
+                ("threshold", bool(entry.get("threshold"))),
+                ("acknowledged_by", bool(entry.get("acknowledged_by"))),
+                ("resolved_at", bool(entry.get("resolved_at"))),
+            )
+            if not present
+        ],
+        "scope": scope,
+    }
+
+
+def _write_alert_history_entry(incident_id: str, patch: dict) -> tuple[dict | None, str | None]:
+    """Patch one entry of the alert history. Returns `(entry, failure_reason)`.
+
+    The history lives under a single key, so this is a read-modify-write — and a
+    plain one would erase any alert that fired between the read and the write,
+    i.e. a control that silently deletes incidents. It is therefore done with
+    WATCH/MULTI: if the key moves under us the transaction aborts and the whole
+    read is retried. After the bounded retries the answer is a named failure, not
+    a silent success.
+
+    The substitute client counts as unreadable *and* unwritable here, exactly as
+    it does on the read path: an acknowledgement written into an in-process
+    fakeredis would be reported to the operator and lost with the process.
+    """
+    try:
+        from cache.redis_client import get_sync_redis_client, is_redis_substitute
+
+        rc = get_sync_redis_client()
+    except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+        logger.warning("Alert history write unavailable: %s", exc)
+        return None, "history_store_unreadable"
+
+    if rc is None:
+        if (os.getenv("REDIS_URL", "") or "").strip():
+            return None, "redis_unreachable"
+        return None, "redis_not_configured"
+    if is_redis_substitute(rc):
+        logger.warning(
+            "Refusing to acknowledge an incident through the in-process fakeredis "
+            "substitute — the acknowledgement would not outlive this process"
+        )
+        return None, "redis_substitute_not_connected"
+
+    try:
+        from redis.exceptions import WatchError
+    except Exception:  # pragma: no cover - redis is a hard dependency of this path
+        return None, "history_store_unreadable"
+
+    for _attempt in range(5):
+        try:
+            with rc.pipeline() as pipe:
+                pipe.watch(_HISTORY_KEY)
+                raw = pipe.get(_HISTORY_KEY)
+                if not raw:
+                    pipe.unwatch()
+                    return None, "unknown_incident"
+                try:
+                    history = json.loads(raw)
+                except (TypeError, ValueError):
+                    pipe.unwatch()
+                    return None, "history_corrupt"
+                if not isinstance(history, list):
+                    pipe.unwatch()
+                    return None, "history_not_a_list"
+
+                updated: dict | None = None
+                for entry in history:
+                    if isinstance(entry, dict) and _incident_id(entry) == incident_id:
+                        # An entry whose id was derived from its content gets the id
+                        # written down, so the acknowledgement is attached to a
+                        # durable key rather than to a hash of the fields it may
+                        # then change.
+                        entry["event_id"] = incident_id
+                        entry.update(patch)
+                        updated = entry
+                        break
+                if updated is None:
+                    pipe.unwatch()
+                    return None, "unknown_incident"
+
+                pipe.multi()
+                pipe.set(_HISTORY_KEY, json.dumps(history[:500]), ex=86400 * 30)
+                pipe.execute()
+                return updated, None
+        except WatchError:
+            # Another writer (a rule test-fire, another operator) changed the key
+            # between the read and the write. Re-read rather than overwrite.
+            continue
+        except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+            logger.warning("Alert history write failed: %s", exc)
+            return None, "history_write_failed"
+    logger.warning("Alert history write gave up after repeated concurrent modification")
+    return None, "history_write_conflict"
+
+
+@router.post("/alerting/fired/{event_id}/acknowledge")
+async def acknowledge_fired_incident(
+    event_id: str,
+    severity: str | None = Query(None, pattern="^(critical|warning|info)$"),
+    rule_id: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    user: TokenPayload = Depends(_require_superadmin),
+) -> dict:
+    """Acknowledge one fired alert, and record who did.
+
+    The first acknowledgement stands: a second operator acknowledging the same
+    incident gets the record that says who saw it first, not their own name
+    written over it. The response says which of the two happened.
+
+    Ack is not resolution, and this route does not pretend otherwise: it writes
+    `acknowledged_by`/`acknowledged_at` and leaves `resolved_at` unrecorded, so
+    the incident keeps saying what the platform cannot tell you.
+
+    A write that did not land is never reported as an acknowledgement — an
+    unreadable or unwritable store is a 503 with a reason, and the substitute
+    client is refused outright.
+    """
+    entries, unavailable = _read_alert_history()
+    if unavailable:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "alert_history_unavailable",
+                "reason": unavailable,
+                "note": "the incident store could not be read — nothing was acknowledged",
+            },
+        )
+    entry = _find_incident(entries, event_id)
+    if entry is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "unknown_incident",
+                "incident_id": event_id,
+                "known_incident_count": len(entries),
+            },
+        )
+
+    already = bool(str(entry.get("acknowledged_by") or "").strip())
+    if already:
+        payload = _incident_payload(entry, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit})
+        payload["acknowledgement"] = {
+            "acknowledged_by": entry.get("acknowledged_by"),
+            "acknowledged_at": entry.get("acknowledged_at"),
+            "changed": False,
+            "already_acknowledged": True,
+        }
+        return payload
+
+    by = str(getattr(user, "email", None) or getattr(user, "sub", "") or "unknown")
+    updated, reason = _write_alert_history_entry(
+        event_id,
+        {"acknowledged_by": by, "acknowledged_at": _utcnow().isoformat()},
+    )
+    if updated is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "incident_not_acknowledged",
+                "reason": reason,
+                "note": "the acknowledgement was not written — the incident is still unacknowledged",
+            },
+        )
+    _log_superadmin_action(user, "alert_incident_acknowledge", {"incident_id": event_id})
+    payload = _incident_payload(updated, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit})
+    payload["acknowledgement"] = {
+        "acknowledged_by": updated.get("acknowledged_by"),
+        "acknowledged_at": updated.get("acknowledged_at"),
+        "changed": True,
+        "already_acknowledged": False,
+    }
+    return payload
+
+
+@router.delete("/alerting/fired/{event_id}/acknowledge")
+async def unacknowledge_fired_incident(
+    event_id: str,
+    severity: str | None = Query(None, pattern="^(critical|warning|info)$"),
+    rule_id: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    user: TokenPayload = Depends(_require_superadmin),
+) -> dict:
+    """Take an acknowledgement back — the undo behind the inline control.
+
+    An acknowledgement is one operator's statement that they have seen something.
+    Withdrawing it is not a resolution either, so `resolved_at` stays unrecorded
+    and the incident returns to its unacknowledged state with the field clear.
+    """
+    entries, unavailable = _read_alert_history()
+    if unavailable:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "alert_history_unavailable",
+                "reason": unavailable,
+                "note": "the incident store could not be read — nothing was changed",
+            },
+        )
+    if _find_incident(entries, event_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": "unknown_incident", "incident_id": event_id, "known_incident_count": len(entries)},
+        )
+
+    updated, reason = _write_alert_history_entry(
+        event_id,
+        {"acknowledged_by": None, "acknowledged_at": None},
+    )
+    if updated is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "incident_not_changed",
+                "reason": reason,
+                "note": "the acknowledgement was not cleared — the record still shows it",
+            },
+        )
+    _log_superadmin_action(user, "alert_incident_unacknowledge", {"incident_id": event_id})
+    payload = _incident_payload(updated, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit})
+    payload["acknowledgement"] = {
+        "acknowledged_by": None,
+        "acknowledged_at": None,
+        "changed": True,
+        "already_acknowledged": False,
+    }
+    return payload
+
+
 @router.get("/alerting/fired/{event_id}")
 async def get_fired_incident(
     event_id: str,
@@ -500,46 +767,7 @@ async def get_fired_incident(
             },
         )
 
-    incident_rule_id = str(entry.get("rule_id") or "")
-    rules = _load_alert_rules()
-    rule = next((r for r in rules if r.get("rule_id") == incident_rule_id), None)
-
-    return {
-        "incident_id": _incident_id(entry),
-        "id_origin": _id_origin(entry),
-        "incident": entry,
-        "rule": rule,
-        "rule_state": "found" if rule else ("not_found" if incident_rule_id else "not_recorded"),
-        "rule_id": incident_rule_id or None,
-        "rule_fire_count": (rule or {}).get("fire_count"),
-        "rule_last_fired": (rule or {}).get("last_fired"),
-        # What this platform does not record about a fired alert. Named rather
-        # than omitted, so a reader can tell "not recorded" from "empty".
-        "trace": {
-            "trace_id": entry.get("trace_id"),
-            "correlation_id": entry.get("correlation_id"),
-            "reason": None
-            if (entry.get("trace_id") or entry.get("correlation_id"))
-            else (
-                "the alert writer records no trace or correlation id "
-                "(api/superadmin/alerting.py::_append_alert_history), so an incident cannot be "
-                "joined to /api/observability/traces from here"
-            ),
-        },
-        "unstated": [
-            field
-            for field, present in (
-                ("trace_id", bool(entry.get("trace_id"))),
-                ("correlation_id", bool(entry.get("correlation_id"))),
-                ("measured_value", bool(entry.get("measured_value"))),
-                ("threshold", bool(entry.get("threshold"))),
-                ("acknowledged_by", bool(entry.get("acknowledged_by"))),
-                ("resolved_at", bool(entry.get("resolved_at"))),
-            )
-            if not present
-        ],
-        "scope": {"severity": severity, "rule_id": rule_id, "limit": limit},
-    }
+    return _incident_payload(entry, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit})
 
 
 @router.get("/alerting/rules/{rule_id}/incidents")

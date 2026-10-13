@@ -990,6 +990,20 @@ export const superadminApi = {
   silenceAlert:      (ruleId: string, durationMin: number) =>
     api.post(`/superadmin/alerting/rules/${ruleId}/silence`, { duration_minutes: durationMin }),
   firedAlerts:       (params?: Record<string, string>) => api.get('/superadmin/alerting/fired', { params }),
+  // WP-12's read path: one incident, the rule behind it, and the fields the
+  // platform does not record about it. `unstated` is the backend's own list —
+  // the page renders it rather than re-deriving it, because a second derivation
+  // is a second answer.
+  alertIncident:     (eventId: string, params?: Record<string, string>) =>
+    api.get(`/superadmin/alerting/fired/${encodeURIComponent(eventId)}`, { params }),
+  // Acknowledge is a write, and it fails closed: a 503 here means nothing was
+  // recorded, and the pages say so instead of reporting success.
+  acknowledgeIncident: (eventId: string, params?: Record<string, string>) =>
+    api.post(`/superadmin/alerting/fired/${encodeURIComponent(eventId)}/acknowledge`, {}, { params }),
+  unacknowledgeIncident: (eventId: string, params?: Record<string, string>) =>
+    api.delete(`/superadmin/alerting/fired/${encodeURIComponent(eventId)}/acknowledge`, { params }),
+  ruleIncidents:     (ruleId: string, params?: Record<string, string>) =>
+    api.get(`/superadmin/alerting/rules/${encodeURIComponent(ruleId)}/incidents`, { params }),
   prometheusStatus:  ()                        => api.get('/superadmin/alerting/prometheus'),
 
   // ── Reporting ─────────────────────────────────────────────────────────────

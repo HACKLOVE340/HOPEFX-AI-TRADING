@@ -12,6 +12,7 @@ import VoiceTradingPanel from '../components/voice/VoiceTradingPanel';
 import type { SuperAdminTab } from './superadmin/types';
 import { SuperAdminNavContext } from './superadmin/types';
 import { SAStyles, Spinner } from './superadmin/ui';
+import { useSearchParams } from 'react-router-dom';
 import { superadminApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { Breadcrumb } from '../components/Breadcrumb';
@@ -233,7 +234,28 @@ function useEngineHealth(): {
 }
 const SuperAdminDashboard: React.FC = () => {
   const user = useStore(selectUser);
-  const [activeTab, setActiveTab]         = useState<SuperAdminTab>('overview');
+  // The open section is part of the address. Until now it was component state
+  // only, so nothing outside this page could link to a section — which is
+  // exactly what the incident page needs to offer "back to the fired list with
+  // the filters you had". Back and a copied link both restore it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sectionFromUrl = searchParams.get('section');
+  const [activeTab, setActiveTabState] = useState<SuperAdminTab>(
+    (sectionFromUrl && TABS.some(t => t.id === sectionFromUrl) ? sectionFromUrl : 'overview') as SuperAdminTab,
+  );
+  const setActiveTab = useCallback((tab: SuperAdminTab) => {
+    setActiveTabState(tab);
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('section', tab);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+  // Forward/back inside the dashboard moves the section with the URL.
+  useEffect(() => {
+    const s = searchParams.get('section');
+    if (s && s !== activeTab && TABS.some(t => t.id === s)) setActiveTabState(s as SuperAdminTab);
+  }, [searchParams, activeTab]);
   const [sectionLoadedAt, setSectionLoadedAt] = useState<Date>(new Date());
   const [refreshKey, setRefreshKey]       = useState(0);
   const [countdown, setCountdown]         = useState(REFRESH_INTERVAL);

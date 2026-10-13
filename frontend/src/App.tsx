@@ -66,6 +66,10 @@ const PositionDetail   = React.lazy(() => import('./pages/PositionDetail'));
 const OrderDetail      = React.lazy(() => import('./pages/OrderDetail'));
 const TradeDetail      = React.lazy(() => import('./pages/TradeDetail'));
 const AlertDetail      = React.lazy(() => import('./pages/AlertDetail'));
+// The superadmin alerting pilot (WP-12), approved 2026-10-13. Both are record
+// pages: durable, linkable, and guarded to the surfaces that may read them.
+const AlertIncident       = React.lazy(() => import('./pages/AlertIncident'));
+const AlertRuleIncidents  = React.lazy(() => import('./pages/AlertRuleIncidents'));
 const Hub              = React.lazy(() => import('./pages/Hub'));
 const WatchlistPage    = React.lazy(() => import('./pages/Watchlist'));
 const EconomicCalendar = React.lazy(() => import('./pages/EconomicCalendar'));
@@ -599,6 +603,11 @@ const AppShell: React.FC = () => {
             {/* Reads /api/alerts/{id} — the ownership-checked family the list uses,
                 not the unscoped /api/signals/alerts store (see F-48). */}
             <Route path="/alerts/:id"   element={wrap(gated('alerts',       <AlertDetail />))} />
+            {/* Superadmin alerting: one fired incident, and every incident from a
+                rule. Guarded like the surface they belong to, not like /alerts
+                (which is a trader's price alerts — a different record entirely). */}
+            <Route path="/alerting/fired/:eventId"            element={wrap(superAdminOnly(<AlertIncident />))} />
+            <Route path="/alerting/rules/:ruleId/incidents"   element={wrap(superAdminOnly(<AlertRuleIncidents />))} />
             {/* /system-status is the canonical route; /status kept as backward-compat alias */}
             <Route path="/system-status" element={wrap(<StatusPage />)} />
             <Route path="/status"        element={<Navigate to="/system-status" replace />} />
