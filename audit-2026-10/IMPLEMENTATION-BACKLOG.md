@@ -60,6 +60,7 @@ disagreed. Each resolution is stated with what was actually checked.
 | X20 | **The regression selection has a denominator, and one red file sits outside it.** | `tests/integration/test_auth_flow.py` reports **9 failed / 36 passed** — identically at `HEAD` and with this session's packages (`git stash push -u` → same 9, then restored and verified with `sha256sum -c`), and identically alone or inside a batch, so it is neither order-dependent nor caused by these changes. The failures are **503** (`assert 503 == 200` at `test_auth_flow.py:597`, logout): the file builds its own `TestClient` and the startup gate is still holding the route, with `auth.service` logging *"Redis unavailable — using in-memory fallback"* in the same run. It is **not** in the 39-file selection, so every "0 failed" statement in this backlog is a statement about that selection — which is why the selection is named and its contents listed rather than summarised as "the suite". | `pytest tests/integration/test_auth_flow.py` → 9 failed / 36 passed, at `HEAD` and with the working tree |
 | X21 | **F-50's root remedy is only safe if every caller already handles `None`, so it was counted rather than assumed.** | Outside development the in-process substitute is now refused and `get_sync_redis()` returns `None`. `None` is already the documented contract (`"Falls back gracefully to None when Redis is unavailable"`) and 33 modules read through that factory, so the question that decides whether the remedy is safe is *how many call sites use the client without a guard*. Measured: **108 call sites, 108 guarded, 0 unguarded attribute uses** — and the first pass's single reported violation (`api/superadmin/system_health.py:545`) was the instrument's fault: the guard is one line outside the `try` block my block-scoped scan stopped at, and that site answers **503** *"key … was NOT revoked"*. A scan is not proof, and this one is regex-based; what it establishes is that `None` is the contract in force. | The census script (2 passes — a 6-line window, then enclosing-block scope — the second correcting the first); `pytest tests/unit/test_an_unreachable_redis_is_not_replaced_outside_development.py` → 16 passed, and **8 failed / 8 passed** with the refusal removed from `cache/redis_client.py`, restored and verified by `sha256sum -c` |
 | X22 | **The only test of a security control asserted the opposite of what the control does — and it was red, not hidden.** | `tests/unit/test_token_revocation_survives_redis.py` reported **5 failed / 1 passed**, identically at `HEAD` and with this session's packages (verified: same failure set, `diff` empty). Reading the cause rather than filing it as "pre-existing red": the implementation had **changed posture on its own**. `_TokenBlacklist.revoke` and `.is_revoked` now raise `TokenRevocationUnavailable` (wired to **503** in `api/auth.py` and `auth/router.py`) instead of falling through to a per-process set — i.e. the fail-closed answer the old file's own docstring said was "an owner decision, filed rather than taken". The tests still asserted fail-**open**, which is why they were red, and `docs/ai/MASTER_OUTSTANDING.md` §2 still said *"Neither behaviour is changed"*. So the repository's only test of token revocation said a revoked token reads as valid when Redis breaks — the opposite of the shipped behaviour. Rewritten to the fail-closed contract (a **strengthening**: refuse, do not accept) and re-verified by reverting the implementation to fail-open in a disposable copy → **7 failed / 2 passed**, restored by `sha256sum -c` → **9 passed**; the two that pass in both states are the healthy-path controls. | `pytest tests/unit/test_token_revocation_survives_redis.py` → 5 failed / 1 passed at `HEAD` (unchanged by my packages); the fixture's `_RedisThatBreaksAfterWorking` raising after working is what makes the degraded path reachable at all; injected revert of both raise-branches in `auth/service.py` |
+| X23 | **A design artefact carries the same defect classes as production code, and only traversal finds them.** | **Five defects in a page whose only job is to be looked at.** (a) The row and the *Open record* button inside it both carried the incident id, so one click ran two handlers — invisible to reading, obvious to a click count (`render()` wrapped, `renders=2`). (b) The decision payload's `scenes_traversed` was a hard-coded list of all ten scenes: it reported complete coverage of a review that had opened none of them, which is the audit's "a value must not be measured by the instrument that wrote it" rule in its own artefact. (c) The clipboard fallback appended the JSON payload to the reviewer's notes textarea — a machine payload overwriting a human judgement, in the one field whose whole value is that a person wrote it. (d) Five columns at 375 px gave every cell ~26 px and h-scrolled the frame by 21 px. (e) The frame labelled **1440** rendered **1580** (or 1260 with the review layer open) because there was no desktop `max-width` rule, so a reviewer judging "desktop 1440" was looking at a size the platform never uses. Each fix is now a named check in `prototype-traverse.mjs` (25 checks), and the checks are proven fail-able by re-injecting all six defects into a disposable copy: **FAIL, exit 1**, six reasons. | `renders=2` on the row button; `opened=10 not_opened=0` against 3 scenes actually opened; `stage=1580` claimed as 1440; `H-SCROLLS by 21px -> BUTTON.linklike small mono`; injected copy → 7 failure lines |
 
 ---
 
@@ -669,7 +670,33 @@ canvases but no time range, no variables, no drill-down) and the Grafana/Metabas
 **Approval:** none for the backend (alert rules already exist: `/api/superadmin/alerting/rules`,
 `/api/observability/alerts`); approval for the inspection UI
 
-**Status: backend LANDED (see §5) · UI NEEDS-DESIGN-APPROVAL.** The backend half is what the approval did not cover: the alert rules, the fired list and the history already existed, so reading one incident and its rule is a read path over an existing store rather than a new contract. Landing it also turned up **F-50** and the reason `/alerting/fired` answered `404 unknown_incident` on a store that was never connected.
+**Status: backend LANDED (see §5) · UI prototype DELIVERED, awaiting approval.**
+**Approval artefact:** `docs/audit/prototypes/WP-12-alert-to-incident/` — `alert-to-incident.html` (one
+self-contained page: no server, no build, no network) and its `README.md` (compact working brief,
+state-and-transition map, container decisions, motion and haptic tables, mocks-and-proof-boundary, the
+states marked N/A with reasons). Built to `.claude/skills/flow-prototype` v2.0.1 against the **live**
+contract landed above, so every fixture is a response body measured on 2026-10-13 rather than an
+invention. **The verdict is the open item** — approve / revise / reject. Nothing in `frontend/src/`
+changes until then, and this directory is deleted on approval: no prototype route, control or mock
+adapter may survive into production.
+**It is traversed, not just written.** `audit-2026-10/browser/prototype-traverse.mjs` loads the page from
+disk and opens all ten scenes, and its **25 named checks** produce a verdict: the real artefact runs
+**PASS** (exit 0) — 10/10 scenes, 0 page errors, 0 console errors, 0 off-file requests, the row button and
+the row each render once, the export reports the 3 scenes actually opened out of 10, the trader role is
+refused by name and is *not* shown a measured zero, and the three density tiers render at exactly
+**28 / 40 / 52 px**. The gate's ability to fail is measured, not assumed: `/home/user/proto_inject.py`
+writes a disposable copy of the page to `/tmp` with six defects re-introduced (the row double-fire, the
+wrapping/auto-layout grid, the hard-coded scene list, a leaked `undefined`, the responsive column rule
+removed, and the pre-fix two-line row) and the same harness returns **FAIL, exit 1** naming all six.
+Evidence: `audit-2026-10/design/wp12-prototype-traverse.json` (PASS) and
+`…-injected.json` (FAIL), plus three rendered frames in the same directory.
+**Five defects were found by running it and fixed** — the row fired two handlers; the "scenes traversed"
+field was a constant that claimed all ten; the clipboard fallback wrote a machine payload into the
+reviewer's own notes; five columns squeezed to ~26 px cells and h-scrolled at 375 px; and the frame
+labelled 1440 was really 1580 (or 1260 with the review layer open), i.e. a viewport control whose
+readout did not match what rendered. The last one is now a live stage readout that warns when the
+window is too narrow to show the declared frame — and the harness proves it warns *and* clears.
+The backend half is what the approval did not cover: the alert rules, the fired list and the history already existed, so reading one incident and its rule is a read path over an existing store rather than a new contract. Landing it also turned up **F-50** and the reason `/alerting/fired` answered `404 unknown_incident` on a store that was never connected.
 
 ---
 
@@ -745,13 +772,18 @@ and results.
 **NOT landed — and why:**
 
 * **WP-07 step 3** (blotter columns and saved views) and **WP-10 / WP-11** — `NEEDS-DESIGN-APPROVAL`.
+  **WP-12's UI half now has its approval artefact** (`docs/audit/prototypes/WP-12-alert-to-incident/`, see
+  §2 WP-12), verified PASS by `prototype-traverse.mjs` against a six-defect injected control. The same route
+  is open for these three, so building their review surfaces is unblocked work rather than waiting — one
+  approval, then no prototype may be copied into production.
   `flow-by-flow` rule 5 requires a `flow-prototype` approval surface before a major UI/UX change; that
   surface exists in-repo at `.claude/skills/flow-prototype/` and has not been run for these. Building them
   without it would ship a major interaction change with no approved prototype, which is the one thing the
   repository rule is explicit about.
 * **WP-06 (c)** — the `--bull` 3.69:1 band (F-38): a palette decision, carried as a ratchet
   (`FRONTEND_LIGHT_PALETTE_DEBT.json`) so it cannot get worse.
-* **WP-12** — backend half ready; the UI half needs the same design approval.
+* **WP-12** — backend half landed; the UI half's approval artefact is written and awaiting the verdict
+  (`docs/audit/prototypes/WP-12-alert-to-incident/`). Nothing was built into `frontend/src/`.
 * **F-48** (`/api/signals/alerts` has no owner) — remedy designed but deliberately not started: an owner
   column plus scoping is a data-model change and its own package. Mitigated in WP-07 step 2 (the alert
   record page reads only the ownership-checked `/api/alerts` family, asserted by a test).

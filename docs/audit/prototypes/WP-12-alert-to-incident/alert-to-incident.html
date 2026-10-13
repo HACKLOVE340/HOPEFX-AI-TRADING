@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-density="ultra">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PROTOTYPE — WP-12 alert → incident → rule (throwaway, read-only)</title>
+<!--
+  THROWAWAY PROTOTYPE — not production code, not routed by the app.
+  Flow: operator opens a fired alert and understands what happened, what it
+  means, what the platform does NOT record about it, and gets back to the list
+  with the filter they arrived with.
+
+  Read-only. Every number below is a mock shaped like the real response bodies
+  measured from the live endpoints on 2026-10-13 (see README.md). Nothing here
+  calls the network, writes anywhere, or touches a broker or a live flag.
+
+  Tokens are the product's own (frontend/tailwind.config.ts, densityPref.ts):
+  obsidian neutrals, champagne gold action family, bull/bear state, the three
+  density tiers with `ultra` as the data-surface floor.
+-->
+<style>
+  :root {
+    --obsidian-950:#0e1013; --obsidian-900:#14171b; --obsidian-800:#1a1e24;
+    --obsidian-700:#343a43; --obsidian-600:#565b62; --obsidian-400:#8a8d93;
+    --obsidian-300:#b3b1ab; --obsidian-200:#d5d3cd; --obsidian-100:#e8e6e1;
+    --gold:#c9a96a; --gold-deep:#8a6d2f;
+    --bull:#2fbf71; --bear:#e5484d; --warn:#d9a441;
+    /* text-strong: the WP-06 fix — the token that stays legible on both grounds */
+    --text:#e8e6e1; --text-strong:#f4f2ee; --text-dim:#b3b1ab;
+    --ground:#0e1013; --panel:#14171b; --panel-2:#1a1e24; --edge:#343a43;
+    --row-h:28px; --row-type:12px; --pad:8px;      /* ultra  — the floor for data surfaces */
+    --focus:#c9a96a;
+  }
+  [data-density="promax"]     { --row-h:40px; --row-type:14px; --pad:12px; }
+  [data-density="comfortable"]{ --row-h:52px; --row-type:16px; --pad:16px; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin:0; background:var(--ground); color:var(--text);
+    font:14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  a { color:var(--gold); }
+  button, select, input, textarea { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+
+  .skip { position:absolute; left:-9999px; }
+  .skip:focus { position:static; display:inline-block; margin:8px; background:var(--gold); color:#14171b; padding:6px 10px; }
+
+  /* ── review layer: deliberately outside the product chrome ───────────── */
+  .review { position:fixed; top:0; right:0; bottom:0; width:340px; overflow:auto;
+            background:#0b0d10; border-left:1px solid var(--gold-deep); z-index:50;
+            font:12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color:#cfd3d8; }
+  .review[hidden] { display:none; }
+  .review h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em;
+               color:var(--gold); margin:14px 12px 6px; }
+  .review .grp { padding:0 12px 10px; border-bottom:1px solid #1c2027; }
+  .review label { display:flex; gap:6px; align-items:center; margin:3px 0; cursor:pointer; }
+  .review select, .review textarea, .review button { width:100%; background:#111418;
+               border:1px solid #262c34; border-radius:3px; padding:4px 6px; }
+  .review button { cursor:pointer; }
+  .review .row { display:flex; gap:6px; margin-top:6px; }
+  .review .note { color:#8a8d93; }
+  .review .note.warn { color:var(--warn); }
+  .review .verdict { display:flex; gap:6px; margin-top:8px; }
+  .review .verdict button { flex:1; }
+  .rev-toggle { position:fixed; top:10px; right:352px; z-index:51; background:#0b0d10;
+                color:var(--gold); border:1px solid var(--gold-deep); border-radius:3px;
+                padding:6px 10px; cursor:pointer; font:12px ui-monospace, monospace; }
+  body.review-off .review { display:none; }
+  body.review-off .rev-toggle { right:10px; }
+  body.review-off .shell { margin-right:0; }
+
+  /* ── product shell ───────────────────────────────────────────────────── */
+  .shell { margin-right:340px; min-height:100vh; display:flex; flex-direction:column; }
+  .topbar { display:flex; align-items:center; gap:16px; height:44px; padding:0 14px;
+            background:var(--panel); border-bottom:1px solid var(--edge); }
+  .brand { font-weight:600; letter-spacing:.02em; color:var(--text-strong); }
+  .brand span { color:var(--gold); }
+  .topbar .spacer { flex:1; }
+  .who { color:var(--text-dim); font-size:12px; }
+  .pill { border:1px solid var(--edge); border-radius:999px; padding:2px 8px; font-size:11px; color:var(--text-dim); }
+  .pill.gold { border-color:var(--gold-deep); color:var(--gold); }
+
+  .crumb { padding:10px 14px 0; font-size:12px; color:var(--text-dim); }
+  .crumb a { text-decoration:none; }
+  .crumb .sep { padding:0 6px; color:var(--obsidian-600); }
+
+  main { padding:12px 14px 40px; max-width:1400px; }
+  h1 { font-size:19px; margin:2px 0 2px; color:var(--text-strong); letter-spacing:-.01em; }
+  .sub { color:var(--text-dim); font-size:12px; margin-bottom:12px; }
+
+  .card { background:var(--panel); border:1px solid var(--edge); border-radius:4px; }
+  .card + .card { margin-top:10px; }
+  .card h2 { font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--text-dim);
+             margin:0; padding:8px 10px; border-bottom:1px solid var(--edge); display:flex; gap:8px; align-items:center; }
+  .card h2 .spacer { flex:1; }
+  .card .body { padding:10px; }
+
+  /* Tables — the platform's density, not a card grid. Scoped to `main`: the review
+     layer outside the product chrome keeps its own comfortable reading rhythm, and a
+     data grid's rules (fixed layout, one line per row, ellipsis) would be wrong there. */
+  main table { width:100%; border-collapse:collapse; font-size:var(--row-type); table-layout:fixed; }
+  main thead th { text-align:left; font-weight:500; color:var(--text-dim); text-transform:uppercase;
+             letter-spacing:.05em; font-size:10px; padding:6px 10px; border-bottom:1px solid var(--edge);
+             position:sticky; top:0; background:var(--panel); }
+  /* One line per row, always. A row that wraps breaks the tier the density control
+     claims: at ultra a row IS 28 px, so secondary identification (rule id, absolute
+     timestamp) travels in the tooltip and on the record — drill-down is where detail
+     belongs, per the progressive-disclosure benchmark. */
+  main tbody td { height:var(--row-h); padding:0 10px; border-bottom:1px solid #1c2027;
+             vertical-align:middle; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  main tbody tr:hover td { background:#171b20; }
+  main tbody tr:focus-within td { background:#171b20; }
+  main td.num, main th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  main th.w-sev  { width:104px; }
+  main th.w-rule { width:24%; }
+  main th.w-when { width:104px; }
+  main th.w-act  { width:96px; }
+  /* Below 560 px a five-column grid gives every cell ~26 px, which is worse than
+     dropping the two columns that duplicate what the record page holds: rule id and
+     absolute fire time. Both are still in the row's tooltip and on the incident.
+     (Hiding a column means hiding it on every row — hiding only the header would
+     leave the remaining cells misaligned.) */
+  @media (max-width: 560px) {
+    main .col-rule, main .col-when { display:none; }
+    main th.w-sev { width:96px; }
+    main th.w-act { width:84px; }
+  }
+
+  /* The review layer's own tables: two columns, top-aligned, comfortable. */
+  .review table { width:100%; border-collapse:collapse; font-size:12px; }
+  .review td { padding:5px 0; border-bottom:1px solid #1c2027; vertical-align:top; }
+  .review td:first-child { color:var(--obsidian-400); width:34%; padding-right:12px; }
+  .mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.94em; }
+  /* The decision payload, shown when the clipboard is unavailable (a file:// page
+     usually is). It is shown rather than silently dropped into the notes field, so a
+     reviewer never has their own words replaced by a machine payload. */
+  .jsonout { width:100%; margin-top:6px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
+             font-size:12px; line-height:1.5; background:var(--panel); color:var(--text);
+             border:1px solid var(--edge); border-radius:6px; padding:8px; resize:vertical; }
+
+  /* severity: colour is never the only signal — glyph + word + colour */
+  .sev { display:inline-flex; align-items:center; gap:6px; font-weight:500; }
+  .sev .glyph { width:14px; text-align:center; }
+  .sev.critical { color:var(--bear); }
+  .sev.warning  { color:var(--warn); }
+  .sev.info     { color:var(--obsidian-300); }
+
+  .state { display:inline-flex; gap:6px; align-items:center; font-size:11px;
+           border-radius:3px; padding:1px 6px; border:1px solid var(--edge); color:var(--text-dim); }
+  .state.ok { border-color:#2a5a3f; color:var(--bull); }
+  .state.bad { border-color:#5c2a2d; color:var(--bear); }
+  .state.warn { border-color:#5a4a22; color:var(--warn); }
+
+  .kv { display:grid; grid-template-columns:190px 1fr; gap:0; font-size:var(--row-type); }
+  .kv dt { color:var(--text-dim); padding:calc(var(--pad) * .55) 10px calc(var(--pad) * .55) 0;
+           border-bottom:1px solid #1c2027; }
+  .kv dd { margin:0; padding:calc(var(--pad) * .55) 0; border-bottom:1px solid #1c2027;
+           font-variant-numeric:tabular-nums; }
+  .kv dd.absent { color:var(--obsidian-400); font-style:italic; }
+
+  .btn { background:var(--panel-2); border:1px solid var(--edge); border-radius:3px;
+         padding:5px 10px; cursor:pointer; }
+  .btn:hover { border-color:var(--gold-deep); }
+  .btn.primary { background:var(--gold-deep); border-color:var(--gold); color:var(--text-strong); }
+  .btn.ghost { background:transparent; }
+  .btn[aria-pressed="true"] { border-color:var(--gold); color:var(--gold); }
+  .btnrow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+  .bar { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; padding:10px; }
+  .field { display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--text-dim); }
+  .field select, .field input { background:var(--panel-2); border:1px solid var(--edge);
+                                border-radius:3px; padding:4px 6px; min-width:150px; }
+
+  /* the signature element: absence, given the same weight as presence */
+  .unstated { border-left:2px solid var(--gold-deep); background:#16181c; padding:10px 12px; }
+  .unstated ul { margin:6px 0 0; padding-left:18px; }
+  .unstated li { margin:2px 0; }
+  .unstated code { color:var(--gold); }
+  .unstated .why { color:var(--text-dim); font-size:12px; margin-top:8px; }
+
+  .linklike { background:none; border:0; padding:0; color:var(--gold); cursor:pointer;
+              text-decoration:underline; text-underline-offset:2px; }
+  .muted { color:var(--text-dim); }
+  .small { font-size:12px; }
+  .empty { padding:26px 12px; text-align:center; color:var(--text-dim); }
+  .empty strong { color:var(--text-strong); display:block; margin-bottom:4px; font-size:14px; }
+
+  .banner { display:flex; gap:10px; align-items:flex-start; padding:9px 11px; border-radius:3px;
+            border:1px solid var(--edge); background:var(--panel-2); margin-bottom:10px; }
+  .banner.bad { border-color:#5c2a2d; background:#1b1416; }
+  .banner.warn { border-color:#5a4a22; background:#1a1710; }
+  .banner .ic { font-size:15px; line-height:1.2; }
+  .banner p { margin:2px 0 0; font-size:12px; color:var(--text-dim); }
+
+  .skeleton { height:10px; border-radius:2px; background:linear-gradient(90deg,#1c2027,#262c34,#1c2027);
+              background-size:200% 100%; animation:sh 1.2s linear infinite; }
+  @keyframes sh { from { background-position:200% 0 } to { background-position:-200% 0 } }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton { animation:none; }
+    * { transition:none !important; }
+  }
+  .fade-in { animation:fi 140ms ease-out both; }
+  @keyframes fi { from { opacity:0; transform:translateY(2px) } to { opacity:1; transform:none } }
+  @media (prefers-reduced-motion: reduce) { .fade-in { animation:none; } }
+
+  .toast { position:fixed; left:16px; bottom:16px; z-index:60; background:var(--panel-2);
+           border:1px solid var(--gold-deep); border-radius:4px; padding:10px 12px; max-width:420px;
+           box-shadow:0 6px 24px rgba(0,0,0,.5); }
+  .toast .undo { margin-left:10px; }
+
+  .popover { position:absolute; z-index:40; background:var(--panel-2); border:1px solid var(--edge);
+             border-radius:4px; padding:8px; min-width:200px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  .popover .opt { display:block; width:100%; text-align:left; background:none; border:0;
+                  padding:5px 6px; border-radius:3px; cursor:pointer; }
+  .popover .opt:hover { background:#20242b; }
+
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--edge);
+           border-radius:6px; padding:0; max-width:520px; width:calc(100vw - 32px); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog .body { padding:12px; }
+  dialog h3 { margin:0; padding:10px 12px; border-bottom:1px solid var(--edge); font-size:13px; }
+  dialog .foot { display:flex; gap:8px; justify-content:flex-end; padding:10px 12px;
+                 border-top:1px solid var(--edge); }
+
+  .annots { margin-top:10px; }
+  .annots[hidden] { display:none; }
+  .annot { border-left:2px solid var(--gold-deep); padding:6px 10px; margin:6px 0;
+           background:#14171b; font-size:12px; }
+  .annot b { color:var(--gold); font-weight:600; }
+  .annot table { width:auto; font-size:11px; }
+  .annot td { height:auto; border:0; padding:1px 8px 1px 0; color:var(--text-dim); }
+  .annot td:first-child { color:var(--text); }
+
+  /* phone: the review layer stacks under the product instead of covering it */
+  @media (max-width: 900px) {
+    .shell { margin-right:0; }
+    .review { position:static; width:auto; border-left:0; border-top:1px solid var(--gold-deep); }
+    .rev-toggle { right:10px; }
+    .kv { grid-template-columns:1fr; }
+    .kv dt { padding-bottom:0; border-bottom:0; }
+  }
+  /* Each setting is a frame of a declared width. Without the desktop rule the
+     desktop frame simply stretched to whatever the window allowed, so the review
+     control said "1440" and the reviewer was looking at 1580 (or at 1260, before the
+     window was widened). A frame that is not the size it claims is not a viewport
+     review. */
+  body[data-viewport="1440"] .shell { max-width:1440px; margin-left:auto; margin-right:auto;
+                                      border-left:1px solid var(--edge); border-right:1px solid var(--edge); }
+  body[data-viewport="375"] .shell { max-width:375px; margin-left:auto; margin-right:auto;
+                                     border-left:1px solid var(--edge); border-right:1px solid var(--edge); }
+  body[data-viewport="768"] .shell { max-width:768px; margin-left:auto; margin-right:auto;
+                                     border-left:1px solid var(--edge); border-right:1px solid var(--edge); }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- ═══════════════ REVIEW LAYER (throwaway developer surface) ═══════════════ -->
+<div class="review" id="review" role="complementary" aria-label="Prototype review controls">
+  <h2>Scene / state (deterministic)</h2>
+  <div class="grp">
+    <label><input type="radio" name="scene" value="list-measured" checked /> 1 · Fired list — measured</label>
+    <label><input type="radio" name="scene" value="list-loading" /> 2 · Fired list — loading</label>
+    <label><input type="radio" name="scene" value="list-empty" /> 3 · Fired list — nothing fired</label>
+    <label><input type="radio" name="scene" value="list-unavailable" /> 4 · Store unavailable (503)</label>
+    <label><input type="radio" name="scene" value="list-denied" /> 5 · Not superadmin (403)</label>
+    <label><input type="radio" name="scene" value="incident" /> 6 · Incident — rule found</label>
+    <label><input type="radio" name="scene" value="incident-rule-gone" /> 7 · Incident — rule deleted</label>
+    <label><input type="radio" name="scene" value="incident-disagree" /> 8 · Rule counter ≠ history</label>
+    <label><input type="radio" name="scene" value="incident-unknown" /> 9 · Unknown incident (404)</label>
+    <label><input type="radio" name="scene" value="incidents-of-rule" /> 10 · Rule → its incidents</label>
+  </div>
+
+  <h2>Role / capability</h2>
+  <div class="grp">
+    <label><input type="radio" name="role" value="superadmin" checked /> superadmin (all of it)</label>
+    <label><input type="radio" name="role" value="trader" /> trader (no access)</label>
+    <p class="note" id="roleNote">Trader: every /superadmin route answers 403. The flow must say <em>why</em> it is unavailable, not render an empty table.</p>
+  </div>
+
+  <h2>Viewport / motion</h2>
+  <div class="grp">
+    <label><input type="radio" name="vp" value="1440" checked /> desktop 1440</label>
+    <label><input type="radio" name="vp" value="768" /> tablet 768</label>
+    <label><input type="radio" name="vp" value="375" /> phone 375</label>
+    <label><input type="checkbox" id="rm" /> reduced motion (simulated: OS pref is also honoured)</label>
+    <label><input type="checkbox" id="annots" checked /> show transition annotations</label>
+    <label><input type="checkbox" id="kb" /> keyboard mode (visible focus ring on every control)</label>
+    <p class="note" id="stageNote">stage —</p>
+  </div>
+
+  <h2>Density (product preference)</h2>
+  <div class="grp">
+    <label><input type="radio" name="density" value="ultra" checked /> ultra — 28 px rows / 12 px (data-surface floor)</label>
+    <label><input type="radio" name="density" value="promax" /> promax — 40 px / 14 px</label>
+    <label><input type="radio" name="density" value="comfortable" /> comfortable — 52 px / 16 px</label>
+    <p class="note">The floor is the platform's: on a data surface a row count is information, so the
+      preference may tighten anything and loosen almost anything — never below <span class="mono">ultra</span>.</p>
+  </div>
+
+  <h2>Transition annotations</h2>
+  <div class="grp">
+    <table>
+      <tr><td>list → incident</td><td>Page. No shared element; the row you clicked stays highlighted on return.</td></tr>
+      <tr><td>acknowledge</td><td>Inline, 120 ms opacity + 2 px rise. Undo for 6 s.</td></tr>
+      <tr><td>silence</td><td>Popover (anchor visible), 90 ms. Duration is a radio list, not a text field.</td></tr>
+      <tr><td>confirm silence</td><td>Modal, 180 ms, focus trapped, Esc closes, focus restored to the trigger.</td></tr>
+      <tr><td>filters</td><td>Immediate; scope is written into the URL so <em>Back</em> restores it.</td></tr>
+      <tr><td>reduced motion</td><td>Immediate state change, meaning preserved (annotation stays).</td></tr>
+    </table>
+  </div>
+
+  <h2>Haptics (annotation only)</h2>
+  <div class="grp">
+    <table>
+      <tr><td>acknowledge</td><td>light</td></tr>
+      <tr><td>silence confirmed</td><td>medium</td></tr>
+      <tr><td>navigation</td><td>none</td></tr>
+      <tr><td>error / unavailable</td><td>warning</td></tr>
+    </table>
+    <p class="note">Unverified until tested in a native runtime on hardware. This page is a browser
+    prototype: browser vibration (where supported) simulates the annotation, it does not prove native haptics.</p>
+  </div>
+
+  <h2>Mocks and proof boundary</h2>
+  <div class="grp">
+    <p class="note">
+      Fixtures are the real response bodies measured 2026-10-13 (see README.md). <b>No network calls.</b>
+      Acknowledge / silence / notes are local mocks — they change nothing and persist nothing.
+      A web prototype proves interaction intent, not backend correctness, native haptics,
+      native navigation, or production performance.
+    </p>
+  </div>
+
+  <h2>Decision</h2>
+  <div class="grp">
+    <div class="verdict">
+      <button class="btn" data-verdict="approve">Approve</button>
+      <button class="btn" data-verdict="revise">Revise</button>
+      <button class="btn" data-verdict="reject">Reject</button>
+    </div>
+    <textarea id="notes" rows="4" placeholder="Notes for the implementer…"></textarea>
+    <div class="row"><button class="btn" id="export">Copy decision JSON</button></div>
+    <p class="note" id="verdictOut">No prototype route, control, or mock adapter may survive into production.</p>
+  </div>
+</div>
+
+<button class="rev-toggle" id="revToggle" aria-expanded="true" aria-controls="review">Review layer ▸</button>
+
+<!-- ═══════════════════════════ PRODUCT SHELL ═══════════════════════════════ -->
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">HOPE<span>FX</span></div>
+    <div class="pill gold">superadmin</div>
+    <div class="pill" id="storePill">alert store: measured</div>
+    <div class="spacer"></div>
+    <div class="who" id="who">superadmin@hopefx.io</div>
+  </header>
+
+  <nav class="crumb" aria-label="Breadcrumb" id="crumb"></nav>
+
+  <main id="main" tabindex="-1" aria-live="polite">
+    <!-- rendered by the prototype script -->
+  </main>
+</div>
+
+<dialog id="silenceDialog" aria-labelledby="silenceTitle">
+  <h3 id="silenceTitle">Silence this rule</h3>
+  <div class="body">
+    <p class="small" id="silenceRule"></p>
+    <div id="silenceOpts"></div>
+    <p class="small muted">Silencing suppresses notifications only. It does not change the counter, the
+    history, or whether the condition is true.</p>
+  </div>
+  <div class="foot">
+    <button class="btn ghost" id="silenceCancel">Cancel</button>
+    <button class="btn primary" id="silenceConfirm">Silence</button>
+  </div>
+</dialog>
+
+<script>
+/* ─────────────────────────────────────────────────────────────────────────────
+   Fixtures: the real response shapes, measured from the live endpoints.
+   ───────────────────────────────────────────────────────────────────────────── */
+const FIXTURES = {
+  rules: {
+    ar_drawdown_10: { rule_id:"ar_drawdown_10", name:"Portfolio Drawdown > 10%",
+      condition:"drawdown_pct > 0.10", severity:"critical", enabled:true,
+      channels:["telegram","email"], fire_count:2, last_fired:"2026-10-13T04:23:58+00:00" },
+    ar_redis_down: { rule_id:"ar_redis_down", name:"Redis Unavailable",
+      condition:"redis.status != ok", severity:"critical", enabled:true,
+      channels:["telegram","email","pagerduty"], fire_count:0, last_fired:null }
+  },
+  fired: [
+    { event_id:"1b88f6c5-ec83-4e43-890c-046e635530e2", id_origin:"stored",
+      rule_id:"ar_drawdown_10", rule_name:"Portfolio Drawdown > 10%", severity:"critical",
+      detail:"measured drawdown 11.2% against a 10% threshold", fired_at:"2026-10-13T04:23:58+00:00" },
+    { event_id:"a78b882b-4d21-4a44-9f10-2c9a1e77b3c1", id_origin:"stored",
+      rule_id:"ar_kill_switch", rule_name:"Kill Switch Activated", severity:"critical",
+      detail:"Test fire by superadmin", fired_at:"2026-10-13T04:41:52+00:00" },
+    { event_id:"c3f1a902-77bd-4a76-8e2f-51b0d9aa4417", id_origin:"stored",
+      rule_id:"ar_error_rate", rule_name:"API Error Rate > 5%", severity:"warning",
+      detail:"error rate 6.4% over 5 minutes", fired_at:"2026-10-13T03:02:10+00:00" }
+  ],
+  unstated: ["trace_id","correlation_id","measured_value","threshold","acknowledged_by","resolved_at"],
+  traceReason: "the alert writer records no trace or correlation id "
+    + "(api/superadmin/alerting.py::_append_alert_history), so an incident cannot be "
+    + "joined to /api/observability/traces from here"
+};
+
+const SEV_GLYPH = { critical:"▲", warning:"◆", info:"●" };
+const SCENES = ["list-measured","list-loading","list-empty","list-unavailable","list-denied",
+                "incident","incident-rule-gone","incident-disagree","incident-unknown",
+                "incidents-of-rule"];
+const S = { scene:"list-measured", role:"superadmin", viewport:"1440", density:"ultra",
+            severity:"", ruleId:"", acknowledged:{}, silenced:{}, toast:null,
+            reducedMotion:false, showAnnots:true, lastRow:null,
+            /* `visited` is written by the open action, never seeded from a constant: the export
+               reports the scenes this reviewer actually opened, and names the ones they did not.
+               `role_reviewed_as` travels with it, because a scene opened as a trader is the
+               refusal surface — the count alone would say "list-measured" and mean "denied". */
+            visited:new Set() };
+
+/* ────────────────────────────── view helpers ─────────────────────────────── */
+const esc = (s) => String(s).replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+function sev(severity) {
+  return `<span class="sev ${severity}"><span class="glyph" aria-hidden="true">${SEV_GLYPH[severity]||"●"}</span>`
+       + `${esc(severity)}</span>`;
+}
+/* An absent value is never rendered as a value. */
+function absentOr(value, why) {
+  return value === null || value === undefined || value === ""
+    ? `<span class="absent" title="${esc(why||"not recorded")}">not recorded</span>`
+    : esc(value);
+}
+function ts(iso) {
+  if (!iso) return null;
+  return iso.replace("T"," ").replace("+00:00"," UTC").slice(0,19);
+}
+function rel(iso) {
+  if (!iso) return "—";
+  const mins = Math.round((Date.parse("2026-10-13T04:52:00Z") - Date.parse(iso)) / 60000);
+  if (!Number.isFinite(mins)) return "—";
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + "m ago";
+  return Math.floor(mins/60) + "h " + (mins%60) + "m ago";
+}
+function annots(html) { return S.showAnnots ? `<div class="annots">${html}</div>` : ""; }
+
+function banner(kind, title, body, action) {
+  const ic = kind === "bad" ? "⛔" : kind === "warn" ? "⚠" : "ℹ";
+  return `<div class="banner ${kind}"><div class="ic" aria-hidden="true">${ic}</div>
+    <div><strong>${esc(title)}</strong><p>${body}</p>${action || ""}</div></div>`;
+}
+
+/* Scope drives the URL, so Back restores the view the operator came from. */
+function scopeQuery() {
+  const q = [];
+  if (S.severity) q.push("severity=" + S.severity);
+  if (S.ruleId) q.push("rule_id=" + S.ruleId);
+  return q.length ? "?" + q.join("&") : "";
+}
+function filteredRows() {
+  return FIXTURES.fired.filter(r =>
+    (!S.severity || r.severity === S.severity) && (!S.ruleId || r.rule_id === S.ruleId));
+}
+
+/* ─────────────────────────────── scenes ─────────────────────────────────── */
+function sceneList() {
+  const measured = S.scene !== "list-unavailable";
+  const loading  = S.scene === "list-loading";
+  const denied   = S.scene === "list-denied" || S.role === "trader";
+  const rows = filteredRows();
+  const scoped = S.severity || S.ruleId;
+
+  crumb([["Alerting","#"],["Fired alerts","#"]]);
+  document.getElementById("storePill").textContent =
+    measured ? "alert store: measured" : "alert store: unavailable";
+
+  if (denied) {
+    return `
+      <h1>Fired alerts</h1>
+      <div class="sub">Alerting · superadmin</div>
+      ${banner("bad","You do not have access to this surface",
+        "Fired alerts are a superadmin view. Your account has the <span class='mono'>trader</span> role, "
+        + "so the API answers <span class='mono'>403</span> for every request this page makes — an empty "
+        + "table here would be a lie about your permissions.",
+        `<p class="small">Ask an operator with <span class="mono">superadmin</span> to grant the role, or
+         <button class="linklike" data-nav="list-measured">open a surface your role can read</button>.</p>`)}
+      ${annots(`<div class="annot"><b>Why this state exists.</b> The route enforces superadmin server-side
+        (<span class="mono">require_role</span>), so the page cannot show partial data even if it wanted to.
+        Rendered as a refusal with a reason and a way out — never an empty table.</div>`)}`;
+  }
+
+  if (loading) {
+    crumb([["Alerting","#"],["Fired alerts","#"]]);
+    return `
+      <h1>Fired alerts</h1>
+      <div class="sub">Alerting · superadmin</div>
+      <div class="card"><div class="body">
+        ${[0,1,2].map(()=>`<div style="display:flex;gap:10px;margin:10px 0">
+          <div class="skeleton" style="width:90px"></div><div class="skeleton" style="width:180px"></div>
+          <div class="skeleton" style="width:60px"></div><div class="skeleton" style="width:120px;margin-left:auto"></div>
+        </div>`).join("")}
+      </div></div>
+      ${annots(`<div class="annot"><b>Loading is a designed state.</b> Skeleton rows sit in the real column
+        geometry, so nothing moves when the data lands. No spinner-only screen: the header and the scope bar
+        are already interactive, so the operator can change the filter while it loads.</div>`)}`;
+  }
+
+  const toolbar = `
+    <div class="bar">
+      <label class="field">Severity
+        <select id="fSeverity">
+          <option value="">any</option>
+          <option value="critical" ${S.severity==="critical"?"selected":""}>critical</option>
+          <option value="warning" ${S.severity==="warning"?"selected":""}>warning</option>
+        </select></label>
+      <label class="field">Rule
+        <select id="fRule">
+          <option value="">any</option>
+          <option value="ar_drawdown_10" ${S.ruleId==="ar_drawdown_10"?"selected":""}>Portfolio Drawdown &gt; 10%</option>
+          <option value="ar_kill_switch" ${S.ruleId==="ar_kill_switch"?"selected":""}>Kill Switch Activated</option>
+          <option value="ar_error_rate" ${S.ruleId==="ar_error_rate"?"selected":""}>API Error Rate &gt; 5%</option>
+        </select></label>
+      ${scoped ? `<button class="btn ghost" id="clearScope">Clear scope</button>` : ""}
+      <div class="spacer" style="flex:1"></div>
+      <div class="muted small" id="countLine"></div>
+    </div>`;
+
+  if (!measured) {
+    return `
+      <h1>Fired alerts</h1>
+      <div class="sub">Alerting · superadmin</div>
+      ${toolbar}
+      ${banner("bad","The alert store could not be read",
+        "This is <b>not</b> a claim that no alert has fired. The platform reports an unreadable store as "
+        + "<span class='mono'>unavailable</span>/<span class='mono'>unmeasured</span> with a reason, and shows no count "
+        + "at all, because “0” would be a measurement nobody made.",
+        `<p class="small mono">503 · {"error":"alert_history_unavailable","reason":"redis_substitute_not_connected"}</p>`)}
+      <div class="card"><div class="body">
+        <div class="empty">
+          <strong>Counts are withheld, not zeroed</strong>
+          <span class="small">Total: <span class="absent">not measured</span> · Unfiltered:
+          <span class="absent">not measured</span></span>
+          <div class="btnrow" style="justify-content:center;margin-top:12px">
+            <button class="btn primary" data-nav="list-measured">Retry</button>
+          </div>
+        </div>
+      </div></div>
+      ${annots(`<div class="annot"><b>F-50, made visible.</b> Before the fix this exact case rendered
+        “measured · 0”, and a single incident answered <span class="mono">404 unknown_incident</span> — out of a
+        store that had never answered. The distinction between <em>unreadable</em> and <em>empty</em> is the
+        whole point of the panel, so it is a first-class state, not a toast.</div>`)}`;
+  }
+
+  const body = rows.length ? `
+    <table>
+      <caption class="skip">Fired alerts</caption>
+      <thead><tr>
+        <th scope="col" class="w-sev">Severity</th><th scope="col" class="w-rule col-rule">Rule</th>
+        <th scope="col">Detail</th>
+        <th scope="col" class="w-when col-when">Fired</th><th scope="col" class="num w-act">Incident</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr tabindex="0" data-incident="${esc(r.event_id)}"
+              ${S.lastRow===r.event_id?'style="outline:1px solid var(--gold-deep);outline-offset:-1px"':''}>
+            <td>${sev(r.severity)}</td>
+            <td class="col-rule" title="rule ${esc(r.rule_id)}">${esc(r.rule_name)}</td>
+            <td class="muted" title="${esc(r.detail)}">${esc(r.detail)}</td>
+            <td class="mono col-when" title="${esc(ts(r.fired_at))}">${rel(r.fired_at)}</td>
+            <td class="num"><button class="linklike small mono" data-incident="${esc(r.event_id)}"
+                 title="open incident ${esc(r.event_id)}">${esc(r.event_id.slice(0,8))}…</button></td>
+          </tr>`).join("")}
+      </tbody>
+    </table>
+    ${annots(`<div class="annot"><b>Every row is addressable, and the anchor is a real link.</b>
+      F-44: the platform had detail routes and no way to reach them from a row. Both the row and the
+      <em>Open record</em> control lead to <span class="mono">/alerting/fired/&lt;event_id&gt;</span>;
+      the row highlight on return is how the operator keeps their place.</div>`)}`
+  : `
+    <div class="empty">
+      <strong>${scoped ? "No fired alerts match this scope" : "No alert has fired"}</strong>
+      <span class="small">${scoped
+        ? "The store was read and answered. Clearing the scope shows the rest."
+        : "The store was read and answered — this is a measured zero, not an unreadable store."}</span>
+      <div class="btnrow" style="justify-content:center;margin-top:12px">
+        ${scoped ? `<button class="btn" id="clearScope2">Clear scope</button>` : ""}
+        <button class="btn ghost" data-nav="list-unavailable">See the unreadable case</button>
+      </div>
+    </div>
+    ${annots(`<div class="annot"><b>Two different zeros.</b> “Nothing has fired” (measured) and “the store
+      could not be read” (unavailable) are separate screens with separate copy, because an operator
+      acting on the wrong one either sleeps through an outage or chases an incident that does not exist.</div>`)}`;
+
+  return `
+    <h1>Fired alerts</h1>
+    <div class="sub">Alerting · superadmin · scope applied: ${scoped ? esc(scopeQuery()) : "<span class='muted'>none</span>"}</div>
+    ${toolbar}
+    <div class="card">${body}</div>
+    ${annots(`<div class="annot"><b>The count matches the scope.</b> The row count the operator sees equals
+      the count the server filtered; the unfiltered total is shown beside it rather than substituted for it —
+      the <span class="mono">138</span>-versus-<span class="mono">3</span> defect this platform has fixed twice.</div>`)}`;
+}
+
+function incidentOf(id) {
+  return FIXTURES.fired.find(r => r.event_id.startsWith(id)) || FIXTURES.fired[0];
+}
+
+function sceneIncident() {
+  const row = incidentOf(S.lastRow || "1b88f6c5");
+  const ruleGone = S.scene === "incident-rule-gone";
+  const unknown   = S.scene === "incident-unknown";
+  const disagree  = S.scene === "incident-disagree";
+  const rule = ruleGone ? null : (FIXTURES.rules[row.rule_id] ||
+    { rule_id:row.rule_id, name:row.rule_name, condition:"drawdown_pct > 0.10",
+      severity:row.severity, enabled:true, channels:["telegram","email"], fire_count:2, last_fired:row.fired_at });
+
+  crumb([["Alerting","#"],["Fired alerts","#"],["Incident "+row.event_id.slice(0,8)+"…","#"]]);
+  document.getElementById("storePill").textContent = "alert store: measured";
+
+  if (unknown) {
+    return `
+      <h1>Incident not found</h1>
+      <div class="sub">Alerting · superadmin</div>
+      ${banner("warn","No incident with that id",
+        "The store <b>was</b> read — so this is a real absence, not an outage. The API returns a 404 that names "
+        + "how many incidents it knows about, so the operator can tell a mistyped link from an empty store.",
+        `<p class="small mono">404 · {"error":"unknown_incident","known_incident_count":3,
+         "known_incident_ids":["1b88f6c5…","a78b882b…","c3f1a902…"]}</p>
+         <div class="btnrow" style="margin-top:8px">
+           <button class="btn" data-nav="list-measured">Back to the fired list</button></div>`)}
+      ${annots(`<div class="annot"><b>A 404 is an assertion.</b> The API only issues it when the store
+        answered, so the page can say “no such incident” rather than “check your connection”.</div>`)}`;
+  }
+
+  const acknowledged = !!S.acknowledged[row.event_id];
+  const silenced = !!S.silenced[row.rule_id];
+
+  return `
+    <h1>Incident</h1>
+    <div class="sub">
+      <span class="mono">${esc(row.event_id)}</span>
+      · <span class="pill">${row.id_origin === "stored" ? "id: stored" : "id: derived from content"}</span>
+      · opened ${rel(row.fired_at)}
+    </div>
+
+    <div class="card">
+      <h2>What fired
+        <div class="spacer"></div>
+        <span class="state ${acknowledged ? "ok" : "warn"}">${acknowledged ? "acknowledged" : "unacknowledged"}</span>
+      </h2>
+      <div class="body">
+        <dl class="kv">
+          <dt>Severity</dt><dd>${sev(row.severity)}</dd>
+          <dt>Rule</dt><dd>${esc(row.rule_name)}
+            <div class="muted mono" style="font-size:10px">${esc(row.rule_id)}</div></dd>
+          <dt>Detail as recorded</dt><dd>${esc(row.detail)}</dd>
+          <dt>Fired at</dt><dd class="mono">${absentOr(ts(row.fired_at), "the alert writer records no time")}</dd>
+          <dt>Measured value</dt><dd class="abs"><span class="absent" title="the writer records the prose detail, not a numeric value">not recorded</span></dd>
+          <dt>Threshold</dt><dd><span class="absent" title="the threshold lives on the rule, below — it is not copied onto the firing">not recorded</span></dd>
+          <dt>Acknowledged by</dt><dd>${acknowledged
+            ? '<span class="mono">superadmin@hopefx.io</span> · just now <span class="muted">(mock)</span>'
+            : '<span class="absent">no one yet</span>'}</dd>
+          <dt>Resolved at</dt><dd><span class="absent" title="the platform records firings, not resolutions">not recorded</span></dd>
+        </dl>
+        <div class="btnrow" style="margin-top:10px">
+          ${acknowledged
+            ? `<button class="btn ghost" data-unack="${esc(row.event_id)}">Undo acknowledgement</button>`
+            : `<button class="btn primary" data-ack="${esc(row.event_id)}">Acknowledge</button>`}
+          <button class="btn" id="silenceBtn" data-rule="${esc(row.rule_id)}"
+                  ${silenced ? "disabled" : ""}>${silenced ? "Silenced" : "Silence this rule…"}</button>
+          <button class="btn ghost" data-nav="list-measured">Back to the fired list</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>What this record does not tell you</h2>
+      <div class="body">
+        <div class="unstated">
+          <div class="small">The platform does not record the following about this firing. Named, because
+          &ldquo;absent&rdquo; and &ldquo;empty&rdquo; must not look the same:</div>
+          <ul>${FIXTURES.unstated.map(u => `<li><code>${esc(u)}</code></li>`).join("")}</ul>
+          <div class="why">
+            Trace: ${absentOr(null, "")} — ${esc(FIXTURES.traceReason)}.
+            <div class="btnrow" style="margin-top:8px">
+              <button class="btn ghost small" data-nav="incidents-of-rule">See the rule that fired it</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>The rule that produced it
+        <div class="spacer"></div>
+        <span class="state ${rule ? "ok" : "warn"}">${rule ? "found" : "not_found"}</span>
+      </h2>
+      <div class="body">
+        ${rule ? `
+          <dl class="kv">
+            <dt>Name</dt><dd>${esc(rule.name)}</dd>
+            <dt>Condition</dt><dd class="mono">${esc(rule.condition)}</dd>
+            <dt>Enabled</dt><dd>${rule.enabled ? "yes" : "no"}</dd>
+            <dt>Channels</dt><dd>${esc((rule.channels||[]).join(", ") || "none configured")}</dd>
+            <dt>Fire count on the rule</dt>
+            <dd><span class="mono">${esc(String(rule.fire_count))}</span>
+              ${disagree ? `<span class="state warn" style="margin-left:8px">history has 1</span>` : ""}</dd>
+            <dt>Last fired</dt><dd class="mono">${absentOr(ts(rule.last_fired), "this rule has never fired")}</dd>
+          </dl>
+          ${disagree ? banner("warn","The counter and the history disagree",
+            "The rule says it fired <b>7</b> times; the history holds <b>1</b> incident. They are written by "
+            + "different paths, so a disagreement is possible — and saying so beats showing a number the list "
+            + "beneath it contradicts.",
+            `<p class="small">Reconcile before trusting the counter.</p>`) : ""}
+          ${silenced ? `<p class="small muted" style="margin-top:8px">Silenced for 1 h <span class="muted">(mock)</span></p>` : ""}
+        ` : `
+          ${banner("warn","The rule no longer exists",
+            "A fired alert outlives the rule that produced it. The incident is still readable and the rule id "
+            + "is preserved, so the record is not a dead end — but nothing can be said about its current "
+            + "configuration.",
+            `<p class="small mono">rule_state: "not_found" · rule_id: "${esc(row.rule_id)}"</p>`)}
+        `}
+      </div>
+    </div>
+
+    ${annots(`
+      <div class="annot"><b>Container: page.</b> An incident is durable, linkable and worth returning to, so it
+        gets a URL and a breadcrumb rather than a drawer over the list. The list's scope travels in that URL,
+        so <em>Back</em> restores the filter the operator arrived with instead of dumping them on an
+        unfiltered list.</div>
+      <div class="annot"><b>Acknowledge is inline, silence is a popover, confirmation is a modal.</b>
+        Acknowledging is reversible and cheap — a dialog for it would be the “confirmation dialog doing the
+        layout's job badly” anti-pattern. Silence suppresses a signal for a bounded time, so it gets an
+        anchored popover with fixed durations (no free-text), and a modal only when the choice commits.</div>
+      <div class="annot"><b>Motion.</b> Acknowledge: 120 ms opacity + 2 px rise; toast for the undo carries
+        the reversal. Modal: 180 ms. Reduced motion replaces both with an immediate state change and keeps
+        every annotation, so nothing is lost by turning motion off.</div>
+      <div class="annot"><b>Haptics (annotation, unverified).</b> acknowledge → light; silence confirmed →
+        medium; navigation → none. This is a browser prototype: vibration is a simulation, not native proof.</div>`)}`;
+}
+
+function sceneIncidentsOfRule() {
+  const rule = FIXTURES.rules["ar_drawdown_10"];
+  const rows = FIXTURES.fired.filter(r => r.rule_id === "ar_drawdown_10");
+  crumb([["Alerting","#"],["Fired alerts","#"],["Rule: "+rule.name,"#"]]);
+  document.getElementById("storePill").textContent = "alert store: measured";
+  return `
+    <h1>${esc(rule.name)}</h1>
+    <div class="sub">The reverse link — every incident this rule has produced</div>
+    <div class="card"><div class="body">
+      <dl class="kv">
+        <dt>Condition</dt><dd class="mono">${esc(rule.condition)}</dd>
+        <dt>Fire count on the rule</dt><dd class="mono">${rule.fire_count}</dd>
+        <dt>Incidents in the history</dt><dd class="mono">${rows.length}
+          <span class="state ok" style="margin-left:8px">agree</span></dd>
+      </dl>
+      <div class="btnrow" style="margin-top:10px">
+        <button class="btn ghost" data-nav="list-measured">Back to the fired list</button>
+      </div>
+    </div></div>
+    <div class="card">
+      <table>
+        <thead><tr><th scope="col" class="w-sev">Severity</th><th scope="col">Detail</th>
+        <th scope="col" class="w-when col-when">Fired</th>
+        <th scope="col" class="num w-act">Incident</th></tr></thead>
+        <tbody>${rows.map(r => `
+          <tr tabindex="0" data-incident="${esc(r.event_id)}">
+            <td>${sev(r.severity)}</td>
+            <td class="muted" title="${esc(r.detail)}">${esc(r.detail)}</td>
+            <td class="mono col-when" title="${esc(ts(r.fired_at))}">${rel(r.fired_at)}</td>
+            <td class="num"><button class="linklike small mono" data-incident="${esc(r.event_id)}"
+                 title="open incident ${esc(r.event_id)}">${esc(r.event_id.slice(0,8))}…</button></td>
+          </tr>`).join("")}</tbody>
+      </table>
+    </div>
+    ${annots(`<div class="annot"><b>Both directions exist.</b> “Go from the alert to the cause and back
+      without losing filters” is the flow; a rule page that shows a <span class="mono">fire_count</span> with
+      no way to see the firings behind it is the half of it that was missing.</div>`)}`;
+}
+
+/* ─────────────────────────────── rendering ─────────────────────────────── */
+function crumb(trail) {
+  document.getElementById("crumb").innerHTML = trail
+    .map(([label, href], i) => i === trail.length - 1
+      ? `<span aria-current="page">${esc(label)}</span>`
+      : `<a href="${href}">${esc(label)}</a><span class="sep">›</span>`).join("");
+}
+
+function render() {
+  const main = document.getElementById("main");
+  const isIncident = S.scene.startsWith("incident") && S.scene !== "incidents-of-rule";
+  let html;
+  if (S.scene === "incidents-of-rule") html = sceneIncidentsOfRule();
+  else if (isIncident) html = sceneIncident();
+  else html = sceneList();
+
+  main.innerHTML = html + (S.toast ? toastHtml() : "");
+  bind();
+}
+
+function toastHtml() {
+  return `<div class="toast fade-in" role="status">
+    <span>${esc(S.toast.msg)}</span>
+    <button class="linklike undo" data-undo="${esc(S.toast.undo)}">Undo</button>
+  </div>`;
+}
+
+/* ─────────────────────────────── behaviour ─────────────────────────────── */
+function bind() {
+  document.querySelectorAll("[data-nav]").forEach(b =>
+    b.addEventListener("click", () => setScene(b.dataset.nav)));
+  document.querySelectorAll("[data-incident]").forEach(el =>
+    el.addEventListener("click", (e) => {
+      // The row and the "Open record" button inside it both carry the id; without
+      // this the click bubbled and opened the incident twice (two history entries
+      // and a double render).
+      if (el.tagName === "TR" && e.target.closest("button")) return;
+      openIncident(el.dataset.incident);
+    }));
+  document.querySelectorAll("tr[data-incident]").forEach(tr =>
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") openIncident(tr.dataset.incident); }));
+
+  const fs = document.getElementById("fSeverity");
+  if (fs) fs.addEventListener("change", () => { S.severity = fs.value; syncHash(); render(); });
+  const fr = document.getElementById("fRule");
+  if (fr) fr.addEventListener("change", () => { S.ruleId = fr.value; syncHash(); render(); });
+  document.querySelectorAll("#clearScope, #clearScope2").forEach(b =>
+    b.addEventListener("click", () => { S.severity = ""; S.ruleId = ""; syncHash(); render(); }));
+
+  const cl = document.getElementById("countLine");
+  if (cl) {
+    const n = filteredRows().length, total = FIXTURES.fired.length;
+    cl.textContent = `${n} of ${total} incidents in scope`;
+    cl.setAttribute("aria-label", `showing ${n} of ${total} incidents`);
+  }
+
+  document.querySelectorAll("[data-ack]").forEach(b =>
+    b.addEventListener("click", () => {
+      S.acknowledged[b.dataset.ack] = true;
+      S.toast = { msg: "Acknowledged — this incident now has an owner (mock).", undo: "ack:" + b.dataset.ack };
+      haptic("light"); render();
+    }));
+  document.querySelectorAll("[data-unack]").forEach(b =>
+    b.addEventListener("click", () => {
+      delete S.acknowledged[b.dataset.unack];
+      S.toast = null; render();
+    }));
+
+  const sb = document.getElementById("silenceBtn");
+  if (sb) sb.addEventListener("click", (e) => openSilence(e.currentTarget, sb.dataset.rule));
+
+  document.querySelectorAll("[data-undo]").forEach(b =>
+    b.addEventListener("click", () => {
+      const [what, id] = b.dataset.undo.split(":");
+      if (what === "ack") delete S.acknowledged[id];
+      if (what === "silence") delete S.silenced[id];
+      S.toast = null; render();
+    }));
+}
+
+function openIncident(id) { S.lastRow = id; S.scene = "incident"; syncReview(); syncHash(); render(); }
+
+function setScene(scene) {
+  S.scene = scene; S.toast = null; S.visited.add(scene);
+  if (scene === "incident-rule-gone") S.lastRow = "c3f1a902";      // a rule that no longer exists
+  if (scene === "incident") { S.lastRow = "1b88f6c5"; S.ruleId = ""; }
+  if (scene === "incidents-of-rule") S.ruleId = "ar_drawdown_10";
+  syncReview(); syncHash(); render();
+}
+
+/* Full-screen acknowledgement of a URL change, mimicking Back. */
+function syncHash() {
+  const frag = "#/" + (S.scene.startsWith("incident") && S.scene !== "incidents-of-rule"
+    ? "incident/" + (S.lastRow || "")
+    : S.scene === "incidents-of-rule" ? "rule/" + S.ruleId : "fired" + scopeQuery());
+  if (location.hash !== frag) history.pushState(null, "", frag);
+}
+window.addEventListener("popstate", () => {
+  if (/#\/fired/.test(location.hash)) { S.scene = "list-measured"; render(); }
+});
+
+/* ── silence: popover for the choice, modal for the commitment ─────────────── */
+let popoverEl = null;
+function openSilence(anchor, ruleId) {
+  closePopover();
+  const rule = FIXTURES.rules[ruleId] || { name: ruleId };
+  popoverEl = document.createElement("div");
+  popoverEl.className = "popover";
+  popoverEl.setAttribute("role", "dialog");
+  popoverEl.setAttribute("aria-label", "Silence duration");
+  popoverEl.innerHTML = `<div class="small muted" style="padding:2px 6px 6px">Silence “${esc(rule.name)}” for:</div>`
+    + [["15m","15 minutes"],["1h","1 hour"],["4h","4 hours"]]
+        .map(([v,l]) => `<button class="opt" data-dur="${v}">${l}</button>`).join("");
+  const r = anchor.getBoundingClientRect();
+  popoverEl.style.top = (r.bottom + 6) + "px";
+  popoverEl.style.left = Math.max(8, r.left - 60) + "px";
+  document.body.appendChild(popoverEl);
+  popoverEl.querySelectorAll("[data-dur]").forEach(b =>
+    b.addEventListener("click", () => { closePopover(); confirmSilence(ruleId, b.dataset.dur); }));
+  setTimeout(() => document.addEventListener("click", outside), 0);
+}
+function outside(e) { if (popoverEl && !popoverEl.contains(e.target)) closePopover(); }
+function closePopover() {
+  document.removeEventListener("click", outside);
+  if (popoverEl) { popoverEl.remove(); popoverEl = null; }
+}
+function confirmSilence(ruleId, dur) {
+  const dlg = document.getElementById("silenceDialog");
+  const rule = FIXTURES.rules[ruleId] || { name: ruleId };
+  document.getElementById("silenceRule").innerHTML =
+    `<b>${esc(rule.name)}</b> · notifications suppressed for <b>${esc(dur)}</b> <span class="muted">(mock)</span>`;
+  document.getElementById("silenceOpts").innerHTML = `
+    <div class="small">Notifications: telegram, email, pagerduty</div>`;
+  dlg.showModal();
+  document.getElementById("silenceConfirm").onclick = () => {
+    dlg.close(); S.silenced[ruleId] = true;
+    S.toast = { msg: `Silenced for ${dur} (mock). Incidents still record.`, undo: "silence:" + ruleId };
+    haptic("medium"); render();
+  };
+  dlg.addEventListener("close", () => {
+    /* focus returns to the control that opened it */
+    const b = document.getElementById("silenceBtn");
+    if (b) b.focus();
+  }, { once: true });
+}
+document.getElementById("silenceCancel").onclick = () => document.getElementById("silenceDialog").close();
+
+/* Browser vibration simulates the annotation; it does not prove native haptics. */
+function haptic(intent) {
+  if (S.reducedMotion || typeof navigator.vibrate !== "function") return;
+  const ms = { selection:10, light:12, medium:24, warning:[18,40,18] }[intent];
+  if (ms) { try { navigator.vibrate(ms); } catch (e) {} }
+}
+
+/* ─────────────────────────── review-layer wiring ─────────────────────────── */
+function syncReview() {
+  document.querySelectorAll('input[name="scene"]').forEach(r => { r.checked = r.value === S.scene; });
+  document.querySelectorAll('input[name="role"]').forEach(r => { r.checked = r.value === S.role; });
+  document.querySelectorAll('input[name="vp"]').forEach(r => { r.checked = r.value === S.viewport; });
+  document.body.dataset.viewport = S.viewport;
+  document.body.dataset.density = S.density || "ultra";
+  document.body.classList.toggle("kb", !!document.getElementById("kb").checked);
+  syncStage();
+}
+
+/* The review layer is 340 px of the window. At the desktop setting that is 340 px
+   the product frame does not get, so the "1440" frame is really 1440 only when the
+   window is at least 1780 px wide. The readout says which of the two is on screen:
+   a viewport review that silently measures a narrower stage is worth nothing. */
+function syncStage() {
+  const declared = Number(S.viewport);
+  const shell = document.querySelector(".shell");
+  const el = document.getElementById("stageNote");
+  if (!shell || !el) return null;
+  const stage = Math.round(shell.getBoundingClientRect().width);
+  const narrowed = stage < declared - 1;
+  el.classList.toggle("warn", narrowed);
+  el.textContent = narrowed
+    ? `stage ${stage} px, not ${declared} — the review layer is taking width. Widen the window to `
+      + `${declared + 340} px or more (or use "Review layer ▸" to collapse it) before judging this frame.`
+    : `stage ${stage} px — the frame is at its declared width.`;
+  return { declared, stage, narrowed };
+}
+window.addEventListener("resize", syncStage);
+
+document.querySelectorAll('input[name="scene"]').forEach(r =>
+  r.addEventListener("change", () => setScene(r.value)));
+document.querySelectorAll('input[name="role"]').forEach(r =>
+  r.addEventListener("change", () => {
+    S.role = r.value;
+    document.getElementById("who").textContent = S.role === "trader" ? "trader@hopefx.io" : "superadmin@hopefx.io";
+    document.getElementById("roleNote").innerHTML = S.role === "trader"
+      ? "Trader: every /superadmin route answers 403. The flow must say <em>why</em> it is unavailable, not render an empty table."
+      : "superadmin: all routes answer.";
+    render();
+  }));
+document.querySelectorAll('input[name="vp"]').forEach(r =>
+  r.addEventListener("change", () => { S.viewport = r.value; syncReview(); }));
+document.getElementById("rm").addEventListener("change", (e) => {
+  S.reducedMotion = e.target.checked;
+  document.documentElement.style.setProperty("--motion", S.reducedMotion ? "0" : "1");
+  render();
+});
+document.getElementById("annots").addEventListener("change", (e) => { S.showAnnots = e.target.checked; render(); });
+document.querySelectorAll('input[name="density"]').forEach(r =>
+  r.addEventListener("change", () => { S.density = r.value; syncReview(); }));
+document.getElementById("kb").addEventListener("change", (e) => {
+  document.body.classList.toggle("kb", e.target.checked);
+  if (e.target.checked) {
+    document.querySelectorAll("main [tabindex], main button, main select").forEach(el =>
+      el.setAttribute("data-kb", "1"));
+  }
+});
+
+document.getElementById("revToggle").addEventListener("click", (e) => {
+  const off = !document.body.classList.contains("review-off");
+  document.body.classList.toggle("review-off", off);
+  e.currentTarget.setAttribute("aria-expanded", String(!off));
+  e.currentTarget.textContent = off ? "Review layer ▸" : "Review layer ◂";
+});
+
+let verdict = null;
+document.querySelectorAll("[data-verdict]").forEach(b =>
+  b.addEventListener("click", () => {
+    verdict = b.dataset.verdict;
+    document.querySelectorAll("[data-verdict]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    document.getElementById("verdictOut").textContent = {
+      approve: "Approve — record the rationale, then implement without the review layer.",
+      revise:  "Revise — add notes; the flow returns to design before any production code.",
+      reject:  "Reject — the flow stops here. No post-hoc approval."
+    }[verdict];
+  }));
+document.getElementById("export").addEventListener("click", async () => {
+  const payload = {
+    prototype: "WP-12 alert → incident → rule",
+    reviewed_at: new Date().toISOString(),
+    verdict: verdict || "undecided",
+    notes: document.getElementById("notes").value,
+    scenes_opened: SCENES.filter(x => S.visited.has(x)),
+    scenes_not_opened: SCENES.filter(x => !S.visited.has(x)),
+    viewport: S.viewport, density: S.density, reduced_motion: S.reducedMotion,
+    annotations: S.showAnnots, role_reviewed_as: S.role
+  };
+  const text = JSON.stringify(payload, null, 2);
+  const out = document.getElementById("verdictOut");
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch (e) { copied = false; }
+  out.textContent = "";
+  const msg = document.createElement("span");
+  msg.textContent = (copied
+    ? "Copied — paste it into the backlog or the PR. "
+    : "The clipboard is blocked here (a file:// page usually is) — select this and copy it. ")
+    + "Payload written by the review layer, not by the flow.";
+  out.appendChild(msg);
+  const ta = document.createElement("textarea");
+  ta.id = "verdictJSON"; ta.className = "jsonout"; ta.readOnly = true; ta.rows = 10;
+  ta.setAttribute("aria-label", "decision JSON");
+  ta.value = text;
+  out.appendChild(ta);
+  ta.focus(); ta.select();
+});
+
+/* ─────────────────────────────── start ─────────────────────────────────── */
+S.visited.add(S.scene);   // it is on screen before any click
+syncReview();
+render();
+</script>
+</body>
+</html>
