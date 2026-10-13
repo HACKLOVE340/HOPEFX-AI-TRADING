@@ -4258,3 +4258,86 @@ Every EXT requirement is a mandatory implementation outcome within the owner-req
 ## Appendix G — Per-capability documentation acceptance
 
 The contract register contains 233 baseline entries and 120 proposal requirement records, each with MUST behavior, semantic inputs, outputs/display, invocation/trigger, authority/failure, dependencies/trace and acceptance evidence. This is 353 contract records, not a claim of 353 distinct implemented capabilities. Reconciliation may merge proposed records into existing canonical capabilities while retaining every required outcome and its trace.
+
+
+## Universal connected-device extension — owner mandate, 2026-10-13
+
+**Scope:** any compatible, authorized device, not a Tesla-only or vehicle-only integration. Cover home appliances, lighting, fans, climate, plugs, meters, locks, cameras, vehicles of any powertrain, robots, drones, toys and industrial equipment where documented interfaces permit the requested operation. “Universal” means an extensible adapter architecture; it does not mean every wireless device is controllable. Connection, telemetry, commands and autonomy are separate capabilities.
+
+**Status:** implementation obligations; no device adapter or physical-device control is claimed delivered by commit 178f46df. This annex does not inflate the baseline 233 or treat the earlier 120 extension requirements as completed capabilities. Reconcile overlap with external connectors, missions, governance and live surfaces before assigning canonical registry IDs.
+
+### Connector coverage and deployment
+
+Maintain an open connector catalog with transport, application protocol, vendor/model/firmware, readable signals, writable operations, authority, region, prerequisites and tested limitations. Evaluate Wi-Fi/IP and Ethernet, Bluetooth/BLE, Matter over Wi-Fi/Thread, Zigbee, Z-Wave, authenticated cellular/internet vendor services, MQTT, HTTP, WebSocket, CoAP and vendor SDKs. Radio/infrared, LoRaWAN, satellite and proprietary control links require a verified gateway and explicit operation support; do not infer continuous motion control from a telemetry link. Robotics middleware and vehicle interfaces require their own adapters and safety owners.
+
+Local browser support must be probed, not assumed. A paired, authenticated edge gateway can bridge local radios to the Hub over an encrypted outbound connection. Long-distance access depends on the device/gateway being reachable, authorized and operational; there is no blanket distance or availability guarantee. A cloud Hub cannot directly reach a home's Bluetooth radio without an appropriate local bridge. No internet exposure of unauthenticated device ports.
+
+### Per-capability MUST contracts
+
+Each row inherits existing input validation, permission, provenance, audit, cancellation and failure contracts. Caller: the Hub's authenticated action dispatcher, through a typed adapter. Inputs include device ID, operation schema, authority and deadline; outputs include actual device observations and separate admission/acknowledgement/execution states.
+
+| Requirement ID | Required agent outcome and inputs/outputs | Failure behavior and acceptance evidence |
+|---|---|---|
+| DEV-001 Catalog and discovery | MUST enumerate compatible adapters; discover devices only within authorized scope; return stable identity and source. | Unsupported devices remain unsupported. Test duplicate names, spoofed identity and discovery denial. |
+| DEV-002 Pairing and ownership | MUST enroll the selected device/account with scoped credentials or pairing, showing the owner and access grant. | Denied, expired or revoked authority blocks access. Test cross-account/device denial and revocation. |
+| DEV-003 Adapter operation manifest | MUST expose supported reads and commands by model, firmware and region with typed schemas. | Missing support cannot become an invented operation. Test a connected read-only device rejects writes. |
+| DEV-004 Local gateway | MUST route supported local protocols through an authenticated gateway and expose gateway health. | Offline/replaced gateways cannot receive commands using a stale identity. Test disconnect, reconnect and identity rotation. |
+| DEV-005 Remote access | MUST use an authorized internet/vendor or gateway path for supported remote operations. | No blind retries of physical actions after timeout. Test distant-network latency, outage and uncertain outcomes. |
+| DEV-006 Live telemetry | MUST show timestamp, units, source, freshness and measured battery/connection/sensor values where available. | Missing readings are unmeasured, never zero. Test stale, reordered, duplicated and absent observations. |
+| DEV-007 Live device workspace | MUST render appropriate controls, maps, charts, cameras, logs and state together, tied to device identity. | Displayed capability cannot imply an unavailable action. Test switching devices never targets the previous device. |
+| DEV-008 Typed command dispatch | MUST resolve the requested device and exact allowed action; validate parameters and permissions before dispatch. | Ambiguous identity, forbidden action or invalid range refuses. Test voice ambiguity and wrong-device addressing. |
+| DEV-009 Result verification | MUST distinguish proposed, authorized, sent, acknowledged, executing, completed, failed and unknown. | Network success or ACK alone is not physical completion. Test ACK without state change and a delayed observation. |
+| DEV-010 Household workflows | MUST operate supported lighting, fan, plug and climate actions, and return observed state. | Preserve manual overrides and device limits. Test partial scene failure, unsupported appliances and unavailable readings. |
+| DEV-011 Sensitive access controls | MUST separately authorize locks, alarms, garage doors and other access/security changes. | Broad home-read authority cannot unlock or disable protection. Test role denial, revoked permission and auditing. |
+| DEV-012 Vehicle monitoring | MUST support compatible cars of any brand/powertrain through documented interfaces; expose only supported location, fuel/battery, charging and condition data. | Availability is model/region/account-specific. Test missing fields and unsupported brands without fabricated values. |
+| DEV-013 Vehicle commands and navigation | MUST offer authorized supported charging/climate/navigation actions and verify their results. | A destination request cannot become steering, acceleration, braking or proof of autonomous travel. Test unsupported motion requests refuse. |
+| DEV-014 Robots, toys and drones | MUST map supported observations and bounded actions to the device's documented controller and operating envelope. | No generic raw motor command fallback. Verify first in simulation and a controlled physical environment with an accountable operator. |
+| DEV-015 Motion authority and local safety | MUST require a validated device-local controller, operating envelope, supervision policy and tested stop mechanism before any physical motion. | Missing safety evidence blocks motion. Test interlock rejection, operator override and loss-of-link safe behavior on a copied/simulated system. |
+| DEV-016 Stop and command expiry | MUST expose stop/cancel where the device supports it, attach deadlines and reject expired/replayed commands. | Remote stop delivery may fail; the device-local watchdog must implement its safe behavior. Test replay, expired commands and loss of connectivity. |
+| DEV-017 Durable automation | MUST persist permitted schedules and triggers with execution logs, bounded retries and an explicit operator override. | Do not replay old motion/access commands after restart. Test crash recovery and duplicate delivery. |
+| DEV-018 Multiple devices and conflicts | MUST coordinate supported workflows with dependency ordering and per-device authority. | Manual override and higher-priority safety actions win; partial success is visible. Test competing agents and partial scene execution. |
+| DEV-019 Credentials and audit | MUST keep device keys in the established vault, redact sensitive payloads and record actor/device/action/result. | Secret disclosure and cross-tenant access refuse. Test redaction, scope isolation and revoked keys. |
+| DEV-020 Compatibility proof and lifecycle | MUST register a capability as ready only after actual caller, adapter and end-to-end evidence exist; version and retire adapters. | Specification or simulator proof alone cannot certify hardware. Test firmware changes invalidate incompatible proof. |
+
+### Remote commands versus autonomous transportation
+
+The owner's desired outcome includes vehicle retrieval from far away. Record that as an aspirational workflow whose autonomous-driving dependency is **unsupported/unverified**, not as a generic callable capability. Internet access and a destination do not supply driving perception, planning, control or permission. A future transport provider integration must independently prove an authorized autonomous service, operating territory, vehicle eligibility, responsible controller and incident recovery. Do not bypass manufacturer restrictions, substitute an LLM for a vehicle controller or declare “drive home” successful after sending navigation coordinates.
+
+Tesla is one checked example, not the architecture's owner: its Fleet API documents vehicle data and named signed commands; its navigation endpoints send destinations. The reviewed Model S Summon manual describes supervised nearby use on private parking lots/driveways and excludes Actually Smart Summon on public roads. Those interfaces do not establish a long-distance autonomous retrieval API. Apply the same evidence requirement independently to every other vendor.
+
+### Delivery and acceptance
+
+1. Implement the shared manifest, scoped enrollment, edge-gateway identity, telemetry and action-result contracts.
+2. Prove a low-risk home-device workflow end to end with a real authorized device and loss-of-link tests.
+3. Add vehicle read-only telemetry, then explicitly supported non-driving commands with per-operation proof.
+4. Add robot/toy/drone adapters only with simulation, bounded physical tests and local safety controls.
+5. Keep unsupported transports, models and motion workflows visible with reasons; add adapters as evidence permits.
+
+Build evidence must identify device/model/firmware, adapter version, caller, commit, network conditions, permission scope, actual observation and negative cases. Do not claim all wireless protocols or all connected devices are implemented.
+
+Sources checked 2026-10-13:
+- Tesla Fleet API vehicle commands: https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands
+- Tesla Model S Summon manual: https://www.tesla.com/ownersmanual/models/en_us/GUID-7D207174-88CD-4795-8265-9162A72AA578.html
+- Home Assistant integration catalog: https://www.home-assistant.io/integrations/
+- Matter controller integration: https://www.home-assistant.io/integrations/matter/
+- Zigbee coordinator integration: https://www.home-assistant.io/integrations/zha/
+
+
+### Location, public viewpoints and environmental awareness
+
+Add these proposed contracts under the same device framework. Caller is the scoped location/observation dispatcher; sources must be authorized and reachable. A map, a geolocation fix, a satellite communication link and satellite imagery are different products.
+
+| ID | MUST outcome | Failure and acceptance proof |
+|---|---|---|
+| GEO-001 Place search | Search public places, addresses, services and available public viewpoints; return coordinates, publisher, source link and freshness. | Test ambiguous names, absent locations and outdated listings; never invent a camera or service. |
+| GEO-002 Access labels | Label every source public, permission-required, subscription-required, unavailable or unknown, with viewing/recording rights separate. | A public webpage is not permission to access a private feed. Test denied access and revoked grants. |
+| GEO-003 Public view discovery | Discover deliberately published camera/view feeds from approved directories/providers, then verify compatibility before opening. | Authentication and unsupported formats remain visible. Test broken URLs and stale listings without bypassing controls. |
+| GEO-004 Maps and directions | Render authorized current location, selected places, route alternatives and timestamped traffic data with accuracy/source metadata. | Denied GPS and missing routes refuse explicitly. Navigation guidance is not vehicle control. |
+| GEO-005 Nearby vehicle availability | Show vehicles published by an authorized rental/fleet/transport service or enrolled owner devices. | Do not infer arbitrary private-car identity, availability or location. Test scope isolation, stale positions and permission denial. |
+| GEO-006 Environment observation | Combine authorized cameras and sensors with geospatial/weather observations; distinguish observed facts from model inference. | Test blind spots, uncertain detections and missing sensors; never imply complete surroundings coverage. |
+| GEO-007 Satellite imagery | Request supported provider imagery by area and acquisition window; show acquisition time, resolution, coverage, cloud/no-data masks and rights. | Historical imagery cannot be labeled live; test cloud obstruction, insufficient resolution, no imagery and provider outage. |
+| GEO-008 Location boundaries | Scope location sharing, retention, geofences and alerts to granted devices/users with revocation and audit. | Test expired grants, retained-data expiry and cross-account access denial. |
+
+These remain implementation requirements. Broad satellite imagery cannot establish live nearby-car detection or safe driving perception. Connect to an imagery provider rather than claim direct arbitrary satellite control. Satellite internet, if used as a transport, supplies connectivity rather than imagery. Real-time local awareness requires verified device-local sensors and an appropriate controller.
+
+Additional primary source: Copernicus Browser documents imagery acquisition metadata and coverage, https://documentation.dataspace.copernicus.eu/Applications/Browser.html ; Sentinel-2 processing exposes cloud coverage and product metadata, https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S2L1C.html .
