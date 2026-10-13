@@ -463,7 +463,7 @@ column configuration, no saved views and no filter groups anywhere in the produc
 for an unknown id). Step 3's acceptance is the approval record itself, not a test.
 
 **Status:** step 1 `LANDED` (commit `2deb12e`; evidence in `drilldown/`) · step 2 `LANDED`
-(commit `<sha>`) — with one route **blocked on F-49** · step 3 `NEEDS-DESIGN-APPROVAL`.
+(commit `8bf3d85`) — with one route **blocked on F-49** · step 3 `NEEDS-DESIGN-APPROVAL`.
 
 **Step 2 — landed, with what it measured.** Three record routes, each following `PositionDetail.tsx`
 (tokens only, absent-not-zero, read-only), each fed by an endpoint verified to exist rather than a new surface
