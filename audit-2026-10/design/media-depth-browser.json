@@ -1,0 +1,129 @@
+{
+  "at": "2026-10-13T07:19:49.347Z",
+  "browser": "chromium (sparticuz, headless)",
+  "port": 5199,
+  "checks": [
+    {
+      "name": "vite served the probe",
+      "ok": true,
+      "detail": "  ➜  Local:   http://127.0.0.1:5199/"
+    },
+    {
+      "name": "the image reports its true pixel size",
+      "ok": true,
+      "detail": "panel=1672 × 941 header=1672×941"
+    },
+    {
+      "name": "the image load time is measured, not zero",
+      "ok": true,
+      "detail": "metadata-in=11 ms"
+    },
+    {
+      "name": "a still image does not claim a duration",
+      "ok": true,
+      "detail": "duration=still image"
+    },
+    {
+      "name": "a browser-recorded clip mounted",
+      "ok": true,
+      "detail": "state=true"
+    },
+    {
+      "name": "the clip reports its real frame size",
+      "ok": true,
+      "detail": "frame=320 × 180"
+    },
+    {
+      "name": "the clip reports a real duration",
+      "ok": true,
+      "detail": "duration=0:01"
+    },
+    {
+      "name": "an in-memory recording is not labelled an app asset",
+      "ok": true,
+      "detail": "source=in-memory object URL (this session)"
+    },
+    {
+      "name": "Play advances the element's own clock",
+      "ok": true,
+      "detail": "currentTime=0.700778 clock=0:00 / 0:01"
+    },
+    {
+      "name": "the control follows the element into the playing state",
+      "ok": true,
+      "detail": "labels=Pause,Back 5 seconds,Forward 5 seconds,Mute,Playback speed 1x, click to change"
+    },
+    {
+      "name": "a missing source is diagnosed with its MediaError code",
+      "ok": true,
+      "detail": "alert=This video source could not be played. The browser reported MEDIA_ERR_SRC_NOT_SUPPORTED — the source is unreachable here"
+    },
+    {
+      "name": "inference is named in the surface label",
+      "ok": true,
+      "detail": "show /assets/clip.mp4 → video: Supplied video (inferred from .mp4)"
+    },
+    {
+      "name": "an unknown extension is refused with the accepted list",
+      "ok": true,
+      "detail": "show /assets/report.pdf → REFUSED: Name the media type (\"show image /assets/report.pdf\" or \"show video /assets/report.pdf\"), or use an extension this workspace recognises: png, jpg, jpeg, gif, webp, avif, bmp, svg, mp4, webm, mov, m4v, ogv, m3u8, mpd."
+    },
+    {
+      "name": "an executable URL is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": null
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "facts": {
+    "image": {
+      "pixels": "1672 × 941",
+      "metadata_in": "11 ms",
+      "source": "app asset",
+      "duration": "still image"
+    },
+    "video": {
+      "frame": "320 × 180",
+      "duration": "0:01",
+      "metadata_in": "4 ms",
+      "transport": {
+        "currentTime": 0.700778,
+        "clock": "0:00 / 0:01",
+        "label": [
+          "Pause",
+          "Back 5 seconds",
+          "Forward 5 seconds",
+          "Mute",
+          "Playback speed 1x, click to change"
+        ]
+      }
+    },
+    "missing": {
+      "alert": "This video source could not be played. The browser reported MEDIA_ERR_SRC_NOT_SUPPORTED — the source is unreachable here, or its format is not playable in this browser."
+    },
+    "intent": [
+      "show /assets/clip.mp4 → video: Supplied video (inferred from .mp4)",
+      "show /assets/report.pdf → REFUSED: Name the media type (\"show image /assets/report.pdf\" or \"show video /assets/report.pdf\"), or use an extension this workspace recognises: png, jpg, jpeg, gif, webp, avif, bmp, svg, mp4, webm, mov, m4v, ogv, m3u8, mpd.",
+      "show https://example.com/stream → REFUSED: Name the media type (\"show image https://example.com/stream\" or \"show video https://example.com/stream\"), or use an extension this workspace recognises: png, jpg, jpeg, gif, webp, avif, bmp, svg, mp4, webm, mov, m4v, ogv, m3u8, mpd.",
+      "show video javascript:alert(1) → REFUSED: Use an HTTP(S) media source or an app asset path, without embedded credentials.",
+      "show image https://cdn.example.com/shot.png → image: Supplied image"
+    ]
+  },
+  "image_truth": {
+    "w": 1672,
+    "h": 941
+  },
+  "passed": 16,
+  "failed": 0
+}

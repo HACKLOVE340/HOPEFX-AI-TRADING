@@ -1,5 +1,14 @@
 # AI Hub expansion — reconciliation into the existing registry
 
+**Update 2026-10-13 (later the same day):** a media-depth slice has **landed** on top of the
+head/voice/media checkpoint — measured media facts, `MediaError`-by-code diagnosis, real transport,
+credential-aware provenance, and named kind inference. Evidence: `frontend/src/test/hub_media_depth.test.tsx`
+(25 tests) plus a five-defect injection control; the `hub_media_panel_depth` row in
+`docs/GATE_EVIDENCE.toml`; and the "Expansion" section appended to
+`AI_HUB_HEAD_VOICE_MEDIA_IMPLEMENTATION_2026-10-13.md`. That checkpoint's own "remaining limits" list is
+where the depth came from — RTSP/NVR/PTZ/detection/archives are still **not built**, and a supplied URL
+still proves nothing about liveness.
+
 **Status: registered, not implemented. None of it is my work; the baseline claims are now measured.**
 Measured 2026-10-13, commit `3be67d7`, environment rebuilt via `audit-2026-10/bootstrap.sh`.
 

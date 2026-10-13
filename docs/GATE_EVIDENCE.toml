@@ -784,6 +784,13 @@ injected = "Inject overlapping row identities/timestamps, a missing purge gap, a
 [[gate]]
 id = "hub_browser_media_source"
 kind = "runtime_guard"
-runs = "frontend/src/hub/mediaSource.ts:mediaSource"
-evidence = "frontend/src/test/hub_media_workflow.test.tsx"
+runs = "frontend/src/hub/mediaSource.ts:mediaSource; frontend/src/hub/mediaSource.ts:mediaKindFromSource"
+evidence = "frontend/src/test/hub_media_workflow.test.tsx; frontend/src/test/hub_media_depth.test.tsx"
 injected = "Supply javascript:, data:, protocol-relative and embedded-userinfo URLs through the real command parser; each must refuse locally without opening a panel. Tests also inject malformed media and distribution values. Fail-first execution before wiring reproduced 13 missing behaviors."
+
+[[gate]]
+id = "hub_media_panel_depth"
+kind = "runtime_guard"
+runs = "frontend/src/hub/VizMarks.tsx:Media"
+evidence = "frontend/src/test/hub_media_depth.test.tsx"
+injected = "Seven defects re-injected into a backup-protected copy by audit-2026-10/browser/media-injection-control.py (sha256 verified on restore): mediaSource guesses a kind for an unknown extension; a stream's Infinity duration prints as 0:00; the failure message drops the MediaError code for one generic sentence; load timing records 0 instead of measuring; both provenance tooltips carry the raw URL with its signed query; an in-memory blob recording is labelled an app asset. The injected run fails 11 tests across the depth suite; the untouched suite passes 27/27 and the real-browser probe passes 16/16. The panel must state what the browser measured, diagnose a failure by code, name where a source actually came from, and withhold a query string from everything it displays."

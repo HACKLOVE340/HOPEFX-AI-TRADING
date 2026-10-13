@@ -22,7 +22,7 @@
  */
 
 import type { SurfaceRequest } from './contracts.shared';
-import { mediaSource } from './mediaSource';
+import { MEDIA_EXTENSIONS, mediaKindFromSource, mediaSource } from './mediaSource';
 
 export interface Intent {
   /** A recognized request refused before opening or model dispatch. */
@@ -127,6 +127,31 @@ export function readIntent(phrase: string): Intent {
     return { clear: false, focus: null, unhandled: false,
       open: [{ kind, intent: meaning, priority: 'primary', key: `media:${kind}:${src}`,
         data: { media: { kind, src, alt: meaning } } }] };
+  }
+
+  // "show /assets/gold.mp4" — the same instruction with the kind left implicit.
+  //
+  // The value has to *look* like a source (an app path or an HTTP(S) URL) before
+  // this branch is considered at all, so "show me gold" still reaches the subject
+  // table below rather than being read as a filename. The kind is then stated by
+  // the extension and the inference travels in the label, because a label that
+  // says only "Supplied video" hides from the operator that the workspace chose
+  // that, not they. An extension this workspace cannot be sure about is a
+  // refusal naming what it does accept — never a guess between image and video.
+  const bare = /^(?:show|open|play)(?:\s+me)?\s+(\S+)\s*$/i.exec(text);
+  if (bare) {
+    const raw = bare[1] ?? '';
+    if (raw.startsWith('/') || /^https?:\/\//i.test(raw) || raw.startsWith('//')) {
+      const src = mediaSource(raw);
+      if (!src) return { ...EMPTY, unhandled: false, refusal: 'Use an HTTP(S) media source or an app asset path, without embedded credentials.' };
+      const stated = mediaKindFromSource(src);
+      if (!stated) return { ...EMPTY, unhandled: false,
+        refusal: `Name the media type ("show image ${raw}" or "show video ${raw}"), or use an extension this workspace recognises: ${MEDIA_EXTENSIONS.join(', ')}.` };
+      const meaning = `Supplied ${stated.kind} (${stated.reason})`;
+      return { clear: false, focus: null, unhandled: false,
+        open: [{ kind: stated.kind, intent: meaning, priority: 'primary', key: `media:${stated.kind}:${src}`,
+          data: { media: { kind: stated.kind, src, alt: meaning } } }] };
+    }
   }
 
   const clear = CLEAR.test(text);
