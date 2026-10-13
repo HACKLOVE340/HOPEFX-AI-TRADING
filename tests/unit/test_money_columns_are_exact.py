@@ -17,6 +17,13 @@ cannot quietly shrink): the trading-side tables. `trades`, `orders`,
 the columns without the runtime is how you get `Decimal` in the schema and
 `float` arithmetic above it -- the boundary bug the money-precision skill is
 about. They are a separate change, and they need the runtime moved first.
+
+`trade_journal` joins that group, and was in neither list until it did: its
+`entry_price`, `exit_price` and `pnl` are `Float`, written by a route whose
+Pydantic models are `float | None` and whose SQL is a raw `INSERT`/`SELECT`
+(`api/journal.py`). It records a snapshot of a trade held elsewhere -- it does
+not hold or pay a balance -- so the column cannot become exact before that
+route stops binding floats.
 """
 
 from __future__ import annotations
@@ -43,23 +50,31 @@ EXACT_COLUMNS: dict[str, tuple[str, ...]] = {
     "sub_accounts": ("initial_balance", "current_balance", "daily_loss_limit"),
 }
 
-#: Still `Float`, deliberately. Each needs its runtime moved off float first.
-STILL_FLOAT_TABLES = frozenset(
-    {
-        "trades",
-        "orders",
-        "positions",
-        "accounts",
-        "account_snapshots",
-        "signals",
-        "ai_signals",
-        "predictions",
-        "tick_data",
-        "order_book_snapshots",
-        "performance_metrics",
-        "performance_metric_samples",
-    }
-)
+#: Still `Float`, deliberately -- and why, so the decision is on the record.
+#:
+#: A bare set records that a table was considered; the reason records what would
+#: have to be true to convert it. `test_every_still_float_table_carries_its_reason`
+#: fails on an empty or placeholder reason, so an entry cannot be added as a
+#: shrug, and `test_still_float_names_exist_in_this_build` fails on a name that
+#: no longer maps -- a list that silently outlives its tables protects nothing.
+STILL_FLOAT_TABLES: dict[str, str] = {
+    "trades": "recorded by the float execution runtime; entry/exit price and realized P&L are float in execution/position_tracker.py",
+    "orders": "price, stop_price and average_fill_price are bound by the same float execution runtime",
+    "positions": "execution/position_tracker.py holds entry_price, current_price and both P&L fields as float (dataclass fields 30-33)",
+    "accounts": "balance, equity and both margin fields are computed beside position P&L, which is float",
+    "account_snapshots": "a copy of accounts; it converts in the same change, never before it",
+    "signals": "entry_price is emitted by the float strategy runtime",
+    "ai_signals": "entry_price is the signal runtime's float, copied here; it converts with signals",
+    "predictions": "predicted_price and actual_price are float model output, not settled ledger values",
+    "tick_data": "last_price is a market quote, float by construction; exactness buys nothing on a price that settles no balance",
+    "order_book_snapshots": "mid_price is a snapshot of quote-shaped levels, float by the same reasoning as tick_data",
+    "performance_metrics": "an aggregate computed in float over the tables above; it converts last",
+    "performance_metric_samples": "the per-sample rows behind performance_metrics; it converts with it",
+    "trade_journal": "a snapshot of a trade recorded elsewhere -- api/journal.py binds float end to end (float | None models, raw INSERT/SELECT), so that route moves first",
+}
+
+#: Names only -- the coverage check below is about which tables are decided.
+STILL_FLOAT = frozenset(STILL_FLOAT_TABLES)
 
 
 def _table(name: str):
@@ -164,7 +179,7 @@ def test_the_unconverted_tables_are_listed_rather_than_forgotten() -> None:
     unlisted: list[str] = []
     for mapper in m.Base.registry.mappers:
         table = mapper.local_table
-        if table is None or table.name in STILL_FLOAT_TABLES or table.name in EXACT_COLUMNS:
+        if table is None or table.name in STILL_FLOAT or table.name in EXACT_COLUMNS:
             continue
         for column in table.c:
             if isinstance(column.type, sa.Float) and any(token in column.name.lower() for token in money):
@@ -172,4 +187,68 @@ def test_the_unconverted_tables_are_listed_rather_than_forgotten() -> None:
     assert not unlisted, (
         "these money columns are Float and appear in neither list. Convert them, "
         f"or add the table to STILL_FLOAT_TABLES with a reason: {sorted(set(unlisted))}"
+    )
+
+
+def test_every_still_float_table_carries_its_reason() -> None:
+    """A deliberate float is a decision, and a decision names its condition.
+
+    Removing a reason -- or replacing one with "TODO" -- must fail here rather
+    than leave a table that is float because nobody wrote it down.
+    """
+    thin = {table: reason for table, reason in STILL_FLOAT_TABLES.items() if len(reason.strip()) < 40}
+    assert not thin, f"these tables are listed without a real reason: {sorted(thin)}"
+    placeholders = ("todo", "fixme", "xxx", "later", "n/a", "tbd")
+    lazy = {
+        table: reason
+        for table, reason in STILL_FLOAT_TABLES.items()
+        if any(word in reason.lower() for word in placeholders)
+    }
+    assert not lazy, f"these reasons are placeholders, not decisions: {sorted(lazy)}"
+
+
+def test_the_two_lists_do_not_overlap() -> None:
+    """A table cannot be both converted and undecided.
+
+    If one appears in both, the exactness assertions are describing a table the
+    coverage check has already excused -- the lists would be answering the same
+    question two ways.
+    """
+    overlap = sorted(set(EXACT_COLUMNS) & set(STILL_FLOAT_TABLES))
+    assert not overlap, f"{overlap} is in EXACT_COLUMNS and STILL_FLOAT_TABLES at once"
+
+
+def test_still_float_names_exist_in_this_build() -> None:
+    """The list must not outlive its tables, or it excuses a name forever.
+
+    A renamed or dropped table left here would pass the coverage check silently,
+    because the check skips whatever the list names.
+    """
+    mapped = {mapper.local_table.name for mapper in m.Base.registry.mappers if mapper.local_table is not None}
+    missing = sorted(set(STILL_FLOAT_TABLES) - mapped)
+    assert not missing, f"these listed tables are not mapped in this build: {missing}"
+
+
+def test_the_undecided_list_still_carries_float_money() -> None:
+    """An entry whose columns are all exact is a stale excuse; keep the migration honest.
+
+    `performance_metric_samples` is the deliberate exception: it is listed as the
+    companion of `performance_metrics` and carries no money-named column, so it
+    is exempt by name rather than by a weaker assertion.
+    """
+    exempt = {"performance_metric_samples"}
+    money = ("balance", "amount", "equity", "pnl", "price", "revenue", "margin", "payout", "fee", "commission")
+    stale: list[str] = []
+    for table_name in sorted(set(STILL_FLOAT_TABLES) - exempt):
+        table = _table(table_name)
+        flagged = [
+            column.name
+            for column in table.c
+            if isinstance(column.type, sa.Float) and any(token in column.name.lower() for token in money)
+        ]
+        if not flagged:
+            stale.append(table_name)
+    assert not stale, (
+        "these tables are listed as still-float but carry no Float money column any more; "
+        f"move them to EXACT_COLUMNS or drop them: {sorted(stale)}"
     )

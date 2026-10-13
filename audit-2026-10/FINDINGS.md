@@ -1821,6 +1821,39 @@ this one was. It is that a run which overlaps the edits it measures reports the 
 and the difference has to be settled by re-running the nodes rather than by assuming either way. The second full
 run was started after these fixes and is the coherent re-measurement.
 
+## F-64 — A live money table sat in neither list (`trade_journal`), found by the check meant to catch it
+
+Both full-suite runs failed `test_the_unconverted_tables_are_listed_rather_than_forgotten` on
+`['trade_journal.entry_price', 'trade_journal.exit_price', 'trade_journal.pnl']`. The test is right and the table
+was wrong: `trade_journal` is a live table — created by `n1o2p3q4r5s6`, given its snapshot columns by the head
+revision `a9b8c7d6e5f4` in F-49's change — and it stores a price and a P&L as `Float` while appearing in neither
+`EXACT_COLUMNS` (converted to `Numeric`) nor `STILL_FLOAT_TABLES` (float deliberately, with the runtime named).
+Measured across the thirteen trading-side tables: every one is `Float`-only, zero `Numeric` columns.
+
+**The decision, and why conversion is not it.** `api/journal.py` binds float end to end: the request models are
+`float | None` (102–105), the write is a raw `INSERT ... VALUES` binding `entry.entry_price` (300–303), the update
+path stores the JSON-decoded `data["pnl"]` (375–378), and the read is a raw `SELECT *` (231). Making the column
+`Numeric` while that route still binds floats is exactly the boundary bug this module's docstring forbids —
+`Decimal` in the schema, `float` arithmetic above it. The journal also records a snapshot of a trade held
+elsewhere; it holds and pays no balance. So the honest resolution is the one the contract offers, and it names the
+runtime that has to move first (`api/journal.py`) instead of granting an exemption with no condition on it.
+
+**What was strengthened, so that listing it is not a shrug.** `STILL_FLOAT_TABLES` is now a table→reason mapping,
+and four controls make the decision enforceable: every listed table must carry a real reason (≥40 characters, no
+placeholder words); the two lists may not overlap (a table cannot be both converted and undecided); every listed
+name must still be mapped in this build (a typo must not excuse a name forever); and every listed table must still
+carry a `Float` money column (an entry whose columns became exact is a stale excuse — `performance_metric_samples`
+is exempt by name, being the companion of `performance_metrics` and carrying no money-named column at all).
+
+**Evidence.** 17 passed (13 tests in the file before, one of them failing). Seven deliberate defects in a
+disposable copy (`/tmp/money_inject`), each producing its expected failure: removing the `trade_journal` entry →
+the coverage test; a 12-character reason → the reason test; a `TODO:` reason → the reason test; `trades` added to
+both lists → the overlap test (and the per-column exactness test); a misspelled table name → the existence test;
+removing the `performance_metric_samples` exemption → the stale-excuse test; and the regression check that
+matters — renaming a listed key so a live `Float` table loses its listing → the original coverage test still
+fails, i.e. the set→mapping change did not defang it. No production file changed, no threshold was weakened,
+nothing was removed from either list.
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,
