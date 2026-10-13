@@ -118,7 +118,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
 
       {/* Mid price — prominent */}
       {tick ? (
-        <span className="text-[15px] font-bold tabular-nums text-slate-100 leading-none">
+        <span className="text-[15px] font-bold tabular-nums text-strong leading-none">
           {fmtPrice(tick.mid)}
         </span>
       ) : (
@@ -196,9 +196,9 @@ const AccountBar: React.FC = () => {
   return (
     <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-x-4 gap-y-2 px-3 sm:px-4 py-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11px]">
       {[
-        { label: 'Balance',      value: `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-slate-200' },
-        { label: 'Equity',       value: `$${equity.toLocaleString('en-US',  { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-slate-200' },
-        { label: 'Free Margin',  value: `$${freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: 'text-slate-300' },
+        { label: 'Balance',      value: `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-strong' },
+        { label: 'Equity',       value: `$${equity.toLocaleString('en-US',  { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-strong' },
+        { label: 'Free Margin',  value: `$${freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: 'text-strong' },
         {
           label: 'Unrealized P&L',
           value: `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`,

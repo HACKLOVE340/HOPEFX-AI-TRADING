@@ -69,7 +69,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-slate-100 text-lg sm:text-xl font-bold tracking-tight m-0 leading-tight">
+            <h1 className="text-strong text-lg sm:text-xl font-bold tracking-tight m-0 leading-tight">
               {title}
             </h1>
             {badge && badge}

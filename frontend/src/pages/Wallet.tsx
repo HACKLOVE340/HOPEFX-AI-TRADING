@@ -104,7 +104,7 @@ const AmountForm: React.FC<{
 
   return (
     <div className="bg-terminal-surface border border-terminal-border rounded-xl p-4 sm:p-6 mb-4">
-      <h3 className="text-slate-100 text-base font-semibold mb-4 mt-0">
+      <h3 className="text-strong text-base font-semibold mb-4 mt-0">
         {mode === 'deposit' ? 'Deposit Funds' : 'Withdraw Funds'}
       </h3>
       <label id="wallet-amount-usd-label" htmlFor="wallet-amount-usd" className="block text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1.5">

@@ -144,7 +144,7 @@ function StatCard({
           <Icon className="w-4 h-4" aria-hidden />
         </div>
       </div>
-      <div className="text-2xl font-bold text-slate-100">{value}</div>
+      <div className="text-2xl font-bold text-strong">{value}</div>
       {sub && <div className="text-xs text-slate-500 mt-1">{sub}</div>}
     </>
   );

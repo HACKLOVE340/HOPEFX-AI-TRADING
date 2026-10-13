@@ -100,7 +100,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
         <div className="h-7 sm:h-8 rounded bg-terminal-raised animate-pulse mt-1 w-3/5" />
       ) : (
         <div className="flex items-baseline gap-2 mt-1 flex-wrap">
-          <span className="text-slate-100 text-xl sm:text-2xl font-bold tracking-tight tabular-nums leading-none">
+          <span className="text-strong text-xl sm:text-2xl font-bold tracking-tight tabular-nums leading-none">
             {value}
           </span>
           {delta && (

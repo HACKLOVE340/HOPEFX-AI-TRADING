@@ -115,11 +115,14 @@ describe('<AIChat> attachments', () => {
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Explain that result' } });
     fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' });
     await screen.findByText('A follow-up answer.');
-    expect(send).toHaveBeenCalledWith('Explain that result', 'workbench-first', undefined, 'first', undefined);
+    // WP-01: the non-streaming branch owns an AbortController, so the fifth
+    // argument is a live AbortSignal now, not the `undefined` this assertion
+    // was written against (the sixth, hub context, is unset in this render).
+    expect(send).toHaveBeenCalledWith('Explain that result', 'workbench-first', undefined, 'first', expect.any(AbortSignal), undefined);
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'And next?' } });
     fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    expect(send).toHaveBeenLastCalledWith('And next?', 'workbench-first', undefined, 'first', undefined);
+    expect(send).toHaveBeenLastCalledWith('And next?', 'workbench-first', undefined, 'first', expect.any(AbortSignal), undefined);
   });
   beforeEach(() => {
     send.mockReset();

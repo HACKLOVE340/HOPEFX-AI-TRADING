@@ -133,7 +133,7 @@ export const Modal: React.FC<ModalProps> = ({
           <div className="flex items-center justify-between border-b border-terminal-border px-4 sm:px-5 py-3.5 flex-shrink-0">
             <h2
               id={titleId}
-              className="text-slate-100 text-base font-semibold m-0 leading-tight"
+              className="text-strong text-base font-semibold m-0 leading-tight"
             >
               {title}
             </h2>

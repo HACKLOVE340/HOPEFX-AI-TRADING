@@ -415,7 +415,7 @@ const SuperAdminDashboard: React.FC = () => {
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h1 className="text-slate-100 text-lg sm:text-xl font-black m-0 tracking-tight">Super Admin</h1>
+                      <h1 className="text-strong text-lg sm:text-xl font-black m-0 tracking-tight">Super Admin</h1>
                       <span className="text-2xs font-black px-2 py-0.5 rounded bg-red-950 border border-red-700 text-red-300 tracking-widest">
                         MASTER CONTROL
                       </span>
@@ -520,7 +520,7 @@ const SuperAdminDashboard: React.FC = () => {
                       {activeTabDef.icon}
                     </div>
                     <div>
-                      <div className="text-slate-100 text-sm sm:text-base font-bold">{activeTabDef.label}</div>
+                      <div className="text-strong text-sm sm:text-base font-bold">{activeTabDef.label}</div>
                       <div className="text-slate-500 text-xs">{activeTabDef.description}</div>
                     </div>
                   </div>

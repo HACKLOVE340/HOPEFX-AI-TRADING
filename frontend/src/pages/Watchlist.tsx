@@ -244,7 +244,7 @@ const WatchlistPage: React.FC = () => {
     {
       key: 'symbol', header: 'Symbol', width: '22%',
       sortValue: (r) => r.symbol,
-      render: (r) => <span className="font-semibold text-slate-100">{r.symbol}</span>,
+      render: (r) => <span className="font-semibold text-strong">{r.symbol}</span>,
     },
     {
       key: 'bid', header: 'Bid', align: 'right', hideOnMobile: true,
@@ -259,7 +259,7 @@ const WatchlistPage: React.FC = () => {
     {
       key: 'mid', header: 'Mid', align: 'right',
       sortValue: (r) => r.mid,
-      render: (r) => <span className="font-semibold text-slate-50">{formatPrice(r.symbol, r.mid)}</span>,
+      render: (r) => <span className="font-semibold text-strong">{formatPrice(r.symbol, r.mid)}</span>,
     },
     {
       key: 'change', header: '24h', align: 'right',
