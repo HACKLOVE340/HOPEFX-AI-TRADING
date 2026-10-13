@@ -850,7 +850,9 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     # the login endpoint.
     _check_ip_rate_limit(_get_client_ip(request), kind="refresh")
     # Resolve token: body → cookie → 401
-    refresh_token = body.refresh_token or request.cookies.get("hopefx_refresh_token")
+    body_token = body.refresh_token or None
+    cookie_token = request.cookies.get("hopefx_refresh_token") or None
+    refresh_token = body_token or cookie_token
     if not refresh_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -883,6 +885,37 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
                 detail="Authentication service temporarily unavailable",
             ) from exc
         raise
+    if not ok and body_token and cookie_token and cookie_token != body_token:
+        # Healing retry: a stale body token (the page rotated in another tab, or
+        # the WebSocket handshake rotated while a REST call held the old one)
+        # must not end a session whose refresh cookie is still valid. Only this
+        # direction is allowed — a rejected *cookie* never makes a body token
+        # acceptable, and a token revoked without being rotated is refused here
+        # exactly as it was before.
+        try:
+            healed_ok, healed_msg, healed_tokens = await asyncio.to_thread(
+                functools.partial(
+                    _svc().refresh,
+                    cookie_token,
+                    ip_address=_client_ip(request),
+                    old_access_token=old_access_token,
+                )
+            )
+        except Exception as exc:
+            from auth.service import TokenRevocationUnavailable
+
+            if isinstance(exc, TokenRevocationUnavailable):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Authentication service temporarily unavailable",
+                ) from exc
+            raise
+        if healed_ok:
+            logger.info(
+                "refresh: the body token was refused (%s) but this request's refresh cookie was valid — session healed",
+                msg,
+            )
+            ok, msg, tokens = healed_ok, healed_msg, healed_tokens
     if not ok:
         raise HTTPException(status_code=401, detail=msg) from None
     # Rotate the access token cookie to match the new token TTL exactly.

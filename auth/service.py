@@ -346,6 +346,88 @@ except ImportError:
         return False
 
 
+# ── Refresh-rotation grace window ─────────────────────────────────────────────
+# Rotation revokes the presented token and issues a new one — correct, and also
+# the mechanism that logs a client out when two of its own callers race: the
+# deduplicated REST refresher and the WebSocket handshake cannot see each
+# other's in-flight request (F-46). Each rotation therefore remembers the pair
+# it just issued for a short window; a replay of the *just-rotated* token inside
+# that window gets the same pair back instead of a refusal.
+#
+# It deliberately does not weaken revocation: a token revoked without being
+# rotated has no entry (logged in → logout → replay is still refused), the
+# entries are per-process and time-boxed, and every path that revokes a user's
+# sessions purges their entries first.
+
+_ROTATION_GRACE_DEFAULT_SECONDS: Final[float] = 30.0
+
+
+def _rotation_grace_seconds() -> float:
+    """
+    How long a just-rotated refresh token may be re-presented, read per call.
+
+    Read at call time (not import time) so an operator or a test can change
+    the window without reloading the module: ``REFRESH_ROTATION_GRACE_SECONDS=0``
+    (or a negative value) disables the window and restores strict single-use
+    rotation, where a second presentation of an already-rotated token is
+    refused outright.
+    """
+    raw = os.getenv("REFRESH_ROTATION_GRACE_SECONDS")
+    if raw is None:
+        return _ROTATION_GRACE_DEFAULT_SECONDS
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        logger.warning(
+            "REFRESH_ROTATION_GRACE_SECONDS=%r is not a number; using %s seconds",
+            raw,
+            _ROTATION_GRACE_DEFAULT_SECONDS,
+        )
+        return _ROTATION_GRACE_DEFAULT_SECONDS
+_ROTATION_GRACE_MAX_ENTRIES: Final[int] = 2048
+_rotation_grace: dict[str, tuple[float, str, dict]] = {}
+_rotation_grace_lock = threading.Lock()
+
+
+def _rotation_grace_put(token_hash: str, user_id: str, tokens: dict) -> None:
+    """Remember the pair issued for a rotated token, for the grace window."""
+    window = _rotation_grace_seconds()
+    if window <= 0:
+        return  # window disabled — strict single-use rotation
+    now = time.monotonic()
+    with _rotation_grace_lock:
+        for stale in [k for k, (expires, _u, _t) in _rotation_grace.items() if expires <= now]:
+            _rotation_grace.pop(stale, None)
+        while len(_rotation_grace) >= _ROTATION_GRACE_MAX_ENTRIES:
+            oldest = min(_rotation_grace.items(), key=lambda kv: kv[1][0])[0]
+            _rotation_grace.pop(oldest, None)
+        _rotation_grace[token_hash] = (now + window, user_id, tokens)
+
+
+def _rotation_grace_get(token_hash: str) -> dict | None:
+    """The pair issued for a just-rotated token, or None if the window has passed."""
+    if _rotation_grace_seconds() <= 0:
+        return None
+    with _rotation_grace_lock:
+        entry = _rotation_grace.get(token_hash)
+        if entry is None:
+            return None
+        expires_at, _user_id, tokens = entry
+        if expires_at <= time.monotonic():
+            _rotation_grace.pop(token_hash, None)
+            return None
+        return dict(tokens)  # copy — callers must not mutate the cached pair
+
+
+def _rotation_grace_purge(user_id: str) -> int:
+    """Forget every pair issued to a user whose sessions were just revoked."""
+    with _rotation_grace_lock:
+        victims = [k for k, (_e, uid, _t) in _rotation_grace.items() if uid == user_id]
+        for victim in victims:
+            _rotation_grace.pop(victim, None)
+    return len(victims)
+
+
 class AuthService:
     """
     Stateless auth service. Requires a SQLAlchemy session_factory.
@@ -747,6 +829,13 @@ class AuthService:
                 .first()
             )
             if not sess_row:
+                replayed = _rotation_grace_get(token_hash)
+                if replayed is not None:
+                    return (
+                        True,
+                        "Refresh token already rotated; replaying the same pair",
+                        replayed,
+                    )
                 return False, "Invalid or expired refresh token", None
             _expires = sess_row.expires_at if sess_row.expires_at.tzinfo else sess_row.expires_at.replace(tzinfo=UTC)
             if _now() > _expires:
@@ -763,6 +852,9 @@ class AuthService:
             sess_row.is_revoked = True
             sess_row.revoked_at = now
             sess_row.last_active_at = now
+            # Read before the session closes: the row is detached afterwards and
+            # the grace entry needs the owner to be purgeable on logout.
+            sess_row_user_id = sess_row.user_id
 
             # Issue new pair
             access_token = self._create_access_token(user)
@@ -796,16 +888,16 @@ class AuthService:
                 # Expired or invalid — already unusable, no need to blacklist.
                 logger.debug("refresh: old access token not blacklisted: %s", _exc)
 
-        return (
-            True,
-            "Token refreshed",
-            {
-                "access_token": access_token,
-                "refresh_token": raw_new,
-                "token_type": "bearer",  # nosec B105 - OAuth2 token_type value, not a credential
-                "expires_in": _access_token_expire_minutes() * 60,
-            },
-        )
+        new_tokens = {
+            "access_token": access_token,
+            "refresh_token": raw_new,
+            "token_type": "bearer",  # nosec B105 - OAuth2 token_type value, not a credential
+            "expires_in": _access_token_expire_minutes() * 60,
+        }
+        # Record the pair against the token we just consumed, so a replay of that
+        # token inside the window is answered idempotently instead of refused.
+        _rotation_grace_put(token_hash, sess_row_user_id, new_tokens)
+        return True, "Token refreshed", new_tokens
 
     # ── Logout ────────────────────────────────────────────────────────────────
 
@@ -824,7 +916,13 @@ class AuthService:
                 if sess_row:
                     sess_row.is_revoked = True
                     sess_row.revoked_at = _now()
+                    _logged_out_user = sess_row.user_id
                     session.commit()
+            # A logout must not be undone by a racing replay: drop the pair this
+            # token rotated into, and any other pair this user holds.
+            _rotation_grace.pop(token_hash, None)
+            if _logged_out_user:
+                _rotation_grace_purge(_logged_out_user)
 
         # Blacklist the access token immediately so it can't be reused
         if access_token:
@@ -857,6 +955,7 @@ class AuthService:
                 is_revoked=False,
             ).update({"is_revoked": True, "revoked_at": _now()})
             session.commit()
+        _rotation_grace_purge(user_id)
         return True, "All sessions revoked"
 
     # ── Password reset ────────────────────────────────────────────────────────

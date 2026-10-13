@@ -37,19 +37,24 @@ vi.mock('../hooks/useApi', () => ({
     me: vi.fn().mockResolvedValue({ data: {} }),
   },
   profileApi: {
+    // The canonical `PublicProfile` contract (`api/profiles.py`) — the page
+    // reads `trader_id` / `total_followers` / `country` as the server sends
+    // them, and the Strategies and Signals cards fetch their own endpoints.
     get: vi.fn().mockResolvedValue({
       data: {
-        user_id: 'u1', username: 'trader1', display_name: 'Trader One',
-        bio: 'Test bio', avatar_url: null, country: 'United States',
-        joined_at: '2024-01-01T00:00:00Z',
-        followers_count: 5, following_count: 3, is_following: false,
-        stats: {}, strategies: [], recent_signals: [],
+        trader_id: 'u1', username: 'trader1', display_name: 'Trader One',
+        bio: 'Test bio', avatar_url: null, country: 'US', verified: false,
+        is_public: true, joined_at: '2024-01-01T00:00:00Z',
+        total_followers: 5, total_following: 3, is_following: false,
+        stats: null,
       },
     }),
     update: vi.fn().mockResolvedValue({ data: {} }),
     uploadAvatar: vi.fn().mockResolvedValue({ data: {} }),
     follow: vi.fn().mockResolvedValue({ data: {} }),
     unfollow: vi.fn().mockResolvedValue({ data: {} }),
+    signals: vi.fn().mockResolvedValue({ data: { signals: [], count: 0 } }),
+    strategies: vi.fn().mockResolvedValue({ data: { strategies: [], count: 0 } }),
   },
 }));
 
