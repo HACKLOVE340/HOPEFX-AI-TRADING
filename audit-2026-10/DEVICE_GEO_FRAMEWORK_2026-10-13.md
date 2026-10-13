@@ -326,11 +326,11 @@ refusal with its gate, state and reason.
 | `tests/unit/test_operative_execution.py` | 29 | The loop completes only on an observation; gate order; ownership before capability; the allowlist read from the runner's model; approval mandatory; unknown ≠ failed; the ledger cannot authorize |
 | `tests/unit/test_devices_operative_api.py` | 27 | Every endpoint classified; acting is superadmin+2FA and reading is not; refusals land before the send; route reachability over HTTP through the real app with the catch-all control; the ledger's own disclaimer |
 | `tests/unit/test_location_and_map_contracts.py` | 52 (5 new) | The (0,0) correction, absence vs out-of-range, the four cost states |
-| `frontend/src/test/operative_surface_contract.test.tsx` | 7 | The panel's three honesty properties |
+| `frontend/src/test/operative_surface_contract.test.tsx` | 9 | The panel's honesty properties: no submit control when unconfigured, no submission without an approval reference, a 409 rendered as its gate and reasons, `unknown` never rounded to failed, the operation record stating it authorizes nothing, and cancellation offered only for a job in flight |
 | `frontend/src/test/hub_media_depth.test.tsx` | 30 (3 new) | The extension derivation and the refused-play display |
 
 Totals: **223 backend tests across the eight device/location/map files** plus **29** operative and
-**27** API tests — 279 in the touched backend suites, all passing; **3 401 frontend tests across 243
+**27** API tests — 279 in the touched backend suites, all passing; **3 403 frontend tests across 243
 files**; `tsc` clean; `vite build` succeeds with the new page in the graph.
 
 **Five injected defects, all detected, tree verified byte-identical afterwards (sha256):** completing

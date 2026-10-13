@@ -100,5 +100,12 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   .venv/bin/python scripts/doc_metrics.py --check
   (cd frontend && npx tsc --noEmit)
   (cd frontend && npx vitest run src/test/)
+  .venv/bin/python -m pytest tests/unit/test_operative_execution.py \
+                               tests/unit/test_devices_operative_api.py \
+                               tests/unit/test_device_*.py \
+                               tests/unit/test_location_and_map_contracts.py \
+                               tests/unit/test_geospatial_contracts.py -q
+  (cd frontend && npx vitest run src/test/operative_surface_contract.test.tsx src/test/hub_media_depth.test.tsx)
+  .venv/bin/python scripts/ci/gate_package_ownership.py
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node prototype-traverse.mjs)
 EOF

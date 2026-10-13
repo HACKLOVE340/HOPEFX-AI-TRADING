@@ -93,6 +93,25 @@ const unconfiguredCatalog: OperativeCatalog = {
 let catalog: OperativeCatalog = configuredCatalog;
 
 const submitJob = vi.fn();
+const cancelJob = vi.fn();
+
+const ledgerSummary = {
+  operations_observed: 1,
+  operations: [
+    {
+      adapter_id: 'hopefx.job_runner',
+      operation: 'submit_job',
+      observed_total: 3,
+      completed: 2,
+      failed: 0,
+      unknown: 1,
+      refused: 0,
+      completion_rate: 0.667,
+      authorization_effect: 'none — the ledger reports, and only a person or a proven certification authorizes',
+    },
+  ],
+  note: 'This is a record of what was operated and how it ended. It is not a coverage claim about any device, and it is not an authorization input.',
+};
 
 vi.mock('../hooks/useApi', () => ({
   devicesApi: {
@@ -102,12 +121,25 @@ vi.mock('../hooks/useApi', () => ({
       data: {
         actions: [
           {
+            action_id: 'act-live',
+            device_id: 'runner:jobs',
+            operation: 'submit_job',
+            state: 'sent',
+            refusal: null,
+            refusal_reasons: [],
+            job_id: 'job-live-9',
+            proposed_at: '2026-10-13T09:05:00Z',
+            observations: [],
+            history: [{ state: 'sent', reason: 'handed to the executor', at: '2026-10-13T09:05:01Z' }],
+          },
+          {
             action_id: 'act-1',
             device_id: 'runner:jobs',
             operation: 'submit_job',
             state: 'unknown',
             refusal: null,
             refusal_reasons: [],
+            job_id: 'job-abc-1',
             proposed_at: '2026-10-13T09:00:00Z',
             observations: [],
             history: [{ state: 'acknowledged', reason: 'accepted', at: '2026-10-13T09:00:01Z' }],
@@ -118,8 +150,8 @@ vi.mock('../hooks/useApi', () => ({
       },
     }),
     submitJob: (...args: unknown[]) => submitJob(...args),
-    cancelJob: vi.fn(),
-    ledger: vi.fn(),
+    cancelJob: (...args: unknown[]) => cancelJob(...args),
+    ledger: () => Promise.resolve({ data: ledgerSummary }),
     action: vi.fn(),
     capability: vi.fn(),
   },
@@ -134,6 +166,7 @@ const renderSection = () => render(<DevicesSection />);
 beforeEach(() => {
   catalog = configuredCatalog;
   submitJob.mockReset();
+  cancelJob.mockReset();
 });
 
 describe('the operative surface', () => {
@@ -221,7 +254,11 @@ describe('the operative surface', () => {
     const row = await screen.findByText('Unknown');
     expect(row).toBeTruthy();
     expect(screen.getByText(/nothing observed the result; it may have happened/i)).toBeTruthy();
-    expect(screen.queryByText('Failed')).toBeNull();
+    // 'Failed' now appears as the ledger's column header, so the assertion is about
+    // the state *cells*: no cell may read failed for an action that was never
+    // observed.
+    const failed = screen.queryAllByText('Failed');
+    expect(failed.every(el => el.tagName === 'TH')).toBe(true);
   });
 
   it('labels every adapter by the evidence that exists for it', async () => {
@@ -232,5 +269,39 @@ describe('the operative surface', () => {
     expect(screen.getAllByText('Documented only').length).toBeGreaterThan(0);
     expect(screen.getByText(/No adapter has driven this vehicle/i)).toBeTruthy();
     expect(screen.getByText(/A documented interface is not a working one/i)).toBeTruthy();
+  });
+
+  it('shows what has been operated, and says the rates authorize nothing', async () => {
+    renderSection();
+    const record = await screen.findAllByText('submit_job');
+    expect(record.length).toBeGreaterThan(0);
+    expect(screen.getByText('hopefx.job_runner')).toBeTruthy();
+    const authorization = screen.getByTestId('ledger-authorization');
+    expect(authorization.textContent).toContain('none');
+    expect(screen.getByText(/not an authorization input/i)).toBeTruthy();
+  });
+
+  it('offers cancellation only for a job still in flight, and says it is not a rollback', async () => {
+    cancelJob.mockResolvedValue({
+      data: {
+        job_id: 'job-live-9',
+        note: 'Cancellation is not a rollback. Anything the job already produced or recorded remains; this only asks the runner to stop continuing it.',
+      },
+    });
+    renderSection();
+
+    // Two actions are in the fixture: one `sent` with a job id, one `unknown`.
+    // The drill-down is what reveals the control, so open the in-flight row first.
+    await userEvent.click(await screen.findByText('Sent'));
+    const cancel = await screen.findByRole('button', { name: /cancel job job-live-9/i });
+    await userEvent.click(cancel);
+    await waitFor(() => expect(cancelJob).toHaveBeenCalledWith('job-live-9'));
+    await screen.findByText(/Cancellation is not a rollback/i);
+
+    // The unobserved action offers nothing to cancel: `unknown` is terminal here,
+    // because a job whose end was never observed cannot be addressed by id from
+    // this page with any confidence about what the runner still holds.
+    await userEvent.click(screen.getByText('Unknown'));
+    expect(screen.queryByRole('button', { name: /cancel job/i })).toBeNull();
   });
 });

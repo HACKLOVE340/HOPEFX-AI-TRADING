@@ -21,6 +21,26 @@ import {
 } from 'lucide-react';
 import { devicesApi } from '../../hooks/useApi';
 import type { DeviceActionRow, DeviceInventory, OperativeCatalog, OperativeRefusal } from '../../hooks/useApi';
+
+/** The ledger's own shape, including the sentence that says what it is not. */
+interface LedgerRow {
+  adapter_id: string;
+  operation: string;
+  observed_total: number;
+  completed: number;
+  failed: number;
+  unknown: number;
+  refused: number;
+  completion_rate?: number;
+  state?: string;
+  statement?: string;
+  authorization_effect?: string;
+}
+interface LedgerSummary {
+  operations_observed: number;
+  operations: LedgerRow[];
+  note: string;
+}
 import { usePolling } from '../../hooks/usePolling';
 import { SectionCard, ActionBtn, Input, Select, KpiTile, ErrorState, LoadingRows, ConfirmDialog } from './ui';
 import { ActionBanner } from '../../components/ActionBanner';
@@ -63,18 +83,23 @@ const DevicesSection: React.FC = () => {
   const [banner, setBanner] = useState<{ message: string; ok: boolean } | null>(null);
   const [refusal, setRefusal] = useState<OperativeRefusal | null>(null);
   const [openAction, setOpenAction] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<LedgerSummary | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  const [cancelNote, setCancelNote] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const [inv, cat, acts] = await Promise.all([
+      const [inv, cat, acts, led] = await Promise.all([
         devicesApi.inventory(),
         devicesApi.operativeCatalog(),
         devicesApi.actions(25),
+        devicesApi.ledger(),
       ]);
       setInventory(inv.data);
       setCatalog(cat.data);
       setActions(acts.data.actions ?? []);
       setScope(acts.data.scope ?? '');
+      setLedger(led.data as LedgerSummary);
       setLoadError('');
     } catch (err: unknown) {
       setLoadError(extractApiError(err));
@@ -128,6 +153,20 @@ const DevicesSection: React.FC = () => {
       await load();
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const cancel = async (jobId: string) => {
+    setCancelling(jobId);
+    setCancelNote('');
+    try {
+      const res = await devicesApi.cancelJob(jobId);
+      setCancelNote(String(res.data?.note ?? 'the runner was asked to stop the job'));
+      await load();
+    } catch (err: unknown) {
+      setCancelNote(extractApiError(err));
+    } finally {
+      setCancelling(null);
     }
   };
 
@@ -317,6 +356,20 @@ const DevicesSection: React.FC = () => {
                                 <li key={i}>{new Date(h.at).toLocaleTimeString()} — {h.state}: {h.reason}</li>
                               ))}
                             </ol>
+                            {/* Cancellation is offered only where a job is still in flight. It
+                                asks the runner to stop; it does not withdraw anything already
+                                produced, and the response says so. */}
+                            {a.job_id && !['completed', 'failed', 'unknown'].includes(a.state) && (
+                              <div style={{ marginTop: 8 }}>
+                                <ActionBtn
+                                  label={`Cancel job ${a.job_id}`}
+                                  variant="ghost"
+                                  size="sm"
+                                  loading={cancelling === a.job_id}
+                                  onClick={() => void cancel(String(a.job_id))}
+                                />
+                              </div>
+                            )}
                           </td>
                         </tr>
                       )}
@@ -384,6 +437,63 @@ const DevicesSection: React.FC = () => {
             );
           })}
         </div>
+      </SectionCard>
+
+      {/* ── What has actually been observed to work ─────────────────────── */}
+      <SectionCard
+        title="Operation record"
+        subtitle="How operations have ended from this deployment. These rates describe past runs and authorize nothing."
+        icon={<Activity size={16} aria-hidden />}
+      >
+        {!ledger || ledger.operations_observed === 0 ? (
+          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>
+            Nothing has been operated from this deployment yet. That is not a prediction that anything will
+            fail; it is the absence of a record either way.
+          </div>
+        ) : (
+          <>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)' }}>
+                <thead>
+                  <tr style={{ color: 'var(--text-dim)', textAlign: 'left' }}>
+                    <th scope="col" style={{ padding: '6px 8px' }}>Operation</th>
+                    <th scope="col" style={{ padding: '6px 8px' }}>Runs</th>
+                    <th scope="col" style={{ padding: '6px 8px' }}>Completed</th>
+                    <th scope="col" style={{ padding: '6px 8px' }}>Failed</th>
+                    <th scope="col" style={{ padding: '6px 8px' }}>Unresolved</th>
+                    <th scope="col" style={{ padding: '6px 8px' }}>Refused</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ledger.operations.map(op => (
+                    <tr key={`${op.adapter_id}:${op.operation}`} style={{ borderTop: '1px solid var(--border)' }}>
+                      <td style={{ padding: '8px' }}>
+                        <div style={{ color: 'var(--text-strong)' }}>{op.operation}</div>
+                        <code style={{ color: 'var(--text-dim)' }}>{op.adapter_id}</code>
+                      </td>
+                      <td style={{ padding: '8px' }}>{op.observed_total}</td>
+                      <td style={{ padding: '8px', color: 'var(--gain)' }}>{op.completed}</td>
+                      <td style={{ padding: '8px', color: op.failed ? 'var(--loss)' : 'var(--text-dim)' }}>{op.failed}</td>
+                      <td style={{ padding: '8px', color: op.unknown ? 'var(--warn)' : 'var(--text-dim)' }}>{op.unknown}</td>
+                      <td style={{ padding: '8px', color: 'var(--text-dim)' }}>{op.refused}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ marginTop: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6 }}>
+              {ledger.note}
+            </div>
+            <div data-testid="ledger-authorization">
+              {ledger.operations[0]?.authorization_effect ?? ''}
+            </div>
+          </>
+        )}
+        {cancelNote && (
+          <div style={{ marginTop: 10 }} role="status">
+            <ActionBanner message={cancelNote} ok={false} onDismiss={() => setCancelNote('')} />
+          </div>
+        )}
       </SectionCard>
 
       {arming && (

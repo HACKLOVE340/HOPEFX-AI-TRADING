@@ -2106,6 +2106,8 @@ export interface DeviceActionRow {
   state: string;
   refusal: string | null;
   refusal_reasons: string[];
+  /** Present once a job was accepted; what a cancellation is addressed to. */
+  job_id?: string | null;
   proposed_at?: string;
   history: { state: string; reason: string; at: string }[];
   observations?: { metric: string; value: unknown; source: string }[];
