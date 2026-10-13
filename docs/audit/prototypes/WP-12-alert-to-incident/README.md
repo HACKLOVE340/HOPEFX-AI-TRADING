@@ -179,7 +179,7 @@ code. Twenty-five named checks; the run on this artefact: **VERDICT: PASS, exit 
 | Frames at their declared width | 375 / 768 / 1440 px |
 | Horizontal scroll at any frame | none |
 
-**The gate is proven able to fail.** `/home/user/proto_inject.py` writes a disposable copy (the real
+**The gate is proven able to fail.** `audit-2026-10/browser/prototype-inject-defects.py` writes a disposable copy (the real
 file is untouched) with six defects re-introduced — the row double-fire, the pre-fix wrapping/auto-layout
 grid, the hard-coded scene list, a leaked `undefined`, the responsive column rule removed, and the
 pre-fix two-line row. The same harness on that copy: **VERDICT: FAIL, exit 1**, naming all six.

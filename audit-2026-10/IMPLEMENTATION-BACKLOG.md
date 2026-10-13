@@ -684,7 +684,7 @@ disk and opens all ten scenes, and its **25 named checks** produce a verdict: th
 **PASS** (exit 0) — 10/10 scenes, 0 page errors, 0 console errors, 0 off-file requests, the row button and
 the row each render once, the export reports the 3 scenes actually opened out of 10, the trader role is
 refused by name and is *not* shown a measured zero, and the three density tiers render at exactly
-**28 / 40 / 52 px**. The gate's ability to fail is measured, not assumed: `/home/user/proto_inject.py`
+**28 / 40 / 52 px**. The gate's ability to fail is measured, not assumed: `audit-2026-10/browser/prototype-inject-defects.py`
 writes a disposable copy of the page to `/tmp` with six defects re-introduced (the row double-fire, the
 wrapping/auto-layout grid, the hard-coded scene list, a leaked `undefined`, the responsive column rule
 removed, and the pre-fix two-line row) and the same harness returns **FAIL, exit 1** naming all six.
