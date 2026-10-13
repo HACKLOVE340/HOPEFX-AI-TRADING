@@ -480,7 +480,13 @@ async def submit_generation(
 
         resolved_role = select_generation_role(body.role, body.prompt)
         report(f"routing via {resolved_role} chain")
-        request = ModelRequest(role=resolved_role, prompt=body.prompt)
+        # Explicit classification, like the other three model callers: this is a
+        # chat/generation request, so the audit is best-effort and a sink outage
+        # cannot take the answer down. `require_durable_audit` defaults to False,
+        # and the inventory test requires every caller to say so out loud rather
+        # than inherit it — inheriting is how a consequential caller would end up
+        # opting into the in-memory fallback by omission.
+        request = ModelRequest(role=resolved_role, prompt=body.prompt, require_durable_audit=False)
 
         # Streamed, so the panel fills in as the model speaks rather than
         # staying blank until it stops. `kind="output"` is what keeps the answer

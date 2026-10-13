@@ -310,8 +310,17 @@ class ToolBus:
         }
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
+        # The classification is the registry's, never the caller's, and it is
+        # expressed by *which entry point* is used: `record_high_impact_call`
+        # requires an acknowledged durable sink and `record_low_impact_call` is
+        # explicitly best-effort. Passing `require_durable=` here would make the
+        # classification a parameter of the call site, which is the shape this
+        # repository keeps finding broken — see tests/unit/test_audit_caller_inventory.py.
+        high_impact = self._is_high_impact(tool)
+        record = audit.record_high_impact_call if high_impact else audit.record_low_impact_call
+        refused_for_durability = None
         try:
-            audit.record_call(
+            record(
                 operator=operator,
                 role="tool",
                 prompt=f"tool:{tool}",
@@ -322,25 +331,30 @@ class ToolBus:
                 cost_usd=0.0,
                 tokens_in=0,
                 tokens_out=0,
-                # A consequential action cannot execute successfully without
-                # an acknowledged durable audit. Refusals remain observable in
-                # the in-process record even when storage is unavailable.
-                require_durable=self._is_high_impact(tool) and allowed,
             )
         except audit.AuditPersistenceUnavailable:
             logger.error(
                 "ai.tools: durable audit unavailable for %s; consequential dispatch refused",
                 tool,
             )
-            if allowed:
-                raise
+            # The attempt is recorded either way, because a permitted call that
+            # did not run for want of a durable write is exactly the event an
+            # operator needs to see, and an empty ring would hide it. What differs
+            # is what happens next: a refusal executed nothing, so an unavailable
+            # sink cannot turn it into an unaudited action, while a permitted
+            # consequential dispatch must not proceed.
+            refused_for_durability = "durable_audit_unavailable"
 
-        # A successful high-impact entry is added only after the durable audit
-        # acknowledgement. Otherwise a failed dispatch would remain visible as
-        # ``allowed=True`` in this process-local audit ring.
         with self._audit_lock:
+            if refused_for_durability is not None:
+                entry["dispatch"] = refused_for_durability
             self._audit.append(entry)
             del self._audit[:-_AUDIT_LIMIT]
+
+        if refused_for_durability is not None and allowed:
+            raise audit.AuditPersistenceUnavailable(
+                f"tool {tool!r} was permitted but not dispatched: durable audit unavailable"
+            )
 
     def _record_refusal(self, tool: str, operator: str, reason_codes: tuple[str, ...]) -> None:
         """Keep the permission refusal visible even if its audit sink is down."""

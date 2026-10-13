@@ -1911,6 +1911,126 @@ directory → the hygiene assertion; live validation made to accept (`verify_liv
 production file changed. A harness that had captured its "pristine" file *after* a leaked mutation of its own made
 a control look vacuous; it was caught, and the copy is now restored from the source repository for every case.
 
+## F-67 — The tool bus wrote legacy audit records while its own inventory required a classification
+
+**Class:** confirmed defect (an unclassified audit caller, and an attempt that left no trace) ·
+**Confidence:** high — four failing nodes, each with its own message · **Fixed:** yes, in this session ·
+**Found:** 2026-10-13, from the remaining full-suite failures
+
+`tests/unit/test_audit_caller_inventory.py` is an executable inventory: it walks `ai/gateway`, `api`,
+`ai/tools` and `execution`, and refuses any `.record_call(` call site, because
+`record_call` is the *low-level* writer whose `durability` label is `legacy_best_effort` when the caller
+passes neither `require_durable` nor `impact`. `ai/tools/bus.py:314` was exactly that call. Three
+consequences, all measured:
+
+| node | what it saw |
+|---|---|
+| `test_gateway_has_no_legacy_direct_record_callers` | `legacy unclassified audit callers remain: ai/tools/bus.py:314` |
+| `test_read_only_tool_keeps_explicit_low_impact_best_effort_on_sink_outage` | durability `legacy_best_effort`, not `best_effort_unavailable` — the ring could not tell "best effort, sink down" from "legacy writer" |
+| `test_consequential_tool_is_refused_before_handler_when_audit_sink_is_down` | `IndexError` on `bus.audit()[-1]`: the bus raised the durability refusal **before** appending its own entry, so a *permitted* call that did not run left no trace |
+| `test_every_gateway_model_request_has_an_explicit_audit_classification` | `api/safe_agent_platform.py:483` did not state `require_durable_audit`, unlike its three sibling callers |
+
+The third row is the one that matters operationally: the event an operator most needs — a permitted
+consequential call that did **not** run because the audit could not be written — was the one event the
+bus's ring did not hold.
+
+**The fix.** The bus chooses its entry point from the registry's risk classification
+(`record_high_impact_call` / `record_low_impact_call`) instead of passing `require_durable=` at the call
+site, so the classification cannot become a call-site parameter again. Its ring entry is written **before**
+the refusal is raised and carries `dispatch: durable_audit_unavailable`; the exception is still raised, so
+nothing about dispatch authority changed. `api/safe_agent_platform.py` states
+`require_durable_audit=False` explicitly, like the other three model callers, rather than inheriting the
+default — inheriting is how a consequential caller would opt into the in-memory fallback by omission.
+
+**Evidence:** the four nodes pass; `tests/unit/test_audit_caller_inventory.py`,
+`tests/unit/test_ai_tool_bus.py` and `tests/unit/test_audit_durability_and_truthful_telemetry.py` — **32
+passed**, including the refusal-is-still-recorded and no-sink-refuses-high-impact controls.
+
+## F-68 — Three nodes measured the shell, not the code
+
+**Class:** confirmed defect in the test environment (not in the product) · **Confidence:** high —
+reproduced bare, fixed by one line of environment · **Fixed:** yes, in this session
+
+Without `CONFIG_ENCRYPTION_KEY`, `_set_secret` refuses by design:
+
+```
+RuntimeError: CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage
+```
+
+That is correct — a TOTP secret is a bearer credential, and a database read must not equal a bypassed
+second factor (`auth/service.py`, `api/db_store.py` both refuse). Three nodes failed on it anyway:
+`test_two_factor.py::TestPersistenceHelpers::test_set_and_get_secret`,
+`...::test_del_secret_removes_it` and
+`test_qr_secrets_stay_local.py::TestTwoFactorSetupResponse::test_response_payload_carries_no_external_url`.
+
+The cause was environmental. CI exports the key in five places (`ci.yml:426`, `ci.yml:505`,
+`tests.yml:112`, `tests.yml:252`, `slow-tests.yml:68`) with the same value, and `CONFIG_SALT` beside it.
+`tests/conftest.py` set `APP_ENV`, `SECURITY_JWT_SECRET`, `STARTUP_GATE` and the WS caps — but not these
+two. So on any machine that is not CI — including this sandbox, which `audit-2026-10/bootstrap.sh` rebuilds
+— the suite measured the shell: the nodes failed for a reason that has nothing to do with the code under
+test, and a reader would have to reverse-engineer CI's YAML to discover that.
+
+**The fix.** `tests/conftest.py` `setdefault`s both, with CI's exact values. `setdefault`, because the
+controls that assert the refusal call `monkeypatch.delenv(..., raising=False)` and still get an absent key
+(`tests/unit/test_auth_service_second_factor_and_lockout.py::test_without_a_key_encryption_refuses_plaintext`
+is one; `test_cache_config.py` does the same for the salt).
+
+**Evidence:** three nodes fail before, **186 passed** across the five affected files after, with the
+refusal controls green in both states. This is the reset-proofing case in miniature: bootstrap rebuilt the
+interpreter but not the environment, so a rebuilt sandbox could not reproduce CI's result.
+
+## F-69 — Two assertions demanded the reason of a gate that had not refused
+
+**Class:** confirmed defect in the test contract (two nodes pinned a false explanation) · **Confidence:**
+high — the two reason codes are pinned elsewhere in the suite for exactly these cases · **Fixed:** yes, in
+this session
+
+`test_department_markets_execution.py` presented a registry-issued, correctly bound approval and then
+asserted the refusal was `human_approval_required`. The bus returned:
+
+| node | measured reason | why that is the truthful one |
+|---|---|---|
+| `test_place_order_is_refused_even_with_approval_when_not_live` | `live_tool_requires_live_mode` | the approval was valid, so the approval gate *passed*; the deployment gate refused |
+| `test_place_order_in_live_mode_with_approval_still_has_no_handler` | `tool_not_implemented` | both gates cleared; nothing is wired behind the action name |
+
+Three independent pieces of evidence settle which side was wrong: `tests/unit/test_tool_authorization_binding.py`
+pins the first case to `live_tool_requires_live_mode`; `test_place_order_is_unimplemented_even_after_exact_bound_approval`
+in the *same file* (and passing) exercises the second path and expects the missing-handler refusal; and
+`human_approval_required` is produced only when no registry-issued ref is presented
+(`core/ai_tool_permissions.py::review`). Reporting it to an operator who is holding a valid approval would
+send them to obtain what they already have.
+
+**The fix.** Both assertions name the gate that refused. The first test also gained the case its docstring
+claimed — the same non-live bus invoked *without* the approval refuses with `human_approval_required` — so
+"two independent refusals" is now tested rather than asserted. No control was weakened: nothing about what
+is refused changed, only what the refusal says.
+
+**Evidence:** `test_department_markets_execution.py` 15 passed; with the four other files that assert these
+codes (`test_tool_authorization_binding.py`, `test_ai_tool_permissions.py`, `test_capability_untrusted_output.py`,
+`test_lifecycle_fault_injection.py`, `test_departments_cluster_a.py`) — **97 passed**.
+
+## F-70 — A document on disk with no registry entry, in the register that exists to notice
+
+**Class:** confirmed defect (an unregistered document; a coverage claim with a hole in it) ·
+**Confidence:** high — the checker names the file · **Fixed:** yes, in this session
+
+`docs/audit/2026-10-10-cross-repository-integration-gates.md` was on disk and absent from
+`docs/REGISTRY.toml`:
+
+```
+[unregistered] docs/audit/2026-10-10-cross-repository-integration-gates.md is on disk with no registry entry
+```
+
+**The fix.** `python scripts/docs_registry.py --generate` derives the path set from disk and preserves hand
+edits; the new entry was then enriched — owner `hacklove340`, tier `T3`, and a note naming what its evidence
+covers (`local fixtures, temporary state directories and TestClient only — no broker, credential, external
+target or live-trading access`). The first generated entry had no owner, and the same checker reported
+`unowned_increased` (197 against a baseline of 196) — the ratchet doing its job: a document nobody owns is
+one nobody will notice going stale.
+
+**Evidence:** `tests/unit/test_docs_registry.py` 21 passed; `scripts/docs_registry.py --check` →
+`0 blocking, 1 baselined` (196 unowned documents, the adopted baseline, not increased).
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,

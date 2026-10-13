@@ -23,6 +23,19 @@ os.environ.setdefault(
 )
 # Disable the startup gate so tests don't receive 503 before app_state.initialized.
 os.environ.setdefault("STARTUP_GATE", "false")
+# CI's test environment exports these two (`.github/workflows/ci.yml`,
+# `tests.yml` and `slow-tests.yml` all set the same values), and the TOTP
+# persistence paths refuse to store a secret without them — correctly, because a
+# plaintext TOTP secret is a second factor anyone with a database read can
+# bypass. Without the default, three nodes fail on any machine that is not CI:
+# they were measuring the shell, not the code. `setdefault`, so a test that
+# wants the key absent still gets that — several call
+# `monkeypatch.delenv(..., raising=False)` and assert the refusal.
+os.environ.setdefault(
+    "CONFIG_ENCRYPTION_KEY",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+)
+os.environ.setdefault("CONFIG_SALT", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 # Raise WS rate limits so the test suite (which opens many connections) is
 # not blocked by the per-IP concurrent/rate caps.
 os.environ.setdefault("WS_MAX_CONNECTIONS_PER_IP", "200")
