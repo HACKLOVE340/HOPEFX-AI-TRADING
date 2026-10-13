@@ -52,8 +52,9 @@ const TW = readFileSync(resolve(ROOT, 'tailwind.config.ts'), 'utf8');
 // ── this file's own WCAG 2.1 implementation ──────────────────────────────────
 const hex = (h: string) => {
   const m = h.trim().match(/^#?([0-9a-f]{6})$/i);
-  if (!m) throw new Error(`not a hex colour: ${h}`);
-  const n = parseInt(m[1], 16);
+  const digits = m?.[1];
+  if (digits === undefined) throw new Error(`not a hex colour: ${h}`);
+  const n = parseInt(digits, 16);
   return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
 };
 const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
@@ -78,9 +79,12 @@ function token(marker: string, name: string): string {
     i++;
   }
   const block = CSS.slice(start, i - 1);
+  // `noUncheckedIndexedAccess` is on in this repository's tsconfig, so a capture
+  // group is `string | undefined` and must be narrowed explicitly.
   const found = block.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
-  if (!found) throw new Error(`--${name} is not declared in ${marker}`);
-  return found[1];
+  const value = found?.[1];
+  if (value === undefined) throw new Error(`--${name} is not declared in ${marker}`);
+  return value;
 }
 
 /** A step of the stock-palette remap, read from tailwind.config.ts. */
@@ -89,8 +93,9 @@ function palette(ramp: string, step: number): string {
   if (i < 0) throw new Error(`${ramp} ramp not found in tailwind.config.ts`);
   const block = TW.slice(i, TW.indexOf('}', i));
   const found = block.match(new RegExp(`\\b${step}:\\s*'(#[0-9a-fA-F]{6})'`));
-  if (!found) throw new Error(`${ramp}.${step} not found in tailwind.config.ts`);
-  return found[1];
+  const value = found?.[1];
+  if (value === undefined) throw new Error(`${ramp}.${step} not found in tailwind.config.ts`);
+  return value;
 }
 
 // The dark block's selector is the two-line `:root,\n  [data-theme="dark"] {`
