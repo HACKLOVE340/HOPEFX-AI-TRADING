@@ -53,6 +53,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 22 | **F-52** the operative surface's records died with the process | **FIXED 2026-10-13** | Everything the surface did was in memory; the durable journal now holds it, a send with no acknowledged record is refused, and a restart is recorded as `unknown` rather than completion. |
 | 23 | **F-73/F-74** the branch failed its own lint gate, and the gate did not watch the new packages | **FIXED 2026-10-13** | 19 lint findings and 15 unformatted files inside the gate's own scope; `devices/` (26 findings) and `ai/` (3) outside it entirely, including two same-named enums silently shadowing each other. |
 
+| 24 | **F-75** the operator surface could read every book and change nothing | **FIXED 2026-10-13** | There was no authorized action path. Now: request by one operator, approval by a different one, a one-use approval bound to that exact account and position, and the book read back before anything is called closed. A live venue needs `HOPEFX_OPERATOR_INTERVENTIONS=live`. |
+
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
@@ -2288,6 +2290,66 @@ package dropped from the format check, an unpinned ruff, and a path that does no
 the scope test. The first version of that test **passed** with `devices/` removed, because the
 explanatory comment above the command names every package — the check now reads the command with
 comments stripped, which is what the control caught.
+
+## F-75 — The operator surface could read every book and change nothing
+
+`api/superadmin/trading_oversight.py` was 5 GET and 0 writes, and said so on purpose: closing another
+user's position from an operator seat "is a separate decision with different consequences, and it is
+not smuggled in here." That was the right default and the wrong ceiling — there was no authorized
+action path at all.
+
+**Fixed: the separate decision, built where it belongs.** `api/superadmin/trading_interventions.py`
+(and a new router registration), backed by `persistence/intervention_store.py`.
+
+**The workflow is the control.** One operator **requests** (nothing happens to anybody's money); a
+**different** operator **approves** that exact request; **execution** spends that approval once and
+then reads the book back before claiming anything.
+
+* **A request changes nothing.** It names the account, the position and why, and is recorded as
+  `requested`. A retried POST is the same request, not a second one, because the id is a digest of
+  (account, position, requester).
+* **Confirmation must repeat the account.** A wrong id in a URL is caught by the person who meant to
+  type a different one.
+* **Dual control, by name.** `self_approval` refuses the requester approving their own request: a
+  workflow one person can complete alone is not dual control.
+* **The approval is bound to that exact account and position, and is spent once.** It is issued
+  through the platform's existing `DurableApprovalStore` with the same
+  `parameters_hash`/`authorization_binding_hash` binding the AI tool approvals use. A spent, expired,
+  revoked, or differently-bound reference is refused with `approval_not_valid`.
+* **Every binding field is read from the request event**, never from the latest event and never from
+  the caller — the approval event deliberately stores only who approved it and when.
+* **The book is read back.** `executed` is reported only when the position is absent from a fresh read.
+  A broker that acknowledges while the position remains gets `unknown`; a close that raises, or a
+  read-back that fails, gets `unknown` with `observed_closed: null` — an unmeasured outcome, not a
+  failure and not a success (DEV-009, DEV-006).
+* **A live venue needs a human.** `HOPEFX_OPERATOR_INTERVENTIONS` is ``off`` / unset (=paper only) /
+  ``live``. Acting on somebody's money at a shared venue account is not something a default decides.
+* **An unrecordable intervention does not happen.** The ledger is SQLite, append-only, refuses
+  `:memory:`, and a failed write refuses the step with `ledger_unavailable`.
+* **A restart is reconciled.** An intervention left `executing` is written back as `unknown` with
+  "the physical outcome is unmeasured", and the queue an operator opens is where that correction
+  happens (idempotent); a crashed attempt never sits in the queue looking in-progress.
+
+**Controls** (`tests/unit/test_operator_interventions_are_authorized.py`, 21 tests). **Eight injected
+defects, eight failures**, one at a time in a disposable worktree: self-approval allowed; confirmation
+not checked; the approval not bound to the position; execution not checking approval; the broker's
+acknowledgement treated as the outcome; the live-account gate skipped; a restart leaving the attempt
+in-progress; a missing position treated as success. One injection had to be **replaced** — the first
+version made `execute` refuse *more* and still produced the 403 the test expected, so it weakened
+nothing; the replacement removes the position from the bound parameters, which is the property.
+
+**Route-surface delta, measured with the repository's own walk** (`core.router_registry.iter_api_routes`
+over the assembled app with default feature flags, the same command on the base commit and on this one):
+canonical `/api/*` paths **1 059 → 1 063**, read 575 → 576, write 484 → 487, method+path pairs
+**2 344 → 2 354** (+4 canonical paths, +4 `/api/v1/*` aliases, 10 method+path pairs). The DEVICE_GEO
+annex's 1 239 row is a **different assembly** measured on 2026-10-13; the two are not interchangeable,
+which is exactly the X14 lesson, so the delta is stated rather than the absolute.
+
+**Not claimed:** the biometric step-up is not built. Every route depends on one seam,
+`_require_intervention_authority` (superadmin + 2FA today), so the face-recognition factor attaches
+there and a new route cannot forget it. The read-only oversight module is unchanged and still cannot
+act — the test asserts no write verb appears in it. Only close-position is implemented; the same
+workflow is the shape any further intervention (cancel order, flatten account) should take.
 
 ## Coverage / limits of this register
 

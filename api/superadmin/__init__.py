@@ -81,6 +81,7 @@ from .reporting import router as _reporting_router
 from .risk_management import router as _risk_management_router
 from .security_infra import router as _security_infra_router
 from .system_health import router as _system_health_router
+from .trading_interventions import router as _trading_interventions_router
 from .trading_oversight import router as _trading_oversight_router
 from .whitelabel import router as _whitelabel_router
 
@@ -130,4 +131,5 @@ router.include_router(_risk_management_router)
 router.include_router(_security_infra_router)
 router.include_router(_system_health_router)
 router.include_router(_trading_oversight_router)
+router.include_router(_trading_interventions_router)
 router.include_router(_whitelabel_router)
