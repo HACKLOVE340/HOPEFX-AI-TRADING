@@ -517,6 +517,8 @@ export const tradingApi = {
   closeAllPositions: ()           => api.delete('/trading/positions'),
   orders:         (params?: { status?: string; limit?: number; offset?: number }) =>
     api.get('/trading/orders', { params }),
+  /** One order record. 404 covers both "does not exist" and "not yours". */
+  order:          (orderId: string)   => api.get(`/trading/orders/${encodeURIComponent(orderId)}`),
   trades:         (params?: { symbol?: string; limit?: number } | number) => {
     const limit  = typeof params === 'number' ? params : (params?.limit ?? 100);
     const symbol = typeof params === 'object' ? params?.symbol : undefined;

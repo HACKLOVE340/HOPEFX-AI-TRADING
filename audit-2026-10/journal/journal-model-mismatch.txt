@@ -1,0 +1,46 @@
+F-49 — the trade journal cannot store or return a single entry
+==============================================================
+Environment : dev stack, 2026-10-13 ~02:29-02:31 UTC (same stack as the F-48 transcript)
+              Plus one labelled synthetic row seeded directly so a stored row existed to read.
+
+(a) TABLE vs MODEL — GET /api/journal/trades/{trade_id} raises for the owner
+    api/journal.py:266  return JournalEntry(**d)   # d = raw SELECT * FROM trade_journal row
+    pydantic_core._pydantic_core.ValidationError: 5 validation errors for JournalEntry
+      symbol      Field required
+      side        Field required
+      entry_price Field required
+      size        Field required
+      opened_at   Field required
+    -> HTTP 500 for the owner of the row; a non-owner correctly gets 404 ("Journal entry not found"),
+       so the ownership predicate works and the *shape* does not.
+    list_trades builds the same JournalEntry(**e); it returns [] today only because the table is empty.
+    Its `symbol` filter also filters on e.get("symbol"), a column the table does not have.
+
+(b) WRITE PATH — POST /api/journal/trades with a trade_id not in `trades`
+    (sqlite3.IntegrityError) FOREIGN KEY constraint failed
+    [SQL: INSERT INTO trade_journal (user_id, trade_id, title, notes, tags, emotion, rating,
+          setup_quality, lessons_learned, screenshot_url, created_at, updated_at) VALUES (...)]
+    -> HTTP 500 "Failed to create journal entry" (a raw DB error surfaced generically; 400/404 would be honest)
+
+(c) THE LEDGER IT POINTS AT IS EMPTY
+    SELECT COUNT(*) FROM trades;            -> 0
+    ...while /api/trading/orders reports two orders as "filled" (fae7c60d-… EURUSD, 4e012dc3-… XAUUSD,
+    2026-10-13 01:49:32 UTC). The paper broker keeps fills in session state; they never reach `trades`.
+
+(d) CONSEQUENTLY the journal lists nothing, for anyone:
+    GET /api/journal/trades as trader      -> []  (http 200)
+    GET /api/journal/trades as superadmin  -> []  (http 200)
+    /journal rendered 0 rows for the trader (browser probe), consistent with the API.
+
+Schema of record (hopefx.db):
+    CREATE TABLE trade_journal (id INTEGER NOT NULL, user_id VARCHAR(36) NOT NULL, trade_id VARCHAR(50),
+      title VARCHAR(200), notes TEXT, tags TEXT, emotion VARCHAR(50), rating INTEGER,
+      setup_quality VARCHAR(20), lessons_learned TEXT, screenshot_url VARCHAR(500),
+      created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY (id),
+      FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE,
+      FOREIGN KEY(trade_id) REFERENCES trades (trade_id) ON DELETE SET NULL)
+
+Blocked by: which representation is canonical — a note about a trade (rebuild the response model) or a
+trade snapshot (add columns + migration). Registered rather than patched; see FINDINGS.md F-49.
+Pinned by  : tests/integration/test_record_routes_resolve.py::test_the_journal_can_return_a_row_it_has_stored
+             (strict xfail — it fails the moment the mapping is repaired, forcing the marker to be removed).

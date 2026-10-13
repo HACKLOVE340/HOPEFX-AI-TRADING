@@ -45,6 +45,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
 | 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | confirmed | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
+| 18 | **F-48** any authenticated user can read and delete another user's signal alerts | confirmed | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
+| 19 | **F-49** the trade journal cannot store or return a single entry | confirmed | The table and the API model disagree about what an entry *is*: `trade_journal` holds title/notes/tags/emotion, `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raises `ValidationError` → **500** for every stored row; the write path adds a foreign key to `trades`, a table holding **0** rows after two filled orders. `/journal` is therefore empty for every account, and WP-07's `/journal/:id` route is shipped but blocked on this. |
 
 Methodology corrections `MC-1`…`MC-12` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1198,6 +1200,109 @@ recovered from the tests: they assert the return value, which the defect prevent
 (×2) and `test_market_adapter_fill_integrity.py::test_uncertain_adapter_ack_keeps_executor_intent_without_position`
 fail in the broad run but pass when run as a narrow batch, so they are order-dependent state leaks in the
 suite rather than a proven product defect; they are recorded here for that reason and not claimed as one.
+
+## F-48 — `/api/signals/alerts` has no owner: one user reads and deletes another user's alerts
+
+**Class:** confirmed defect (authorisation / cross-account disclosure and destruction) · **Confidence:** high —
+reproduced end-to-end with two synthetic accounts · **Blocked by:** nothing · **Found:** 2026-10-13, while
+choosing which alert family WP-07's `/alerts/:id` route should read
+
+`api/signals.py` keeps `SignalAlert` records in `self.alerts[alert.id]` — a plain in-memory dict. The dataclass
+carries **no `user_id`**, and neither the list nor the delete path filters by caller:
+
+```python
+def delete_alert(self, alert_id: str):
+    with self._lock:
+        if alert_id in self.alerts:
+            del self.alerts[alert_id]            # whoever asked
+```
+
+Reproduction (dev stack, two synthetic accounts, JSON bodies trimmed):
+
+1. `POST /api/signals/alerts` as **trader** → `{"alert_id": "753d4b2b-…", "status": "created"}`
+2. `GET /api/signals/alerts` as **admin** → the trader's alert is in the list
+3. `DELETE /api/signals/alerts/753d4b2b-…` as **admin** → **HTTP 200**, `{"status": "deleted", …}`
+4. `GET /api/signals/alerts` as **trader** → the alert is gone
+
+**Scope, and what this is not.** The exposure is bounded by the store being process-global and in-memory, so it
+is *not* a database-wide leak and it does not survive a restart. It is nevertheless a live, authenticated
+surface: any account can enumerate every other account's signal alerts and destroy them, and the destruction is
+silent to the owner. Contrast the *other* alert family, `api/alerts.py`, which is correct on both counts — it
+has `user_id` on the record, an `_get_owned_alert()` helper, and it answers **404** (not 403) for someone else's
+id so the response cannot be used to test which ids are real.
+
+**Not fixed here, and why.** The correct remedy is to give `SignalAlert` an owner and scope create/list/delete
+by it — a change to an authz-bearing store, which belongs in its own package with its own injected-defect
+evidence rather than being smuggled in beside a UI drill-down. What this audit did instead: **stopped building
+on it.** WP-07's alert route reads the ownership-checked `/api/alerts/{id}` family, and a test asserts that the
+page never calls `/signals/alerts` (see `a_record_page_resolves_or_says_why.test.tsx`). The frontend wrappers
+that would have used the unscoped family (`signalsApi.alerts` / `deleteAlert` / `setAlert`,
+`hooks/useApi.ts:758-760`) have **zero callers** — dead surface that should be removed or repointed when the
+store is fixed.
+
+## F-49 — The trade journal cannot store or return a single entry, and the ledger it requires is empty
+
+**Class:** confirmed defect (feature inoperable / schema-model mismatch) · **Confidence:** high — a
+`ValidationError` traceback and a foreign-key violation, both captured · **Blocked by:** a canonical-source
+decision (see below), which is why it is registered rather than patched · **Found:** 2026-10-13, while creating
+the fixture WP-07's `/journal/:id` route needed
+
+Three independent breakages, in the order a user meets them:
+
+**(1) The table and the API disagree about what an entry is.** `trade_journal` stores a *note*:
+
+```sql
+CREATE TABLE trade_journal (
+  id INTEGER NOT NULL, user_id VARCHAR(36) NOT NULL, trade_id VARCHAR(50),
+  title VARCHAR(200), notes TEXT, tags TEXT, emotion VARCHAR(50), rating INTEGER,
+  setup_quality VARCHAR(20), lessons_learned TEXT, screenshot_url VARCHAR(500),
+  created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE,
+  FOREIGN KEY(trade_id) REFERENCES trades (trade_id) ON DELETE SET NULL)
+```
+
+while `JournalEntry` (`api/journal.py:87-108`) *requires* `symbol`, `side`, `entry_price`, `size`, `opened_at`
+— none of which exist in the table. `get_entry` ends with `return JournalEntry(**d)` over the raw row, so with a
+stored row present the endpoint raises:
+
+```
+pydantic_core._pydantic_core.ValidationError: 5 validation errors for JournalEntry
+symbol  Field required ... side  Field required ... entry_price  Field required ...
+size    Field required ... opened_at  Field required ...
+```
+
+→ **HTTP 500** for the owner, measured against a seeded row. The non-owner correctly gets 404, so the
+ownership predicate is fine; the *shape* is not. `list_trades` builds the same `JournalEntry(**e)` and would
+raise identically on a non-empty table — it only returns `[]` today because every account's journal is empty.
+Its `symbol` filter also filters on `e.get("symbol")`, a column that does not exist.
+
+**(2) The write path requires a ledger row that the platform never writes.** `POST /api/journal/trades` takes a
+client-supplied `trade_id` and inserts it; the FK above rejects any id not already in `trades`:
+
+```
+sqlite3.IntegrityError) FOREIGN KEY constraint failed
+[SQL: INSERT INTO trade_journal (user_id, trade_id, title, notes, tags, emotion, rating,
+      setup_quality, lessons_learned, screenshot_url, created_at, updated_at) VALUES (…)]
+```
+
+→ **HTTP 500** (a raw database error surfaced as a generic failure, where 400/404 "no such trade" would be the
+honest answer). And `SELECT COUNT(*) FROM trades` is **0** after two orders that the blotter reports as
+**filled** — the paper broker keeps its fills in its own session state, so the ledger the journal points at is
+never populated.
+
+**(3) Therefore `/journal` is empty for every account**, which is what the probe measured (0 rows as trader and
+as superadmin, with the API returning `[]`).
+
+**Why it is registered rather than fixed here.** The remedy is not a one-line cast: someone has to decide which
+representation is canonical — does the journal store a *note about a trade* (then the response model must be
+rebuilt to match the table, and the frontend's `JournalEntry` interface with it), or does it store a *trade
+snapshot* (then the table needs those columns and a migration)? Either way it lands on the persistence layer,
+next to the linked question of why paper fills never reach `trades`. Both belong to one package with a
+migration and its own evidence. **What this audit did instead:** shipped `/journal/:id` (it is correct and will
+work once the endpoint does), pinned the mismatch with a **strict `xfail`** in
+`tests/integration/test_record_routes_resolve.py` so the marker must be removed when it is fixed, and reported
+the page as blocked rather than pretending the drill-down is proven end-to-end.
 
 ## Coverage / limits of this register
 

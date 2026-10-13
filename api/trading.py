@@ -1251,25 +1251,20 @@ async def place_order(
     return placed
 
 
-@router.get("/orders", summary="List open and recent orders")
-async def get_orders(
-    user: TokenPayload = Depends(get_current_user),
-    status_filter: str | None = Query(
-        None, alias="status", description="Filter by order status (open, filled, cancelled)"
-    ),
-    limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
-):
+async def _collect_orders(user: TokenPayload, status_filter: str | None = None) -> list[dict]:
     """
-    Return open and recent orders for the authenticated user.
+    Build the caller's order rows from the broker, falling back to the ledger.
 
-    Reads from the broker's order list when available; falls back to the
-    trade history DB for filled orders when the broker is not connected.
-
-    Query params:
-      status  — filter by order status: open | filled | cancelled (optional)
-      limit   — max rows (1–500, default 50)
-      offset  — pagination offset
+    One function, because there are now two readers: the list below and the
+    single-record route. When they were separate implementations the record
+    route could disagree with the list about what an order *is* — the same
+    class of drift that let a position's open time reach the browser empty
+    while the broker held it. The collection is ownership-scoped by
+    construction: an isolated account reads its own broker, and on a live
+    single-account venue the broker is not used at all and the ledger rows are
+    filtered by ``user.sub``. An order that is not this caller's therefore
+    never appears here, which is what makes the 404 in ``get_order`` meaningful
+    rather than decorative.
     """
     orders: list[dict] = []
 
@@ -1306,8 +1301,21 @@ async def get_orders(
                         "side": str(getattr(o_dict.get("side"), "value", o_dict.get("side", ""))),
                         "order_type": str(getattr(o_dict.get("type"), "value", o_dict.get("order_type") or "market")),
                         "quantity": float(o_dict.get("quantity") or o_dict.get("units", 0)),
+                        # `filled_quantity` and `stop_price` are both on the broker's
+                        # Order (brokers/base.py:185-196) and were dropped here, so an
+                        # order that filled 0.05 of 1.00 looked identical to one that
+                        # filled completely — and an order carrying a stop looked like
+                        # one without. The list's job is the row; the record's job is
+                        # this, and a partial fill is the first thing a trader needs
+                        # from an order they clicked on.
+                        "filled_quantity": float(
+                            o_dict.get("filled_quantity") or (o_dict.get("filled") if o_dict.get("filled") is not None else 0)
+                        ),
                         "price": float(
                             o_dict.get("average_price") or o_dict.get("price") or o_dict.get("limit_price") or 0
+                        ),
+                        "stop_price": (
+                            float(o_dict["stop_price"]) if o_dict.get("stop_price") is not None else None
                         ),
                         "status": order_status,
                         "created_at": str(
@@ -1339,12 +1347,41 @@ async def get_orders(
                     "order_type": "market",
                     "quantity": t_dict["quantity"],
                     "price": t_dict["entry_price"],
+                    # A ledger row IS a completed fill, so its filled quantity is its
+                    # quantity. No stop is recorded on the row, and `None` says so
+                    # rather than `0.0`, which would read as a stop at price zero.
+                    "filled_quantity": float(t_dict["quantity"] or 0),
+                    "stop_price": None,
                     "status": order_status,
                     "created_at": t_dict["entry_time"],
                     "filled_at": t_dict["entry_time"],
                 }
             )
 
+    return orders
+
+
+@router.get("/orders", summary="List open and recent orders")
+async def get_orders(
+    user: TokenPayload = Depends(get_current_user),
+    status_filter: str | None = Query(
+        None, alias="status", description="Filter by order status (open, filled, cancelled)"
+    ),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    """
+    Return open and recent orders for the authenticated user.
+
+    Reads from the broker's order list when available; falls back to the
+    trade history DB for filled orders when the broker is not connected.
+
+    Query params:
+      status  — filter by order status: open | filled | cancelled (optional)
+      limit   — max rows (1–500, default 50)
+      offset  — pagination offset
+    """
+    orders = await _collect_orders(user, status_filter)
     page = orders[offset : offset + limit]
     return {
         "orders": page,
@@ -1353,6 +1390,37 @@ async def get_orders(
         "offset": offset,
         "limit": limit,
     }
+
+
+@router.get("/orders/{order_id}", summary="Get one order record")
+async def get_order(
+    order_id: str,
+    user: TokenPayload = Depends(get_current_user),
+):
+    """Return a single order of the caller's, by id.
+
+    This is the read the blotter's drill-down needs and the only verb the
+    ``/orders/{order_id}`` path was missing — ``DELETE`` (cancel) and ``PATCH``
+    (modify) were both here, so an order could be changed and cancelled through
+    a URL that could not be read.
+
+    Scope: resolved through the same collection the list endpoint serves, so an
+    order belonging to another account is simply absent from it and answers 404
+    — the same answer as an id that does not exist. That is deliberate: a 403
+    would confirm the id is real.
+
+    An absent field stays absent. Nothing is defaulted to zero here; a caller
+    that needs a figure the record does not carry must render it as unknown.
+    """
+    orders = await _collect_orders(user, None)
+    wanted = str(order_id)
+    for row in orders:
+        if str(row.get("order_id") or "") == wanted:
+            return row
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Order '{order_id}' not found.",
+    )
 
 
 @router.get("/history", summary="Trade history (alias for /trades)")

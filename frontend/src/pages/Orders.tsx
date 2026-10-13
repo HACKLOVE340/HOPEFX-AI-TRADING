@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, ClipboardList, RefreshCw, XCircle } from 'lucide-react';
 import { api, tradingApi } from '../hooks/useApi';
-import { extractApiError } from '../lib/utils';
+import { extractApiError, fmtDateTime } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
 import { EmptyState } from '../components/EmptyState';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -223,7 +223,10 @@ const Orders: React.FC = () => {
                     return (
                       <tr key={id} className="bg-surface hover:bg-raised">
                         <td className="px-card py-row text-dim border-b border-hairline whitespace-nowrap">
-                          {when(r) ? new Date(when(r)).toLocaleString() : '—'}
+                          {/* Was `new Date(when(r)).toLocaleString()`, hand-rolled and
+                              unguarded: an unparseable timestamp printed "Invalid Date"
+                              while every other surface in the app printed a dash. */}
+                          {fmtDateTime(when(r))}
                         </td>
                         <td className="px-card py-row font-semibold text-strong border-b border-hairline">{r.symbol ?? '—'}</td>
                         <td className={`px-card py-row font-bold border-b border-hairline ${buy ? 'text-gain' : 'text-loss'}`}>
@@ -242,7 +245,17 @@ const Orders: React.FC = () => {
                             {(r.status || 'unknown').toUpperCase()}
                           </span>
                         </td>
-                        <td className="px-card py-row text-right border-b border-hairline">
+                        <td className="px-card py-row text-right border-b border-hairline whitespace-nowrap">
+                          {/* An order could be cancelled and amended through
+                              /orders/{order_id} but not READ: the path had DELETE and
+                              PATCH and no GET, and the row had no destination. */}
+                          <a
+                            href={`/orders/${encodeURIComponent(id)}`}
+                            aria-label={`Inspect order ${id}`}
+                            className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-2 py-1 text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
+                          >
+                            Inspect
+                          </a>
                           {open && (
                             <button
                               onClick={() => void cancel(r)}

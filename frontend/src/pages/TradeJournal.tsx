@@ -368,6 +368,13 @@ const TradeJournal: React.FC = () => {
                       <Repeat size="1em" aria-hidden /> Re-trade
                     </button>
                   )}
+                  <a
+                    href={`/journal/${encodeURIComponent(entry.trade_id)}`}
+                    aria-label={`Inspect trade ${entry.symbol} ${entry.trade_id}`}
+                    className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-2 py-1 text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
+                  >
+                    Inspect
+                  </a>
                   <button onClick={() => editing === entry.trade_id ? setEditing(null) : startEdit(entry)} style={s.editBtn}>
                     {editing === entry.trade_id ? 'Cancel' : 'Edit'}
                   </button>
