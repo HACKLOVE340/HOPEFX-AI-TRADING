@@ -104,7 +104,15 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
                                tests/unit/test_devices_operative_api.py \
                                tests/unit/test_device_*.py \
                                tests/unit/test_location_and_map_contracts.py \
-                               tests/unit/test_geospatial_contracts.py -q
+                               tests/unit/test_geospatial_contracts.py \
+                               tests/unit/test_no_module_uses_an_undefined_name.py \
+                               tests/unit/test_a_verified_stamp_is_read_not_guessed.py \
+                               tests/unit/test_memory_provenance.py \
+                               tests/unit/test_memory_governance_boundaries.py \
+                               tests/unit/test_concurrent_ai_jobs.py \
+                               tests/unit/test_capability_callers.py \
+                               tests/unit/test_capability_screen_triage.py -q
+  .venv/bin/python scripts/capability_callers.py | tail -20
   (cd frontend && npx vitest run src/test/operative_surface_contract.test.tsx src/test/hub_media_depth.test.tsx)
   .venv/bin/python scripts/ci/gate_package_ownership.py
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node prototype-traverse.mjs)
