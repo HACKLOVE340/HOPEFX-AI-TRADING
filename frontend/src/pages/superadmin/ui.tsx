@@ -1,5 +1,5 @@
 // superadmin/ui.tsx — shared UI primitives for all superadmin sections
-import React from 'react';
+import React, { useId } from 'react';
 import { AlertTriangle, Inbox } from 'lucide-react';
 // ── KPI Tile ──────────────────────────────────────────────────────────────────
 
@@ -292,20 +292,34 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
 }
 
-export const Input: React.FC<InputProps> = ({ label, style, ...rest }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
-    <input
-      {...rest}
-      style={{
-        background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
-        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
-        outline: 'none', width: '100%', boxSizing: 'border-box',
-        ...style,
-      }}
-    />
-  </div>
-);
+export const Input: React.FC<InputProps> = ({ label, style, id, ...rest }) => {
+  // The label used to be a sibling with no `for`: decoration, not a name. A screen
+  // reader announced "edit text" for every field on every superadmin screen, and
+  // no caller could reach the control by its label — which is why the sections
+  // that need it were querying by placeholder text. The id is generated unless the
+  // caller supplies one, so explicit ids are never clobbered.
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      {label && (
+        <label htmlFor={inputId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>
+          {label}
+        </label>
+      )}
+      <input
+        {...rest}
+        id={inputId}
+        style={{
+          background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
+          color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
+          outline: 'none', width: '100%', boxSizing: 'border-box',
+          ...style,
+        }}
+      />
+    </div>
+  );
+};
 
 // ── Select ────────────────────────────────────────────────────────────────────
 
@@ -314,23 +328,34 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   options: { value: string; label: string }[];
 }
 
-export const Select: React.FC<SelectProps> = ({ label, options, style, ...rest }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
-    <select
-      {...rest}
-      style={{
-        background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
-        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
-        outline: 'none', width: '100%', boxSizing: 'border-box',
-        cursor: 'pointer',
-        ...style,
-      }}
-    >
-      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
-  </div>
-);
+export const Select: React.FC<SelectProps> = ({ label, options, style, id, ...rest }) => {
+  // Same association fix as Input, and for the same reason: a control whose label
+  // is a sibling without `for` has no accessible name.
+  const autoId = useId();
+  const selectId = id ?? autoId;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      {label && (
+        <label htmlFor={selectId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>
+          {label}
+        </label>
+      )}
+      <select
+        {...rest}
+        id={selectId}
+        style={{
+          background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
+          color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
+          outline: 'none', width: '100%', boxSizing: 'border-box',
+          cursor: 'pointer',
+          ...style,
+        }}
+      >
+        {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+};
 
 // ── Toggle ────────────────────────────────────────────────────────────────────
 

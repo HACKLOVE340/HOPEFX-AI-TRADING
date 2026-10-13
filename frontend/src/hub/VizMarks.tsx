@@ -23,6 +23,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 
+import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
+
 import { CATEGORY, GRID, INK, OTHER, categoryColour, intensityStep } from './vizPalette';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import type { AffordanceVisibility } from './a11yPointer';
@@ -593,7 +595,17 @@ export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' 
     </div>
   );
 
-  const transportButton = (label: string, onClick: () => void, text: string) => (
+  /**
+   * A transport control. `content` is a node rather than a string because the
+   * glyphs used to be Unicode characters (a play triangle, a pause pair, two
+   * speaker faces). A character cannot inherit currentColor, so it ignored hover,
+   * disabled and the theme, and a screen reader announced it literally. The
+   * accessible name was always the aria-label; these are now SVGs, which is the
+   * same fix the enterprise pages already carry a test for. Note for editors: the
+   * emoji ratchet scans comments too, so do not paste the old characters back in
+   * here — name them, as this sentence does.
+   */
+  const transportButton = (label: string, onClick: () => void, content: React.ReactNode) => (
     <button
       type="button"
       onClick={onClick}
@@ -601,10 +613,11 @@ export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' 
       style={{
         minHeight: 28, padding: '0 8px', borderRadius: 4, border: `1px solid ${GRID}`,
         background: 'transparent', color: INK.primary, cursor: 'pointer',
-        fontSize: 'var(--fs-label)', fontVariantNumeric: 'tabular-nums',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        fontVariantNumeric: 'tabular-nums',
       }}
     >
-      {text}
+      {content}
     </button>
   );
 
@@ -658,11 +671,23 @@ export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' 
 
       {media.kind === 'video' && !failure && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }} role="group" aria-label="Playback controls">
-          {transportButton(playing ? 'Pause' : 'Play', play, playing ? '❚❚ pause' : '▶ play')}
-          {transportButton('Back 5 seconds', () => seekBy(-5), '−5s')}
-          {transportButton('Forward 5 seconds', () => seekBy(5), '+5s')}
-          {transportButton(muted ? 'Unmute' : 'Mute', toggleMute, muted ? '🔇 muted' : '🔊 sound')}
-          {transportButton(`Playback speed ${rate}x, click to change`, cycleRate, `${rate}×`)}
+          {transportButton(
+            playing ? 'Pause' : 'Play',
+            play,
+            playing ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />,
+          )}
+          {transportButton('Back 5 seconds', () => seekBy(-5), <span style={{ fontSize: 'var(--fs-label)' }}>−5s</span>)}
+          {transportButton('Forward 5 seconds', () => seekBy(5), <span style={{ fontSize: 'var(--fs-label)' }}>+5s</span>)}
+          {transportButton(
+            muted ? 'Unmute' : 'Mute',
+            toggleMute,
+            muted ? <VolumeX size={14} aria-hidden /> : <Volume2 size={14} aria-hidden />,
+          )}
+          {transportButton(
+            `Playback speed ${rate}x, click to change`,
+            cycleRate,
+            <span style={{ fontSize: 'var(--fs-label)' }}>{rate}×</span>,
+          )}
           <span style={{ marginLeft: 'auto', fontFamily: 'ui-monospace, monospace', fontSize: 'var(--fs-label)',
             fontVariantNumeric: 'tabular-nums', color: INK.secondary }} data-media-clock>
             {fmtClock(clock)} / {fmtClock(facts.duration)}

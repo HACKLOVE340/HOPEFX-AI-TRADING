@@ -392,7 +392,7 @@ const PositionsTable: React.FC = () => {
                 <a
                   href={`/positions/${encodeURIComponent(p.id)}`}
                   aria-label={`Inspect position ${p.symbol}`}
-                  className="inline-flex items-center rounded border border-[var(--border-strong)] px-2 py-1 text-[var(--fs-body)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  className="inline-flex items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-body)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   onClick={(e) => e.stopPropagation()}
                 >
                   Inspect

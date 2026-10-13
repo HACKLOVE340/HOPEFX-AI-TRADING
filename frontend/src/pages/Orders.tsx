@@ -252,7 +252,7 @@ const Orders: React.FC = () => {
                           <a
                             href={`/orders/${encodeURIComponent(id)}`}
                             aria-label={`Inspect order ${id}`}
-                            className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-2 py-1 text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
+                            className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
                           >
                             Inspect
                           </a>

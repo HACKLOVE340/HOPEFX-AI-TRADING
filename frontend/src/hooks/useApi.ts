@@ -2049,3 +2049,92 @@ export const adminJobsApi = {
   run:    (runId: string)                      => api.get(`/admin/jobs/runs/${runId}`),
   cancel: (runId: string)                      => api.post(`/admin/jobs/runs/${runId}/cancel`),
 };
+
+// ── Devices: the operative surface (api/devices.py) ──────────────────────────
+// Reading is an admin privilege; submitting and cancelling are superadmin with a
+// 2FA-verified token and will answer 403 for anything less. The refusal detail is
+// the useful part of a 409: it names which gate fired and what is missing, so it
+// is surfaced to the caller rather than flattened into "request failed".
+
+export interface DeviceAdapterRow {
+  adapter_id: string;
+  adapter_version: string;
+  brand: string;
+  model: string;
+  transports: string[];
+  regions: string[];
+  certification: 'spec_only' | 'simulator_verified' | 'service_verified' | 'hardware_verified';
+  certification_evidence: string[];
+  firmware_proven: string[];
+  operations: {
+    operation: string;
+    authority: string;
+    requires_observation_to_complete: boolean;
+    reversible: boolean;
+    deadline_ms: number;
+    parameters: {
+      name: string; type: string; required: boolean;
+      choices: string[]; minimum: number | null; maximum: number | null; unit: string | null;
+    }[];
+  }[];
+  limitations: string[];
+}
+
+export interface DeviceInventory {
+  adapters: DeviceAdapterRow[];
+  counts: Record<string, number>;
+  note: string;
+}
+
+export interface OperativeCatalog {
+  executor: string;
+  configured: boolean;
+  reason: string | null;
+  runner_version: string | null;
+  job_types: { declared_by_the_runner_contract: string[]; offered_by_the_live_runner: string[] | null };
+  approval_required: boolean;
+  approval_note: string;
+  environment: string;
+  network: string;
+  remedy: string | null;
+}
+
+export interface DeviceActionRow {
+  action_id: string;
+  device_id: string;
+  operation: string;
+  state: string;
+  refusal: string | null;
+  refusal_reasons: string[];
+  proposed_at?: string;
+  history: { state: string; reason: string; at: string }[];
+  observations?: { metric: string; value: unknown; source: string }[];
+}
+
+/** The refusal detail a 409/503 carries, when there is one. */
+export interface OperativeRefusal {
+  action_id?: string;
+  state?: string;
+  statement?: string;
+  refusal?: string | null;
+  refusal_reasons?: string[];
+  outcome?: { state: string; notes?: string; error?: string; job_id?: string | null };
+  gates?: Record<string, unknown>;
+  job_type?: string;
+  approval_ref?: string;
+}
+
+export const devicesApi = {
+  inventory:        ()         => api.get<DeviceInventory>('/devices/inventory'),
+  operativeCatalog: ()         => api.get<OperativeCatalog>('/devices/operative/catalog'),
+  capability:       (deviceId: string) =>
+    api.get(`/devices/${encodeURIComponent(deviceId)}/capability`),
+  actions:          (limit = 50) => api.get<{ actions: DeviceActionRow[]; total: number; scope: string }>(
+    '/devices/actions', { params: { limit } },
+  ),
+  action:           (actionId: string) => api.get(`/devices/actions/${encodeURIComponent(actionId)}`),
+  ledger:           ()         => api.get('/devices/ledger/summary'),
+  submitJob:        (body: { job_type: string; approval_ref: string; profile?: string; years?: string; runs?: string }) =>
+    api.post('/devices/operative/jobs', body),
+  cancelJob:        (jobId: string) => api.post(`/devices/operative/jobs/${encodeURIComponent(jobId)}/cancel`, {}),
+};

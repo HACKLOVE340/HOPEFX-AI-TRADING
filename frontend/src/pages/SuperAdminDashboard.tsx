@@ -5,7 +5,7 @@
  */
 
 import React, { useState, Suspense, lazy, Component, useEffect, useCallback, useRef } from 'react';
-import { AlertTriangle, Banknote, BarChart3, Bell, BookOpen, Brain, Building2, CircleDot, ClipboardList, Flag, Globe, Landmark, Laptop, Link2, Lock, LockOpen, Microscope, OctagonAlert, OctagonX, Play, RefreshCw, Scale, Search, Settings, Shield, Stethoscope, Tag, TrendingUp, Users, Wrench, Zap } from 'lucide-react';
+import { AlertTriangle, Banknote, BarChart3, Bell, BookOpen, Brain, Building2, CircleDot, ClipboardList, Flag, Globe, Landmark, Laptop, Link2, Lock, LockOpen, Microscope, OctagonAlert, OctagonX, Play, Plug, RefreshCw, Scale, Search, Settings, Shield, Stethoscope, Tag, TrendingUp, Users, Wrench, Zap } from 'lucide-react';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import VoiceTradingPanel from '../components/voice/VoiceTradingPanel';
@@ -42,6 +42,7 @@ const AuditTrailSection      = lazy(() => import('./superadmin/AuditTrailSection
 const SystemHealthSection    = lazy(() => import('./superadmin/SystemHealthSection'));
 const AutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSection'));
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
+const DevicesSection        = lazy(() => import('./superadmin/DevicesSection'));
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
@@ -83,6 +84,7 @@ const TABS: TabDef[] = [
   { id: 'system-health',     label: 'System Health',  icon: <Laptop size={16} aria-hidden />, description: 'Services, backups, jobs',         accent: 'var(--link)', group: 'ops' },
   { id: 'auto-healing',      label: 'Auto Healing',   icon: <Shield size={16} aria-hidden />, description: 'Autonomous healing engine',       accent: '#22c55e', group: 'ops' },
   { id: 'reliability',       label: 'Reliability',    icon: <Microscope size={16} aria-hidden />, description: 'E2E connectivity & health probes', accent: 'var(--link)', group: 'ops' },
+  { id: 'devices',           label: 'Devices',        icon: <Plug size={16} aria-hidden />, description: 'Operate: bounded jobs, adapters, evidence', accent: 'var(--accent)', group: 'ops' },
 ];
 
 const GROUP_LABELS: Record<string, string> = {
@@ -344,6 +346,7 @@ const SuperAdminDashboard: React.FC = () => {
       case 'system-health':     return <SystemHealthSection />;
       case 'auto-healing':      return <AutoHealingSection />;
       case 'reliability':       return <SystemReliabilitySection />;
+      case 'devices':           return <DevicesSection />;
       default:                  return null;
     }
   };
