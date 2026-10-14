@@ -153,7 +153,7 @@ const AppearanceSection: React.FC = () => {
                   style={{
                     flex: '1 1 140px', padding: '12px 10px', borderRadius: 10, cursor: 'pointer',
                     border: `2px solid ${selected ? 'var(--link)' : 'var(--border)'}`,
-                    background: selected ? 'var(--surface-raised)' : 'var(--surface)',
+                    background: selected ? 'var(--raised)' : 'var(--surface)',
                     color: selected ? 'var(--link)' : 'var(--text-muted)',
                     fontSize: 'var(--fs-body)', fontWeight: 600, transition: 'border-color .15s, color .15s',
                     display: 'grid', gap: 4, textAlign: 'left',

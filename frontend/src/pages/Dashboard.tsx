@@ -831,7 +831,7 @@ const Dashboard: React.FC = () => {
                        focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
             style={{
               background: 'var(--accent)', border: '1px solid var(--accent-edge)', borderRadius: 8,
-              color: 'var(--on-accent)', fontSize: 'var(--fs-body)', fontWeight: 700,
+              color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 700,
               minHeight: 44, padding: '0 18px', cursor: 'pointer',
               textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6,
             }}

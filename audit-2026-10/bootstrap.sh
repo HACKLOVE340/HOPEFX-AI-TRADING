@@ -360,6 +360,12 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # plausible way this gets written wrong, the last being the original defect.
   .venv/bin/python -m pytest tests/unit/test_advanced_orders_report_custody.py -q
   .venv/bin/python audit-2026-10/inject_f93_defects.py
+
+  # F-94 (33 call sites naming a token declared nowhere). The rule reads the
+  # callers, not just the stylesheet; the round proves it can fail and that it
+  # stays quiet on prose and on a token name built at runtime.
+  ( cd frontend && npx vitest run src/test/design_tokens.test.ts )
+  .venv/bin/python audit-2026-10/inject_type_token_defects.py
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
   (cd frontend && npx vitest run src/test/audit_progress_shows_the_artifacts.test.tsx)

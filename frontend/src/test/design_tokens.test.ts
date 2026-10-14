@@ -20,13 +20,31 @@
  *   3. a surface override may only redefine tokens that already exist — a
  *      typo'd token name in a scoped block is silent, and inherits the wrong
  *      colour rather than failing.
+ *
+ * Rule 2 was true of the stylesheet and false of everything that reads it, and
+ * that is where the defect turned out to be: 33 `var(--…)` call sites in
+ * `pages/` and `components/` named tokens this file defines nowhere —
+ * `--fs-sm` (23), `--on-accent` (3), `--fs-caption` (4), `--fs-lg` (2) and
+ * `--surface-raised` (1). A custom property with no value and no fallback makes
+ * the declaration invalid at computed-value time, so a font size was never set
+ * (the element inherited) and three accent-filled buttons had no text colour at
+ * all. The style-layer half of the contract now scans the callers.
+ *
+ * Two boundaries, both deliberate:
+ *   * a **fallback** (`var(--x, …)`) is not reported — the author has said what
+ *     to do when it is absent, which is a decision rather than an accident;
+ *   * a **built** name (`var(--dur-${name})`) is not reported — it is not a
+ *     token until it resolves, and this rule cannot see the runtime value.
+ * Comments are stripped before either half reads anything: `--x` and
+ * `--dur-*` in the prose below are examples, not call sites.
  */
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 
 const RAW = readFileSync(resolve(__dirname, '../index.css'), 'utf8');
+const SRC = resolve(__dirname, '..');
 
 /**
  * Comments stripped before anything is parsed.
@@ -210,6 +228,51 @@ describe('design tokens — index.css', () => {
       const colours = [...tier].filter(([, v]) => isColour(v)).map(([k]) => k);
       expect(colours, `[data-density="${name}"] sets colours: ${colours.join(', ')}`).toEqual([]);
     }
+  });
+
+  it('declares every token the pages and components reference', () => {
+    // The half that was missing. index.css was internally consistent while 33
+    // call sites elsewhere named roles that exist nowhere; a var() with no
+    // value and no fallback is dropped, so the CSS looks deliberate and the
+    // browser does something else.
+    const unresolved: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(ts|tsx|css)$/.test(entry.name)) {
+          const raw = readFileSync(full, 'utf8');
+          // Comments are prose. A rule that reads `var(--x)` out of an
+          // explanatory sentence reports the documentation of the defect.
+          const text = raw
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            .replace(/(^|[^:])\/\/.*$/gm, '$1');
+          for (const line of text.split('\n')) {
+            for (const m of line.matchAll(/var\((--[\w-]+)\s*([,)])/g)) {
+              if (m[2] === ',') continue; // a stated fallback is a decision
+              const name = m[1]!;
+              if (!base.has(name) && !light.has(name) && !ai.has(name)) {
+                unresolved.push(`${relative(SRC, full)}: ${name}`);
+              }
+            }
+          }
+        }
+      }
+    };
+    walk(SRC);
+    expect(
+      [...new Set(unresolved)].sort(),
+      `these name a CSS custom property index.css declares nowhere, so the declaration is dropped and the element inherits:\n  ${[...new Set(unresolved)].sort().join('\n  ')}`,
+    ).toEqual([]);
+  });
+
+  it('ignores a token name that is built at runtime', () => {
+    // The boundary, asserted rather than assumed: `var(--dur-fast)` in a
+    // template literal is one token at a time and none of them is visible to a
+    // static scan, so the scan must not invent a name from the prefix.
+    const built = 'var(--dur-${name}) var(--fs-micro)';
+    const found = [...built.matchAll(/var\((--[\w-]+)\s*([,)])/g)].map((m) => m[1]!);
+    expect(found).toEqual(['--fs-micro']);
   });
 
   it('declares motion durations so reduced-motion can zero them centrally', () => {

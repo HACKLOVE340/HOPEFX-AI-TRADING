@@ -118,7 +118,7 @@ const Observability: React.FC = () => {
                 padding: '3px 10px', borderRadius: 999, cursor: 'pointer',
                 fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'capitalize',
                 background: sevFilter === f ? 'var(--accent)' : 'var(--surface)',
-                color: sevFilter === f ? 'var(--on-accent)' : 'var(--text-dim)',
+                color: sevFilter === f ? 'var(--accent-ink)' : 'var(--text-dim)',
                 border: `1px solid ${sevFilter === f ? 'var(--accent-edge)' : 'var(--border-strong)'}`,
               }}
             >

@@ -120,7 +120,7 @@ const CoordinateGrid: React.FC<{
           </g>
         ))}
       </svg>
-      <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)', margin: '8px 0 0' }}>
+      <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', margin: '8px 0 0' }}>
         A coordinate grid, not a basemap: no basemap provider is configured on this deployment, so nothing here is
         drawn to look like terrain. Circles are recorded positions; diamonds are positions recorded from the emulated
         source.
@@ -131,9 +131,9 @@ const CoordinateGrid: React.FC<{
 
 const Kpi: React.FC<{ label: string; value: string; hint?: string }> = ({ label, value, hint }) => (
   <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', minWidth: 140 }}>
-    <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>{label}</div>
-    <div style={{ fontSize: 'var(--fs-lg)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-    {hint && <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>{hint}</div>}
+    <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-value)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+    {hint && <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>{hint}</div>}
   </div>
 );
 
@@ -142,7 +142,7 @@ const Panel: React.FC<{ title: string; icon?: React.ReactNode; children: React.R
 }) => (
   <section style={{ background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 10, padding: 16, marginBottom: 16 }}>
     <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
-      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, fontSize: 'var(--fs-lg)' }}>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, fontSize: 'var(--fs-title)' }}>
         {icon}
         {title}
       </h2>
@@ -330,7 +330,7 @@ export const Geospatial: React.FC = () => {
                   <p style={{ color: 'var(--text-dim)', margin: '0 0 8px' }}>{location.statement}</p>
                 )}
                 {location?.fix && (
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-sm)' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)' }}>
                     <tbody>
                       <tr><td style={cellLabel}>Latitude / longitude</td><td style={cell}>{location.fix.latitude}, {location.fix.longitude}</td></tr>
                       <tr><td style={cellLabel}>Source</td><td style={cell}>{location.fix.source}</td></tr>
@@ -348,7 +348,7 @@ export const Geospatial: React.FC = () => {
                   </table>
                 )}
                 {trajectory && trajectory.fix_count > 0 && (
-                  <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)' }}>
+                  <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
                     Path: {trajectory.fix_count} fixes over {trajectory.distance_km} km,{' '}
                     {trajectory.gaps?.length ?? 0} gap(s) — {trajectory.statement}
                   </p>
@@ -376,7 +376,7 @@ export const Geospatial: React.FC = () => {
       </Panel>
 
       <Panel title="Layers" icon={<LayersIcon size={16} aria-hidden />}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-sm)' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)' }}>
           <thead>
             <tr>
               <th style={th}>Layer</th><th style={th}>Kind</th><th style={th}>Provider</th><th style={th}>State</th>
@@ -412,7 +412,7 @@ export const Geospatial: React.FC = () => {
           <h3 style={{ margin: '0 0 8px', fontSize: 'var(--fs-body)' }}>Budget check before a subscription is opened</h3>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>Monthly budget</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Monthly budget</span>
               <input
                 type="number"
                 value={budgetMonthly}
@@ -422,7 +422,7 @@ export const Geospatial: React.FC = () => {
               />
             </label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center', flex: 1, minWidth: 320 }}>
-              <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>Projection</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Projection</span>
               <input
                 value={budgetProjection}
                 onChange={(e) => setBudgetProjection(e.target.value)}
@@ -447,7 +447,7 @@ export const Geospatial: React.FC = () => {
             </button>
           </div>
           {budget && (
-            <div style={{ marginTop: 10, fontSize: 'var(--fs-sm)' }}>
+            <div style={{ marginTop: 10, fontSize: 'var(--fs-body)' }}>
               <Badge variant={variantFor(budget.cost_state)}>{budget.cost_state}</Badge>{' '}
               <span style={{ color: 'var(--text-dim)' }}>{budget.cost_note}</span>
               <div style={{ marginTop: 6 }}>
@@ -468,7 +468,7 @@ export const Geospatial: React.FC = () => {
       <Panel title="Imagery catalogue" icon={<Satellite size={16} aria-hidden />}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>Bounding box (W,S,E,N)</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Bounding box (W,S,E,N)</span>
             <input value={bbox} onChange={(e) => setBbox(e.target.value)} style={input} aria-label="bounding box" />
           </label>
           <button
@@ -495,7 +495,7 @@ export const Geospatial: React.FC = () => {
           </button>
         </div>
         {catalogue && (
-          <div style={{ marginTop: 10, fontSize: 'var(--fs-sm)' }}>
+          <div style={{ marginTop: 10, fontSize: 'var(--fs-body)' }}>
             <Badge variant={variantFor(catalogue.state)}>{catalogue.state}</Badge>{' '}
             <span style={{ color: 'var(--text-dim)' }}>{catalogue.statement}</span>
             {(catalogue.results?.length ?? 0) === 0 && (
@@ -507,7 +507,7 @@ export const Geospatial: React.FC = () => {
           </div>
         )}
         {surface?.terrain && (
-          <p style={{ marginTop: 12, fontSize: 'var(--fs-sm)', color: 'var(--text-dim)' }}>
+          <p style={{ marginTop: 12, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
             <AlertTriangle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 4 }} />
             {surface.terrain.statement}
           </p>
@@ -536,7 +536,7 @@ export const Geospatial: React.FC = () => {
           </button>
         </div>
         {places && (
-          <div style={{ marginTop: 10, fontSize: 'var(--fs-sm)' }}>
+          <div style={{ marginTop: 10, fontSize: 'var(--fs-body)' }}>
             <Badge variant={places.provider_configured ? 'success' : 'neutral'}>
               {places.provider_configured ? places.provider : 'no place provider configured'}
             </Badge>{' '}
@@ -555,9 +555,9 @@ export const Geospatial: React.FC = () => {
             aria-label="share recipient"
           />
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>Coarsen to</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Coarsen to</span>
             <input type="number" value={precision} onChange={(e) => setPrecision(Number(e.target.value))} style={{ ...input, width: 90 }} aria-label="precision reduction metres" />
-            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>m</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>m</span>
           </label>
           <button
             type="button"
@@ -577,11 +577,11 @@ export const Geospatial: React.FC = () => {
           </button>
         </div>
         {shares.length === 0 ? (
-          <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)', marginTop: 10 }}>
+          <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 10 }}>
             No shares. Nothing about a device's position leaves this deployment until somebody creates a share.
           </p>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-sm)', marginTop: 10 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)', marginTop: 10 }}>
             <thead>
               <tr><th style={th}>Recipient</th><th style={th}>Devices</th><th style={th}>Coarsened to</th><th style={th}>Expires</th><th style={th}>State</th><th style={th}>Action</th></tr>
             </thead>
@@ -615,9 +615,9 @@ export const Geospatial: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <input value={watchLabel} onChange={(e) => setWatchLabel(e.target.value)} placeholder="label" style={input} aria-label="watch label" />
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>Radius</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Radius</span>
             <input type="number" value={watchRadius} onChange={(e) => setWatchRadius(Number(e.target.value))} style={{ ...input, width: 100 }} aria-label="watch radius metres" />
-            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>m</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>m</span>
           </label>
           <button
             type="button"
@@ -637,18 +637,18 @@ export const Geospatial: React.FC = () => {
             Watch the current position
           </button>
           {!location?.fix && (
-            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>
+            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
               a watch needs a recorded position to be centred on — nothing is recorded for {selected ?? 'any device'}
             </span>
           )}
         </div>
         {watches.length === 0 ? (
-          <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)', marginTop: 10 }}>
+          <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 10 }}>
             No watches. A watch reports entries it evaluates and does not back-fill: a restart stops it rather than
             replaying stored positions as though they were happening now.
           </p>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-sm)', marginTop: 10 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)', marginTop: 10 }}>
             <thead>
               <tr><th style={th}>Label</th><th style={th}>Devices</th><th style={th}>Centre</th><th style={th}>Radius</th><th style={th}>Fired</th><th style={th}>Action</th></tr>
             </thead>
@@ -681,7 +681,7 @@ export const Geospatial: React.FC = () => {
         )}
       </Panel>
 
-      <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-sm)' }}>
+      <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>
         {surface?.store}
       </p>
     </PageShell>

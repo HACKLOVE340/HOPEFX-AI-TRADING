@@ -80,6 +80,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 41 | **F-91** the audit's own browser harnesses could not sign in once the operator had a second factor, and counted their own expected 401 as a failure | **FIXED 2026-10-14** | Found live, after the deployment was rebuilt and both operators were re-enrolled: `audit-progress-render.mjs` stopped at the login screen, and had it got past it the console filter would have failed the run on the login's own first-attempt 401. Both harnesses now answer the code (RFC 6238 in ~60 lines, cross-checked against `pyotp`) and judge statuses from **responses they caused**, naming each one. |
 | 42 | **F-92** the WP-12 prototype was restored without a registry entry, so the docs-registry gate had been red since `b0f51ac` | **FIXED 2026-10-14** | A document on disk with no registry entry is a blocking finding by the repository's own rule; the restore commit added the prototype and the README but not the entry, and nothing ran the checker. Registered now, with the gate's own suite green (21 passed). |
 | 43 | **F-93** an advanced order was reported as submitted while nothing held it and nothing monitored it | **FIXED 2026-10-14** | Two managers existed: `core/startup_factories` built and started one, wired it to ticks, and put it on `app_state`; every route called `get_advanced_order_manager()`, a second singleton nobody started. Orders filed through the API went into an object with no broker adapter, no tick subscription and no monitor loop, and the reply said "submitted successfully". A failed native submission was logged and swallowed on the same path. The manager now reports **custody** (`broker` / `platform` / `none`), refuses a submission nothing would hold (409 `no_custodian`), records the broker's own refusal on the order, and the singleton resolves to the manager the application started. 8 injected · 8 caught. |
+| 44 | **F-94** 33 `var(--…)` call sites named a design token that is declared nowhere — 29 font sizes that never set a size, and 3 accent-filled controls whose text colour fell back to **1.83:1** | **FIXED 2026-10-14** | `--fs-sm` (23), `--fs-caption` (4), `--fs-lg` (2), `--on-accent` (3), `--surface-raised` (1). A custom property with no value and no fallback makes the declaration invalid at computed-value time: the font size was dropped and the element inherited, and the three controls (`Dashboard`'s primary action, `Observability`'s and `Transparency`'s filter chips) painted the panel's `--text` on the accent — **1.83:1**, below AA and below even 3:1. `--accent-ink` on the accent is **8.45:1**. Nothing could see it: the token-completeness rule lived in `design_tokens.test.ts` and read **index.css only**, and `contrast-audit.py` checks palette pairs, not call sites. The rule now scans every `pages/` and `components/` caller, and 6 injections prove it can fail (4 must be caught, **0 survived**) and that it stays quiet on prose and on a name built at runtime. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -3757,3 +3758,62 @@ now start one, which is what the application's own factory does.
 process lives and does not survive a restart (F-52 is the same gap for the operative surface); a broker-native
 order is the only custodian that survives. No live broker is configured on this deployment, so `broker` custody
 is asserted in unit tests against a fake that advertises native support, not against a real venue.
+
+## F-94 — A design token that is declared nowhere, and the rule that could not see it
+
+**Class:** confirmed defect (a control that never ran, quantified) · **Confidence:** high, computed from the
+declared values · **Fixed 2026-10-14.**
+
+**What was measured.** Every `var(--…)` reference in `frontend/src` with **no fallback** was resolved against
+`frontend/src/index.css`, the only stylesheet in the repository. **33 call sites across 6 files** named a custom
+property that file defines nowhere:
+
+| token | sites | what it was doing | where |
+|---|---|---|---|
+| `--fs-sm` | 23 | a font size | `Geospatial.tsx` (23) |
+| `--fs-lg` | 2 | a font size | `Geospatial.tsx` (2) |
+| `--fs-caption` | 4 | a font size | `BotOperations.tsx` |
+| `--on-accent` | 3 | the text colour **on** an accent-filled control | `Dashboard.tsx`, `Observability.tsx`, `Transparency.tsx` |
+| `--surface-raised` | 1 | a selected-state background | `settings/AppearanceSection.tsx` |
+
+**Why it is a defect and not a typo.** A custom property that resolves to nothing, used **without a fallback**,
+makes the declaration *invalid at computed-value time*: CSS drops it and the element inherits. So:
+
+* **29 font sizes have never set a size.** The lines read `fontSize: 'var(--fs-sm)'` and the size came from an
+  ancestor. The design language's own rule is "a page picks a role, never a number"; these picked a role that
+  does not exist. 25 of the 29 are in `pages/Geospatial.tsx` — **my own page, committed in `1721602`**, written
+  with a token name the codebase does not define.
+* **3 accent-filled controls had no text colour.** They painted whatever the ancestor set. On the dark theme the
+  panel's `--text` is `#e6e8eb` on the accent `#c9a96a`: **1.83:1** — below AA (4.5:1) and below the 3:1 floor
+  even large text gets. `--accent-ink`, the token the design system provides for exactly this, is **8.45:1**.
+  That is a readable-vs-unreadable difference on a primary action and two filter chips, from a misspelled name.
+* **1 selected-state background did not exist**, so the "selected" density option in Appearance settings was
+  distinguished by border colour alone — colour as the only signal, which the design rules forbid.
+
+**Why nothing caught it — the part that matters.** `frontend/src/test/design_tokens.test.ts` already had the
+rule: *"every `var(--x)` used in the stylesheet is declared somewhere in it."* It is true of `index.css`, and it
+could not reach the 500-odd files that **read** it. This is the same shape as the repository's other
+controls-that-cannot-fail findings, and it is why the fix is a rule over the callers, not 33 edits:
+`contrast-audit.py` also could not see it, because it measures palette **pairs** (`--text` on `--surface`), and a
+call site that names a token which does not exist never appears in a pair matrix.
+
+**The fix.**
+* 33 call sites replaced with the role the design language intends: `--fs-body` for tables and prose,
+  `--fs-label` for field labels and captions, `--fs-micro` for a KPI hint, `--fs-value` for the KPI's number,
+  `--fs-title` for a panel heading, `--accent-ink` on an accent, `--raised` for the selected background.
+* `design_tokens.test.ts` gains the rule over consumers: every `var(--token)` referenced from
+  `src/**/*.{ts,tsx,css}` **without a fallback** must be declared in `index.css`. Two boundaries, both asserted:
+  a stated fallback is not reported (that is a decision, not an accident) and a name built at runtime
+  (`var(--dur-${name})`) is not reported — a checker that reports prose or template literals is a checker
+  somebody turns off, so comments are stripped before either half reads anything.
+
+**The control that can fail.** `audit-2026-10/inject_type_token_defects.py` — **6 injected · 4 caught · 2 stayed
+green as designed · 0 survived** (`design/type-token-injected-defects.json`), each applied alone against a
+hash-verified backup and restored before the next, with the suite re-run green from the restored sources. The
+four that must be caught are a stale role, an undeclared colour, a mis-spelled role, and `index.css` dropping a
+token other files use; the two that must **not** be caught are the comment and the runtime-built name.
+
+**Not claimed:** the 1.83:1 figure is the contrast of the two colours involved, computed from the declared
+values — the live computed style is measured in the browser harness that accompanies the F-95 round, on the
+rebuilt bundle. The remaining 35 AA failures in the palette audit are a separate, standing item and are
+unchanged by this fix.

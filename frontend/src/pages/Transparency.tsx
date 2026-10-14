@@ -135,7 +135,7 @@ const Transparency: React.FC = () => {
                     padding: '3px 10px', borderRadius: 999, cursor: 'pointer',
                     fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'capitalize',
                     background: filter === f ? 'var(--accent)' : 'var(--surface)',
-                    color: filter === f ? 'var(--on-accent)' : 'var(--text-dim)',
+                    color: filter === f ? 'var(--accent-ink)' : 'var(--text-dim)',
                     border: `1px solid ${filter === f ? 'var(--accent-edge)' : 'var(--border-strong)'}`,
                   }}
                 >

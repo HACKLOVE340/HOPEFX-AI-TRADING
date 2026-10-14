@@ -213,7 +213,7 @@ function Stage(props: {
           <StatusDot status={tone === 'ok' ? 'ok' : tone === 'warn' ? 'degraded' : 'offline'} size="sm" />
         </div>
         <div style={{ fontSize: 'var(--fs-body)', color: TONE_COLOUR[tone], marginTop: 2 }}>{headline}</div>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.6 }}>{detail}</div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.6 }}>{detail}</div>
       </div>
     </div>
   );
@@ -335,7 +335,7 @@ export default function BotOperations() {
     padding: '8px 4px', borderBottom: '1px solid color-mix(in srgb, var(--border) 45%, transparent)',
     fontSize: 'var(--fs-body)', alignItems: 'center',
   };
-  const dim: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 'var(--fs-caption)' };
+  const dim: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 'var(--fs-label)' };
 
   return (
     <PageShell
@@ -355,7 +355,7 @@ export default function BotOperations() {
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px',
               borderRadius: 8, border: '1px solid var(--border)', background: 'transparent',
-              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-caption)',
+              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-label)',
             }}
           >
             <RefreshCw size="1em" aria-hidden /> Refresh
@@ -549,7 +549,7 @@ export default function BotOperations() {
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)' }}>
                     {GATE_STAGE_LABELS[name] ?? name}
                   </div>
-                  <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', lineHeight: 1.55 }}>{check.message}</div>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.55 }}>{check.message}</div>
                 </div>
               </div>
             ))}
