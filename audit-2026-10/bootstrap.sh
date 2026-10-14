@@ -252,6 +252,7 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
                                tests/unit/test_device_*.py \
                                tests/unit/test_location_and_map_contracts.py \
                                tests/unit/test_geospatial_contracts.py \
+                               tests/unit/test_geospatial_surface_api.py \
                                tests/unit/test_no_module_uses_an_undefined_name.py \
                                tests/unit/test_a_verified_stamp_is_read_not_guessed.py \
                                tests/unit/test_memory_provenance.py \
@@ -342,6 +343,17 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # and its deliberate-defect round includes that ordering trap.
   .venv/bin/python -m pytest tests/unit/test_review_surfaces_are_served_in_the_app.py -q
   .venv/bin/python audit-2026-10/inject_review_surface_defects.py
+  # The geospatial surface and the screen that reaches it. The surface round is 13
+  # defects on api/geospatial.py; the page round is separate on purpose, because a
+  # page can pass every mock test and still swallow a refusal — so its round drives
+  # the page's own catalogue control against the LIVE API (an impossible bounding
+  # box must be refused out loud), checks the Operations hub links the page, and
+  # rebuilds the served bundle from the restored sources at the end.
+  .venv/bin/python -m pytest tests/unit/test_geospatial_surface_api.py -q
+  .venv/bin/python audit-2026-10/inject_geospatial_defects.py
+  (cd frontend && npx vitest run src/test/geospatial_surface_shows_and_refuses.test.tsx)
+  (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node geospatial-render.mjs)
+  .venv/bin/python audit-2026-10/inject_geospatial_page_defects.py
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
   (cd frontend && npx vitest run src/test/audit_progress_shows_the_artifacts.test.tsx)

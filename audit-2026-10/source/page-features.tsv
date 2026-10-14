@@ -38,6 +38,7 @@ route	component	file_resolved	loc	navigate_target	table	chart	tabs	filters	time_
 /feed				<Navigate to="/signals" replace />																																			
 /forgot-password	ForgotPassword	frontend/src/pages/ForgotPassword.tsx	174								L74												L14,16,88																
 /geopolitical	GeopoliticalRiskPage	frontend/src/pages/GeopoliticalRiskPage.tsx	554			L16,373																	L234,280,282																
+/geospatial	Geospatial	frontend/src/pages/Geospatial.tsx	712		L333,379,578			L228,431,435															L37,157,158								L50,383,397								
 /home				<Navigate to="/dashboard" replace />																																			
 /indicators	CustomIndicators	frontend/src/pages/CustomIndicators.tsx	349			L15,85,90		L187,264,292															L132,133,159																
 /intelligence	AIIntelligence	frontend/src/pages/AIIntelligence.tsx	217			L73,97		L42,116,213		L213				L181,213									L19,93,101	L108,113,186		L151	L151,157							L157,160					

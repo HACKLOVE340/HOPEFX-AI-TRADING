@@ -2126,6 +2126,171 @@ export interface OperativeRefusal {
   approval_ref?: string;
 }
 
+// ── Geospatial: the map, place, imagery and location surface ─────────────────
+//
+// `api/geospatial.py`. The types here are the payload's own names; nothing is
+// renamed on the way in, so a field the backend renames shows up as a type error
+// rather than as a silently blank cell.
+
+/** A position as it was recorded — with the source it was reported from. */
+export interface GeoFix {
+  latitude: number;
+  longitude: number;
+  source: string;
+  observed_at: string;
+  age_seconds?: number;
+  accuracy_m: number | null;
+  accuracy_state?: string;
+  altitude_m?: number | null;
+  heading_deg?: number | null;
+  speed_mps?: number | null;
+  label?: string;
+  beyond_accuracy?: boolean;
+  note?: string;
+  /** Present on a recipient's copy of a shared fix. */
+  precision_reduction_m?: number;
+}
+
+export interface GeoLayer {
+  layer_id: string;
+  title: string;
+  kind: string;
+  provider: string;
+  configured: boolean;
+  live: boolean;
+  state: string;
+  reason?: string;
+  attribution?: { credit: string; terms: string; terms_url?: string; licence?: string } | null;
+  cost_per_1k_requests?: number | null;
+}
+
+export interface GeoSurface {
+  provider: { name: string; configured: boolean };
+  layers: { layers: GeoLayer[]; state: string; statement?: string };
+  live_overlays: Array<{ layer_id: string; state: string; value: number | null; statement: string }>;
+  terrain: { capability: string; state: string; statement: string; would_require?: string[] };
+  catalogue: { provider: string; configured: boolean; products_held: number };
+  location: {
+    enrolled_devices: string[];
+    devices_with_a_recorded_fix: string[];
+    emulated_source_offered: boolean;
+    provider_configured: boolean;
+  };
+  would_require: string[];
+  store: string;
+}
+
+export interface GeoLocation {
+  device_id: string;
+  state: 'unmeasured' | 'recorded';
+  fix: GeoFix | null;
+  fixes_recorded?: number;
+  refusal?: string;
+  statement?: string;
+  permission_hint?: string;
+  store?: string;
+}
+
+export interface GeoTrajectory {
+  device_id: string;
+  fix_count: number;
+  from?: string;
+  to?: string;
+  distance_km: number;
+  gaps: Array<{ from_at: string; to_at: string; seconds: number; distance_km: number }>;
+  statement: string;
+}
+
+export interface GeoShare {
+  share_id: string;
+  recipient: string;
+  device_ids: string[];
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+  precision_reduction_m: number;
+  state: string;
+  recipient_preview?: Array<{
+    device_id: string;
+    has_fix: boolean;
+    allowed?: boolean;
+    reason?: string;
+    recipient_would_receive?: GeoFix;
+  }>;
+  store?: string;
+}
+
+export interface GeoWatch {
+  watch_id: string;
+  label: string;
+  device_ids: string[];
+  centre: { latitude: number; longitude: number };
+  radius_m: number;
+  enabled: boolean;
+  blocked_after_restart: boolean;
+  blocked_reason: string | null;
+  fired_count: number;
+  last_fired_at: string | null;
+}
+
+export const geospatialApi = {
+  surface: () => api.get<GeoSurface>('/geospatial/surface'),
+  layers:  () => api.get<{ layers: GeoLayer[]; state: string; statement?: string }>('/geospatial/layers'),
+
+  /** The projection is sent as repeated `project` params; axios would nest them. */
+  layerBudget: (monthlyRequestBudget: number, project: string[]) => {
+    const qs = new URLSearchParams();
+    qs.set('monthly_request_budget', String(monthlyRequestBudget));
+    project.forEach((entry) => qs.append('project', entry));
+    return api.get<{
+      live_layer_count: number; projected_requests: number; projected_cost: number | null;
+      cost_state: string; cost_note: string; cost_known_layers: string[]; cost_unknown_layers: string[];
+      state: string; over_budget_layers: string[]; statement: string;
+    }>(`/geospatial/layers/budget?${qs.toString()}`);
+  },
+
+  catalogue: (params: { bbox?: string; since?: string; until?: string; max_cloud_pct?: number; want_live?: boolean }) =>
+    api.get<{
+      state: string; provider: string; results: Array<Record<string, unknown>>;
+      statement?: string; would_require?: string | string[]; matched?: number;
+    }>('/geospatial/catalogue', { params }),
+
+  product: (productId: string, bands: string[]) =>
+    api.get(`/geospatial/catalogue/${encodeURIComponent(productId)}`, {
+      params: bands.length ? { bands: bands.join(',') } : {},
+    }),
+
+  compare: (before: string, after: string) =>
+    api.get('/geospatial/catalogue/compare', { params: { before, after } }),
+
+  places: (q: string, chosen?: string) =>
+    api.get<{ candidates: Array<Record<string, unknown>> | null; provider: string; provider_configured: boolean; statement?: string; ambiguous?: boolean }>(
+      '/geospatial/places', { params: { q, ...(chosen ? { chosen } : {}) } },
+    ),
+
+  location:   (deviceId: string) => api.get<GeoLocation>(`/geospatial/location/${encodeURIComponent(deviceId)}`),
+  trajectory: (deviceId: string) => api.get<GeoTrajectory>(`/geospatial/location/${encodeURIComponent(deviceId)}/trajectory`),
+  evidence:   (deviceId?: string) => api.get('/geospatial/evidence', { params: deviceId ? { device_id: deviceId } : {} }),
+
+  recordObservation: (deviceId: string, body: Record<string, unknown>) =>
+    api.post(`/geospatial/location/${encodeURIComponent(deviceId)}/observations`, body),
+
+  watches:       () => api.get<{ watches: GeoWatch[]; count: number; store: string }>('/geospatial/watches'),
+  watchCreate:   (body: { label: string; device_ids: string[]; latitude: number; longitude: number; radius_m: number }) =>
+    api.post('/geospatial/watches', body),
+  watchEvaluate: (watchId: string) => api.post(`/geospatial/watches/${encodeURIComponent(watchId)}/evaluate`, {}),
+
+  shares: () => api.get<{ shares: GeoShare[]; count: number; store: string }>('/geospatial/shares'),
+  shareCreate: (body: { recipient: string; device_ids: string[]; expires_in_seconds: number; precision_reduction_m: number }) =>
+    api.post<GeoShare>('/geospatial/shares', body),
+  shareRevoke: (shareId: string) => api.post(`/geospatial/shares/${encodeURIComponent(shareId)}/revoke`, {}),
+
+  followStart: (deviceId: string, body: { max_duration_seconds: number; max_fixes: number }) =>
+    api.post(`/geospatial/follow/${encodeURIComponent(deviceId)}/start`, body),
+  followStop: (deviceId: string, reason: string) =>
+    api.post(`/geospatial/follow/${encodeURIComponent(deviceId)}/stop`, {}, { params: { reason } }),
+};
+
 export const devicesApi = {
   inventory:        ()         => api.get<DeviceInventory>('/devices/inventory'),
   operativeCatalog: ()         => api.get<OperativeCatalog>('/devices/operative/catalog'),

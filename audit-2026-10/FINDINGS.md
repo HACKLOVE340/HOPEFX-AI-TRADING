@@ -76,6 +76,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 37 | **F-87** a challenge with no scope crashed the route instead of being refused | **FIXED 2026-10-13** | Found by driving the F-84 page end-to-end against the running platform: `POST /api/superadmin/step-up/challenge` with parameters and no `scope` answered **500** `{"error":"Internal server error"}` — the traceback ending in `core/ai_tool_permissions.authorization_binding_hash: ValueError: scope is required`. The schema declares `scope` optional (`default=""`); the binding digest cannot accept an empty one, because the scope is one of its four fields. An operator saw a server error for an incomplete request, with nothing naming the field to supply, and the page had been built against the schema (so it sent `scope: ''` by default). **Repaired:** the route requires the scope when no `intervention_id` supplies one from the ledger, and refuses it by name at **400** in the same shape as the parameters check beside it; the page gates its request button on a scope, says why, and carries a labelled field. 3 controls added to the step-up suite; injection 31 → caught (`design/step-up-injected-defects.json`). |
 | 38 | **F-88** the emulated Redis refused the deployment's own password, so every Redis-backed control failed closed on a healthy deployment | **FIXED 2026-10-13** | Found by following this register's own bootstrap recipe after the sandbox recycle. `scripts/bootstrap_dev.py` generates a development `.env` with a random `REDIS_PASSWORD`; `audit-2026-10/redis_protocol_standin.py` served without one, so `AUTH <that password>` answered `WRONGPASS invalid username-password pair or user is disabled` and the platform's own clients reported the store as **unreachable**: `POST /api/v1/auth/2fa/setup` → **503** "the token-revocation store cannot be reached, so a token's revocation status cannot be verified", plus EventBus local-fallback and a kill-switch latch check that failed. Nothing was wrong with any of them — the emulation could not accept the credentials the deployment holds, which makes a fail-closed control indistinguishable from a broken one, the same category of error as a fallback that hides an outage. **Repaired:** `--requirepass` (defaulting to `$REDIS_PASSWORD`, so no secret has to reach a command line), enforced through the server's own `requirepass`, with the divergence **stated**: fakeredis serves clients that never authenticate, unlike a real `redis-server`, so this stand-in can never be cited for the claim that an unauthenticated client is refused (MC-18). 6 controls, 3 injected defects → 3 caught. |
 | 39 | **F-89** a lost second factor had no recovery path, and the superadmin account was unrecoverable through the API | **FIXED 2026-10-13** | The same recycle regenerated `CONFIG_ENCRYPTION_KEY`, which is what encrypts `User.totp_secret` at rest, so the enrolled secret became undecryptable ("Stored TOTP secret is not valid encrypted data") and the account's three ways back composed into a deadlock nobody had written down: `POST /auth/login` answers **401 "2FA code required"** for an enrolled account, `POST /auth/2fa/setup` requires an authenticated session, and `POST /auth/2fa/disable` requires a valid code **from the factor that is gone**. The audit's own superadmin was locked out of the deployment it audits, and the only prior procedure was editing a database row by hand — unauditable and unrepeatable. **Repaired:** `scripts/create_superadmin.py --clear-2fa [--force] [--reason]` — never implied by `--reset`, refusing outside development unless `--force` (an unset `APP_ENV` counts as production), clearing the enrolment and **not** the password, reporting "nothing to clear" as such rather than as success, and writing the act to the tamper-evident `audit_log` chain with its reason and sequence. Re-enrolment still goes through the account's own authenticated routes. 12 controls, 5 injected defects → 5 caught (`design/second-factor-recovery-injected-defects.json`). |
+| 40 | **F-90** the map and location surface could not be operated from the platform, and 7 of its write routes had no caller | **FIXED 2026-10-14** | `api/geospatial.py` shipped 19 endpoints (12 reads, 7 acting) and no screen reached any of them. The page now does, from the Operations hub, and the acting half is where the refusal machinery is visible: an out-of-range bounding box is refused **on screen**, by name, against the live API. Reachability moved `called from the front end` **328 → 335** with `unreferenced` unchanged at **177** — 7 more routes reachable, no new dead routes. |
+| 41 | **F-91** the audit's own browser harnesses could not sign in once the operator had a second factor, and counted their own expected 401 as a failure | **FIXED 2026-10-14** | Found live, after the deployment was rebuilt and both operators were re-enrolled: `audit-progress-render.mjs` stopped at the login screen, and had it got past it the console filter would have failed the run on the login's own first-attempt 401. Both harnesses now answer the code (RFC 6238 in ~60 lines, cross-checked against `pyotp`) and judge statuses from **responses they caused**, naming each one. |
+| 42 | **F-92** the WP-12 prototype was restored without a registry entry, so the docs-registry gate had been red since `b0f51ac` | **FIXED 2026-10-14** | A document on disk with no registry entry is a blocking finding by the repository's own rule; the restore commit added the prototype and the README but not the entry, and nothing ran the checker. Registered now, with the gate's own suite green (21 passed). |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -3597,3 +3600,109 @@ an execution and a check.
   no production biometric claim is made.
 - **Not claimed:** that every defect has been found. The register is a prioritized subset of what the
   measurements support; the pre-reset `F-01`…`F-30` entries are gone from disk and are not re-asserted.
+
+## F-90 — The map and location surface existed on both sides and could not be operated
+
+**Class:** missing surface, then a missing control on it · **Confidence:** high, measured against a
+running deployment · **Fixed 2026-10-14.**
+
+`api/geospatial.py` landed on 2026-10-13 (`1742cb0`) with **19 endpoints — 12 reads and 7 acting
+routes** — and **41 tests**. Nothing in the front end called any of them. The owner's twelfth
+instruction ("everything we are building does not show up when I try to view the progress") applies
+to this exactly: a surface behind no screen is a surface the operator does not have.
+
+**What was built.** `frontend/src/pages/Geospatial.tsx` (711 lines) behind the superadmin guard at
+`/geospatial`, listed in the Operations hub and in `navDescriptions.ts`, with the typed client in
+`hooks/useApi.ts` (`geospatialApi`, 12 methods). Seven panels in the order the questions are asked —
+**Positions** (a coordinate grid that says what it is not: no basemap, no terrain), **Layers** (state,
+attribution terms, cost per 1k, and the budget check), **Imagery catalogue** (the archive query and
+the *ask for it as live* refusal), **Places**, **Shares**, **Watches**, and the store statement every
+payload carries.
+
+**What it refuses, where the operator can see it.** The four measurements lead the page (enrolled
+devices, devices with a recorded fix, imagery products held, whether an emulated source is offered —
+*a deployment decision, not a client one*). An unmeasured device renders as unmeasured; an unknown
+cost prints **not measured** and names the unpriced layers; a refusal is a badge with its code and the
+backend's own sentence, never an empty result.
+
+**Measured, live.** `audit-2026-10/browser/geospatial-render.mjs` (new) signs in as the seeded
+superadmin answering the account's own TOTP code, clicks the Operations hub link, and drives the
+page's own catalogue control with an impossible bounding box (`200,10,20,30`) — **16/16 checks**,
+including the refusal on screen verbatim (`bbox_out_of_range`, *"A bounding box cannot leave the
+coordinate space; longitude is ±180 and latitude is ±90."*) and *the refusal is not dressed as an
+empty result*. Reachability, re-measured with `--write`: write routes **519 → 526**, `called from the
+front end` **328 → 335**, `unreferenced anywhere` **177 → 177**.
+
+**The control that can fail.** The page's own deliberate-defect round,
+`audit-2026-10/inject_geospatial_page_defects.py`: **7 injected · 7 caught · 0 survived · bad 0**
+(`design/geospatial-page-injected-defects.json`), detected by the front-end suite (10 controls,
+`frontend/src/test/geospatial_surface_shows_and_refuses.test.tsx`) and, for four of them, by the
+**live** browser harness — the page removed from the hub, the title renamed, a panel renamed, and a
+refusal caught and re-shown as a success. The round rebuilds the bundle the server actually serves
+before any browser-detected defect and **rebuilds it again from the restored sources at the end**,
+then re-runs both detectors green, because a control that leaves a defective bundle being served is
+worse than no control.
+
+**Also repaired, because the page tripped them:** the two pages this branch's own work had added
+(`AuditProgress.tsx`, `StepUpAuthorization.tsx`) carried **31 literal sizes and 1 hex literal** that
+the density control could not reach. All 32 now resolve to tokens; the size ratchet reads **1275 =
+baseline** and the colour ratchet **1515 = baseline** again.
+
+**And three accessibility findings the ratchet caught on the new page, fixed rather than baselined.**
+`frontend/src/test/a11y_debt_is_accurate.test.ts` (eslint's `jsx-a11y/control-has-associated-label`
+over the real parser, not a regex) failed the full suite with exactly one brand-new file carrying
+violations: this one. Two were the empty `<th>` action cells in the Shares and Watches tables (the
+rule counts `th` as a control) — now headed **Action**, which is what a screen reader needed anyway —
+and the third was the budget input, where a `<label>` wrapping the field in a `<span>` is not a name
+this rule accepts: it is now named `aria-label="monthly budget"`. `eslint src/pages/Geospatial.tsx`
+reports **0** findings, the a11y control passes, and nothing was added to `a11y-debt.json`.
+
+**Not claimed:** no live device adapter and no geospatial provider is configured on this deployment
+(the catalogue is unconfigured and the provider badge says so), so every position and product seen
+here is either absent or emulated, and each payload says which. No imagery shown by this page is live.
+
+## F-91 — The audit's browser harnesses could not sign in once the operator had a second factor
+
+**Class:** defect in the audit's own evidence path · **Confidence:** high, reproduced · **Fixed
+2026-10-14.**
+
+Found by running the harnesses against the deployment rebuilt after the 2026-10-14 recycle. The
+seeded superadmin now holds an enrolled second factor (that is the point of F-89), so
+`POST /api/v1/auth/login` answers **401 "Two-factor authentication code is invalid or expired"** to a
+harness that sends only a password. `audit-progress-render.mjs` — the harness whose 19/19 pass is
+cited in this register as the browser evidence for the review surfaces — stopped on the login screen
+and reported the failure as four content checks failing on a page that was never reached.
+
+**The second defect, which the first was hiding.** Its console filter treated *any* console error as a
+failure, and Chromium logs "Failed to load resource: … 401" for the login's first attempt. The filter
+cannot tell an error the harness asked for from a real one — so on a deployment *without* a second
+factor it passed, and on one *with* a factor it would have failed either way. Both harnesses now
+record every response at or above 400, **name them**, and fail only on the ones they did not cause;
+JavaScript exceptions are counted separately as their own check.
+
+**What landed.** `audit-2026-10/browser/totp.mjs` — RFC 6238 (HMAC-SHA1, 6 digits, 30-second step) in
+about 60 lines with no dependency, cross-checked against `pyotp` at three instants (identical codes
+`120794` / `121473` / `030884`) — and `login.mjs`, the shared sign-in that reports `supplied`,
+`not-asked` or **`no-secret`**, refusing to sign in some other way and failing the run rather than
+measuring a session nobody has.
+
+**Measured after the repair.** `audit-progress-render.mjs` → **21/21** (19 checks plus the two new
+accounting checks; the one non-2xx it reports is its own login 401, named). `geospatial-render.mjs` →
+**16/16** (the one non-2xx, the geospatial 400 the refusal check requires, named). No JavaScript
+exception in either.
+
+## F-92 — The restored WP-12 prototype had no registry entry, and the docs gate was red
+
+**Class:** process defect, latent in the gate · **Confidence:** high · **Fixed 2026-10-14.**
+
+Commit `b0f51ac` restored `docs/audit/prototypes/WP-12-alert-to-incident/` (the prototype deleted
+against the do-not-delete rule) — correctly — but did not add the README to `docs/REGISTRY.toml`. The
+repository's own rule makes a document on disk with no registry entry a **blocking** finding, so
+`tests/unit/test_docs_registry.py` had been failing since that commit, and nothing in the fix
+sequence ran it. Found by running the gate, not by reading it.
+
+**Fixed:** the entry is registered (tier T3, owner, `state = "active"`, note naming the restore commit
+and why the omission is a finding). `tests/unit/test_docs_registry.py` → **21 passed**;
+`scripts/doc_metrics.py --check` → 13 living documents · 39 stated figures · 0 drifted;
+`scripts/docs_freshness.py` → 0 blocking, 0 baselined. The gate is in `bootstrap.sh`'s verification
+block, which is what makes this a fix rather than a one-off.

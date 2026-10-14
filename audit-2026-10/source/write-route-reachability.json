@@ -1,8 +1,8 @@
 {
   "tool": "audit-2026-10/write_route_reachability.py",
-  "frontend_files_scanned": 610,
-  "write_routes_total": 519,
-  "called_from_the_frontend": 328,
+  "frontend_files_scanned": 612,
+  "write_routes_total": 526,
+  "called_from_the_frontend": 335,
   "mentioned_but_never_called": 10,
   "headless_by_rule": 4,
   "unreferenced_anywhere": 177,
@@ -877,13 +877,13 @@
       "method": "POST",
       "path": "/api/v1/devices/operative/jobs",
       "handler": "api/devices.py:409",
-      "call_site": "frontend/src/hooks/useApi.ts:2140"
+      "call_site": "frontend/src/hooks/useApi.ts:2305"
     },
     {
       "method": "POST",
       "path": "/api/v1/devices/operative/jobs/{job_id}/cancel",
       "handler": "api/devices.py:459",
-      "call_site": "frontend/src/hooks/useApi.ts:2141"
+      "call_site": "frontend/src/hooks/useApi.ts:2306"
     },
     {
       "method": "POST",
@@ -914,6 +914,48 @@
       "path": "/api/v1/feed/{signal_id}/react",
       "handler": "api/social_feed.py:255",
       "call_site": "frontend/src/hooks/useApi.ts:1514"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/geospatial/follow/{device_id}/start",
+      "handler": "api/geospatial.py:865",
+      "call_site": "frontend/src/hooks/useApi.ts:2289"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/geospatial/follow/{device_id}/stop",
+      "handler": "api/geospatial.py:906",
+      "call_site": "frontend/src/hooks/useApi.ts:2291"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/geospatial/location/{device_id}/observations",
+      "handler": "api/geospatial.py:592",
+      "call_site": "frontend/src/hooks/useApi.ts:2276"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/geospatial/shares",
+      "handler": "api/geospatial.py:786",
+      "call_site": "frontend/src/hooks/useApi.ts:2283"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/geospatial/shares/{share_id}/revoke",
+      "handler": "api/geospatial.py:831",
+      "call_site": "frontend/src/hooks/useApi.ts:2286"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/geospatial/watches",
+      "handler": "api/geospatial.py:710",
+      "call_site": "frontend/src/hooks/useApi.ts:2278"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/geospatial/watches/{watch_id}/evaluate",
+      "handler": "api/geospatial.py:739",
+      "call_site": "frontend/src/hooks/useApi.ts:2281"
     },
     {
       "method": "POST",
@@ -1693,19 +1735,19 @@
       "method": "POST",
       "path": "/api/v1/superadmin/step-up/challenge",
       "handler": "api/superadmin/step_up.py:216",
-      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:431"
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:465"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/step-up/enrol",
-      "handler": "api/superadmin/step_up.py:304",
-      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:405"
+      "handler": "api/superadmin/step_up.py:320",
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:434"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/step-up/{challenge_id}/verify",
-      "handler": "api/superadmin/step_up.py:279",
-      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:472"
+      "handler": "api/superadmin/step_up.py:295",
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:506"
     },
     {
       "method": "POST",
@@ -1735,7 +1777,7 @@
       "method": "POST",
       "path": "/api/v1/superadmin/trading/interventions/{intervention_id}/execute",
       "handler": "api/superadmin/trading_interventions.py:459",
-      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:493"
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:527"
     },
     {
       "method": "POST",
@@ -2031,7 +2073,7 @@
       "method": "POST",
       "path": "/api/v1/superadmin/trading/interventions",
       "handler": "api/superadmin/trading_interventions.py:319",
-      "mention": "frontend/src/pages/StepUpAuthorization.tsx:371"
+      "mention": "frontend/src/pages/StepUpAuthorization.tsx:399"
     },
     {
       "method": "POST",

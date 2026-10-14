@@ -46,6 +46,7 @@ import {
   Link2,
   Medal,
   MessageSquare,
+  MapPin,
   Microscope,
   Fingerprint,
   Newspaper,
@@ -266,6 +267,11 @@ export const NAV_ITEMS: NavItem[] = [
   // search, reachable from the Operations hub, and not one more line in a sidebar
   // column that is already 68 entries long.
   { path: '/step-up', label: 'Step-Up Authorization', icon: Fingerprint, group: 'admin', adminOnly: true, hub: 'operations' },
+  // The map and location surface (api/geospatial.py, devices/location.py,
+  // devices/maplayers.py). Same treatment as Audit Progress and Step-Up: named in
+  // search, reachable from the Operations hub, and not one more line in a sidebar
+  // column that is already long.
+  { path: '/geospatial', label: 'Map & Location', icon: MapPin, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/admin',      label: 'Admin Panel',     icon: Wrench, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/audit',      label: 'Audit Log',       icon: ScrollText, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/security',   label: 'Security Operations', icon: ShieldCheck, group: 'admin', adminOnly: true, hub: 'operations' },

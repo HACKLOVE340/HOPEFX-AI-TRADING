@@ -1,105 +1,106 @@
 path	gated_key	element	src_line
-/dashboard	dashboard		578
-/home		Navigate->/dashboard	579
-/trade	trade		580
-/portfolio	portfolio		581
-/orders	trade		582
-/orders/:id	trade		586
-/positions/:id	portfolio		591
-/ai		AuthGuard	597
-/analytics		AuthGuard	598
-/community		AuthGuard	599
-/account		AuthGuard	600
-/operations			601
-/watchlist	watchlist		602
-/calendar	calendar		603
-/alerts	alerts		604
-/alerts/:id	alerts		607
-/alerting/fired/:eventId			611
-/alerting/rules/:ruleId/incidents			612
-/system-status			614
-/status		Navigate->/system-status	615
-/ai-chart	ai-chart		619
-/ai-charts		Navigate->/ai-chart	620
-/ai-chart-dashboard	ai-chart		622
-/terminal	terminal		624
-/trading		Navigate->/ai-chart	626
-/bot	trade		627
-/nuclear	nuclear		628
-/geopolitical	geopolitical		629
-/journal	journal		632
-/journal/:id	journal		636
-/prop-firm	prop-firm		637
-/copy-trading	copy-trading		638
-/risk-calculator	risk-calculator		640
-/risk-calc		Navigate->/risk-calculator	641
-/intelligence	ai-strategy		644
-/performance	performance		645
-/pnl	performance		646
-/ai-strategy	ai-strategy		647
-/correlation	correlation		648
-/indicators	indicators		649
-/pattern-detector	pattern-detector		650
-/walk-forward	walk-forward		651
-/ab-testing	ab-testing		652
-/tca	tca		653
-/leaderboard			660
-/signals	signals		662
-/feed		Navigate->/signals	663
-/social		Navigate->/signals	664
-/social-feed		Navigate->/signals	665
-/marketplace			666
-/affiliate	affiliate		667
-/research	research		670
-/teams	teams		671
-/replay	replay		672
-/profile	profile		675
-/profile/:id			676
-/wallet	wallet		677
-/sub-accounts	sub-accounts		678
-/elite	elite		679
-/checkout		AuthGuard	680
-/upgrade			684
-/docs			686
-/settings	settings		687
-/2fa-setup		AuthGuard	688
-/notifications		AuthGuard	689
-/support		AuthGuard	690
-/kyc		AuthGuard	691
-/chat		AuthGuard	692
-/ai-assistant		AuthGuard	693
-/mobile		AuthGuard	694
-/academy		AuthGuard	695
-/admin			698
-/audit			699
-/audit-progress			702
-/step-up			707
-/audit-log		Navigate->/audit	708
-/backtest		Navigate->/ai-strategy	709
-/security			710
-/auto-heal			711
-/observability			717
-/ml-ops			718
-/ai-core			719
-/support-console			720
-/strategy-builder	strategy-builder		721
-/transparency			722
-/news			723
-/whitelabel			724
-/master-control			727
-/superadmin		Navigate->/master-control	728
-/reliability			730
-/system-reliability		Navigate->/reliability	731
-*			734
-/			774
-/landing			775
-/login			776
-/register			777
-/forgot-password			778
-/reset-password			779
-/onboarding			780
-/pricing			784
-/terms			790
-/risk-disclosure			791
-/privacy			792
-/*			793
+/dashboard	dashboard		579
+/home		Navigate->/dashboard	580
+/trade	trade		581
+/portfolio	portfolio		582
+/orders	trade		583
+/orders/:id	trade		587
+/positions/:id	portfolio		592
+/ai		AuthGuard	598
+/analytics		AuthGuard	599
+/community		AuthGuard	600
+/account		AuthGuard	601
+/operations			602
+/watchlist	watchlist		603
+/calendar	calendar		604
+/alerts	alerts		605
+/alerts/:id	alerts		608
+/alerting/fired/:eventId			612
+/alerting/rules/:ruleId/incidents			613
+/system-status			615
+/status		Navigate->/system-status	616
+/ai-chart	ai-chart		620
+/ai-charts		Navigate->/ai-chart	621
+/ai-chart-dashboard	ai-chart		623
+/terminal	terminal		625
+/trading		Navigate->/ai-chart	627
+/bot	trade		628
+/nuclear	nuclear		629
+/geopolitical	geopolitical		630
+/journal	journal		633
+/journal/:id	journal		637
+/prop-firm	prop-firm		638
+/copy-trading	copy-trading		639
+/risk-calculator	risk-calculator		641
+/risk-calc		Navigate->/risk-calculator	642
+/intelligence	ai-strategy		645
+/performance	performance		646
+/pnl	performance		647
+/ai-strategy	ai-strategy		648
+/correlation	correlation		649
+/indicators	indicators		650
+/pattern-detector	pattern-detector		651
+/walk-forward	walk-forward		652
+/ab-testing	ab-testing		653
+/tca	tca		654
+/leaderboard			661
+/signals	signals		663
+/feed		Navigate->/signals	664
+/social		Navigate->/signals	665
+/social-feed		Navigate->/signals	666
+/marketplace			667
+/affiliate	affiliate		668
+/research	research		671
+/teams	teams		672
+/replay	replay		673
+/profile	profile		676
+/profile/:id			677
+/wallet	wallet		678
+/sub-accounts	sub-accounts		679
+/elite	elite		680
+/checkout		AuthGuard	681
+/upgrade			685
+/docs			687
+/settings	settings		688
+/2fa-setup		AuthGuard	689
+/notifications		AuthGuard	690
+/support		AuthGuard	691
+/kyc		AuthGuard	692
+/chat		AuthGuard	693
+/ai-assistant		AuthGuard	694
+/mobile		AuthGuard	695
+/academy		AuthGuard	696
+/admin			699
+/audit			700
+/audit-progress			703
+/geospatial			709
+/step-up			714
+/audit-log		Navigate->/audit	715
+/backtest		Navigate->/ai-strategy	716
+/security			717
+/auto-heal			718
+/observability			724
+/ml-ops			725
+/ai-core			726
+/support-console			727
+/strategy-builder	strategy-builder		728
+/transparency			729
+/news			730
+/whitelabel			731
+/master-control			734
+/superadmin		Navigate->/master-control	735
+/reliability			737
+/system-reliability		Navigate->/reliability	738
+*			741
+/			781
+/landing			782
+/login			783
+/register			784
+/forgot-password			785
+/reset-password			786
+/onboarding			787
+/pricing			791
+/terms			797
+/risk-disclosure			798
+/privacy			799
+/*			800

@@ -1863,6 +1863,14 @@ state = "active"
 note = "Review brief and state map for the WP-07 step-3 evidence-inspector prototype (18 scenes): the container decision (route as the durable home, inline for hops, popover for provenance, drawer for a peek), the chain's endpoints, the state matrix, and what the traversal harness checks. Kept beside the prototype it describes."
 
 [[document]]
+path = "docs/audit/prototypes/WP-12-alert-to-incident/README.md"
+tier = "T3"
+subject = "wp12_alert_to_incident_prototype_brief"
+owner = "hacklove340"
+state = "active"
+note = "Review brief for the WP-12 alert-to-incident flow prototype beside it (the throwaway traversable artefact awaiting the owner's approval): the screens, the fixture provenance, and the frames the traversal harness checks. Restored with the prototype at b0f51ac after the directory was deleted against the do-not-delete rule; registered here because a document on disk with no registry entry is a blocking finding, which is how the omission was found."
+
+[[document]]
 path = "docs/audit/STEP_UP_AUTHORIZATION.md"
 tier = "T2"
 subject = "step_up_authorization_runbook"

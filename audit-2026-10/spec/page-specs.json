@@ -7,7 +7,7 @@
    "nav_group": "core",
    "gated": "dashboard",
    "element": "",
-   "src_line": "578",
+   "src_line": "579",
    "measured": {
     "content_chars": [
      "measured",
@@ -123,7 +123,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/dashboard",
-   "src_line": "579",
+   "src_line": "580",
    "measured": {
     "content_chars": [
      "measured",
@@ -239,7 +239,7 @@
    "nav_group": "core",
    "gated": "trade",
    "element": "",
-   "src_line": "580",
+   "src_line": "581",
    "measured": {
     "content_chars": [
      "measured",
@@ -379,7 +379,7 @@
    "nav_group": "core",
    "gated": "portfolio",
    "element": "",
-   "src_line": "581",
+   "src_line": "582",
    "measured": {
     "content_chars": [
      "measured",
@@ -518,7 +518,7 @@
    "nav_group": "core",
    "gated": "trade",
    "element": "",
-   "src_line": "582",
+   "src_line": "583",
    "measured": {
     "content_chars": [
      "measured",
@@ -655,7 +655,7 @@
    "nav_group": "",
    "gated": "portfolio",
    "element": "",
-   "src_line": "591",
+   "src_line": "592",
    "measured": {
     "content_chars": [
      "measured",
@@ -792,7 +792,7 @@
    "nav_group": "trading",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "597",
+   "src_line": "598",
    "measured": {
     "content_chars": [
      "measured",
@@ -912,7 +912,7 @@
    "nav_group": "analytics",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "598",
+   "src_line": "599",
    "measured": {
     "content_chars": [
      "measured",
@@ -1051,7 +1051,7 @@
    "nav_group": "community",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "599",
+   "src_line": "600",
    "measured": {
     "content_chars": [
      "measured",
@@ -1162,7 +1162,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "600",
+   "src_line": "601",
    "measured": {
     "content_chars": [
      "measured",
@@ -1273,7 +1273,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "601",
+   "src_line": "602",
    "measured": {
     "content_chars": [
      "measured",
@@ -1398,7 +1398,7 @@
    "nav_group": "core",
    "gated": "watchlist",
    "element": "",
-   "src_line": "602",
+   "src_line": "603",
    "measured": {
     "content_chars": [
      "measured",
@@ -1518,7 +1518,7 @@
    "nav_group": "core",
    "gated": "calendar",
    "element": "",
-   "src_line": "603",
+   "src_line": "604",
    "measured": {
     "content_chars": [
      "measured",
@@ -1638,7 +1638,7 @@
    "nav_group": "core",
    "gated": "alerts",
    "element": "",
-   "src_line": "604",
+   "src_line": "605",
    "measured": {
     "content_chars": [
      "measured",
@@ -1744,7 +1744,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "614",
+   "src_line": "615",
    "measured": {
     "content_chars": [
      "measured",
@@ -1869,7 +1869,7 @@
    "nav_group": "core",
    "gated": "",
    "element": "Navigate->/system-status",
-   "src_line": "615",
+   "src_line": "616",
    "measured": {
     "content_chars": [
      "measured",
@@ -1994,7 +1994,7 @@
    "nav_group": "trading",
    "gated": "ai-chart",
    "element": "",
-   "src_line": "619",
+   "src_line": "620",
    "measured": {
     "content_chars": [
      "measured",
@@ -2114,7 +2114,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/ai-chart",
-   "src_line": "620",
+   "src_line": "621",
    "measured": {
     "content_chars": [
      "measured",
@@ -2234,7 +2234,7 @@
    "nav_group": "trading",
    "gated": "ai-chart",
    "element": "",
-   "src_line": "622",
+   "src_line": "623",
    "measured": {
     "content_chars": [
      "measured",
@@ -2354,7 +2354,7 @@
    "nav_group": "trading",
    "gated": "terminal",
    "element": "",
-   "src_line": "624",
+   "src_line": "625",
    "measured": {
     "content_chars": [
      "measured",
@@ -2494,7 +2494,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/ai-chart",
-   "src_line": "626",
+   "src_line": "627",
    "measured": {
     "content_chars": [
      "measured",
@@ -2600,7 +2600,7 @@
    "nav_group": "trading",
    "gated": "trade",
    "element": "",
-   "src_line": "627",
+   "src_line": "628",
    "measured": {
     "content_chars": [
      "measured",
@@ -2720,7 +2720,7 @@
    "nav_group": "trading",
    "gated": "nuclear",
    "element": "",
-   "src_line": "628",
+   "src_line": "629",
    "measured": {
     "content_chars": [
      "measured",
@@ -2840,7 +2840,7 @@
    "nav_group": "analytics",
    "gated": "geopolitical",
    "element": "",
-   "src_line": "629",
+   "src_line": "630",
    "measured": {
     "content_chars": [
      "measured",
@@ -2960,7 +2960,7 @@
    "nav_group": "tools",
    "gated": "journal",
    "element": "",
-   "src_line": "632",
+   "src_line": "633",
    "measured": {
     "content_chars": [
      "measured",
@@ -3071,7 +3071,7 @@
    "nav_group": "tools",
    "gated": "prop-firm",
    "element": "",
-   "src_line": "637",
+   "src_line": "638",
    "measured": {
     "content_chars": [
      "measured",
@@ -3191,7 +3191,7 @@
    "nav_group": "tools",
    "gated": "copy-trading",
    "element": "",
-   "src_line": "638",
+   "src_line": "639",
    "measured": {
     "content_chars": [
      "measured",
@@ -3311,7 +3311,7 @@
    "nav_group": "tools",
    "gated": "risk-calculator",
    "element": "",
-   "src_line": "640",
+   "src_line": "641",
    "measured": {
     "content_chars": [
      "measured",
@@ -3450,7 +3450,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/risk-calculator",
-   "src_line": "641",
+   "src_line": "642",
    "measured": {
     "content_chars": [
      "measured",
@@ -3589,7 +3589,7 @@
    "nav_group": "analytics",
    "gated": "ai-strategy",
    "element": "",
-   "src_line": "644",
+   "src_line": "645",
    "measured": {
     "content_chars": [
      "measured",
@@ -3695,7 +3695,7 @@
    "nav_group": "analytics",
    "gated": "performance",
    "element": "",
-   "src_line": "645",
+   "src_line": "646",
    "measured": {
     "content_chars": [
      "measured",
@@ -3834,7 +3834,7 @@
    "nav_group": "analytics",
    "gated": "performance",
    "element": "",
-   "src_line": "646",
+   "src_line": "647",
    "measured": {
     "content_chars": [
      "measured",
@@ -3940,7 +3940,7 @@
    "nav_group": "analytics",
    "gated": "ai-strategy",
    "element": "",
-   "src_line": "647",
+   "src_line": "648",
    "measured": {
     "content_chars": [
      "measured",
@@ -4060,7 +4060,7 @@
    "nav_group": "analytics",
    "gated": "correlation",
    "element": "",
-   "src_line": "648",
+   "src_line": "649",
    "measured": {
     "content_chars": [
      "measured",
@@ -4166,7 +4166,7 @@
    "nav_group": "analytics",
    "gated": "indicators",
    "element": "",
-   "src_line": "649",
+   "src_line": "650",
    "measured": {
     "content_chars": [
      "measured",
@@ -4272,7 +4272,7 @@
    "nav_group": "analytics",
    "gated": "pattern-detector",
    "element": "",
-   "src_line": "650",
+   "src_line": "651",
    "measured": {
     "content_chars": [
      "measured",
@@ -4378,7 +4378,7 @@
    "nav_group": "analytics",
    "gated": "walk-forward",
    "element": "",
-   "src_line": "651",
+   "src_line": "652",
    "measured": {
     "content_chars": [
      "measured",
@@ -4484,7 +4484,7 @@
    "nav_group": "analytics",
    "gated": "ab-testing",
    "element": "",
-   "src_line": "652",
+   "src_line": "653",
    "measured": {
     "content_chars": [
      "measured",
@@ -4590,7 +4590,7 @@
    "nav_group": "analytics",
    "gated": "tca",
    "element": "",
-   "src_line": "653",
+   "src_line": "654",
    "measured": {
     "content_chars": [
      "measured",
@@ -4696,7 +4696,7 @@
    "nav_group": "community",
    "gated": "",
    "element": "",
-   "src_line": "660",
+   "src_line": "661",
    "measured": {
     "content_chars": [
      "measured",
@@ -4807,7 +4807,7 @@
    "nav_group": "community",
    "gated": "signals",
    "element": "",
-   "src_line": "662",
+   "src_line": "663",
    "measured": {
     "content_chars": [
      "measured",
@@ -4918,7 +4918,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/signals",
-   "src_line": "663",
+   "src_line": "664",
    "measured": {
     "content_chars": [
      "measured",
@@ -5029,7 +5029,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/signals",
-   "src_line": "664",
+   "src_line": "665",
    "measured": {
     "content_chars": [
      "measured",
@@ -5140,7 +5140,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/signals",
-   "src_line": "665",
+   "src_line": "666",
    "measured": {
     "content_chars": [
      "measured",
@@ -5251,7 +5251,7 @@
    "nav_group": "community",
    "gated": "",
    "element": "",
-   "src_line": "666",
+   "src_line": "667",
    "measured": {
     "content_chars": [
      "measured",
@@ -5362,7 +5362,7 @@
    "nav_group": "community",
    "gated": "affiliate",
    "element": "",
-   "src_line": "667",
+   "src_line": "668",
    "measured": {
     "content_chars": [
      "measured",
@@ -5468,7 +5468,7 @@
    "nav_group": "analytics",
    "gated": "research",
    "element": "",
-   "src_line": "670",
+   "src_line": "671",
    "measured": {
     "content_chars": [
      "measured",
@@ -5574,7 +5574,7 @@
    "nav_group": "community",
    "gated": "teams",
    "element": "",
-   "src_line": "671",
+   "src_line": "672",
    "measured": {
     "content_chars": [
      "measured",
@@ -5694,7 +5694,7 @@
    "nav_group": "analytics",
    "gated": "replay",
    "element": "",
-   "src_line": "672",
+   "src_line": "673",
    "measured": {
     "content_chars": [
      "measured",
@@ -5814,7 +5814,7 @@
    "nav_group": "account",
    "gated": "profile",
    "element": "",
-   "src_line": "675",
+   "src_line": "676",
    "measured": {
     "content_chars": [
      "measured",
@@ -5925,7 +5925,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "676",
+   "src_line": "677",
    "measured": {
     "content_chars": [
      "measured",
@@ -6036,7 +6036,7 @@
    "nav_group": "account",
    "gated": "wallet",
    "element": "",
-   "src_line": "677",
+   "src_line": "678",
    "measured": {
     "content_chars": [
      "measured",
@@ -6173,7 +6173,7 @@
    "nav_group": "account",
    "gated": "sub-accounts",
    "element": "",
-   "src_line": "678",
+   "src_line": "679",
    "measured": {
     "content_chars": [
      "measured",
@@ -6310,7 +6310,7 @@
    "nav_group": "account",
    "gated": "elite",
    "element": "",
-   "src_line": "679",
+   "src_line": "680",
    "measured": {
     "content_chars": [
      "measured",
@@ -6416,7 +6416,7 @@
    "nav_group": "",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "680",
+   "src_line": "681",
    "measured": {
     "content_chars": [
      "measured",
@@ -6522,7 +6522,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "",
-   "src_line": "684",
+   "src_line": "685",
    "measured": {
     "content_chars": [
      "measured",
@@ -6642,7 +6642,7 @@
    "nav_group": "core",
    "gated": "",
    "element": "",
-   "src_line": "686",
+   "src_line": "687",
    "measured": {
     "content_chars": [
      "measured",
@@ -6758,7 +6758,7 @@
    "nav_group": "account",
    "gated": "settings",
    "element": "",
-   "src_line": "687",
+   "src_line": "688",
    "measured": {
     "content_chars": [
      "measured",
@@ -6878,7 +6878,7 @@
    "nav_group": "",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "688",
+   "src_line": "689",
    "measured": {
     "content_chars": [
      "measured",
@@ -6998,7 +6998,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "689",
+   "src_line": "690",
    "measured": {
     "content_chars": [
      "measured",
@@ -7104,7 +7104,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "690",
+   "src_line": "691",
    "measured": {
     "content_chars": [
      "measured",
@@ -7215,7 +7215,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "691",
+   "src_line": "692",
    "measured": {
     "content_chars": [
      "measured",
@@ -7335,7 +7335,7 @@
    "nav_group": "community",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "692",
+   "src_line": "693",
    "measured": {
     "content_chars": [
      "measured",
@@ -7441,7 +7441,7 @@
    "nav_group": "core",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "693",
+   "src_line": "694",
    "measured": {
     "content_chars": [
      "measured",
@@ -7547,7 +7547,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "694",
+   "src_line": "695",
    "measured": {
     "content_chars": [
      "measured",
@@ -7658,7 +7658,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "695",
+   "src_line": "696",
    "measured": {
     "content_chars": [
      "measured",
@@ -7764,7 +7764,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "698",
+   "src_line": "699",
    "measured": {
     "content_chars": [
      "measured",
@@ -7884,7 +7884,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "699",
+   "src_line": "700",
    "measured": {
     "content_chars": [
      "measured",
@@ -8009,7 +8009,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/audit",
-   "src_line": "708",
+   "src_line": "715",
    "measured": {
     "content_chars": [
      "measured",
@@ -8134,7 +8134,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/ai-strategy",
-   "src_line": "709",
+   "src_line": "716",
    "measured": {
     "content_chars": [
      "measured",
@@ -8254,7 +8254,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "710",
+   "src_line": "717",
    "measured": {
     "content_chars": [
      "measured",
@@ -8374,7 +8374,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "711",
+   "src_line": "718",
    "measured": {
     "content_chars": [
      "measured",
@@ -8480,7 +8480,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "717",
+   "src_line": "724",
    "measured": {
     "content_chars": [
      "measured",
@@ -8605,7 +8605,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "718",
+   "src_line": "725",
    "measured": {
     "content_chars": [
      "measured",
@@ -8711,7 +8711,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "719",
+   "src_line": "726",
    "measured": {
     "content_chars": [
      "measured",
@@ -8831,7 +8831,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "720",
+   "src_line": "727",
    "measured": {
     "content_chars": [
      "measured",
@@ -8951,7 +8951,7 @@
    "nav_group": "tools",
    "gated": "strategy-builder",
    "element": "",
-   "src_line": "721",
+   "src_line": "728",
    "measured": {
     "content_chars": [
      "measured",
@@ -9071,7 +9071,7 @@
    "nav_group": "analytics",
    "gated": "",
    "element": "",
-   "src_line": "722",
+   "src_line": "729",
    "measured": {
     "content_chars": [
      "measured",
@@ -9177,7 +9177,7 @@
    "nav_group": "analytics",
    "gated": "",
    "element": "",
-   "src_line": "723",
+   "src_line": "730",
    "measured": {
     "content_chars": [
      "measured",
@@ -9297,7 +9297,7 @@
    "nav_group": "admin",
    "gated": "",
    "element": "",
-   "src_line": "724",
+   "src_line": "731",
    "measured": {
     "content_chars": [
      "measured",
@@ -9403,7 +9403,7 @@
    "nav_group": "superadmin",
    "gated": "",
    "element": "",
-   "src_line": "727",
+   "src_line": "734",
    "measured": {
     "content_chars": [
      "measured",
@@ -9523,7 +9523,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/master-control",
-   "src_line": "728",
+   "src_line": "735",
    "measured": {
     "content_chars": [
      "measured",
@@ -9643,7 +9643,7 @@
    "nav_group": "superadmin",
    "gated": "",
    "element": "",
-   "src_line": "730",
+   "src_line": "737",
    "measured": {
     "content_chars": [
      "measured",
@@ -9782,7 +9782,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/reliability",
-   "src_line": "731",
+   "src_line": "738",
    "measured": {
     "content_chars": [
      "measured",
@@ -9926,7 +9926,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "774",
+   "src_line": "781",
    "measured": {
     "content_chars": [
      "measured",
@@ -10042,7 +10042,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "775",
+   "src_line": "782",
    "measured": {
     "content_chars": [
      "measured",
@@ -10158,7 +10158,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "776",
+   "src_line": "783",
    "measured": {
     "content_chars": [
      "measured",
@@ -10264,7 +10264,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "777",
+   "src_line": "784",
    "measured": {
     "content_chars": [
      "measured",
@@ -10370,7 +10370,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "778",
+   "src_line": "785",
    "measured": {
     "content_chars": [
      "measured",
@@ -10476,7 +10476,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "779",
+   "src_line": "786",
    "measured": {
     "content_chars": [
      "measured",
@@ -10582,7 +10582,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "780",
+   "src_line": "787",
    "measured": {
     "content_chars": [
      "measured",
@@ -10688,7 +10688,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "784",
+   "src_line": "791",
    "measured": {
     "content_chars": [
      "measured",
@@ -10808,7 +10808,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "790",
+   "src_line": "797",
    "measured": {
     "content_chars": [
      "measured",
@@ -10924,7 +10924,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "791",
+   "src_line": "798",
    "measured": {
     "content_chars": [
      "measured",
@@ -11040,7 +11040,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "792",
+   "src_line": "799",
    "measured": {
     "content_chars": [
      "measured",
@@ -11146,7 +11146,7 @@
    "nav_group": "",
    "gated": "",
    "element": "",
-   "src_line": "793",
+   "src_line": "800",
    "measured": {
     "content_chars": [
      "measured",

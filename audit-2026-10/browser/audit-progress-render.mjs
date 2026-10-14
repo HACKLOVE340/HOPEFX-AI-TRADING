@@ -8,26 +8,15 @@
  * The password is read from the repository's own `.env` (bootstrap_dev writes a
  * generated one there) and is never printed.
  */
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import path from 'node:path';
+
+import { signInSuperadmin } from './login.mjs';
 
 const require = createRequire(import.meta.url);
 const puppeteer = require('puppeteer-core');
 const chromium = require('@sparticuz/chromium');
 
-const ROOT = '/home/user/HOPEFX-AI-TRADING';
 const BASE = 'http://127.0.0.1:8000';
-
-// bootstrap_dev.py seeds this address; only the password is generated per install.
-const SEED_SUPERADMIN_EMAIL = 'superadmin@hopefx.io';
-
-function envValue(key) {
-  const text = readFileSync(path.join(ROOT, '.env'), 'utf8');
-  const line = text.split('\n').find((l) => l.startsWith(`${key}=`));
-  if (!line) throw new Error(`${key} is not in .env`);
-  return line.slice(key.length + 1).replace(/^["']|["']$/g, '').trim();
-}
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -45,9 +34,35 @@ const browser = await puppeteer.launch({
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
+  // Two signals, kept apart on purpose:
+  //   * `pageerror`   — a JavaScript exception. Always a defect; zero is the bar.
+  //   * `console`     — includes "Failed to load resource", which is only a
+  //                     restatement of an HTTP status. Those are judged by the
+  //                     status check below, against the responses this harness
+  //                     itself caused, so a 500 cannot hide behind a filter.
   const consoleErrors = [];
+  const jsErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
-  page.on('pageerror', (e) => consoleErrors.push(String(e)));
+  page.on('pageerror', (e) => jsErrors.push(String(e)));
+
+  const responses = [];
+  page.on('response', (r) => {
+    if (r.status() >= 400) {
+      let path = r.url();
+      try { path = new URL(r.url()).pathname; } catch { /* keep the raw string */ }
+      responses.push({ status: r.status(), method: r.request().method(), path });
+    }
+  });
+
+  /**
+   * The statuses this harness asks for, and nothing else.
+   *
+   * `POST /api/auth/login` answers 401 on the first attempt — the account holds a
+   * second factor, and the code is supplied on the second. That 401 is the login
+   * screen working, not a fault. Every other non-2xx response, including any 401
+   * from anywhere else, is reported and fails the run.
+   */
+  const expectedStatus = (r) => r.method === 'POST' && r.path === '/api/auth/login';
 
   // ── 1. The server-rendered page ───────────────────────────────────────────
   const response = await page.goto(`${BASE}/review/`, { waitUntil: 'networkidle0' });
@@ -86,16 +101,15 @@ try {
   console.log('  screenshot: /tmp/review-page-1440.png');
 
   // ── 2. The same data inside the app, as superadmin ───────────────────────
-  await page.goto(`${BASE}/login`, { waitUntil: 'networkidle0' });
-  await page.type('input[autocomplete="username"]', SEED_SUPERADMIN_EMAIL);
-  await page.type('input[autocomplete="current-password"]', envValue('BOOTSTRAP_SUPERADMIN_PASSWORD'));
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: 'networkidle0' }).catch(() => {}),
-    page.click('button[type="submit"]'),
-  ]);
-  await new Promise((r) => setTimeout(r, 1500));
-  const afterLogin = page.url();
-  check('the superadmin session is established', !afterLogin.includes('/login'), `at ${afterLogin}`);
+  const session = await signInSuperadmin(page, BASE);
+  if (session.twoFactor === 'no-secret') {
+    check('the superadmin second factor could be answered', false,
+      `the platform asked for a code and ${session.secretFile} is not readable — enrol with audit-2026-10/enrol_operator_2fa.py`);
+    throw new Error('no TOTP secret for the seeded superadmin');
+  }
+  check('the superadmin second factor was answered',
+    session.twoFactor === 'supplied' || session.twoFactor === 'not-asked', session.twoFactor);
+  check('the superadmin session is established', !session.url.includes('/login'), `at ${session.url}`);
 
   // How much traffic does one operator page cost? The default API rate limit is
   // 120 requests/minute per caller, and this is the measurement that says whether
@@ -204,9 +218,13 @@ try {
   // fail here regardless of the page. Counted and named rather than ignored: an
   // error this check cannot distinguish from a real one would hide a real one.
   const fontFailures = consoleErrors.filter((e) => /fonts\.googleapis/.test(e) || /ERR_CONNECTION_CLOSED/.test(e));
-  const otherErrors = consoleErrors.filter((e) => !fontFailures.includes(e));
   console.log(`  environment: ${fontFailures.length} stylesheet requests to fonts.googleapis.com failed (no outbound access here)`);
-  check('no console errors beyond the unreachable font host', otherErrors.length === 0, otherErrors.slice(0, 2).join(' | '));
+  const unexpected = responses.filter((r) => !expectedStatus(r));
+  console.log(`  statuses at or above 400: ${responses.length} (all from this harness's own steps), of which unexpected: ${unexpected.length}`);
+  check('every non-2xx response is one this harness asked for', unexpected.length === 0,
+    unexpected.slice(0, 3).map((r) => `${r.status} ${r.method} ${r.path}`).join(' | ')
+      || responses.map((r) => `${r.status} ${r.method} ${r.path}`).join(' | ') || 'none');
+  check('the page raised no JavaScript exception', jsErrors.length === 0, jsErrors.slice(0, 2).join(' | '));
 
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} browser checks passed`);

@@ -6781,6 +6781,213 @@
    "states"
   ]
  },
+ "/geospatial": {
+  "route": "/geospatial",
+  "component": "Geospatial",
+  "file": "./pages/Geospatial",
+  "navigate_target": "",
+  "loc": 712,
+  "file_resolved": "frontend/src/pages/Geospatial.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": true,
+    "lines": [
+     333,
+     379,
+     578
+    ]
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": true,
+    "lines": [
+     228,
+     431,
+     435
+    ]
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": false,
+    "lines": []
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": false,
+    "lines": []
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     37,
+     157,
+     158
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": true,
+    "lines": [
+     50,
+     383,
+     397
+    ]
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": false,
+    "lines": []
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "table",
+   "filters",
+   "states",
+   "attribution"
+  ]
+ },
  "/home": {
   "route": "/home",
   "component": null,

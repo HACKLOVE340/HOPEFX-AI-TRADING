@@ -134,6 +134,7 @@ const Academy             = React.lazy(() => import('./pages/Academy'));
 const AdminPanel        = React.lazy(() => import('./pages/AdminPanel'));
 const AuditLog          = React.lazy(() => import('./pages/AuditLog'));
 const AuditProgress     = React.lazy(() => import('./pages/AuditProgress'));
+const Geospatial        = React.lazy(() => import('./pages/Geospatial'));
 const StepUpAuthorization = React.lazy(() => import('./pages/StepUpAuthorization'));
 const SecurityDashboard = React.lazy(() => import('./pages/SecurityDashboard'));
 const AutoHealDashboard = React.lazy(() => import('./pages/AutoHealDashboard'));
@@ -700,6 +701,12 @@ const AppShell: React.FC = () => {
             {/* The audit's own progress: every finding, review surface, captured
                 frame and injected-defect harness, read from the artifacts. */}
             <Route path="/audit-progress" element={wrap(adminOnly(<AuditProgress />))} />
+            {/* The map and location surface: what this deployment's assets report,
+                what imagery it can ask for, and what it refuses to claim. Admin-tier
+                like the rest of the reviewer's material; the acting controls inside
+                it need a superadmin with a verified second factor, which the backend
+                enforces and the page surfaces as the refusal it is. */}
+            <Route path="/geospatial"    element={wrap(adminOnly(<Geospatial />))} />
             {/* Step-up authorization: the operator's side of the mechanism that
                 replaces the session as proof of presence. Superadmin-only, because
                 every route behind it requires a superadmin with a verified second
