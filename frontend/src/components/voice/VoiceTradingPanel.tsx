@@ -203,7 +203,7 @@ const VoiceTradingPanel: React.FC = () => {
                 disabled={busy}
                 style={{
                   background: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
-                  border: 'none', borderRadius: 9, color: '#fff', cursor: busy ? 'wait' : 'pointer',
+                  border: 'none', borderRadius: 9, color: 'var(--text)', cursor: busy ? 'wait' : 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 800, padding: '9px 18px',
                 }}
               >

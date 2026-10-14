@@ -13,6 +13,7 @@ import { severityColor, actionColor } from '../types/nuclear';
 import NuclearCandleChart from './NuclearCandleChart';
 import NuclearAlertOverlay from './NuclearAlertOverlay';
 import { BarChart3, Lock } from 'lucide-react';
+import { onColour } from '../../../lib/tokenColor';
 
 // ─── Mobile gauge strip ───────────────────────────────────────────────────────
 
@@ -29,7 +30,7 @@ const MobileGaugeStrip = memo(() => {
       borderColor: color,
       background: isAlert ? `rgba(255,0,51,0.1)` : `rgba(0,255,136,0.04)`,
     }}>
-      <div style={{ ...ms.severityCircle, background: color, boxShadow: `0 0 10px ${color}` }}>
+      <div style={{ ...ms.severityCircle, background: color, color: onColour(color), boxShadow: `0 0 10px ${color}` }}>
         {severity}
       </div>
       <div style={ms.gaugeCenter}>
@@ -214,7 +215,7 @@ const ms: Record<string, React.CSSProperties> = {
   severityCircle: {
     width: 36, height: 36, borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 'var(--fs-value)', fontWeight: 900, color: '#000', flexShrink: 0,
+    fontSize: 'var(--fs-value)', fontWeight: 900, flexShrink: 0,
   },
   gaugeCenter: { flex: 1, display: 'flex', flexDirection: 'column', gap: 4 },
   gaugeTrack: { height: 4, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden' },

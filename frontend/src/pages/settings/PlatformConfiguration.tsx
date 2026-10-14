@@ -2497,7 +2497,7 @@ const InfrastructureTab: React.FC = () => {
               padding: '12px 14px', marginBottom: 12,
             }}
           >
-            <div style={{ fontSize: 'var(--fs-body)', color: '#fecaca', marginBottom: 10 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 10 }}>
               No pattern set — this will evict <strong>every key</strong> in Redis, including live
               sessions and cached market data. Continue?
             </div>
@@ -2636,7 +2636,7 @@ const DiagnosticsTab: React.FC = () => {
               padding: '12px 14px', marginBottom: 12,
             }}
           >
-            <div style={{ fontSize: 'var(--fs-body)', color: '#fed7aa', marginBottom: 10 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', marginBottom: 10 }}>
               Auto-remediation applies corrective actions to live platform state without a preview.
               Run it now?
             </div>
@@ -2656,11 +2656,11 @@ const DiagnosticsTab: React.FC = () => {
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {[
               { label: 'Health Score', value: score !== null ? `${score}%` : '—', color: scoreColor },
-              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: '#94a3b8' },
-              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: '#22c55e' },
-              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: '#f59e0b' },
-              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: '#ef4444' },
-              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: '#dc2626' },
+              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: 'var(--text-muted)' },
+              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: 'var(--gain)' },
+              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: 'var(--warn)' },
+              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: 'var(--loss)' },
+              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: 'var(--loss)' },
             ].map((m) => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
                 <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>

@@ -248,7 +248,7 @@ export const Button: React.FC<ButtonProps> = ({
       style={{
         padding, fontSize, fontWeight: 600, background: bg, border,
         minHeight: size === 'lg' ? 52 : 44,
-        borderRadius: 8, color: '#fff', cursor: disabled || loading ? 'not-allowed' : 'pointer',
+        borderRadius: 8, color: 'var(--text)', cursor: disabled || loading ? 'not-allowed' : 'pointer',
         opacity: disabled || loading ? 0.6 : 1, transition: 'opacity 0.15s, transform 0.1s',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
         ...style,
@@ -275,9 +275,9 @@ interface StatusBadgeProps {
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
   const colors = {
-    ok:      { bg: '#052e16', border: '#166534', text: '#22c55e' },
-    error:   { bg: '#450a0a', border: '#7f1d1d', text: '#f87171' },
-    warning: { bg: '#451a03', border: '#78350f', text: '#fbbf24' },
+    ok:      { bg: 'var(--raised)', border: 'var(--gain)', text: 'var(--gain)' },
+    error:   { bg: 'var(--raised)', border: 'var(--loss)', text: 'var(--loss)' },
+    warning: { bg: 'var(--raised)', border: 'var(--warn)', text: 'var(--warn)' },
     info:    { bg: '#0c1a2e', border: 'var(--accent-soft)', text: 'var(--focus)' },
   }[status];
   return (

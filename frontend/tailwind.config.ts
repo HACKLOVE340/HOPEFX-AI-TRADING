@@ -64,91 +64,97 @@ const config: Config = {
         neutral: ramp,
         stone: ramp,
         blue: {
-          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
-          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: 'rgb(var(--link-rgb) / <alpha-value>)',
+          400: 'rgb(var(--link-rgb) / <alpha-value>)', 500: 'rgb(var(--link-rgb) / <alpha-value>)', 600: 'rgb(var(--link-rgb) / <alpha-value>)', 700: 'rgb(var(--link-rgb) / <alpha-value>)',
           800: '#57492e', 900: '#3f3521', 950: '#262013',
         },
         sky: {
-          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
-          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: 'rgb(var(--link-rgb) / <alpha-value>)',
+          400: 'rgb(var(--link-rgb) / <alpha-value>)', 500: 'rgb(var(--link-rgb) / <alpha-value>)', 600: 'rgb(var(--link-rgb) / <alpha-value>)', 700: 'rgb(var(--link-rgb) / <alpha-value>)',
           800: '#57492e', 900: '#3f3521', 950: '#262013',
         },
         cyan: {
-          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
-          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: 'rgb(var(--link-rgb) / <alpha-value>)',
+          400: 'rgb(var(--link-rgb) / <alpha-value>)', 500: 'rgb(var(--link-rgb) / <alpha-value>)', 600: 'rgb(var(--link-rgb) / <alpha-value>)', 700: 'rgb(var(--link-rgb) / <alpha-value>)',
           800: '#57492e', 900: '#3f3521', 950: '#262013',
         },
         indigo: {
-          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
-          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: 'rgb(var(--link-rgb) / <alpha-value>)',
+          400: 'rgb(var(--link-rgb) / <alpha-value>)', 500: 'rgb(var(--link-rgb) / <alpha-value>)', 600: 'rgb(var(--link-rgb) / <alpha-value>)', 700: 'rgb(var(--link-rgb) / <alpha-value>)',
           800: '#57492e', 900: '#3f3521', 950: '#262013',
         },
         green: {
-          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
-          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: 'rgb(var(--gain-rgb) / <alpha-value>)',
+          400: 'rgb(var(--gain-rgb) / <alpha-value>)', 500: 'rgb(var(--gain-rgb) / <alpha-value>)', 600: 'rgb(var(--gain-rgb) / <alpha-value>)', 700: 'rgb(var(--gain-rgb) / <alpha-value>)',
           800: '#125a36', 900: '#0d452a', 950: '#07301d',
         },
         emerald: {
-          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
-          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: 'rgb(var(--gain-rgb) / <alpha-value>)',
+          400: 'rgb(var(--gain-rgb) / <alpha-value>)', 500: 'rgb(var(--gain-rgb) / <alpha-value>)', 600: 'rgb(var(--gain-rgb) / <alpha-value>)', 700: 'rgb(var(--gain-rgb) / <alpha-value>)',
           800: '#125a36', 900: '#0d452a', 950: '#07301d',
         },
         teal: {
-          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
-          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: 'rgb(var(--gain-rgb) / <alpha-value>)',
+          400: 'rgb(var(--gain-rgb) / <alpha-value>)', 500: 'rgb(var(--gain-rgb) / <alpha-value>)', 600: 'rgb(var(--gain-rgb) / <alpha-value>)', 700: 'rgb(var(--gain-rgb) / <alpha-value>)',
           800: '#125a36', 900: '#0d452a', 950: '#07301d',
         },
         lime: {
-          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
-          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: 'rgb(var(--gain-rgb) / <alpha-value>)',
+          400: 'rgb(var(--gain-rgb) / <alpha-value>)', 500: 'rgb(var(--gain-rgb) / <alpha-value>)', 600: 'rgb(var(--gain-rgb) / <alpha-value>)', 700: 'rgb(var(--gain-rgb) / <alpha-value>)',
           800: '#125a36', 900: '#0d452a', 950: '#07301d',
         },
         red: {
-          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: '#f2989b',
-          400: '#e5484d', 500: '#d93a3f', 600: '#c02f34', 700: '#a1282c',
+          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: 'rgb(var(--loss-rgb) / <alpha-value>)',
+          400: 'rgb(var(--loss-rgb) / <alpha-value>)', 500: 'rgb(var(--loss-rgb) / <alpha-value>)', 600: 'rgb(var(--loss-rgb) / <alpha-value>)', 700: 'rgb(var(--loss-rgb) / <alpha-value>)',
           800: '#832124', 900: '#691b1e', 950: '#451013',
         },
         rose: {
-          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: '#f2989b',
-          400: '#e5484d', 500: '#d93a3f', 600: '#c02f34', 700: '#a1282c',
+          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: 'rgb(var(--loss-rgb) / <alpha-value>)',
+          400: 'rgb(var(--loss-rgb) / <alpha-value>)', 500: 'rgb(var(--loss-rgb) / <alpha-value>)', 600: 'rgb(var(--loss-rgb) / <alpha-value>)', 700: 'rgb(var(--loss-rgb) / <alpha-value>)',
           800: '#832124', 900: '#691b1e', 950: '#451013',
         },
         amber: {
-          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: '#f8c56b',
-          400: '#f5a524', 500: '#e09114', 600: '#c07c10', 700: '#9a640e',
+          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: 'rgb(var(--warn-rgb) / <alpha-value>)',
+          400: 'rgb(var(--warn-rgb) / <alpha-value>)', 500: 'rgb(var(--warn-rgb) / <alpha-value>)', 600: 'rgb(var(--warn-rgb) / <alpha-value>)', 700: 'rgb(var(--warn-rgb) / <alpha-value>)',
           800: '#7c510c', 900: '#63410a', 950: '#3f2a07',
         },
         yellow: {
-          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: '#f8c56b',
-          400: '#f5a524', 500: '#e09114', 600: '#c07c10', 700: '#9a640e',
+          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: 'rgb(var(--warn-rgb) / <alpha-value>)',
+          400: 'rgb(var(--warn-rgb) / <alpha-value>)', 500: 'rgb(var(--warn-rgb) / <alpha-value>)', 600: 'rgb(var(--warn-rgb) / <alpha-value>)', 700: 'rgb(var(--warn-rgb) / <alpha-value>)',
           800: '#7c510c', 900: '#63410a', 950: '#3f2a07',
         },
         orange: {
-          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: '#f8c56b',
-          400: '#f5a524', 500: '#e09114', 600: '#c07c10', 700: '#9a640e',
+          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: 'rgb(var(--warn-rgb) / <alpha-value>)',
+          400: 'rgb(var(--warn-rgb) / <alpha-value>)', 500: 'rgb(var(--warn-rgb) / <alpha-value>)', 600: 'rgb(var(--warn-rgb) / <alpha-value>)', 700: 'rgb(var(--warn-rgb) / <alpha-value>)',
           800: '#7c510c', 900: '#63410a', 950: '#3f2a07',
         },
         purple: {
-          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: '#bfb1d8',
-          400: '#a695c4', 500: '#8d7bab', 600: '#71608d', 700: '#5a4d72',
+          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: 'rgb(var(--ai-model-rgb) / <alpha-value>)',
+          400: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 500: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 600: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 700: 'rgb(var(--ai-model-rgb) / <alpha-value>)',
           800: '#453b58', 900: '#332c42', 950: '#201b2a',
         },
         violet: {
-          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: '#bfb1d8',
-          400: '#a695c4', 500: '#8d7bab', 600: '#71608d', 700: '#5a4d72',
+          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: 'rgb(var(--ai-model-rgb) / <alpha-value>)',
+          400: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 500: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 600: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 700: 'rgb(var(--ai-model-rgb) / <alpha-value>)',
           800: '#453b58', 900: '#332c42', 950: '#201b2a',
         },
         fuchsia: {
-          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: '#bfb1d8',
-          400: '#a695c4', 500: '#8d7bab', 600: '#71608d', 700: '#5a4d72',
+          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: 'rgb(var(--ai-model-rgb) / <alpha-value>)',
+          400: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 500: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 600: 'rgb(var(--ai-model-rgb) / <alpha-value>)', 700: 'rgb(var(--ai-model-rgb) / <alpha-value>)',
           800: '#453b58', 900: '#332c42', 950: '#201b2a',
         },
         pink: {
-          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: '#f2989b',
-          400: '#e5484d', 500: '#d93a3f', 600: '#c02f34', 700: '#a1282c',
+          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: 'rgb(var(--loss-rgb) / <alpha-value>)',
+          400: 'rgb(var(--loss-rgb) / <alpha-value>)', 500: 'rgb(var(--loss-rgb) / <alpha-value>)', 600: 'rgb(var(--loss-rgb) / <alpha-value>)', 700: 'rgb(var(--loss-rgb) / <alpha-value>)',
           800: '#832124', 900: '#691b1e', 950: '#451013',
         },
-        // ── end stock-palette remap ────────────────────────────────────────
+        // F-108: the ink and mid steps (300-700) of every stock hue family read
+      // the family's role token as an rgb triplet, declared per theme in
+      // src/index.css. The dark theme's values are unchanged by construction —
+      // the triplets hold exactly what these steps held — and the light theme
+      // now gets the light role colour instead of the dark one. Steps 50-200
+      // (tints) and 800-950 (deep panels) are untouched.
+      // ── end stock-palette remap ────────────────────────────────────────
         // Obsidian & Gold — mature graphite terminal palette (2026-10-09 reskin).
         // Names kept stable so existing class sites restyle in place.
         // F-104: five fixed dark literals until 2026-10-14. The dark theme is

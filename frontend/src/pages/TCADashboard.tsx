@@ -780,8 +780,8 @@ const pg: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between', padding: '10px 16px',
   },
   errorBanner: {
-    background: '#f9731622', border: '1px solid #f97316', borderRadius: 8,
-    color: '#fdba74', fontSize: 12, padding: '10px 16px',
+    background: 'var(--raised)', border: '1px solid var(--warn)', borderRadius: 8,
+    color: 'var(--warn)', fontSize: 12, padding: '10px 16px',
   },
   kpiGrid: {
     display: 'grid', gap: 12,
@@ -830,7 +830,7 @@ const pg: Record<string, React.CSSProperties> = {
   rowOdd:  { background: '#0f172a55' },
   brokerBadge: {
     background: 'var(--accent-edge)', border: '1px solid #1d4ed8', borderRadius: 4,
-    color: '#93c5fd', fontSize: 11, fontWeight: 700, padding: '2px 7px',
+    color: 'var(--info)', fontSize: 11, fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {
     background: '#ef444422', border: '1px solid #ef4444', borderRadius: 10,

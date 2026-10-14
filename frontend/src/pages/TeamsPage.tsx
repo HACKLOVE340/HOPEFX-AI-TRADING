@@ -178,7 +178,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                   <option value="viewer">Viewer</option>
                 </select>
                 <button onClick={() => inviteMut.mutate()} disabled={!inviteEmail.trim() || inviteMut.isPending}
-                  style={{ padding: '8px 14px', background: 'var(--accent)', color: '#fff', border: 'none',
+                  style={{ padding: '8px 14px', background: 'var(--accent)', color: 'var(--text)', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!inviteEmail.trim() || inviteMut.isPending) ? 0.5 : 1 }}>
                   Invite
@@ -312,7 +312,7 @@ const TeamsPage: React.FC = () => {
             <Repeat size="1em" aria-hidden /> Copy Trading
           </button>
           <button onClick={() => setShowCreate(s => !s)}
-            style={{ padding: '9px 18px', background: 'var(--link)', color: '#fff', border: 'none',
+            style={{ padding: '9px 18px', background: 'var(--link)', color: 'var(--text)', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             + New Team
           </button>
@@ -336,7 +336,7 @@ const TeamsPage: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={!newName.trim() || createMut.isPending}
-              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--text)', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: (!newName.trim() || createMut.isPending) ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create'}

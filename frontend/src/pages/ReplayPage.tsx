@@ -391,7 +391,7 @@ const ReplayPage: React.FC = () => {
               <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <button onClick={() => setShowCreate((s: boolean) => !s)}
-              style={{ padding: '7px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '7px 16px', background: 'var(--link)', color: 'var(--text)', border: 'none',
                 borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               + New Session
             </button>
@@ -436,7 +436,7 @@ const ReplayPage: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={createMut.isPending}
-              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--text)', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: createMut.isPending ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create Session'}
@@ -605,7 +605,7 @@ const ReplayPage: React.FC = () => {
               <button onClick={() => stepMut.mutate(selected.session_id)}
                 disabled={stepMut.isPending || selected.status === 'finished'}
                 title="Step one bar (→)"
-                style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+                style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--text)', border: 'none',
                   borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                   opacity: (stepMut.isPending || selected.status === 'finished') ? 0.5 : 1 }}>
                 <SkipForward size="1em" aria-hidden /> Step
@@ -615,7 +615,7 @@ const ReplayPage: React.FC = () => {
                 title="Play/Pause (Space)"
                 style={{ padding: '8px 16px',
                   background: autoPlay ? 'var(--loss)' : 'var(--gain)',
-                  color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
+                  color: 'var(--text)', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                   opacity: selected.status === 'finished' ? 0.5 : 1 }}>
                 {autoPlay ? <><Pause size="1em" aria-hidden="true" /> Pause</> : '▶ Play'}
               </button>
@@ -640,7 +640,7 @@ const ReplayPage: React.FC = () => {
                     borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
                 <button onClick={() => runMut.mutate({ id: selected.session_id, bars: runBars })}
                   disabled={runMut.isPending || selected.status === 'finished'}
-                  style={{ padding: '8px 14px', background: 'var(--warn)', color: '#000', border: 'none',
+                  style={{ padding: '8px 14px', background: 'var(--warn)', color: 'var(--on-warn)', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (runMut.isPending || selected.status === 'finished') ? 0.5 : 1 }}>
                   Run {runBars}

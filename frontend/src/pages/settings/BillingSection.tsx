@@ -207,7 +207,7 @@ const BillingSection: React.FC = () => {
               {highlight && (
                 <div style={{
                   position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)',
-                  background: 'var(--link)', color: '#fff', fontSize: 'var(--fs-micro)', fontWeight: 700,
+                  background: 'var(--link)', color: 'var(--text)', fontSize: 'var(--fs-micro)', fontWeight: 700,
                   padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap',
                 }}>
                   MOST POPULAR

@@ -195,8 +195,21 @@ describe('design tokens — index.css', () => {
     // Green and red mean price direction platform-wide. A surface that
     // restyles them teaches the operator a second vocabulary for the one
     // thing that must never be ambiguous.
-    for (const token of ['--bull', '--bear', '--gain', '--loss']) {
-      expect(ai.has(token), `${token} must not be redefined for the AI surface`).toBe(false);
+    //
+    // F-106: this asserted the ABSENCE of the keys, which delivers the opposite
+    // of the intent. A key the AI scope does not declare is inherited from the
+    // document's theme, so the light theme handed this dark surface its own
+    // light-theme green — 3.33:1 on the AI surface's ground, and a *different*
+    // green from the one the dark dashboard uses, which is the second
+    // vocabulary this test exists to prevent. Asserting the VALUE is the same
+    // statement and the true one: these are the dark theme's, because this
+    // surface's ground is the dark theme's.
+    for (const token of ['--bull', '--bear', '--gain', '--loss', '--warn', '--info']) {
+      expect(ai.get(token), `${token} must be declared on the AI surface`).toBeDefined();
+      expect(
+        ai.get(token),
+        `${token} must carry the dark theme's value on the AI surface, or a green number means two things`,
+      ).toBe(base.get(token));
     }
   });
 
@@ -318,6 +331,12 @@ describe('F-38 — every text token clears AA on every surface it can land on', 
     // failures over a set it had never looked at. --ok was 3.85:1 on the light
     // ground before this line existed.
     '--ok', '--degraded', '--failed', '--ai-model', '--bull', '--bear',
+    // F-106: `--info` has existed in both themes since the palette was written
+    // and was never in this list — the same shape as the line above it. It
+    // measures 10.04:1 in the dark theme and 4.94:1 in the light one, so the
+    // token was fine; the gate was simply not looking at it. A token nobody
+    // measures is a token that cannot fail.
+    '--info',
   ];
   const SURFACES = ['--bg', '--surface', '--raised', '--sunken', '--surface-hover'];
 
@@ -357,6 +376,35 @@ describe('F-38 — every text token clears AA on every surface it can land on', 
     ['[data-theme="light"]', light],
     ['[data-surface="ai"]', ai],
   ];
+
+  /**
+   * ── F-106: a scope that is dark in both themes must declare its own hues ──
+   *
+   * The gate above resolves a token a scoped block does not declare from the
+   * base palette. That is right for a scope that has no opinion: `[data-density]`
+   * blocks change measures and inherit colour. It is wrong for
+   * `[data-surface="ai"]`, which DOES have an opinion — its ground is
+   * `--ai-ground`, the same near-black in both themes. For a token it declines
+   * to declare, the value that actually reaches the element is the one the
+   * document's theme chose, so in the light theme this surface rendered light
+   * green and light red on its own dark ground: `--gain` 3.33:1, `--loss`
+   * 3.35:1, `--warn` 3.35:1, `--bull` 3.33:1, `--bear` 3.32:1.
+   *
+   * The ratio gate could not see it, because the ratio it computed was base's
+   * dark green on the AI surface's dark ground — the correct pair for a
+   * question nobody had asked. So this asserts the DECLARATION, which is the
+   * property that was actually false, and it names the token that is missing
+   * rather than the ratio that is right by accident.
+   */
+  it('[data-surface="ai"] declares every text token it can paint', () => {
+    const missing = TEXT_TOKENS.filter((token) => !ai.has(token));
+    expect(
+      missing,
+      `this scope is dark in both themes, so a token it inherits is a token the ` +
+        `LIGHT theme can hand it. Declare these in the [data-surface="ai"] block:\n  ` +
+        missing.join('\n  '),
+    ).toEqual([]);
+  });
 
   it.each(themes)('%s: no token on any surface is below the floor', (_themeName, scoped) => {
     const value = palette(scoped);

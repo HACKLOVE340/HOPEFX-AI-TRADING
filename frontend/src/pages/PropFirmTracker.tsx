@@ -503,7 +503,7 @@ const PropFirmTracker: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:        { padding: 24, maxWidth: 700, margin: '0 auto' },
   header:      { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 },
-  title:       { fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: 0, flex: 1 },
+  title:       { fontSize: 22, fontWeight: 700, color: 'var(--text)', margin: 0, flex: 1 },
   loading:     { textAlign: 'center', color: tokenColor('--text-muted'), padding: 48 },
   notice:      { background: tokenColor('--raised'), border: '1px solid var(--border-strong)', borderRadius: 8, color: tokenColor('--text-dim'), padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)' },
   errorBox:    { background: tokenColor('--loss'), border: '1px solid #7f1d1d', borderRadius: 8, color: tokenColor('--loss'), padding: '12px 16px', marginBottom: 16, fontSize: 13 },
@@ -511,7 +511,7 @@ const s: Record<string, React.CSSProperties> = {
   equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },
   equityCard:  { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' },
   equityLabel: { fontSize: 11, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
-  equityValue: { fontSize: 22, fontWeight: 700, fontFamily: 'monospace', color: '#f1f5f9' },
+  equityValue: { fontSize: 22, fontWeight: 700, fontFamily: 'monospace', color: 'var(--text)' },
   progressCard:{ background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
   pnlRow:      { display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0' },
 };

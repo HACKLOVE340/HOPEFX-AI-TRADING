@@ -93,7 +93,7 @@ const NotFound: React.FC = () => {
             background:   'var(--link)',
             border:       'none',
             borderRadius: '8px',
-            color:        '#fff',
+            color:        'var(--text)',
             cursor:       'pointer',
             fontSize:     '0.875rem',
             fontWeight:   600,

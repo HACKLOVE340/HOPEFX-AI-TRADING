@@ -41,7 +41,7 @@ const s = {
   input:   { width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', boxSizing: 'border-box' } as React.CSSProperties,
   textarea:{ width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', resize: 'vertical', minHeight: 100, boxSizing: 'border-box' } as React.CSSProperties,
   select:  { width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none' } as React.CSSProperties,
-  btn:     { padding: '10px 20px', background: 'var(--warn)', color: '#0a0e1a', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
+  btn:     { padding: '10px 20px', background: 'var(--warn)', color: 'var(--on-warn)', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
   btnSec:  { padding: '10px 20px', background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--border-strong)', borderRadius: 6, fontWeight: 600, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
   field:   { marginBottom: 14 } as React.CSSProperties,
   row:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--border)' } as React.CSSProperties,

@@ -137,6 +137,23 @@
     --gain:          #2fbf71;
     --loss:          #e7595d;
     --warn:          #f5a524;   /* needs attention, not yet a loss          */
+
+    /* F-108. The stock Tailwind hue families (green/red/amber/blue/violet and
+       their aliases) were fixed hex ramps, so `text-green-400` painted the
+       DARK theme's green in the light theme: 2.38:1 on white on /sub-accounts,
+       1.85:1 on /superadmin, `text-amber-400` 1.67:1, `text-blue-400` 1.61:1.
+       A colour literal cannot answer to `[data-theme]`, and a Tailwind config
+       is where 311 class sites get theirs. The ink and mid steps (300-700) now
+       read the family's ROLE token as a triplet, so `bg-red-500/20` is still a
+       20 % tint and `text-green-400` is still the gain colour — in the theme
+       that is actually active. The tint steps (50-200) and the deep panel
+       steps (800-950) keep their literals on F-103's ledger.
+    */
+    --gain-rgb:          47 191 113;
+    --loss-rgb:          231 89 93;
+    --warn-rgb:          245 165 36;
+    --link-rgb:          217 190 140;
+    --ai-model-rgb:      167 139 250;
     /* A destructive control's fill and edge: the wash is --loss held back far
        enough that --loss text stays legible on it. Declared so a light theme can
        answer differently, which an inline `#ef444422` never could. */
@@ -461,6 +478,11 @@
     --gain:  #147745;
     --loss:  #bf353a;
     --warn:  #87620e;
+    --gain-rgb:          20 119 69;
+    --loss-rgb:          191 53 58;
+    --warn-rgb:          135 98 14;
+    --link-rgb:          122 90 23;
+    --ai-model-rgb:      109 67 214;
     --loss-wash:  rgba(198, 55, 60, .10);
     --loss-edge:  rgba(198, 55, 60, .32);
 
@@ -594,6 +616,28 @@
     --ok:            #2fbf71;
     --degraded:      #f5a524;
     --failed:        #e65156;
+
+    /* F-106. The four tokens above were declared here; the semantic HUES were
+       not, and a scoped palette that does not declare a token inherits it from
+       the theme. This surface is dark in both themes (--bg is --ai-ground), so
+       in the LIGHT theme it was painting light-theme green on its own dark
+       ground: --gain #147745 measured 3.33:1 on --surface, --loss 3.35:1,
+       --warn 3.35:1, --bull 3.33:1, --bear 3.32:1 — money, direction and
+       attention labels, all under the floor, none of them measured, because
+       the gate resolved a missing key from the base palette instead of asking
+       why it was missing. The values below are the dark theme's, which is what
+       this surface is. */
+    --gain:          #2fbf71;
+    --loss:          #e7595d;
+    --warn:          #f5a524;
+    --bull:          #22c55e;
+    --bear:          #f54966;
+    --info:          #7dd3fc;
+    --gain-rgb:          47 191 113;
+    --loss-rgb:          231 89 93;
+    --warn-rgb:          245 165 36;
+    --link-rgb:          217 190 140;
+    --ai-model-rgb:      167 139 250;
     --e-1: 0 1px 2px rgba(0, 0, 0, .55);
     --e-2: 0 1px 2px rgba(0, 0, 0, .55), 0 10px 30px -14px rgba(0, 0, 0, .85);
     --e-3: 0 28px 70px -24px rgba(0, 0, 0, .90);

@@ -258,10 +258,10 @@ const HealthEnginePanel: React.FC = () => {
       {report && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 16 }}>
           {[
-            { label: 'Total', value: report.total_components, color: '#94a3b8' },
-            { label: 'OK', value: report.ok_count, color: '#22c55e' },
-            { label: 'Warnings', value: report.warning_count, color: '#f59e0b' },
-            { label: 'Errors', value: report.error_count, color: '#ef4444' },
+            { label: 'Total', value: report.total_components, color: 'var(--text-muted)' },
+            { label: 'OK', value: report.ok_count, color: 'var(--gain)' },
+            { label: 'Warnings', value: report.warning_count, color: 'var(--warn)' },
+            { label: 'Errors', value: report.error_count, color: 'var(--loss)' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 0', textAlign: 'center' }}>
               <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
@@ -507,13 +507,13 @@ const DiagnosticsPanel: React.FC = () => {
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
             {[
               { label: 'Health Score', value: score !== null ? `${score}%` : '—', color: scoreColor },
-              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: '#94a3b8' },
-              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: '#22c55e' },
-              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: '#f59e0b' },
-              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: '#ef4444' },
-              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: '#dc2626' },
+              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: 'var(--text-muted)' },
+              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: 'var(--gain)' },
+              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: 'var(--warn)' },
+              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: 'var(--loss)' },
+              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: 'var(--loss)' },
               { label: 'Healer Running', value: summary.healer_running ? 'YES' : 'NO', color: summary.healer_running ? '#22c55e' : '#ef4444' },
-              { label: 'Drift Events', value: String(summary.healer_drift_events ?? 0), color: '#f59e0b' },
+              { label: 'Drift Events', value: String(summary.healer_drift_events ?? 0), color: 'var(--warn)' },
               { label: 'Patches Applied', value: String(summary.healer_patches_applied ?? 0), color: 'var(--focus)' },
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
@@ -1078,10 +1078,10 @@ const SystemReliabilitySection: React.FC = () => {
         {status && (
           <div style={{ display: 'flex', gap: 16, marginTop: 16, flexWrap: 'wrap' }}>
             {[
-              { label: 'Total', value: status.total_components, color: '#94a3b8' },
-              { label: 'Healthy', value: status.ok_count, color: '#22c55e' },
-              { label: 'Warning', value: status.warning_count, color: '#f59e0b' },
-              { label: 'Error', value: status.error_count, color: '#ef4444' },
+              { label: 'Total', value: status.total_components, color: 'var(--text-muted)' },
+              { label: 'Healthy', value: status.ok_count, color: 'var(--gain)' },
+              { label: 'Warning', value: status.warning_count, color: 'var(--warn)' },
+              { label: 'Error', value: status.error_count, color: 'var(--loss)' },
               { label: 'Probe Time', value: `${status.probe_duration_ms}ms`, color: 'var(--focus)' },
             ].map((m) => (
               <div key={m.label} style={{
@@ -1162,7 +1162,7 @@ const SystemReliabilitySection: React.FC = () => {
           {tracesErr && <ActionBanner message={tracesErr} ok={false} onDismiss={() => setTracesErr('')} />}
           {traceTestResult && (
             <div style={{ background: 'var(--gain)', border: '1px solid var(--gain)', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 'var(--fs-body)'}}>
-              <CheckCircle2 size="1em" aria-hidden /> Test trace emitted — trace_id: <code style={{ color: '#86efac' }}>{String(traceTestResult.trace_id)}</code>
+              <CheckCircle2 size="1em" aria-hidden /> Test trace emitted — trace_id: <code style={{ color: 'var(--gain)' }}>{String(traceTestResult.trace_id)}</code>
               {' | '}DB: <strong>{String((traceTestResult.probes as Record<string,string>)?.database)}</strong>
               {' | '}Redis: <strong>{String((traceTestResult.probes as Record<string,string>)?.redis)}</strong>
               {' | '}Broker: <strong>{String((traceTestResult.probes as Record<string,string>)?.broker)}</strong>
@@ -1199,9 +1199,9 @@ const SystemReliabilitySection: React.FC = () => {
             <>
               <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
                 {[
-                  { label: 'Passed', value: selfTest.passed, color: '#22c55e' },
-                  { label: 'Failed', value: selfTest.failed, color: '#ef4444' },
-                  { label: 'Total', value: selfTest.total, color: '#94a3b8' },
+                  { label: 'Passed', value: selfTest.passed, color: 'var(--gain)' },
+                  { label: 'Failed', value: selfTest.failed, color: 'var(--loss)' },
+                  { label: 'Total', value: selfTest.total, color: 'var(--text-muted)' },
                   { label: 'Duration', value: `${selfTest.duration_ms}ms`, color: 'var(--focus)' },
                 ].map((m) => (
                   <div key={m.label} style={{

@@ -231,8 +231,8 @@ export const ROLE_COLORS: Record<UserRole, string> = {
 };
 
 export const ROLE_BADGE_STYLES: Record<UserRole, { bg: string; color: string; border: string }> = {
-  user:       { bg: '#1e293b', color: '#94a3b8', border: '#334155' },
+  user:       { bg: 'var(--raised)', color: 'var(--text-muted)', border: 'var(--border)' },
   trader:     { bg: 'var(--accent-soft)', color: 'var(--focus)', border: 'var(--accent)' },
-  admin:      { bg: '#2e1065', color: '#c084fc', border: '#7c3aed' },
-  superadmin: { bg: '#450a0a', color: '#fca5a5', border: '#dc2626' },
+  admin:      { bg: 'var(--raised)', color: 'var(--ai-model)', border: 'var(--ai-model)' },
+  superadmin: { bg: 'var(--raised)', color: 'var(--loss)', border: 'var(--loss)' },
 };

@@ -32,10 +32,10 @@ import { useStore, selectWsStatus, useHasHydrated, selectIsAuth, selectSignals, 
 const TRADE_CROSS_LINKS = [
   { label: 'Trading Terminal', href: '/terminal',       icon: Monitor, color: 'var(--link)' },
   { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: 'var(--focus)' },
-  { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: '#34d399' },
-  { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: '#f59e0b' },
+  { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: 'var(--gain)' },
+  { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: 'var(--warn)' },
   { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: 'var(--ai-model)' },
-  { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: '#f97316' },
+  { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: 'var(--warn)' },
 ];
 import { usePositions, useAccount } from '../hooks/useOrchestratorData';
 import { tradingApi } from '../hooks/useApi';

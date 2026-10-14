@@ -358,12 +358,12 @@ const GeopoliticalRiskPage: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
-        { label: 'Research',          href: '/research',    icon: Microscope, color: '#a78bfa' },
+        { label: 'Research',          href: '/research',    icon: Microscope, color: 'var(--ai-model)' },
         { label: 'Correlation',       href: '/correlation', icon: Link2, color: 'var(--focus)' },
-        { label: 'Economic Calendar', href: '/calendar',    icon: Calendar, color: '#f97316' },
-        { label: 'Nuclear AI',        href: '/nuclear',     icon: Radiation, color: '#ef4444' },
-        { label: 'Signal Feed',       href: '/signals',     icon: Radio, color: '#4ade80' },
-        { label: 'Trade XAU/USD',     href: '/trade',       icon: Zap, color: '#fbbf24' },
+        { label: 'Economic Calendar', href: '/calendar',    icon: Calendar, color: 'var(--warn)' },
+        { label: 'Nuclear AI',        href: '/nuclear',     icon: Radiation, color: 'var(--loss)' },
+        { label: 'Signal Feed',       href: '/signals',     icon: Radio, color: 'var(--gain)' },
+        { label: 'Trade XAU/USD',     href: '/trade',       icon: Zap, color: 'var(--warn)' },
       ]} />
       <RelatedPages
         links={[

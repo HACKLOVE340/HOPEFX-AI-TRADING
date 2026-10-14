@@ -379,11 +379,11 @@ const MobilePage: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Related" links={[
-        { label: 'Security',      href: '/settings?tab=security', icon: ShieldCheck, color: '#f87171' },
-        { label: 'Notifications', href: '/notifications',         icon: Bell, color: '#f59e0b' },
+        { label: 'Security',      href: '/settings?tab=security', icon: ShieldCheck, color: 'var(--loss)' },
+        { label: 'Notifications', href: '/notifications',         icon: Bell, color: 'var(--warn)' },
         { label: 'Profile',       href: '/profile',               icon: User, color: 'var(--focus)' },
-        { label: 'Settings',      href: '/settings',              icon: Settings, color: '#94a3b8' },
-        { label: 'Dashboard',     href: '/dashboard',             icon: BarChart3, color: '#4ade80' },
+        { label: 'Settings',      href: '/settings',              icon: Settings, color: 'var(--text-muted)' },
+        { label: 'Dashboard',     href: '/dashboard',             icon: BarChart3, color: 'var(--gain)' },
       ]} />
     </PageShell>
   );

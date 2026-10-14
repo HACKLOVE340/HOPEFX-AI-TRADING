@@ -217,7 +217,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
           <button onClick={() => onCreate({ title, template, symbol, timeframe, description })}
             disabled={!title.trim() || !template || creating}
-            style={{ flex: 1, padding: '9px 0', background: 'var(--accent)', color: '#fff', border: 'none',
+            style={{ flex: 1, padding: '9px 0', background: 'var(--accent)', color: 'var(--text)', border: 'none',
               borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: creating ? 'not-allowed' : 'pointer',
               opacity: (!title.trim() || !template || creating) ? 0.5 : 1 }}>
             {creating ? 'Creating…' : 'Create Notebook'}
@@ -285,7 +285,7 @@ const ResearchPage: React.FC = () => {
       width="wide" title="Research"
       subtitle="AI-powered market analysis notebooks — enterprise tier"
       actions={<><button onClick={() => setShowCreate(true)}
-          style={{ padding: '9px 18px', background: 'var(--accent)', color: '#fff', border: 'none',
+          style={{ padding: '9px 18px', background: 'var(--accent)', color: 'var(--text)', border: 'none',
             borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
           + New Notebook
         </button></>}
@@ -355,7 +355,7 @@ const ResearchPage: React.FC = () => {
                   aria-label="Run notebook"
                   title={canRun ? undefined : NOTEBOOK_RESTRICTED_MESSAGE}
                   disabled={!canRun || runMut.isPending || selected.status === 'running'}
-                  style={{ padding: '7px 14px', background: 'var(--gain)', color: '#fff', border: 'none',
+                  style={{ padding: '7px 14px', background: 'var(--gain)', color: 'var(--text)', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!canRun || runMut.isPending || selected.status === 'running') ? 0.5 : 1 }}>
                   {selected.status === 'running' ? <><Hourglass size="1em" aria-hidden="true" /> Running…</> : <><Play size="1em" aria-hidden="true" /> Run</>}

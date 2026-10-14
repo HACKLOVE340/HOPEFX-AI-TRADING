@@ -56,7 +56,7 @@ const C = {
   hull: 'rgba(14,23,40,.82)',
   edge: '#1e2d47',
   edge2: '#2b3d5c',
-  text: '#e7edf7',
+  text: 'var(--text)',
   dim: '#a7b5c9',
   quiet: '#70809a',
   core: 'var(--link)',

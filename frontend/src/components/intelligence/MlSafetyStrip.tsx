@@ -21,10 +21,10 @@ const Pill: React.FC<{
   title?: string;
 }> = ({ label, value, tone, title }) => {
   const colors = {
-    ok:    { fg: '#22c55e', bg: 'rgba(34,197,94,0.10)',  bd: 'rgba(34,197,94,0.30)'  },
-    warn:  { fg: '#fbbf24', bg: 'rgba(251,191,36,0.10)', bd: 'rgba(251,191,36,0.30)' },
-    bad:   { fg: '#f87171', bg: 'rgba(248,113,113,0.10)',bd: 'rgba(248,113,113,0.30)'},
-    muted: { fg: '#94a3b8', bg: 'rgba(148,163,184,0.08)',bd: '#1e293b'               },
+    ok:    { fg: 'var(--gain)', bg: 'var(--raised)',  bd: 'rgba(34,197,94,0.30)'  },
+    warn:  { fg: 'var(--warn)', bg: 'var(--raised)', bd: 'rgba(251,191,36,0.30)' },
+    bad:   { fg: 'var(--loss)', bg: 'var(--raised)',bd: 'rgba(248,113,113,0.30)'},
+    muted: { fg: 'var(--text-muted)', bg: 'var(--raised)',bd: '#1e293b'               },
   }[tone];
   return (
     <div title={title} style={{

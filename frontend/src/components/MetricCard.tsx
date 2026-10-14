@@ -32,11 +32,11 @@ interface MetricCardProps {
 }
 
 const ACCENT_CLASSES: Record<string, { border: string; iconBg: string }> = {
-  blue:   { border: 'border-blue-500/30',   iconBg: 'bg-blue-500/10 text-blue-400' },
-  green:  { border: 'border-green-500/30',  iconBg: 'bg-green-500/10 text-green-400' },
-  red:    { border: 'border-red-500/30',    iconBg: 'bg-red-500/10 text-red-400' },
-  amber:  { border: 'border-amber-500/30',  iconBg: 'bg-amber-500/10 text-amber-400' },
-  purple: { border: 'border-purple-500/30', iconBg: 'bg-purple-500/10 text-purple-400' },
+  blue:   { border: 'border-blue-500/30',   iconBg: 'bg-[var(--raised)] text-[var(--link)]' },
+  green:  { border: 'border-green-500/30',  iconBg: 'bg-[var(--raised)] text-[var(--gain)]' },
+  red:    { border: 'border-red-500/30',    iconBg: 'bg-[var(--raised)] text-[var(--loss)]' },
+  amber:  { border: 'border-amber-500/30',  iconBg: 'bg-[var(--raised)] text-[var(--warn)]' },
+  purple: { border: 'border-purple-500/30', iconBg: 'bg-[var(--raised)] text-[var(--ai-model)]' },
 };
 
 export const MetricCard: React.FC<MetricCardProps> = ({

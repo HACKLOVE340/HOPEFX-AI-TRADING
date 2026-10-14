@@ -101,9 +101,9 @@ const FeatureFlagsSection: React.FC = () => {
       <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
         {[
           { label: 'Total Flags',  value: flags.length,   color: 'var(--link)' },
-          { label: 'Enabled',      value: enabledCount,   color: '#22c55e' },
-          { label: 'Disabled',     value: disabledCount,  color: '#64748b' },
-          { label: 'With Overrides', value: flags.filter(f => f.user_overrides > 0).length, color: '#f59e0b' },
+          { label: 'Enabled',      value: enabledCount,   color: 'var(--gain)' },
+          { label: 'Disabled',     value: disabledCount,  color: 'var(--text-muted)' },
+          { label: 'With Overrides', value: flags.filter(f => f.user_overrides > 0).length, color: 'var(--warn)' },
         ].map(s => (
           <div key={s.label} style={{
             flex: 1, background: 'var(--surface)', border: '1px solid var(--border)',

@@ -57,7 +57,7 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
       const isLast = idx === items.length - 1;
       return (
         <React.Fragment key={idx}>
-          <ChevronRight size={11} strokeWidth={2} aria-hidden style={{ color: '#2d3f55', flexShrink: 0 }} />
+          <ChevronRight size={11} strokeWidth={2} aria-hidden style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
           {item.href && !isLast ? (
             <Link
               to={item.href}

@@ -364,7 +364,7 @@ const PatternDetector: React.FC = () => {
               <span style={{ fontSize: 32, marginBottom: 12 }}><TrendingDown size="1em" aria-hidden /></span>
               <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 Insufficient price history for{' '}
-                <strong style={{ color: '#fde68a' }}>{data.symbol}</strong> / {timeframe}
+                <strong style={{ color: 'var(--warn)' }}>{data.symbol}</strong> / {timeframe}
                 {typeof data.bars === 'number' ? ` — only ${data.bars} bar${data.bars === 1 ? '' : 's'}` : ''}.
               </p>
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
@@ -445,11 +445,11 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '5px 9px', cursor: 'pointer',
     fontWeight: 500,
   },
-  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: '#fff' },
+  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: 'var(--text)' },
 
   scanBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600,
+    color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 600,
     padding: '9px 22px', cursor: 'pointer', whiteSpace: 'nowrap',
   },
   scanBtnDisabled: { opacity: 0.6, cursor: 'not-allowed' },

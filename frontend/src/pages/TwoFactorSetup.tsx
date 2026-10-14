@@ -518,8 +518,8 @@ const TwoFactorSetup: React.FC = () => {
       <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
         { label: 'Settings', icon: Settings,  href: '/settings',  color: 'var(--focus)' },
         { label: 'Profile', icon: User,   href: '/profile',   color: 'var(--ai-model)' },
-        { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: '#fbbf24' },
-        { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: '#34d399' },
+        { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: 'var(--warn)' },
+        { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: 'var(--gain)' },
       ]}/>
     </PageShell>
   );
@@ -536,7 +536,7 @@ const s: Record<string, React.CSSProperties> = {
   cardTitle:    { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' },
   cardText:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: '0 0 20px', lineHeight: 1.6 },
   btn:          { display: 'block', width: '100%', background: 'var(--link)', border: 'none',
-    borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
+    borderRadius: 8, color: 'var(--text)', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
     padding: '12px 0', transition: 'opacity 0.15s' },
   btnSecondary: { display: 'block', width: '100%', background: 'var(--surface-hover)', border: 'none',
     borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 500, cursor: 'pointer',

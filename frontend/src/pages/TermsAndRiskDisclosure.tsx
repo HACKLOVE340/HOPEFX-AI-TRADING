@@ -334,7 +334,7 @@ const s: Record<string, React.CSSProperties> = {
   navBtn: {
     background: 'var(--link)',
     border: 'none',
-    color: '#fff',
+    color: 'var(--text)',
     fontSize: 'var(--fs-body)',
     fontWeight: 600,
     cursor: 'pointer',

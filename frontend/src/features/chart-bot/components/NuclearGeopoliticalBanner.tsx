@@ -188,7 +188,7 @@ const s: Record<string, React.CSSProperties> = {
   severityBadge: {
     width: 44, height: 44, borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 'var(--fs-title)', fontWeight: 900, color: '#000',
+    fontSize: 'var(--fs-title)', fontWeight: 900, color: 'var(--on-danger)',
     flexShrink: 0,
     transition: 'background 0.4s ease, box-shadow 0.4s ease',
   },

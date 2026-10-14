@@ -313,7 +313,7 @@ const CopyTrading: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', marginBottom: 20 }}>Browse top traders and start copying to see your sessions here.</div>
               <button
                 onClick={() => setActiveTab('browse')}
-                style={{ background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '10px 24px' }}
+                style={{ background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '10px 24px' }}
               >
                 <Search size="1em" aria-hidden /> Browse Traders
               </button>

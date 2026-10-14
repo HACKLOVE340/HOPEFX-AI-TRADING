@@ -240,7 +240,7 @@ function TradeBreakdown({ trades }: { trades: Trade[] }) {
   const maxAbsPnl = Math.max(...symbolRows.map(([, d]) => Math.abs(d.pnl ?? 0)), 1);
 
   const rows = [
-    { label: 'Closed trades',  value: closed.length.toString(),                                    color: '#f1f5f9' },
+    { label: 'Closed trades',  value: closed.length.toString(),                                    color: 'var(--text)' },
     { label: 'Wins',           value: wins.length.toString(),                                       color: 'var(--gain)' },
     { label: 'Losses',         value: losses.length.toString(),                                     color: 'var(--loss)' },
     { label: 'Total P&L',      value: fmtPnl(totalPnl),                                            color: totalPnl >= 0 ? 'var(--gain)' : 'var(--loss)' },
@@ -470,7 +470,7 @@ const Performance: React.FC = () => {
               description="Make your first trade to start tracking equity curve, Sharpe ratio, win rate, and drawdown metrics."
               action={
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
+                  <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
                     <Zap size="1em" aria-hidden /> Start Trading
                   </Link>
                   <Link to="/ai-strategy" style={{ padding: '8px 18px', background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-block' }}>
@@ -686,11 +686,11 @@ const Performance: React.FC = () => {
 
       <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
         { label: 'P&L Dashboard', icon: Banknote,  href: '/pnl',           color: 'var(--focus)' },
-        { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',     color: '#a78bfa' },
-        { label: 'Trade Journal', icon: NotebookPen,   href: '/journal',       color: '#fbbf24' },
-        { label: 'TCA', icon: BarChart3,             href: '/tca',           color: '#34d399' },
-        { label: 'AI Strategy', icon: Bot,     href: '/ai-strategy',   color: '#f97316' },
-        { label: 'Walk-Forward', icon: TrendingUp,    href: '/walk-forward',  color: '#4ade80' },
+        { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',     color: 'var(--ai-model)' },
+        { label: 'Trade Journal', icon: NotebookPen,   href: '/journal',       color: 'var(--warn)' },
+        { label: 'TCA', icon: BarChart3,             href: '/tca',           color: 'var(--gain)' },
+        { label: 'AI Strategy', icon: Bot,     href: '/ai-strategy',   color: 'var(--warn)' },
+        { label: 'Walk-Forward', icon: TrendingUp,    href: '/walk-forward',  color: 'var(--gain)' },
       ]}/>
 
     </PageShell>

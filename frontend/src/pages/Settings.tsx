@@ -237,7 +237,7 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
     </div>
     <Link to="/pricing" style={{
       display: 'inline-block', padding: '10px 24px',
-      background: 'var(--link)', color: '#fff', borderRadius: 8,
+      background: 'var(--link)', color: 'var(--text)', borderRadius: 8,
       fontWeight: 600, fontSize: 'var(--fs-body)', textDecoration: 'none',
     }}>
       View Plans

@@ -62,3 +62,29 @@ export function tokenColor(token: string, fallback?: string): string {
 export function invalidateTokenColorCache(): void {
   cache.clear();
 }
+
+/**
+ * onColour — the ink that belongs on a solid semantic fill.
+ *
+ * A fill the code chooses at runtime (`severityColor`, `actionColor`, a
+ * direction) cannot carry a static ink: the palette's semantic hues are bright
+ * in the dark theme and dark in the light one, so `#000` is legible on one and
+ * invisible on the other. `--on-*` tokens flip with the fill they sit on, and
+ * this maps a fill to its own.
+ *
+ * Used by the severity and direction badges, which are the four places where
+ * the fill is a variable rather than a declaration.
+ */
+const ON_COLOUR: Record<string, string> = {
+  '--loss': '--on-danger', '--failed': '--on-danger', '--bear': '--on-danger',
+  '--gain': '--on-gain', '--bull': '--on-gain', '--ok': '--on-gain',
+  '--warn': '--on-warn', '--degraded': '--on-warn',
+  '--accent': '--accent-ink', '--link': '--accent-ink', '--focus': '--accent-ink',
+  '--ai-model': '--accent-ink', '--info': '--accent-ink',
+};
+
+export function onColour(fill: string): string {
+  const match = /var\(\s*(--[a-z0-9-]+)\s*\)|^(--[a-z0-9-]+)$/i.exec(fill.trim());
+  const token = match ? (match[1] ?? match[2])! : '';
+  return `var(${ON_COLOUR[token] ?? '--text'})`;
+}

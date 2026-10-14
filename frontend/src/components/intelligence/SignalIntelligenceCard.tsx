@@ -18,14 +18,14 @@ const STRENGTH_META: Record<SignalStrength, { label: string; color: string }> = 
   very_strong: { label: 'Very Strong', color: 'var(--gain)' },
   strong:      { label: 'Strong',      color: 'var(--gain)' },
   moderate:    { label: 'Moderate',    color: 'var(--warn)' },
-  weak:        { label: 'Weak',        color: '#fb923c' },
+  weak:        { label: 'Weak',        color: 'var(--warn)' },
   very_weak:   { label: 'Very Weak',   color: 'var(--loss)' },
 };
 
 const dirMeta = (d: EngineSignal['direction']) =>
-  d === 'buy'  ? { label: 'BUY',  color: '#22c55e', arrow: '▲' } :
-  d === 'sell' ? { label: 'SELL', color: '#f87171', arrow: '▼' } :
-                 { label: 'HOLD', color: '#94a3b8', arrow: '■' };
+  d === 'buy'  ? { label: 'BUY',  color: 'var(--gain)', arrow: '▲' } :
+  d === 'sell' ? { label: 'SELL', color: 'var(--loss)', arrow: '▼' } :
+                 { label: 'HOLD', color: 'var(--text-muted)', arrow: '■' };
 
 const num = (v: unknown, dp = 2): string =>
   typeof v === 'number' && Number.isFinite(v) ? v.toFixed(dp) : '—';

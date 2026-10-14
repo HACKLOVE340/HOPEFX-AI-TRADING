@@ -30,11 +30,11 @@ const TD_CROSS_LINKS = [
   { label: 'Trade',           href: '/trade',           icon: Zap, color: 'var(--link)' },
   { label: 'Portfolio',       href: '/portfolio',       icon: BarChart3, color: 'var(--accent)' },
   { label: 'Performance',     href: '/performance',     icon: TrendingUp, color: 'var(--link)' },
-  { label: 'AI Strategy',     href: '/ai-strategy',     icon: Bot, color: '#f59e0b' },
-  { label: 'Journal',         href: '/journal',         icon: NotebookPen, color: '#10b981' },
-  { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield,  color: '#ec4899' },
-  { label: 'Watchlist',       href: '/watchlist',       icon: Eye,  color: '#38bdf8' },
-  { label: 'Signals',         href: '/signals',         icon: Radio, color: '#a78bfa' },
+  { label: 'AI Strategy',     href: '/ai-strategy',     icon: Bot, color: 'var(--warn)' },
+  { label: 'Journal',         href: '/journal',         icon: NotebookPen, color: 'var(--gain)' },
+  { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield,  color: 'var(--accent)' },
+  { label: 'Watchlist',       href: '/watchlist',       icon: Eye,  color: 'var(--info)' },
+  { label: 'Signals',         href: '/signals',         icon: Radio, color: 'var(--ai-model)' },
 ];
 // useBootstrapData and useWebSocket are intentionally NOT imported here —
 // both are managed globally in AppShell (App.tsx) to prevent duplicate
@@ -57,13 +57,13 @@ const QuickActionBar: React.FC = () => {
     { label: 'Trade', icon: Zap,           path: '/trade',           color: 'var(--link)' },
     { label: 'Portfolio', icon: BarChart3,       path: '/portfolio',       color: 'var(--accent)' },
     { label: 'Analytics', icon: TrendingUp,       path: '/performance',     color: 'var(--link)' },
-    { label: 'AI Strategy', icon: Brain,     path: '/ai-strategy',     color: '#f59e0b' },
-    { label: 'Geopolitical', icon: Globe,    path: '/geopolitical',    color: '#f97316' },
-    { label: 'Journal', icon: NotebookPen,         path: '/journal',         color: '#10b981' },
-    { label: 'Risk Calc', icon: Shield,       path: '/risk-calculator', color: '#ec4899' },
-    { label: 'Signals', icon: RadioTower,         path: '/signals',         color: '#a78bfa' },
-    { label: 'Copy Trading', icon: Repeat,    path: '/copy-trading',    color: '#34d399' },
-    { label: 'Watchlist', icon: Eye,       path: '/watchlist',       color: '#38bdf8' },
+    { label: 'AI Strategy', icon: Brain,     path: '/ai-strategy',     color: 'var(--warn)' },
+    { label: 'Geopolitical', icon: Globe,    path: '/geopolitical',    color: 'var(--warn)' },
+    { label: 'Journal', icon: NotebookPen,         path: '/journal',         color: 'var(--gain)' },
+    { label: 'Risk Calc', icon: Shield,       path: '/risk-calculator', color: 'var(--accent)' },
+    { label: 'Signals', icon: RadioTower,         path: '/signals',         color: 'var(--ai-model)' },
+    { label: 'Copy Trading', icon: Repeat,    path: '/copy-trading',    color: 'var(--gain)' },
+    { label: 'Watchlist', icon: Eye,       path: '/watchlist',       color: 'var(--info)' },
   ];
 
   return (

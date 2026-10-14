@@ -244,7 +244,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
             background: maint.maintenance_mode ? 'var(--gain)' : 'var(--warn)',
-            color: '#fff', opacity: saving ? 0.7 : 1,
+            color: 'var(--text)', opacity: saving ? 0.7 : 1,
           }}
         >
           {maint.maintenance_mode
@@ -287,7 +287,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           style={{
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
-            background: 'var(--accent)', color: '#fff',
+            background: 'var(--accent)', color: 'var(--text)',
             opacity: (saving || !broadcast.title || !broadcast.body) ? 0.5 : 1,
           }}
         >

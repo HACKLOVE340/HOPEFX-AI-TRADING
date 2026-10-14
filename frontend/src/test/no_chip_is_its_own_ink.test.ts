@@ -33,7 +33,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { resolve, join, relative } from 'node:path';
 
 const SRC = resolve(__dirname, '..');
 
@@ -127,5 +127,55 @@ describe('F-105 — no element paints its text in the colour of its own backgrou
     // and the shape that is correct must NOT be caught
     const good = "{ background: 'var(--raised)', color: 'var(--loss)' }";
     expect(FILL.exec(good)?.[1]).not.toBe(INK.exec(good)?.[1]);
+  });
+});
+
+/**
+ * The same defect in the OTHER way this platform writes a style: a Tailwind
+ * class string. `'bg-red-500/20 text-red-400'` is a style object the JIT
+ * expands, and it took the F-108 remap to make its two halves the same hue
+ * again — a 20 % tint of `--loss` under `--loss` text, which no alpha fixes.
+ *
+ * The rule is by FAMILY rather than by token name because the family is the
+ * unit the author wrote: `bg-green-500` and `text-emerald-400` are the gain
+ * colour twice, whatever the CSS variable behind them is called.
+ */
+const FAMILY = {
+  green: 'gain', emerald: 'gain', teal: 'gain', lime: 'gain',
+  red: 'loss', rose: 'loss', pink: 'loss',
+  amber: 'warn', yellow: 'warn', orange: 'warn',
+  blue: 'link', sky: 'link', cyan: 'link', indigo: 'link',
+  purple: 'ai-model', violet: 'ai-model', fuchsia: 'ai-model',
+} as const;
+
+export function classPairViolations(source: { file: string; text: string }[]): string[] {
+  const failures: string[] = [];
+  for (const { file, text } of source) {
+    for (const m of text.matchAll(/(['"])((?:(?!\1)[^\n]){0,400}?)\1/g)) {
+      const body = m[2]!;
+      const grounds = new Set([...body.matchAll(/\bbg-([a-z]+)-\d{2,3}(?:\/\d+)?/g)].map((x) => x[1]!));
+      const inks = new Set([...body.matchAll(/\btext-([a-z]+)-\d{2,3}/g)].map((x) => x[1]!));
+      const shared = [...grounds]
+        .filter((f) => f in FAMILY && inks.has(f))
+        .map((f) => (FAMILY as Record<string, string>)[f]!);
+      if (shared.length) {
+        failures.push(`${file}: paints bg-${[...grounds].find((f) => FAMILY[f as keyof typeof FAMILY] === shared[0])}-… with text-…-${shared[0]} on it`);
+      }
+    }
+  }
+  return failures;
+}
+
+describe('F-105 in the class form — a class string cannot ink a family on itself', () => {
+  const files = tsxFiles(SRC).map((f) => ({ file: relative(SRC, f), text: readFileSync(f, 'utf8') }));
+
+  it('fails a wash that puts the hue on its own tint (the fixture)', () => {
+    const found = classPairViolations([{ file: 'fixture.tsx', text: `className="bg-red-500/20 text-red-400"` }]);
+    expect(found).toHaveLength(1);
+  });
+
+  it('has none left in the tree', () => {
+    const failures = classPairViolations(files);
+    expect(failures, `a class string cannot be legible in any theme:\n  ${failures.join('\n  ')}`).toEqual([]);
   });
 });

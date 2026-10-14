@@ -988,7 +988,7 @@ const Dashboard: React.FC = () => {
       <CrossLinkBar title="Explore" links={[
         { label: 'Trade',           href: '/trade',            icon: Zap, color: tokenColor('--link') },
         { label: 'Portfolio',       href: '/portfolio',        icon: Briefcase, color: tokenColor('--gain') },
-        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: '#06b6d4' },
+        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: 'var(--info)' },
         { label: 'Signals',         href: '/signals',          icon: Radio, color: tokenColor('--ai-model') },
         { label: 'Risk Calculator', href: '/risk-calculator',  icon: Calculator, color: tokenColor('--warn') },
         { label: 'Economic Calendar',href: '/calendar',        icon: Calendar, color: tokenColor('--warn') },

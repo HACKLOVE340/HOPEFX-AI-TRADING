@@ -61,7 +61,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       {/* Left: icon + title + subtitle */}
       <div className="flex items-start gap-3 min-w-0">
         {icon && (
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-lg text-blue-400 flex-shrink-0 mt-0.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--raised)] border border-[var(--link)] flex items-center justify-center text-lg text-[var(--link)] flex-shrink-0 mt-0.5">
             {typeof icon === 'string'
               ? icon                            /* legacy emoji call sites */
               : React.createElement(icon, { size: 18, strokeWidth: 1.75, 'aria-hidden': true })}
@@ -112,7 +112,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                 <span
                   className={`text-2xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${
                     isActive
-                      ? 'bg-blue-500/25 text-blue-400'
+                      ? 'bg-[var(--raised)] text-[var(--link)]'
                       : 'bg-terminal-raised text-slate-500'
                   }`}
                 >

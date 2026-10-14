@@ -362,9 +362,9 @@ const PropFirmBreachPanel: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 16 }}>
           {[
             { label: 'Current DD', value: `${Number(drawdown.current_drawdown_pct ?? 0).toFixed(2)}%`, color: Number(drawdown.current_drawdown_pct ?? 0) > 5 ? '#ef4444' : '#22c55e' },
-            { label: 'Max DD', value: `${Number(drawdown.max_drawdown_pct ?? 0).toFixed(2)}%`, color: '#f59e0b' },
-            { label: 'Accounts in DD', value: String(drawdown.accounts_in_drawdown ?? 0), color: '#94a3b8' },
-            { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: '#ef4444' },
+            { label: 'Max DD', value: `${Number(drawdown.max_drawdown_pct ?? 0).toFixed(2)}%`, color: 'var(--warn)' },
+            { label: 'Accounts in DD', value: String(drawdown.accounts_in_drawdown ?? 0), color: 'var(--text-muted)' },
+            { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: 'var(--loss)' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
               <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: m.color }}>{m.value}</div>

@@ -124,7 +124,7 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       {badge && (
         <div style={{
           position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
-          background: accent, color: '#fff', fontSize: 'var(--fs-label)', fontWeight: 700,
+          background: accent, color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 700,
           padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap',
         }}>{badge}</div>
       )}
@@ -526,10 +526,10 @@ const PricingPage: React.FC = () => {
 
       <CrossLinkBar title="Explore" links={[
         { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
-        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: '#f97316' },
-        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: '#94a3b8' },
-        { label: 'Status',       href: '/status',     icon: CircleDot, color: '#22c55e' },
-        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: '#f59e0b' },
+        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: 'var(--warn)' },
+        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: 'var(--text-muted)' },
+        { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
+        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
       ]} style={{ marginBottom: 32 }} />
 
       {/* CTA footer */}
@@ -543,7 +543,7 @@ const PricingPage: React.FC = () => {
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
           {!isAuth && (
             <Link to="/register" style={{
-              padding: '12px 32px', background: 'var(--accent)', color: '#fff', border: 'none',
+              padding: '12px 32px', background: 'var(--accent)', color: 'var(--text)', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-value)', fontWeight: 700, textDecoration: 'none', display: 'inline-block',
             }}>
               Start for free

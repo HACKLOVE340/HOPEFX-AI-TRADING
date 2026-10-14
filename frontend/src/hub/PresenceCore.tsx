@@ -904,7 +904,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
               fontSize: Math.max(13, Math.round(size * 0.115)),
               fontWeight: 700,
               lineHeight: 1,
-              color: '#e7edf7',
+              color: 'var(--text)',
               fontVariantNumeric: 'tabular-nums',
             }}
           >
@@ -933,7 +933,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
         aria-live="polite"
         style={{ maxWidth: '62ch', textAlign: 'center', display: 'grid', gap: 6 }}
       >
-        <p style={{ margin: 0, fontSize: 'var(--fs-title)', lineHeight: 1.55, fontWeight: 300, color: '#e7edf7' }}>
+        <p style={{ margin: 0, fontSize: 'var(--fs-title)', lineHeight: 1.55, fontWeight: 300, color: 'var(--text)' }}>
           {presence.reason}
         </p>
         <span style={{ ...LABEL, color: TONE[presence.tone] }}>{WORD[presence.state]}</span>
@@ -959,5 +959,5 @@ const LABEL: React.CSSProperties = {
   fontWeight: 800,
   letterSpacing: '.13em',
   textTransform: 'uppercase',
-  color: '#70809a',
+  color: 'var(--text-muted)',
 };

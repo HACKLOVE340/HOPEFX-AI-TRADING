@@ -323,7 +323,7 @@ const TradeHistory: React.FC = () => {
   const wins     = filtered.filter((t) => t.pnl >= 0).length;
 
   const FILTERS: { id: TradeFilter; label: string; icon?: React.ReactNode; color: string }[] = [
-    { id: 'all',   label: 'ALL',     color: '#64748b' },
+    { id: 'all',   label: 'ALL',     color: 'var(--text-muted)' },
     { id: 'long',  label: '▲ LONG',  color: 'var(--gain)' },
     { id: 'short', label: '▼ SHORT', color: 'var(--loss)' },
     { id: 'win',   label: 'WINS',    icon: <Check size="1em" aria-hidden="true" />, color: 'var(--gain)' },
@@ -802,10 +802,10 @@ const Portfolio: React.FC = () => {
 
       <CrossLinkBar title="Related" links={[
         { label: 'AI Charts',       href: '/ai-chart',        icon: TrendingUp, color: 'var(--link)' },
-        { label: 'Performance',     href: '/performance',     icon: BarChart3, color: '#4ade80' },
-        { label: 'P&L Dashboard',   href: '/pnl',             icon: Banknote, color: '#f59e0b' },
-        { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield, color: '#f87171' },
-        { label: 'Trade Journal',   href: '/journal',         icon: NotebookPen, color: '#a78bfa' },
+        { label: 'Performance',     href: '/performance',     icon: BarChart3, color: 'var(--gain)' },
+        { label: 'P&L Dashboard',   href: '/pnl',             icon: Banknote, color: 'var(--warn)' },
+        { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield, color: 'var(--loss)' },
+        { label: 'Trade Journal',   href: '/journal',         icon: NotebookPen, color: 'var(--ai-model)' },
         { label: 'Watchlist',       href: '/watchlist',       icon: Eye, color: 'var(--focus)' },
       ]} />
 

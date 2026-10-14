@@ -50,6 +50,8 @@ FRONTEND = ROOT / "frontend"
 SUITE = "src/test/design_tokens.test.ts"
 #: The F-105 class needs its own scanner: the token gate cannot see it.
 SUITE_EXTRA = "src/test/no_chip_is_its_own_ink.test.ts"
+#: And so does the call site that writes a literal instead of a token (F-107).
+SUITE_EXTRA_2 = "src/test/theme_blind_ink.test.ts"
 #: The same file named from the repository root — `tests/unit/test_review_surfaces_are_served_in_the_app.py`
 #: requires every path an artifact names to resolve from the root.
 SUITE_REPO_PATH = f"frontend/{SUITE}"
@@ -60,6 +62,8 @@ CSS = ROOT / "frontend" / "src" / "index.css"
 CONFIG = ROOT / "frontend" / "tailwind.config.ts"
 #: One file whose tone map is the canonical shape of the F-105 defect.
 CHIP = ROOT / "frontend" / "src" / "pages" / "superadmin" / "ui.tsx"
+#: A page that renders money and status, for the F-107 injection.
+WALLET = ROOT / "frontend" / "src" / "pages" / "Wallet.tsx"
 
 #: (label, path, anchor, replacement, must_be_caught)
 DEFECTS: list[tuple[str, Path, str, str, bool]] = [
@@ -155,6 +159,34 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
         True,
     ),
     (
+        "F-108/F-105: a class string goes back to inking a family on its own tint",
+        WALLET,
+        "px-3 py-1.5 bg-[var(--raised)] border border-[var(--gain)] rounded-lg text-[var(--gain)] text-xs font-bold no-underline",
+        "px-3 py-1.5 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400 text-xs font-bold no-underline",
+        True,
+    ),
+    (
+        "F-106: the AI surface stops declaring --bear, so the light theme hands a dark surface its own red",
+        CSS,
+        "    --bear:          #f54966;\n    --info:          #7dd3fc;\n",
+        "    --info:          #7dd3fc;\n",
+        True,
+    ),
+    (
+        "F-106: light --info goes back under the floor (the token the gate never measured)",
+        CSS,
+        "    --info:          #0369a1;",
+        "    --info:          #3d8ac9;",
+        True,
+    ),
+    (
+        "F-107: a page paints its text with a literal again — right in the dark theme, 1.45:1 in the light one",
+        WALLET,
+        "{ label: 'Pricing', icon: ClipboardList,   href: '/pricing',    color: 'var(--warn)' },",
+        "{ label: 'Pricing', icon: ClipboardList,   href: '/pricing',    color: '#4ade80' },",
+        True,
+    ),
+    (
         "F-102: the AI surface stops carrying the ramp step slate-300, so it inherits the theme's",
         CSS,
         "    --slate-300-rgb: 233 234 236;   /* = --text        */\n",
@@ -194,7 +226,7 @@ def digest(path: Path) -> str:
 
 def run_suite() -> tuple[int, str]:
     proc = subprocess.run(
-        ["npx", "vitest", "run", SUITE, SUITE_EXTRA],
+        ["npx", "vitest", "run", SUITE, SUITE_EXTRA, SUITE_EXTRA_2],
         cwd=FRONTEND,
         capture_output=True,
         text=True,
@@ -252,7 +284,12 @@ def main() -> int:
         ok = caught == must_be_caught
         # A red suite is not a verdict: it has to be the colour rule that
         # failed, by name, and not a syntax error or some other test.
-        named = caught and ("F-38" in tail or "F-43" in tail or "slate-" in tail or "token pairs" in tail)
+        named = caught and (
+            "F-38" in tail or "F-43" in tail or "slate-" in tail or "token pairs" in tail
+            or "F-106" in tail or "must be declared on the AI surface" in tail
+            or "is declared in no theme block" in tail
+            or "unreadable in at least one theme" in tail
+        )
         results.append(
             {
                 "label": label,
@@ -283,7 +320,7 @@ def main() -> int:
     payload = {
         "harness": "audit-2026-10/inject_colour_token_defects.py",
         "suite": SUITE_REPO_PATH,
-        "suite_as_vitest_names_it": SUITE,
+        "suite_as_vitest_names_it": [SUITE, SUITE_EXTRA, SUITE_EXTRA_2],
         "rule": (
             "F-38: every text token clears 4.5:1 on every surface, in every theme block. "
             "F-43: the neutral ramp is a per-theme variable and each step carries the value "

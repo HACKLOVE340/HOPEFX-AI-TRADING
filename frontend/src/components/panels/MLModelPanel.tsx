@@ -223,8 +223,8 @@ function TabBar({
 }) {
   const tabs: { id: Tab; icon: React.ReactNode; label: string; badge?: number; color: string }[] = [
     { id: 'metrics',  icon: <BarChart3 size={16} aria-hidden />, label: 'Metrics',  color: 'var(--focus)' },
-    { id: 'features', icon: <Dna size={16} aria-hidden />, label: 'Features', badge: featureCount, color: '#a78bfa' },
-    { id: 'models',   icon: <Bot size={16} aria-hidden />, label: 'Models',   badge: modelCount,   color: '#34d399' },
+    { id: 'features', icon: <Dna size={16} aria-hidden />, label: 'Features', badge: featureCount, color: 'var(--ai-model)' },
+    { id: 'models',   icon: <Bot size={16} aria-hidden />, label: 'Models',   badge: modelCount,   color: 'var(--gain)' },
   ];
   return (
     <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)', marginBottom: 2 }}>

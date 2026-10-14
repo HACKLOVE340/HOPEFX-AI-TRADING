@@ -83,7 +83,7 @@ const SECTIONS: DocSection[] = [
     id: 'api',
     icon: <Code2 size={18} />,
     title: 'API & Integration',
-    color: '#f59e0b',
+    color: 'var(--warn)',
     entries: [
       { label: 'API Reference',              href: `${GITHUB_BASE}/API_REFERENCE.md`,              external: true },
       { label: 'API Guide',                  href: `${GITHUB_BASE}/API_GUIDE.md`,                  external: true },
@@ -108,7 +108,7 @@ const SECTIONS: DocSection[] = [
     id: 'monetization',
     icon: <Globe size={18} />,
     title: 'Monetization & Community',
-    color: '#ec4899',
+    color: 'var(--accent)',
     entries: [
       { label: 'Pricing & Plans',  href: '/pricing' },
       { label: 'Monetization',     href: `${GITHUB_BASE}/MONETIZATION.md`, external: true },
@@ -379,11 +379,11 @@ const DocsPage: React.FC = () => {
         {/* Quick navigation */}
         <CrossLinkBar title="Quick Links" style={{ marginBottom: 32 }} links={[
           { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
-          { label: 'Trade',        href: '/trade',      icon: Zap, color: '#4ade80' },
-          { label: 'Pricing',      href: '/pricing',    icon: Banknote, color: '#f59e0b' },
-          { label: 'Status',       href: '/status',     icon: CircleDot, color: '#22c55e' },
-          { label: 'AI Strategy',  href: '/ai-strategy',icon: Bot, color: '#a78bfa' },
-          { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: '#fbbf24' },
+          { label: 'Trade',        href: '/trade',      icon: Zap, color: 'var(--gain)' },
+          { label: 'Pricing',      href: '/pricing',    icon: Banknote, color: 'var(--warn)' },
+          { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
+          { label: 'AI Strategy',  href: '/ai-strategy',icon: Bot, color: 'var(--ai-model)' },
+          { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
         ]} />
 
         {/* Footer links */}

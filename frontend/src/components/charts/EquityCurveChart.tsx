@@ -52,7 +52,7 @@ export function EquityCurveChart() {
     if (!containerRef.current) return;
 
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#060d18' }, textColor: tokenColor('--text-muted') },
+      layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
       grid:      { vertLines: { color: tokenColor('--surface') }, horzLines: { color: tokenColor('--surface') } },
       rightPriceScale: { borderColor: tokenColor('--border') },
       leftPriceScale:  { borderColor: tokenColor('--border'), visible: true, scaleMargins: { top: 0.8, bottom: 0 } },

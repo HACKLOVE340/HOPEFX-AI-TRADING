@@ -270,7 +270,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
         {item.path === '/notifications' && unreadCount > 0 && (
           <span style={{
             minWidth: 16, height: 16, borderRadius: 8,
-            background: 'var(--loss)', color: '#fff',
+            background: 'var(--loss)', color: 'var(--text)',
             fontSize: 'var(--fs-micro)', fontWeight: 800, lineHeight: '16px',
             textAlign: 'center', padding: '0 4px', flexShrink: 0,
           }}>

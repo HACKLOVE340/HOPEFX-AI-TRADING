@@ -163,11 +163,11 @@ const PreviewPanel: React.FC<{ tenant: Tenant; onClose: () => void }> = ({ tenan
           <div style={{ background: color, padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
             {tenant.theme.logo_url
               ? <img src={tenant.theme.logo_url} alt="logo" style={{ height: 28 }} />
-              : <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(255,255,255,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, color: '#fff', fontSize: 'var(--fs-body)'}}>
+              : <div style={{ width: 28, height: 28, borderRadius: 6, background: 'var(--raised)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                   {tenant.name.slice(0, 2).toUpperCase()}
                 </div>
             }
-            <span style={{ fontWeight: 700, color: '#fff', fontSize: 'var(--fs-value)'}}>{tenant.theme.company_name}</span>
+            <span style={{ fontWeight: 700, color: 'var(--text)', fontSize: 'var(--fs-value)'}}>{tenant.theme.company_name}</span>
             <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', color: 'rgba(255,255,255,0.7)' }}>Powered by HOPEFX</span>
           </div>
           {/* Theme preview — shows how the tenant's brand colours apply to the dashboard */}
@@ -215,7 +215,7 @@ const TenantRow: React.FC<{
         <div style={{
           width: 40, height: 40, borderRadius: 8, flexShrink: 0,
           background: color, display: 'flex', alignItems: 'center',
-          justifyContent: 'center', fontWeight: 800, color: '#fff', fontSize: 'var(--fs-body)',
+          justifyContent: 'center', fontWeight: 800, color: 'var(--text)', fontSize: 'var(--fs-body)',
         }}>
           {tenant.name.slice(0, 2).toUpperCase()}
         </div>
@@ -420,7 +420,7 @@ const s: Record<string, React.CSSProperties> = {
   subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
   createBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: '#fff', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: 'var(--text)', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   statsRow: { display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' },
   statCard: {
@@ -491,7 +491,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   saveBtn: {
     flex: 1, background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: '#fff', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: 'var(--text)', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   cancelBtn: {
     flex: 1, background: 'var(--surface-hover)', border: 'none', borderRadius: 8,

@@ -161,7 +161,7 @@ const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
 };
 
 export const StatusBadge: React.FC<{ status: string; size?: 'sm' | 'md' }> = ({ status, size = 'md' }) => {
-  const s = STATUS_COLORS[status.toLowerCase()] ?? { bg: '#1e293b', color: '#94a3b8' };
+  const s = STATUS_COLORS[status.toLowerCase()] ?? { bg: 'var(--raised)', color: 'var(--text-muted)' };
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 5,
@@ -190,7 +190,7 @@ const SEV_COLORS_DEFAULT = { bg: 'var(--raised)', color: 'var(--text-dim)' };
 const SEV_COLORS: Record<string, { bg: string; color: string }> = {
   low: SEV_COLORS_DEFAULT,
   medium:   { bg: 'var(--raised)', color: 'var(--warn)' },
-  high:     { bg: '#7c2d12', color: '#fb923c' },
+  high:     { bg: 'var(--raised)', color: 'var(--warn)' },
   critical: { bg: 'var(--raised)', color: 'var(--loss)' },
 };
 

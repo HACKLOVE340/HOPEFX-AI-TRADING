@@ -249,7 +249,7 @@ const WalkForward: React.FC = () => {
             Go to the Backtesting page and run a walk-forward analysis to see results here.
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
-            <button onClick={() => load()} style={{ background: tokenColor('--link'), border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
+            <button onClick={() => load()} style={{ background: tokenColor('--link'), border: 'none', color: 'var(--text)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               ↻ Retry
             </button>
             <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
@@ -423,7 +423,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   btn: {
     background: tokenColor('--link'), border: 'none', borderRadius: 8,
-    color: '#fff', padding: '8px 16px', fontSize: 14, cursor: 'pointer',
+    color: 'var(--text)', padding: '8px 16px', fontSize: 14, cursor: 'pointer',
   },
   metricsRow: {
     display: 'grid',

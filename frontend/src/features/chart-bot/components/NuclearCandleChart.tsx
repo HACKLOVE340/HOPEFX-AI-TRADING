@@ -12,7 +12,7 @@
 import React, {
   useEffect, useRef, useMemo, memo,
 } from 'react'
-import { tokenColor } from '../../../lib/tokenColor';
+import { tokenColor, onColour } from '../../../lib/tokenColor';
 import {
   createChart,
   IChartApi,
@@ -91,7 +91,7 @@ const PriceHeader = memo(() => {
       </span>
       <span style={s.spread}>Spread: {fmtSpread(price.spread)}</span>
       {severity > 0 && (
-        <span style={{ ...s.severityTag, background: color, color: '#000' }}>
+        <span style={{ ...s.severityTag, background: color, color: onColour(color) }}>
           SEV {severity}
         </span>
       )}
@@ -374,7 +374,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 13, fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
   },
   midPrice: {
-    fontSize: 20, fontWeight: 900, color: '#f1f5f9', fontFamily: 'monospace',
+    fontSize: 20, fontWeight: 900, color: 'var(--text)', fontFamily: 'monospace',
   },
   changePct: {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',

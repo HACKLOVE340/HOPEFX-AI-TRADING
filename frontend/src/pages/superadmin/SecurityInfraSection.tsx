@@ -222,7 +222,7 @@ const SecurityInfraSection: React.FC = () => {
               {[
                 { label: 'Status',          value: healer.status,                    color: STATUS_COLOR(healer.status) },
                 { label: 'Tracked Files',   value: healer.tracked_files,             color: 'var(--focus)' },
-                { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: '#94a3b8' },
+                { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: 'var(--text-muted)' },
                 { label: 'Patches Applied', value: healer.patches_applied,           color: 'var(--ai-model)' },
                 { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? '#f87171' : '#22c55e' },
                 { label: 'Violations',      value: healer.violations?.length ?? 0,   color: healer.violations?.length ? '#f87171' : '#22c55e' },
@@ -257,7 +257,7 @@ const SecurityInfraSection: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {[
               { label: 'Status',          value: av.status,                                    color: STATUS_COLOR(av.status) },
-              { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: '#94a3b8' },
+              { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: 'var(--text-muted)' },
               { label: 'Files Scanned',   value: (av.files_scanned ?? 0).toLocaleString(),     color: 'var(--focus)' },
               { label: 'Threats Found',   value: av.threats_found ?? 0,                        color: av.threats_found ? '#f87171' : '#22c55e' },
               { label: 'ClamAV',          value: av.clamav_available ? 'Available' : 'N/A',   color: av.clamav_available ? '#22c55e' : '#64748b' },

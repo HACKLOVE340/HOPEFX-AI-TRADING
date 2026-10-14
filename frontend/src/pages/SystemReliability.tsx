@@ -14,10 +14,10 @@ import { Badge } from '../components/Badge';
 import { CircleDot, Microscope, Search, Shield, Stethoscope, Wrench, Zap } from 'lucide-react';
 import { StatusDot } from '../components/ui/StatusDot';
 const SR_CROSS_LINKS = [
-  { label: 'Super Admin',         href: '/superadmin',         icon: Zap, color: '#f87171' },
-  { label: 'System Status',       href: '/status',             icon: CircleDot, color: '#4ade80' },
-  { label: 'Auto-Heal',           href: '/auto-heal',          icon: Stethoscope, color: '#34d399' },
-  { label: 'Security Dashboard',  href: '/security',           icon: Shield, color: '#f59e0b' },
+  { label: 'Super Admin',         href: '/superadmin',         icon: Zap, color: 'var(--loss)' },
+  { label: 'System Status',       href: '/status',             icon: CircleDot, color: 'var(--gain)' },
+  { label: 'Auto-Heal',           href: '/auto-heal',          icon: Stethoscope, color: 'var(--gain)' },
+  { label: 'Security Dashboard',  href: '/security',           icon: Shield, color: 'var(--warn)' },
   { label: 'Audit Log',           href: '/audit',              icon: Search, color: 'var(--ai-model)' },
   { label: 'Admin Panel',         href: '/admin',              icon: Wrench, color: 'var(--focus)' },
 ];

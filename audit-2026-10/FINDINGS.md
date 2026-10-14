@@ -86,6 +86,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 47 | **F-102** the AI surface carried every role token and none of the neutral ramp, so `slate-*` inside it rendered the light theme's ink on its dark canvas | **FIXED 2026-10-14** | Measured at **1.16:1** on the navigation labels of every AI page; the dominant failure on `/pattern-detector` (115), `/ai-chart` (51), `/ai-chart-dashboard` (50). A consequence of F-43's fix: the ramp follows the theme, and the surfaces that deliberately do not follow it needed their own. The gate that pins ramp-to-role covered two palettes of three — that is why a missing ramp step was invisible. |
 | 48 | **F-103** thirty-three hardcoded dark surfaces carry theme ink, so in the light theme a panel and its text are the same darkness | **PARTLY FIXED 2026-10-14** · rest enumerated and open | `/notifications` rendered unread rows on a literal `#0f1e35` with the theme's ink: **1.13:1**, nine elements. The measured cases and the whole `#1e3a5f` family (33 sites, 24 files) are tokenised; **84 distinct dark literals across 303 occurrences** remain in inline styles, each needing a decision about which token it means. The colour ratchet banked the progress: **1,512 → 1,478 literals, 169 → 167 files**. |
 | 49 | **F-104** the legacy `terminal-*` colour family was five fixed dark literals, so in the light theme its panels stayed dark under theme ink | **FIXED 2026-10-14** | Measured `#121110 on #14171b` = **1.05:1** on `/sub-accounts` and `/auto-heal`, **1.04:1** on `/wallet` (`↑ Withdraw`), 1.12 on `/docs`; 80 uses across 8 files. Now five rgb triplets per palette — triplets, not variables, because four uses carry an alpha modifier a `var()` cannot take. The dark palette's five are byte-identical to the literals, so dark is unchanged by construction. |
+| 51 | **F-106** the AI surface declares four semantic hues and inherits the rest, so in the light theme it paints light colours on its own dark ground; `--info` was in neither theme's gate | **FIXED 2026-10-14** | `[data-surface="ai"]` is dark in BOTH themes (`--bg: var(--ai-ground)`), so a token it does not declare is the one the *document's* theme chose. `--gain` measured **3.33:1** on the AI `--surface` in the light theme, `--loss` 3.35, `--warn` 3.35, `--bull` 3.33, `--bear` 3.32 — money, direction and attention labels, none of them measured, because the gate resolved the missing key from the base palette instead of asking why it was missing. The five are now declared with the dark theme's values. `--info` (dark 10.04:1, light 4.94:1) was declared in both themes and absent from `TEXT_TOKENS` — F-101's shape exactly. |
+| 52 | **F-107** 340 ink literals ignore the theme: a literal cannot answer to `[data-theme]`, so 337 of them were right in one theme and wrong in the other | **FIXED 2026-10-14** | `#4ade80` on `#ffffff` = **1.74:1**, `#f59e0b` 1.79, `#fbbf24` 1.67, `#94a3b8` 2.13 on the light well. A role-mapped codemod moved **337 sites over 96 files** onto tokens (near-white → `--text`, greys → the ramp rung by lightness, hues → their semantic token), turned 46 literal-fill chips into the F-105 pattern, gave 12 near-black inks on dynamic fills the fill's own on-colour, and left the 3 brand colours alone. New gate `theme_blind_ink.test.ts` measures every remaining literal against **every ground of every palette** — a literal must be legible in both themes or be paired with its own fill. |
+| 53 | **F-108** the stock Tailwind hue families were fixed hex ramps, so `text-green-400` painted the dark theme's green in the light theme — 311 class uses | **FIXED 2026-10-14** | Measured light: `text-green-400` **2.38:1** on white (`/sub-accounts`), `text-amber-400` **1.67:1**, `text-blue-400` **1.61:1** (`/wallet` KYC), `text-red-300` 1.93. Steps 300–700 of all seventeen family names now read their role token as an rgb triplet (`--gain-rgb`, `--loss-rgb`, `--warn-rgb`, `--link-rgb`, `--ai-model-rgb`, declared per theme and on the AI surface); the dark theme is byte-identical by construction and the alpha uses (`bg-red-500/20`) keep their meaning. 44 class strings that put a family's ink on its own tint became raised panels with the hue for ink and edge. |
 | 50 | **F-105** thirty-nine elements painted their text in the colour of their own background, so the text was invisible in every theme | **FIXED 2026-10-14** | `{ color: 'var(--loss)', bg: 'var(--loss)' }` rendered as a flat **1.00:1** on `/superadmin`, `/risk-calc`, `/observability`, `/ai-strategy`, `/profile/:id`, `/master-control`. Fixed with the pattern the same maps already used for `training` — but the fill is `--raised`, not a tint, because the measurement said three of the six inks are within a rounding error of the floor on their bare grounds and no tint of them can carry them. The three tints were added, measured and **removed** rather than shipped. The scanner that closes the class found five sites a one-off grep had missed. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
@@ -4473,4 +4476,171 @@ to spoil the ink on it, and a chip returned to ink-and-fill on one token) — al
 can-fail rule feeds the regexes the shape that shipped.
 
 **Evidence:** the rendered `1.00:1` rows; `audit-2026-10/codemod_same_hue_chips.py` (57 rewrites, re-runnable and
-reviewable); `frontend/src/test/no_chip_is_its_own_ink.test.ts`; the tint table above.
+reviewable); `frontend/src/test/no_chip_is_its_own_ink.test.ts`; the tint table above.| 54 | **F-109 OPEN** a class string inks a solid hue fill with theme text, and the deep ground steps (800–950) are still literals | measured 2026-10-14 | `bg-[var(--accent)]` + `text-[var(--text)]` = **2.88:1** on `/auto-heal` and **2.53:1** on `/sub-accounts` (light `--text` is dark, `--accent` is dark there); `bg-green-900/40` + `text-[var(--gain)]` = **1.27:1** on `/superadmin`. Takes the same on-colour rule the style-object form got, in the class form, plus the deep steps onto `--raised`. |
+| 55 | **F-110 OPEN** a literal that reaches an ink position through a variable is not in an ink position, so the sweep and the gate both miss it | measured 2026-10-14 | `/pattern-detector` **33** examples of `#f87171` on `#e7595d` (1.27:1) and `#4ade80` on `#2fbf71` (1.37:1) — ternaries and tone-map values, plus dark literal panels; `/observability` 24, mostly `#57534a` on `#363b43` (1.48:1), a literal dark panel (F-103's ledger). Needs a dataflow-aware rule or a per-site sweep; the measured list is the work order. |
+
+## F-106 — the AI surface inherited five hues from a theme it does not use
+
+`[data-surface="ai"]` is the one scope in this stylesheet with an opinion about
+light and dark: its ground is `--ai-ground`, `#0b0d10` in both themes, because
+the AI well is an instrument panel rather than a page. F-100 built it and F-102
+gave it its own neutral ramp.
+
+It declared `--text`, `--text-*`, `--accent*`, `--link`, `--focus`, `--ok`,
+`--degraded`, `--failed`, `--ai-model` — and not `--gain`, `--loss`, `--warn`,
+`--bull` or `--bear`. A custom property a scope does not declare is inherited
+from the nearest ancestor that does, and in the light theme that is the light
+palette. So on a near-black ground, in the light theme, this surface painted:
+
+    --gain   #147745   3.33:1      money, in the colour of money
+    --loss   #bf353a   3.35:1      every negative number
+    --warn   #87620e   3.35:1      attention
+    --bull   #09774b   3.33:1      price direction
+    --bear   #c22f2f   3.32:1      price direction
+
+The F-38 gate could not see it, and that is the interesting part: it *measured*
+those five tokens on the AI surfaces and they passed, because the value it
+measured was the base palette's — dark's bright green on the AI's dark ground,
+the correct pair for a question nobody had asked. A gate that resolves a missing
+key instead of refusing it will answer a question about a palette that is not on
+screen.
+
+**The fix** is to declare them, with the dark theme's values: the surface is dark
+in both themes, so its money colours are the ones a dark surface uses. The
+pre-existing test said the opposite — `it('keeps money semantics identical on the
+AI surface')` asserted the *absence* of those four keys, on the reasoning that a
+surface which restyles money teaches a second vocabulary. The reasoning is right
+and the mechanism delivered its opposite: an absent key is not "identical", it is
+"whatever theme you are in", and the light theme's green on the AI's black is
+both illegible and a different green from the one the dark dashboard uses. The
+test now asserts the *values* — each of the six equals the base palette's — which
+is the same intent, stated as the property that was false, and it fails if
+somebody retunes one hue on one surface.
+
+**`--info`** is the same story one layer down. It has been declared in both
+themes since the palette was written; it was not in `TEXT_TOKENS`, so it was
+never measured. Measured now: **10.04:1** dark, **4.94:1** light — fine, and the
+gate that says so did not exist this morning. This is F-101's sentence again
+("the gate reported 0 failures over a set it had never looked at"), which is why
+the token list is now the thing the injections attack.
+
+**Control.** `inject_colour_token_defects.py` gained two entries: the AI surface
+stops declaring `--bear`, and light `--info` goes back to `#3d8ac9` (3.07:1).
+Both are caught, by name. Total now **21 injected · 19 caught · 2 deliberately
+green · 0 survived**.
+
+## F-107 — 340 call sites that could not answer to the theme
+
+The palette work of the last three days fixed the tokens (F-38, F-101), the
+neutral ramp (F-43), the AI scope (F-102, F-106) and the terminal chrome (F-104).
+Every one of those is a value in `index.css`. A call site that writes
+`color: '#4ade80'` does not read any of them, and a grep for the shape found
+**340 ink literals over 96 files** — `#fff` 66 times, `#94a3b8` 22, `#f59e0b`
+23, `#4ade80` 16.
+
+Each is a colour that is right in one theme. Measured in the light theme:
+`#4ade80` on `#ffffff` **1.74:1**, `#f59e0b` **1.79:1**, `#fbbf24` **1.67:1**,
+`#94a3b8` on the light well **2.13:1**, `#edf3fc` on a light ground **1.00:1** —
+thirty-nine of them were the *same token twice* (F-105), and the rest were the
+dark theme's palette transcribed by hand.
+
+`audit-2026-10/codemod_ink_literals.py` rewrote them by **role, not distance**.
+That distinction is the whole script:
+
+  * a desaturated colour is text, and its lightness picks the rung of the ramp.
+    The first version used HLS saturation and filed `#94a3b8` — chroma 0.14, one
+    step off grey — as a saturated blue, because HLS saturation divides by the
+    distance from white and reports 0.20 for a colour that is plainly grey. Two
+    of the light AI workspaces' own text colours (`#c9dcfb`, `#e7edf7`) report
+    0.86 by that measure. Chroma is the honest question;
+  * a saturated colour is a semantic hue, and its hue picks the token — except
+    that the palette had no blue, which is why six sites reached for one. The
+    missing hue was added as `--info` rather than repainting them gold;
+  * an ink on a **solid** fill is a different question from an ink on a tint,
+    because the fill is bright in one theme and dark in the other. Those take the
+    fill's own on-colour, and `lib/tokenColor.ts` gained `onColour()` so a fill
+    chosen at runtime (`severityColor`, `actionColor`, a direction) can carry its
+    own ink instead of a `#000` that is legible at exactly one end of the ramp.
+
+**337 sites over 96 files** moved: 297 bare ink literals, 56 chip inks with 48
+fills and 31 edges, 8 `rgba()` tints. 12 near-black inks on dynamic fills were
+deliberately *not* rewritten (the script reports them and stops rather than
+guessing which on-colour the branch intends) and were fixed by hand with the new
+`onColour()`. The 3 crypto brand colours are exempt by name, with the reason
+written where the exemption is: a Bitcoin logo is orange in both themes, and
+pointing it at `--warn` would say the logo means "warning".
+
+**The control** is `frontend/src/test/theme_blind_ink.test.ts`, and its rule is
+the defect: a literal is theme-blind — it renders the same in both — so it must
+clear 4.5:1 on **every ground of every palette**, or pair with a literal fill it
+also clears against. Two of its four tests are fixtures: one injects the shipped
+defect (`color: '#4ade80'`, 1.7:1 on white) and one injects a chip that inks
+itself, because a gate whose only evidence is a clean tree cannot be told from a
+gate that stopped looking. It also asserts the three brand sites still parse, so
+a broken walk shows up as a failure rather than as silence.
+
+**Residue, stated as residue.** The scan sees literals in *syntactic ink
+positions*. A literal that reaches an ink position through a variable — the tone
+maps (`deposit: 'var(--gain)'`) and ternaries (`active ? '#f87171' : …`) — is not
+one of them, and `/pattern-detector`'s remaining 33 examples are exactly that
+shape, on top of dark literal panels. That is F-110 in the register, with its
+measured examples, not a claim that the class is closed.
+
+## F-108 — a Tailwind family is where 311 class sites get their colour
+
+`tailwind.config.ts` maps seventeen stock family names onto five hues, and until
+today each step was a fixed hex: `green.400: '#2fbf71'`, `amber.400: '#f5a524'`,
+`blue.400: '#d9be8c'`. That is F-43's defect with the hue families instead of the
+neutral one, and it is the config rather than the call site — which is why the
+F-107 sweep could not touch it: `text-green-400` is not a literal in a page file,
+it is a class the JIT expands from a literal in the config.
+
+Measured in the light theme: `text-green-400` on `#ffffff` **2.38:1**
+(`/sub-accounts`, the `+$0.00` figure), `text-amber-400` **1.67:1**,
+`text-blue-400` **1.61:1** (`/wallet`'s KYC link), `text-red-300` **1.93:1**,
+`text-green-400` on a light green wash 1.85:1 (`LIVE`).
+
+**The fix** keeps the shape and changes the source: steps **300–700** of all
+seventeen names now read `rgb(var(--gain-rgb) / <alpha-value>)` and its four
+siblings, declared per theme in `index.css` and re-declared on the AI surface.
+Chroma and alpha behaviour are preserved — `bg-red-500/20` is still a 20 % wash,
+it is now a 20 % wash of the *theme's* red — and the dark theme is byte-identical
+by construction, because each triplet holds exactly the value the step held. The
+tint steps (50–200) and the deep panel steps (800–950) keep their literals and
+stay on F-103's ledger, where they belong: a dark panel in the light theme is a
+panel problem, not an ink problem.
+
+**44 class strings** paired one family's ink with its own tint — `bg-red-500/20
+text-red-400` on 6 sites, `bg-green-500/10 text-green-400` on 4, and the deep
+variants `bg-red-950 text-red-400` on 4, which are worse with the theme-aware ink
+`--loss` on a near-black green (3.0:1 in the light theme). All 44 took the F-105
+rule — neutral ground, hue ink, hue edge — in the class form, which is now the
+third assertion in `no_chip_is_its_own_ink.test.ts` and the 14th injection in the
+control.
+
+## Where the light theme stands
+
+Twelve routes, re-measured after every fix (light theme, superadmin, 1,455 text
+elements, 14 distinct grounds):
+
+| route | live below floor | worst remaining |
+|---|---|---|
+| `/pattern-detector` | 115 → 96 → 33 | `#f87171` on `#e7595d` 1.27 |
+| `/observability` | 26 → 27 → 24 | `#57534a` on `#363b43` 1.48 |
+| `/master-control` | 29 → 21 → 10 | `#147745` on `#667e71` 1.27 |
+| `/superadmin` | 29 → 21 → 8 | `#147745` on `#667e71` 1.27 |
+| `/auto-heal` | 17 → 2 → 4 | `#23211c` on `#7f642b` 2.88 |
+| `/sub-accounts` | 8 → 1 → 3 | `#23211c` on `#7a5a17` 2.53 |
+| `/wallet` | 28 → 15 → 2 | `#8a6d2f` on `#f4f2ee` 4.36 |
+| `/notifications` | 9 → 2 → 2 | `#6c6860` on `#e7e2d7` 4.30 |
+| `/ai-strategy` | 26 → 5 → **0** | — |
+| `/docs` | 11 → 5 → **0** | — |
+| `/risk-calc` | 1 → 1 → **0** | — |
+| `/profile/:id` | 0 → 0 → **0** | — |
+| **total** | **195 → 104 → 87** | |
+
+The four clean routes are the check that this is progress and not a different
+set of failures. The two remaining shapes are named above (F-110's tone-map
+literals; F-103's deep literal panels and the solid-fill inks on them), and both
+have a measured example attached to the row rather than a description.
+

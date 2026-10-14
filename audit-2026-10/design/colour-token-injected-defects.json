@@ -1,16 +1,21 @@
 {
   "harness": "audit-2026-10/inject_colour_token_defects.py",
   "suite": "frontend/src/test/design_tokens.test.ts",
-  "suite_as_vitest_names_it": "src/test/design_tokens.test.ts",
+  "suite_as_vitest_names_it": [
+    "src/test/design_tokens.test.ts",
+    "src/test/no_chip_is_its_own_ink.test.ts",
+    "src/test/theme_blind_ink.test.ts"
+  ],
   "rule": "F-38: every text token clears 4.5:1 on every surface, in every theme block. F-43: the neutral ramp is a per-theme variable and each step carries the value of the role token it stands for.",
   "target": [
     "frontend/src/index.css",
+    "frontend/src/pages/Wallet.tsx",
     "frontend/src/pages/superadmin/ui.tsx",
     "frontend/tailwind.config.ts"
   ],
-  "at": "2026-10-14T06:43:47.337868+00:00",
-  "injected": 17,
-  "caught": 15,
+  "at": "2026-10-14T07:26:31.214837+00:00",
+  "injected": 21,
+  "caught": 19,
   "expected_green": 2,
   "survived": [],
   "bad": 0,
@@ -71,8 +76,8 @@
       "verdict": "ok",
       "named_the_rule": false,
       "tail": [
-        "    \u001b[90m550|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
-        "    \u001b[90m551|\u001b[39m       )\u001b[33m;\u001b[39m",
+        "    \u001b[90m598|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
+        "    \u001b[90m599|\u001b[39m       )\u001b[33m;\u001b[39m",
         "",
         "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
       ]
@@ -124,6 +129,43 @@
     },
     {
       "label": "F-104: the AI surface's --surface-rgb drifts from --surface",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-108/F-105: a class string goes back to inking a family on its own tint",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m180|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m181|\u001b[39m })\u001b[33m;\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-106: the AI surface stops declaring --bear, so the light theme hands a dark surface its own red",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-106: light --info goes back under the floor (the token the gate never measured)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-107: a page paints its text with a literal again \u2014 right in the dark theme, 1.45:1 in the light one",
       "expected": "CAUGHT",
       "result": "CAUGHT",
       "verdict": "ok",

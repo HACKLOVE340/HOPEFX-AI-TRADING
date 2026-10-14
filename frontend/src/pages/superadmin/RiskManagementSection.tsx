@@ -204,11 +204,11 @@ const RiskManagementSection: React.FC = () => {
         <SectionCard title="Risk Overview" icon={<BarChart3 size={18} aria-hidden />} accent="var(--warn)" subtitle="Platform-wide risk metrics">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {[
-              { label: 'Portfolio Value',    value: fmtMoney(varMetrics.portfolio_value, varMetrics.currency), color: '#22c55e' },
-              { label: 'VaR 95%',            value: fmtMoney(varMetrics.var_95, varMetrics.currency),          color: '#ef4444' },
-              { label: 'VaR 99%',            value: fmtMoney(varMetrics.var_99, varMetrics.currency),          color: '#dc2626' },
-              { label: 'Expected Shortfall', value: fmtMoney(varMetrics.expected_shortfall, varMetrics.currency), color: '#f59e0b' },
-              { label: 'Max Drawdown',       value: fmtPct(varMetrics.max_drawdown),                           color: '#f87171' },
+              { label: 'Portfolio Value',    value: fmtMoney(varMetrics.portfolio_value, varMetrics.currency), color: 'var(--gain)' },
+              { label: 'VaR 95%',            value: fmtMoney(varMetrics.var_95, varMetrics.currency),          color: 'var(--loss)' },
+              { label: 'VaR 99%',            value: fmtMoney(varMetrics.var_99, varMetrics.currency),          color: 'var(--loss)' },
+              { label: 'Expected Shortfall', value: fmtMoney(varMetrics.expected_shortfall, varMetrics.currency), color: 'var(--warn)' },
+              { label: 'Max Drawdown',       value: fmtPct(varMetrics.max_drawdown),                           color: 'var(--loss)' },
               { label: 'Current Drawdown',   value: fmtPct(varMetrics.current_drawdown),                       color: varMetrics.current_drawdown > 5 ? '#ef4444' : '#4ade80' },
               { label: 'Sharpe Ratio',       value: varMetrics.sharpe_ratio.toFixed(2),                        color: 'var(--link)' },
               { label: 'Sortino Ratio',      value: varMetrics.sortino_ratio.toFixed(2),                       color: 'var(--accent)' },

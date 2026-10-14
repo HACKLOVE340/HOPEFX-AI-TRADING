@@ -96,9 +96,9 @@ const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = 'v
 interface AlertRowProps { level: 'info' | 'warn' | 'critical'; message: string }
 const AlertRow: React.FC<AlertRowProps> = ({ level, message }) => {
   const colors = {
-    info:     { bg: '#0c1a2e', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--focus)' },
-    warn:     { bg: '#1c1200', border: '#d97706', icon: <AlertTriangle size={16} aria-hidden />, color: '#fbbf24' },
-    critical: { bg: '#1a0000', border: '#dc2626', icon: <Siren size={16} aria-hidden />, color: '#f87171' },
+    info:     { bg: 'var(--raised)', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--focus)' },
+    warn:     { bg: 'var(--raised)', border: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden />, color: 'var(--warn)' },
+    critical: { bg: 'var(--raised)', border: 'var(--loss)', icon: <Siren size={16} aria-hidden />, color: 'var(--loss)' },
   }[level];
   return (
     <div style={{
@@ -379,10 +379,10 @@ const OverviewSection: React.FC = () => {
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 }}>
                         {[
                           { label: 'Hit Rate',     value: `${(infra.cache.hit_rate_pct ?? 0).toFixed(1)}%`, color: (infra.cache.hit_rate_pct ?? 0) > 80 ? '#4ade80' : '#fbbf24' },
-                          { label: 'Total Keys',   value: (infra.cache.total_keys   ?? 0).toLocaleString(), color: '#94a3b8' },
+                          { label: 'Total Keys',   value: (infra.cache.total_keys   ?? 0).toLocaleString(), color: 'var(--text-muted)' },
                           { label: 'Memory',       value: `${infra.cache.memory_used_mb ?? 0} MB`,          color: 'var(--focus)' },
                           { label: 'Evictions',    value: (infra.cache.evictions    ?? 0).toLocaleString(), color: (infra.cache.evictions ?? 0) > 100 ? '#f87171' : '#4ade80' },
-                          { label: 'Clients',      value: infra.cache.connected_clients ?? 0,               color: '#94a3b8' },
+                          { label: 'Clients',      value: infra.cache.connected_clients ?? 0,               color: 'var(--text-muted)' },
                           { label: 'Ops/sec',      value: (infra.cache.ops_per_sec  ?? 0).toLocaleString(), color: 'var(--ai-model)' },
                         ].map(m => (
                           <div key={m.label} style={{ background: 'var(--surface)', borderRadius: 6, padding: '8px 10px' }}>

@@ -314,7 +314,7 @@ const st: Record<string,React.CSSProperties> = {
   modalHeader:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:16},
   modalTitle:{fontSize: 'var(--fs-head)',fontWeight:700,color:'var(--text-strong)',margin:0},
   modalPrice:{textAlign:'right',flexShrink:0,marginLeft:16},
-  subscribeBtn:{width:'100%',padding:14,background:'var(--link)',color:'#fff',border:'none',borderRadius:8,fontSize: 'var(--fs-value)',fontWeight:600,cursor:'pointer'},
+  subscribeBtn:{width:'100%',padding:14,background:'var(--link)',color:'var(--text)',border:'none',borderRadius:8,fontSize: 'var(--fs-value)',fontWeight:600,cursor:'pointer'},
   purchaseError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',marginTop:10,fontSize: 'var(--fs-body)',color:'var(--loss)'},
   errorBox:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:8,padding:'10px 14px',marginBottom:16,fontSize: 'var(--fs-body)',color:'var(--loss)'},
   reviewsTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom:12},

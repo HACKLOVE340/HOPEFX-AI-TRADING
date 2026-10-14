@@ -109,7 +109,7 @@ export function RiskDashboard() {
             {
               label: 'Balance',
               value: `$${fmtPrice(account?.balance)}`,
-              color: '#e2e8f0',
+              color: 'var(--text)',
             },
             {
               label: 'Equity',

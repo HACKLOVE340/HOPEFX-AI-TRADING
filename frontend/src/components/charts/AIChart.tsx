@@ -184,7 +184,7 @@ export function AIChart({
     if (!containerRef.current) return;
 
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#060d18' }, textColor: tokenColor('--text-muted') },
+      layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
       grid:      { vertLines: { color: tokenColor('--surface') }, horzLines: { color: tokenColor('--surface') } },
       rightPriceScale: { borderColor: tokenColor('--border') },
       timeScale: { borderColor: tokenColor('--border'), timeVisible: true, secondsVisible: false },

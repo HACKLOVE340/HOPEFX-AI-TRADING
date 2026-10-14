@@ -46,13 +46,13 @@ const DevicesSection        = lazy(() => import('./superadmin/DevicesSection'));
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
-  { label: 'Audit Log',          href: '/audit',              icon: Search, color: '#a78bfa' },
-  { label: 'Security Dashboard', href: '/security',           icon: Shield, color: '#f59e0b' },
-  { label: 'Auto-Heal',          href: '/auto-heal',          icon: Stethoscope, color: '#4ade80' },
-  { label: 'Whitelabel Admin',   href: '/whitelabel',         icon: Tag, color: '#f97316' },
-  { label: 'System Reliability', href: '/system-reliability', icon: Microscope, color: '#38bdf8' },
-  { label: 'System Status',      href: '/status',             icon: CircleDot, color: '#34d399' },
-  { label: 'Docs',               href: '/docs',               icon: BookOpen, color: '#94a3b8' },
+  { label: 'Audit Log',          href: '/audit',              icon: Search, color: 'var(--ai-model)' },
+  { label: 'Security Dashboard', href: '/security',           icon: Shield, color: 'var(--warn)' },
+  { label: 'Auto-Heal',          href: '/auto-heal',          icon: Stethoscope, color: 'var(--gain)' },
+  { label: 'Whitelabel Admin',   href: '/whitelabel',         icon: Tag, color: 'var(--warn)' },
+  { label: 'System Reliability', href: '/system-reliability', icon: Microscope, color: 'var(--info)' },
+  { label: 'System Status',      href: '/status',             icon: CircleDot, color: 'var(--gain)' },
+  { label: 'Docs',               href: '/docs',               icon: BookOpen, color: 'var(--text-muted)' },
 ];
 interface TabDef { id: SuperAdminTab; label: string; icon: React.ReactNode; description: string; accent: string; group: 'core'|'compliance'|'risk'|'ops'; }
 
@@ -118,7 +118,7 @@ const KillSwitchConfirm: React.FC<{
             : 'This will immediately halt all trading activity, close open positions, and block new orders.'}
         </div>
         {statusUnknown && (
-          <div className="bg-amber-950/50 border border-amber-700 rounded-lg px-3 py-2 mb-4 text-amber-300 text-xs leading-relaxed" role="alert">
+          <div className="bg-[var(--raised)] border border-[var(--warn)] rounded-lg px-3 py-2 mb-4 text-[var(--warn)] text-xs leading-relaxed" role="alert">
             The engine status could not be read, so the current kill-switch state is unknown. This
             action will <strong>halt</strong> trading — the safe direction. Resume is unavailable until
             status can be confirmed.
@@ -441,7 +441,7 @@ const SuperAdminDashboard: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h1 className="text-strong text-lg sm:text-xl font-black m-0 tracking-tight">Super Admin</h1>
-                      <span className="text-2xs font-black px-2 py-0.5 rounded bg-red-950 border border-red-700 text-red-300 tracking-widest">
+                      <span className="text-2xs font-black px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--loss)] text-[var(--loss)] tracking-widest">
                         MASTER CONTROL
                       </span>
                     </div>
@@ -563,8 +563,8 @@ const SuperAdminDashboard: React.FC = () => {
                         : 'Activate the kill switch and halt all trading'}
                       className={`inline-flex min-h-[44px] items-center gap-1.5 px-3.5 rounded-lg border-0 text-2xs font-bold cursor-pointer transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] ${
                         killSwitchActive
-                          ? 'bg-green-950 text-green-400 hover:bg-green-900 focus-visible:ring-green-500'
-                          : 'bg-red-950 text-red-400 hover:bg-red-900 focus-visible:ring-red-500'
+                          ? 'bg-[var(--raised)] text-[var(--gain)] hover:bg-[var(--raised)] focus-visible:ring-green-500'
+                          : 'bg-[var(--raised)] text-[var(--loss)] hover:bg-[var(--raised)] focus-visible:ring-red-500'
                       }`}
                     >
                       {killSwitchActive

@@ -538,10 +538,10 @@ const TestIntelligencePanel: React.FC<{
 // ── Safety Gates Panel ────────────────────────────────────────────────────────
 
 const AGGRESSIVENESS_OPTS = [
-  { value: 'low',        label: 'Low — Read-only analysis, no auto-patch',         color: '#4ade80' },
-  { value: 'medium',     label: 'Medium — Patch safe files, skip critical paths',   color: '#fbbf24' },
-  { value: 'aggressive', label: 'Aggressive — Patch all tracked files',             color: '#f97316' },
-  { value: 'nuclear',    label: 'Nuclear — Full override, no approval gates',       color: '#ef4444' },
+  { value: 'low',        label: 'Low — Read-only analysis, no auto-patch',         color: 'var(--gain)' },
+  { value: 'medium',     label: 'Medium — Patch safe files, skip critical paths',   color: 'var(--warn)' },
+  { value: 'aggressive', label: 'Aggressive — Patch all tracked files',             color: 'var(--warn)' },
+  { value: 'nuclear',    label: 'Nuclear — Full override, no approval gates',       color: 'var(--loss)' },
 ];
 
 const SafetyGatesPanel: React.FC<{
@@ -1369,7 +1369,7 @@ const AutoHealingSection: React.FC = () => {
                 <span>{tab.label}</span>
                 {badge != null && (
                   <span style={{
-                    background: 'var(--ai-model)', color: '#0f0a1e',
+                    background: 'var(--ai-model)', color: 'var(--accent-ink)',
                     borderRadius: 10, fontSize: 'var(--fs-micro)', fontWeight: 800,
                     padding: '1px 6px', minWidth: 18, textAlign: 'center',
                   }}>{badge}</span>

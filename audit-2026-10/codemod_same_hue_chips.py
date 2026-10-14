@@ -90,6 +90,64 @@ def transform(text: str, path: str) -> tuple[str, list[str]]:
     return out, notes
 
 
+# ── the class form of the same chip ──────────────────────────────────────────
+#
+# A Tailwind class string is a style object that the JIT compiler expands, and it
+# hides the same defect one step further out:
+#
+#     'bg-red-500/20 text-red-400'      a 20 % red wash with red text on it
+#     'bg-green-950 text-green-400'     a deep green panel with green text
+#
+# With the stock families re-pointed at their role tokens (F-108), those two are
+# `rgba(--loss, .2)` under `--loss` — the tint case that has no legible alpha —
+# and `--loss` on a literal near-black green, which is 3.0:1 in the light theme.
+# Both take the same fix as the style-object form: the neutral ground, the hue
+# for the ink, the hue for the edge.
+FAMILY_TOKEN = {
+    "green": "gain", "emerald": "gain", "teal": "gain", "lime": "gain",
+    "red": "loss", "rose": "loss", "pink": "loss",
+    "amber": "warn", "yellow": "warn", "orange": "warn",
+    "blue": "link", "sky": "link", "cyan": "link", "indigo": "link",
+    "purple": "ai-model", "violet": "ai-model", "fuchsia": "ai-model",
+}
+CLASS_STRING = re.compile(r"""(['"])((?:(?!\1)[^\n]){0,400}?)\1""")
+
+
+def transform_classes(text: str, where: str) -> tuple[str, list[str]]:
+    """Rewrite every class string that paints text and ground in one hue."""
+    notes: list[str] = []
+
+    def fix(m: re.Match) -> str:
+        quote, body = m.group(1), m.group(2)
+        bgs = {f for f, _ in re.findall(r"\bbg-([a-z]+)-(\d{2,3})(?:/\d+)?", body)}
+        txs = {f for f, _ in re.findall(r"\btext-([a-z]+)-(\d{2,3})", body)}
+        hues = {FAMILY_TOKEN[f] for f in bgs if f in FAMILY_TOKEN} & {
+            FAMILY_TOKEN[f] for f in txs if f in FAMILY_TOKEN
+        }
+        if not hues:
+            return m.group(0)
+        hue = sorted(hues)[0]
+        out = body
+        out = re.sub(
+            rf"\bbg-({'|'.join(f for f, t in FAMILY_TOKEN.items() if t == hue)})-\d{{2,3}}(?:/\d+)?",
+            "bg-[var(--raised)]", out,
+        )
+        out = re.sub(
+            rf"\btext-({'|'.join(f for f, t in FAMILY_TOKEN.items() if t == hue)})-\d{{2,3}}",
+            f"text-[var(--{hue})]", out,
+        )
+        out = re.sub(
+            rf"\bborder-({'|'.join(f for f, t in FAMILY_TOKEN.items() if t == hue)})-\d{{2,3}}(?:/\d+)?",
+            f"border-[var(--{hue})]", out,
+        )
+        if out == body:
+            return m.group(0)
+        notes.append(f"{where}: {body[:70]} -> {out[:70]}")
+        return quote + out + quote
+
+    return CLASS_STRING.sub(fix, text), notes
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="report only, write nothing")
@@ -100,6 +158,8 @@ def main() -> int:
     for p in sorted(SRC.rglob("*.tsx")):
         text = p.read_text()
         new, file_notes = transform(text, str(p.relative_to(ROOT)))
+        new, class_notes = transform_classes(new, str(p.relative_to(ROOT)))
+        file_notes += class_notes
         if new != text:
             notes += file_notes
             changed += 1

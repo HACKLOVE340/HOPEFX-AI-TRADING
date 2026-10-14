@@ -205,7 +205,7 @@ const ChargebacksPanel: React.FC = () => {
               {items.map(c => (
                 <tr key={c.chargeback_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                   <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-strong)' }}>{c.username}</td>
-                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#fb923c' }}>{fmtMoney2(c.amount, c.currency)}</td>
+                  <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--warn)' }}>{fmtMoney2(c.amount, c.currency)}</td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>{c.provider}</td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.reason}</td>
                   <td style={{ padding: '10px 12px' }}>

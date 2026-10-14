@@ -432,7 +432,7 @@ const clearBtnStyle: React.CSSProperties = {
   background: 'var(--loss)',
   border: 'none',
   borderRadius: 6,
-  color: '#fff',
+  color: 'var(--text)',
   cursor: 'pointer',
   fontSize: 'var(--fs-body)',
   fontWeight: 700,
@@ -441,10 +441,10 @@ const clearBtnStyle: React.CSSProperties = {
 };
 
 const errorBannerStyle: React.CSSProperties = {
-  background: '#f9731622',
+  background: 'var(--raised)',
   border: '1px solid var(--warn)',
   borderRadius: 8,
-  color: '#fdba74',
+  color: 'var(--warn)',
   fontSize: 'var(--fs-body)',
   padding: '10px 16px',
 };

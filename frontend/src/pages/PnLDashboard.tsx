@@ -111,11 +111,11 @@ function fmtNum(n: number, decimals = 2): string {
 type CardColor = 'amber' | 'green' | 'red' | 'blue' | 'purple';
 
 const COLOR_CLASSES: Record<CardColor, string> = {
-  amber:  'bg-amber-500/10 text-amber-400',
-  green:  'bg-emerald-500/10 text-emerald-400',
-  red:    'bg-red-500/10 text-red-400',
-  blue:   'bg-blue-500/10 text-blue-400',
-  purple: 'bg-purple-500/10 text-purple-400',
+  amber:  'bg-[var(--raised)] text-[var(--warn)]',
+  green:  'bg-[var(--raised)] text-[var(--gain)]',
+  red:    'bg-[var(--raised)] text-[var(--loss)]',
+  blue:   'bg-[var(--raised)] text-[var(--link)]',
+  purple: 'bg-[var(--raised)] text-[var(--ai-model)]',
 };
 
 /**
@@ -612,7 +612,7 @@ const PnLDashboard: React.FC = () => {
 
       {/* Error */}
       {error && (
-        <div className="flex items-center gap-3 p-4 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">
+        <div className="flex items-center gap-3 p-4 bg-[var(--raised)] border border-[var(--loss)] rounded-lg text-[var(--loss)] text-sm">
           <AlertTriangle className="w-4 h-4 flex-shrink-0" />
           {extractApiError(error, 'Failed to load P&L data')}
         </div>
@@ -620,7 +620,7 @@ const PnLDashboard: React.FC = () => {
 
       {/* Backend note (e.g. "insufficient fills for Sharpe") */}
       {summary?.note && (
-        <div className="flex items-center gap-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-400 text-xs">
+        <div className="flex items-center gap-3 p-3 bg-[var(--raised)] border border-[var(--warn)] rounded-lg text-[var(--warn)] text-xs">
           <AlertTriangle className="w-3 h-3 flex-shrink-0" />
           {summary.note}
         </div>
@@ -766,8 +766,8 @@ const PnLDashboard: React.FC = () => {
                       <td className="px-4 py-3">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           side === null ? 'bg-slate-500/20 text-slate-400'
-                            : side === 'long' ? 'bg-emerald-500/20 text-emerald-400'
-                            : 'bg-red-500/20 text-red-400'
+                            : side === 'long' ? 'bg-[var(--raised)] text-[var(--gain)]'
+                            : 'bg-[var(--raised)] text-[var(--loss)]'
                         }`}>
                           {side ? side.toUpperCase() : '—'}
                         </span>
@@ -815,7 +815,7 @@ const PnLDashboard: React.FC = () => {
                 <span className="text-3xl opacity-30"><ClipboardList size="1em" aria-hidden /></span>
                 <p className="text-slate-400 text-sm font-medium">No fills yet</p>
                 <p className="text-slate-600 text-xs max-w-xs">The trade log populates after your first executed order.</p>
-                <Link to="/trade" className="mt-1 px-4 py-2 bg-blue-600/20 border border-blue-500/30 text-blue-400 rounded-lg text-xs font-semibold hover:bg-blue-600/30 transition-colors" style={{ textDecoration: 'none' }}>
+                <Link to="/trade" className="mt-1 px-4 py-2 bg-[var(--raised)] border border-[var(--link)] text-[var(--link)] rounded-lg text-xs font-semibold hover:bg-[var(--raised)] transition-colors" style={{ textDecoration: 'none' }}>
                   <Zap size="1em" aria-hidden /> Place First Trade
                 </Link>
               </div>
@@ -842,8 +842,8 @@ const PnLDashboard: React.FC = () => {
                       <td className="px-4 py-3">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           positionSide(f) === null ? 'bg-slate-500/20 text-slate-400'
-                            : positionSide(f) === 'long' ? 'bg-emerald-500/20 text-emerald-400'
-                            : 'bg-red-500/20 text-red-400'
+                            : positionSide(f) === 'long' ? 'bg-[var(--raised)] text-[var(--gain)]'
+                            : 'bg-[var(--raised)] text-[var(--loss)]'
                         }`}>
                           {positionSide(f)?.toUpperCase() ?? '—'}
                         </span>

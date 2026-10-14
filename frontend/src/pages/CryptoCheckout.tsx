@@ -492,8 +492,8 @@ const CryptoCheckout: React.FC = () => {
         <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
           { label: 'Wallet', icon: CreditCard,       href: '/wallet',   color: 'var(--focus)' },
           { label: 'Pricing', icon: Gem,      href: '/pricing',  color: 'var(--ai-model)' },
-          { label: 'Settings', icon: Settings,    href: '/settings', color: '#34d399' },
-          { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: '#fbbf24' },
+          { label: 'Settings', icon: Settings,    href: '/settings', color: 'var(--gain)' },
+          { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: 'var(--warn)' },
         ]}/>
       </PageShell>
     );
@@ -703,7 +703,7 @@ const st: Record<string, React.CSSProperties> = {
   section:    { marginBottom: 28 },
   sectionTitle: { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: '0 0 12px' },
   card:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 16 },
-  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: '#fff', border: 'none',
+  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: 'var(--text)', border: 'none',
     borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' },
   backBtn:    { background: 'none', border: '1px solid var(--border-strong)', borderRadius: 6,
     color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '6px 14px', cursor: 'pointer' },

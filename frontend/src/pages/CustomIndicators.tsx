@@ -316,7 +316,7 @@ const CustomIndicators: React.FC = () => {
 
       <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
         { label: 'AI Strategy',     href: '/ai-strategy',      icon: Bot, color: tokenColor('--ai-model') },
-        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: '#06b6d4' },
+        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: 'var(--info)' },
         { label: 'Pattern Detector',href: '/pattern-detector', icon: Search, color: tokenColor('--warn') },
         { label: 'Walk-Forward',    href: '/walk-forward',     icon: BarChart3, color: tokenColor('--link') },
         { label: 'Marketplace',     href: '/marketplace',      icon: ShoppingCart, color: tokenColor('--warn') },
@@ -335,7 +335,7 @@ const s: Record<string, React.CSSProperties> = {
   textarea: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
   input: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none', boxSizing:'border-box' },
   select: { flex:1, background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none' },
-  btn: { width:'100%', background:tokenColor('--link'), border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
+  btn: { width:'100%', background:tokenColor('--link'), border:'none', borderRadius:8, color:'var(--text)', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
   exBtn: { background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:6, color:tokenColor('--text-dim'), padding:'4px 10px', fontSize:11, cursor:'pointer' },
   divider: { height:1, background:tokenColor('--border-strong'), margin:'16px 0' },
   error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--loss'), marginTop:8 },

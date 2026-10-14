@@ -309,7 +309,7 @@ const Step5Paper: React.FC<{ state: WizardState; setState: (s: WizardState) => v
       ) : (
         <div style={{ ...s.resultBox, border: '1px solid var(--gain)', background: 'var(--gain)' }}>
           <div style={{ color: 'var(--gain)', fontWeight: 600 }}><Check size="1em" aria-hidden /> Paper trading active!</div>
-          <div style={{ fontSize: 'var(--fs-body)', color: '#86efac', marginTop: 4 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', marginTop: 4 }}>
             Head to the Dashboard to watch your first AI signals.
           </div>
         </div>

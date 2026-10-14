@@ -37,11 +37,11 @@ const STATUS_CONFIG: Record<KYCStatus, {
   badgeVariant: 'success' | 'warning' | 'info' | 'danger' | 'neutral';
 }> = {
   unknown:      { label: 'Status unavailable', color: 'var(--warn)', bg: '#78350f22', border: '#92400e', icon: '?', badgeVariant: 'warning' },
-  not_started:  { label: 'Not Started',  color: '#94a3b8', bg: '#1e293b22', border: '#334155', icon: <Circle size={16} aria-hidden />, badgeVariant: 'neutral' },
-  pending:      { label: 'Pending',       color: '#f59e0b', bg: '#78350f22', border: '#92400e', icon: <Hourglass size={16} aria-hidden />, badgeVariant: 'warning' },
+  not_started:  { label: 'Not Started',  color: 'var(--text-muted)', bg: 'var(--raised)', border: 'var(--border)', icon: <Circle size={16} aria-hidden />, badgeVariant: 'neutral' },
+  pending:      { label: 'Pending',       color: 'var(--warn)', bg: 'var(--raised)', border: 'var(--warn)', icon: <Hourglass size={16} aria-hidden />, badgeVariant: 'warning' },
   under_review: { label: 'Under Review',  color: 'var(--focus)', bg: 'var(--accent-edge)', border: 'var(--accent)', icon: <Search size={16} aria-hidden />, badgeVariant: 'info' },
-  approved:     { label: 'Approved',      color: '#4ade80', bg: '#14532d22', border: '#166534', icon: <Check size={16} aria-hidden />, badgeVariant: 'success' },
-  rejected:     { label: 'Rejected',      color: '#f87171', bg: '#450a0a22', border: '#7f1d1d', icon: <X size={16} aria-hidden />, badgeVariant: 'danger' },
+  approved:     { label: 'Approved',      color: 'var(--gain)', bg: 'var(--raised)', border: 'var(--gain)', icon: <Check size={16} aria-hidden />, badgeVariant: 'success' },
+  rejected:     { label: 'Rejected',      color: 'var(--loss)', bg: 'var(--raised)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, badgeVariant: 'danger' },
 };
 
 const DOC_TYPES = [
@@ -486,9 +486,9 @@ const KYCPage: React.FC = () => {
 
           <CrossLinkBar title="Related" style={{ marginTop: 20 }} links={[
             { label: 'Profile',   href: '/profile',            icon: User, color: 'var(--focus)' },
-            { label: 'Security',  href: '/settings?tab=security', icon: ShieldCheck, color: '#f87171' },
-            { label: 'Wallet',    href: '/wallet',             icon: CreditCard, color: '#4ade80' },
-            { label: 'Settings',  href: '/settings',           icon: Settings, color: '#94a3b8' },
+            { label: 'Security',  href: '/settings?tab=security', icon: ShieldCheck, color: 'var(--loss)' },
+            { label: 'Wallet',    href: '/wallet',             icon: CreditCard, color: 'var(--gain)' },
+            { label: 'Settings',  href: '/settings',           icon: Settings, color: 'var(--text-muted)' },
           ]} />
         </>
       )}

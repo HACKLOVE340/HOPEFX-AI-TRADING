@@ -239,7 +239,7 @@ const SecuritySection: React.FC = () => {
             role="alert"
             style={{
               marginBottom: 12, padding: '10px 14px', borderRadius: 8,
-              background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
+              background: 'var(--loss)', border: '1px solid var(--loss)', color: 'var(--on-danger)', fontSize: 'var(--fs-body)',
             }}
           >
             {revokeErr}
@@ -253,7 +253,7 @@ const SecuritySection: React.FC = () => {
             role="alert"
             style={{
               padding: '10px 14px', borderRadius: 8,
-              background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
+              background: 'var(--loss)', border: '1px solid var(--loss)', color: 'var(--on-danger)', fontSize: 'var(--fs-body)',
             }}
           >
             {sessionsErr}. This is not the same as having no other sessions.{' '}

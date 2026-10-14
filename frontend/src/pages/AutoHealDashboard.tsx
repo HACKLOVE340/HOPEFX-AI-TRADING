@@ -485,8 +485,8 @@ const AutoHealDashboard: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const errorBannerStyle: React.CSSProperties = {
-  background: '#f9731622', border: '1px solid var(--warn)',
-  borderRadius: 8, color: '#fdba74', fontSize: 'var(--fs-body)', padding: '10px 16px',
+  background: 'var(--raised)', border: '1px solid var(--warn)',
+  borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', padding: '10px 16px',
 };
 
 const actionBarStyle: React.CSSProperties = {
@@ -495,7 +495,7 @@ const actionBarStyle: React.CSSProperties = {
 
 const actionBtnStyle: React.CSSProperties = {
   background: 'var(--accent)', border: 'none', borderRadius: 6,
-  color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)',
+  color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)',
   fontWeight: 700, padding: '8px 16px',
 };
 

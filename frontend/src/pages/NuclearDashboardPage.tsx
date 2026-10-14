@@ -11,11 +11,11 @@ import { NuclearDashboard } from '../features/chart-bot';
 import { PageShell } from '../components/system/PageShell';
 
 const CROSS_LINKS = [
-  { label: 'Geopolitical', icon: Globe, to: '/geopolitical', color: '#f59e0b' },
+  { label: 'Geopolitical', icon: Globe, to: '/geopolitical', color: 'var(--warn)' },
   { label: 'Correlation', icon: BarChart3,  to: '/correlation',  color: 'var(--focus)' },
-  { label: 'Research', icon: Microscope,     to: '/research',     color: '#a78bfa' },
-  { label: 'Nuclear Risk', icon: Radiation,  to: '/geopolitical', color: '#ef4444' },
-  { label: 'Trade XAU', icon: Zap,    to: '/trade',        color: '#4ade80' },
+  { label: 'Research', icon: Microscope,     to: '/research',     color: 'var(--ai-model)' },
+  { label: 'Nuclear Risk', icon: Radiation,  to: '/geopolitical', color: 'var(--loss)' },
+  { label: 'Trade XAU', icon: Zap,    to: '/trade',        color: 'var(--gain)' },
 ];
 
 /*

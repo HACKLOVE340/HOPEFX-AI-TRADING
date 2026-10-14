@@ -14,7 +14,7 @@ import { extractApiError } from '../lib/utils';
 const NO_STRENGTH = { score: 0, label: '', color: 'var(--border-strong)' };
 
 function measureStrength(pw: string): { score: number; label: string; color: string } {
-  if (!pw) return { score: 0, label: '', color: '#334155' };
+  if (!pw) return { score: 0, label: '', color: 'var(--text-faint)' };
   let score = 0;
   if (pw.length >= 8)  score++;
   if (pw.length >= 12) score++;
@@ -24,10 +24,10 @@ function measureStrength(pw: string): { score: number; label: string; color: str
   score = Math.min(score, 4);
   const map = [
     NO_STRENGTH,
-    { score: 1, label: 'Weak',   color: '#ef4444' },
-    { score: 2, label: 'Fair',   color: '#f59e0b' },
+    { score: 1, label: 'Weak',   color: 'var(--loss)' },
+    { score: 2, label: 'Fair',   color: 'var(--warn)' },
     { score: 3, label: 'Good',   color: 'var(--link)' },
-    { score: 4, label: 'Strong', color: '#22c55e' },
+    { score: 4, label: 'Strong', color: 'var(--gain)' },
   ];
   // Clamp rather than index blind: an out-of-range score reports the
   // weakest rating, never `undefined` (audit #38).
@@ -283,7 +283,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   btn: {
     background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',
-    color: '#fff', border: 'none', borderRadius: 8, padding: '14px',
+    color: 'var(--text)', border: 'none', borderRadius: 8, padding: '14px',
     fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer',
     minHeight: 48, width: '100%',
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,

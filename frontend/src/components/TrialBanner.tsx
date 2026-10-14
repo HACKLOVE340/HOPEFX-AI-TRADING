@@ -65,7 +65,7 @@ const TrialBanner: React.FC = () => {
             background: urgency ? 'var(--loss)' : 'var(--accent)',
             border: 'none',
             borderRadius: 6,
-            color: '#fff',
+            color: 'var(--text)',
             cursor: 'pointer',
             fontSize: 'var(--fs-body)',
             fontWeight: 600,

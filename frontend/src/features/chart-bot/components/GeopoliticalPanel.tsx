@@ -21,6 +21,7 @@ import {
   type GeopoliticalAssessment,
   type GeopoliticalSignal,
 } from '../services/chart-api';
+import { onColour } from '../../../lib/tokenColor';
 
 // ─── Severity colour map ──────────────────────────────────────────────────────
 
@@ -84,10 +85,10 @@ const OutlookBadge = memo(({ outlook }: { outlook: string }) => {
 const SignalBadge = memo(({ signal }: { signal: GeopoliticalSignal }) => {
   const dirColor =
     signal.direction === 'BUY'  ? 'var(--gain)' :
-    signal.direction === 'SELL' ? '#ff0033' : '#94a3b8';
+    signal.direction === 'SELL' ? 'var(--loss)' : 'var(--text-muted)';
   return (
     <div style={s.signalRow}>
-      <span style={{ ...s.dirBadge, background: dirColor, color: '#000' }}>
+      <span style={{ ...s.dirBadge, background: dirColor, color: onColour(dirColor) }}>
         {signal.direction}
       </span>
       <span style={s.signalMeta}>
@@ -248,7 +249,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)',
   },
   loading: { color: 'var(--text-faint)', textAlign: 'center', padding: 16 },
-  error:   { color: '#ff6600', textAlign: 'center', padding: 16 },
+  error:   { color: 'var(--warn)', textAlign: 'center', padding: 16 },
 
   // Gauge
   gaugeWrap: { display: 'flex', flexDirection: 'column', gap: 4 },
