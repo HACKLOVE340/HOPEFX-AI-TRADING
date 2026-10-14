@@ -1,33 +1,5 @@
 {
- "note": "Sites reading REDIS_URL with a hardcoded loopback default, per file. May only decrease: see scripts/redis_url_ratchet.py and FINDINGS F-33.",
- "count": 32,
- "files": {
-  "api/community_chat.py": 1,
-  "api/gateway.py": 1,
-  "api/notifications.py": 1,
-  "api/status.py": 2,
-  "auth/service.py": 2,
-  "backtesting/replay_connector.py": 1,
-  "brokers/cme_comex.py": 1,
-  "brokers/ohlcv_store.py": 1,
-  "cache/redis_pool.py": 1,
-  "core/config_store.py": 1,
-  "core/health.py": 1,
-  "core/idempotency.py": 1,
-  "core/outbox.py": 1,
-  "core/startup_factories.py": 1,
-  "data_layer/cache/redis_store.py": 1,
-  "data_layer/orchestrator.py": 1,
-  "data_layer/tick_store.py": 1,
-  "kill_switch.py": 1,
-  "ml/live_inference.py": 1,
-  "resilience/auto_rollback.py": 2,
-  "resilience/service_circuit_breakers.py": 1,
-  "scripts/e2e_production_validation.py": 1,
-  "scripts/setup_db.py": 2,
-  "scripts/verify_streaming.py": 2,
-  "security/diagnostics.py": 1,
-  "security/global_fortress.py": 1,
-  "security/self_healer.py": 1
- }
+ "note": "Sites reading REDIS_URL with a hardcoded loopback default, per file. May only decrease: see scripts/redis_url_ratchet.py and FINDINGS F-33. Empty means the debt reached zero on 2026-10-14; the file is kept so that a new site blocks on arrival (zero-tolerance), not so that it can be adopted back in.",
+ "count": 0,
+ "files": {}
 }

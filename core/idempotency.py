@@ -95,11 +95,14 @@ _CLIENT_RESOLVED = False
 
 def _build_client() -> Any:
     """Construct and verify a sync Redis client, or raise."""
-    from cache.redis_client import inject_redis_password
+    from cache.redis_client import inject_redis_password, redis_url_for_clients
 
     import redis as _redis_lib
 
-    url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    # F-33: one source for the URL. The raise below is the behaviour callers already
+    # rely on (`_redis()` turns it into the in-process store); what changed is that
+    # "unset" now reaches it instead of a loopback default.
+    url = redis_url_for_clients()
     if not url.strip():
         raise RuntimeError("REDIS_URL is empty")
     url = inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None)

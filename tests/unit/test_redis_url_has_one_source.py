@@ -30,11 +30,17 @@ nothing, so three things are checked that a broken scanner would fail: the scann
 a synthetic site, it ignores the same text inside a docstring (the first version counted
 its own docstring and the canonical module's — 38 instead of 36), and it reports a file
 whose count *rose* above the baseline.
+
+**Closed 2026-10-14:** 36 sites → 0, in two slices (the pool/health/status set, then
+the remaining 26 across 23 files). `docs/REDIS_URL_DEBT.json` is empty on purpose — the
+gate is now zero-tolerance, so the next `os.getenv("REDIS_URL", "redis://localhost…")`
+blocks on arrival instead of being recorded.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -158,3 +164,76 @@ class TestTheRatchet:
         ratchet.write_baseline(tmp_path, ratchet.count_sites(tmp_path))
         target.write_text('from cache.redis_client import redis_url_for_clients\n', encoding="utf-8")
         assert ratchet.check(tmp_path) == 1, "an entry that no longer describes anything must be deleted"
+
+class TestThePoolRefusesRatherThanGuessing:
+    """`cache/redis_pool` builds its own `ConnectionPool`; it must not invent a URL."""
+
+    def test_pool_raises_when_nothing_is_configured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import cache.redis_pool as pool
+
+        # monkeypatch, not assignment: a leaked module global would make every test that
+        # runs afterwards see an unconfigured pool and fail somewhere else entirely
+        monkeypatch.setattr(pool, "_REDIS_URL", "")
+        with pytest.raises(RuntimeError, match="REDIS_URL is not configured"):
+            pool.get_redis_pool()
+
+    def test_pool_resolves_through_the_canonical_module(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import cache.redis_pool as pool
+
+        monkeypatch.setenv("REDIS_URL", "redis://cache.internal:6379/2")
+        monkeypatch.setenv("IS_FORCE_TLS", "true")
+        assert pool._resolve_redis_url() == "rediss://cache.internal:6379/2"
+
+    def test_pool_resolves_empty_when_unconfigured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import cache.redis_pool as pool
+
+        assert pool._resolve_redis_url() == ""
+
+
+class TestTheStatusProbeReportsInsteadOfDialling:
+    """`/status` must say "not configured" rather than ping whatever answers on loopback."""
+
+    def test_get_redis_returns_none_when_unconfigured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import api.status as status
+
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        assert status._get_redis() is None
+
+    def test_a_probe_never_connects_to_loopback_when_unconfigured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The injected defect: a client built for a URL the deployment never chose."""
+        import inspect
+
+        source = inspect.getsource(sys.modules["api.status"])
+        assert 'redis_url_for_clients()' in source
+        assert 'os.getenv("REDIS_URL", "redis://localhost' not in source
+
+class TestTheRatchetAtZero:
+    """F-33 reached zero on 2026-10-14, and the gate became zero-tolerance.
+
+    An empty baseline and an absent one mean different things: absent owes an `--adopt`,
+    empty means any site at all is a new one. A ratchet that cannot tell those apart is
+    one that gets quietly re-adopted.
+    """
+
+    def test_the_debt_reached_zero(self) -> None:
+        counts = ratchet.count_sites(REPO.resolve())
+        assert counts == {}, f"F-33 is closed; these files went back to inventing a host: {counts}"
+
+    def test_the_baseline_is_present_and_empty(self) -> None:
+        debt = json.loads((REPO / "docs" / "REDIS_URL_DEBT.json").read_text(encoding="utf-8"))
+        assert debt["count"] == 0, f"F-33 was closed at zero; the baseline records {debt['count']}"
+        assert debt["files"] == {}
+
+    def test_an_empty_baseline_blocks_a_site_without_asking_for_an_adopt(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture
+    ) -> None:
+        (tmp_path / "docs").mkdir()
+        ratchet.write_baseline(tmp_path, {})
+        (tmp_path / "svc").mkdir()
+        (tmp_path / "svc" / "reintroduced.py").write_text(
+            'url = os.getenv("REDIS_URL", "redis://localhost:6379/0")\n', encoding="utf-8"
+        )
+        assert ratchet.check(tmp_path) == 1
+        out = capsys.readouterr().out
+        assert "no baseline entry" in out, "the site must be blocked as new debt"
+        assert "no baseline — run --adopt" not in out, "an empty baseline is not a missing one"

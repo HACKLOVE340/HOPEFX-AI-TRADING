@@ -744,8 +744,17 @@ class AuthService:
             try:
                 import redis as _redis_sync
 
+                # F-33: an unconfigured deployment is not a reason to dial loopback for
+                # the lockout check — the handler below already falls back to the DB, and
+                # the warning it logs now says why. Lockout counting is the one place where
+                # talking to the wrong server silently weakens a security control.
+                from cache.redis_client import redis_url_for_clients
+
+                _lockout_url = redis_url_for_clients()
+                if not _lockout_url:
+                    raise RuntimeError("REDIS_URL is not configured")
                 _rc_candidate = _redis_sync.from_url(
-                    os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    _lockout_url,
                     decode_responses=True,
                     socket_connect_timeout=0.5,
                     socket_timeout=1,
@@ -886,8 +895,13 @@ class AuthService:
                 if _clear_rc is None:
                     import redis as _redis_sync
 
+                    from cache.redis_client import redis_url_for_clients
+
+                    _clear_url = redis_url_for_clients()
+                    if not _clear_url:
+                        raise RuntimeError("REDIS_URL is not configured")
                     _clear_rc = _redis_sync.from_url(
-                        os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                        _clear_url,
                         decode_responses=True,
                         socket_connect_timeout=0.5,
                         socket_timeout=1,

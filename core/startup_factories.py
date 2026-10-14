@@ -2550,7 +2550,15 @@ async def init_position_manager(s: Any) -> Any:
     try:
         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL. With none configured, say so rather than
+        # dialling loopback: `_redis_url_explicit` is False here, so the handler
+        # below takes the "expected in dev" branch and the operator is not warned
+        # about a misconfiguration they do not have.
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            raise RuntimeError("REDIS_URL is not configured")
 
         def _new_async_client() -> Any:
             """A client bound to the loop that will use it.

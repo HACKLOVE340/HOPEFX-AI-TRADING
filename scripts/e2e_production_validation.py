@@ -251,7 +251,13 @@ def check_single_entry_point() -> str:
 def check_redis() -> str:
     import redis as redis_lib
 
-    url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    from cache.redis_client import redis_url_for_clients
+
+    # F-33: one source for the URL. A validation run against a loopback default
+    # reports a Redis the deployment never configured as "connected".
+    url = redis_url_for_clients()
+    if not url:
+        raise RuntimeError("REDIS_URL is not configured — nothing to validate")
     r = redis_lib.from_url(url, decode_responses=True)
     r.ping()
     r.setex("hopefx:e2e:test", 5, "ok")

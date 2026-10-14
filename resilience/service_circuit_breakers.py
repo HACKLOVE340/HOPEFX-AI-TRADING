@@ -274,10 +274,16 @@ class ServiceCircuitBreaker:
             # a sync context inside _set_state. Never await here.
             try:
                 import redis as _redis_sync
-                import os as _os
 
+                from cache.redis_client import redis_url_for_clients
+
+                # F-33: one source for the URL; with none configured there is no
+                # alert channel to publish to, so the caller's own logging stands.
+                _cb_url = redis_url_for_clients()
+                if not _cb_url:
+                    return
                 _rc = _redis_sync.from_url(
-                    _os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    _cb_url,
                     decode_responses=True,
                     socket_connect_timeout=2,
                 )

@@ -21,6 +21,11 @@ than an aspiration, with `frontend_colour_ratchet.py`'s semantics:
     recorded + zero sites now             -> BLOCKS, with one instruction: delete the line.
                                              An entry that no longer describes anything is
                                              how a ratchet quietly stops being one.
+    recorded + zero sites across ALL files -> passes, and the ratchet becomes zero-tolerance
+                                             (F-33 closed 2026-10-14: 26 sites → 0). The
+                                             baseline file stays, empty, so that the next
+                                             `os.getenv("REDIS_URL", "redis://localhost...")`
+                                             is blocked on arrival rather than adopted.
 
 ## Usage
 
@@ -111,7 +116,10 @@ def write_baseline(root: Path, counts: dict[str, int]) -> None:
             {
                 "note": (
                     "Sites reading REDIS_URL with a hardcoded loopback default, per file. "
-                    "May only decrease: see scripts/redis_url_ratchet.py and FINDINGS F-33."
+                    "May only decrease: see scripts/redis_url_ratchet.py and FINDINGS F-33. "
+                    "Empty means the debt reached zero on 2026-10-14; the file is kept so "
+                    "that a new site blocks on arrival (zero-tolerance), not so that it can "
+                    "be adopted back in."
                 ),
                 "count": total,
                 "files": dict(sorted(counts.items())),
@@ -129,7 +137,11 @@ def check(root: Path) -> int:
     baseline = load_baseline(root)
     problems: list[str] = []
 
-    if not baseline:
+    # An absent baseline and an empty one mean different things. Absent: nobody has
+    # recorded the debt, so --adopt is owed. Empty: the debt is zero and the ratchet is
+    # now zero-tolerance — any site at all is a new one, and `rel not in baseline`
+    # below blocks it.
+    if not baseline and not (root / BASELINE_REL).exists():
         print("redis_url_ratchet: no baseline — run --adopt once, and read it before you do")
         return 1
 
@@ -158,7 +170,9 @@ def check(root: Path) -> int:
         f"redis_url_ratchet: {total} site(s) across {len(counts)} file(s) "
         f"(baseline {sum(baseline.values())} across {len(baseline)})"
     )
-    if total < sum(baseline.values()):
+    if total == 0 and not baseline:
+        print("redis_url_ratchet: zero-tolerance — REDIS_URL has one source; any new site blocks")
+    elif total < sum(baseline.values()):
         print(f"redis_url_ratchet: {sum(baseline.values()) - total} converted — run --adopt to bank the progress")
     return 0
 

@@ -41,6 +41,7 @@ import contextlib
 import logging
 import os
 from collections.abc import Callable
+from typing import Any
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -526,7 +527,7 @@ class KillSwitch:
         except Exception as exc:
             logger.debug("Kill switch: could not clear Redis latch (non-fatal): %s", exc)
 
-    def _get_latch_redis(self):
+    def _get_latch_redis(self) -> Any | None:
         """
         Return a sync Redis client for latch operations.
 
@@ -551,7 +552,16 @@ class KillSwitch:
         try:
             import redis as _redis_lib
 
-            redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. With none configured the latch is local to
+            # this process — the kill switch still latches (file + in-process state),
+            # it just cannot be seen by the other pods, and saying so is better than
+            # latching against a loopback server nobody else shares.
+            redis_url = redis_url_for_clients()
+            if not redis_url:
+                logger.debug("Kill switch: REDIS_URL is not configured — latch is local to this process")
+                return None
             password = os.getenv("REDIS_PASSWORD", "") or None
 
             # Inject REDIS_PASSWORD when not already embedded in the URL.

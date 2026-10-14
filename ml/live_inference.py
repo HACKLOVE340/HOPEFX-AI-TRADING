@@ -116,11 +116,21 @@ class _FeatureCache:
     def _try_connect(self) -> None:
         if self._connected:
             return
+        # `_connected` means "an attempt has been made", not "a client exists": the hot
+        # path calls this on every get/set, and retrying a dead Redis there would pay a
+        # connect timeout per call. `_redis` is the client-or-None fact.
         self._connected = True
         try:
             import redis as _redis_lib
 
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. With none configured the in-memory LRU is
+            # the cache, and no loopback server is dialled to discover that.
+            url = redis_url_for_clients()
+            if not url:
+                logger.debug("Feature cache: REDIS_URL is not configured — using in-memory LRU")
+                return
             client = _redis_lib.from_url(url, socket_connect_timeout=1, socket_timeout=1)
             client.ping()
             self._redis = client

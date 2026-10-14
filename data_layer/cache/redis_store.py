@@ -227,7 +227,17 @@ class DataLayerRedisStore:
                 )
 
         # ── Standard URL path ────────────────────────────────────────────────
-        url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL. Sentinel above, then the canonical resolver;
+        # with none configured caching stays off until a client is injected, which is
+        # what "no Redis" is supposed to look like.
+        url = redis_url_for_clients()
+        if not url:
+            logger.debug(
+                "DataLayerRedisStore: REDIS_URL is not configured — caching disabled until orchestrator injects client"
+            )
+            return
         try:
             import redis as _redis_lib
 

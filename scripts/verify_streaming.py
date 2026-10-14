@@ -253,13 +253,26 @@ check_fix()
 logger.info("\n=== 9. Redis ===")
 
 
+def _redis_url() -> str:
+    """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
+    from cache.redis_client import redis_url_for_clients
+
+    return redis_url_for_clients()
+
+
 def check_redis() -> None:
     try:
         import redis
 
-        r = redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        # F-33: one source for the URL. An unconfigured Redis is reported as such
+        # rather than as a loopback server that happens to answer.
+        url = _redis_url()
+        if not url:
+            record(WARN, "Redis", "REDIS_URL is not configured — skipping (caching disabled)")
+            return
+        r = redis.from_url(url)
         r.ping()
-        record(OK, "Redis", f"Connected — {os.getenv('REDIS_URL', 'redis://localhost:6379/0')}")
+        record(OK, "Redis", f"Connected — {url}")
     except ImportError:
         record(WARN, "Redis", "redis package not installed")
     except Exception as exc:

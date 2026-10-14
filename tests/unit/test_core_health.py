@@ -323,6 +323,11 @@ class TestTheLockdownPath:
             def close(self):
                 return None
 
+        # F-33: the lockdown latch lives in the configured Redis, so a test that wants a
+        # lockdown to be *read* has to express that one is configured. Before the URL came
+        # from the canonical resolver this test passed without saying so, because the probe
+        # dialled a loopback default the deployment never chose.
+        monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
         monkeypatch.setattr(redis_module, "from_url", lambda *a, **k: _FakeRedis())
         app = FastAPI()
         register_health_routes(app, _state(db_engine=_Engine(), schema_state=_VERIFIED), _KillSwitch())
@@ -340,6 +345,28 @@ class TestTheLockdownPath:
 
     def test_no_lockdown_key_leaves_the_pod_serving(self, monkeypatch) -> None:
         assert self._ready_with_redis(None, monkeypatch) == {"ready": True}
+
+    def test_an_unconfigured_redis_is_not_dialled_and_does_not_block_readiness(self, monkeypatch) -> None:
+        """The negative control for the branch above.
+
+        With no `REDIS_URL` there is no latch to read. The probe must not reach for a
+        loopback default, and it must not claim a lockdown it cannot see — it reports what
+        it can: ready, with the reason logged.
+        """
+        import redis as redis_module
+
+        calls: list[str] = []
+
+        def _never(*args, **kwargs):  # pragma: no cover - failing here IS the assertion
+            calls.append(args[0] if args else "?")
+            raise AssertionError("readiness dialled Redis although none is configured")
+
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        monkeypatch.setattr(redis_module, "from_url", _never)
+        app = FastAPI()
+        register_health_routes(app, _state(db_engine=_Engine(), schema_state=_VERIFIED), _KillSwitch())
+        assert asyncio.run(_route(app, "/ready").endpoint()) == {"ready": True}
+        assert calls == []
 
 
 class TestTheRemainingProbeBranches:

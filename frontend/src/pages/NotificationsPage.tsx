@@ -257,7 +257,13 @@ const NotificationsPage: React.FC = () => {
               {(n.type === 'trade' || n.type === 'alert' || n.type === 'ai') && (
                 <button
                   onClick={e => { e.stopPropagation(); navigate('/trade'); }}
-                  style={{ background: 'rgb(var(--link-rgb) / 0.1)', border: '1px solid rgb(var(--link-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
+                  /* F-126 addendum: an opaque plate, not a third veil. This chip sits on an unread row that
+                     is itself a --link veil, so the chip's own veil composited to a ground where --link
+                     measured 4.33:1 (light, build #9, /notifications). The veil-cap table assumes ONE veil;
+                     pinning the chip's ground to --surface measures 6.09:1 and still reads as a plate on the
+                     tinted row. Arithmetic and the census stack: FINDINGS F-126, "a chip veil on a stack of
+                     two veils". */
+                  style={{ background: 'var(--surface)', border: '1px solid rgb(var(--link-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
                 >
                   <Zap size="1em" aria-hidden /> Trade
                 </button>

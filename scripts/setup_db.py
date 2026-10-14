@@ -141,12 +141,24 @@ def verify_tables(db_url: str) -> tuple[set[str], set[str]]:
     return found, missing
 
 
+def _redis_url() -> str:
+    """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
+    from cache.redis_client import redis_url_for_clients
+
+    return redis_url_for_clients()
+
+
 def check_redis() -> bool:
-    """Ping Redis. Returns True if available."""
+    """Ping Redis. Returns True if available. An unconfigured Redis is not one."""
     try:
         import redis
 
-        r = redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        # F-33: one source for the URL — a setup script that pings loopback reports a
+        # Redis the deployment cannot use as "connected".
+        url = _redis_url()
+        if not url:
+            return False
+        r = redis.from_url(url)
         r.ping()
         return True
     except Exception:
@@ -186,7 +198,7 @@ def main() -> int:
     # ── Redis ─────────────────────────────────────────────────────────────────
     logger.info("\n=== Redis ===")
     if check_redis():
-        logger.info("  %s  Redis connected — %s", OK, os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        logger.info("  %s  Redis connected — %s", OK, _redis_url())
     else:
         logger.warning("  %s  Redis not reachable — start with: redis-server", WARN)
         logger.info("       Paper trading will work without Redis but caching is disabled")

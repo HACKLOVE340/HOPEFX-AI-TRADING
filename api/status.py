@@ -57,7 +57,14 @@ def _get_redis():
 
         import redis as _redis
 
-        url = _os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: "or None if unavailable" now includes "not configured" — the page shows an
+        # unconfigured cache as unavailable instead of dialling loopback and calling
+        # whatever answers there the app's Redis.
+        from cache.redis_client import redis_url_for_clients
+
+        url = redis_url_for_clients()
+        if not url:
+            return None
         client = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
         client.ping()
         return client
@@ -557,7 +564,11 @@ async def _run_checks() -> dict[str, Any]:
         try:
             import redis as _redis
 
-            url = _os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            url = redis_url_for_clients()
+            if not url:
+                return {"status": "degraded", "message": "Redis not configured (REDIS_URL unset) — in-process fallback"}
             r = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
             info = r.info("server")
             version = info.get("redis_version", "?")

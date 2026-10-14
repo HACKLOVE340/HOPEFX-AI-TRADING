@@ -603,8 +603,15 @@ class AutoRollbackManager:
         try:
             import redis as _redis_sync
 
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL; no URL → no Redis half of the history
+            # (the JSON file written above is the durable record).
+            _url = redis_url_for_clients()
+            if not _url:
+                return
             _rc = _redis_sync.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                _url,
                 decode_responses=True,
                 socket_connect_timeout=2,
             )
@@ -626,8 +633,14 @@ class AutoRollbackManager:
         try:
             import redis as _redis_sync
 
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL; no URL → nothing to publish to.
+            _url = redis_url_for_clients()
+            if not _url:
+                return
             _rc = _redis_sync.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                _url,
                 decode_responses=True,
                 socket_connect_timeout=2,
             )
