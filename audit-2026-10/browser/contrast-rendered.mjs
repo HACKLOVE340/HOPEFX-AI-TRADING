@@ -30,6 +30,7 @@ import puppeteer from "puppeteer-core";
 
 const BASE = process.env.BASE_URL ?? "http://127.0.0.1:8000";
 const SETTLE_MS = Number(process.env.SETTLE_MS ?? 8000);
+const BAND_SETTLE = Number(process.env.BAND_SETTLE ?? 320);
 const shotDir = process.env.SHOT_DIR ?? "";
 if (shotDir) { mkdirSync(shotDir, { recursive: true }); }
 // FORCE_THEME=dark|light pins the theme before the app boots, so the SAME pages can
@@ -60,22 +61,17 @@ function unpackIfNeeded() {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// A reader scrolls; the instrument has to as well. Reveal-on-scroll sections stay
-// at opacity 0 until they enter the viewport, so a pass that jumps straight to
-// measuring from the top of the document measures the animations' start state.
-// That is wrong in both directions: it invents failures for content that is fine,
-// and it never measures the below-the-fold half of a page at all -- on /landing
-// that half is most of the page.
-const revealPass = async (page) => {
-  const h = await page.evaluate(() => Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
-  const step = 700;
-  for (let y = 0, i = 0; y < h && i < 40; y += step, i++) {
-    await page.evaluate((yy) => window.scrollTo(0, yy), y);
-    await sleep(80);
-  }
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await sleep(450);
-};
+// A reader scrolls; the instrument has to as well. THE REVEAL PASS IS GONE, and
+// that is deliberate: a pre-scroll that walks the document and then returns to the
+// top only works for a reveal that does not revert. The landing page's sections
+// animate in and fade back out when they leave the viewport, so after the pass
+// every below-fold section was hidden again -- the pass converted 111 real
+// measurements into 111 silent skips (F-117's first fix, which therefore looked
+// like a clean page). MEASURE now walks the document band by band and measures
+// each screen while it is on screen; see the band walk there.
+// F-117's phantom rows, kept as history: / and /landing at 111 elements each,
+// ratio 1.00, #f4f2ee on #f4f2ee -- the animation's start state reported as a
+// contrast failure.
 
 async function login(page, [email, password]) {
   if (FORCE_THEME) {
@@ -228,56 +224,60 @@ const MEASURE = async () => {
     return false;
   };
   // Text sitting over a <canvas> is drawn on chart pixels, not on a CSS background,
-  // so the computed background is not the ground the reader sees. Collected once and
-  // tested by rectangle overlap.
-  const canvasRects = Array.from(root.querySelectorAll("canvas")).map((c) => c.getBoundingClientRect())
+  // so the computed background is not the ground the reader sees. Re-read per band:
+  // a viewport-relative rect is only valid at the scroll position it was taken at.
+  let canvasRects = [];
+  const canvasRectsNow = () => Array.from(root.querySelectorAll("canvas")).map((c) => c.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0);
   const overlapsCanvas = (r) => canvasRects.some((c) =>
     Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 &&
     Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1);
-  const measured = [], faintWatch = [];
-  const skipped = { noText: 0, hidden: 0, canvasText: 0, overCanvas: 0, animating: 0, unrevealed: 0 };
+  const measured = [];
+  // `offscreen` and `noInk` are diagnostics, not exclusions: an element whose own
+  // colour this instrument cannot parse is counted, never quietly dropped.
+  const skipped = { noText: 0, hidden: 0, canvasText: 0, overCanvas: 0, animating: 0, unrevealed: 0, noInk: 0, gradientText: 0 };
+  const unrevealedSample = [];
   // MC-20's control needs a CONTRADICTION, not just a flat reading: a legal page
   // whose every element really does sit on the page ground is a correct result
   // (it blocked a whole run from /terms), while an element that has an opaque
   // ancestor of its own and still resolves to the page ground is a broken walk.
   const pageBgHex = hex(pageBg);
   let groundContradictions = 0;
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const seen = new Set();
-  let node;
-  while ((node = walk.nextNode())) {
-    const txt = (node.nodeValue || "").replace(/\s+/g, " ").trim();
-    if (!txt) { skipped.noText++; continue; }
-    const el = node.parentElement;
-    if (!el || seen.has(el)) continue;
-    seen.add(el);
+
+  // Measure ONE text element, at the moment the page is scrolled to it and its
+  // reveal has finished. A faded element is never judged mid-transition: the band
+  // loop settles the whole band first (see settleAll), then calls this.
+  const measureEl = (el, txt) => {
     const cs = getComputedStyle(el);
-    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.1) { skipped.hidden++; continue; }
-    if (el.closest("canvas")) { skipped.canvasText++; continue; }
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.1) { skipped.hidden++; return null; }
+    if (el.closest("canvas")) { skipped.canvasText++; return null; }
     const r = el.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) { skipped.hidden++; continue; }
+    if (r.width === 0 || r.height === 0) { skipped.hidden++; return null; }
+    // Text painted by a background-clip gradient has no ink colour to compare:
+    // `color` is transparent and the glyphs ARE the background image. That is
+    // unresolvable by this method, exactly like text over a photo -- not a
+    // failure and not invisible. ("gold & forex" on /landing hit this.)
+    if ((cs.webkitBackgroundClip || cs.backgroundClip) === "text") { skipped.gradientText++; return null; }
     const fg = parse(cs.color);
-    if (!fg) continue;
+    if (!fg) { skipped.noInk++; return null; }
     const bg = effectiveBg(el);
     // fade the glyph by its own alpha and by every ancestor's opacity, then
     // composite it over the ground it is drawn on
     const alpha = fg.a * effectiveAlpha(el);
     const fgSolid = alpha < 1 ? over({ ...fg, a: alpha }, bg) : fg;
-
-    // A reveal-on-scroll section sits at opacity 0 until the reader reaches it. A
-    // pass that measures that state reports ratio-1 pairs for content that is
-    // perfectly legible the moment it is scrolled to -- 111 phantom failures on
-    // each of / and /landing in the 2026-10-14 correction pass, and the full-page
-    // screenshots showed the same blank bands. A transient is not a design, so a
-    // faded element is sampled twice: still moving means "animating", not
-    // "failing". Stably faint is kept, because an `opacity-50` dimmer IS a state
-    // the reader sees (that is how the dimmers were found and deleted).
-    const faint = alpha < 0.95;
-    if (faint && alpha < 0.02) { skipped.unrevealed++; continue; }
-    // The re-sample is deferred to the end of the walk: one 650 ms wait for the
-    // whole page, not one per faded element. Sleeping inside the loop cost a
-    // minute per heavy route and made a 97-route pass take two hours.
+    // In view, settled, and still invisible: that is not a transient any more, it
+    // is content the reader cannot reach. Counted apart from the contrast rows and
+    // sampled by name, so a page cannot report "0 below floor" while half of it
+    // never appeared -- which is what F-117's first fix did, when the pre-scroll
+    // converted 111 failures into 111 silent skips.
+    if (alpha < 0.02) {
+      skipped.unrevealed++;
+      if (unrevealedSample.length < 6) unrevealedSample.push({
+        text: txt.slice(0, 40), tag: el.tagName.toLowerCase(),
+        cls: (el.className || "").toString().slice(0, 60),
+      });
+      return null;
+    }
     const size = parseFloat(cs.fontSize) || 14;
     const weight = parseInt(cs.fontWeight, 10) || 400;
     const large = size >= 24 || (size >= 18.66 && weight >= 700);
@@ -301,9 +301,8 @@ const MEASURE = async () => {
       return !!b && b.a >= 0.999 && hex(b) !== pageBgHex;
     });
     if (innerOpaque && hex(bg) === pageBgHex) groundContradictions++;
-    if (faint) faintWatch.push({ idx: measured.length, el, a: alpha, fgA: fg.a });
-    measured.push({
-      rect: { x: Math.round(r.left + window.scrollX), y: Math.round(r.top + window.scrollY),
+    const row = {
+      rect: { x: Math.round(r.left), y: Math.round(r.top + scrollHost.scrollTop),
               w: Math.round(r.width), h: Math.round(r.height) },
       text: txt.slice(0, 60),
       tag: el.tagName.toLowerCase(),
@@ -317,18 +316,151 @@ const MEASURE = async () => {
       disabled: isDisabled(el),
       overImage: hasBgImage(el),
       overCanvas: overlapsCanvas(r),
-    });
-  }
-  if (faintWatch.length) {
-    await new Promise((r) => setTimeout(r, 650));
-    for (const w of faintWatch) {
-      const after = effectiveAlpha(w.el) * w.fgA;   // same ink, alpha now
-      if (Math.abs(after - w.a) > 0.02) measured[w.idx]._animating = true;
+    };
+    measured.push(row);
+    return row;
+  };
+
+  // Candidate text elements, collected once. Measurement order is then decided by
+  // where they sit on the page, not by the tree.
+  const items = [];
+  {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    let node;
+    while ((node = walk.nextNode())) {
+      const txt = (node.nodeValue || "").replace(/\s+/g, " ").trim();
+      if (!txt) { skipped.noText++; continue; }
+      const el = node.parentElement;
+      if (!el || seen.has(el)) continue;
+      seen.add(el);
+      items.push({ el, txt, done: false });
     }
-    for (let i = measured.length - 1; i >= 0; i--) {
-      if (measured[i]._animating) { delete measured[i]._animating; skipped.animating++; measured.splice(i, 1); }
+  }
+
+  // Wait for a set of elements' reveals to finish. Event-driven, not a guessed
+  // sleep: the first version of the band walk slept 320 ms and then judged
+  // whatever it found, which counted 50 staggered card reveals as "in motion"
+  // (dropped) and 15 more as "never appeared" -- the same guess, one level down.
+  // An element that is still invisible keeps the loop alive to the grace limit,
+  // because a stagger can take a second to reach it; an element that has appeared
+  // ends the wait as soon as two consecutive samples stop moving.
+  const settleAll = async (els, maxMs = 2600) => {
+    if (!els.length) return;
+    const t0 = performance.now();
+    let prev = els.map((el) => effectiveAlpha(el));
+    while (performance.now() - t0 < maxMs) {
+      await new Promise((r) => setTimeout(r, 140));
+      const now = els.map((el) => effectiveAlpha(el));
+      const moving = now.some((v, i) => Math.abs(v - prev[i]) > 0.01);
+      const invisible = now.some((v) => v < 0.02);
+      prev = now;
+      if (!moving && !invisible) break;
+    }
+    // Informational: how many of this band's elements were caught mid-reveal.
+    skipped.animating += prev.filter((v) => v > 0.02 && v < 0.95).length;
+    return prev;
+  };
+
+  // The band walk. The pass used to scroll the whole document first and then
+  // measure everything from the top of the page. That is wrong for a reveal that
+  // reverts when it leaves the viewport -- the landing page's sections animate in
+  // and fade back out -- because by measurement time every below-fold section was
+  // at opacity 0 again: either ratio-1 phantoms (111 on each of / and /landing,
+  // F-117) or, once the faint guard existed, silent skips of half the page. A
+  // reader scrolls and reads one screen at a time; the instrument now does the
+  // same, so "0 below floor" means the content that appeared was legible, and
+  // `unrevealed` counts the content that never appeared at all.
+  // WHICH ELEMENT SCROLLS? Not the window, on any page inside the app shell.
+  // `div.app-shell-scroller` is a fixed-height box with its own overflow, so
+  // `window.scrollTo()` moves nothing and the document stays exactly one viewport
+  // tall. The first version of this walk scrolled the window and therefore measured
+  // the first screen of every app page and nothing else: /observability reported 53
+  // of its 476 candidates measured, 263 of them still unmeasured when the walk
+  // ended, and the page height never changed from 900. Public routes (/landing,
+  // /terms) scroll the document and were measured correctly, which is exactly the
+  // kind of split that makes an instrument look fine.
+  const scrollHost = (() => {
+    const shell = document.querySelector(".app-shell-scroller");
+    if (shell && shell.scrollHeight > shell.clientHeight + 4) return shell;
+    const doc = document.scrollingElement || document.documentElement;
+    if (doc.scrollHeight > doc.clientHeight + 4) return doc;
+    return shell || doc;
+  })();
+  // The visible band is the scroll host's own box: the app shell's scroller starts
+  // below the header, so `0..innerHeight` would call an element "in view" while it
+  // sits behind the header.
+  const hostRect = scrollHost.getBoundingClientRect();
+  const viewTop = scrollHost === document.scrollingElement ? 0 : hostRect.top;
+  const viewBottom = scrollHost === document.scrollingElement ? window.innerHeight : hostRect.bottom;
+  const viewH = Math.max(200, viewBottom - viewTop);
+  const vh = viewH;
+  const docH = scrollHost.scrollHeight;
+  const step = Math.max(240, Math.round(viewH * 0.8));
+  const BAND_SETTLE = Number(globalThis.__BAND_SETTLE ?? 320);
+  let bands = 0;
+  const bandLog = [];
+  for (let y = 0; y < docH + step; y += step) {
+    scrollHost.scrollTop = y;
+    await new Promise((r) => setTimeout(r, BAND_SETTLE));
+    bands++;
+    // Kept as evidence: a walk that measures 53 of 476 candidates looks identical
+    // to a clean page unless the counts per band are recorded.
+    bandLog.push({ y, docH: scrollHost.scrollHeight, items: items.length, unmeasured: items.filter((i) => !i.done).length });
+    canvasRects = canvasRectsNow();
+    const top = viewTop - 40, bot = viewBottom + 40;
+    // The thing that has to enter the viewport for this element to appear is not
+    // always the element: a badge pinned to the top edge of a card is on screen
+    // while the card it belongs to is not. Ask the wrapper that is holding it
+    // invisible, and wait for THAT to be properly in view.
+    const invisibleHolder = (el) => {
+      let n = el;
+      while (n && n !== document.body) {
+        const o = parseFloat(getComputedStyle(n).opacity);
+        if (isFinite(o) && o < 0.02) return n;
+        n = n.parentElement;
+      }
+      return null;
+    };
+    const pending = [];
+    for (const it of items) {
+      if (it.done) continue;
+      // getBoundingClientRect is VIEWPORT-relative, so the test is too: 0..vh.
+      // (Comparing it against document coordinates silently excluded two thirds
+      // of the page -- /landing measured 50 elements instead of 204.)
+      const rr = (invisibleHolder(it.el) ?? it.el).getBoundingClientRect();
+      if (rr.bottom < viewTop - 40) { it.done = true; continue; } // scrolled past
+      if (rr.top > viewBottom + 40) continue;                      // still below: a later band
+      // Only measure it when at least half of it is on screen. An element that
+      // just clips the bottom edge has not been scrolled TO -- the previous band
+      // marked such elements done and judged them from 20 px of visibility, which
+      // is exactly how the pricing cards came back as "never appeared" while a
+      // real reader sees them reveal in 400 ms.
+      const vis = Math.min(rr.bottom, viewBottom) - Math.max(rr.top, viewTop);
+      if (vis < Math.min(rr.height, viewH) * 0.5) continue;
+      it.done = true;
+      pending.push(it);
+    }
+    // Settle whatever his band is animating before judging any of it, then measure.
+    const weak = pending.filter((it) => effectiveAlpha(it.el) < 0.95);
+    if (weak.length) await settleAll(weak.map((it) => it.el));
+    for (const it of pending) {
+      if (!it.el.isConnected) continue;
+      if (effectiveAlpha(it.el) < 0.02) {
+        // It had its grace period in view and never appeared.
+        skipped.unrevealed++;
+        if (unrevealedSample.length < 6) unrevealedSample.push({
+          text: it.txt.slice(0, 40), tag: it.el.tagName.toLowerCase(),
+          cls: (it.el.className || "").toString().slice(0, 60),
+        });
+        continue;
+      }
+      measureEl(it.el, it.txt);
     }
   }
+  scrollHost.scrollTop = 0;
+  await new Promise((r) => setTimeout(r, 250));
+
   const below = measured.filter((m) => m.below);
   const belowExempt = below.filter((m) => m.disabled);          // WCAG-exempt: inactive controls
   // A gradient/image background cannot be resolved from background-color, so those
@@ -359,6 +491,9 @@ const MEASURE = async () => {
     below_over_image_unresolved: belowUnresolved.length,
     unresolved_examples: belowUnresolved.slice(0, 5),
     skipped,
+    bands,
+    band_log: bandLog,
+    unrevealed_sample: unrevealedSample,
     examples: belowLive.sort((a, b) => a.ratio - b.ratio).slice(0, 12),
     // every below-floor element with its rect, so the painted ground behind it can be
     // sampled from the screenshot offline (descendant layers, gradients, canvas pixels)
@@ -427,10 +562,19 @@ async function main() {
         results.auth_recoveries = (results.auth_recoveries || 0) + 1;
         console.log(`  ${route.padEnd(24)} session had lapsed; re-authenticated before measuring`);
       }
-      await revealPass(page);
+      // No pre-scroll: MEASURE walks the document band by band and measures
+      // each screen while it is on screen (see the band walk in MEASURE).
+      await page.evaluate((ms) => { globalThis.__BAND_SETTLE = ms; }, BAND_SETTLE);
       const data = await page.evaluate(MEASURE);
-      // full-page screenshot with the SAME viewport the rects were measured in, so
-      // offline sampling can map a rect to the pixels that were painted there
+      // Full-page screenshot with the SAME viewport the rects were measured in, so
+      // offline sampling can map a rect to the pixels that were painted there.
+      // A full-page capture resizes the viewport to the whole document, which is
+      // the one moment every section is in view at once and every reveal fires --
+      // so the FIRST capture is thrown away and the second records the page as a
+      // reader who scrolled it would see it. Without this the screenshots showed
+      // empty bands wherever a section had faded back out (F-117's evidence).
+      await page.screenshot({ fullPage: true, type: "jpeg", quality: 60 });
+      await sleep(700);
       const shot = path.join(shotDir, route.replace(/[^\w-]/g, "_") + ".jpg");
       await page.screenshot({ path: shot, fullPage: true, type: "jpeg", quality: 80 });
       data.screenshot = path.basename(shot);
@@ -490,8 +634,14 @@ async function main() {
   const unrev = results.pages.reduce((n, p) => n + (p.skipped?.unrevealed || 0), 0);
   console.log(`\nwrote ${outPath} — ${results.pages.length} pages, ${tot} text elements measured`);
   console.log(`  below floor: ${bad} live + ${exm} disabled-exempt = ${bad + exm}`);
-  console.log(`  unresolved by this method: ${img} (gradient/image background or over a <canvas>)`);
-  console.log(`  excluded as in-motion or never revealed: ${anim} animating + ${unrev} unrevealed (scroll reveals; not counted as failures)`);
+  const gtxt = results.pages.reduce((n, p) => n + (p.skipped?.gradientText || 0), 0);
+  console.log(`  unresolved by this method: ${img} (image/canvas behind the text) + ${gtxt} (ink painted by a background-clip gradient)`);
+  console.log(`  settled on screen: ${anim} elements were caught mid-reveal and waited for (measured, not skipped)`);
+  if (unrev) {
+    // A skip is not a pass. This counter says content stayed invisible while it
+    // was scrolled to, which is a reachability defect, not a contrast one.
+    console.log(`  NEVER APPEARED: ${unrev} elements were in view, settled, and still invisible — see unrevealed_sample per page`);
+  }
   await browser.close();
 }
 

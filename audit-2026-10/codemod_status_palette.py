@@ -74,6 +74,28 @@ INKS: Final[dict[str, str]] = {
 
 THEME_TOKEN: Final = re.compile(r"var\(--[\w-]+\)")
 
+#: The 8-digit form (`#22c55e20` = a 12.5% veil). Both earlier sweeps skipped it
+#: on purpose -- a pattern like `#22c55e` must not half-match it -- which left 69
+#: of them in the tree. They are the same defect one layer down: a veil that
+#: cannot follow the theme. `#26a17b` (USDT) is a brand mark and stays.
+ALPHA8: Final[dict[str, str]] = {
+    "22c55e": "gain", "16a34a": "gain", "10b981": "gain", "4ade80": "gain",
+    "00e676": "gain", "00ff88": "gain", "00c853": "gain", "2fbf71": "gain",
+    "ef4444": "loss", "dc2626": "loss", "f43f5e": "loss", "f87171": "loss",
+    "ff1744": "loss", "ff3b5c": "loss", "e11d48": "loss", "f54966": "loss",
+    "f59e0b": "warn", "eab308": "warn", "fbbf24": "warn", "facc15": "warn",
+    "ffab00": "warn", "d97706": "warn",
+    "f97316": "degraded", "fb923c": "degraded",
+    "3b82f6": "info", "2563eb": "info", "00d4ff": "info", "0ea5e9": "info",
+    "38bdf8": "info", "1063d0": "info", "7dd3fc": "info",
+    "8b5cf6": "ai-model", "a78bfa": "ai-model", "7c3aed": "ai-model",
+    "6366f1": "ai-model",
+    # neutral veils: --border-strong-rgb is declared in every scope, so these
+    # follow the theme instead of staying slate
+    "64748b": "border-strong", "94a3b8": "border-strong", "334155": "border-strong",
+    "1e293b": "border-strong", "475569": "border-strong", "0f172a": "border-strong",
+}
+
 
 def eligible(path: Path) -> bool:
     rel = path.as_posix()
@@ -99,6 +121,18 @@ def rewrite(text: str) -> tuple[str, dict[str, int]]:
 
     text = re.sub(
         r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)", veil, text)
+
+    # 8-digit first: the 6-digit pass must not see half of it
+    def alpha8(m: re.Match[str]) -> str:
+        base = m.group(1).lower()
+        role = ALPHA8.get(base)
+        if role is None:
+            return m.group(0)
+        a = round(int(m.group(2), 16) / 255, 2)
+        counts[f"#{base}{m.group(2)}"] = counts.get(f"#{base}{m.group(2)}", 0) + 1
+        return f"rgb(var(--{role}-rgb) / {a})"
+
+    text = re.sub(r"#([0-9a-fA-F]{6})([0-9a-fA-F]{2})(?![0-9a-fA-F])", alpha8, text)
 
     for literal, role in INKS.items():
         # a complete literal only: `#22c55e22` (alpha suffix) is not this value

@@ -23,8 +23,57 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { contrastRatio, TEXT_FLOOR } from '../hub/a11yContrast';
 
 const SRC = resolve(__dirname, '..');
+const CSS = readFileSync(resolve(SRC, 'index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+
+/** One palette block's declarations, by token name. */
+function palette(selector: string): Record<string, string> {
+  const at = CSS.indexOf(selector);
+  if (at < 0) throw new Error(`no ${selector} block in index.css`);
+  let depth = 0, i = CSS.indexOf('{', at), j = i;
+  for (; j < CSS.length; j++) {
+    if (CSS[j] === '{') depth++;
+    else if (CSS[j] === '}') { depth--; if (!depth) break; }
+  }
+  const body = CSS.slice(i + 1, j);
+  const out: Record<string, string> = {};
+  for (const m of body.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) out[m[1] ?? ''] = (m[2] ?? '').trim();
+  return out;
+}
+
+const LIGHT = palette(':root[data-theme="light"]');
+
+/** The role ink a `--<role>-rgb` veil belongs to. */
+const ROLE_INK: Record<string, string> = {
+  gain: '--gain', loss: '--loss', warn: '--warn', accent: '--accent',
+  'ai-model': '--ai-model', info: '--info', link: '--link',
+};
+
+/** Composite `ink` at `alpha` over `ground`. */
+function tint(ink: string, alpha: number, ground: string): string {
+  const c = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16));
+  const [r1 = 0, g1 = 0, b1 = 0] = c(ink); const [r2 = 255, g2 = 255, b2 = 255] = c(ground);
+  const mix = (a: number, b: number) => Math.round(a * alpha + b * (1 - alpha));
+  return '#' + [mix(r1, r2), mix(g1, g2), mix(b1, b2)].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * The largest veil a chip may carry under its OWN ink, derived from the live
+ * light palette rather than a table someone has to remember to update. The light
+ * theme is the strict case: its ground is lighter, so a veil lifts it further.
+ */
+function capFor(role: string, ground: string): number {
+  const ink = LIGHT[ROLE_INK[role] ?? ''];
+  if (!ink) return 0;
+  let best = 0;
+  for (let a = 1; a <= 40; a++) {
+    const alpha = a / 100;
+    if (contrastRatio(ink, tint(ink, alpha, ground)) >= TEXT_FLOOR + 0.05) best = alpha;
+  }
+  return best;
+}
 
 const STATUS_INKS = [
   '22c55e', '16a34a', '10b981', '4ade80',
@@ -47,9 +96,14 @@ const EXEMPT_PATH = /chart-bot|design-tokens\.ts|\.test\.ts|a11yContrast\.ts/;
 export function statusLiteralsIn(text: string): string[] {
   const found: string[] = [];
   for (const hex of STATUS_INKS) {
-    // a complete literal only: `#22c55e22` is a different value
+    // bare literal...
     const re = new RegExp(`#${hex}(?![\\da-fA-F])`, 'gi');
     for (const m of text.matchAll(re)) found.push(m[0].toLowerCase());
+    // ...and the 8-digit veil form, which the bare pattern must not half-match:
+    // 69 of them survived two sweeps because of that lookahead, and they are the
+    // same defect -- a fill that cannot follow the theme.
+    const re8 = new RegExp(`#${hex}[\\da-fA-F]{2}(?![\\da-fA-F])`, 'gi');
+    for (const m of text.matchAll(re8)) found.push(m[0].toLowerCase());
   }
   for (const rgb of STATUS_VEILS) {
     // the whole call, alpha included -- reporting `rgba(34,197,94,` as the finding
@@ -104,8 +158,10 @@ describe('the status palette is role tokens, not Tailwind-500 literals', () => {
     expect(statusLiteralsIn("background: 'rgba(34, 197, 94, 0.12)'")).toEqual(['rgba(34, 197, 94, 0.12)']);
     // spaced form, which is how most of them were written
     expect(statusLiteralsIn("background: 'rgba(34, 197, 94, 0.12)'").length).toBe(1);
-    // the alpha-suffixed form is a different value and must not be half-matched
-    expect(statusLiteralsIn("background: '#22c55e22'")).toEqual([]);
+    // the 8-digit veil is caught as a whole (and not as a bare 6-digit match)
+    expect(statusLiteralsIn("background: '#22c55e22'")).toEqual(['#22c55e22']);
+    // a brand mark is not a status colour
+    expect(statusLiteralsIn("background: '#26a17b22'")).toEqual([]);
     // the correct shape
     expect(statusLiteralsIn("color: 'var(--gain)'")).toEqual([]);
     expect(statusLiteralsIn("background: 'rgb(var(--gain-rgb) / .12)'")).toEqual([]);
@@ -183,5 +239,100 @@ describe('a chip does not sit on a translucent veil of its own ink', () => {
     // a scrim at 60% is a surface treatment, not a chip
     expect(veilUnderOwnInk("className='bg-[color-mix(in srgb, var(--surface) 60%, transparent)] text-surface'"))
       .toEqual([]);
+  });
+});
+
+/**
+ * The codemod's OWN output form.
+ *
+ * The rule above reads `color-mix(...)`. The sweep that fixed F-120 wrote
+ * `rgb(var(--gain-rgb) / 0.15)` — so the form the fix produces was the one form
+ * the rule could not see, and chips at 0.15–0.19 kept measuring **4.08–4.34:1**
+ * on the page ground (`/ml-ops`, `/audit`, `/teams`, `/elite`, `/ab-testing`).
+ * A gate that cannot read its own remedy is not watching the thing it fixed.
+ *
+ * Two legal ways out, and the rule knows both:
+ *   * pin the veil to a surface — `color-mix(in srgb, var(--gain) 13%, var(--surface))`
+ *     — which stops the page ground lightening it further, or
+ *   * keep the page ground and lower the alpha to the cap this file derives from
+ *     the palette (`capFor`), so the cap moves with the palette instead of a
+ *     table someone has to remember to update.
+ */
+const VEIL_RGB = /rgb\(var\(--([a-z-]+)-rgb\)\s*\/\s*(0?\.\d+|1)\)/g;
+const PINNED = /color-mix\(in srgb,\s*var\(--([a-z-]+)\)[ _](\d+)%,\s*var\(--surface\)\)/g;
+
+/** Issues a single line (plus the next, for a class split across them) carries. */
+export function veilGaps(line: string, next = ''): string[] {
+  const norm = (s: string) => s.replace(/color-mix\(in_srgb,/g, 'color-mix(in srgb,');
+  const window = `${norm(line)}\n${norm(next)}`;
+  const out: string[] = [];
+  // Fills only: the rule is about the ground under the ink. A border is not behind
+  // the glyph, so a border veil is neither a defect nor a thing to cap. The head is
+  // read from the START OF THE MATCH'S OWN LINE — an earlier 44-character lookbehind
+  // ran out mid-`border: \`1px solid ${cond ? '` and reported that border as a fill.
+  const isFill = (at: number) => {
+    const head = window.slice(window.lastIndexOf('\n', at) + 1, at);
+    const border = head.search(/border[A-Za-z]*\s*[:=]/);
+    const fill = Math.max(head.search(/(background|backgroundColor|bg)\s*[:=]/), head.search(/\bbg\b/));
+    return border < 0 || fill > border;
+  };
+  // Does this element paint the role's INK, or only its veil? The distinction is
+  // the whole rule, so it is read from the text with the pinned-mix prefixes
+  // removed: `color-mix(in srgb, var(--gain) 13%, var(--surface))` is a GROUND, and
+  // matching `var(--gain)` inside it would report every pinned chip as its own
+  // failure. A first version of this predicate asked for the veil's `-rgb` form
+  // instead, which matched the veil itself and reported a decorative tinted circle
+  // as a chip (App.tsx:268).
+  const inkText = window.replace(/color-mix\(in srgb,\s*/g, '');
+  const carriesInk = (role: string) =>
+    new RegExp(`text-${role}(?![a-z0-9-])`).test(inkText) ||
+    new RegExp(`--${role}(?![a-z0-9-])`).test(inkText);
+
+  for (const m of window.matchAll(VEIL_RGB)) {
+    const role = m[1] ?? '';
+    if (!ROLE_INK[role] || !carriesInk(role) || !isFill(m.index ?? 0)) continue;
+    const alpha = Number(m[2]);
+    const cap = capFor(role, LIGHT['--bg'] ?? '#f4f2ee');
+    if (alpha > cap) out.push(`${m[0]} — above the ${cap} cap for --${role} on the page ground`);
+  }
+  for (const m of window.matchAll(PINNED)) {
+    const role = m[1] ?? '';
+    if (!ROLE_INK[role] || !carriesInk(role) || !isFill(m.index ?? 0)) continue;
+    const alpha = Number(m[2]) / 100;
+    const cap = capFor(role, LIGHT['--surface'] ?? '#ffffff');
+    if (alpha > cap) out.push(`${m[0]} — above the ${cap} cap for --${role} pinned to --surface`);
+  }
+  return out;
+}
+
+describe('a chip veil stays under the alpha its own ink can survive', () => {
+  it('finds none in the tree', () => {
+    const violations: string[] = [];
+    for (const file of sourceFiles(SRC)) {
+      const rel = file.slice(SRC.length + 1);
+      if (EXEMPT_PATH.test(rel)) continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      if (CANVAS_RENDERER.test(lines.join('\n'))) continue;
+      lines.forEach((line, i) => {
+        for (const hit of veilGaps(line, lines[i + 1] || '')) violations.push(`${rel}:${i + 1} ${hit}`);
+      });
+    }
+    expect(violations, `chip veil above its ink's cap:\n  ${violations.join('\n  ')}` +
+      (violations.length > 40 ? `\n  … and ${violations.length - 40} more` : '')).toEqual([]);
+  });
+
+  it('the rule reads the form the fix writes, and the caps come from the palette', () => {
+    // the codemod's output, above the cap -> caught
+    expect(veilGaps("className='bg-[rgb(var(--gain-rgb)/0.15)] text-gain'").length).toBe(1);
+    // at the derived cap -> clean (the cap is read from the palette, not typed here)
+    expect(veilGaps("className='bg-[rgb(var(--gain-rgb)/0.05)] text-gain'")).toEqual([]);
+    // pinned to a surface, under the surface cap -> clean
+    expect(veilGaps("className='bg-[color-mix(in srgb, var(--gain) 13%, var(--surface))] text-gain'")).toEqual([]);
+    // pinned but too strong -> caught
+    expect(veilGaps("className='bg-[color-mix(in srgb, var(--warn) 22%, var(--surface))] text-warn'").length).toBe(1);
+    // a veil under a DIFFERENT ink is not this defect
+    expect(veilGaps("className='bg-[rgb(var(--loss-rgb)/0.15)] text-gain'")).toEqual([]);
+    // the cap really is derived: the page ground is stricter than a surface
+    expect(capFor('gain', LIGHT['--bg'] ?? '#f4f2ee')).toBeLessThan(capFor('gain', LIGHT['--surface'] ?? '#ffffff'));
   });
 });

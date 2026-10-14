@@ -149,6 +149,18 @@ describe('design tokens — index.css', () => {
     ).toEqual([]);
   });
 
+  it('keeps the fixed dark brand surfaces identical in both themes', () => {
+    // The rule above forces a light value for every base colour. These three
+    // describe something that does NOT follow the theme — the app-store badges,
+    // the nuclear slide-over, the geo sidebar — so the light block restates
+    // them. Assumed-invariant is not invariant: this asserts the values match.
+    const invariant = ['--solid', '--on-solid', '--on-solid-dim'];
+    for (const k of invariant) {
+      expect(base.get(k), `${k} is missing from the base block`).toBeTruthy();
+      expect(light.get(k), `${k} differs between the themes`).toBe(base.get(k));
+    }
+  });
+
   it('never introduces a colour that exists only in the light theme', () => {
     // The mirror of the rule above: a token defined only under [data-theme]
     // is undefined in the un-stamped default, which is what most viewers get.
