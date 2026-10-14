@@ -1,10 +1,30 @@
 /// <reference types="vitest" />
+import { execSync } from 'node:child_process';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 
+// Which build is on screen?
+//
+// There was no way to tell, and that cost real time: a reader saying "the page is
+// unchanged" and an author saying "the page is deployed" can both be right — the browser
+// may be holding an earlier bundle. Each build now bakes in its commit and the minute it
+// was built; the sidebar shows them.
+const BUILD_COMMIT = (() => {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString().trim();
+  } catch {
+    return 'unknown';   // a source tarball, or no git — say so rather than guess
+  }
+})();
+
 export default defineConfig({
+  define: {
+    __BUILD_COMMIT__: JSON.stringify(BUILD_COMMIT),
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     VitePWA({

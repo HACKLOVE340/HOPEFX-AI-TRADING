@@ -1673,15 +1673,23 @@
   margin-bottom: 4px;
 }
 
+/* Institutional weight: the figure is the point of the tile, and a book number that a
+   trader cannot read at a glance across the room is not doing its job. Monospace with
+   tabular figures, so a column of values lines up digit-for-digit and a change in the
+   ones place is visible without re-reading the number. Measured against the benchmark
+   set this audit recorded (HD rows 28px / 12px type, figures as the loud element). */
 .stat-tile-value {
-  font-size: 18px;
+  font-size: 23px;
   font-weight: 700;
   color: var(--text-strong);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
 }
 
-.stat-tile[data-tier="1"] .stat-tile-value { font-size: 24px; }
-.stat-tile[data-tier="3"] .stat-tile-value { font-size: 15px; color: var(--text); }
+.stat-tile[data-tier="1"] .stat-tile-value { font-size: 30px; }
+.stat-tile[data-tier="3"] .stat-tile-value { font-size: 19px; color: var(--text); }
 
 .stat-tile-value[data-tone="gain"] { color: var(--gain); }
 .stat-tile-value[data-tone="loss"] { color: var(--loss); }

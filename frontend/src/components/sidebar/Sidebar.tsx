@@ -22,6 +22,7 @@ import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_LABELS, PLAN_COLORS } fro
 import { NAV_ITEMS, NAV_GROUPS, HUBS, topLevelItems } from './navConfig';
 import type { NavItem } from './navConfig';
 import { authApi, notificationsApi } from '../../hooks/useApi';
+import BuildStamp from '../system/BuildStamp';
 import type { Plan } from '../../lib/subscription';
 import { SIDEBAR_LANE, releaseLane, reserveLane } from '../../hub/floatingLanes';
 
@@ -797,6 +798,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                 <LogIn size={13} strokeWidth={2} aria-hidden />
               </button>
             )}
+            <div style={{ paddingBottom: 4 }}>
+              <BuildStamp />
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <NavLink to="/" onClick={onNavigate} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>

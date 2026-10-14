@@ -1090,21 +1090,23 @@ const Dashboard: React.FC = () => {
         <PanelSkeleton rows={3} />
       ) : (
         <div className="stat-row-scope">
+          {/* One row of tiles, not two rows of the same figures. Equity, daily P&L, open
+              positions and unrealised used to appear here AND on the strip above, at
+              different sizes, so the reader had to work out which was authoritative. The
+              strip owns the live book; this row owns what the account has *done* —
+              money at rest (balance, total P&L) and the trade statistics behind it (win
+              rate, Sharpe, drawdown). Every figure removed from this row is still on the
+              page, once, in the strip. */}
           <div className="stat-row">
-            <StatCard label="Balance" to="/wallet" toHint="Wallet"     value={orDash(acc.balance, v => '$' + fmt(v))} tier={2} />
-            <StatCard label="Equity" to="/portfolio" toHint="Portfolio"      value={orDash(acc.equity, v => '$' + fmt(v))} tier={1} />
-            <StatCard label="Daily P&L" to="/pnl" toHint="the P&L breakdown"   value={orDash(acc.daily_pnl, fmtUSD)} tier={2}
-              positive={has(acc.daily_pnl) ? acc.daily_pnl >= 0 : undefined}
-              sub={orDash(acc.daily_pnl_pct, fmtPct)} />
-            <StatCard label="Total P&L" to="/pnl" toHint="the P&L breakdown"   value={orDash(acc.total_pnl, fmtUSD)} tier={2}
+            <StatCard label="Balance" to="/wallet" toHint="Wallet" value={orDash(acc.balance, v => '$' + fmt(v))} tier={2} />
+            <StatCard label="Total P&L" to="/pnl" toHint="the P&L breakdown" value={orDash(acc.total_pnl, fmtUSD)} tier={2}
               positive={has(acc.total_pnl) ? acc.total_pnl >= 0 : undefined} />
-            <StatCard label="Win Rate" to="/journal" toHint="the trades behind it"    value={orDash(acc.win_rate, v => v.toFixed(1) + '%')} tier={3}
+            <StatCard label="Win Rate" to="/journal" toHint="the trades behind it" value={orDash(acc.win_rate, v => v.toFixed(1) + '%')} tier={3}
               positive={has(acc.win_rate) ? acc.win_rate >= WIN_RATE_GOOD_PCT : undefined} />
-            <StatCard label="Sharpe" to="/performance" toHint="risk-adjusted performance"      value={orDash(acc.sharpe_ratio, v => v.toFixed(2))} tier={3}
+            <StatCard label="Sharpe" to="/performance" toHint="risk-adjusted performance" value={orDash(acc.sharpe_ratio, v => v.toFixed(2))} tier={3}
               positive={has(acc.sharpe_ratio) ? acc.sharpe_ratio >= SHARPE_GOOD : undefined} />
-            <StatCard label="Account DD" to="/performance" toHint="the drawdown curve"  value={orDash(acc.max_drawdown, v => v.toFixed(2) + '%')} tier={3}
+            <StatCard label="Account DD" to="/performance" toHint="the drawdown curve" value={orDash(acc.max_drawdown, v => v.toFixed(2) + '%')} tier={3}
               positive={has(acc.max_drawdown) ? acc.max_drawdown < DRAWDOWN_WARN_PCT : undefined} />
-            <StatCard label="Open Trades" to="/portfolio" toHint="your positions" value={orDash(acc.open_trades, String)} tier={3} />
           </div>
         </div>
       )}
@@ -1304,9 +1306,13 @@ const s: Record<string, React.CSSProperties> = {
   twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 12, marginBottom: 12 },
 
   table: { width: '100%', borderCollapse: 'collapse' },
-  th:    { textAlign: 'left', fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid var(--border-strong)', whiteSpace: 'nowrap' },
-  tr:    { borderBottom: '1px solid #0f172a' },
-  td:    { padding: '9px 8px', fontSize: 13, color: 'var(--text)', whiteSpace: 'nowrap' },
+  // 4px of vertical padding on a 12.5px row puts the blotter at ~28px, the dense end of the
+  // three-mode scale this audit recorded from the institutional design system (HD 28px/12px,
+  // MD 40/14, LD 52/16). A blotter is read in columns; the tighter the row, the more of the
+  // book is on one screen, and the rules do the separating that whitespace was doing badly.
+  th:    { textAlign: 'left', fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '4px 8px', borderBottom: '1px solid var(--border-strong)', whiteSpace: 'nowrap' },
+  tr:    { borderBottom: '1px solid var(--border)' },
+  td:    { padding: '4px 8px', fontSize: 12.5, color: 'var(--text)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
   empty: { color: 'var(--text-muted)', fontSize: 13, margin: '8px 0' },
 
   // signalGrid: single col on mobile, 2 cols on sm+
