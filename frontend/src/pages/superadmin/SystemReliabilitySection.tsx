@@ -124,7 +124,14 @@ const ComponentCard: React.FC<{
     </div>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{comp.detail}</div>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{comp.latency_ms}ms</span>
+      {/* F-126 addendum: this latency readout sits on `statusBg(comp.status)`, and for a
+          warning component that tile is `color-mix(in srgb, var(--warn) 14%, var(--surface))`.
+          `--text-muted` on it measures **4.49:1** in the dark theme (4.13:1 over `--raised`) —
+          the rendered dark census caught it at 4.50 on /reliability and /system-reliability
+          after the loss-on-loss row was fixed. `--text-dim` is the ink the detail line above
+          already uses and reads 6.17:1 here. `--text-faint` measures 3.99:1 at 14 % warn and
+          4.43:1 even at 9 %, so it can never be an ink for a role tile in this theme. */}
+      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>{comp.latency_ms}ms</span>
       <button
         onClick={() => onProbe(comp.name)}
         disabled={probing}
