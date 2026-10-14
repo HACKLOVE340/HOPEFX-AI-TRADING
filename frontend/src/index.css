@@ -98,7 +98,7 @@
     --text-muted:    #8d9399;
     --accent:        #c9a96a;
     --bull:          #22c55e;
-    --bear:          #f43f5e;
+    --bear:          #f54966;
 
     /* ── Added 2026-09-11 ──────────────────────────────────────────────────
        Eight tokens for meanings the twelve originals had no word for, which
@@ -413,7 +413,7 @@
     /* Direction and money. Saturation drops and darkness rises so both clear
        AA on white; the pair stays distinguishable for red-green deficiency
        by lightness as well as hue. */
-    --bull:  #0b8f5a;
+    --bull:  #09774b;
     --bear:  #c22f2f;
     --gain:  #147745;
     --loss:  #bf353a;
@@ -443,8 +443,8 @@
        redeclaration; `page_surface_dresses_every_route.test.tsx` enforces that
        the two values are equal, which is the part that is a decision. */
     --ai-ground: #0b0d10;
-    --ok:       #0f8b5f;
-    --degraded: #9a6206;
+    --ok:       #0d744f;
+    --degraded: #905c06;
     --failed:   #c0303c;
 
     /* Same rank hues, darkened enough to hold AA on white. */
@@ -504,7 +504,7 @@
     --ai-model:      #a78bfa;
     --ok:            #2fbf71;
     --degraded:      #f5a524;
-    --failed:        #e5484d;
+    --failed:        #e65156;
     --e-1: 0 1px 2px rgba(0, 0, 0, .55);
     --e-2: 0 1px 2px rgba(0, 0, 0, .55), 0 10px 30px -14px rgba(0, 0, 0, .85);
     --e-3: 0 28px 70px -24px rgba(0, 0, 0, .90);

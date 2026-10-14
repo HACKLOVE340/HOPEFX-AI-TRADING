@@ -82,6 +82,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 43 | **F-93** an advanced order was reported as submitted while nothing held it and nothing monitored it | **FIXED 2026-10-14** | Two managers existed: `core/startup_factories` built and started one, wired it to ticks, and put it on `app_state`; every route called `get_advanced_order_manager()`, a second singleton nobody started. Orders filed through the API went into an object with no broker adapter, no tick subscription and no monitor loop, and the reply said "submitted successfully". A failed native submission was logged and swallowed on the same path. The manager now reports **custody** (`broker` / `platform` / `none`), refuses a submission nothing would hold (409 `no_custodian`), records the broker's own refusal on the order, and the singleton resolves to the manager the application started. 8 injected · 8 caught. |
 | 44 | **F-94** 33 `var(--…)` call sites named a design token that is declared nowhere — 29 font sizes that never set a size, and 3 accent-filled controls whose text colour fell back to **1.83:1** | **FIXED 2026-10-14** | `--fs-sm` (23), `--fs-caption` (4), `--fs-lg` (2), `--on-accent` (3), `--surface-raised` (1). A custom property with no value and no fallback makes the declaration invalid at computed-value time: the font size was dropped and the element inherited, and the three controls (`Dashboard`'s primary action, `Observability`'s and `Transparency`'s filter chips) painted the panel's `--text` on the accent — **1.83:1**, below AA and below even 3:1. `--accent-ink` on the accent is **8.45:1**. Nothing could see it: the token-completeness rule lived in `design_tokens.test.ts` and read **index.css only**, and `contrast-audit.py` checks palette pairs, not call sites. The rule now scans every `pages/` and `components/` caller, and 6 injections prove it can fail (4 must be caught, **0 survived**) and that it stays quiet on prose and on a name built at runtime. |
 | 45 | **F-100** ten AI routes render their page title at 1.05:1 in the light theme — the AI surface's ground is never painted | **FIXED 2026-10-14** | The same user-visible cost as rank 1: an invisible page heading. Appended at 45 rather than re-sorted into the table because 44 rows would have to be renumbered, and the row states its own severity rather than inheriting a position. Found *because* the F-43 fix moved these pages' numbers and made them worth reading closely. |
+| 46 | **F-101** the AA gate measured ten tokens; the palette renders words in sixteen | **FIXED 2026-10-14** | Fifteen failing pairs the gate had never looked at, including the service-health labels on `/system-status` (3.85:1 measured in a browser). Found by the rendered pass, not by the gate — which is the point: the gate reported 0 failures over a set it had not measured. Sixteen tokens × five surfaces × three palettes = **240 pairs, none skipped**. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1233,6 +1234,23 @@ click sweep is inferred from those two facts and labelled as such · **Blocked b
   so a moving subject is now expressed as a pattern.
 
 ## Measurement corrections (not new defects)
+
+- **MC-19 — the register's own contrast pass silently dropped any token whose value was not a hex, and went on
+  counting it.** `theme_blocks` kept a declaration only `if v.strip().startswith("#")`, so when F-100 wrote the AI
+  surface's `--bg` as `var(--ai-ground)` the AI ground was **deleted from the parsed palette** — and the summary
+  still reported `pairs checked = TARGETS × SURFACES × themes = 150`, a number of pairs it had not checked. The
+  pass reported *0 failures* over 145 pairs while claiming 150. Two further faults surfaced in the same file while
+  fixing it: the base palette was selected as "any block whose selector mentions `:root`", which picked up two
+  unrelated little `:root {}` blocks (1 and 3 declarations) and resolved every other palette against a one-entry
+  dictionary; and the AI surface — which deliberately does not redeclare the money tokens — was measured against
+  its own ~27 declarations instead of the cascade it actually inherits. The pass now selects the three
+  register-named blocks explicitly, resolves the cascade and one hop of `var()`, and **refuses to report** rather
+  than skipping a token it cannot resolve; `pairs measured` is counted from comparisons actually made and
+  `pairs skipped` is reported as 0 or the run is a refusal. This is what let F-101 be found: with the parser
+  fixed the same file went from "0 failures" to 15, and the two instruments — this pass and
+  `design_tokens.test.ts` — now agree token for token, enforced by running both in every injection of
+  `inject_text_token_defects.py`. **Evidence:** `/tmp/ca4.txt`…`/tmp/ca7.txt` in the run that made it;
+  `audit-2026-10/inject_text_token_defects.py` (`instruments agreed on every injection: true`).
 
 - **MC-17 — an injected defect that makes a control *raise* was scored as SURVIVED.** Two harnesses read
   pytest's short summary and kept only lines beginning `FAILED `, so an injection whose effect is an unhandled
@@ -4145,3 +4163,63 @@ which is the one nobody has a reason to question.
 **Evidence:** the probe output and both measurement JSONs in this entry; `audit-2026-10/browser/ai-surface-ground.mjs`;
 `frontend/src/index.css`; `frontend/src/components/system/PageSurface.tsx`;
 `frontend/src/components/system/InstrumentSurface.tsx` (the component that already did this correctly).
+
+---
+
+## F-101 — The gate that certified the palette as AA measured ten tokens; the palette renders words in sixteen
+
+**Class:** confirmed defect (colour, and an instrument's coverage claim) · **Confidence:** high — 15 failing pairs
+measured by two independent implementations, and the omitted tokens are named and rendered · **Found:**
+2026-10-14, from the rendered pass on `/system-status` · **Fixed:** 2026-10-14
+
+F-38 built the rule this platform is held to — every text token clears 4.5:1 on every ground it can land on — and
+the rule passed. It passed **over a list of ten tokens**. The palette declares sixteen that carry words:
+
+| token | where it is rendered |
+|---|---|
+| `--ok` | the service-health label on `/system-status` and every health chip |
+| `--degraded` | the same table, the amber state |
+| `--failed` | the same table, the red state |
+| `--ai-model` | the model / inference badge on the AI surface |
+| `--bull` | price direction in the books and charts |
+| `--bear` | the same, the other way |
+
+None of them appeared in the gate's list, so none had ever been measured, and the run reported **0 failures over a
+set it had not looked at**. `unmeasured is absent, never zero` — this is that rule applied to the audit's own
+instrument rather than to the platform.
+
+**What it cost.** Measured, before the fix — 15 failing pairs, from the register's own pass:
+
+| palette | token | value | worst ground | ratio |
+|---|---|---|---|---|
+| light | `--ok` | `#0f8b5f` | `--sunken #eceae5` | **3.58** (also 3.85 on `--bg`) |
+| light | `--bull` | `#0b8f5a` | `--sunken #eceae5` | **3.43** |
+| light | `--degraded` | `#9a6206` | `--sunken #eceae5` | **4.24** |
+| dark | `--bear` | `#f43f5e` | `--surface-hover #1d2127` | **4.40** |
+| AI | `--failed` | `#e5484d` | `--surface-hover #171b21` | **4.42** |
+
+The rendered pass found it first, independently: seven elements on `/system-status` at **3.85:1** in `#0f8b5f`,
+a colour the gate had no opinion about.
+
+**Fix.** The list goes to sixteen, and the five values move the smallest hue-preserving step that clears the floor
+with a margin, measured on the **worst** ground rather than the average one:
+
+| palette | token | from | to | worst before → after |
+|---|---|---|---|---|
+| light | `--ok` | `#0f8b5f` | `#0d744f` | 3.58 → 4.82 |
+| light | `--bull` | `#0b8f5a` | `#09774b` | 3.43 → 4.64 |
+| light | `--degraded` | `#9a6206` | `#905c06` | 4.24 → 4.70 |
+| dark | `--bear` | `#f43f5e` | `#f54966` | 4.40 → 4.62 |
+| AI | `--failed` | `#e5484d` | `#e65156` | 4.42 → 4.68 |
+
+Set size: **16 tokens × 5 surfaces × 3 palettes = 240 pairs, all measured, none skipped.**
+
+**The control that can fail.** `audit-2026-10/inject_text_token_defects.py` — **7 injected · 6 caught · 1 stayed
+green · 0 survived** (`design/text-token-injected-defects.json`). Five injections put a token back to the value
+that failed; one removes the light theme's `--ok` declaration so the token is *inherited* from the base palette,
+which is the cascade path a per-block resolver reports as clean; one is a legitimate move that still clears the
+floor and must stay green. Both instruments run for every injection and both must go red **naming the token**,
+because a red suite is not a verdict — `instruments agreed on every injection: true`.
+
+**Evidence:** the two failure tables above; `audit-2026-10/contrast-audit.py --check` (0 of 240, exit 0);
+`frontend/src/test/design_tokens.test.ts`; the injector and its evidence file.

@@ -310,6 +310,14 @@ describe('F-38 — every text token clears AA on every surface it can land on', 
   const TEXT_TOKENS = [
     '--text-strong', '--text', '--text-dim', '--text-muted', '--text-faint',
     '--gain', '--loss', '--warn', '--accent', '--link',
+    // F-101: the list above is the palette's TEXT tokens, and it was not the
+    // whole set of tokens this platform renders words in. These carry the
+    // service-health labels on /system-status, the model badge on the AI
+    // surface, and price direction in the books — all of them text, none of
+    // them measured. `unmeasured is absent, never zero`: the gate reported 0
+    // failures over a set it had never looked at. --ok was 3.85:1 on the light
+    // ground before this line existed.
+    '--ok', '--degraded', '--failed', '--ai-model', '--bull', '--bear',
   ];
   const SURFACES = ['--bg', '--surface', '--raised', '--sunken', '--surface-hover'];
 
