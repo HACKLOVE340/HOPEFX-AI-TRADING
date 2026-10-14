@@ -135,9 +135,35 @@ if [ "$ONLY" = "--env" ] || [ "$ONLY" = "all" ]; then
   # rotated a working deployment's second factor on every run would make the
   # step-up evidence irreproducible in a different way.
   say "operator second factors (TOTP), for the checks that must answer a challenge"
+  # `enrol_operator_2fa.py` signs in over HTTP to prove the account can answer a
+  # challenge, so it needs the server from the block below — and this block runs
+  # first. In a recycled sandbox that made it print "login refused (0)" and leave
+  # no secret, which reads as a broken script rather than a missing prerequisite:
+  # the step is skipped BY NAME when nothing is listening, and the same command
+  # is printed to run once the server is up.
+  _api_up() {
+    .venv/bin/python - <<'PYUP' >/dev/null 2>&1
+import socket, sys
+sock = socket.socket()
+sock.settimeout(1.0)
+try:
+    sock.connect(("127.0.0.1", 8000))
+except OSError:
+    sys.exit(1)
+finally:
+    sock.close()
+PYUP
+  }
   if [ ! -f /tmp/superadmin_totp_secret ]; then
-    .venv/bin/python audit-2026-10/enrol_operator_2fa.py \
-      --email superadmin@hopefx.io --secret-out /tmp/superadmin_totp_secret
+    if _api_up; then
+      .venv/bin/python audit-2026-10/enrol_operator_2fa.py \
+        --email superadmin@hopefx.io --secret-out /tmp/superadmin_totp_secret
+    else
+      echo "SKIPPED: nothing is listening on :8000, and enrolment signs in to prove the account"
+      echo "         holds a factor. Start the server (block 3 below), then run:"
+      echo "         .venv/bin/python audit-2026-10/enrol_operator_2fa.py \\"
+      echo "           --email superadmin@hopefx.io --secret-out /tmp/superadmin_totp_secret"
+    fi
   else
     echo "superadmin already has /tmp/superadmin_totp_secret"
   fi
