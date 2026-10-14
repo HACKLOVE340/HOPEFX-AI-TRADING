@@ -177,7 +177,7 @@ const MLDashboard: React.FC = () => {
             <RefreshCw size={13} strokeWidth={2} aria-hidden /> Refresh
           </button>
           <button onClick={retrain} disabled={busy === 'retrain' || health?.can_retrain === false}
-            style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.15)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: busy === 'retrain' ? 'default' : 'pointer', opacity: health?.can_retrain === false ? 0.5 : 1 }}>
+            style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: busy === 'retrain' ? 'default' : 'pointer', opacity: health?.can_retrain === false ? 0.5 : 1 }}>
             {busy === 'retrain' ? 'Retraining…' : 'Trigger Retrain'}
           </button>
         </div>
@@ -219,7 +219,7 @@ const MLDashboard: React.FC = () => {
                   <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
                     <span style={{ fontWeight: 600, fontFamily: 'monospace', fontSize: 'var(--fs-body)'}}>{id}</span>
                     <button onClick={() => promote(id)} disabled={busy === `promote:${id}`}
-                      style={{ padding: '4px 12px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.15)', borderRadius: 6, color: 'var(--gain)', fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer' }}>
+                      style={{ padding: '4px 12px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 6, color: 'var(--gain)', fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer' }}>
                       {busy === `promote:${id}` ? 'Promoting…' : 'Promote'}
                     </button>
                   </div>

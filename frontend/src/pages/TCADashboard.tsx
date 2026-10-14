@@ -624,7 +624,7 @@ const TCADashboard: React.FC = () => {
             <>
               <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 8 }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
-                <span style={{ ...pg.badge, background: 'rgb(var(--loss-rgb) / 0.12)', color: 'var(--loss)' }}>
+                <span style={{ ...pg.badge, background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)' }}>
                   {alerts.length}
                 </span>
               </div>
@@ -782,7 +782,7 @@ const pg: Record<string, React.CSSProperties> = {
     color: 'var(--loss)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   alertBanner: {
-    alignItems: 'center', background: 'rgb(var(--loss-rgb) / .13)', border: '1px solid rgb(var(--loss-rgb) / .35)',
+    alignItems: 'center', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / .35)',
     borderRadius: 8, color: 'var(--loss)', display: 'flex', gap: 12,
     justifyContent: 'space-between', padding: '10px 16px',
   },
@@ -840,7 +840,7 @@ const pg: Record<string, React.CSSProperties> = {
     color: 'var(--info)', fontSize: 11, fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {
-    background: 'rgb(var(--loss-rgb) / 0.12)', border: '1px solid rgb(var(--loss-rgb) / 0.35)', borderRadius: 10,
+    background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.35)', borderRadius: 10,
     color: 'var(--loss)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   okPill: {

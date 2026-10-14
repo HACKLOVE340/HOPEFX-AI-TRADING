@@ -469,7 +469,7 @@ const s: Record<string, React.CSSProperties> = {
     whiteSpace: 'nowrap' as const,
   },
   tabActive: {
-    background: 'color-mix(in srgb, var(--loss) 12%, var(--surface))',
+    background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
     border: '1px solid var(--loss)',
     color: 'var(--loss)',
   },

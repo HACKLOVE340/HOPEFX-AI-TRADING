@@ -2693,7 +2693,7 @@ const DiagnosticsTab: React.FC = () => {
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               padding: '8px 12px', borderRadius: 6, marginBottom: 4,
               background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / .12)' : 'var(--loss)',
-              border: `1px solid ${r.status === 'ok' ? 'rgb(var(--gain-rgb) / 0.2)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
+              border: `1px solid ${r.status === 'ok' ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))'}`,
             }}>
               <div>
                 <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{r.check_name}</span>

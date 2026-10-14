@@ -220,7 +220,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                 </div>
                 {isOwner && m.role !== 'owner' && (
                   <button onClick={() => removeMut.mutate(m.user_id)}
-                    style={{ padding: '4px 8px', background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))', color: 'var(--loss)',
+                    style={{ padding: '4px 8px', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)',
                       border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                     Remove
                   </button>
@@ -383,7 +383,7 @@ const TeamsPage: React.FC = () => {
                   <span style={{ fontSize: 'var(--fs-label)', color: t.status === 'active' ? 'var(--gain)' : 'var(--loss)',
                     background: t.status === 'active'
                       ? 'color-mix(in srgb, var(--gain) 13%, var(--surface))'
-                      : 'color-mix(in srgb, var(--loss) 13%, var(--surface))',
+                      : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
                     padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
                     {t.status}
                   </span>

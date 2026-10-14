@@ -583,10 +583,19 @@
      are read, and a white ground behind a luminous grid is neither
      legible nor what anyone means by the instrument.
 
-     What it must NOT touch: --bull, --bear, --gain, --loss. Green and red
-     mean price direction across the whole platform. A surface that restyles
-     them teaches a second vocabulary for the one thing that must stay
-     unambiguous, and design_tokens.test.ts fails if this block reaches them.
+     What it must NOT do to --bull, --bear, --gain, --loss, --warn, --info:
+     restyle them. Green and red mean price direction across the whole
+     platform, and a surface that gives them different VALUES teaches a second
+     vocabulary for the one thing that must stay unambiguous. The block does
+     restate them — it has to, because it stays dark under both themes while
+     the light palette repaints these six at values meant for a light ground
+     (light --gain on this block's own #101318 measures 3.33:1, light --loss
+     3.35:1, light --warn 3.35:1) — and design_tokens.test.ts asserts each
+     restated VALUE equals the dark palette's, so the vocabulary stays one.
+     (The comment here said the block "must not touch" them and that the gate
+     fails if it does; the gate has asserted the opposite — same value — since
+     the block was written. Corrected 2026-10-14: a comment that contradicts
+     the code beside it is worse than no comment.)
      ═══════════════════════════════════════════════════════════════════════ */
   [data-surface="ai"] {
     --bg:            var(--ai-ground);

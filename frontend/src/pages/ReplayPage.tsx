@@ -500,7 +500,7 @@ const ReplayPage: React.FC = () => {
                   {Number.isFinite(selected.pnl) ? `${selected.pnl >= 0 ? '+' : ''}${selected.pnl.toFixed(2)}` : '—'}
                 </div>
                 <button onClick={() => deleteMut.mutate(selected.session_id)}
-                  style={{ padding: '6px 10px', background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))', color: 'var(--loss)',
+                  style={{ padding: '6px 10px', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)',
                     border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                   Delete
                 </button>

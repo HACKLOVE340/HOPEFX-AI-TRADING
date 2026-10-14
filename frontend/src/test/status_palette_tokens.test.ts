@@ -28,22 +28,35 @@ import { contrastRatio, TEXT_FLOOR } from '../hub/a11yContrast';
 const SRC = resolve(__dirname, '..');
 const CSS = readFileSync(resolve(SRC, 'index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
 
-/** One palette block's declarations, by token name. */
+/**
+ * One palette block's declarations, by token name.
+ *
+ * Comments are stripped first. They were not, and this function searches for the
+ * FIRST occurrence of the selector — which is a comment near the top of index.css
+ * that mentions `:root[data-theme="light"]` while explaining the dark one. The
+ * brace scan then walked into the `:root` block, so `LIGHT` was the DARK palette
+ * and every cap in this file was derived from one theme twice: a `--loss` veil of
+ * 13 % looked safe because the dark red is the dark red. The parser was reading
+ * the palette it was told to read only in name; the first page to carry the
+ * defect (a 12 % veil on `/reliability`) measured 4.16:1 on the dark pass.
+ */
 function palette(selector: string): Record<string, string> {
-  const at = CSS.indexOf(selector);
+  const css = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const at = css.indexOf(selector);
   if (at < 0) throw new Error(`no ${selector} block in index.css`);
-  let depth = 0, i = CSS.indexOf('{', at), j = i;
-  for (; j < CSS.length; j++) {
-    if (CSS[j] === '{') depth++;
-    else if (CSS[j] === '}') { depth--; if (!depth) break; }
+  let depth = 0, i = css.indexOf('{', at), j = i;
+  for (; j < css.length; j++) {
+    if (css[j] === '{') depth++;
+    else if (css[j] === '}') { depth--; if (!depth) break; }
   }
-  const body = CSS.slice(i + 1, j);
+  const body = css.slice(i + 1, j);
   const out: Record<string, string> = {};
   for (const m of body.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) out[m[1] ?? ''] = (m[2] ?? '').trim();
   return out;
 }
 
 const LIGHT = palette(':root[data-theme="light"]');
+const DARK  = palette(':root,');
 
 /** The role ink a `--<role>-rgb` veil belongs to. */
 const ROLE_INK: Record<string, string> = {
@@ -61,16 +74,29 @@ function tint(ink: string, alpha: number, ground: string): string {
 
 /**
  * The largest veil a chip may carry under its OWN ink, derived from the live
- * light palette rather than a table someone has to remember to update. The light
- * theme is the strict case: its ground is lighter, so a veil lifts it further.
+ * palettes rather than a table someone has to remember to update — from BOTH of
+ * them, taking whichever is stricter.
+ *
+ * This comment used to say the light theme was the strict case "because its
+ * ground is lighter, so a veil lifts it further", and derived the cap from the
+ * light palette alone. That is true for a red that is darker than its ground and
+ * false for one that is lighter: the dark theme's `--loss` is `#e7595d`, a light
+ * red, so lifting the dark surface toward it *lowers* the ratio. Measured on the
+ * 2026-10-14 dark pass: a status chip on `/reliability` carrying
+ * `color-mix(in srgb, var(--loss) 12%, var(--surface))` under its own `--loss`
+ * ink read **4.16:1** — passed by a 13 % dark-blind cap, and caught only when the
+ * cap was derived from both palettes.
  */
-function capFor(role: string, ground: string): number {
-  const ink = LIGHT[ROLE_INK[role] ?? ''];
-  if (!ink) return 0;
+function capFor(role: string, groundToken: string): number {
   let best = 0;
   for (let a = 1; a <= 40; a++) {
     const alpha = a / 100;
-    if (contrastRatio(ink, tint(ink, alpha, ground)) >= TEXT_FLOOR + 0.05) best = alpha;
+    const legibleInBoth = [DARK, LIGHT].every((pal) => {
+      const ink = pal[ROLE_INK[role] ?? ''];
+      const ground = (pal[groundToken] ?? '#ffffff').trim();
+      return !!ink && contrastRatio(ink, tint(ink, alpha, ground)) >= TEXT_FLOOR + 0.05;
+    });
+    if (legibleInBoth) best = alpha;
   }
   return best;
 }
@@ -292,14 +318,14 @@ export function veilGaps(line: string, next = ''): string[] {
     const role = m[1] ?? '';
     if (!ROLE_INK[role] || !carriesInk(role) || !isFill(m.index ?? 0)) continue;
     const alpha = Number(m[2]);
-    const cap = capFor(role, LIGHT['--bg'] ?? '#f4f2ee');
+    const cap = capFor(role, '--bg');
     if (alpha > cap) out.push(`${m[0]} — above the ${cap} cap for --${role} on the page ground`);
   }
   for (const m of window.matchAll(PINNED)) {
     const role = m[1] ?? '';
     if (!ROLE_INK[role] || !carriesInk(role) || !isFill(m.index ?? 0)) continue;
     const alpha = Number(m[2]) / 100;
-    const cap = capFor(role, LIGHT['--surface'] ?? '#ffffff');
+    const cap = capFor(role, '--surface');
     if (alpha > cap) out.push(`${m[0]} — above the ${cap} cap for --${role} pinned to --surface`);
   }
   return out;
@@ -333,6 +359,12 @@ describe('a chip veil stays under the alpha its own ink can survive', () => {
     // a veil under a DIFFERENT ink is not this defect
     expect(veilGaps("className='bg-[rgb(var(--loss-rgb)/0.15)] text-gain'")).toEqual([]);
     // the cap really is derived: the page ground is stricter than a surface
-    expect(capFor('gain', LIGHT['--bg'] ?? '#f4f2ee')).toBeLessThan(capFor('gain', LIGHT['--surface'] ?? '#ffffff'));
+    expect(capFor('gain', '--bg')).toBeLessThan(capFor('gain', '--surface'));
+    // and it is derived from BOTH palettes, not from the light one alone: the
+    // 12 % loss veil that measured 4.16:1 on the dark `/reliability` chip is a
+    // violation. (The light palette alone allows 13 % for this role, which is how
+    // it shipped.)
+    expect(veilGaps("className='bg-[color-mix(in srgb, var(--loss) 12%, var(--surface))] text-loss'").length).toBe(1);
+    expect(capFor('loss', '--surface')).toBeLessThan(0.12);
   });
 });

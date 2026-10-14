@@ -69,7 +69,7 @@ const Flash: React.FC<{ msg: string; ok: boolean; onClear: () => void }> = ({ ms
       padding: '11px 16px', borderRadius: 8, marginBottom: 12,
       background: isErr ? 'var(--loss)' : 'var(--gain)',
       color: isErr ? 'var(--on-danger)' : 'var(--on-gain)',
-      fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? 'rgb(var(--loss-rgb) / 0.2)' : 'rgb(var(--gain-rgb) / 0.2)'}`,
+      fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? 'color-mix(in srgb, var(--loss) 11%, var(--surface))' : 'color-mix(in srgb, var(--gain) 14%, var(--surface))'}`,
     }}>
       <span>{msg}</span>
       <button onClick={onClear} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-value)', marginLeft: 12 }}>×</button>

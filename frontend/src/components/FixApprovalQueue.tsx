@@ -273,7 +273,7 @@ const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
 });
 
 const errorStyle: React.CSSProperties = {
-  background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))',
+  background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
   border: '1px solid var(--loss)',
   borderRadius: 6,
   color: 'var(--loss)',

@@ -370,7 +370,7 @@ const PriceAlerts: React.FC = () => {
               </span>
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(t.symbol) } } })}
-                style={{ background: 'color-mix(in srgb, var(--warn) 14%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.15)', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
+                style={{ background: 'color-mix(in srgb, var(--warn) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--warn) 14%, var(--surface))', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
               >
                 <Zap size="1em" aria-hidden /> Trade Now
               </button>

@@ -775,7 +775,9 @@ const PatchHistoryPanel: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {patches.slice().reverse().map((p, i) => (
             <div key={i} style={{
-              background: p.success ? 'rgb(var(--gain-rgb) / 0.13)' : 'rgb(var(--loss-rgb) / 0.12)',
+              // Pinned to the surface rather than left translucent over the parent,
+              // and inside the cap the status ink survives in both themes.
+              background: p.success ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
               border: `1px solid ${p.success ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
               borderRadius: 8, padding: '10px 14px',
             }}>

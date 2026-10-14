@@ -421,7 +421,7 @@ const RiskCalculator: React.FC = () => {
                 fetch is failing — the price feeding position sizing would then
                 look current when it is not (F1-01). */}
             {livePrice && !freshness.failed && (
-              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.2)', borderRadius: 6 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 6 }}>
                 ● {state.symbol} {livePrice.toFixed(livePrice < 10 ? 5 : 2)} <span style={{ color: 'var(--text-faint)' }}>{livePriceAge}s</span>
               </div>
             )}

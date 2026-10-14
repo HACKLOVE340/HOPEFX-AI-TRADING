@@ -64,11 +64,19 @@ function statusColor(s: string): string {
   return 'var(--loss)';
 }
 
+// A translucent wash composites over whatever the parent happens to be, so the
+// same declaration renders one ratio inside a `--surface` card and another inside a
+// `--raised` one. `rgb(var(--loss-rgb) / .12)` on the raised ground measured
+// **4.16:1** on the rendered dark pass (the `UNKNOWN` chip this function's fallback
+// paints) while the identical wash on `--surface` measures 4.49. Pinned to
+// `--surface` and clamped to the cap the role's own ink survives in BOTH themes
+// (11 % for --loss, 14 % for --gain/--warn; see
+// `frontend/src/test/status_palette_tokens.test.ts`, which derives the same cap).
 function statusBg(s: string): string {
-  if (s === 'ok') return 'rgb(var(--gain-rgb) / .12)';
-  if (s === 'warning') return 'rgb(var(--warn-rgb) / .12)';
-  if (s === 'degraded') return 'rgb(var(--warn-rgb) / .16)';
-  return 'rgb(var(--loss-rgb) / .12)';
+  if (s === 'ok') return 'color-mix(in srgb, var(--gain) 14%, var(--surface))';
+  if (s === 'warning') return 'color-mix(in srgb, var(--warn) 14%, var(--surface))';
+  if (s === 'degraded') return 'color-mix(in srgb, var(--warn) 12%, var(--surface))';
+  return 'color-mix(in srgb, var(--loss) 11%, var(--surface))';
 }
 
 // A token cannot carry a hex alpha suffix (`var(--gain) + '22'` is not a colour),
@@ -564,7 +572,7 @@ const DiagnosticsPanel: React.FC = () => {
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '8px 12px', borderRadius: 6, marginBottom: 4,
                   background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / .12)' : 'var(--loss)',
-                  border: `1px solid ${r.status === 'ok' ? 'rgb(var(--gain-rgb) / 0.2)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
+                  border: `1px solid ${r.status === 'ok' ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))'}`,
                 }}>
                   <div>
                     <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{r.check_name}</span>
@@ -1375,7 +1383,7 @@ const SystemReliabilitySection: React.FC = () => {
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         padding: '8px 12px', borderRadius: 6,
                         background: info.set ? 'var(--gain)' : (info.required ? 'var(--loss)' : 'var(--raised)'),
-                        border: `1px solid ${info.set ? 'rgb(var(--gain-rgb) / 0.2)' : (info.required ? 'rgb(var(--loss-rgb) / 0.2)' : 'var(--border-strong)')}`,
+                        border: `1px solid ${info.set ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : (info.required ? 'color-mix(in srgb, var(--loss) 11%, var(--surface))' : 'var(--border-strong)')}`,
                       }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                           <span style={{ fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{key}</span>

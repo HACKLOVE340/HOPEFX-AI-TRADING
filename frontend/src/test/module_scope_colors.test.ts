@@ -85,7 +85,7 @@ describe('no colour is resolved before the theme is known', () => {
     const offenders = moduleScopePalettes();
     expect(
       offenders.map((o) => `${o.file}:${o.line} ${o.name} (${o.calls})`),
-      'module-scope data resolved tokenColor() at import time — use var(--token) for '
+      'module-scope data resolved a colour at import time — use a var() reference for '
         + 'CSS, or a function called where the value is drawn for a canvas',
     ).toEqual([]);
   });
