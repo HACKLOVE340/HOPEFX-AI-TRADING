@@ -26,6 +26,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/transparency': 'Every claim this platform makes, with the measurement behind it.',
   '/correlation': 'What in your book moves together — and is therefore one bet.',
   '/indicators': 'Build and test your own indicators against real history.',
+  '/backtest': 'Run one strategy over a range on this deployment\'s own history.',
   '/walk-forward': 'Does the strategy survive out of sample, or only in it?',
   '/ab-testing': 'Two strategies, the same market, side by side.',
   '/tca': 'Execution quality: slippage, spread and commission versus expected.',

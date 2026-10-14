@@ -558,9 +558,12 @@ export const botApi = {
 // ── Backtesting ───────────────────────────────────────────────────────────────
 
 export const backtestApi = {
-  run:     (params: object) => api.post('/backtesting/run', params),
-  results: (id: string)     => api.get(`/backtesting/results/${id}`),
-  list:    ()               => api.get('/backtesting/list'),
+  run:        (params: object) => api.post('/backtesting/run', params),
+  results:    (id: string)     => api.get(`/backtesting/results/${id}`),
+  list:       ()               => api.get('/backtesting/list'),
+  // The strategies this deployment can actually build. Backed by the same registry that
+  // POST /run constructs from, so the list cannot advertise a name the run then refuses.
+  strategies: ()               => api.get('/backtesting/strategies'),
 };
 
 // ── ML ────────────────────────────────────────────────────────────────────────

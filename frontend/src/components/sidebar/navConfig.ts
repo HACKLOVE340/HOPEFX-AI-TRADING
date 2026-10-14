@@ -227,6 +227,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/correlation',  label: 'Correlation',    icon: Link2, group: 'analytics', plan: 'professional', featureKey: 'correlation', hub: 'analytics' },
   { path: '/indicators',   label: 'Indicators',     icon: Ruler, group: 'analytics', plan: 'professional', featureKey: 'indicators', hub: 'analytics' },
   { path: '/pattern-detector', label: 'Pattern Detector', icon: Search, group: 'analytics', plan: 'professional', featureKey: 'pattern-detector', hub: 'ai' },
+  { path: '/backtest',     label: 'Backtest',       icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'backtest', hub: 'analytics' },
   { path: '/walk-forward', label: 'Walk-Forward',   icon: LineChart, group: 'analytics', plan: 'professional', featureKey: 'walk-forward', hub: 'analytics' },
   { path: '/ab-testing',   label: 'A/B Testing',    icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'ab-testing', hub: 'analytics' },
   { path: '/tca',          label: 'TCA',            icon: PieChart, group: 'analytics', plan: 'professional', featureKey: 'tca', hub: 'analytics' },

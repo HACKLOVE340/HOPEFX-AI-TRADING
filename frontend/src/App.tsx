@@ -93,6 +93,7 @@ const PnLDashboard         = React.lazy(() => import('./pages/PnLDashboard'));
 const AIStrategyGenerator  = React.lazy(() => import('./pages/AIStrategyGenerator'));
 const CorrelationDashboard = React.lazy(() => import('./pages/CorrelationDashboard'));
 const CustomIndicators     = React.lazy(() => import('./pages/CustomIndicators'));
+const Backtest             = React.lazy(() => import('./pages/Backtest'));
 const WalkForward          = React.lazy(() => import('./pages/WalkForward'));
 const ABTesting            = React.lazy(() => import('./pages/ABTesting'));
 const TCADashboard         = React.lazy(() => import('./pages/TCADashboard'));
@@ -625,7 +626,11 @@ const AppShell: React.FC = () => {
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
             {/* /trading kept as alias for backward compat */}
-            <Route path="/trading"            element={<Navigate to="/ai-chart" replace />} />
+            {/* `/trading` is answered with a charting page one line above, under a URL that
+                names the trading surface. `/trade` is that surface — the paper trading
+                terminal, reachable on the free tier — so the alias points there. The
+                charting alias keeps its own name at `/ai-charts`. (F-39) */}
+            <Route path="/trading"            element={<Navigate to="/trade" replace />} />
             <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
@@ -721,7 +726,12 @@ const AppShell: React.FC = () => {
                 factor — the page would render nothing but 403s for anyone else. */}
             <Route path="/step-up"       element={wrap(superAdminOnly(<StepUpAuthorization />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
-            <Route path="/backtest"     element={<Navigate to="/ai-strategy" replace />} />
+            {/* A backtest is an operation, not a redirect. `/backtest` used to send the
+                reader to `/ai-strategy`, which generates a strategy and displays the backtest
+                the generator happened to run — it cannot run one. Four pages link here
+                ("Test the generated strategy", "Single-strategy run", "Test a research
+                idea"), and they landed back on the page they came from. This one runs it. */}
+            <Route path="/backtest"     element={wrap(gated('backtest', <Backtest />))} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />
             <Route path="/auto-heal"    element={wrap(adminOnly(<AutoHealDashboard />))} />
             {/* One page, not two components side by side. `Observability`

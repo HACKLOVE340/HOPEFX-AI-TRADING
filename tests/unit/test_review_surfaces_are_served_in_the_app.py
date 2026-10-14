@@ -66,10 +66,35 @@ def register_rows() -> list[str]:
 
     Deliberately not the module's own parser: a test that counts rows with the
     code under test proves only that the code agrees with itself.
+
+    An **index** row is a numbered row with at least four columns, that is **not
+    preserved inside an HTML comment**. Both exclusions are measured, not stylistic:
+
+    * the register keeps four rows of the F-109/F-110/F-111 comparison table inside
+      `<!-- ... -->` as provenance, and the page's reader skips them (its own note records
+      the same numbers twice: "62 rows / 43 done while the register held 58 / 40");
+    * F-46's four-step refresh-race table (`| 1 | login -> 200 ...`) is live prose with
+      **three** columns, and every index row has five.
+
+    This helper had neither rule, so it counted **87** against a register of **79** at
+    HEAD: the control was already red before the rows that made it red again today, and a
+    red control nobody can read is worse than a wrong one. Criteria tried and rejected
+    first: bare `^\| \d+ \|` (counts both stray tables), and requiring a bold id
+    (`| \d+ | **F-...` — still counts three commented rows, which name the finding they
+    discuss).
     """
-    rows = []
+    rows: list[str] = []
+    in_comment = False
     for line in FINDINGS.read_text(encoding="utf-8").splitlines():
-        if re.match(r"^\| \d+ \|", line):
+        if "<!--" in line:
+            in_comment = True
+        if in_comment:
+            if "-->" in line:
+                in_comment = False
+            continue
+        if not re.match(r"^\| \d+ \|", line):
+            continue
+        if len(line.strip().strip("|").split("|")) >= 4:
             rows.append(line)
     return rows
 

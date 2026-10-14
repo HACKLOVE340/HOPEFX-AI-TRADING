@@ -36,13 +36,13 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **FIXED 2026-10-14** · readiness, messages, probe and the revocation store landed 2026-10-13; the `REDIS_URL` sweep finished 2026-10-14 — **36 sites → 0**, and the ratchet is zero-tolerance | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
 | 3 | **F-46** the session is killed mid-use by a refresh-token race | **FIXED 2026-10-14** — both halves in the code and both verified on the running platform: the rotation is idempotent for a 30 s grace window (replaying the same pair) and a stale body token is healed from a still-valid cookie; the client's two refresh paths share one single-flight (`restoreSession`) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
 | 4 | **F-42** profile fields + unvalidated follow | **FIXED 2026-10-14** — the page reads the names the API sends (`trader_id`, `total_followers`, `total_following`, `joined_at` with a `created_at` fallback); follow is a row in a `follows` table, idempotent, 404 for an unknown id, and the counter moves only when a row is written | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
-| 5 | **F-44** drill-down links existed in code and reached no rendered page — with records present **6 of 96 pages (12 links) open a record**, and **0 pages point at a route that does not exist** (`unknown-route` 0 after MC-20); the same 96 pages measured **1 of 96** on an empty account | **FIXED 2026-10-14** | The platform had a detail page and lists that could not reach it. Row-level links are now in the list surfaces (`/positions/:id`, `/orders/:id`, `/alerts/:id`, `/journal/:id`, `/profile/:id`), and two of them were dead on arrival for reasons that are their own findings — F-42 (`/profile/undefined`) and F-131 (the leaderboard read a field the API never sent). What moved the number from 1 to 6 was not code: it was **one closed paper trade and three fills**, which F-134, F-133 and F-132 had to be fixed before the platform would accept. |
+| 5 | **F-44** drill-down links existed in code and reached no rendered page — re-measured on the same 96 pages, same role: **1 of 96 → 5 of 96** (7 links) once a record existed, **6 of 96** as the trader who placed the fills, and **0 pages now point at a route that does not exist** (`unknown-route` 4 → 0, MC-20) | **FIXED 2026-10-14** | The platform had a detail page and lists that could not reach it. Row-level links are now in the list surfaces (`/positions/:id`, `/orders/:id`, `/alerts/:id`, `/journal/:id`, `/profile/:id`), and two of them were dead on arrival for reasons that are their own findings — F-42 (`/profile/undefined`) and F-131 (the leaderboard read a field the API never sent). What moved the number from 1 to 6 was not code: it was **one closed paper trade and three fills**, which F-134, F-133 and F-132 had to be fixed before the platform would accept. |
 | 6 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
 | 7 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
 | 8 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
 | 9 | **F-36** 43 % of the API has no caller | confirmed | 472 of 1 100 paths (460 excluding `/mobile` duplicates) are unreachable from the UI: capability that exists and cannot be used. See MC-12 for the corrected denominator. |
 | 10 | **F-40** institutional features absent from markup | confirmed | 0 of 82 components have column configuration, runbooks, limit utilisation, days-to-liquidate, TIF, reduce-only or a depth ladder; 2 of 82 link to a detail route. |
-| 11 | **F-39** alias routes, two mismatched | confirmed | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` serve functionality the URL does not name. |
+| 11 | **F-39** alias routes, two mismatched | **FIXED 2026-10-14** — `/backtest` renders the Backtest page (and ran a real one live: 16 trades, +2.96 % on XAUUSD 2022), `/trading` reaches `/trade`, and the page's feature key is pinned to the tier `POST /api/backtesting/run` enforces | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` served functionality the URL did not name. |
 | 12 | **F-31** documented build command fails | **FIXED 2026-10-14** — WP-01 repaired the two stale call sites; the documented command now runs end to end | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. **Re-measured 2026-10-14:** `cd frontend && npm run build` (`tsc --noEmit && vite build`) completes — tsc clean, vite `✓ built in 8.92s`, `static/` written, **1 m 15 s** total, so the command the Dockerfiles and `production-artifact.json` name is now the command that works. |
 | 13 | **F-32** five declarations disagree about the frontend artifact | **FIXED 2026-10-14** (WP-09) — the declarations now derive from one truth, and the guard that *required* the wrong path is replaced rather than extended | A deployment copies a directory the build never creates. **Re-measured 2026-10-14:** `scripts/ci/gate_frontend_artifact.py` → **PASS** ("build and mount both 'static'; manifest, app.py and both Dockerfiles agree"); `scripts/frontend_artifact.py --require-build-output` → `build output present`, run against today's real build; the two control files **26 passed**. **Limit, stated rather than implied:** the `deployments/docker/Dockerfile` build itself is still unexecuted — there is no Docker in this sandbox, so that file is a source-level correction with a gate behind it, not a container that ran. |
 | 14 | **F-38** theme tokens below AA | **FIXED 2026-10-14** | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
@@ -116,6 +116,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 77 | **F-135** GraphQL asked whether the state **had** a `broker` attribute instead of whether a broker was attached: `None.cancel_order(...)` was reported as an internal error | found 2026-10-14 as two unit tests that pass alone and fail in a full-suite run (`test_graphql_orders_are_gated.py`, cancel + modify) | `if not (state and hasattr(state, "broker"))` is true for a state whose broker is `None` — the ordinary shape before startup finishes, or after another test resets it. The mutation then reached `None.cancel_order(...)`, logged `Broker cancel_order failed: 'NoneType' object has no attribute 'cancel_order'` and returned the AttributeError instead of "Broker unavailable — order not cancelled". The mutation whose whole purpose is to refuse rather than claim a phantom cancel answered the wrong question. | **FIXED 2026-10-14** — one accessor `_broker_or_none()` answers "is a broker attached" at all six sites (3 optional reads, 2 refusals, plus the streaming ticks); a broker *object* that cannot cancel still refuses. 4 controls, injection → 1 red; the five-file group that exposed the order dependence is now green. |
 | 78 | **F-136** query defaults that only work **under FastAPI's injection**: called directly, the handler received `Query` objects and one of them is truthy | found 2026-10-14 (two tests failing in a full run, both `AttributeError: 'Query' object has no attribute 'upper'` at `api/trading.py:1697`) | `GET /api/trading/orders` declared `symbol: str \| None = Query(None, …)`. Through the app FastAPI substitutes the value; called as a function — the way the project's own tests exercise handlers — the default *is* the `Query` object, `if symbol:` is true for it, and `symbol.upper()` raises. The route itself was healthy live (`200`, filters echoed, `eurusd` → `EURUSD`), so this is a robustness defect, not a reported outage. | **FIXED 2026-10-14** — the six parameters use `Annotated[type, Query(...)] = None`, so the declared default is a real value under both call styles and the OpenAPI schema is unchanged. Covered by the two suites that were failing plus an assertion that the defaults are literals. |
 | 79 | **F-137** the leaderboard's only source of traders was a **process-local dictionary** in `social/profiles.py`, its `period` parameter was validated and then ignored, and its refresh job built a coroutine nobody awaited | found 2026-10-14: `GET /api/leaderboard` answered `[]` on a four-user deployment while `GET /api/profiles/me` said `is_public: true` | A page whose only data source is one worker's memory can rank a trader only if that trader has opened their own profile on the same worker, and empties on every restart. Three more defects sat behind the empty board: the 30/90/all-time window was never applied, `refresh_leaderboard_cache()` returned the coroutine it built (its three callers are synchronous) so the snapshot never advanced, and the profile/stats routes read the same dead manager and answered `404`/zeros for traders who exist. | **FIXED 2026-10-14** — ranking reads the durable `user_profiles` identities; the window is real (30 d / 90 d / all); each row is computed from that trader's own closed trades (`return_3m` = mean realized P&L per trade, column now labelled **Avg P&L/trade**; `win_rate` = share positive; `sharpe` **null below two trades**); a trader with no closed trade in the window is **absent, not zero**, an unreadable account is skipped, an unknown trader still `404`s, and nothing measured answers `[]`. The snapshot is written through to the cache, so a restart no longer empties the board. `tests/unit/test_leaderboard_contract.py` **15 pass**; injecting the old in-memory manager as the source → **3 fail / 12 pass**, restored → 15 pass. **Limit:** paper fills live in memory, so on this static-price deployment the board holds the trades placed since the last restart until a broker that persists fills is attached. |
+| 80 | **F-138** the backtest endpoint **could not run a backtest**, and answered a failure with metrics it invented from the request | found 2026-10-14 over HTTP at `1297c45`: `POST /api/backtesting/run` answered **`201 Created`** with `status:"error"`, `error:null`, `final_equity = initial_capital`, `total_return_pct 0.0`, `sharpe_ratio 0.0`, and persisted it beside real results | Five defects on one path: the loader could not read any CSV the repository ships (`parse_dates=["timestamp"]`, no such column); the file map was symbol-independent, so EURUSD was answered with gold bars; no advertised strategy could be constructed (`cls(**params)` against a registry that builds from a config); the engine drives callables while every registry entry is a class (`'MovingAverageCrossover' object is not callable`); and the failure path fabricated the metrics, hid the error, and returned `201`. | **FIXED 2026-10-14** — the run awaits the canonical engine + adapter, strategies come from `strategies.registry.build(...)`, `GET /strategies` is registry-filtered (25 names, each one buildable), the CSV reader accepts the headers the repo actually uses and treats a missing volume column as **unmeasured**, a symbol with no local history is **refused rather than substituted**, and a run that cannot happen returns `422 backtest_data_unavailable` (fields + `remedy`) / `422 strategy_raised` / `422 invalid_backtest_request` / `500 backtest_failed` with **nothing persisted**. Re-measured live: `XAUUSD`+`bollinger` 2022 → 16 trades, +2.9566 %, Sharpe 0.594; `EURUSD` → 422 + remedy. 14 backend controls (`tests/unit/test_backtest_surface_is_honest.py`), 5 frontend (`frontend/src/test/backtest_runs_or_says_why.test.tsx`), injections 1R / 2R. |
+| 81 | **F-139** the landing page's equity curve **drew nothing**, and its top strip told the reader nothing either | found 2026-10-14 by rendering `/dashboard` signed in as superadmin (1440×900, light theme) and reading the DOM: 1058×240 chart container, every canvas at its **300×150 default bitmap**, **0 ink pixels** | Four defects in one panel. ① The chart's time key was `timestamp.slice(0,10)` — the calendar date — and the dedupe kept one point per key, so every sample of a day collapsed onto one: the two samples `GET /api/performance/equity-curve` actually answers (`17:40:45.657645` and `17:40:46.657645`) both became `2026-10-14` and the series had **one point**, which draws nothing. ② `scrollToRealTime()` then scrolled the axis hours past the last sample, so even a drawable series would have shown an empty window. ③ The market strip carried six three-line cells holding `—` with nothing saying the feed was offline, and ④ the P&L tile printed **`+-$0.00`** because `unrealized_pnl` arrives as negative zero and `-0 >= 0` prefixes a `+` onto `-$0.00`. | **FIXED 2026-10-14** — the key is the **second** (`timeKey`, zone-less stamps read as UTC, ascending sort, last sample per second wins); `fitContent()` only, with the logical range pinned when the series is tiny; the panel says what it has below two points instead of mounting an empty chart (`data-testid="equity-not-yet"`); the strip collapses an unquoted symbol to one line and a **MARKET FEED offline** line states that no tick reached the deployment and that nothing is synthesised; `fmtUSD` normalises `-0` to `$0.00`. The panel gained its first real control — a **1D/7D/30D/ALL** window. 9 controls (`frontend/src/test/equity_curve_points.test.tsx`), injections 5R (date key restored) and 1R (locale reverted). |
+| 82 | **F-140** a malformed `navigator.language` **silently aborted every chart paint** — the empty panel was the symptom, not the cause | found 2026-10-14 while tracing F-139: the only trace on the page was `RangeError: Invalid language tag: en-US@posix` | The headless Chromium this audit measures with reports `navigator.language === 'en-US@posix'`, which is not a well-formed BCP-47 tag, so `new Intl.NumberFormat(navigator.language)` throws. `lightweight-charts` defaults `localization.locale` to that same value and formats every axis label through `Intl`, so the throw landed inside the library's own animation frame: the paint pass aborted, no error surfaced on the page, and the chart stayed an empty canvas. Measured directly: with the tag stubbed, the library's canvases never leave 300×150 and `getImageData` returns **0 non-white pixels**; a `--locale` pin makes the same page draw the curve, both axes and the last-value badge. Not sandbox-only — any browser reporting a tag with a `@modifier` (`sr_RS@latin`, `ca_ES@valencia`) loses every canvas surface the same way. | **FIXED 2026-10-14** — `frontend/src/lib/locale.ts` resolves the app's locale to the first tag the platform's `Intl` actually accepts (`en-US` here) and exports throwing-proof `formatNumber`/`formatDate`; the chart passes `localization: { locale: APP_LOCALE }`. The same file's docstring is deliberately silent on the charting package's name, because `status_palette_tokens.test.ts` counts canvas-rendering files as a **ratchet (16)** and naming it there pushed the count to 17 — the control was right, so the comment moved to the call site. 3 controls, injection 1R (locale reverted to `navigator.language`). |
 
 Methodology corrections `MC-1`…`MC-20` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -863,12 +866,34 @@ impact deliberately limited in the claim (see below) · **Blocked by:** nothing
   entries do not reach them — the earlier "25 sidebar-unreachable routes" figure therefore mixes two
   different things: pages a user cannot reach at all, and aliases nobody needs to reach. Both matter,
   but they should not be added together without that qualification.
-- **Correction (proposed, not applied):** make `/backtest` and `/trading` serve their own named
-  surfaces (or rename the aliases), and keep exactly one canonical URL per surface for the three
-  duplicate mounts. **Regression test:** a route test asserting that for every alias whose name
-  appears in the sidebar or in link text, the target's `title` matches the alias semantics.
-- **Evidence:** `App.tsx` redirect table above (extracted programmatically); `grep -rn backtest
-  frontend/src --include=*.tsx --include=*.ts` → 0 non-test hits.
+- **Correction (applied 2026-10-14):** `/backtest` and `/trading` no longer serve another page's
+  functionality. The duplicate mounts (`/`+`/landing`, `/upgrade`+`/pricing`, `/terms`+`/risk-disclosure`)
+  are left alone: they are one surface under two names, which is not the same as a name that lies.
+- **Evidence:** `App.tsx` redirect table above (extracted programmatically, re-derived at `1297c45` by
+  `audit-2026-10/extract-routes.py`); `grep -rn "'/backtest'" frontend/src --include=*.tsx` → **4**
+  linking pages (`ABTesting.tsx:206`, `AIStrategyGenerator.tsx:229`, `ResearchPage.tsx:463`,
+  `WalkForward.tsx:256`) — the earlier "0 non-test hits" was true at `801245b` and is now false.
+
+### Closure — 2026-10-14
+
+Both mismatched aliases are gone: `/backtest` renders `pages/Backtest.tsx` (a run form + the run
+record, gated `'backtest'` = professional, and the API's `POST /api/backtesting/run` requires
+`require_plan("professional")` — the two are asserted equal by
+`frontend/src/test/route_names_match_their_surfaces.test.tsx`), and `/trading` redirects to `/trade`,
+the paper-trading terminal the name promises. `/ai-charts` keeps the charting alias, which is what a
+charting alias should be. The regression control reads `App.tsx`, `navConfig.ts`, `subscription.ts`
+and `api/backtesting.py` and fails in three directions: page replaced by the old redirect (1 red),
+`/trading` restored to `/ai-chart` (1 red), `PLAN_FEATURES['backtest']` lowered below the tier the
+API enforces (1 red). Two of the five controls were added for the second half of the correction:
+the page cannot carry its own strategy list (the advertised names must come from the registry), and
+the sidebar entry must carry the page's own feature key rather than a neighbour's.
+
+Live proof, not just tests: the page ran a backtest over HTTP against the running platform
+(`XAUUSD`, `bollinger`, 2022-01-03→2022-12-31 → **16 trades, +2.9566 %, 10 295.66 final equity**),
+renders the refusal for a symbol with no local history, and shows the one legacy zero-filled row as
+**`— Backtest failed —`** rather than as a flat result. Rendered evidence:
+`browser/_backtest-light.jpg`, `browser/_backtest-dark.jpg`; contrast measured on the DOM —
+42 text elements per theme, **0 below the WCAG floor** in both (`evidence/backtest-{light,dark}.json`).
 
 ---
 
@@ -1310,17 +1335,31 @@ link built from a field the API did not send; the leaderboard's `/profile/:id` w
 same shape, on a page whose other three columns were rendering `—` for the same reason (F-131, found
 while measuring this row and fixed in this stretch).
 
-**The number, re-measured with the instrument's own bug fixed (MC-18):**
+**The number, re-measured with the instrument's own bug fixed (MC-18), and then re-measured again
+once the platform had records to render — same role, same 96 pages, same instrument (MC-20):**
 
-| Class | Links (2026-10-14, 96 pages) |
-|---|---|
-| another page in the inventory (`known-route`) | 953 |
-| an alias `<Navigate>` path | 64 |
-| external site | 55 |
-| in-page anchor (`#…`) | 16 |
-| other scheme (mailto/tel) | 8 |
-| **a record's own page (`detail-route`)** | **1** — `/profile` → `/profile/bf5db33b-…` |
-| an app-internal href not in the inventory | 4 |
+| Class | Empty account (16:35Z) | Records present (18:0xZ) |
+|---|---|---|
+| another page in the inventory (`known-route`) | 953 | 911 |
+| an alias `<Navigate>` path | 64 | 63 |
+| external site | 55 | 55 |
+| in-page anchor (`#…`) | 16 | 16 |
+| other scheme (mailto/tel) | 8 | 8 |
+| a raw endpoint of this deployment (`api-route`) | — (class added by MC-20) | 3 |
+| **a record's own page (`detail-route`)** | **1** — `/profile` → `/profile/bf5db33b-…` | **7 links on 5 pages** |
+| an app-internal href not in the inventory | 4 | **0** |
+
+The seven links, read off the second pass: `/dashboard`, `/home` and `/trade` each open the position
+that is open (`/positions/c7b4406f-…`); `/orders` opens all three orders
+(`/orders/62a1b583-…`, `/orders/7d844975-…`, `/orders/c7b4406f-…`); `/profile` opens the trader. The
+identical pass as role `trader` — the account that placed the three fills — reaches **6 of 96 pages and
+12 links**, `/portfolio` being the page superadmin-tier navigation does not show.
+
+**What moved the number was not code, and that is the finding.** The links had been in the list
+surfaces since 2026-10-13; what changed was that the platform finally held a fill to render, which
+took F-134 (the fill path crashed on its first trade), F-133 (the refusal was reported as a fault) and
+F-132 (one flag, two defaults) to be fixed first. The seventh and twelfth links followed from a single
+closed paper trade.
 
 **1 of 96, and the honest reason the rest are 0 is not the links.** A row-level link can only be rendered
 by a row, and this deployment's database holds **0 orders, 0 positions and 0 trades**
@@ -1330,9 +1369,12 @@ path that would create those rows was crashing on its first trade (F-134) and re
 unactionable message before that (F-133), under a flag whose two defaults meant the answer depended on
 which broker you got (F-132).
 
-**What would move this number:** one closed paper trade. That is reachable — `PAPER_RAISE_ON_STALE=false`
-is the documented offline/static-price demo switch, and the platform now says so in the refusal itself —
-and until a feed is attached the fills are static-price demos that cannot validate performance.
+**What moved this number, and what that says about it:** one closed paper trade — placed and closed
+through the product's own API after the fill-path findings were fixed. `PAPER_RAISE_ON_STALE=false` is
+the documented offline/static-price demo switch and the platform now says so in the refusal itself. The
+standing limit is unchanged and is not this row's to lift: until a live feed is attached these are
+static-price demo fills, and they cannot validate performance — they can validate that the surface
+renders a record, which is exactly what was measured here.
 
 **What this row does not claim:** that every list surface drills down. Positions, orders, alerts, journal
 and the leaderboard do; the analysis pages (correlation, indicators, walk-forward) present aggregates that
@@ -5698,6 +5740,136 @@ deployment's `orders`/`positions`/`trades` tables hold zero rows, so on a static
 the board is populated by the trades placed since the last restart. The ranking is durable — the
 identity store and the closed-trade view are — but the *trades* are not, until a broker that persists
 fills is attached. That is the paper-broker storage question, not this finding's.
+
+---
+
+## F-138 — The backtest endpoint could not run a backtest, and answered failures with metrics it invented
+
+**Class:** confirmed (live reproduction, then a live re-measure) · **Confidence:** high — reproduced
+over HTTP at `1297c45`, fixed, and re-measured on the running platform · **Blocked by:** nothing
+
+- **Where:** `api/backtesting.py` (the run path), `backtesting/engine_config.py`, `backtesting/engine.py`,
+  `strategies/registry.py`.
+- **Reproduced (2026-10-14, HTTP, superadmin):** `POST /api/backtesting/run` with
+  `{"strategy": "MovingAverageCrossover", "symbol": "EURUSD", "start_date": "2022-01-01",
+  "end_date": "2022-07-01"}` answered **`201 Created`** — `run_id 586a6d4c-…`, `status: "error"`,
+  `error: null`, and a metrics block whose every number came from the request:
+  `final_equity = initial_capital = 10 000.0`, `total_return_pct 0.0`, `max_drawdown_pct 0.0`,
+  `sharpe_ratio 0.0`, `total_trades 0`, `win_rate_pct 0.0`. The run was persisted and appeared in
+  `GET /api/backtesting/list` beside real results. A caller reading the metrics — the only thing a
+  dashboard reads — saw a flat, zero-drawdown "result", under the same status code as a success.
+- **Five defects sat behind it; each one was enough to break the path on its own:**
+  1. **The loader could not read any CSV the repository ships.** `_fetch_ohlcv` called
+     `pd.read_csv(..., parse_dates=["timestamp"])`; no file under `data/` has a `timestamp` column
+     (they use `date` / `Date`). Every load raised, was swallowed, and became "no data".
+  2. **The file map was symbol-independent.** `{"1d": ["XAU_USD_D", "XAUUSD_40Y", …]}` was consulted
+     for *every* symbol, so EURUSD and BTCUSD were answered with **gold bars** under their own label.
+     Defect 1 masked this: with every load failing, a wrong instrument read as "no data".
+  3. **No advertised strategy could be constructed.** The endpoint built names as `cls(**params)` from
+     an eighteen-name table; `strategies/registry.py` builds `build(name, symbol=…, timeframe=…)` from
+     a config object. Measured: `TypeError: missing 1 required positional argument: 'config'`.
+  4. **The engine and the strategies disagreed about what a strategy is.** `backtesting/engine.py`
+     drives callables; every entry in `strategies/` is a class returned by the registry. Measured:
+     `'MovingAverageCrossover' object is not callable` at `engine.py:490`.
+  5. **A failed run was indistinguishable from a real one** — the handler caught everything, fabricated
+     the metrics above, set `status: "error"` with `error: null`, persisted the row, and returned `201`.
+- **Fixed (`api/backtesting.py`, 2026-10-14):** the run awaits the canonical engine
+  (`backtesting/engine_config.BacktestEngine`) through `backtesting/strategy_adapter.py` — the same
+  wiring `api/advanced_trading.py:207-245` uses; strategies come from `strategies.registry.build(...)`
+  and `GET /strategies` is registry-filtered (**25 names, each one buildable**); the CSV reader accepts
+  `timestamp|time|datetime|date`, treats a missing volume column as **unmeasured (NaN, not 0)**, and
+  indexes in UTC; the file map is scoped per symbol (`_FREQ_HINTS`), so a symbol with no local history
+  is **refused, never substituted**. A run that cannot happen returns
+  `422 backtest_data_unavailable` (with the fields it tried and a `remedy` list),
+  `422 strategy_raised` (carrying the first real error), `422 invalid_backtest_request`, or
+  `500 backtest_failed` — and **nothing is persisted** on any of them.
+- **Re-measured live (same endpoint, after restart):** `XAUUSD` / `bollinger` / 2022-01-03→2022-12-31 →
+  `201` with **16 trades, +2.9566 %, final equity 10 295.66, max drawdown 8.98 %, Sharpe 0.5944,
+  win rate 50 %**; `EURUSD` → `422 backtest_data_unavailable` naming what is missing and the remedy.
+  In-process controls on the same range: `rsi` 4 trades / −0.99 %; `MovingAverageCrossover` 0 trades
+  (flat, **not** refused — it never signalled, which is a measurement, not an error).
+- **Controls:** `tests/unit/test_backtest_surface_is_honest.py` — **14 pass**, including that every
+  CSV the repository ships parses, that a symbol with no local history is never served another
+  instrument's bars, that the refusal body carries **no metric keys** (nothing can be read as a
+  result) and that nothing is persisted; `frontend/src/test/backtest_runs_or_says_why.test.tsx` — **5
+  pass**, injections 1 red (a failed run rendered as a result) and 2 red (units and remedies dropped).
+  Affected suites `test_live_inference_data_fetch.py` + `test_api_routing.py` **85 pass**.
+- **Evidence:** the HTTP transcript in this session's log; `browser/_backtest-light.jpg` /
+  `browser/_backtest-dark.jpg`; `evidence/backtest-{light,dark}.json` (42 text elements per theme,
+  **0 below the WCAG floor** in both). The legacy row the defect persisted is left in place and is
+  rendered as **`— Backtest failed —`**, not as a flat result — no historical row was rewritten.
+
+---
+
+## F-139 — The landing page's equity curve could not draw, and the top of the page said nothing
+
+**Class:** confirmed (rendered, then re-rendered) · **Confidence:** high — the failure and the fix
+are both screenshots of the same page · **Blocked by:** nothing
+
+- **Where:** `frontend/src/pages/Dashboard.tsx` — `toChartPoints`, `EquityChart`, `PriceTicker`,
+  `fmtUSD`. Found while answering the user's standing complaint that the app looks unchanged.
+- **Measured (2026-10-14, superadmin, 1440×900, light theme):** the first thing on the landing page
+  was a 1058×240 chart container containing seven canvases, **every one at its 300×150 default
+  bitmap with 0 non-white pixels**, and six market-strip cells holding `—` under labels XAU/USD…
+  BTC/USD with no explanation. The Daily P&L tile rendered `+-$0.00`.
+- **Three separate mechanisms, each enough on its own:**
+  1. **One point per day.** `GET /api/performance/equity-curve` samples the account intraday; it
+     answered `2026-10-14T17:40:45.657645` and `2026-10-14T17:40:46.657645`. The chart keyed on
+     `timestamp.slice(0, 10)` and deduped by key, so the series collapsed to a single point — and a
+     single point draws nothing in lightweight-charts. The panel was blank at every resolution on
+     every deployment where samples share a day, which is all of them.
+  2. **Scrolled off its own data.** `timeScale().scrollToRealTime()` pinned the right edge to *now*,
+     hours past the last sample, so even a drawable series would have been out of view.
+  3. **`+-$0.00`.** `unrealized_pnl` arrives as `-0.0`; `-0 >= 0` is true, so the sign prefix was
+     `+`, and the currency formatter rendered `-$0.00`.
+- **Fixed:** the time key is the second (`timeKey`), a zone-less timestamp is read as UTC (matching
+  the CSV loader), points are sorted ascending, and the last sample inside a second wins because
+  that is the axis resolution. The chart calls `fitContent()` only, pins the logical range when the
+  series is tiny, and the panel renders `data-testid="equity-not-yet"` with a count and a reason
+  below two points instead of mounting an empty canvas. The strip collapses an unquoted symbol to a
+  single `—` line and a **MARKET FEED offline** row states that no tick reached the deployment,
+  that nothing is synthesised, and that paper fills use the broker's last known price. `fmtUSD`
+  normalises negative zero. The panel gained its first control: **1D / 7D / 30D / ALL**.
+- **After the fix (same capture settings):** the curve is drawn with both axes —
+  `16:22 → 17:40 → 18:27` on time, `100000.00 → 99999.85` on price, the last-value badge on the
+  right. Rendered evidence: `browser/_dashboard-light.jpg`, `browser/_dashboard-dark.jpg`;
+  contrast re-measured on the DOM, **0 below the WCAG floor** in both themes.
+- **Controls:** `frontend/src/test/equity_curve_points.test.tsx` — 9 pass. Injections: the date key
+  restored → **5 red**; the locale reverted → **1 red**. The `-0` regression is pinned by the strip
+  and tile assertions in the same file plus the rendered capture.
+- **Also fixed in passing:** three neighbouring gates failed on the new page and each was right —
+  `a11y_debt_is_accurate` (four controls without an accessible name → `aria-label` on each),
+  `the_dense_default_and_the_named_pages` + `nav_hub_reachability` (a sidebar entry with no
+  description → added), and `status_palette_tokens`, whose canvas-renderer **ratchet** went 16 → 17
+  because `lib/locale.ts` named the charting package in its docstring. The ratchet was not raised:
+  the docstring was reworded and the package named at the call site in `Dashboard.tsx`, which was
+  already in the exempt set.
+
+---
+
+## F-140 — A malformed `navigator.language` aborted every chart paint, silently
+
+**Class:** confirmed (reproduced in a live browser) · **Confidence:** high · **Blocked by:** nothing
+
+- **Where:** `frontend/src/lib/locale.ts` (new), `frontend/src/pages/Dashboard.tsx` (chart config).
+- **Found:** F-139 was reported as an empty panel; the panel was the symptom. The only trace was
+  `console: [App] Uncaught error: RangeError: Invalid language tag: en-US@posix`, and the headless
+  Chromium in this workspace reports exactly that tag. Reproduced as a one-liner in the page:
+  `new Intl.NumberFormat(navigator.language)` → **throws**; `Intl.DateTimeFormat().resolvedOptions()
+  .locale` → `en-US`; `(1234.5).toLocaleString(undefined, {…})` → fine (**no** default-locale use).
+- **Mechanism:** `lightweight-charts` defaults `localization.locale` to the browser's language and
+  formats every axis label through `Intl`. The throw happens inside the library's animation frame,
+  so nothing is reported to the app: the paint pass aborts and the canvas stays at its default
+  bitmap. Verified by capture — 300×150 bitmap, 0 non-white pixels, on a container sized 1058×240.
+- **Reach beyond this sandbox:** any browser reporting a tag with a `@modifier` (`sr_RS@latin`,
+  `ca_ES@valencia`) or a POSIX-style tag loses every canvas surface the same way, with no error a
+  user could report.
+- **Fixed:** `lib/locale.ts` picks the first browser language tag that its own `Intl` **accepts**
+  (probing with `new Intl.NumberFormat(tag)`), falling back to `en-US`, and exports `formatNumber` /
+  `formatDate` that degrade to a plain string instead of throwing. The dashboard chart passes that
+  locale explicitly. A control proves the fallback by stubbing `navigator.language` to the tag this
+  environment reports — without the stub the test passed against the broken implementation, which is
+  a control that cannot fail.
 
 ---
 

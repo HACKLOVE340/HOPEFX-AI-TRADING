@@ -118,6 +118,10 @@ export const PLAN_FEATURES: Record<string, Plan> = {
   indicators:          'professional',
   'pattern-detector':  'professional',
   'walk-forward':      'professional',
+  // Same tier as walk-forward, and the same reason: POST /api/backtesting/run
+  // depends on require_plan('professional') on the server. The page is where that
+  // operation is reached, so the page carries the gate the operation enforces.
+  'backtest':          'professional',
   'ab-testing':   'professional',
   tca:            'professional',
   nuclear:        'professional',

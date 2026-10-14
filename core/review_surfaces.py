@@ -220,8 +220,25 @@ def _status_kind(status_text: str) -> str:
     Order matters. F-79's class reads "MEASURED 2026-10-13 · workstream open" —
     the measurement landed and the workstream did not — so "open" is tested before
     any closure word, and the pill shows the whole sentence either way.
+
+    But whole-cell substring matching reads the wrong word out of a long closure.
+    Two rows measured 2026-10-14 were FIXED and reported as open, purely on their
+    own prose: F-136's closure says "...so the declared default is a real value
+    under both call styles and the OpenAPI schema is unchanged" (the word *open*
+    inside **OpenAPI**), and F-138's says "...the run awaits the canonical engine"
+    (the word *await*). A register that under-reports its own closures is as wrong
+    as one that over-reports them, so a closure stated at the **head** of the cell
+    is read first: `**FIXED …**` opens the cell and outranks any word after it.
+    `PARTLY FIXED` is tested before `FIXED` because it contains it, and `measured`
+    is deliberately NOT a head marker — F-79's "MEASURED · workstream open" is the
+    case the paragraph above exists for.
     """
     text = status_text.lower()
+    head = text.lstrip("*_ ").strip()
+    if head.startswith(("partly fixed", "part fixed", "part-fixed", "partially fixed")):
+        return "open"
+    if head.startswith(("fixed", "landed")):
+        return "done"
     if "await" in text or "verdict" in text:
         return "awaiting"
     if "open" in text or "blocked" in text:
