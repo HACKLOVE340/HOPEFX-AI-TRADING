@@ -65,7 +65,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
                  focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       style={{
         width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? 'var(--gain)' : '#374151',
+        background: checked ? 'var(--gain)' : 'var(--border-strong)',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -141,7 +141,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
         ...style,
       }}
       onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--link)'; props.onFocus?.(e); }}
-      onBlur={(e) => { e.currentTarget.style.borderColor = '#334155'; props.onBlur?.(e); }}
+      onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-strong)'; props.onBlur?.(e); }}
     />
   </div>
 );

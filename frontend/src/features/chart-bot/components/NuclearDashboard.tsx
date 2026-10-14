@@ -73,7 +73,7 @@ const WsStatusBar = memo(({ status }: { status: string }) => {
     status === 'connected'     ? 'var(--gain)' :
     status === 'connecting'    ? '#fbbf24' :
     status === 'error'         ? '#ff0033' :
-    status === 'unavailable'   ? '#f97316' : '#475569';
+    status === 'unavailable'   ? '#f97316' : 'var(--text-dim)';
   const label =
     status === 'connected'     ? 'LIVE' :
     status === 'connecting'    ? 'CONNECTING…' :

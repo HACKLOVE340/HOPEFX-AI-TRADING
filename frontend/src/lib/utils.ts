@@ -252,7 +252,7 @@ export function impactColor(impact: string): string {
   if (impact === 'high')   return 'var(--loss)';
   if (impact === 'medium') return 'var(--warn)';
   if (impact === 'low')    return 'var(--q-mine)';
-  return '#475569';
+  return 'var(--text-dim)';
 }
 
 /** Returns hex color for sentiment score (-1 to +1) */

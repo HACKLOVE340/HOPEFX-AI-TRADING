@@ -108,7 +108,7 @@ const ApiKeysSection: React.FC = () => {
       {/* Revealed key banner */}
       {revealedKey && (
         <div style={{
-          padding: '16px 20px', background: 'var(--gain)', border: '1px solid #166534',
+          padding: '16px 20px', background: 'var(--gain)', border: '1px solid var(--gain)',
           borderRadius: 12, marginBottom: 20,
         }}>
           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--gain)', marginBottom: 8 }}>

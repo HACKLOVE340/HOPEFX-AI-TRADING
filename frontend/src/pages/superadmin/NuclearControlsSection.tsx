@@ -150,8 +150,8 @@ const NuclearControlsSection: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? 'var(--loss)' : 'var(--gain)'} />
         <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? 'var(--loss)' : 'var(--gain)'} />
-        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? 'var(--warn)' : '#475569'} />
-        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? 'var(--degraded)' : '#475569'} />
+        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? 'var(--warn)' : 'var(--text-dim)'} />
+        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? 'var(--degraded)' : 'var(--text-dim)'} />
       </div>
 
       {/* Emergency Halt */}
@@ -376,7 +376,7 @@ const PropFirmBreachPanel: React.FC = () => {
 
       {loadErr && (
         <div style={{
-          background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8,
+          background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 8,
           padding: '10px 14px', marginBottom: 12, fontSize: 'var(--fs-body)', color: 'var(--loss)',
         }} role="alert">
           <AlertTriangle size="1em" aria-hidden /> {loadErr}

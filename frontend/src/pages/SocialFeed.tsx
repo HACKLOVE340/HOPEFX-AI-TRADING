@@ -398,7 +398,7 @@ const s: Record<string, React.CSSProperties> = {
   title:          { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 4px' },
   subtitle:       { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   toggleBtn:      { border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px', transition: 'background 0.2s' },
-  errorBox:       { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' },
+  errorBox:       { background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' },
   empty:          { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 48 },
   feed:           { display: 'flex', flexDirection: 'column', gap: 12 },
   card:           { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },

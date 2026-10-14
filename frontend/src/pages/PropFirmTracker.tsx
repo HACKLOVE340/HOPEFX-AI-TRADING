@@ -245,10 +245,10 @@ const PropFirmTracker: React.FC = () => {
 
   /* F-122: the kill-switch branch painted --loss on --loss — the ink WAS the
      ground. Each solid fill now carries its own on-colour; the paused branch
-     keeps its fixed dark well (#fcd34d on #431407 = 10.85:1). */
+     keeps its fixed dark well (#fcd34d on color-mix(in srgb, var(--warn) 14%, var(--surface)) = 10.85:1). */
   const bannerStyle: React.CSSProperties = !status ? {} : {
     background: status.kill_switch_active ? 'var(--loss)'
-      : status.paused ? '#431407'
+      : status.paused ? 'color-mix(in srgb, var(--warn) 14%, var(--surface))'
       : 'var(--gain)',
     border: `1px solid ${status.kill_switch_active ? 'var(--loss)' : status.paused ? 'var(--warn)' : 'var(--gain)'}`,
     color: status.kill_switch_active ? 'var(--on-danger)'
@@ -360,7 +360,7 @@ const PropFirmTracker: React.FC = () => {
           {(enabled && !alertsQ.isLoading && (alertsQ.data ?? []).length > 0) && (alertsQ.data ?? []).map(alert => {
             const acknowledgement = acknowledgements[alert.alert_id];
             return (
-            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : '#431407', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : 'color-mix(in srgb, var(--warn) 14%, var(--surface))', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)', marginBottom: 4 }}>
                   {alert.severity === 'critical' ? <Siren size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />} {alert.alert_type}
@@ -512,10 +512,10 @@ const s: Record<string, React.CSSProperties> = {
   errorBox:    { background: 'var(--loss)', border: '1px solid var(--on-danger)', borderRadius: 8, color: 'var(--on-danger)', padding: '12px 16px', marginBottom: 16, fontSize: 13 },
   banner:      { borderRadius: 8, padding: '12px 16px', marginBottom: 20, fontSize: 14, fontWeight: 500 },
   equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },
-  equityCard:  { background: 'var(--raised)', border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' },
+  equityCard:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
   equityLabel: { fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
   equityValue: { fontSize: 22, fontWeight: 700, fontFamily: 'monospace', color: 'var(--text)' },
-  progressCard:{ background: 'var(--raised)', border: '1px solid #334155', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
+  progressCard:{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
   pnlRow:      { display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0' },
 };
 

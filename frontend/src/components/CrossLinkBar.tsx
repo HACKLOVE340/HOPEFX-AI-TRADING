@@ -80,7 +80,7 @@ export const CrossLinkBar: React.FC<CrossLinkBarProps> = ({ links, title, style,
           }}
           onMouseEnter={(e) => {
             const el = e.currentTarget as HTMLAnchorElement;
-            el.style.borderColor = link.color ? `${link.color}60` : '#334155';
+            el.style.borderColor = link.color ? `${link.color}60` : 'var(--border-strong)';
             el.style.color = link.color ?? 'var(--text-faint)';
           }}
           onMouseLeave={(e) => {

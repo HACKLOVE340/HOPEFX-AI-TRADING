@@ -134,7 +134,7 @@ const QuickAction: React.FC<{
       (e.currentTarget as HTMLButtonElement).style.background = '#1e293b';
     }}
     onMouseLeave={e => {
-      (e.currentTarget as HTMLButtonElement).style.borderColor = '#334155';
+      (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)';
       (e.currentTarget as HTMLButtonElement).style.background = '#0f172a';
     }}
   >

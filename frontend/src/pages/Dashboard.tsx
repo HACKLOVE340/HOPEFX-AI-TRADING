@@ -1019,13 +1019,13 @@ const s: Record<string, React.CSSProperties> = {
   // Stats row: see `.stat-row` in index.css. It is a class, not a style here,
   // because the column count has to follow the width of the row's own
   // container, and an inline style cannot carry a container query.
-  statCard:          { background: 'var(--raised)', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px' },
+  statCard:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '10px 12px' },
   statCardHighlight: { border: '1px solid #3b82f6', boxShadow: '0 0 12px rgba(59,130,246,0.15)' },
   statLabel:         { fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
   statValue:         { fontSize: 18, fontWeight: 700, color: 'var(--text-strong)' },
   statSub:           { fontSize: 11, color: 'var(--text-dim)', marginTop: 2 },
 
-  card:       { background: 'var(--raised)', border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 12 },
+  card:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 14px', marginBottom: 12 },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   // Rendered as <h2>. Every section title used to be a <span>, so the page
   // offered one landmark — the <h1> from PageHeader — and no way for a screen
@@ -1038,7 +1038,7 @@ const s: Record<string, React.CSSProperties> = {
   twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 12, marginBottom: 12 },
 
   table: { width: '100%', borderCollapse: 'collapse' },
-  th:    { textAlign: 'left', fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid #334155', whiteSpace: 'nowrap' },
+  th:    { textAlign: 'left', fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid var(--border-strong)', whiteSpace: 'nowrap' },
   tr:    { borderBottom: '1px solid #0f172a' },
   td:    { padding: '9px 8px', fontSize: 13, color: 'var(--text)', whiteSpace: 'nowrap' },
   empty: { color: 'var(--text-muted)', fontSize: 13, margin: '8px 0' },

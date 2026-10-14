@@ -219,7 +219,7 @@ const LiveStatusCard: React.FC<{
           { label: 'Baseline Files',    value: status ? String(status.baseline_files) : '—',   icon: <Folder size={16} aria-hidden />, accent: 'var(--link)' },
           { label: 'Drift Events',      value: status ? String(status.drift_events) : '—',      icon: <AlertTriangle size={16} aria-hidden />, accent: status?.drift_events ? 'var(--warn)' : 'var(--gain)' },
           { label: 'Patches Applied',   value: status ? String(status.patches_applied) : '—',   icon: <Wrench size={16} aria-hidden />, accent: 'var(--gain)' },
-          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? 'var(--loss)' : '#475569' },
+          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? 'var(--loss)' : 'var(--text-dim)' },
           { label: 'Tests Indexed',     value: testIndex ? String(testIndex.total) : '—',       icon: <FlaskConical size={16} aria-hidden />, accent: 'var(--accent)' },
           { label: 'Last Scan',         value: fmtAgo(status?.last_scan ?? null),               icon: <Clock size={16} aria-hidden />, accent: 'var(--link)' },
           { label: 'Last Test Run',     value: fmtAgo(testIndex?.last_run ?? null),             icon: <Play size={16} aria-hidden />, accent: 'var(--ai-model)' },
@@ -444,7 +444,7 @@ const TestIntelligencePanel: React.FC<{
                           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onChange({ test_categories: { ...cfg.test_categories, [cat.key]: !enabled } })}
                           style={{
                             width: 36, height: 20, borderRadius: 10, flexShrink: 0,
-                            background: enabled ? cat.accent : '#374151',
+                            background: enabled ? cat.accent : 'var(--border-strong)',
                             position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
                           }}
                         >

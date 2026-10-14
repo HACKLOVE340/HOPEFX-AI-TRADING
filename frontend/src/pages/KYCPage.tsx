@@ -374,7 +374,7 @@ const KYCPage: React.FC = () => {
                   const err        = uploadErrors[doc.id];
                   return (
                     <div key={doc.id} style={{
-                      background: isUploaded ? '#05200e' : 'var(--raised)',
+                      background: isUploaded ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : 'var(--raised)',
                       border: `1px solid ${isUploaded ? 'rgb(var(--gain-rgb) / .12)' : err ? 'var(--loss)' : 'var(--raised)'}`,
                       borderRadius: 10, padding: '14px 16px',
                     }}>
@@ -384,7 +384,7 @@ const KYCPage: React.FC = () => {
                           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{doc.desc}</div>
                         </div>
                         {isUploaded && (
-                          <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', fontWeight: 700, background: 'var(--raised)', border: '1px solid #166534', borderRadius: 6, padding: '2px 8px', flexShrink: 0 }}>
+                          <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', fontWeight: 700, background: 'var(--raised)', border: '1px solid var(--gain)', borderRadius: 6, padding: '2px 8px', flexShrink: 0 }}>
                             <Check size="1em" aria-hidden /> Uploaded
                           </span>
                         )}

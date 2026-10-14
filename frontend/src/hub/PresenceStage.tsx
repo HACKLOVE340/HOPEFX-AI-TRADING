@@ -552,7 +552,15 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       screenStreamRef.current = stream;
       if (screenVideoRef.current) {
         screenVideoRef.current.srcObject = stream;
-        void screenVideoRef.current.play().catch(() => undefined);
+        // The stream was granted, so this rejection is the element refusing to
+        // start — an autoplay policy, a codec the browser will not decode — and it
+        // arrives only on the promise: the element fires no `error` event. Swallowing
+        // it left the operator with a blank panel and `screenReason` cleared.
+        void screenVideoRef.current.play().catch((err: unknown) => {
+          setScreenReason(
+            `The screen preview could not start playing (${(err as { name?: string })?.name ?? 'Error'}).`,
+          );
+        });
       }
       for (const track of stream.getTracks()) {
         track.addEventListener?.('ended', stopScreenShare, { once: true });
@@ -568,7 +576,11 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   useEffect(() => {
     if (!screenOn || !screenVideoRef.current || !screenStreamRef.current) return;
     screenVideoRef.current.srcObject = screenStreamRef.current;
-    void screenVideoRef.current.play().catch(() => undefined);
+    void screenVideoRef.current.play().catch((err: unknown) => {
+      setScreenReason(
+        `The screen preview stopped playing (${(err as { name?: string })?.name ?? 'Error'}).`,
+      );
+    });
   }, [screenOn]);
 
   useEffect(

@@ -452,7 +452,7 @@ const s: Record<string, React.CSSProperties> = {
     wordBreak: 'break-all',
   },
   errorBanner: {
-    background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8,
+    background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     wordBreak: 'break-all',

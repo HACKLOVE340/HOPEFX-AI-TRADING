@@ -241,7 +241,7 @@ const FixRow: React.FC<FixRowProps> = ({
 
 const wrapperStyle: React.CSSProperties = {
   background: 'var(--surface, var(--raised))',
-  border: '1px solid var(--border, var(--border-strong))',
+  border: '1px solid var(--border)',
   borderRadius: 10,
   display: 'flex',
   flexDirection: 'column',
@@ -253,7 +253,7 @@ const headerStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'space-between',
   padding: '12px 16px',
-  borderBottom: '1px solid var(--border, var(--border-strong))',
+  borderBottom: '1px solid var(--border)',
 };
 
 const titleStyle: React.CSSProperties = {
@@ -265,7 +265,7 @@ const titleStyle: React.CSSProperties = {
 const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
   background: hasPending ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'var(--raised)',
   color: hasPending ? 'var(--warn)' : 'var(--text-muted)',
-  border: `1px solid ${hasPending ? 'var(--warn)' : '#334155'}`,
+  border: `1px solid ${hasPending ? 'var(--warn)' : 'var(--border-strong)'}`,
   borderRadius: 12,
   fontSize: 11,
   fontWeight: 600,
@@ -298,7 +298,7 @@ const listStyle: React.CSSProperties = {
 };
 
 const rowStyle: React.CSSProperties = {
-  borderBottom: '1px solid var(--border, var(--border-strong))',
+  borderBottom: '1px solid var(--border)',
 };
 
 const rowHeaderStyle: React.CSSProperties = {
@@ -336,7 +336,7 @@ const statusPillStyle: React.CSSProperties = {
 };
 
 const expandedStyle: React.CSSProperties = {
-  borderTop: '1px solid var(--border, var(--border-strong))',
+  borderTop: '1px solid var(--border)',
   display: 'flex',
   flexDirection: 'column',
   gap: 12,

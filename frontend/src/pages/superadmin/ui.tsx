@@ -416,7 +416,7 @@ export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onC
       onKeyDown={e => !disabled && (e.key === 'Enter' || e.key === ' ') && onChange(!checked)}
       style={{
         width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? accent : '#374151',
+        background: checked ? accent : 'var(--border-strong)',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}

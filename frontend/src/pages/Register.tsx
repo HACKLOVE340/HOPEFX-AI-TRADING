@@ -260,7 +260,7 @@ const Register: React.FC = () => {
 
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
-    border:    `1px solid ${focusField === field ? 'var(--link)' : '#334155'}`,
+    border:    `1px solid ${focusField === field ? 'var(--link)' : 'var(--border-strong)'}`,
     boxShadow: focusField === field ? '0 0 0 3px rgb(var(--info-rgb) / 0.15)' : 'none',
   });
 

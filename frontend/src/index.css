@@ -309,6 +309,9 @@
        number — which is the only way 72 of them stay in agreement. It was
        seven until 2026-09-18; the three display steps below are the other
        three. */
+    /* The one monospace family. Eight call sites wrote `var(--font-mono, monospace)`
+       against a name this file never declared, so the fallback always painted. */
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --fs-micro:  10.5px;  /* units, timestamps, legends                     */
     --fs-label:  11.5px;  /* column headers, eyebrow labels                 */
     --fs-body:     13px;  /* default body and table cells                   */

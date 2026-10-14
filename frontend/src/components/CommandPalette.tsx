@@ -305,7 +305,7 @@ export const CommandPalette: React.FC = () => {
             boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
             transition: 'border-color 0.15s, color 0.15s',
           }}
-          onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor = '#334155'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
+          onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
           onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor = '#1e293b'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
         >
           <span style={{ fontSize: 'var(--fs-body)'}}>⌘</span>

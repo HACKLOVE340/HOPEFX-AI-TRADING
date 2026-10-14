@@ -622,7 +622,7 @@ const TCADashboard: React.FC = () => {
 
           {alerts.length > 0 && (
             <>
-              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 8 }}>
+              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border)', marginTop: 8 }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
                 <span style={{ ...pg.badge, background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)' }}>
                   {alerts.length}
@@ -800,11 +800,11 @@ const pg: Record<string, React.CSSProperties> = {
   },
   panel: {
     background: 'var(--surface, #1e293b)',
-    border: '1px solid var(--border, #334155)',
+    border: '1px solid var(--border)',
     borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden',
   },
   panelHdr: {
-    alignItems: 'center', borderBottom: '1px solid var(--border, #334155)',
+    alignItems: 'center', borderBottom: '1px solid var(--border)',
     display: 'flex', justifyContent: 'space-between',
     flexWrap: 'wrap', gap: 8, padding: '12px 16px',
   },

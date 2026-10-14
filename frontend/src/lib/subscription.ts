@@ -227,7 +227,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const ROLE_COLORS: Record<UserRole, string> = {
-  user:       '#475569',
+  user:       'var(--text-dim)',
   trader:     'var(--link)',
   admin:      'var(--accent)',
   superadmin: 'var(--loss)',

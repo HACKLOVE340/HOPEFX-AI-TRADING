@@ -230,7 +230,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{
             fontSize: 'var(--fs-micro)', padding: '1px 6px', borderRadius: 4,
-            background: signal.status === 'active' ? 'rgb(var(--gain-rgb) / 0.09)' : '#33415518',
+            background: signal.status === 'active' ? 'rgb(var(--gain-rgb) / 0.09)' : 'rgb(var(--slate-700-rgb) / 0.09)',
             color: signal.status === 'active' ? 'var(--bull)' : 'var(--text-muted)',
           }}>
             {signal.status}

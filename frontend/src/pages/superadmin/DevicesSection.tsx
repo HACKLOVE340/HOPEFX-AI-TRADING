@@ -224,7 +224,7 @@ const DevicesSection: React.FC = () => {
                 options={[{ value: '', label: 'Runner default' }, { value: 'smoke', label: 'smoke' }, { value: 'standard', label: 'standard' }, { value: 'extended', label: 'extended' }]}
               />
             </div>
-            <div id="approval-hint" style={{ fontSize: 'var(--fs-small, 12px)', color: 'var(--text-dim)', marginBottom: 14 }}>
+            <div id="approval-hint" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginBottom: 14 }}>
               The reference is what ties this run to the decision that authorized it. It is not a formality: without one
               the runner refuses, and this page will not invent one.
             </div>
@@ -239,7 +239,7 @@ const DevicesSection: React.FC = () => {
               />
               <ActionBtn label="Refresh" variant="ghost" icon={<RefreshCw size={14} aria-hidden />} onClick={() => void load()} />
               {!canSubmit && (
-                <span style={{ fontSize: 'var(--fs-small, 12px)', color: 'var(--text-dim)' }}>
+                <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
                   {jobType ? 'an approval reference is required' : 'choose a job type to continue'}
                 </span>
               )}

@@ -302,7 +302,7 @@ const st:Record<string,React.CSSProperties>={
   card:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'20px 24px',marginBottom:16},
   cardTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom:16,marginTop:0},
   input:{background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',width:180,outline:'none'},
-  subError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',fontSize: 'var(--fs-body)',color:'var(--loss)',marginBottom:12},
+  subError:{background:'rgb(var(--loss-rgb) / 0.10)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',fontSize: 'var(--fs-body)',color:'var(--loss)',marginBottom:12},
   errorBox:{background:'var(--raised)',border:'1px solid var(--loss)',borderRadius:10,padding:'20px 24px',color:'var(--loss)'},
   retryBtn:{marginLeft:16,background:'transparent',border:'1px solid var(--loss)',color:'var(--loss)',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
   howList:{color:'var(--text-dim)',fontSize: 'var(--fs-body)',lineHeight:2,paddingLeft:20,margin:0},

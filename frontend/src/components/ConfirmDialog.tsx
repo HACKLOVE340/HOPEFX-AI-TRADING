@@ -178,7 +178,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
             {/* Icon */}
             <div style={{
               width: 44, height: 44, borderRadius: 12, marginBottom: 16,
-              background: variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? '#431407' : 'var(--accent-soft)',
+              background: variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? 'color-mix(in srgb, var(--warn) 14%, var(--surface))' : 'var(--accent-soft)',
               border: `1px solid ${variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? 'var(--warn)' : 'var(--accent)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-head)',
             }}>
@@ -205,7 +205,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
                   fontSize: 'var(--fs-body)', fontWeight: 600, padding: '9px 18px',
                 }}
                 onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLButtonElement).style.color = '#f1f5f9'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#334155'; (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
               >
                 {opts.cancelLabel ?? 'Cancel'}
               </button>

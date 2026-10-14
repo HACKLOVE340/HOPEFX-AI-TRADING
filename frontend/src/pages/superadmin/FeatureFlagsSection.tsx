@@ -162,7 +162,7 @@ const FeatureFlagsSection: React.FC = () => {
                 onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && toggleFlag(flag.name, !flag.enabled)}
                 style={{
                   width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                  background: flag.enabled ? 'var(--gain)' : '#374151',
+                  background: flag.enabled ? 'var(--gain)' : 'var(--border-strong)',
                   position: 'relative', cursor: busy ? 'not-allowed' : 'pointer',
                   transition: 'background 0.2s', opacity: busy === flag.name ? 0.5 : 1,
                 }}
@@ -234,7 +234,7 @@ const FeatureFlagsSection: React.FC = () => {
                     onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && setUserOverride(flag.name, !effectiveValue)}
                     style={{
                       width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                      background: effectiveValue ? 'var(--warn)' : '#374151',
+                      background: effectiveValue ? 'var(--warn)' : 'var(--border-strong)',
                       position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
                       opacity: busy === `user-${flag.name}` ? 0.5 : 1,
                     }}

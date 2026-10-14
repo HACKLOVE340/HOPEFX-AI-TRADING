@@ -31,7 +31,7 @@ const WsDot: React.FC = () => {
   const color =
     status === 'connected'  ? 'var(--gain)' :
     status === 'connecting' ? 'var(--warn)' :
-    status === 'error'      ? 'var(--loss)' : '#475569';
+    status === 'error'      ? 'var(--loss)' : 'var(--text-dim)';
   return (
     <span
       title={`WebSocket: ${status}`}
@@ -521,7 +521,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
     <aside ref={asideRef} style={{
       width: collapsed ? 60 : 224,
       background: 'var(--surface, var(--raised))',
-      borderRight: '1px solid var(--border, var(--border-strong))',
+      borderRight: '1px solid var(--border)',
       display: 'flex', flexDirection: 'column', flexShrink: 0,
       transition: 'width 0.2s ease', overflow: 'hidden',
       height: '100%',
@@ -530,7 +530,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
       {/* Logo / header */}
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '0 14px', borderBottom: '1px solid var(--border, var(--border-strong))',
+        padding: '0 14px', borderBottom: '1px solid var(--border)',
         minHeight: 56, flexShrink: 0,
         paddingTop: 'env(safe-area-inset-top, 0px)',
       }}>
@@ -712,7 +712,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
 
       {/* Footer */}
       <div style={{
-        borderTop: '1px solid var(--border, var(--border-strong))',
+        borderTop: '1px solid var(--border)',
         padding: collapsed ? '10px 0' : '12px 14px',
         display: 'flex',
         flexDirection: 'column',

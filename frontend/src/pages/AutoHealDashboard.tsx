@@ -603,7 +603,8 @@ const quarantineBtnStyle: React.CSSProperties = {
 };
 
 const quarantinedBadgeStyle: React.CSSProperties = {
-  background: '#33415522', border: '1px solid var(--border-strong)', borderRadius: 10,
+  // A neutral recess that follows the theme, not a slate literal with an alpha suffix.
+  background: 'color-mix(in srgb, var(--text-dim) 13%, var(--surface))', border: '1px solid var(--border-strong)', borderRadius: 10,
   color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 7px', flexShrink: 0,
 };
 

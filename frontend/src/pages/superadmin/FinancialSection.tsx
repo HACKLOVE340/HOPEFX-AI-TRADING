@@ -743,7 +743,7 @@ const RefundPolicyPanel: React.FC = () => {
                       <span style={{
                         display: 'inline-flex', alignItems: 'center', gap: 4,
                         fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase',
-                        color: 'var(--link)', background: '#60a5fa1a', border: '1px solid #60a5fa3a',
+                        color: 'var(--link)', background: 'rgb(var(--link-rgb) / 0.10)', border: '1px solid rgb(var(--link-rgb) / 0.23)',
                         borderRadius: 999, padding: '2px 8px',
                       }}>
                         <Check size={10} aria-hidden="true" /> Current

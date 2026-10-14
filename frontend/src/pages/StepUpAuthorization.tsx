@@ -1060,7 +1060,7 @@ const styles: Record<string, React.CSSProperties> = {
   card: {
     border: '1px solid var(--border)',
     borderRadius: 10,
-    background: 'var(--surface-1, var(--surface))',
+    background: 'var(--surface)',
     marginBottom: 14,
     overflow: 'hidden',
   },
@@ -1070,7 +1070,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 9,
     padding: '10px 14px',
     borderBottom: '1px solid var(--border)',
-    background: 'var(--surface-2, transparent)',
+    background: 'var(--raised)',
   },
   stepChip: {
     fontSize: 'var(--fs-label)',
@@ -1082,7 +1082,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '1px 6px',
   },
   cardIcon: { color: 'var(--accent, var(--text))', display: 'inline-flex' },
-  cardTitle: { margin: 0, fontSize: 'var(--fs-h3, 15px)', fontWeight: 700, color: 'var(--text)' },
+  cardTitle: { margin: 0, fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' },
   cardBody: { padding: '12px 14px' },
   facts: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 },
   fact: { minWidth: 0 },
@@ -1100,7 +1100,7 @@ const styles: Record<string, React.CSSProperties> = {
   code: {
     fontFamily: 'var(--font-mono, monospace)',
     fontSize: 'var(--fs-label)',
-    background: 'var(--surface-2, rgba(127,127,127,0.12))',
+    background: 'color-mix(in srgb, var(--text-dim) 12%, var(--surface))',
     border: '1px solid var(--border)',
     borderRadius: 4,
     padding: '0 4px',
@@ -1110,7 +1110,7 @@ const styles: Record<string, React.CSSProperties> = {
   field: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 },
   fieldLabel: { fontSize: 'var(--fs-label)', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-faint)' },
   input: {
-    background: 'var(--surface-2, transparent)',
+    background: 'var(--sunken)',
     border: '1px solid var(--border-strong, var(--border))',
     borderRadius: 6,
     color: 'var(--text)',
@@ -1160,7 +1160,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: 10,
     border: '1px solid var(--border)',
     borderRadius: 8,
-    background: 'var(--surface-2, transparent)',
+    background: 'transparent',   /* the card behind it is the ground; no second surface */
     overflowX: 'auto',
   },
   warning: {
@@ -1208,7 +1208,7 @@ const styles: Record<string, React.CSSProperties> = {
   pre: {
     margin: '6px 0 0',
     padding: 8,
-    background: 'var(--surface-1, transparent)',
+    background: 'var(--sunken)',
     border: '1px solid var(--border)',
     borderRadius: 6,
     color: 'var(--text-muted, var(--text))',

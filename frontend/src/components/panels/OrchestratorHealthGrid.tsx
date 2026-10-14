@@ -43,8 +43,8 @@ function statusColor(s: StatusLevel | string): string {
     case 'ok':       return 'var(--gain)';
     case 'degraded': return 'var(--warn)';
     case 'error':    return 'var(--loss)';
-    case 'offline':  return '#475569';
-    default:         return '#334155';
+    case 'offline':  return 'var(--text-dim)';
+    default:         return 'var(--border-strong)';
   }
 }
 

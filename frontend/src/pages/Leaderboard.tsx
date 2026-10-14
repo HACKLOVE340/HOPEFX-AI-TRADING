@@ -44,7 +44,7 @@ const MEDAL_COLORS: Record<number, string> = { 1: 'var(--warn)', 2: 'var(--text-
 // ── Podium card ───────────────────────────────────────────────────────────────
 
 const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall }) => {
-  const color = MEDAL_COLORS[trader.rank] ?? '#334155';
+  const color = MEDAL_COLORS[trader.rank] ?? 'var(--border-strong)';
   const copyTo = trader.user_id
     ? `/copy-trading?trader=${trader.user_id}`
     : '/copy-trading';

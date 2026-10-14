@@ -47,7 +47,7 @@ const s = {
   row:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--border)' } as React.CSSProperties,
   amRow:   { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' } as React.CSSProperties,
   amVal:   { color: 'var(--text)', fontWeight: 500 } as React.CSSProperties,
-  success: { background: 'var(--raised)', border: '1px solid #166534', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--gain)', marginBottom: 16 } as React.CSSProperties,
+  success: { background: 'var(--raised)', border: '1px solid var(--gain)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--gain)', marginBottom: 16 } as React.CSSProperties,
   error:   { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 16 } as React.CSSProperties,
   gate:    { textAlign: 'center', padding: '80px 40px' } as React.CSSProperties,
 };

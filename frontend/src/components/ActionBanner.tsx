@@ -35,7 +35,7 @@ export const ActionBanner: React.FC<{
       role={ok ? 'status' : 'alert'}
       aria-live={ok ? 'polite' : 'assertive'}
       style={{
-        background: ok ? 'rgba(74,222,128,0.1)' : 'rgba(248,113,113,0.1)',
+        background: ok ? 'rgba(74,222,128,0.1)' : 'rgb(var(--loss-rgb) / 0.10)',
         border: `1px solid ${ok ? 'var(--gain)' : 'var(--loss)'}`,
         borderRadius: 8,
         padding: '10px 14px',

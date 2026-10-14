@@ -227,7 +227,7 @@ const s: Record<string, React.CSSProperties> = {
   winnerBanner: { background:'rgba(74,222,128,0.08)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'14px 16px', marginBottom:12 },
   histRow: { display:'flex', gap:16, alignItems:'center', padding:'10px 12px', borderRadius:6, cursor:'pointer', flexWrap:'wrap' },
   errorBox: {
-    background:'rgba(248,113,113,0.1)', border:'1px solid var(--loss)', borderRadius:6,
+    background:'rgb(var(--loss-rgb) / 0.10)', border:'1px solid var(--loss)', borderRadius:6,
     padding:'8px 12px', marginTop:12, fontSize: 'var(--fs-body)', color:'var(--loss)',
   },
 };

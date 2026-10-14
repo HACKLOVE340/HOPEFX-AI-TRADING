@@ -94,7 +94,7 @@ const FALLBACK_PLANS: Plan[] = [
 const CRYPTO_META: Record<CryptoOption, { name: string; color: string; ink: string; icon: React.ReactNode; networks?: USDTNetwork[] }> = {
   BTC:  { name: 'Bitcoin',  color: '#f7931a', ink: 'var(--coin-btc)',  icon: '₿' },
   ETH:  { name: 'Ethereum', color: '#627eea', ink: 'var(--coin-eth)',  icon: 'Ξ' },
-  USDT: { name: 'Tether',   color: '#26a17b', ink: 'var(--coin-usdt)', icon: '₮', networks: ['TRC20', 'ERC20', 'BEP20'] },
+  USDT: { name: 'Tether',   color: 'var(--coin-usdt)', ink: 'var(--coin-usdt)', icon: '₮', networks: ['TRC20', 'ERC20', 'BEP20'] },
 };
 
 /** Status-poll cadence. Exported so a test advances real time by the real
@@ -453,9 +453,9 @@ const CryptoCheckout: React.FC = () => {
               {(['TRC20', 'ERC20', 'BEP20'] as USDTNetwork[]).map(n => (
                 <button key={n} onClick={() => setUsdtNetwork(n)} style={{
                   padding: '5px 14px', borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer',
-                  background: usdtNetwork === n ? '#26a17b22' : 'transparent',
-                  border: '1px solid ' + (usdtNetwork === n ? '#26a17b' : 'var(--border-strong)'),
-                  color: usdtNetwork === n ? '#26a17b' : 'var(--text-dim)',
+                  background: usdtNetwork === n ? 'color-mix(in srgb, var(--coin-usdt) 13%, var(--surface))' : 'transparent',
+                  border: '1px solid ' + (usdtNetwork === n ? 'var(--coin-usdt)' : 'var(--border-strong)'),
+                  color: usdtNetwork === n ? 'var(--coin-usdt)' : 'var(--text-dim)',
                 }}>{n}</button>
               ))}
             </div>

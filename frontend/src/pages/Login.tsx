@@ -161,7 +161,7 @@ const Login: React.FC = () => {
     border: `1px solid ${
       error && !loading
         ? (focusField === field ? 'var(--loss)' : '#7f1d1d')
-        : (focusField === field ? 'var(--link)' : '#334155')
+        : (focusField === field ? 'var(--link)' : 'var(--border-strong)')
     }`,
     boxShadow: focusField === field
       ? (error && !loading ? '0 0 0 3px rgb(var(--loss-rgb) / 0.15)' : '0 0 0 3px rgb(var(--info-rgb) / 0.15)')

@@ -715,7 +715,7 @@ const ReplayPage: React.FC = () => {
                     {lastTrade.stop_loss != null && <> · SL {Number(lastTrade.stop_loss).toFixed(5)}</>}
                     {lastTrade.take_profit != null && <> · TP {Number(lastTrade.take_profit).toFixed(5)}</>}
                     {(lastTrade.stop_loss != null || lastTrade.take_profit != null) && (
-                      <> · <span style={{ color: 'var(--warning, var(--loss))' }}>stops recorded, not enforced</span></>
+                      <> · <span style={{ color: 'var(--warn)' }}>stops recorded, not enforced</span></>
                     )}
                   </div>
                 )}

@@ -419,7 +419,7 @@ const s: Record<string, React.CSSProperties> = {
   loading: { color: 'var(--text-dim)', padding: 48, textAlign: 'center' },
   searchRow: { display: 'flex', gap: 8 },
   searchInput: {
-    background: 'var(--raised)', border: '1px solid #334155', borderRadius: 8,
+    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8,
     color: 'var(--text-strong)', padding: '8px 12px', fontSize: 14, outline: 'none',
   },
   btn: {
@@ -433,13 +433,13 @@ const s: Record<string, React.CSSProperties> = {
   },
   metricCard: {
     background: 'var(--raised)', borderRadius: 12, padding: 20,
-    border: '1px solid #334155',
+    border: '1px solid var(--border-strong)',
   },
   metricLabel: { fontSize: 12, color: 'var(--text-dim)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
   metricValue: { fontSize: 'var(--fs-hero)', fontWeight: 800 },
   card: {
     background: 'var(--raised)', borderRadius: 12, padding: 24,
-    border: '1px solid #334155', marginBottom: 24,
+    border: '1px solid var(--border-strong)', marginBottom: 24,
   },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 },
   cardTitle: {
@@ -454,7 +454,7 @@ const s: Record<string, React.CSSProperties> = {
   table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
   th: {
     textAlign: 'left', padding: '10px 12px',
-    color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid #334155',
+    color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid var(--border-strong)',
     whiteSpace: 'nowrap',
   },
   tr: { borderBottom: '1px solid #1e293b' },
@@ -466,7 +466,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   mcCard: {
     background: 'var(--sunken)', borderRadius: 8, padding: 16,
-    border: '1px solid #334155',
+    border: '1px solid var(--border-strong)',
   },
 };
 
