@@ -375,7 +375,7 @@ const Settings: React.FC = () => {
         actions={(
           <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '6px 14px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Zap size="1em" aria-hidden /> Trade
               </button>
               <button onClick={() => navigate('/journal')}
@@ -436,7 +436,7 @@ const Settings: React.FC = () => {
                       onClick={() => selectTab(id)}
                       style={{
                         padding: '4px 10px',
-                        background: activeTab === id ? 'rgb(var(--info-rgb) / 0.15)' : 'rgba(255,255,255,0.04)',
+                        background: activeTab === id ? 'color-mix(in srgb, var(--info) 15%, var(--surface))' : 'var(--surface-hover)',
                         border: `1px solid ${activeTab === id ? 'var(--link)' : 'var(--raised)'}`,
                         borderRadius: 6,
                         color: activeTab === id ? 'var(--link)' : 'var(--text-muted)',
@@ -477,7 +477,7 @@ const Settings: React.FC = () => {
                       ? userPlanRank < planRank(tab.minPlan)
                       : false;
 
-                    const activeColor   = isDanger || isSA ? '#fca5a5' : 'var(--focus)';
+                    const activeColor   = isDanger || isSA ? 'var(--loss)' : 'var(--focus)';
                     const inactiveColor = locked ? 'var(--text-faint)' : (isDanger || isSA ? 'var(--loss)' : 'var(--text-faint)');
                     const borderColor   = isDanger || isSA ? 'var(--loss)' : 'var(--link)';
 

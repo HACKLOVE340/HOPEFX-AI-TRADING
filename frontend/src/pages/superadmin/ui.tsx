@@ -56,7 +56,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       overflow: 'hidden',
     }}
     onMouseEnter={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = accent)}
-    onMouseLeave={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = '#1e293b')}
+    onMouseLeave={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)')}
   >
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
@@ -550,7 +550,7 @@ export const SAStyles: React.FC = () => (
       from { opacity: 0; transform: translateY(6px); }
       to   { opacity: 1; transform: translateY(0); }
     }
-    .sa-row:hover { background: #0f1f35 !important; }
-    .sa-tab-btn:hover { background: #1e293b !important; }
+    .sa-row:hover { background: var(--surface-hover) !important; }
+    .sa-tab-btn:hover { background: var(--surface-hover) !important; }
   `}</style>
 );

@@ -204,7 +204,7 @@ export function EquityCurveChart() {
             padding: '2px 7px', borderRadius: 4, fontSize: 'var(--fs-micro)', fontWeight: 700,
             fontFamily: 'monospace', cursor: 'pointer', letterSpacing: 0.5,
             border: `1px solid ${range === r ? tokenColor('--link') : 'var(--raised)'}`,
-            background: range === r ? 'rgba(59,130,246,0.15)' : 'transparent',
+            background: range === r ? 'rgb(var(--link-rgb) / 0.15)' : 'transparent',
             color: range === r ? 'var(--link)' : 'var(--text-muted)',
             transition: 'all 0.15s ease',
           }}

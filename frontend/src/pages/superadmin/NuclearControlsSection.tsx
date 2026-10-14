@@ -392,7 +392,7 @@ const PropFirmBreachPanel: React.FC = () => {
       {breaches.map((b, i) => (
         <div key={i} style={{
           padding: '12px 14px', borderRadius: 8, marginBottom: 6,
-          background: 'rgb(var(--loss-rgb) / .10)', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
+          background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>

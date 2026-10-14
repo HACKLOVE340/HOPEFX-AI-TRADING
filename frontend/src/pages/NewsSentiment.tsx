@@ -65,7 +65,7 @@ const NewsSentiment: React.FC = () => {
       subtitle="Headlines the model reads, and how it scores them."
       icon={Newspaper}
       width="standard"
-      actions={<button onClick={load} style={{ padding: '6px 14px', background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
+      actions={<button onClick={load} style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
     >
 
       {sentiment?.nuclear_alert && (

@@ -429,13 +429,13 @@ const RiskCalculator: React.FC = () => {
               style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               <ClipboardList size="1em" aria-hidden /> History {history.length > 0 ? `(${history.length})` : ''}
             </button>
-            <Link to="/trade" style={{ padding: '6px 12px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/trade" style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Zap size="1em" aria-hidden /> Trade
             </Link>
-            <Link to="/journal" style={{ padding: '6px 12px', background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/journal" style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <NotebookPen size="1em" aria-hidden /> Journal
             </Link>
-            <Link to="/prop-firm" style={{ padding: '6px 12px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/prop-firm" style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Shield size="1em" aria-hidden /> Prop Firm
             </Link>
           </div>
@@ -450,7 +450,7 @@ const RiskCalculator: React.FC = () => {
           style={{
             display: 'flex', alignItems: 'flex-start', gap: 8,
             padding: '8px 12px', borderRadius: 6, marginBottom: 12,
-            background: 'rgba(255,184,0,0.1)', border: '1px solid rgba(255,184,0,0.3)',
+            background: 'color-mix(in srgb, var(--warn) 10%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)',
             fontSize: 'var(--fs-body)', color: 'var(--warn)',
           }}
         >
@@ -640,7 +640,7 @@ const RiskCalculator: React.FC = () => {
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button onClick={() => loadFromHistory(h)}
-                      style={{ padding: '4px 10px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                      style={{ padding: '4px 10px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                       Load
                     </button>
                     <button onClick={() => void handleDeleteHistory(h.id)}
@@ -684,7 +684,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
           ...s.vizZone,
           bottom: `${pct(Math.min(entry, tp))}%`,
           height: `${Math.abs(pct(tp) - pct(entry))}%`,
-          background: isLong ? 'rgba(74,222,128,0.15)' : 'rgba(248,113,113,0.15)',
+          background: isLong ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
           borderLeft: `3px solid ${isLong ? 'var(--gain)' : 'var(--loss)'}`,
         }} />
         {/* SL zone */}
@@ -692,7 +692,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
           ...s.vizZone,
           bottom: `${pct(Math.min(entry, sl))}%`,
           height: `${Math.abs(pct(sl) - pct(entry))}%`,
-          background: isLong ? 'rgba(248,113,113,0.15)' : 'rgba(74,222,128,0.15)',
+          background: isLong ? 'color-mix(in srgb, var(--loss) 11%, var(--surface))' : 'color-mix(in srgb, var(--gain) 14%, var(--surface))',
           borderLeft: `3px solid ${isLong ? 'var(--loss)' : 'var(--gain)'}`,
         }} />
         {/* Price lines */}

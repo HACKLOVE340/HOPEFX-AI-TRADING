@@ -65,7 +65,7 @@ const ConfidenceMeter: React.FC<{ value: number; raw?: number }> = ({ value, raw
 const Chip: React.FC<{ children: React.ReactNode; title?: string; color?: string }> = ({ children, title, color }) => (
   <span title={title} style={{
     fontSize: 'var(--fs-micro)', fontWeight: 600, padding: '2px 7px', borderRadius: 5,
-    background: 'rgba(148,163,184,0.08)', border: '1px solid var(--border)',
+    background: 'rgb(var(--slate-400-rgb) / 0.08)', border: '1px solid var(--border)',
     color: color ?? 'var(--text-dim)', whiteSpace: 'nowrap',
   }}>
     {children}

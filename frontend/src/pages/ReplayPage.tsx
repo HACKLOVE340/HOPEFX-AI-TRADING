@@ -379,7 +379,7 @@ const ReplayPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <Link to="/ai-chart"
-              style={{ padding: '7px 14px', background: 'rgb(var(--info-rgb) / 0.12)', color: 'var(--link)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', color: 'var(--link)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/walk-forward"
@@ -387,7 +387,7 @@ const ReplayPage: React.FC = () => {
               <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/ai-strategy"
-              style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', color: 'var(--gain)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', color: 'var(--gain)', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <button onClick={() => setShowCreate((s: boolean) => !s)}
@@ -464,7 +464,7 @@ const ReplayPage: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No replay sessions</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create a session to replay historical market data</div>
               <button onClick={() => navigate('/ai-chart')}
-                style={{ padding: '7px 18px', background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <BarChart3 size="1em" aria-hidden /> Open AI Chart
               </button>
             </div>

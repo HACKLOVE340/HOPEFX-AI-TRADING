@@ -15,10 +15,10 @@ export interface ErrorBannerProps {
 }
 
 const LEVEL_STYLES: Record<Level, { bg: string; border: string; color: string; icon: React.ReactNode }> = {
-  error:   { bg: 'rgb(var(--loss-rgb) / 0.10)', border: 'rgba(248,113,113,0.3)', color: 'var(--loss)', icon: <X size={16} aria-hidden /> },
-  warning: { bg: 'rgba(251,191,36,0.1)',  border: 'rgba(251,191,36,0.3)',  color: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden /> },
-  info:    { bg: 'rgba(96,165,250,0.1)',  border: 'rgba(96,165,250,0.3)',  color: 'var(--link)', icon: <Info size={16} aria-hidden /> },
-  success: { bg: 'rgba(74,222,128,0.1)',  border: 'rgba(74,222,128,0.3)',  color: 'var(--gain)', icon: <Check size={16} aria-hidden /> },
+  error:   { bg: 'rgb(var(--loss-rgb) / 0.10)', border: 'rgb(var(--loss-rgb) / 0.3)', color: 'var(--loss)', icon: <X size={16} aria-hidden /> },
+  warning: { bg: 'color-mix(in srgb, var(--warn) 10%, var(--surface))',  border: 'rgb(var(--warn-rgb) / 0.3)',  color: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden /> },
+  info:    { bg: 'rgb(var(--link-rgb) / 0.1)',  border: 'rgb(var(--link-rgb) / 0.3)',  color: 'var(--link)', icon: <Info size={16} aria-hidden /> },
+  success: { bg: 'color-mix(in srgb, var(--gain) 10%, var(--surface))',  border: 'rgb(var(--gain-rgb) / 0.3)',  color: 'var(--gain)', icon: <Check size={16} aria-hidden /> },
 };
 
 export const ErrorBanner: React.FC<ErrorBannerProps> = ({

@@ -113,7 +113,7 @@ const StrategyBuilder: React.FC = () => {
             <div style={{ color: 'var(--text-muted)' }}>No templates available.</div>
           )}
           {templates.map((t) => (
-            <button key={t.id} onClick={() => pick(t)} style={{ textAlign: 'left', cursor: 'pointer', background: selected?.id === t.id ? '#1c2438' : 'var(--raised)', border: `1px solid ${selected?.id === t.id ? 'var(--link)' : 'var(--border-strong)'}`, borderRadius: 10, padding: '14px 16px', color: 'inherit' }}>
+            <button key={t.id} onClick={() => pick(t)} style={{ textAlign: 'left', cursor: 'pointer', background: selected?.id === t.id ? 'var(--raised)' : 'var(--raised)', border: `1px solid ${selected?.id === t.id ? 'var(--link)' : 'var(--border-strong)'}`, borderRadius: 10, padding: '14px 16px', color: 'inherit' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <span style={{ fontWeight: 700 }}>{t.name}</span>
                 {t.complexity && <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', color: COMPLEXITY_COLOR[t.complexity] ?? 'var(--text-dim)' }}>{t.complexity}</span>}

@@ -168,7 +168,7 @@ const PreviewPanel: React.FC<{ tenant: Tenant; onClose: () => void }> = ({ tenan
                 </div>
             }
             <span style={{ fontWeight: 700, color: 'var(--text)', fontSize: 'var(--fs-value)'}}>{tenant.theme.company_name}</span>
-            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', color: 'rgba(255,255,255,0.7)' }}>Powered by HOPEFX</span>
+            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', color: 'var(--on-solid-dim)' }}>Powered by HOPEFX</span>
           </div>
           {/* Theme preview — shows how the tenant's brand colours apply to the dashboard */}
           <div style={{ padding: 20 }}>
@@ -446,7 +446,7 @@ const s: Record<string, React.CSSProperties> = {
   dim:   { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 },
   empty: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 48 },
   apiKeyBanner: {
-    background: 'rgba(74,222,128,0.1)', border: '1px solid var(--gain)', borderRadius: 8,
+    background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid var(--gain)', borderRadius: 8,
     padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--gain)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     wordBreak: 'break-all',

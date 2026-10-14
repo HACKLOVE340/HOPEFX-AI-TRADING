@@ -207,7 +207,7 @@ const s: Record<string, React.CSSProperties> = {
   logoLink:   { display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' },
   logoIcon:   {
     width: 26, height: 26, borderRadius: 7,
-    background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
+    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   logo:       { fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },

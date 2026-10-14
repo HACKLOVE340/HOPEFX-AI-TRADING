@@ -673,7 +673,7 @@ const RefundPolicyPanel: React.FC = () => {
         style={{
           display: 'flex', gap: 10, alignItems: 'flex-start',
           padding: '12px 14px', marginBottom: 18,
-          background: 'rgb(var(--warn-rgb) / 0.08)', border: '1px solid rgb(var(--warn-rgb) / 0.23)', borderRadius: 10,
+          background: 'color-mix(in srgb, var(--warn) 8%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.23)', borderRadius: 10,
         }}
       >
         <AlertTriangle size={16} color="var(--warn)" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
@@ -707,7 +707,7 @@ const RefundPolicyPanel: React.FC = () => {
                   // 44px minimum target height — the whole row is the control,
                   // not just the radio dot.
                   minHeight: 44, padding: '14px 16px',
-                  background: active ? 'rgb(var(--warn-rgb) / 0.08)' : 'var(--surface)',
+                  background: active ? 'color-mix(in srgb, var(--warn) 8%, var(--surface))' : 'var(--surface)',
                   border: `1px solid ${active ? 'rgb(var(--warn-rgb) / 0.4)' : 'var(--raised)'}`,
                   borderRadius: 10, cursor: 'pointer',
                   transition: 'background 200ms, border-color 200ms',

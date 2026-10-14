@@ -16,7 +16,7 @@
  * before the panel behind it painted.
  *
  * The fix has two halves and this file guards both:
- *   1. module scope holds no resolved colour: style maps use `var(--token)` (the
+ *   1. module scope holds no resolved colour: style maps use a var() token (the
  *      browser re-resolves it on every paint) and canvas palettes are functions
  *      called where they are drawn;
  *   2. `index.html` applies the persisted theme *before* the bundle script, so

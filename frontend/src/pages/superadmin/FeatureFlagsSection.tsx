@@ -130,7 +130,7 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.user_overrides > 0 && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--warn)',
-                    background: 'var(--raised)', border: '1px solid #d97706',
+                    background: 'var(--raised)', border: '1px solid var(--warn)',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.user_overrides} override{flag.user_overrides !== 1 ? 's' : ''}
@@ -139,7 +139,7 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.rollout_pct < 100 && flag.enabled && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--link)',
-                    background: 'var(--accent-soft)', border: '1px solid #1d4ed8',
+                    background: 'var(--accent-soft)', border: '1px solid var(--focus)',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.rollout_pct}% rollout

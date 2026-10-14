@@ -287,7 +287,7 @@ const CopyTrading: React.FC = () => {
           <div style={{ width: 1, height: 24, background: 'var(--surface-hover)' }} />
           <button
             onClick={() => navigate('/leaderboard')}
-            style={{ background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '7px 14px', cursor: 'pointer' }}
+            style={{ background: 'color-mix(in srgb, var(--warn) 10%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '7px 14px', cursor: 'pointer' }}
           >
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>

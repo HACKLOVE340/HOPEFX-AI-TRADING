@@ -341,7 +341,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgb(var(--info-rgb) / 0.15)',
+    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))',
     border: '1px solid rgb(var(--info-rgb) / 0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     flexShrink: 0,
@@ -381,8 +381,8 @@ const s: Record<string, React.CSSProperties> = {
   totpHint:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 6 },
   error: {
     display: 'flex', alignItems: 'flex-start', gap: 8,
-    background: 'rgba(248,113,113,0.08)',
-    border: '1px solid rgba(248,113,113,0.25)',
+    background: 'rgb(var(--loss-rgb) / 0.08)',
+    border: '1px solid rgb(var(--loss-rgb) / 0.25)',
     borderRadius: 8, padding: '10px 14px',
     fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },

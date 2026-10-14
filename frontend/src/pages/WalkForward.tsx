@@ -279,7 +279,7 @@ const WalkForward: React.FC = () => {
             onClick={() => navigate('/ai-strategy')}
             style={{
               padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
-              background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.3)',
+              background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.3)',
               color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, fontFamily: 'inherit',
             }}
           >
@@ -457,7 +457,7 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid var(--border-strong)',
     whiteSpace: 'nowrap',
   },
-  tr: { borderBottom: '1px solid #1e293b' },
+  tr: { borderBottom: '1px solid var(--border)' },
   td: { padding: '10px 12px', color: 'var(--text)', whiteSpace: 'nowrap' },
   mcGrid: {
     display: 'grid',

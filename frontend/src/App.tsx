@@ -266,7 +266,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
 
         <div style={{
           width: 48, height: 48, borderRadius: '50%',
-          background: 'rgb(var(--loss-rgb) / 0.13)', border: '1px solid rgb(var(--loss-rgb) / 0.27)',
+          background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.27)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           marginBottom: 16,
         }}>
@@ -357,8 +357,8 @@ const NoLiveFeedBanner: React.FC = () => {
         : 'No live broker feed — prices updating via REST (30 s). Connect a broker in Settings.';
 
   // Always amber — this is an informational notice, not an error state.
-  const bg     = 'rgb(var(--warn-rgb) / .12)';
-  const border = '#78350f';
+  const bg     = 'color-mix(in srgb, var(--warn) 12%, var(--surface))';
+  const border = 'color-mix(in srgb, var(--warn) 45%, transparent)';
   const color  = 'var(--warn)';
 
   return (

@@ -250,7 +250,7 @@ const DevicesSection: React.FC = () => {
             role="status"
             data-operative-state="not-configured"
             style={{
-              background: 'rgba(251,191,36,0.08)', border: '1px solid var(--warn)', borderRadius: 10,
+              background: 'color-mix(in srgb, var(--warn) 8%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 10,
               padding: '14px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-strong)', lineHeight: 1.6,
             }}
           >
@@ -272,7 +272,7 @@ const DevicesSection: React.FC = () => {
             data-refusal={refusal.refusal ?? 'unknown'}
             style={{
               marginTop: 12, border: '1px solid var(--loss)', borderRadius: 10, padding: '12px 14px',
-              background: 'rgba(248,113,113,0.07)', fontSize: 'var(--fs-body)', lineHeight: 1.6,
+              background: 'rgb(var(--loss-rgb) / 0.07)', fontSize: 'var(--fs-body)', lineHeight: 1.6,
             }}
           >
             <div style={{ color: 'var(--text-strong)', fontWeight: 700, marginBottom: 6 }}>

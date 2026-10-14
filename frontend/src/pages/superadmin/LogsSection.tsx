@@ -19,9 +19,9 @@ const LEVEL_COLORS_DEFAULT = { color: 'var(--link)', bg: 'var(--raised)' };
 const LEVEL_COLORS: Record<string, { color: string; bg: string }> = {
   DEBUG:    { color: 'var(--text-dim)', bg: 'var(--raised)' },
   INFO: LEVEL_COLORS_DEFAULT,
-  WARNING:  { color: 'var(--warn)', bg: '#1c1200' },
-  ERROR:    { color: 'var(--loss)', bg: '#1a0000' },
-  CRITICAL: { color: 'var(--loss)', bg: '#2d0000' },
+  WARNING:  { color: 'var(--warn)', bg: 'color-mix(in srgb, var(--warn) 12%, var(--surface))' },
+  ERROR:    { color: 'var(--loss)', bg: 'color-mix(in srgb, var(--loss) 9%, var(--surface))' },
+  CRITICAL: { color: 'var(--loss)', bg: 'color-mix(in srgb, var(--loss) 11%, var(--surface))' },
 };
 
 const LogsSection: React.FC = () => {

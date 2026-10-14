@@ -90,7 +90,7 @@ export function RiskDashboard() {
         <button
           onClick={() => navigate('/risk-calculator')}
           className="text-[10px] font-bold px-2 py-0.5 rounded"
-          style={{ background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)', color: 'var(--warn)', cursor: 'pointer' }}
+          style={{ background: 'color-mix(in srgb, var(--warn) 10%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)', color: 'var(--warn)', cursor: 'pointer' }}
         >
           <Shield size={10} aria-hidden style={{ verticalAlign: '-1px' }} /> Calculator
         </button>

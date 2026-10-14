@@ -349,8 +349,8 @@ const StatusPage: React.FC = () => {
           {liveGate && (
             <div style={{
               display: 'flex', alignItems: 'flex-start', gap: 12,
-              background: liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.08)' : 'rgba(251,191,36,0.08)',
-              border: `1px solid ${liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.3)' : 'rgba(251,191,36,0.3)'}`,
+              background: liveGate.allowed ? 'color-mix(in srgb, var(--gain) 8%, var(--surface))' : 'color-mix(in srgb, var(--warn) 8%, var(--surface))',
+              border: `1px solid ${liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.3)' : 'rgb(var(--warn-rgb) / 0.3)'}`,
               borderRadius: 10, padding: '12px 16px', marginBottom: 10,
             }}>
               {liveGate.allowed

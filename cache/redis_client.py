@@ -311,6 +311,36 @@ def _enforce_tls(redis_url: str) -> str:
     return redis_url
 
 
+def redis_url_for_clients() -> str:
+    """The configured single-node Redis URL, for a caller that must build its own client.
+
+    Why this exists (F-33). Thirty-six call sites across thirty-one modules wrote
+    ``os.getenv("REDIS_URL", "redis://localhost:6379/0")``. Two things were wrong with
+    that, and neither is cosmetic:
+
+      * with ``REDIS_URL`` unset — a state this module treats as *no Redis configured*,
+        and reports as such through :func:`redis_unavailable_reason` — those callers
+        silently talked to loopback. The operator's configuration said one thing and the
+        worker did another, which is this finding's own shape one step smaller;
+      * a client built from a bare ``os.getenv`` **bypassed this module**: no
+        :func:`_enforce_tls` (so a plaintext ``redis://`` URL that production must refuse
+        was accepted), and no :func:`inject_redis_password` (so a deployment whose
+        credential lives in ``REDIS_PASSWORD`` connected unauthenticated and logged an
+        auth error as if the server were down).
+
+    Returns ``""`` when nothing is configured — it never invents a host. A caller that
+    receives ``""`` must *degrade*: skip the cache, return None, or report the store as
+    unconfigured. Passing ``""`` to ``from_url`` is a programming error, not a fallback.
+
+    Cluster and sentinel modes are not URL-expressible; a caller that needs those must use
+    :func:`get_redis` (or :func:`get_sync_redis`) rather than build a client from a URL.
+    """
+    url = os.getenv("REDIS_URL", "").strip()
+    if not url:
+        return ""
+    return _enforce_tls(inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None))
+
+
 async def _try_direct(
     redis_url: str,
     decode_responses: bool,
@@ -785,8 +815,12 @@ def get_sync_redis() -> Any | None:
         logger.debug("redis package not available for sync client")
         return None
 
-    redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-    password = os.getenv("REDIS_PASSWORD", "") or None
+    # F-33: this read used to default to `redis://localhost:6379/0`, which made the
+    # guard below dead code — `redis_url` could never be empty, so a deployment that
+    # says "no Redis" got a loopback dial instead of the None every caller here
+    # handles. It also bypassed this module's TLS rule and password injection.
+    # The helper applies both and returns "" when nothing is configured.
+    redis_url = redis_url_for_clients()
 
     if not redis_url.strip():
         # An empty REDIS_URL is how a deployment says "no Redis", not an
@@ -794,8 +828,6 @@ def get_sync_redis() -> Any | None:
         # here already handles.
         logger.debug("REDIS_URL is empty — treating this deployment as having no Redis")
         return None
-
-    redis_url = inject_redis_password(redis_url, password)
 
     try:
         client = _redis_sync.Redis.from_url(

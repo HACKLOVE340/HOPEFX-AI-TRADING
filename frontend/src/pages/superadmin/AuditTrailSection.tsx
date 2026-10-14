@@ -206,7 +206,7 @@ const AuditTrailSection: React.FC = () => {
         <>
       {/* Compliance notice */}
       <div style={{
-        background: 'rgb(var(--ai-model-rgb) / 0.05)', border: '1px solid #4c1d95',
+        background: 'rgb(var(--ai-model-rgb) / 0.05)', border: '1px solid color-mix(in srgb, var(--ai-model) 40%, transparent)',
         borderRadius: 10, padding: '12px 16px', marginBottom: 16,
         display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
       }}>

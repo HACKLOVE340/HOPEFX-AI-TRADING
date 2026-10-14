@@ -84,7 +84,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 45 | **F-100** ten AI routes render their page title at 1.05:1 in the light theme — the AI surface's ground is never painted | **FIXED 2026-10-14** | The same user-visible cost as rank 1: an invisible page heading. Appended at 45 rather than re-sorted into the table because 44 rows would have to be renumbered, and the row states its own severity rather than inheriting a position. Found *because* the F-43 fix moved these pages' numbers and made them worth reading closely. |
 | 46 | **F-101** the AA gate measured ten tokens; the palette renders words in sixteen | **FIXED 2026-10-14** | Fifteen failing pairs the gate had never looked at, including the service-health labels on `/system-status` (3.85:1 measured in a browser). Found by the rendered pass, not by the gate — which is the point: the gate reported 0 failures over a set it had not measured. Sixteen tokens × five surfaces × three palettes = **240 pairs, none skipped**. |
 | 47 | **F-102** the AI surface carried every role token and none of the neutral ramp, so `slate-*` inside it rendered the light theme's ink on its dark canvas | **FIXED 2026-10-14** | Measured at **1.16:1** on the navigation labels of every AI page; the dominant failure on `/pattern-detector` (115), `/ai-chart` (51), `/ai-chart-dashboard` (50). A consequence of F-43's fix: the ramp follows the theme, and the surfaces that deliberately do not follow it needed their own. The gate that pins ramp-to-role covered two palettes of three — that is why a missing ramp step was invisible. |
-| 48 | **F-103** thirty-three hardcoded dark surfaces carry theme ink, so in the light theme a panel and its text are the same darkness | **PARTLY FIXED 2026-10-14, rest open** · the hex half is swept (87 sites, 2 new gates, ratchet 879→600, colour set 18/113 green) · the role-rgba half remains **open**: 148 sites — 138 DOM across 43 files, 42 canvas across 8, and the chart-bot palette table is mid-conversion | `/notifications` rendered unread rows on a literal `#0f1e35` with the theme's ink: **1.13:1**, nine elements. The measured cases and the whole `#1e3a5f` family (33 sites, 24 files) are tokenised; **84 distinct dark literals across 303 occurrences** remain in inline styles, each needing a decision about which token it means. The colour ratchet banked the progress: **1,512 → 1,478 literals, 169 → 167 files**. |
+| 48 | **F-103** thirty-three hardcoded dark surfaces carry theme ink, so in the light theme a panel and its text are the same darkness | **FIXED 2026-10-14** · both halves swept: 87 literal sites + 43 dark ground/border literals + 160 fixed-role rgba sites + 76 chip fills pinned to `--surface`; the class is now gated by `theme_token_sweep.test.ts` (6 tests, can-fail proven) reading the codemod's exported map, and the colour ratchet banked 879 → 567 literals across 146 → 87 files | `/notifications` rendered unread rows on a literal `#0f1e35` with the theme's ink: **1.13:1**, nine elements. Every remaining literal is a named pin with a reason (canvas configs that cannot read `var()`, Leaflet chrome over an always-dark basemap, the deliberately dark command-centre panels, the Okabe-Ito colour-blind palette, `rgba(0,0,0,a)` scrims, and two categorical series palettes), and a pin whose marker has gone fails the gate. |
 | 49 | **F-104** the legacy `terminal-*` colour family was five fixed dark literals, so in the light theme its panels stayed dark under theme ink | **FIXED 2026-10-14** | Measured `#121110 on #14171b` = **1.05:1** on `/sub-accounts` and `/auto-heal`, **1.04:1** on `/wallet` (`↑ Withdraw`), 1.12 on `/docs`; 80 uses across 8 files. Now five rgb triplets per palette — triplets, not variables, because four uses carry an alpha modifier a `var()` cannot take. The dark palette's five are byte-identical to the literals, so dark is unchanged by construction. |
 | 51 | **F-106** the AI surface declares four semantic hues and inherits the rest, so in the light theme it paints light colours on its own dark ground; `--info` was in neither theme's gate | **FIXED 2026-10-14** | `[data-surface="ai"]` is dark in BOTH themes (`--bg: var(--ai-ground)`), so a token it does not declare is the one the *document's* theme chose. `--gain` measured **3.33:1** on the AI `--surface` in the light theme, `--loss` 3.35, `--warn` 3.35, `--bull` 3.33, `--bear` 3.32 — money, direction and attention labels, none of them measured, because the gate resolved the missing key from the base palette instead of asking why it was missing. The five are now declared with the dark theme's values. `--info` (dark 10.04:1, light 4.94:1) was declared in both themes and absent from `TEXT_TOKENS` — F-101's shape exactly. |
 | 52 | **F-107** 340 ink literals ignore the theme: a literal cannot answer to `[data-theme]`, so 337 of them were right in one theme and wrong in the other | **FIXED 2026-10-14** | `#4ade80` on `#ffffff` = **1.74:1**, `#f59e0b` 1.79, `#fbbf24` 1.67, `#94a3b8` 2.13 on the light well. A role-mapped codemod moved **337 sites over 96 files** onto tokens (near-white → `--text`, greys → the ramp rung by lightness, hues → their semantic token), turned 46 literal-fill chips into the F-105 pattern, gave 12 near-black inks on dynamic fills the fill's own on-colour, and left the 3 brand colours alone. New gate `theme_blind_ink.test.ts` measures every remaining literal against **every ground of every palette** — a literal must be legible in both themes or be paired with its own fill. |
@@ -4486,6 +4486,72 @@ render time, and `features/chart-bot/utils/design-tokens.ts` is itself mid-conve
 its panel greys are not). That is the work order for the next pass; the gate's literal set grows with it.
 
 ---
+
+
+### 2026-10-14 (later) — the dark-ground class is closed and gated; the veil form it exposed is pinned
+
+`audit-2026-10/codemod_dark_grounds.py` swept **43 ground/border literals and 160 role-rgba sites** across
+64 files. Two sub-classes, both invisible to the earlier campaigns:
+
+* **dark grounds** — `'#1e293b'` in an imperative `style.borderColor` write, `'#0c2340'` as a selected row,
+  `'#1c2438'` as a card ground, the severity grounds `'#1c1200'`/`'#1a0000'`/`'#2d0000'` in the log viewer,
+  `'#0f172a55'` as a zebra stripe, `#4c1d95`/`#d97706`/`#1d4ed8` borders. Each is now either a token or a
+  `color-mix()` against the role it belongs to;
+* **fixed-role rgba** — `rgba(248,113,113,0.3)` written beside a `color: 'var(--loss)'` on the same element.
+  The role had a token with an `-rgb` twin the whole time; 160 sites now read `rgb(var(--loss-rgb) / 0.3)`.
+
+Three pins had to be repaired by hand after the first apply, and the reason is recorded in the codemod: the
+pin list stores the *colour* (`#1e293b`) while the code carries the *quoted literal* (`'#1e293b'`), so the
+membership test missed and the sweep wrote `var(--border-strong)` into a lightweight-charts config, the QR
+renderer's `bgColor`, and the theme switcher's own `setProperty('--surface', …)`. The 4-line repair is in the
+commit; the comparison is now quote-insensitive **and** `--check` fails on a stale pin, so a pin that stops
+describing a live site cannot sit there quietly.
+
+**The sweep did not only fix things — it revealed them.** Converting a literal `rgba(251,191,36,0.1)` into
+`rgb(var(--warn-rgb) / 0.1)` moves the site into the one form `status_palette_tokens.test.ts` *can* read, and
+**61 chip fills across 46 files failed its derived caps** — amber and gain at 10–35 % over the light page
+ground, `#f4f2ee`. Those rows were not introduced by the sweep; they were the same defect wearing the form the
+rule could not see, exactly as that test's own docstring warns ("the form the fix produces was the one form the
+rule could not see"). `audit-2026-10/codemod_pin_chip_veils.py` pinned **76 fills** to
+`color-mix(in srgb, var(--role) N%, var(--surface))`, with N at the cap the test derives from both palettes
+(loss 11 / gain 14 / warn 14 / accent 15 / info 17 / ai-model 19 / link 22). Four `--link`/`--gain` borders at
+35 % were rewritten as `color-mix(… , transparent)` instead: a border is not behind the glyph, so it is not a
+fill to cap, and the tint survives.
+
+**The gate.** `frontend/src/test/theme_token_sweep.test.ts` (6 tests) reads the codemod's exported
+`audit-2026-10/dark_grounds_map.json` rather than restating the map, so the sweep and the gate cannot drift.
+It asserts the tree is clean, that every pin still names a live marker, and — the can-fail half — that a raw
+`'#1e293b'` in a style value is reported, that a fixed-role rgba with a token twin is reported, that the same
+text in a line-leading comment is not (the register quotes these literals), and that a pinned marker is not.
+
+**Two corrections the sweep itself needed.**
+
+*It was wrong in the canvas files.* A `var()` cannot be handed to a canvas renderer, and the first apply
+converted 30 sites that are chart options — `lineColor`/`topColor`/`bottomColor`, a projection cone, the
+chart-bot palette table (`design-tokens.ts`), two drawdown series in `Dashboard`/`PnLDashboard`. All 30 were
+reverted; the files are now **file-level pins**, because a line-level filter silently missed the neighbours of a
+marked line (`design-tokens.ts`'s spread was pinned while its `bg:`/`cyan:` siblings were reported and had to be
+restored by hand). The gate learned the same rule, and its probe now asserts a pin cannot leak: the same literal
+in a file that is *not* pinned is still a defect.
+
+*Three pins were clobbered before that rule existed*, and the reason is recorded in the codemod: the pin list
+stores the colour (`#1e293b`) while the code carries the quoted literal (`'#1e293b'`), so the membership test
+missed and the sweep wrote `var(--border-strong)` into a lightweight-charts config, the QR renderer's `bgColor`
+and the theme switcher's own `setProperty('--surface', …)`. Repaired by hand, and the comparison is now
+quote-insensitive.
+
+**One class was investigated and closed without a change.** 28 sites pass a `var()` through an SVG presentation
+attribute (`stopColor="var(--loss)"`). Presentation attributes are not declarations, so this is the shape that is
+*supposed* not to work — a probe in the census browser settled it: `fill="var(--c)"` computes to
+`rgb(255, 0, 0)`, identical to the `style` form. No change, and the probe is the evidence.
+
+**What remains, named:** chart-config literals that cannot read `var()` (`CandleChart`, `LineChart`, `AIChart`,
+`EquityCurveChart`, `Trading`, `OrderBookDepth`), the Leaflet chrome and popups over an always-dark basemap,
+the deliberately dark command-centre panels (`VisualIntelligenceWorkspaces`, `GenerationWorkbench`, `AIChat`),
+the Okabe-Ito colour-blind palette, `rgba(0,0,0,a)` scrims and shadows, the page bands in
+`TermsAndRiskDisclosure`, and `pages/WalkForward.tsx` + `GeopoliticalRiskPage.tsx`'s categorical series hues
+(tokens would collide; eight distinct series colours is the requirement). Every one of them is a row in the
+pin list with a reason, and a stale pin fails the gate.
 
 ## F-104 — The legacy `terminal-*` chrome family was five fixed dark literals, so in the light theme its panels stayed dark under theme ink
 

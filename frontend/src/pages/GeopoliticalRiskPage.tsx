@@ -323,7 +323,7 @@ const GeopoliticalRiskPage: React.FC = () => {
               <Microscope size="1em" aria-hidden /> Research
             </Link>
             <Link to="/correlation"
-              style={{ background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.3)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'rgb(var(--link-rgb) / 0.1)', border: '1px solid rgb(var(--link-rgb) / 0.3)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <BarChart3 size="1em" aria-hidden /> Correlation
             </Link>
             <Link to="/nuclear"
@@ -333,7 +333,7 @@ const GeopoliticalRiskPage: React.FC = () => {
             <Link
               to="/trade"
               state={{ signal: { symbol: 'XAU/USD', direction: 'BUY' } }}
-              style={{ background: 'rgba(74,222,128,0.1)', border: '1px solid rgba(74,222,128,0.3)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}
+              style={{ background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.3)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}
               title="Gold tends to rally during geopolitical risk — buy XAU/USD"
             >
               <Zap size="1em" aria-hidden /> Trade XAU/USD

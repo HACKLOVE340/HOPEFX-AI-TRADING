@@ -64,7 +64,7 @@ const ROLE_COLORS_DEFAULT = { bg: 'rgb(var(--border-strong-rgb) / 0.13)', color:
 const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
   owner:   { bg: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', color: 'var(--warn)' },
   manager: { bg: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', color: 'var(--accent)' },
-  trader:  { bg: 'rgb(var(--info-rgb) / 0.13)', color: 'var(--link)' },
+  trader:  { bg: 'color-mix(in srgb, var(--info) 13%, var(--surface))', color: 'var(--link)' },
   viewer:  ROLE_COLORS_DEFAULT,
 };
 
@@ -308,7 +308,7 @@ const TeamsPage: React.FC = () => {
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           <button onClick={() => navigate('/copy-trading')}
-            style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Repeat size="1em" aria-hidden /> Copy Trading
           </button>
           <button onClick={() => setShowCreate(s => !s)}
@@ -323,7 +323,7 @@ const TeamsPage: React.FC = () => {
 
       {/* Create form */}
       {showCreate && (
-        <div style={{ background: 'var(--raised)', border: '1px solid #06b6d444', borderRadius: 12,
+        <div style={{ background: 'var(--raised)', border: '1px solid color-mix(in srgb, var(--info) 27%, transparent)', borderRadius: 12,
           padding: 20, marginBottom: 20 }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>Create Team</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -371,7 +371,7 @@ const TeamsPage: React.FC = () => {
             {teams.map(t => (
               <div key={t.team_id} onClick={() => setSelected(t)}
                 style={{
-                  background: selected?.team_id === t.team_id ? '#0c2340' : 'var(--raised)',
+                  background: selected?.team_id === t.team_id ? 'color-mix(in srgb, var(--accent) 12%, var(--surface))' : 'var(--raised)',
                   border: `1px solid ${selected?.team_id === t.team_id ? 'var(--link)' : 'var(--border-strong)'}`,
                   borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
                 }}>

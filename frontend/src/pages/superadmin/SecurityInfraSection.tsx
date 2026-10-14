@@ -237,7 +237,7 @@ const SecurityInfraSection: React.FC = () => {
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--loss)', marginBottom: 8 }}><AlertTriangle size="1em" aria-hidden /> Integrity Violations</div>
                 {healer.violations.map((v, i) => (
-                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
+                  <div key={i} style={{ background: 'rgb(var(--loss-rgb) / 0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
                     <div style={{ fontSize: 'var(--fs-body)', fontFamily: 'monospace', color: 'var(--loss)' }}>{v.file}</div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2 }}>{v.reason} · {fmtDate(v.detected_at)}</div>
                   </div>

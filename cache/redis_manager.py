@@ -86,9 +86,20 @@ class RedisCacheManager:
         # non-default host/port, otherwise fall back to a dedicated pool so
         # that explicit host/port configs still work (e.g. multi-Redis setups).
 
-        default_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: the configured URL comes from the canonical resolver, and an
+        # unconfigured deployment ("" — the state this module's own docs call "no
+        # Redis") is not evidence that the shared pool points at loopback: a caller
+        # that asked for localhost still gets the shared pool, exactly as before,
+        # but a deployment whose REDIS_URL names another host no longer pretends
+        # that a "localhost:6379" default matched it.
+        from cache.redis_client import redis_url_for_clients
+
+        default_url = redis_url_for_clients()
         uses_defaults = (
-            host == "localhost" and port == self._DEFAULT_REDIS_PORT and db == 0 and "localhost:6379" in default_url
+            host == "localhost"
+            and port == self._DEFAULT_REDIS_PORT
+            and db == 0
+            and (not default_url or "localhost:6379" in default_url)
         )
         if uses_defaults:
             try:

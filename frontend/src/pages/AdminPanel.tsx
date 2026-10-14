@@ -131,7 +131,7 @@ const QuickAction: React.FC<{
     }}
     onMouseEnter={e => {
       (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--link)';
-      (e.currentTarget as HTMLButtonElement).style.background = '#1e293b';
+      (e.currentTarget as HTMLButtonElement).style.background = 'var(--border-strong)';
     }}
     onMouseLeave={e => {
       (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)';
@@ -384,7 +384,7 @@ const AdminPanel: React.FC = () => {
         actions={
           <button
             onClick={load}
-            style={{ background: 'var(--accent-soft)', border: '1px solid #1d4ed8', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
+            style={{ background: 'var(--accent-soft)', border: '1px solid var(--focus)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
           >
             ↻ Refresh
           </button>

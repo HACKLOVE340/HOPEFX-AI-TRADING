@@ -200,7 +200,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark style={{ background: 'rgb(var(--info-rgb) / 0.35)', color: 'var(--focus)', borderRadius: 2, padding: '0 1px' }}>
+      <mark style={{ background: 'color-mix(in srgb, var(--info) 17%, var(--surface))', color: 'var(--focus)', borderRadius: 2, padding: '0 1px' }}>
         {text.slice(idx, idx + q.length)}
       </mark>
       {text.slice(idx + q.length)}
@@ -306,7 +306,7 @@ export const CommandPalette: React.FC = () => {
             transition: 'border-color 0.15s, color 0.15s',
           }}
           onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
-          onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor = '#1e293b'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
+          onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
         >
           <span style={{ fontSize: 'var(--fs-body)'}}>⌘</span>
           <kbd style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 4, padding: '1px 5px', fontSize: 'var(--fs-micro)', fontFamily: 'monospace' }}>K</kbd>

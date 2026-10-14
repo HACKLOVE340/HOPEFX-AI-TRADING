@@ -23,7 +23,7 @@ interface FeatureScore {
 
 const ImportanceBar = memo(({ feature }: { feature: FeatureScore }) => {
   const pct   = Math.round(feature.importance * 100);
-  const color = feature.direction === 'bearish' ? '#ef4444'
+  const color = feature.direction === 'bearish' ? 'var(--bear)'
               : feature.direction === 'bullish' ? 'var(--gain)'
               : '#64748b';
   const [hovered, setHovered] = React.useState(false);

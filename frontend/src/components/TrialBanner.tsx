@@ -48,7 +48,7 @@ const TrialBanner: React.FC = () => {
     }}>
       <span>
         {urgency ? <AlertTriangle size={14} aria-hidden /> : <PartyPopper size={14} aria-hidden />}{' '}
-        <strong style={{ color: urgency ? '#fef2f2' : '#eff6ff' }}>
+        <strong style={{ color: urgency ? 'var(--on-solid)' : 'var(--on-solid)' }}>
           {daysRemaining !== null
             ? daysRemaining === 0
               ? 'Your free trial expires today'

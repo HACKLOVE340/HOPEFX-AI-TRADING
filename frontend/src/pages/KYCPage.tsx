@@ -115,7 +115,7 @@ const StepIndicator: React.FC<{ status: KYCStatus }> = ({ status }) => {
               </span>
             </div>
             {idx < STEPS.length - 1 && (
-              <div style={{ height: 2, flex: 1, marginBottom: 18, background: done ? 'rgb(var(--gain-rgb) / .12)' : 'var(--raised)' }} />
+              <div style={{ height: 2, flex: 1, marginBottom: 18, background: done ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : 'var(--raised)' }} />
             )}
           </React.Fragment>
         );

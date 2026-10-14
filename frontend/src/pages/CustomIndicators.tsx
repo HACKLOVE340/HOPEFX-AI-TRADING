@@ -203,7 +203,7 @@ const CustomIndicators: React.FC = () => {
         actions={
           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
             <Link to="/ai-chart"
-              style={{ background:'rgba(59,130,246,0.12)', border:'1px solid rgba(59,130,246,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'rgb(var(--link-rgb) / 0.12)', border:'1px solid rgb(var(--link-rgb) / 0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/ai-strategy"
@@ -211,11 +211,11 @@ const CustomIndicators: React.FC = () => {
               <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <Link to="/walk-forward"
-              style={{ background:'rgba(96,165,250,0.12)', border:'1px solid rgba(96,165,250,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'rgb(var(--link-rgb) / 0.12)', border:'1px solid rgb(var(--link-rgb) / 0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/pattern-detector"
-              style={{ background:'rgba(251,191,36,0.12)', border:'1px solid rgba(251,191,36,0.35)', borderRadius:7, color:'var(--warn)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'color-mix(in srgb, var(--warn) 12%, var(--surface))', border:'1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius:7, color:'var(--warn)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <Search size="1em" aria-hidden /> Patterns
             </Link>
           </div>
@@ -343,7 +343,7 @@ const s: Record<string, React.CSSProperties> = {
   exBtn: { background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:6, color:'var(--text-dim)', padding:'4px 10px', fontSize:11, cursor:'pointer' },
   divider: { height:1, background:'var(--border-strong)', margin:'16px 0' },
   error: { background:'rgb(var(--loss-rgb) / 0.10)', border:'1px solid var(--loss)', borderRadius:6, padding:'6px 10px', fontSize:12, color:'var(--loss)', marginTop:8 },
-  success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:12, color:'var(--gain)', marginTop:8 },
+  success: { background:'color-mix(in srgb, var(--gain) 10%, var(--surface))', border:'1px solid var(--gain)', borderRadius:6, padding:'6px 10px', fontSize:12, color:'var(--gain)', marginTop:8 },
   placeholder: { color:'var(--text-muted)', fontSize:13, textAlign:'center', padding:32 },
   indRow: { display:'flex', alignItems:'center', gap:12, padding:'10px 0', borderBottom:'1px solid #0f172a' },
   delBtn: { background:'transparent', border:'1px solid var(--border-strong)', borderRadius:5, color:'var(--loss)', padding:'3px 8px', fontSize:11, cursor:'pointer' },

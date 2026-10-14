@@ -290,7 +290,7 @@ const s: Record<string, React.CSSProperties> = {
   regionsRow: { display: 'flex', flexWrap: 'wrap', gap: 4 },
   regionPill: {
     padding: '2px 8px', borderRadius: 10,
-    background: 'rgba(255,255,255,0.04)', border: '1px solid var(--accent-edge)',
+    background: 'var(--surface-hover)', border: '1px solid var(--accent-edge)',
     fontSize: 'var(--fs-micro)', color: 'var(--text-dim)',
   },
 

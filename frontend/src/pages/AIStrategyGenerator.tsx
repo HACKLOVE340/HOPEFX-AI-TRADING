@@ -236,11 +236,11 @@ const AIStrategyGenerator: React.FC = () => {
       actions={
         <>
           <button onClick={() => navigate('/pattern-detector')}
-            style={{ padding: '6px 13px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             Patterns
           </button>
           <button onClick={() => navigate('/ab-testing')}
-            style={{ padding: '6px 13px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             A/B Test
           </button>
         </>
@@ -422,7 +422,7 @@ const AIStrategyGenerator: React.FC = () => {
                       }).catch(() => {});
                     }}
                     style={{
-                      background: copied ? 'rgb(var(--gain-rgb) / 0.1)' : 'rgb(var(--info-rgb) / 0.1)',
+                      background: copied ? 'color-mix(in srgb, var(--gain) 10%, var(--surface))' : 'rgb(var(--info-rgb) / 0.1)',
                       border: `1px solid ${copied ? 'rgb(var(--gain-rgb) / 0.25)' : 'rgb(var(--info-rgb) / 0.25)'}`,
                       borderRadius: 5, color: copied ? 'var(--gain)' : 'var(--link)',
                       fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer', padding: '3px 10px',

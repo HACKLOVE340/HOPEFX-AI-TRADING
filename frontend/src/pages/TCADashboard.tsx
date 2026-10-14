@@ -443,7 +443,7 @@ const TCADashboard: React.FC = () => {
             {loading && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>}
             <button
               onClick={() => navigate('/pnl')}
-              style={{ ...pg.btn, background: 'rgba(139,92,246,0.1)', borderColor: 'rgba(139,92,246,0.3)', color: 'var(--ai-model)' }}
+              style={{ ...pg.btn, background: 'rgb(var(--ai-model-rgb) / 0.1)', borderColor: 'rgb(var(--ai-model-rgb) / 0.3)', color: 'var(--ai-model)' }}
             >
               <TrendingUp size="1em" aria-hidden /> View P&L Impact
             </button>
@@ -695,7 +695,7 @@ const TCADashboard: React.FC = () => {
             </div>
             {records.length === 0 && (
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '7px 18px', background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             )}
@@ -774,15 +774,15 @@ const pg: Record<string, React.CSSProperties> = {
     color: 'var(--text-dim)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnCsv: {
-    background: 'rgb(var(--gain-rgb) / .12)', border: '1px solid rgb(var(--gain-rgb) / .35)', borderRadius: 6,
+    background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 6,
     color: 'var(--gain)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnDanger: {
-    background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid rgb(var(--loss-rgb) / .35)', borderRadius: 6,
+    background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))', borderRadius: 6,
     color: 'var(--loss)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   alertBanner: {
-    alignItems: 'center', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / .35)',
+    alignItems: 'center', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))',
     borderRadius: 8, color: 'var(--loss)', display: 'flex', gap: 12,
     justifyContent: 'space-between', padding: '10px 16px',
   },
@@ -819,7 +819,7 @@ const pg: Record<string, React.CSSProperties> = {
     display: 'flex', justifyContent: 'space-between', padding: '10px 16px',
   },
   alertRow: {
-    borderBottom: '1px solid #1e293b', display: 'flex',
+    borderBottom: '1px solid var(--border)', display: 'flex',
     justifyContent: 'space-between', padding: '10px 16px',
   },
   table: { borderCollapse: 'collapse', fontSize: 12, width: '100%' },
@@ -834,9 +834,9 @@ const pg: Record<string, React.CSSProperties> = {
     padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap',
   },
   rowEven: { background: 'transparent' },
-  rowOdd:  { background: '#0f172a55' },
+  rowOdd:  { background: 'rgb(var(--slate-900-rgb) / 0.33)' },
   brokerBadge: {
-    background: 'var(--accent-edge)', border: '1px solid #1d4ed8', borderRadius: 4,
+    background: 'var(--accent-edge)', border: '1px solid var(--focus)', borderRadius: 4,
     color: 'var(--info)', fontSize: 11, fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {
@@ -844,7 +844,7 @@ const pg: Record<string, React.CSSProperties> = {
     color: 'var(--loss)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   okPill: {
-    background: 'rgb(var(--gain-rgb) / 0.12)', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 10,
+    background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 10,
     color: 'var(--gain)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   select: {

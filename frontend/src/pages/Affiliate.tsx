@@ -263,7 +263,7 @@ const Affiliate:React.FC=()=>{
         <div style={st.card}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}>
             <h3 style={{...st.cardTitle,marginBottom:0}}>Top affiliates</h3>
-            <button onClick={()=>navigate('/leaderboard')} style={{background:'rgba(96,165,250,0.1)',border:'1px solid rgba(96,165,250,0.3)',borderRadius:6,color:'var(--link)',fontSize: 'var(--fs-body)',fontWeight:600,padding:'4px 12px',cursor:'pointer'}}>View full leaderboard →</button>
+            <button onClick={()=>navigate('/leaderboard')} style={{background:'rgb(var(--link-rgb) / 0.1)',border:'1px solid rgb(var(--link-rgb) / 0.3)',borderRadius:6,color:'var(--link)',fontSize: 'var(--fs-body)',fontWeight:600,padding:'4px 12px',cursor:'pointer'}}>View full leaderboard →</button>
           </div>
           {subErrors.leaderboard&&<div style={st.subError}>{subErrors.leaderboard}</div>}
           {!subErrors.leaderboard&&(

@@ -122,7 +122,7 @@ function buildAccCols(
       render: (r) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <button onClick={() => onEdit(r)} style={btnStyle}>Edit</button>
-          <button onClick={() => onDelete(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgba(248,113,113,0.3)' }}>Del</button>
+          <button onClick={() => onDelete(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgb(var(--loss-rgb) / 0.3)' }}>Del</button>
         </div>
       ),
     },
@@ -169,7 +169,7 @@ function buildMemberCols(
       render: (r) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <button onClick={() => onRoleChange(r)} style={btnStyle}>Role</button>
-          <button onClick={() => onRemove(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgba(248,113,113,0.3)' }}>Remove</button>
+          <button onClick={() => onRemove(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgb(var(--loss-rgb) / 0.3)' }}>Remove</button>
         </div>
       ),
     },
@@ -361,7 +361,7 @@ const SubAccounts: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={() => navigate('/trade')}
-              style={{ padding: '7px 14px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Zap size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Trade
             </button>
             <button onClick={() => setShowCreateAcc(true)} style={s.primaryBtn}>+ Sub-Account</button>

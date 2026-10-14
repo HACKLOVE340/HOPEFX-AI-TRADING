@@ -271,7 +271,7 @@ export default function AIChartDashboard() {
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: sym } } })}
                 className="absolute top-2 right-2 z-10 px-2 py-1 rounded text-[10px] font-bold"
-                style={{ background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.3)', color: 'var(--link)', cursor: 'pointer' }}
+                style={{ background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)', color: 'var(--link)', cursor: 'pointer' }}
                 title={`Go to Trade page for ${sym}`}
               >
                 <Zap size="1em" aria-hidden /> Trade

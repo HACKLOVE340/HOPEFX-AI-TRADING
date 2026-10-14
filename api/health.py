@@ -202,7 +202,20 @@ async def _check_redis() -> ComponentStatus:
     """Ping Redis and return its component status."""
     t0 = time.perf_counter()
     try:
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: this probe used to dial a loopback default when REDIS_URL was unset,
+        # so the component said "healthy" about a server the app does not use. The
+        # canonical resolver returns "" when nothing is configured, and that is a
+        # state to report — unmeasured, never zero.
+        from cache.redis_client import redis_url_for_clients
+
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            return ComponentStatus(
+                name="redis",
+                status="unknown",
+                critical=False,
+                detail="No Redis is configured (REDIS_URL unset) — this check did not dial a default.",
+            )
         import redis.asyncio as aioredis  # type: ignore[import]  # pylint: disable=no-name-in-module
 
         client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
@@ -1096,7 +1109,17 @@ async def _deep_check_redis() -> DeepCheckResult:
     try:
         import redis.asyncio as aioredis  # type: ignore[import]
 
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: same rule as _check_redis — an unconfigured deployment is reported as
+        # skipped, not measured against a server it never chose.
+        from cache.redis_client import redis_url_for_clients
+
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            return DeepCheckResult(
+                name="redis",
+                status="skipped",
+                detail="No Redis is configured (REDIS_URL unset) — nothing to round-trip.",
+            )
         client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
         probe_key = "hopefx:health:deep:probe"
         probe_val = str(time.time())

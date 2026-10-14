@@ -193,7 +193,7 @@ const SystemHealthSection: React.FC = () => {
                 </div>
               </div>
               {svc.error && (
-                <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--loss)', background: 'rgba(248,113,113,0.05)', padding: '4px 8px', borderRadius: 4 }}>
+                <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--loss)', background: 'rgb(var(--loss-rgb) / 0.05)', padding: '4px 8px', borderRadius: 4 }}>
                   {svc.error}
                 </div>
               )}

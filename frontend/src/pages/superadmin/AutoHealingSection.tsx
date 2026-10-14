@@ -865,7 +865,7 @@ const PendingApprovalPanel: React.FC<{
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {patches.map((p, i) => (
           <div key={i} style={{
-            background: 'rgb(var(--ai-model-rgb) / .18)', border: '1px solid #4c1d9533',
+            background: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))', border: '1px solid color-mix(in srgb, var(--ai-model) 20%, transparent)',
             borderRadius: 8, padding: '12px 14px',
             display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
           }}>

@@ -170,8 +170,8 @@ const NotificationsPage: React.FC = () => {
               aria-pressed={voiceAlerts}
               style={{
                 padding: '6px 13px',
-                background: voiceAlerts ? 'rgba(96,165,250,0.14)' : 'rgba(100,116,139,0.12)',
-                border: `1px solid ${voiceAlerts ? 'rgba(96,165,250,0.5)' : 'rgba(100,116,139,0.35)'}`,
+                background: voiceAlerts ? 'rgb(var(--link-rgb) / 0.14)' : 'rgba(100,116,139,0.12)',
+                border: `1px solid ${voiceAlerts ? 'rgb(var(--link-rgb) / 0.5)' : 'rgba(100,116,139,0.35)'}`,
                 borderRadius: 7, color: voiceAlerts ? 'var(--link)' : 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer',
               }}>
               {voiceAlerts ? <><Volume2 size="1em" aria-hidden /> Spoken alerts on</> : <><Volume1 size="1em" aria-hidden /> Spoken alerts off</>}
@@ -257,7 +257,7 @@ const NotificationsPage: React.FC = () => {
               {(n.type === 'trade' || n.type === 'alert' || n.type === 'ai') && (
                 <button
                   onClick={e => { e.stopPropagation(); navigate('/trade'); }}
-                  style={{ background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
+                  style={{ background: 'rgb(var(--link-rgb) / 0.1)', border: '1px solid rgb(var(--link-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
                 >
                   <Zap size="1em" aria-hidden /> Trade
                 </button>

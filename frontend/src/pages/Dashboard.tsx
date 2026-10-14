@@ -434,7 +434,7 @@ const SignalsPanel: React.FC = () => {
             <span
               style={{
                 ...s.signalBadge,
-                background: sig.direction === 'long' ? 'rgba(74,222,128,0.15)' : 'rgba(248,113,113,0.15)',
+                background: sig.direction === 'long' ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
                 color:      sig.direction === 'long' ? 'var(--gain)' : 'var(--loss)',
               }}
             >
@@ -558,9 +558,9 @@ const MlAccuracyCard: React.FC = () => {
         </div>
         <div style={{
           fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 10px', borderRadius: 6,
-          background: safeAccuracy >= 0.60 ? 'rgba(74,222,128,0.12)' : 'rgba(251,191,36,0.12)',
+          background: safeAccuracy >= 0.60 ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : 'color-mix(in srgb, var(--warn) 12%, var(--surface))',
           color: safeAccuracy >= 0.60 ? 'var(--gain)' : 'var(--warn)',
-          border: `1px solid ${safeAccuracy >= 0.60 ? '#4ade8044' : '#fbbf2444'}`,
+          border: `1px solid ${safeAccuracy >= 0.60 ? 'rgb(var(--gain-rgb) / 0.27)' : 'rgb(var(--warn-rgb) / 0.27)'}`,
         }}>
           {safeAccuracy >= 0.60
             ? <><CheckCircle2 size="1em" aria-hidden /> GATE PASSED</>
@@ -712,7 +712,7 @@ const RiskSnapshotPanel: React.FC = () => {
         },
       ].map(({ label, value, warn }) => (
         <div key={label} style={{
-          background: warn ? 'rgba(248,113,113,0.08)' : 'var(--sunken)',
+          background: warn ? 'rgb(var(--loss-rgb) / 0.08)' : 'var(--sunken)',
           border: `1px solid ${warn ? 'var(--loss)' : 'var(--raised)'}`,
           borderRadius: 8, padding: '10px 14px',
         }}>
@@ -1010,8 +1010,8 @@ const s: Record<string, React.CSSProperties> = {
   subheading: { fontSize: 13, color: 'var(--text-muted)', margin: '2px 0 0' },
 
   // Ticker: no overflow here — wrapper div handles scroll
-  ticker:       { display: 'flex', gap: 0, background: 'var(--sunken)', borderRadius: 10, border: '1px solid #1e293b' },
-  tickerItem:   { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 110, padding: '10px 14px', borderRight: '1px solid #1e293b' },
+  ticker:       { display: 'flex', gap: 0, background: 'var(--sunken)', borderRadius: 10, border: '1px solid var(--border)' },
+  tickerItem:   { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 110, padding: '10px 14px', borderRight: '1px solid var(--border)' },
   tickerSymbol: { fontSize: 10, color: 'var(--text-muted)', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' },
   tickerPrice:  { fontSize: 16, fontWeight: 700, color: 'var(--text-strong)', margin: '3px 0' },
   tickerChange: { fontSize: 12, fontWeight: 600 },
@@ -1020,7 +1020,7 @@ const s: Record<string, React.CSSProperties> = {
   // because the column count has to follow the width of the row's own
   // container, and an inline style cannot carry a container query.
   statCard:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '10px 12px' },
-  statCardHighlight: { border: '1px solid #3b82f6', boxShadow: '0 0 12px rgba(59,130,246,0.15)' },
+  statCardHighlight: { border: '1px solid var(--link)', boxShadow: '0 0 12px rgb(var(--link-rgb) / 0.15)' },
   statLabel:         { fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
   statValue:         { fontSize: 18, fontWeight: 700, color: 'var(--text-strong)' },
   statSub:           { fontSize: 11, color: 'var(--text-dim)', marginTop: 2 },
@@ -1045,7 +1045,7 @@ const s: Record<string, React.CSSProperties> = {
 
   // signalGrid: single col on mobile, 2 cols on sm+
   signalGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 },
-  signalCard:   { background: 'var(--sunken)', border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
+  signalCard:   { background: 'var(--sunken)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' },
   signalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   signalSymbol: { fontSize: 14, fontWeight: 700, color: 'var(--text)' },
   signalBadge:  { fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 4, letterSpacing: 0.5 },
@@ -1054,7 +1054,7 @@ const s: Record<string, React.CSSProperties> = {
   signalVal:    { fontSize: 12, fontWeight: 600, color: 'var(--text)' },
 
   mlGrid:    { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(160px, 100%), 1fr))', gap: 10 },
-  mlCard:    { background: 'var(--sunken)', border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
+  mlCard:    { background: 'var(--sunken)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' },
   mlName:    { fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 10 },
   mlMetrics: { display: 'flex', gap: 16 },
   mlMetric:  { display: 'flex', flexDirection: 'column', gap: 2 },

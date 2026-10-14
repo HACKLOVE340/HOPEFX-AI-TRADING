@@ -58,7 +58,7 @@ export const RiskTransparencyStrip: React.FC = () => {
   return (
     <div style={{
       background: 'var(--surface)',
-      border: `1px solid ${killSwitch ? 'rgba(248,113,113,0.4)' : 'var(--raised)'}`,
+      border: `1px solid ${killSwitch ? 'rgb(var(--loss-rgb) / 0.4)' : 'var(--raised)'}`,
       borderRadius: 12, padding: 16,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>

@@ -172,7 +172,7 @@ const MLDashboard: React.FC = () => {
                        font-bold text-[var(--link)] cursor-pointer transition-colors duration-150
                        hover:bg-[rgb(var(--info-rgb) / 0.25)] focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{ background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.35)' }}
+            style={{ background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)' }}
           >
             <RefreshCw size={13} strokeWidth={2} aria-hidden /> Refresh
           </button>

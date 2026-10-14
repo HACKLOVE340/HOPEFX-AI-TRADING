@@ -247,7 +247,7 @@ const ms: Record<string, React.CSSProperties> = {
   accordionBody: { padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 10 },
   explainText: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.7, margin: 0 },
   analogBox: {
-    background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)',
+    background: 'rgb(var(--warn-rgb) / 0.06)', border: '1px solid rgb(var(--warn-rgb) / 0.2)',
     borderRadius: 6, padding: '8px 10px',
   },
   analogLabel: { fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 4 },

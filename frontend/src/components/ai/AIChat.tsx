@@ -109,7 +109,7 @@ function renderText(text: string): React.ReactNode {
       if (m.index > last) parts.push(line.slice(last, m.index));
       const tok = m[0];
       if (tok.startsWith('**')) parts.push(<strong key={`b${i}-${k}`}>{tok.slice(2, -2)}</strong>);
-      else parts.push(<code key={`c${i}-${k}`} style={{ background: 'rgba(148,163,184,0.18)', borderRadius: 4, padding: '0 4px', fontSize: '0.92em' }}>{tok.slice(1, -1)}</code>);
+      else parts.push(<code key={`c${i}-${k}`} style={{ background: 'rgb(var(--slate-400-rgb) / 0.18)', borderRadius: 4, padding: '0 4px', fontSize: '0.92em' }}>{tok.slice(1, -1)}</code>);
       last = m.index + tok.length;
       k++;
     }

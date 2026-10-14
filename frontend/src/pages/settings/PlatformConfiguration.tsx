@@ -2632,7 +2632,7 @@ const DiagnosticsTab: React.FC = () => {
             role="alertdialog"
             aria-label="Confirm auto-remediation"
             style={{
-              background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid #d97706', borderRadius: 8,
+              background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
               padding: '12px 14px', marginBottom: 12,
             }}
           >
@@ -2692,7 +2692,7 @@ const DiagnosticsTab: React.FC = () => {
             <div key={i} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               padding: '8px 12px', borderRadius: 6, marginBottom: 4,
-              background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / .12)' : 'var(--loss)',
+              background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'color-mix(in srgb, var(--warn) 12%, var(--surface))' : 'var(--loss)',
               border: `1px solid ${r.status === 'ok' ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))'}`,
             }}>
               <div>
