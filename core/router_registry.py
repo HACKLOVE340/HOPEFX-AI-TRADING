@@ -219,6 +219,7 @@ def register_routers(
     from api.ai_core_actions import router as ai_core_actions_router
     from api.ai_core_jobs import router as ai_core_jobs_router
     from api.devices import router as devices_router
+    from api.geospatial import router as geospatial_router
     from api.ai_memory import router as ai_memory_router
     from api.ai_notifications import router as ai_notifications_router
     from api.brain import router as brain_router
@@ -346,6 +347,7 @@ def register_routers(
         ai_core_actions_router,
         ai_core_jobs_router,
         devices_router,
+        geospatial_router,
         ai_notifications_router,
         ai_memory_router,
         support_router,

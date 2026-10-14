@@ -364,6 +364,25 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/feed/{signal_id}/comment` | JWT | Add a comment to a feed signal. | Social Feed |
 | `GET` | `/api/feed/{signal_id}/comments` | None | Return all comments for a signal (public). | Social Feed |
 | `POST` | `/api/feed/{signal_id}/react` | JWT | Toggle a thumbs-up or thumbs-down reaction on a signal. | Social Feed |
+| `GET` | `/api/geospatial/catalogue` | JWT | Search the imagery catalogue for an area and window (GEO-006, GEO-007). | Geospatial |
+| `GET` | `/api/geospatial/catalogue/compare` | JWT | Compare two acquisitions — metadata unless both are actually held (EXT-134). | Geospatial |
+| `GET` | `/api/geospatial/catalogue/{product_id}` | JWT | What a multispectral product contains — without pretending to analyse it (EXT-133). | Geospatial |
+| `GET` | `/api/geospatial/evidence` | JWT | Export what was recorded, redacted, with the layers' attribution attached. | Geospatial |
+| `POST` | `/api/geospatial/follow/{device_id}/start` | JWT | Start a *bounded* follow — a duration and a fix budget, both required. | Geospatial |
+| `POST` | `/api/geospatial/follow/{device_id}/stop` | JWT | Stop a follow, recording why it stopped. | Geospatial |
+| `GET` | `/api/geospatial/layers` | JWT | Every layer this deployment knows, with the reason each is unusable. | Geospatial |
+| `GET` | `/api/geospatial/layers/budget` | JWT | Check a live-layer projection *before* a subscription is opened (EXT-142). | Geospatial |
+| `GET` | `/api/geospatial/location/{device_id}` | JWT | The latest recorded fix for one enrolled device, or the refusal that names why not. | Geospatial |
+| `POST` | `/api/geospatial/location/{device_id}/observations` | JWT | Record one position a source reported for one enrolled device. | Geospatial |
+| `GET` | `/api/geospatial/location/{device_id}/trajectory` | JWT | The recorded path, with its gaps stated rather than interpolated (DEV-006). | Geospatial |
+| `GET` | `/api/geospatial/places` | JWT | Place search — and the distinction that finding a place produces no view of it (GEO-001). | Geospatial |
+| `GET` | `/api/geospatial/shares` | JWT | Scoped shares: who may see which device, at what precision, until when. | Geospatial |
+| `POST` | `/api/geospatial/shares` | JWT | Create a scoped share, and show what the recipient would actually receive. | Geospatial |
+| `POST` | `/api/geospatial/shares/{share_id}/revoke` | JWT | Revoke a share. The recorded revocation is what stops the next read. | Geospatial |
+| `GET` | `/api/geospatial/surface` | JWT | The whole surface's state in one payload: what exists, what is missing, and why. | Geospatial |
+| `GET` | `/api/geospatial/watches` | JWT | Every watch this process holds, and what a restart did to none of them. | Geospatial |
+| `POST` | `/api/geospatial/watches` | JWT | Create a bounded watch over enrolled devices (a radius, a list, an expiry). | Geospatial |
+| `POST` | `/api/geospatial/watches/{watch_id}/evaluate` | JWT | Evaluate a watch against the fixes recorded so far — and report its own scope. | Geospatial |
 | `GET` | `/api/health/components` | None | Full structured component health report | Observability |
 | `GET` | `/api/health/deep` | None | Deep health check — real I/O probes against every dependency | Observability |
 | `GET` | `/api/health/live` | None | Liveness probe — always 200 if process is alive | Observability |
