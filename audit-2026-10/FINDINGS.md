@@ -371,6 +371,43 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
 
 ---
 
+### 2026-10-14 — the residual, measured (the sweep the regression test above asks for)
+
+The test the section asks for did not exist, so the class had never been *counted*. Measured on this
+tree, with the command beside the number because a count that moves with the tree is quoted with its
+command:
+
+```
+os.getenv("REDIS_URL", "…localhost…")   ->  36 sites in 31 files
+REDIS_URL mentioned at all              -> 195 occurrences in 70 production files (+151 in 46 test files)
+```
+
+**36 sites invent a host.** Each writes `os.getenv("REDIS_URL", "redis://localhost:6379/0")`: with
+`REDIS_URL` unset — a legitimate state the rest of the codebase treats as *no Redis configured* — the
+caller silently talks to loopback. That is this finding's own shape one step smaller: the operator's
+configuration says one thing and a worker does another. Two of the 36 sit inside a guard that would
+degrade; the other 34 feed their client construction directly. `cache/redis_client.py` already holds the
+canonical answer — cluster → sentinel → `REDIS_URL` → **none**, plus `_enforce_tls`
+(`IS_FORCE_TLS`/`REDIS_FORCE_TLS`), password injection and `redis_unavailable_reason()` for probes — and
+the sweep is what routes the other 34 through it.
+
+It is **not** a mechanical swap, which is why it is open rather than done inside the F-103 pass: a site
+that receives `""` must *degrade* (skip, return None, report unconfigured) instead of handing `""` to
+`from_url`, and 34 sites have no such branch today. The increment, in order:
+
+1. `redis_url_for_clients()` on the canonical module — never invents a host, applies the TLS rule and
+   the password exactly as `get_redis` does, returns `""` when nothing is configured;
+2. the ratchet the regression note asks for: the 36 recorded `(file, count)` pairs may only decrease and
+   a new file with one blocks, with `frontend_colour_ratchet.py`'s semantics;
+3. per-site conversion in slices, each slice adding the missing degrade branch and carrying a negative
+   control — unset `REDIS_URL` in production must not reach loopback.
+
+Also measured in passing, not yet its own row: the tree imports **two async clients** — `aioredis`
+(49 references) and `redis.asyncio` (26) — for one server. That is a second source of divergent timeout
+and TLS behaviour, and it is why `api/ws_live.py:2584` had to carry a comment about a direct
+`aioredis.from_url(REDIS_URL)` bypassing the TLS rule.
+
+
 ## F-34 — `/api/*` returns "Server is starting up. Please retry in a few seconds." for ~15 s after boot
 
 **Class:** confirmed behaviour (startup gate) / documentation gap · **Confidence:** high (measured
