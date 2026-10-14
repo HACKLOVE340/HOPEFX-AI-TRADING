@@ -200,12 +200,26 @@ const MEASURE = () => {
     const weight = parseInt(cs.fontWeight, 10) || 400;
     const large = size >= 24 || (size >= 18.66 && weight >= 700);
     const floor = large ? 3.0 : 4.5;
+    // Which ancestor actually painted the ground. Without this a failing row
+    // says "#147745 on #667e71" and nothing in the source contains #667e71: a
+    // composited ground belongs to a chain, and the fix belongs to the specific
+    // link that painted it. Only recorded for rows that fail, so the pass does
+    // not grow for the 1,300 that pass.
+    const groundChain = () => chainOf(el).map((node) => {
+      const cs2 = getComputedStyle(node);
+      const bg2 = parse(cs2.backgroundColor);
+      const op2 = parseFloat(cs2.opacity);
+      if (!bg2 || bg2.a === 0) return null;
+      return `${node.tagName.toLowerCase()}.${(node.className || "").toString().trim().split(/\s+/).slice(0, 3).join(".")}` +
+             `[${hex({ ...bg2, a: bg2.a })}${bg2.a < 1 ? `/${bg2.a}` : ""}${isFinite(op2) && op2 < 1 ? ` op${op2}` : ""}]`;
+    }).filter(Boolean).slice(-4);
     measured.push({
       rect: { x: Math.round(r.left + window.scrollX), y: Math.round(r.top + window.scrollY),
               w: Math.round(r.width), h: Math.round(r.height) },
       text: txt.slice(0, 60),
       tag: el.tagName.toLowerCase(),
       cls: (el.className || "").toString().slice(0, 60),
+      chain: ratio(fgSolid, bg) < floor ? groundChain() : undefined,
       fg: hex(fgSolid), bg: hex(bg),
       size, weight, large,
       ratio: Math.round(ratio(fgSolid, bg) * 100) / 100,

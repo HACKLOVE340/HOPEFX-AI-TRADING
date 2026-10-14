@@ -420,7 +420,7 @@ const s: Record<string, React.CSSProperties> = {
   subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
   createBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: 'var(--text)', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: 'var(--accent-ink)', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   statsRow: { display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' },
   statCard: {
@@ -491,7 +491,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   saveBtn: {
     flex: 1, background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: 'var(--text)', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: 'var(--accent-ink)', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   cancelBtn: {
     flex: 1, background: 'var(--surface-hover)', border: 'none', borderRadius: 8,

@@ -232,7 +232,7 @@ export const ROLE_COLORS: Record<UserRole, string> = {
 
 export const ROLE_BADGE_STYLES: Record<UserRole, { bg: string; color: string; border: string }> = {
   user:       { bg: 'var(--raised)', color: 'var(--text-muted)', border: 'var(--border)' },
-  trader:     { bg: 'var(--accent-soft)', color: 'var(--focus)', border: 'var(--accent)' },
+  trader:     { bg: 'var(--accent-soft)', color: 'var(--link)', border: 'var(--accent)' },
   admin:      { bg: 'var(--raised)', color: 'var(--ai-model)', border: 'var(--ai-model)' },
   superadmin: { bg: 'var(--raised)', color: 'var(--loss)', border: 'var(--loss)' },
 };

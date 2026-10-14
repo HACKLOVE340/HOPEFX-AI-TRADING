@@ -287,7 +287,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           style={{
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
-            background: 'var(--accent)', color: 'var(--text)',
+            background: 'var(--accent)', color: 'var(--accent-ink)',
             opacity: (saving || !broadcast.title || !broadcast.body) ? 0.5 : 1,
           }}
         >

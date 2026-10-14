@@ -432,7 +432,7 @@ const clearBtnStyle: React.CSSProperties = {
   background: 'var(--loss)',
   border: 'none',
   borderRadius: 6,
-  color: 'var(--text)',
+  color: 'var(--on-danger)',
   cursor: 'pointer',
   fontSize: 'var(--fs-body)',
   fontWeight: 700,

@@ -703,7 +703,7 @@ const st: Record<string, React.CSSProperties> = {
   section:    { marginBottom: 28 },
   sectionTitle: { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: '0 0 12px' },
   card:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 16 },
-  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: 'var(--text)', border: 'none',
+  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
     borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' },
   backBtn:    { background: 'none', border: '1px solid var(--border-strong)', borderRadius: 6,
     color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '6px 14px', cursor: 'pointer' },

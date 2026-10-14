@@ -475,7 +475,7 @@ const s: Record<string, React.CSSProperties> = {
     position: 'relative' as const,
     width: '100%',
     paddingBottom: '60%',
-    background: '#060d18',
+    background: 'var(--surface)',
     borderRadius: 6,
     overflow: 'hidden',
     border: '1px solid var(--raised)',

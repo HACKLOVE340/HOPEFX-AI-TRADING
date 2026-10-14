@@ -477,7 +477,7 @@ const s: Record<string,React.CSSProperties> = {
   textarea:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',outline:'none',boxSizing:'border-box',resize:'vertical',fontFamily:'inherit'},
   inlineError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--loss)',marginTop:8},
   successMsg:{background:'rgba(74,222,128,0.1)',border:'1px solid var(--gain)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--gain)',marginTop:8},
-  saveBtn:{background:'var(--link)',border:'none',borderRadius:8,color:'var(--text)',cursor:'pointer',fontSize: 'var(--fs-body)',fontWeight:600,padding:'9px 20px'},
+  saveBtn:{background:'var(--link)',border:'none',borderRadius:8,color:'var(--accent-ink)',cursor:'pointer',fontSize: 'var(--fs-body)',fontWeight:600,padding:'9px 20px'},
   cancelBtn:{background:'transparent',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-dim)',cursor:'pointer',fontSize: 'var(--fs-body)',padding:'9px 16px'},
   statsGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))',gap:12,marginBottom:20},
   statCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:8,padding:'12px 16px'},

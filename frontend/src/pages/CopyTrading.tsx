@@ -313,7 +313,7 @@ const CopyTrading: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', marginBottom: 20 }}>Browse top traders and start copying to see your sessions here.</div>
               <button
                 onClick={() => setActiveTab('browse')}
-                style={{ background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '10px 24px' }}
+                style={{ background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '10px 24px' }}
               >
                 <Search size="1em" aria-hidden /> Browse Traders
               </button>
@@ -528,7 +528,7 @@ const s: Record<string, React.CSSProperties> = {
   summaryRow:    { display: 'flex', justifyContent: 'space-between', marginBottom: 10 },
   summaryLabel:  { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
   summaryVal:    { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' },
-  copyBtn:       { background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--sunken)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '12px 24px' },
+  copyBtn:       { background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--on-warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '12px 24px' },
   cancelBtn:     { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '12px 20px' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
   tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },

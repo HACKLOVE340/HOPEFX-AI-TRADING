@@ -485,14 +485,14 @@ export function AIChart({
       {/* ── Chart ──────────────────────────────────────────────────── */}
       <div className="relative" style={{ height }}>
         {(loading || analyzing) && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#060d18]/70 z-10 pointer-events-none">
+          <div className="absolute inset-0 flex items-center justify-center bg-[var(--surface)]/90 z-10 pointer-events-none">
             <span className="text-[11px] text-slate-500 animate-pulse">
               {loading ? 'Loading chart…' : 'Analysing…'}
             </span>
           </div>
         )}
         {chartError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 z-20 bg-[#060d18]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 z-20 bg-[var(--surface)]">
             <span className="text-[var(--bear)] text-[11px]"><AlertTriangle size="1em" aria-hidden /> {chartError}</span>
             <span className="text-slate-600 text-[10px]">Connect a data feed or load historical data</span>
           </div>

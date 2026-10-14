@@ -495,7 +495,7 @@ const actionBarStyle: React.CSSProperties = {
 
 const actionBtnStyle: React.CSSProperties = {
   background: 'var(--accent)', border: 'none', borderRadius: 6,
-  color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)',
+  color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)',
   fontWeight: 700, padding: '8px 16px',
 };
 

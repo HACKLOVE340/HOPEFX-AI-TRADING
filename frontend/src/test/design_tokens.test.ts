@@ -337,6 +337,11 @@ describe('F-38 — every text token clears AA on every surface it can land on', 
     // token was fine; the gate was simply not looking at it. A token nobody
     // measures is a token that cannot fail.
     '--info',
+    // F-109: `--focus` is the ring colour and call sites ALSO use it as ink —
+    // `/wallet`'s KYC link and `/superadmin`'s Admin Panel were rendering it at
+    // 4.05:1 on the light well. A token that is used as text is a text token,
+    // whether or not it was named after a ring.
+    '--focus',
   ];
   const SURFACES = ['--bg', '--surface', '--raised', '--sunken', '--surface-hover'];
 

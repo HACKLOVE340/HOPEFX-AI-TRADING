@@ -439,7 +439,7 @@
     --on-warn:       #fdf7ea;   /* on --warn */
 
     --link:          #7a5a17;
-    --focus:         #8a6d2f;
+    --focus:         #6b5220;   /* F-109: #8a6d2f measured 4.05:1 on the light well */
     --overlay:       rgba(28, 25, 18, .38);
     --info:          #0369a1;
 

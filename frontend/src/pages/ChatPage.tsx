@@ -192,7 +192,7 @@ const ChatPage: React.FC = () => {
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{room.name}</span>
                 </div>
                 {room.unread_count > 0 && (
-                  <span style={{ background: 'var(--link)', color: 'var(--text)', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
+                  <span style={{ background: 'var(--link)', color: 'var(--accent-ink)', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
                     {room.unread_count}
                   </span>
                 )}

@@ -174,7 +174,12 @@ ON_FILL = {
     "--loss": "--on-danger", "--failed": "--on-danger", "--bear": "--on-danger",
     "--gain": "--on-gain", "--ok": "--on-gain", "--bull": "--on-gain",
     "--warn": "--on-warn", "--degraded": "--on-warn",
-    "--accent": "--accent-ink", "--accent-soft": "--accent-ink",
+    "--accent": "--accent-ink",
+    # NOT `--accent-soft`. A translucent tint is not a solid fill: what is under
+    # it decides the ratio, and F-105 measured `--link` as the one ink that
+    # clears the floor on it. The first version of this table treated the tint
+    # as a fill and put `--accent-ink` (white in the light theme) on it — 1.16:1
+    # on /superadmin and 1.29:1 on /observability, caught by the next pass.
     "--link": "--accent-ink", "--focus": "--accent-ink", "--ai-model": "--accent-ink",
 }
 
@@ -321,6 +326,26 @@ def plan() -> list[dict]:
                     })
             chip_spans.add((start, end))
             kept.append((start, end))
+
+        # An ink on a SOLID semantic fill, whatever the ink is written as. The
+        # chip pass above only fires when BOTH halves are literals; this one
+        # fires when the fill is a token and the ink is a token that is wrong on
+        # it — `background: 'var(--link)', color: 'var(--text)'`, a gold button
+        # wearing the page's ink: 2.53:1 in the light theme, on /sub-accounts'
+        # "+ Sub-Account".
+        for start, end, body in style_objects(text):
+            if len(body) > 600:
+                continue
+            on_fill = on_fill_for(body)
+            if not on_fill:
+                continue
+            ink = re.search(rf"\b({'|'.join(INK_KEYS)})\s*:\s*['\"](var\(--[a-z-]+\)|{HEX})['\"]", body)
+            if not ink or ink.group(2) == f"var({on_fill})":
+                continue
+            at = start + 1 + ink.start(2)
+            edits.append({"file": rel, "kind": "on-fill-ink", "at": at,
+                          "before": ink.group(2), "after": f"var({on_fill})",
+                          "line": text[:at].count("\n") + 1})
 
         # Then every bare ink literal, inside or outside a style object.
         covered = set()

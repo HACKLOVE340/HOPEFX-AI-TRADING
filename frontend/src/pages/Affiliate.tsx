@@ -25,7 +25,7 @@ const MIN_WITHDRAWAL = 50;
 const fmt = (n:number|null|undefined,d=2) => (n == null || !Number.isFinite(n)) ? '—' : n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtUSD = (n:number|null|undefined) => (n == null || !Number.isFinite(n)) ? '—' : '$'+fmt(n);
 
-const statusBadge=(s:string)=>{ const m:Record<string,{bg:string;color:string}>={pending:{bg:'var(--accent-soft)',color:'var(--focus)'},converted:{bg:'var(--raised)',color:'var(--gain)'},paid:{bg:'var(--raised)',color:'var(--gain)'},expired:{bg:'var(--raised)',color:'var(--loss)'},cancelled:{bg:'var(--raised)',color:'var(--loss)'},active:{bg:'var(--raised)',color:'var(--gain)'}}; const c=m[s]??{bg:'var(--raised)',color:'var(--text-muted)'}; return <span style={{...st.badge,background:c.bg,color:c.color}}>{s}</span>; };
+const statusBadge=(s:string)=>{ const m:Record<string,{bg:string;color:string}>={pending:{bg:'var(--accent-soft)',color:'var(--link)'},converted:{bg:'var(--raised)',color:'var(--gain)'},paid:{bg:'var(--raised)',color:'var(--gain)'},expired:{bg:'var(--raised)',color:'var(--loss)'},cancelled:{bg:'var(--raised)',color:'var(--loss)'},active:{bg:'var(--raised)',color:'var(--gain)'}}; const c=m[s]??{bg:'var(--raised)',color:'var(--text-muted)'}; return <span style={{...st.badge,background:c.bg,color:c.color}}>{s}</span>; };
 const MetricCard:React.FC<{label:string;value:string;sub?:string}>=({label,value,sub})=>(<div style={st.metricCard}><div style={st.metricValue}>{value}</div><div style={st.metricLabel}>{label}</div>{sub&&<div style={st.metricSub}>{sub}</div>}</div>);
 
 /**
@@ -283,12 +283,12 @@ const st:Record<string,React.CSSProperties>={
   enrollCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:12,padding:'32px 28px',maxWidth:600},
   tierGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:12},
   tierCard:{background:'var(--surface)',borderRadius:8,padding:'14px 10px',textAlign:'center'},
-  primaryBtn:{padding:'10px 24px',background:'var(--link)',color:'var(--text)',border:'none',borderRadius:8,fontSize: 'var(--fs-body)',fontWeight:600,cursor:'pointer'},
+  primaryBtn:{padding:'10px 24px',background:'var(--link)',color:'var(--accent-ink)',border:'none',borderRadius:8,fontSize: 'var(--fs-body)',fontWeight:600,cursor:'pointer'},
   linkCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'16px 20px',marginBottom:24},
   linkLabel:{fontSize: 'var(--fs-body)',color:'var(--text-muted)',marginBottom:8,textTransform:'uppercase',letterSpacing:0.5},
   linkRow:{display:'flex',alignItems:'center',gap:12},
   linkCode:{flex:1,background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:6,padding:'8px 12px',fontSize: 'var(--fs-body)',color:'var(--focus)',wordBreak:'break-all'},
-  copyBtn:{padding:'8px 16px',background:'var(--link)',color:'var(--text)',border:'none',borderRadius:6,fontSize: 'var(--fs-body)',cursor:'pointer',whiteSpace:'nowrap'},
+  copyBtn:{padding:'8px 16px',background:'var(--link)',color:'var(--accent-ink)',border:'none',borderRadius:6,fontSize: 'var(--fs-body)',cursor:'pointer',whiteSpace:'nowrap'},
   tabs:{display:'flex',gap:4,marginBottom:20,borderBottom:'1px solid var(--border)'},
   tab:{padding:'10px 20px',background:'transparent',border:'none',color:'var(--text-muted)',fontSize: 'var(--fs-body)',cursor:'pointer',borderBottom:'2px solid transparent',fontWeight:500},
   tabActive:{color:'var(--link)',borderBottom:'2px solid #3b82f6'},

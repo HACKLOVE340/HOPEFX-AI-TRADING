@@ -278,7 +278,7 @@ const PriceAlerts: React.FC = () => {
         </button>
         <button onClick={() => setTab('live')} style={{ ...s.tab, ...(tab === 'live' ? s.tabActive : {}) }}>
           Live Triggers {wsTriggered.length > 0 && (
-            <span style={{ marginLeft: 6, background: 'var(--warn)', color: 'var(--text)', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
+            <span style={{ marginLeft: 6, background: 'var(--warn)', color: 'var(--on-warn)', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
               {wsTriggered.length}
             </span>
           )}
@@ -413,7 +413,7 @@ const s: Record<string, React.CSSProperties> = {
   header:           { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
   title:            { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:         { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
-  createBtn:        { background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
+  createBtn:        { background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
   card:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
   cardTitle:        { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' },
   formGrid:         { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 },
@@ -423,7 +423,7 @@ const s: Record<string, React.CSSProperties> = {
   channelRow:       { display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' },
   channelBtn:       { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', padding: '6px 14px', fontSize: 'var(--fs-body)'},
   channelBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
-  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
+  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: 'var(--on-gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
   tabs:             { display: 'flex', gap: 8, marginBottom: 16 },
   tab:              { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
   tabActive:        { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },

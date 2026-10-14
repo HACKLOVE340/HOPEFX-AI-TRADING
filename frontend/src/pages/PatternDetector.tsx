@@ -445,11 +445,11 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '5px 9px', cursor: 'pointer',
     fontWeight: 500,
   },
-  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: 'var(--text)' },
+  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: 'var(--accent-ink)' },
 
   scanBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 600,
+    color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 600,
     padding: '9px 22px', cursor: 'pointer', whiteSpace: 'nowrap',
   },
   scanBtnDisabled: { opacity: 0.6, cursor: 'not-allowed' },

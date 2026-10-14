@@ -536,7 +536,7 @@ const s: Record<string, React.CSSProperties> = {
   cardTitle:    { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' },
   cardText:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: '0 0 20px', lineHeight: 1.6 },
   btn:          { display: 'block', width: '100%', background: 'var(--link)', border: 'none',
-    borderRadius: 8, color: 'var(--text)', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
+    borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
     padding: '12px 0', transition: 'opacity 0.15s' },
   btnSecondary: { display: 'block', width: '100%', background: 'var(--surface-hover)', border: 'none',
     borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 500, cursor: 'pointer',

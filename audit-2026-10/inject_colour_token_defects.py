@@ -166,6 +166,13 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
         True,
     ),
     (
+        "F-109: light --focus goes back to #8a6d2f (4.05:1 wherever it is used as ink)",
+        CSS,
+        "    --focus:         #6b5220;",
+        "    --focus:         #8a6d2f;",
+        True,
+    ),
+    (
         "F-106: the AI surface stops declaring --bear, so the light theme hands a dark surface its own red",
         CSS,
         "    --bear:          #f54966;\n    --info:          #7dd3fc;\n",

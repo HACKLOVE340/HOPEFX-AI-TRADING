@@ -543,7 +543,7 @@ const PricingPage: React.FC = () => {
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
           {!isAuth && (
             <Link to="/register" style={{
-              padding: '12px 32px', background: 'var(--accent)', color: 'var(--text)', border: 'none',
+              padding: '12px 32px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-value)', fontWeight: 700, textDecoration: 'none', display: 'inline-block',
             }}>
               Start for free

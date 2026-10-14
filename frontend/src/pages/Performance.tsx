@@ -470,7 +470,7 @@ const Performance: React.FC = () => {
               description="Make your first trade to start tracking equity curve, Sharpe ratio, win rate, and drawdown metrics."
               action={
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
+                  <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
                     <Zap size="1em" aria-hidden /> Start Trading
                   </Link>
                   <Link to="/ai-strategy" style={{ padding: '8px 18px', background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-block' }}>

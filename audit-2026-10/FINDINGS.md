@@ -4477,7 +4477,9 @@ can-fail rule feeds the regexes the shape that shipped.
 
 **Evidence:** the rendered `1.00:1` rows; `audit-2026-10/codemod_same_hue_chips.py` (57 rewrites, re-runnable and
 reviewable); `frontend/src/test/no_chip_is_its_own_ink.test.ts`; the tint table above.| 54 | **F-109 OPEN** a class string inks a solid hue fill with theme text, and the deep ground steps (800–950) are still literals | measured 2026-10-14 | `bg-[var(--accent)]` + `text-[var(--text)]` = **2.88:1** on `/auto-heal` and **2.53:1** on `/sub-accounts` (light `--text` is dark, `--accent` is dark there); `bg-green-900/40` + `text-[var(--gain)]` = **1.27:1** on `/superadmin`. Takes the same on-colour rule the style-object form got, in the class form, plus the deep steps onto `--raised`. |
-| 55 | **F-110 OPEN** a literal that reaches an ink position through a variable is not in an ink position, so the sweep and the gate both miss it | measured 2026-10-14 | `/pattern-detector` **33** examples of `#f87171` on `#e7595d` (1.27:1) and `#4ade80` on `#2fbf71` (1.37:1) — ternaries and tone-map values, plus dark literal panels; `/observability` 24, mostly `#57534a` on `#363b43` (1.48:1), a literal dark panel (F-103's ledger). Needs a dataflow-aware rule or a per-site sweep; the measured list is the work order. |
+| 55 | **F-110 OPEN** a literal that reaches an ink position through a variable is not in an ink position, so the sweep and the gate both miss it | measured 2026-10-14 | `/pattern-detector` **33** examples of `#f87171` on `#e7595d` (1.27:1) and `#4ade80` on `#2fbf71` (1.37:1) — ternaries and tone-map values, plus dark literal panels; `/observability` 24, mostly `#57534a` on `#363b43` (1.48:1), a literal dark panel (F-103's ledger). Needs a dataflow-aware rule or a per-site sweep; the measured list is the work order. || 56 | **F-109** a class or style object that puts an ink on a SOLID semantic fill, and `--focus` used as ink at 4.05:1 | **FIXED 2026-10-14** | `background: 'var(--link)', color: 'var(--text)'` = **2.53:1** on `/sub-accounts`’ “+ Sub-Account” and **2.88:1** on `/auto-heal`’s “Integrity Scan”; `var(--accent-ink)` on the `--accent-soft` TINT 1.16:1 — a translucent tint is not a fill, and the first version of the rule treated it as one, caught by the next rendered pass. 87 style objects took their fill’s own on-colour; light `--focus` went 4.05:1 → 6.12:1 and is now in the gate. |
+| 57 | **F-110 OPEN** a literal that reaches an ink position through a variable, and a dark literal panel under theme ink | measured 2026-10-14 | `/pattern-detector` **31** examples: `#f87171` on `#e7595d` (1.27:1) and `#4ade80` on `#2fbf71` (1.37:1) — ternaries and tone-map values the syntactic scan cannot see. `/observability` **23**: one literal dark terminal subtree, `pages/Trading.tsx:1063` `bg-[#060d18] text-slate-200`, renders under theme ink at 1.48:1. `/auto-heal` 1: `--loss` on a light red wash 4.45:1. |
+| 58 | **F-111 OPEN** a deliberately dark subtree in a light theme needs a scope, not literals | measured 2026-10-14 | `pages/Trading.tsx:1063`, `components/panels/NewsTicker.tsx:49`, `pages/GeopoliticalRiskPage.tsx:478`, `features/chart-bot/components/NuclearDashboard.tsx:208`, `NuclearExplainPanel.tsx:265`, `NuclearMobileView.tsx:199` and `features/chart-bot/utils/design-tokens.ts:14` all paint `#060d18` panels. With theme-aware ink inside them (F-107) they invert in the light theme: 1.48:1. F-100 answered this for the AI well with `[data-surface="ai"]`; the terminal needs the same answer, which is a design decision with an owner. |
 
 ## F-106 — the AI surface inherited five hues from a theme it does not use
 
@@ -4637,10 +4639,13 @@ elements, 14 distinct grounds):
 | `/docs` | 11 → 5 → **0** | — |
 | `/risk-calc` | 1 → 1 → **0** | — |
 | `/profile/:id` | 0 → 0 → **0** | — |
-| **total** | **195 → 104 → 87** | |
+| **total** | **195 → 104 → 87 → 79 → 74** | |
 
-The four clean routes are the check that this is progress and not a different
-set of failures. The two remaining shapes are named above (F-110's tone-map
+The **seven** clean routes (`/ai-strategy`, `/docs`, `/risk-calc`, `/profile/:id`,
+`/sub-accounts`, `/wallet`, `/notifications`) are the check that this is progress
+and not a different set of failures; the last two columns added
+F-109's fix and caught its one over-application, which is what re-measuring is
+for. The two remaining shapes are named above (F-110's tone-map
 literals; F-103's deep literal panels and the solid-fill inks on them), and both
 have a measured example attached to the row rather than a description.
 

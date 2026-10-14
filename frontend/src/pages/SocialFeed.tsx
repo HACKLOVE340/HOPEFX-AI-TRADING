@@ -414,7 +414,7 @@ const s: Record<string, React.CSSProperties> = {
   commentsSection:{ borderTop: '1px solid var(--border-strong)', marginTop: 12, paddingTop: 12 },
   comment:        { padding: '6px 0', borderBottom: '1px solid var(--hairline)' },
   commentInput:   { flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' },
-  commentBtn:     { background: 'var(--link)', border: 'none', borderRadius: 6, color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px' },
+  commentBtn:     { background: 'var(--link)', border: 'none', borderRadius: 6, color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px' },
   dim:            { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 },
   loadMoreBtn:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '10px 28px' },
   infoBanner:     { marginTop: 24, background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)' },

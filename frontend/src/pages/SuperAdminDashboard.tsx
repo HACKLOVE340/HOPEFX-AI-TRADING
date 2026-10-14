@@ -460,7 +460,7 @@ const SuperAdminDashboard: React.FC = () => {
                       killSwitchActive
                         ? 'bg-red-950/60 border-red-700'
                         : engineHealth.running
-                        ? 'bg-green-950/60 border-green-700'
+                        ? 'bg-[var(--raised)] border border-[var(--gain)]'
                         : 'bg-terminal-raised border-terminal-border'
                     }`}>
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
@@ -497,9 +497,9 @@ const SuperAdminDashboard: React.FC = () => {
                       <Spinner size={10} /> engine…
                     </div>
                   )}
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-950/60 border border-green-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-                    <span className="text-green-400 text-2xs font-bold">LIVE</span>
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--raised)] border border-[var(--gain)]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--gain)] animate-pulse" />
+                    <span className="text-[var(--gain)] text-2xs font-bold">LIVE</span>
                   </div>
                 </div>
               </div>

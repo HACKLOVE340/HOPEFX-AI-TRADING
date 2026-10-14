@@ -546,12 +546,12 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
       </div>
       <div className="relative">
         {loading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#060d18]/80 z-10">
-            <span className="text-[11px] text-slate-500 animate-pulse">Loading chart…</span>
+          <div className="absolute inset-0 flex items-center justify-center bg-[var(--surface)]/95 z-10">
+            <span className="text-[11px] text-[var(--text-muted)] animate-pulse">Loading chart…</span>
           </div>
         )}
         {chartError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 bg-[#060d18]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 bg-[var(--surface)]">
             <span className="text-[var(--bear)] text-[12px]"><AlertTriangle size="1em" aria-hidden /> {chartError}</span>
             <span className="text-slate-600 text-[10px]">Connect a market data feed or choose available history</span>
             {availableTimeframes.map((tf) => (

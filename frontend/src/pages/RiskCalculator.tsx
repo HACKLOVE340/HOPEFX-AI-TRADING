@@ -588,7 +588,7 @@ const RiskCalculator: React.FC = () => {
                   style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' }}
                 />
                 <button onClick={() => void handleSave()} disabled={saving}
-                  style={{ padding: '6px 14px', background: 'var(--accent)', color: 'var(--text)', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                  style={{ padding: '6px 14px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                   {saving ? '…' : <><Save size="1em" aria-hidden /> Save</>}
                 </button>
                 {saveMsg && <span style={{ fontSize: 'var(--fs-label)', color: saveMsg.ok ? 'var(--gain)' : 'var(--loss)', alignSelf: 'center' }}>

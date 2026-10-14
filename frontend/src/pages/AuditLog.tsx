@@ -237,7 +237,7 @@ const AuditLog: React.FC = () => {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button onClick={() => navigate('/audit-progress')}
               title="Every finding, review surface, captured frame and injected-defect harness this audit has produced"
-              style={{ padding: '6px 13px', background: 'var(--accent-soft)', border: '1px solid var(--border-strong)', borderRadius: 7, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'var(--accent-soft)', border: '1px solid var(--border-strong)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Microscope size="1em" aria-hidden /> Audit Progress
             </button>
             <button onClick={() => navigate('/security')}
@@ -372,7 +372,7 @@ const s: Record<string, React.CSSProperties> = {
     background: 'var(--link)',
     border: 'none',
     borderRadius: 6,
-    color: 'var(--text)',
+    color: 'var(--accent-ink)',
     cursor: 'pointer',
     fontSize: 'var(--fs-body)',
     fontWeight: 600,

@@ -605,7 +605,7 @@ const s: Record<string, React.CSSProperties> = {
   sectionTitle: { color: 'var(--text, var(--text-strong))', fontSize: 'var(--fs-value)', fontWeight: 600, marginBottom: 12 },
   primaryBtn: {
     alignItems: 'center', background: 'var(--link)', border: 'none', borderRadius: 6,
-    color: 'var(--text)', cursor: 'pointer', display: 'flex', fontSize: 'var(--fs-body)', fontWeight: 600,
+    color: 'var(--accent-ink)', cursor: 'pointer', display: 'flex', fontSize: 'var(--fs-body)', fontWeight: 600,
     gap: 6, padding: '7px 16px',
   },
   secondaryBtn: {

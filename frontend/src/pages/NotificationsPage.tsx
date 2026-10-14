@@ -150,7 +150,7 @@ const NotificationsPage: React.FC = () => {
          last two colour literals in this file. */
       badge={unreadCount > 0 ? (
         <span style={{
-          fontSize: 'var(--fs-label)', background: 'var(--link)', color: 'var(--bg)',
+          fontSize: 'var(--fs-label)', background: 'var(--link)', color: 'var(--accent-ink)',
           borderRadius: 12, padding: '2px 8px', fontWeight: 700,
         }}>
           {unreadCount}
@@ -242,7 +242,7 @@ const NotificationsPage: React.FC = () => {
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{fmtDateTime(n.created_at)}</span>
                 <button
                   onClick={e => { e.stopPropagation(); deleteNotif(n.id); }}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-value)', lineHeight: 1, padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)', lineHeight: 1, padding: 0 }}
                   title="Delete"
                 >×</button>
               </div>

@@ -580,8 +580,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             'w-full py-2.5 rounded font-bold text-[13px] border-none transition-colors',
             'disabled:opacity-40 disabled:cursor-not-allowed',
             side === 'buy'
-              ? 'bg-[var(--bull)] text-[var(--surface)] hover:bg-[#00c853]'
-              : 'bg-[var(--bear)] text-white hover:bg-[#d50000]',
+              ? 'bg-[var(--bull)] text-[var(--on-gain)] hover:brightness-110'
+              : 'bg-[var(--bear)] text-[var(--on-danger)] hover:brightness-110',
           )}
         >
           {isBlackout

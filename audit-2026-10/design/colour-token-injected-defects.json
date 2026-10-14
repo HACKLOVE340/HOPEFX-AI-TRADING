@@ -13,9 +13,9 @@
     "frontend/src/pages/superadmin/ui.tsx",
     "frontend/tailwind.config.ts"
   ],
-  "at": "2026-10-14T07:26:31.214837+00:00",
-  "injected": 21,
-  "caught": 19,
+  "at": "2026-10-14T07:35:03.839226+00:00",
+  "injected": 22,
+  "caught": 20,
   "expected_green": 2,
   "survived": [],
   "bad": 0,
@@ -76,8 +76,8 @@
       "verdict": "ok",
       "named_the_rule": false,
       "tail": [
-        "    \u001b[90m598|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
-        "    \u001b[90m599|\u001b[39m       )\u001b[33m;\u001b[39m",
+        "    \u001b[90m603|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
+        "    \u001b[90m604|\u001b[39m       )\u001b[33m;\u001b[39m",
         "",
         "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
       ]
@@ -147,6 +147,14 @@
         "",
         "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
       ]
+    },
+    {
+      "label": "F-109: light --focus goes back to #8a6d2f (4.05:1 wherever it is used as ink)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
     },
     {
       "label": "F-106: the AI surface stops declaring --bear, so the light theme hands a dark surface its own red",
