@@ -194,7 +194,7 @@ export const GlobalAttackMap: React.FC<GlobalAttackMapProps> = ({
         <span style={countStyle}>{Object.keys(attacks).length} active threats</span>
       </div>
 
-      <div style={{ position: 'relative', height }}>
+      <div data-surface="ai" style={{ position: 'relative', height }}>
         {/* Leaflet CSS injected inline so no separate import is needed */}
         <style>{LEAFLET_CSS}</style>
 

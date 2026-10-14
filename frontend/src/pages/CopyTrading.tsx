@@ -519,7 +519,7 @@ const s: Record<string, React.CSSProperties> = {
   metricVal:     { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
   metricLbl:     { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 },
   leaderFooter:  { display: 'flex', justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid var(--border-strong)' },
-  allocationCard:{ background: 'var(--raised)', border: '1px solid #f59e0b55', borderRadius: 12, padding: 24 },
+  allocationCard:{ background: 'var(--raised)', border: '1px solid rgb(var(--warn-rgb) / 0.33)', borderRadius: 12, padding: 24 },
   cardTitle:     { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 20px' },
   allocationGrid:{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 },
   label:         { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 },

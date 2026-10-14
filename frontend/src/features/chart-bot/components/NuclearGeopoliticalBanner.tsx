@@ -97,6 +97,7 @@ const NuclearGeopoliticalBanner = memo(({ onClickExplain }: Props) => {
 
   return (
     <div
+      data-surface="ai"
       ref={flashRef}
       className={isAlert ? 'nuclear-flash-active' : ''}
       style={{

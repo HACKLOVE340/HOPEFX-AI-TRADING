@@ -263,7 +263,7 @@ const titleStyle: React.CSSProperties = {
 };
 
 const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
-  background: hasPending ? '#facc1522' : 'var(--raised)',
+  background: hasPending ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'var(--raised)',
   color: hasPending ? 'var(--warn)' : 'var(--text-muted)',
   border: `1px solid ${hasPending ? 'var(--warn)' : '#334155'}`,
   borderRadius: 12,
@@ -273,7 +273,7 @@ const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
 });
 
 const errorStyle: React.CSSProperties = {
-  background: '#ef444422',
+  background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))',
   border: '1px solid var(--loss)',
   borderRadius: 6,
   color: 'var(--loss)',

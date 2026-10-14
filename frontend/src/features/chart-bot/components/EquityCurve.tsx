@@ -428,10 +428,12 @@ const styles: Record<string, React.CSSProperties> = {
   ddLabel: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 9,
-    color: COLORS.loss.base,
+    // F-111: this label carried the loss red at 70% opacity, which measured
+    // 2.86:1 on the drawdown pane's own #0a1628 — a faded ink is what failed,
+    // not the hue. --loss is the palette's dark-ground red (#e7595d: 5.17:1).
+    color: 'var(--loss)',
     letterSpacing: '0.1em',
     padding: '4px 8px 0',
-    opacity: 0.7,
   },
   legend: {
     display: 'flex',

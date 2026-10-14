@@ -232,7 +232,7 @@ const Marketplace: React.FC = () => {
       actions={
         <button
           onClick={() => navigate('/ai-strategy')}
-          style={{ background:'rgb(var(--ai-model-rgb) / 0.12)', border:'1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius:8, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'8px 18px', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}
+          style={{ background:'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border:'1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius:8, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'8px 18px', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}
         >
           <Bot size={14} aria-hidden />
           Build Your Own Strategy

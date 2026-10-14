@@ -274,7 +274,11 @@ const CustomIndicators: React.FC = () => {
           <div style={s.divider} />
           <label id="customindicators-save-as-label" htmlFor="customindicators-save-as" style={s.label}>Save as</label>
           <input id="customindicators-save-as" aria-labelledby="customindicators-save-as-label" style={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="My EMA Ratio" />
-          <button style={{ ...s.btn, background:'var(--border-strong)', marginTop:8 }} onClick={save}>Save Indicator</button>
+          {/* F-122: the override repainted the ground but s.btn's ink (--accent-ink)
+              stayed, and --border-strong is a BORDER token with no ink partner:
+              white on #bfbab0 measured 1.93:1. A secondary button is a raised
+              ground with the body ink — both halves move together. */}
+          <button style={{ ...s.btn, background:'var(--raised)', border:'1px solid var(--border-strong)', color:'var(--text)', marginTop:8 }} onClick={save}>Save Indicator</button>
         </div>
 
         {/* Preview chart */}

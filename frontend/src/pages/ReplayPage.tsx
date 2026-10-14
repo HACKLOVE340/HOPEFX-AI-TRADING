@@ -383,7 +383,7 @@ const ReplayPage: React.FC = () => {
               <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/walk-forward"
-              style={{ padding: '7px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', color: 'var(--ai-model)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', color: 'var(--ai-model)', border: '1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/ai-strategy"
@@ -401,7 +401,7 @@ const ReplayPage: React.FC = () => {
 
       {/* Create form */}
       {showCreate && (
-        <div style={{ background: 'var(--raised)', border: '1px solid #3b82f644', borderRadius: 12,
+        <div style={{ background: 'var(--raised)', border: '1px solid rgb(var(--info-rgb) / 0.27)', borderRadius: 12,
           padding: 20, marginBottom: 20 }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>New Replay Session</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 12 }}>
@@ -500,8 +500,8 @@ const ReplayPage: React.FC = () => {
                   {Number.isFinite(selected.pnl) ? `${selected.pnl >= 0 ? '+' : ''}${selected.pnl.toFixed(2)}` : '—'}
                 </div>
                 <button onClick={() => deleteMut.mutate(selected.session_id)}
-                  style={{ padding: '6px 10px', background: '#ef444422', color: 'var(--loss)',
-                    border: '1px solid #ef444444', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                  style={{ padding: '6px 10px', background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))', color: 'var(--loss)',
+                    border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                   Delete
                 </button>
                 <button onClick={() => setSelected(null)}

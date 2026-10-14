@@ -303,7 +303,7 @@ const OverviewSection: React.FC = () => {
             ].map(m => (
               <div key={m.label} style={{
                 background: 'var(--raised)', borderRadius: 8, padding: '12px 14px',
-                border: `1px solid ${m.ok ? '#16a34a33' : '#dc262633'}`,
+                border: `1px solid ${m.ok ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
               }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{m.label}</div>
                 <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: m.ok ? 'var(--gain)' : 'var(--loss)' }}>{m.value}</div>

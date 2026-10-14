@@ -243,14 +243,17 @@ const PropFirmTracker: React.FC = () => {
     : status.paused ? <AlertTriangle size="1em" aria-label="Paused" />
     : <CheckCircle2 size="1em" aria-label="Within limits" />;
 
+  /* F-122: the kill-switch branch painted --loss on --loss — the ink WAS the
+     ground. Each solid fill now carries its own on-colour; the paused branch
+     keeps its fixed dark well (#fcd34d on #431407 = 10.85:1). */
   const bannerStyle: React.CSSProperties = !status ? {} : {
-    background: status.kill_switch_active ? tokenColor('--loss')
+    background: status.kill_switch_active ? 'var(--loss)'
       : status.paused ? '#431407'
-      : tokenColor('--gain'),
-    border: `1px solid ${status.kill_switch_active ? tokenColor('--loss') : status.paused ? tokenColor('--warn') : tokenColor('--gain')}`,
-    color: status.kill_switch_active ? tokenColor('--loss')
+      : 'var(--gain)',
+    border: `1px solid ${status.kill_switch_active ? 'var(--loss)' : status.paused ? 'var(--warn)' : 'var(--gain)'}`,
+    color: status.kill_switch_active ? 'var(--on-danger)'
       : status.paused ? '#fcd34d'
-      : '#86efac',
+      : 'var(--on-gain)',
   };
 
   const errorMsg = error ? extractApiError(error, 'An error occurred') : null;

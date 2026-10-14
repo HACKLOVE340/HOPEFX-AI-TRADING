@@ -269,6 +269,21 @@
     --on-gain:       #06120c;   /* on --gain */
     --on-warn:       #1a1206;   /* on --warn */
 
+    /* Fixed dark brand surfaces: the app-store badges, the nuclear slide-over,
+       the geo sidebar. These describe the SURFACE, not the theme, so the light
+       block below deliberately does NOT override them — an ink that inverted
+       with the theme would be black-on-black on a black badge in light mode.
+       The ink is light in every theme. */
+    --solid:         rgba(6, 13, 24, .97);
+    --on-solid:      #f4f2ee;   /* on --solid — 15.22:1 */
+    --on-solid-dim:  #a8adb8;   /* on --solid, de-emphasised — 5.48:1 */
+
+    /* Brand coin marks. The mark keeps the brand colour; the INK flips with the
+       theme (see the light block), because the ink sits on a card ground. */
+    --coin-btc:      #f7931a;   /* 8.47:1 on #0b0d10 */
+    --coin-eth:      #8fa6ff;   /* 8.40:1 */
+    --coin-usdt:     #35d0a0;   /* 9.90:1 */
+
     --focus:         #e3c584;   /* focus ring, never reused as decoration   */
     --overlay:       rgba(5, 6, 8, .62);
     --info:          #7dd3fc;
@@ -448,6 +463,19 @@
     --on-gain:       #f2fbf6;   /* on --gain */
     --on-warn:       #fdf7ea;   /* on --warn */
 
+    --coin-btc:      #99500c;   /* 5.99:1 on white — brand ink for light grounds */
+    --coin-eth:      #3c56b8;   /* 6.53:1 */
+    --coin-usdt:     #12775a;   /* 5.51:1 */
+
+    /* Restated here, IDENTICAL to the base block, because the light theme is
+       required to redefine every base colour token — and the test below
+       asserts these three stay byte-identical. They describe a surface that is
+       dark in every theme; an ink that followed the theme would be black on a
+       black badge in light mode. */
+    --solid:         rgba(6, 13, 24, .97);
+    --on-solid:      #f4f2ee;
+    --on-solid-dim:  #a8adb8;
+
     --link:          #7a5a17;
     --focus:         #6b5220;   /* F-109: #8a6d2f measured 4.05:1 on the light well */
     --overlay:       rgba(28, 25, 18, .38);
@@ -490,10 +518,10 @@
     --bear-rgb:          194 47 47;
     --border-strong-rgb: 191 186 176;
     --gain:  #147745;
-    --loss:  #bf353a;
+    --loss:  #b52f34;   /* F-122: was #bf353a — 4.29:1 on its own 10% tint */
     --warn:  #87620e;
     --gain-rgb:          20 119 69;
-    --loss-rgb:          191 53 58;
+    --loss-rgb:          181 47 52;
     --warn-rgb:          135 98 14;
     --link-rgb:          122 90 23;
     --ai-model-rgb:      109 67 214;

@@ -221,9 +221,9 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           </div>
           <div style={{
             padding: '3px 10px', borderRadius: 20, fontSize: 'var(--fs-label)', fontWeight: 700,
-            background: maint.maintenance_mode ? '#f59e0b20' : '#22c55e20',
+            background: maint.maintenance_mode ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'color-mix(in srgb, var(--gain) 13%, var(--surface))',
             color: maint.maintenance_mode ? 'var(--warn)' : 'var(--gain)',
-            border: `1px solid ${maint.maintenance_mode ? '#f59e0b40' : '#22c55e40'}`,
+            border: `1px solid ${maint.maintenance_mode ? 'rgb(var(--warn-rgb) / 0.25)' : 'rgb(var(--gain-rgb) / 0.25)'}`,
           }}>
             {maint.maintenance_mode ? 'ON' : 'OFF'}
           </div>
@@ -244,7 +244,10 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
             background: maint.maintenance_mode ? 'var(--gain)' : 'var(--warn)',
-            color: 'var(--text)', opacity: saving ? 0.7 : 1,
+            // F-122: body ink (#23211c) on --warn measured 2.90:1. A solid
+            // fill carries its own on-colour, and the two states differ.
+            color: maint.maintenance_mode ? 'var(--on-gain)' : 'var(--on-warn)',
+            opacity: saving ? 0.7 : 1,
           }}
         >
           {maint.maintenance_mode

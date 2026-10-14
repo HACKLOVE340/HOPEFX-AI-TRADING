@@ -57,7 +57,11 @@ function regimeColor(r?: string): string {
   if (l.includes('bull') || l.includes('trend_up'))   return 'var(--bull)';
   if (l.includes('bear') || l.includes('trend_down')) return 'var(--bear)';
   if (l.includes('range') || l.includes('chop'))      return 'var(--warn)';
-  return 'var(--q-mine)';
+  // F-122: an unrecognised regime fell through to --q-mine, which has no
+  // triplet and no light-palette value — #1063d0 measured 3.44:1 on this
+  // page's own dark ground. `chart-api.ts` defaults an unknown regime to
+  // 'ranging', so the fall-through is the COMMON case, not the rare one.
+  return 'var(--info)';
 }
 
 // ── Regime strip ──────────────────────────────────────────────────────────────

@@ -152,7 +152,7 @@ const TradingEngineSection: React.FC = () => {
         // F-105's rule: the hue belongs to the ink and the edge, the ground stays
         // a palette surface, which is the pair the F-38 gate measures.
         const bgColor    = 'var(--raised)';
-        const borderColor = isRunning ? '#16a34a44' : isStandby ? '#d9770644' : '#dc262644';
+        const borderColor = isRunning ? 'rgb(var(--gain-rgb) / 0.27)' : isStandby ? 'rgb(var(--warn-rgb) / 0.27)' : 'rgb(var(--loss-rgb) / 0.27)';
         return (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap',
@@ -184,9 +184,14 @@ const TradingEngineSection: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 4 }}>
               <span style={{
                 fontSize: 'var(--fs-label)', fontWeight: 800, padding: '2px 8px', borderRadius: 4,
-                background: status.last_signal_direction === 'buy' ? '#052e1688' : '#450a0a88',
-                color: status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)',
-                border: `1px solid ${status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)'}`,
+                // Was a 53% dark-green veil with the role ink on it, so a light
+                // theme read --gain on #7b9a86. A signal chip says one thing, so
+                // it is a SOLID role fill carrying that fill's own on-colour:
+                // the veil-cap question disappears (5.3:1 / 6.5:1 light,
+                // 8.0:1 / 4.1:1 dark) and the chip is legible in both themes.
+                background: status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)',
+                color: status.last_signal_direction === 'buy' ? 'var(--on-gain)' : 'var(--on-danger)',
+                border: 'none',
                 textTransform: 'uppercase' as const,
               }}>
                 {status.last_signal_direction === 'buy' ? '▲' : '▼'} {status.last_signal_direction}

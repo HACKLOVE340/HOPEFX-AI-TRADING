@@ -17,7 +17,9 @@ interface Commission { commission_id: string; referral_id: string; amount: numbe
 interface LeaderboardEntry { rank: number; affiliate_id: string; code: string; level: string; total_commissions: number; converted_referrals: number; }
 type Tab = 'overview'|'referrals'|'commissions'|'leaderboard';
 
-const LEVEL_COLORS: Record<string,string> = { bronze:'#cd7f32', silver:'var(--text-dim)', gold:'var(--warn)', platinum:'var(--ai-model)' };
+/* F-122: bronze was a literal (#cd7f32 = 3.14:1 on white). --rank-bronze
+   is already theme-aware — #c9752f dark / #99501c light, 5.97:1 on white. */
+const LEVEL_COLORS: Record<string,string> = { bronze:'var(--rank-bronze)', silver:'var(--text-dim)', gold:'var(--warn)', platinum:'var(--ai-model)' };
 const LEVEL_RATES: Record<string,string>  = { bronze:'10%', silver:'15%', gold:'20%', platinum:'25%' };
 /** Stated on the panel and now enforced before the request is sent. */
 const MIN_WITHDRAWAL = 50;

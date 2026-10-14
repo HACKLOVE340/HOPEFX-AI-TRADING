@@ -266,7 +266,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
 
         <div style={{
           width: 48, height: 48, borderRadius: '50%',
-          background: '#ff3b5c22', border: '1px solid #ff3b5c44',
+          background: 'rgb(var(--loss-rgb) / 0.13)', border: '1px solid rgb(var(--loss-rgb) / 0.27)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           marginBottom: 16,
         }}>

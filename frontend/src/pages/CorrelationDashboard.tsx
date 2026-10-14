@@ -98,7 +98,7 @@ const CorrelationDashboard: React.FC = () => {
           <div style={{ width:1, height:24, background:'var(--surface-hover)', margin:'0 4px' }} />
           <button
             onClick={() => navigate('/ai-strategy')}
-            style={{ background:'rgb(var(--ai-model-rgb) / 0.12)', border:'1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'5px 12px', cursor:'pointer' }}
+            style={{ background:'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border:'1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'5px 12px', cursor:'pointer' }}
           >
             <Bot size="1em" aria-hidden /> Generate Strategy
           </button>
@@ -194,7 +194,7 @@ const CorrelationDashboard: React.FC = () => {
                   <div style={s.cardTitle}>Key Insights</div>
                   <button
                     onClick={() => navigate('/ai-strategy')}
-                    style={{ background:'rgb(var(--ai-model-rgb) / 0.12)', border:'1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-label)', fontWeight:700, padding:'4px 10px', cursor:'pointer' }}
+                    style={{ background:'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border:'1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-label)', fontWeight:700, padding:'4px 10px', cursor:'pointer' }}
                   >
                     <Bot size="1em" aria-hidden /> Build Strategy from Insights
                   </button>

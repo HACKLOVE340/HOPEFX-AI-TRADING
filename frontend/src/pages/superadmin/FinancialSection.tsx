@@ -69,7 +69,7 @@ const Flash: React.FC<{ msg: string; ok: boolean; onClear: () => void }> = ({ ms
       padding: '11px 16px', borderRadius: 8, marginBottom: 12,
       background: isErr ? 'var(--loss)' : 'var(--gain)',
       color: isErr ? 'var(--on-danger)' : 'var(--on-gain)',
-      fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? '#dc262633' : '#16a34a33'}`,
+      fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? 'rgb(var(--loss-rgb) / 0.2)' : 'rgb(var(--gain-rgb) / 0.2)'}`,
     }}>
       <span>{msg}</span>
       <button onClick={onClear} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-value)', marginLeft: 12 }}>×</button>
@@ -673,7 +673,7 @@ const RefundPolicyPanel: React.FC = () => {
         style={{
           display: 'flex', gap: 10, alignItems: 'flex-start',
           padding: '12px 14px', marginBottom: 18,
-          background: '#f59e0b14', border: '1px solid #f59e0b3a', borderRadius: 10,
+          background: 'rgb(var(--warn-rgb) / 0.08)', border: '1px solid rgb(var(--warn-rgb) / 0.23)', borderRadius: 10,
         }}
       >
         <AlertTriangle size={16} color="var(--warn)" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
@@ -707,8 +707,8 @@ const RefundPolicyPanel: React.FC = () => {
                   // 44px minimum target height — the whole row is the control,
                   // not just the radio dot.
                   minHeight: 44, padding: '14px 16px',
-                  background: active ? '#f59e0b14' : 'var(--surface)',
-                  border: `1px solid ${active ? '#f59e0b66' : 'var(--raised)'}`,
+                  background: active ? 'rgb(var(--warn-rgb) / 0.08)' : 'var(--surface)',
+                  border: `1px solid ${active ? 'rgb(var(--warn-rgb) / 0.4)' : 'var(--raised)'}`,
                   borderRadius: 10, cursor: 'pointer',
                   transition: 'background 200ms, border-color 200ms',
                 }}
@@ -732,7 +732,7 @@ const RefundPolicyPanel: React.FC = () => {
                     {opt.recommended === 'true' && (
                       <span style={{
                         fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase',
-                        color: 'var(--gain)', background: '#22c55e1a', border: '1px solid #22c55e3a',
+                        color: 'var(--gain)', background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))',
                         borderRadius: 999, padding: '2px 8px',
                       }}>
                         Recommended

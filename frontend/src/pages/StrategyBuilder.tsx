@@ -82,14 +82,14 @@ const StrategyBuilder: React.FC = () => {
     <PageShell title="Strategy Builder" width="standard">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
 
-        <button onClick={() => setShowCatalog((v) => !v)} style={{ padding: '6px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+        <button onClick={() => setShowCatalog((v) => !v)} style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
           {showCatalog ? 'Hide' : 'Show'} node catalogue
         </button>
       </div>
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading templates…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {showCatalog && (

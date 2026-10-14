@@ -135,7 +135,7 @@ const NuclearDashboard = memo(() => {
   if (isMobile) return <NuclearMobileView />;
 
   return (
-    <div style={s.root}>
+    <div data-surface="ai" style={s.root}>
       {/* Nuclear alert overlay (fixed, above everything) */}
       <NuclearAlertOverlay />
 
@@ -242,6 +242,6 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
     overflowY: 'auto',
     borderLeft: '1px solid var(--raised)',
-    background: 'rgba(6,13,24,0.97)',
+    background: 'var(--solid)',
   },
 };

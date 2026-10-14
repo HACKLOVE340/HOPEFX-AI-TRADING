@@ -775,8 +775,8 @@ const PatchHistoryPanel: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {patches.slice().reverse().map((p, i) => (
             <div key={i} style={{
-              background: p.success ? '#052e1622' : '#450a0a22',
-              border: `1px solid ${p.success ? '#16a34a33' : '#dc262633'}`,
+              background: p.success ? 'rgb(var(--gain-rgb) / 0.13)' : 'rgb(var(--loss-rgb) / 0.12)',
+              border: `1px solid ${p.success ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
               borderRadius: 8, padding: '10px 14px',
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -870,7 +870,7 @@ const PendingApprovalPanel: React.FC<{
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 {p.category && (
-                  <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--ai-model)', background: 'rgb(var(--ai-model-rgb) / .18)', padding: '2px 7px', borderRadius: 4, textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--ai-model)', background: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))', padding: '2px 7px', borderRadius: 4, textTransform: 'uppercase' }}>
                     {p.category}
                   </span>
                 )}

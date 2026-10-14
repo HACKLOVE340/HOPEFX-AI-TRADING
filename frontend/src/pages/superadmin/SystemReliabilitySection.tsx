@@ -564,7 +564,7 @@ const DiagnosticsPanel: React.FC = () => {
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '8px 12px', borderRadius: 6, marginBottom: 4,
                   background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / .12)' : 'var(--loss)',
-                  border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
+                  border: `1px solid ${r.status === 'ok' ? 'rgb(var(--gain-rgb) / 0.2)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
                 }}>
                   <div>
                     <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{r.check_name}</span>
@@ -1375,7 +1375,7 @@ const SystemReliabilitySection: React.FC = () => {
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         padding: '8px 12px', borderRadius: 6,
                         background: info.set ? 'var(--gain)' : (info.required ? 'var(--loss)' : 'var(--raised)'),
-                        border: `1px solid ${info.set ? '#16a34a33' : (info.required ? '#dc262633' : 'var(--border-strong)')}`,
+                        border: `1px solid ${info.set ? 'rgb(var(--gain-rgb) / 0.2)' : (info.required ? 'rgb(var(--loss-rgb) / 0.2)' : 'var(--border-strong)')}`,
                       }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                           <span style={{ fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{key}</span>

@@ -147,7 +147,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
 
   if (loadingAssessment && !assessment) {
     return (
-      <div style={s.panel} className={className}>
+      <div data-surface="ai" style={s.panel} className={className}>
         <div style={s.loading}>Loading geopolitical intelligence…</div>
       </div>
     );
@@ -155,7 +155,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
 
   if (errAssessment && !assessment) {
     return (
-      <div style={s.panel} className={className}>
+      <div data-surface="ai" style={s.panel} className={className}>
         <div style={s.error}>Geopolitical data unavailable</div>
       </div>
     );
@@ -166,7 +166,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
   const topEvents = assessment.key_events.slice(0, 5);
 
   return (
-    <div style={s.panel} className={className}>
+    <div data-surface="ai" style={s.panel} className={className}>
       {/* Header */}
       <div style={s.header}>
         <span style={s.title}>GEOPOLITICAL RISK</span>

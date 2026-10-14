@@ -86,7 +86,9 @@ const AlertPanel = memo(({ alert, onDismiss, isNuclearMode }: AlertPanelProps) =
       style={{
         ...s.alertPanel,
         borderColor: color,
-        background: `linear-gradient(135deg, rgba(255,0,51,0.15) 0%, rgba(6,13,24,0.97) 60%)`,
+        // A fixed dark slide-over: the ground is --solid (dark in every
+        // theme, by declaration) and its ink is --on-solid.
+        background: `linear-gradient(135deg, rgb(var(--loss-rgb) / 0.15) 0%, var(--solid) 60%)`,
       }}
     >
       {/* Header */}

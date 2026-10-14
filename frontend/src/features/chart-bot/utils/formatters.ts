@@ -115,7 +115,7 @@ export function regimeColor(regime: string): string {
     trending_bear: 'var(--loss)',
     ranging:       'var(--warn)',
     volatile:      'var(--accent)',
-    breakout:      'var(--q-mine)',
+    breakout:      'var(--info)',  // F-111: was --q-mine
     reversal:      'var(--warn)',
   };
   return map[regime] ?? '#64748b';

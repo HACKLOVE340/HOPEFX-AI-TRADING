@@ -225,7 +225,7 @@ const ChatPage: React.FC = () => {
                 <Zap size="1em" aria-hidden /> Trade
               </button>
               <button onClick={() => navigate('/signals')}
-                style={{ background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 6, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '5px 12px' }}>
+                style={{ background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius: 6, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '5px 12px' }}>
                 <RadioTower size="1em" aria-hidden /> Signals
               </button>
             </div>

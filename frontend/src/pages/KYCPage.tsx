@@ -99,11 +99,14 @@ const StepIndicator: React.FC<{ status: KYCStatus }> = ({ status }) => {
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, flex: 1 }}>
               <div style={{
                 width: 32, height: 32, borderRadius: '50%',
-                background: done ? 'rgb(var(--gain-rgb) / .12)' : active ? 'var(--accent)' : 'var(--raised)',
+                background: done ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : active ? 'var(--accent)' : 'var(--raised)',
                 border: `2px solid ${done ? 'var(--gain)' : active ? 'var(--link)' : 'var(--border-strong)'}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 'var(--fs-body)', fontWeight: 700,
-                color: done ? 'var(--gain)' : active ? 'var(--focus)' : 'var(--text-faint)',
+                // F-122: the ACTIVE step is a --accent disc, and --focus
+                // (#6b5220) measured 1.32:1 on it. The number inside a solid
+                // fill takes the fill's own ink, not the focus ring's colour.
+                color: done ? 'var(--gain)' : active ? 'var(--accent-ink)' : 'var(--text-faint)',
               }}>
                 {done ? <Check size="1em" aria-label="Completed" /> : step.id}
               </div>
@@ -443,7 +446,7 @@ const KYCPage: React.FC = () => {
 
               {missing.length > 0 && uploadedDocs.length > 0 && (
                 <div style={{
-                  background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid var(--warn)', borderRadius: 8,
+                  background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
                   color: 'var(--warn)', fontSize: 'var(--fs-body)', padding: '12px 16px', margin: '18px 0 0', lineHeight: 1.5,
                 }}>
                   Still needed before you can submit: {missing.join(' and ')}.

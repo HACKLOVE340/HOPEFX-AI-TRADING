@@ -152,7 +152,7 @@ const BrokerManagementSection: React.FC = () => {
           {brokers.map(b => (
             <div key={b.broker_id} style={{
               background: 'var(--raised)', borderRadius: 12, padding: '16px 18px',
-              border: `1px solid ${b.status === 'connected' ? '#16a34a33' : b.status === 'degraded' ? '#d9770633' : '#dc262633'}`,
+              border: `1px solid ${b.status === 'connected' ? 'rgb(var(--gain-rgb) / 0.2)' : b.status === 'degraded' ? 'rgb(var(--warn-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div>

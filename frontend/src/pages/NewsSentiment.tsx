@@ -69,14 +69,14 @@ const NewsSentiment: React.FC = () => {
     >
 
       {sentiment?.nuclear_alert && (
-        <div style={{ padding: '10px 14px', background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16, fontWeight: 600 }}>
+        <div style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16, fontWeight: 600 }}>
           <Radiation size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> Nuclear sentiment alert active for {sentiment.symbol ?? 'the market'}.
         </div>
       )}
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading news…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {!loading && (

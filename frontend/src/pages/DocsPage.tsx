@@ -232,7 +232,7 @@ const DocsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
               <div style={{
                 width: 40, height: 40, borderRadius: 10,
-                background: '#00d4ff18', border: '1px solid #00d4ff40',
+                background: 'rgb(var(--info-rgb) / 0.09)', border: '1px solid rgb(var(--info-rgb) / 0.25)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 <BookOpen size={20} style={{ color: 'var(--accent)' }} />
@@ -251,7 +251,7 @@ const DocsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 28 }}>
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: '#00ff8810', border: '1px solid #00ff8830',
+                background: 'color-mix(in srgb, var(--gain) 6%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))',
                 color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600,
                 padding: '4px 12px', borderRadius: 20,
               }}>

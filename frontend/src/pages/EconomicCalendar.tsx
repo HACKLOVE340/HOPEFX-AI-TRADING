@@ -310,7 +310,7 @@ const EconomicCalendar: React.FC = () => {
               aria-label={autoPause.enabled ? 'Auto-pause is on — turn it off' : 'Auto-pause is off — turn it on'}
               style={{
                 ...s.toggleBtn,
-                background: autoPause.enabled ? 'rgb(var(--gain-rgb) / .12)' : 'var(--surface-hover)',
+                background: autoPause.enabled ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : 'var(--surface-hover)',
                 color:      autoPause.enabled ? 'var(--gain)' : 'var(--text-dim)',
                 opacity:    savingPause ? 0.6 : 1,
               }}

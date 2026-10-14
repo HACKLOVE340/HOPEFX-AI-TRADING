@@ -170,7 +170,7 @@ const SystemHealthSection: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
           {services.map(svc => (
             <div key={svc.name} style={{
-              background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? '#16a34a33' : svc.status === 'down' ? 'var(--loss)' : 'var(--border-strong)'}`,
+              background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? 'rgb(var(--gain-rgb) / 0.2)' : svc.status === 'down' ? 'var(--loss)' : 'var(--border-strong)'}`,
               borderRadius: 12, padding: '16px 18px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>

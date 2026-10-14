@@ -135,33 +135,40 @@ const QK = {
 
 // ── Colour helpers ────────────────────────────────────────────────────────────
 
+/* F-122: these are CSS text colours, so they resolve in the cascade — no
+   tokenColor() and no hex. (The lightweight-charts option objects further
+   down DO keep tokenColor: the library paints them into a canvas.) */
 function slippageColor(bps: number): string {
-  if (bps > 10) return tokenColor('--loss');
-  if (bps > 5)  return tokenColor('--warn');
-  if (bps > 2)  return tokenColor('--warn');
-  if (bps < 0)  return tokenColor('--gain');
-  return tokenColor('--text-dim');
+  if (bps > 10) return 'var(--loss)';
+  if (bps > 5)  return 'var(--warn)';
+  if (bps > 2)  return 'var(--warn)';
+  if (bps < 0)  return 'var(--gain)';
+  return 'var(--text-dim)';
 }
 
 const SESSION_COLOURS: Record<string, string> = {
-  london:    tokenColor('--link'),
-  new_york:  '#8b5cf6',
-  asia:      tokenColor('--warn'),
-  off_hours: tokenColor('--text-muted'),
+  london:    'var(--link)',
+  new_york:  'var(--accent)',
+  asia:      'var(--warn)',
+  off_hours: 'var(--text-muted)',
 };
 
 function sessionDot(session: string): React.CSSProperties {
   return {
     width: 8, height: 8, borderRadius: '50%',
-    background: SESSION_COLOURS[session] ?? tokenColor('--text-muted'),
+    background: SESSION_COLOURS[session] ?? 'var(--text-muted)',
     flexShrink: 0, display: 'inline-block',
   };
 }
 
 function sessionChip(session: string): React.CSSProperties {
-  const c = SESSION_COLOURS[session] ?? tokenColor('--text-muted');
+  const c = SESSION_COLOURS[session] ?? 'var(--text-muted)';
   return {
-    background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
+    // Was `c + '22'`: a hex-alpha suffix only works while the colour is a
+    // literal, and it caps the colour at whatever the string happens to be.
+    // color-mix resolves in the cascade for a token ink — and the tint sits
+    // under its own role ink inside the derived cap.
+    background: `color-mix(in srgb, ${c} 13%, var(--surface))`, border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
     textTransform: 'capitalize', whiteSpace: 'nowrap',
   };
@@ -763,20 +770,20 @@ const pg: Record<string, React.CSSProperties> = {
     padding: '20px 24px', maxWidth: 1600, margin: '0 auto',
   },
   btn: {
-    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 6,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6,
+    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnCsv: {
-    background: 'rgb(var(--gain-rgb) / .12)', border: '1px solid #166534', borderRadius: 6,
-    color: tokenColor('--gain'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: 'rgb(var(--gain-rgb) / .12)', border: '1px solid rgb(var(--gain-rgb) / .35)', borderRadius: 6,
+    color: 'var(--gain)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnDanger: {
-    background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid #7f1d1d', borderRadius: 6,
-    color: tokenColor('--loss'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid rgb(var(--loss-rgb) / .35)', borderRadius: 6,
+    color: 'var(--loss)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   alertBanner: {
-    alignItems: 'center', background: '#ef444422', border: '1px solid #ef4444',
-    borderRadius: 8, color: tokenColor('--loss'), display: 'flex', gap: 12,
+    alignItems: 'center', background: 'rgb(var(--loss-rgb) / .13)', border: '1px solid rgb(var(--loss-rgb) / .35)',
+    borderRadius: 8, color: 'var(--loss)', display: 'flex', gap: 12,
     justifyContent: 'space-between', padding: '10px 16px',
   },
   errorBanner: {
@@ -803,10 +810,10 @@ const pg: Record<string, React.CSSProperties> = {
   },
   panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 13, fontWeight: 700 },
   badge: {
-    background: tokenColor('--border-strong'), borderRadius: 10, color: tokenColor('--text-dim'),
+    background: 'var(--sunken)', borderRadius: 10, color: 'var(--text-dim)',
     fontSize: 11, fontWeight: 700, padding: '2px 8px',
   },
-  empty: { color: tokenColor('--text-muted'), fontSize: 12, padding: '24px 16px', textAlign: 'center' },
+  empty: { color: 'var(--text-muted)', fontSize: 12, padding: '24px 16px', textAlign: 'center' },
   sessionRow: {
     alignItems: 'center', borderBottom: '1px solid #0f172a',
     display: 'flex', justifyContent: 'space-between', padding: '10px 16px',
@@ -817,7 +824,7 @@ const pg: Record<string, React.CSSProperties> = {
   },
   table: { borderCollapse: 'collapse', fontSize: 12, width: '100%' },
   th: {
-    background: tokenColor('--sunken'), color: tokenColor('--text-muted'), fontSize: 10, fontWeight: 700,
+    background: 'var(--sunken)', color: 'var(--text-muted)', fontSize: 10, fontWeight: 700,
     letterSpacing: 0.5, padding: '8px 12px', textAlign: 'left',
     textTransform: 'uppercase', whiteSpace: 'nowrap',
   },
@@ -834,19 +841,19 @@ const pg: Record<string, React.CSSProperties> = {
   },
   alertPill: {
     background: '#ef444422', border: '1px solid #ef4444', borderRadius: 10,
-    color: tokenColor('--loss'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: 'var(--loss)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   okPill: {
     background: '#16a34a22', border: '1px solid #16a34a', borderRadius: 10,
-    color: tokenColor('--gain'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: 'var(--gain)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   select: {
-    background: tokenColor('--sunken'), border: '1px solid #334155', borderRadius: 6,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '4px 8px',
+    background: 'var(--sunken)', border: '1px solid var(--border-strong)', borderRadius: 6,
+    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 12, padding: '4px 8px',
   },
   pageBtn: {
-    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 4,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 14, lineHeight: 1,
+    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 4,
+    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 14, lineHeight: 1,
     padding: '2px 8px',
   },
 };

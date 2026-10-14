@@ -59,12 +59,12 @@ interface TeamPerformance {
 
 /** Fallback for an unrecognised role, named so it is not itself an index
     access (audit #38). Value unchanged — same as `viewer`. */
-const ROLE_COLORS_DEFAULT = { bg: '#64748b22', color: 'var(--text-dim)' };
+const ROLE_COLORS_DEFAULT = { bg: 'rgb(var(--border-strong-rgb) / 0.13)', color: 'var(--text-dim)' };
 
 const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
-  owner:   { bg: '#f59e0b22', color: 'var(--warn)' },
+  owner:   { bg: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', color: 'var(--warn)' },
   manager: { bg: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', color: 'var(--accent)' },
-  trader:  { bg: '#3b82f622', color: 'var(--link)' },
+  trader:  { bg: 'rgb(var(--info-rgb) / 0.13)', color: 'var(--link)' },
   viewer:  ROLE_COLORS_DEFAULT,
 };
 
@@ -220,8 +220,8 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                 </div>
                 {isOwner && m.role !== 'owner' && (
                   <button onClick={() => removeMut.mutate(m.user_id)}
-                    style={{ padding: '4px 8px', background: '#ef444422', color: 'var(--loss)',
-                      border: '1px solid #ef444444', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                    style={{ padding: '4px 8px', background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))', color: 'var(--loss)',
+                      border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                     Remove
                   </button>
                 )}
@@ -304,7 +304,7 @@ const TeamsPage: React.FC = () => {
       subtitle="Collaborative trading with shared strategies and P&L — enterprise tier"
       actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgb(var(--warn-rgb) / 0.12)', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.12)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           <button onClick={() => navigate('/copy-trading')}
@@ -377,8 +377,13 @@ const TeamsPage: React.FC = () => {
                 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{t.name}</span>
+                  {/* status chip: the ink and its fill are the same role, so the fill is
+                      pinned to a surface (F-111) — a veil of the ink's own colour lets the
+                      page ground lighten it, and 0.13 measured under AA on --bg */}
                   <span style={{ fontSize: 'var(--fs-label)', color: t.status === 'active' ? 'var(--gain)' : 'var(--loss)',
-                    background: t.status === 'active' ? '#22c55e22' : '#ef444422',
+                    background: t.status === 'active'
+                      ? 'color-mix(in srgb, var(--gain) 13%, var(--surface))'
+                      : 'color-mix(in srgb, var(--loss) 13%, var(--surface))',
                     padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
                     {t.status}
                   </span>

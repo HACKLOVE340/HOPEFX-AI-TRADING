@@ -220,7 +220,7 @@ const SecurityDashboard: React.FC = () => {
               <BarChart3 size="1em" aria-hidden /> Dashboard
             </button>
             <button onClick={() => navigate('/audit-log')}
-              style={{ padding: '6px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <ClipboardList size="1em" aria-hidden /> Audit Log
             </button>
           </div>
@@ -418,7 +418,7 @@ function intentChipStyle(intent: string): React.CSSProperties {
 
 const lockdownBannerStyle: React.CSSProperties = {
   alignItems: 'center',
-  background: '#ef444422',
+  background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))',
   border: '1px solid var(--loss)',
   borderRadius: 8,
   color: 'var(--loss)',
@@ -542,7 +542,7 @@ const ipTextStyle: React.CSSProperties = {
 };
 
 const blockedBadgeStyle: React.CSSProperties = {
-  background: '#ef444422',
+  background: 'color-mix(in srgb, var(--loss) 13%, var(--surface))',
   border: '1px solid var(--loss)',
   borderRadius: 10,
   color: 'var(--loss)',

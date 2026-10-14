@@ -67,7 +67,7 @@ const DecisionTrace = memo(({ steps }: { steps: string[] }) => (
         >
           <span style={{
             ...s.traceText,
-            color: isDecision ? (isWarning ? 'var(--loss)' : '#86efac') : 'var(--text-dim)',
+            color: isDecision ? (isWarning ? 'var(--loss)' : 'var(--on-gain)') : 'var(--text-dim)',
             fontWeight: isDecision ? 700 : 400,
           }}>
             {step}

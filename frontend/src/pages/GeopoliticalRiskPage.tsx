@@ -165,7 +165,7 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
   };
 
   return (
-    <div style={s.wmCard}>
+    <div data-surface="ai" style={s.wmCard}>
       {/* ── Header ── */}
       <div style={s.wmHeader}>
         <div style={s.wmTitleRow}>
@@ -280,7 +280,7 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
 // ─── Loading / error fallback ─────────────────────────────────────────────────
 
 const WorldMonitorFallback = memo(({ error }: { error?: boolean }) => (
-  <div style={{ ...s.wmCard, ...s.fallback }}>
+  <div data-surface="ai" style={{ ...s.wmCard, ...s.fallback }}>
     <span style={s.wmTitle}>WORLD MONITOR</span>
     {error ? (
       <p style={s.fallbackText}>
@@ -319,7 +319,7 @@ const GeopoliticalRiskPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <Link to="/research"
-              style={{ background: 'rgb(var(--ai-model-rgb) / 0.1)', border: '1px solid rgb(var(--ai-model-rgb) / 0.3)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'color-mix(in srgb, var(--ai-model) 10%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.1)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Microscope size="1em" aria-hidden /> Research
             </Link>
             <Link to="/correlation"
@@ -327,7 +327,7 @@ const GeopoliticalRiskPage: React.FC = () => {
               <BarChart3 size="1em" aria-hidden /> Correlation
             </Link>
             <Link to="/nuclear"
-              style={{ background: 'rgb(var(--loss-rgb) / 0.1)', border: '1px solid rgb(var(--loss-rgb) / 0.3)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.1)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Radiation size="1em" aria-hidden /> Nuclear AI
             </Link>
             <Link
@@ -445,7 +445,7 @@ const s: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
   },
   groupBtnActive: {
-    background: 'rgb(var(--info-rgb) / 0.15)',
+    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))',
     border: '1px solid var(--info)',
     color: 'var(--focus)',
   },
@@ -466,7 +466,7 @@ const s: Record<string, React.CSSProperties> = {
     whiteSpace: 'nowrap' as const,
   },
   tabActive: {
-    background: 'rgb(var(--loss-rgb) / 0.12)',
+    background: 'color-mix(in srgb, var(--loss) 12%, var(--surface))',
     border: '1px solid var(--loss)',
     color: 'var(--loss)',
   },

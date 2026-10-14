@@ -597,7 +597,7 @@ function severityBadgeStyle(sev: string): React.CSSProperties {
 }
 
 const quarantineBtnStyle: React.CSSProperties = {
-  background: '#7c3aed22', border: '1px solid var(--accent)', borderRadius: 6,
+  background: 'color-mix(in srgb, var(--ai-model) 13%, var(--surface))', border: '1px solid var(--accent)', borderRadius: 6,
   color: 'var(--ai-model)', cursor: 'pointer', fontSize: 'var(--fs-label)',
   fontWeight: 700, padding: '3px 10px', flexShrink: 0,
 };

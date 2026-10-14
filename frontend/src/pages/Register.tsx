@@ -416,7 +416,7 @@ const Register: React.FC = () => {
                 role="status"
                 style={{
                   display: 'flex', alignItems: 'flex-start', gap: 8,
-                  background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid var(--warn)', borderRadius: 8,
+                  background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
                   padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16,
                 }}
               >
@@ -515,7 +515,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   successBox: {
     display: 'flex', alignItems: 'center', gap: 10,
-    background: 'rgb(var(--gain-rgb) / 0.08)', border: '1px solid rgb(var(--gain-rgb) / 0.25)',
+    background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.08)',
     borderRadius: 8, padding: '16px', fontSize: 'var(--fs-body)', color: 'var(--gain)',
     lineHeight: 1.6, marginBottom: 8,
   },

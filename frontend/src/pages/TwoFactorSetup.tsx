@@ -457,7 +457,7 @@ const TwoFactorSetup: React.FC = () => {
       {step === 'backup' && backupCodes.length > 0 && (
         <div style={s.card}>
           <h2 style={s.cardTitle}>Backup Codes</h2>
-          <div style={{ background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid var(--warn)', borderRadius: 8,
+          <div style={{ background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
             padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
             <AlertTriangle size="1em" aria-hidden /> Save these codes now. They will not be shown again.
             Each code can only be used once.

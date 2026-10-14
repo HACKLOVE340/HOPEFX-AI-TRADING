@@ -567,7 +567,7 @@ const Trade: React.FC = () => {
             </Link>
             <Link
               to="/portfolio"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[rgb(var(--ai-model-rgb)/0.12)] border border-edge-strong text-[var(--ai-model)] hover:bg-[rgb(var(--ai-model-rgb)/0.12)] transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[color-mix(in_srgb,var(--ai-model)_12%,var(--surface))] border border-edge-strong text-[var(--ai-model)] hover:bg-[color-mix(in_srgb,var(--ai-model)_12%,var(--surface))] transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Briefcase size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Portfolio</span>
