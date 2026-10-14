@@ -28,13 +28,55 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LINKS = os.path.join(HERE, "links", "links.json")
-ROUTES = os.path.join(HERE, "routes.tsv")
-OUT = os.path.join(HERE, "links", "link-classification.json")
+
+# Defaults are the standing capture. An argv override exists because a
+# re-measurement is a different artifact from the standing one — pointing the
+# classifier at /tmp/links96.json must not require overwriting the evidence the
+# repo already holds.
+LINKS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "links", "links.json")
+ROUTES = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "routes.tsv")
+OUT = (
+    sys.argv[3]
+    if len(sys.argv) > 3
+    else os.path.join(HERE, "links", "link-classification.json")
+)
 
 
 # routes.tsv columns: path, gated_key, element, src_line
 ELEMENT_COLUMN = 2
+
+_PARAM = re.compile(r":[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _detail_pattern(path: str) -> re.Pattern:
+    """Compile an inventory path with parameters into a matching regex.
+
+    `/positions/:id` must become `^/positions/[^/]+$`.
+
+    The previous construction was
+    `re.escape(path).replace(r"\\:", ":").replace(":", "[^/]+")`, which assumed
+    `re.escape` escapes the colon. Since Python 3.7 it does not — it only escapes
+    characters that are special to a regex — so the replacement split *after* the
+    parameter name and every pattern came out as `^/positions/[^/]+id$` (same for
+    `/alerting/fired/[^/]+eventId$`). No href could ever match, so
+    "pages that link to a record detail route" was structurally 0: the number was
+    an artifact of this line, not a reading of the platform. Split on the
+    parameter token and escape only the literal segments.
+    """
+    literal = _PARAM.split(path)
+    return re.compile("^" + "[^/]+".join(re.escape(part) for part in literal) + "$")
+
+
+def self_test() -> None:
+    """The instrument must be able to say yes before its zeros are believed."""
+    ok = _detail_pattern("/profile/:id")
+    assert ok.match("/profile/f2f1f9b0-d0aa-4443-ade2-1cc313004678"), ok.pattern
+    assert not ok.match("/profile"), ok.pattern
+    nested = _detail_pattern("/alerting/rules/:ruleId/incidents")
+    assert nested.match("/alerting/rules/7/incidents"), nested.pattern
+    assert not nested.match("/alerting/rules/incidents"), nested.pattern
+    multi = _detail_pattern("/alerting/fired/:eventId")
+    assert multi.match("/alerting/fired/evt-1"), multi.pattern
 
 
 def inventory():
@@ -47,8 +89,7 @@ def inventory():
         if "Navigate" in element:
             aliases.add(path)
         elif ":" in path:
-            # /positions/:id  ->  ^/positions/[^/]+$
-            detail_pat.append(re.compile("^" + re.escape(path).replace(r"\:", ":").replace(":", "[^/]+") + "$"))
+            detail_pat.append(_detail_pattern(path))
         else:
             known.add(path)
     return known, aliases, detail_pat
@@ -76,6 +117,7 @@ def classify(href, base_origin, known, aliases, detail_pat):
 
 
 def main():
+    self_test()
     d = json.loads(Path(LINKS).read_text(encoding="utf-8"))
     base = d.get("base", "http://127.0.0.1:8000")
     known, aliases, detail_pat = inventory()

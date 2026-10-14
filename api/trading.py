@@ -28,7 +28,7 @@ from functools import lru_cache
 UTC = timezone.utc
 from pathlib import Path as _Path
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Annotated, Any
 
 # Imported only under the underscored alias. It used to be imported under both
 # names, and `get_account` assigns `margin_level` locally, which silently turned
@@ -1037,11 +1037,36 @@ def _log_compliance(order: "OrderRequest", user_id: str) -> None:
         logger.error("Compliance log error: %s", comp_exc)
 
 
+def _stale_price_error() -> type[BaseException]:
+    """The paper broker's typed refusal, imported lazily.
+
+    `api/trading.py` imports broker classes inside functions throughout (see
+    `_resolve_account`), so the module does not pull the broker package in at
+    import time. Returns a private sentinel class when the broker cannot be
+    imported, so the `except` clause below stays a real clause rather than a
+    syntax error while never matching anything.
+    """
+    try:
+        from brokers.paper_trading import StalePriceError
+
+        return StalePriceError
+    except Exception:  # pragma: no cover - import-environment dependent
+
+        class _NoStalePriceError(Exception):
+            """Never raised: the broker module is unavailable in this process."""
+
+        return _NoStalePriceError
+
+
+_StalePriceError = _stale_price_error()
+
+
 async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
     """
     Submit the order to the broker and return the fill result.
 
-    Raises HTTP 400 on broker rejection or unexpected error.
+    Raises HTTP 409 when the broker refuses because it has no current price for
+    the symbol (`error: stale_price`), and HTTP 400 on an unexpected error.
     """
     if order.order_type != "market":
         raise HTTPException(
@@ -1077,6 +1102,32 @@ async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
         return result
     except HTTPException:
         raise
+    except _StalePriceError as exc:
+        # A designed refusal, not a fault: the broker has no current price for
+        # this symbol and declined to fill at a stale or seeded one. This used
+        # to be swallowed by the generic handler below, which answered
+        # `400 {"detail": "Order submission failed — check server logs"}` —
+        # discarding both the reason and the remedy, and sending the operator to
+        # the log file for a decision the platform had already made. `/api/trading/ohlcv`
+        # in this same module has always answered this way (`ohlcv_unavailable`,
+        # naming what would work); orders now match it. The generic handler keeps
+        # the "check server logs" shape for genuinely unexpected faults, where
+        # that is the truthful message.
+        logger.warning("Order refused: stale price for %s (user=%s)", order.symbol, user_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": "stale_price",
+                "message": str(exc),
+                "symbol": order.symbol,
+                "remedy": [
+                    f"Connect a live data feed and wait for a tick on {order.symbol}, "
+                    "then resubmit; the fill will use the feed's price.",
+                    "Or set PAPER_RAISE_ON_STALE=false to allow offline/static-price "
+                    "demo fills, whose P&L cannot validate performance.",
+                ],
+            },
+        ) from None
     except Exception:
         logger.exception("Broker order submission failed")
         try:
@@ -1656,18 +1707,23 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
 @router.get("/orders", summary="List open and recent orders")
 async def get_orders(
     user: TokenPayload = Depends(get_current_user),
-    status_filter: str | None = Query(
-        None, alias="status", description="Filter by order status (open, filled, cancelled)"
-    ),
-    symbol: str | None = Query(None, max_length=20, description="Filter to one symbol"),
-    side: str | None = Query(None, max_length=8, description="Filter by side: buy | sell"),
-    view: str | None = Query(
-        None,
-        max_length=64,
-        description="Apply a saved view by id; explicit query filters win over the view's",
-    ),
-    limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
+    status_filter: Annotated[
+        str | None,
+        Query(alias="status", description="Filter by order status (open, filled, cancelled)"),
+    ] = None,
+    symbol: Annotated[str | None, Query(max_length=20, description="Filter to one symbol")] = None,
+    side: Annotated[
+        str | None, Query(max_length=8, description="Filter by side: buy | sell")
+    ] = None,
+    view: Annotated[
+        str | None,
+        Query(
+            max_length=64,
+            description="Apply a saved view by id; explicit query filters win over the view's",
+        ),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """
     Return open and recent orders for the authenticated user.

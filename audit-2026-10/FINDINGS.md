@@ -35,8 +35,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 1 | **F-43** fixed Tailwind slate palette | **FIXED 2026-10-14** | At 1.10–1.25:1 the page title and the account balance were **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. Now measured on pixels as well as computed styles: 1 016 confirmed below-floor elements, 113 of them under 2:1, across 93 of 96 routes. The ramp reads per-theme variables now, so all ~500 call sites follow `[data-theme]` without one of them being edited. |
 | 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **FIXED 2026-10-14** · readiness, messages, probe and the revocation store landed 2026-10-13; the `REDIS_URL` sweep finished 2026-10-14 — **36 sites → 0**, and the ratchet is zero-tolerance | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
 | 3 | **F-46** the session is killed mid-use by a refresh-token race | **FIXED 2026-10-14** — both halves in the code and both verified on the running platform: the rotation is idempotent for a 30 s grace window (replaying the same pair) and a stale body token is healed from a still-valid cookie; the client's two refresh paths share one single-flight (`restoreSession`) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
-| 4 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
-| 5 | **F-44** no page drills into a record (0 of 96) | confirmed | The platform has a detail page and no way to reach it: every list is a dead end. This is the mechanism behind the brief's first criterion. |
+| 4 | **F-42** profile fields + unvalidated follow | **FIXED 2026-10-14** — the page reads the names the API sends (`trader_id`, `total_followers`, `total_following`, `joined_at` with a `created_at` fallback); follow is a row in a `follows` table, idempotent, 404 for an unknown id, and the counter moves only when a row is written | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
+| 5 | **F-44** drill-down links existed in code and reached no rendered page — measured below as **1 of 96** once the classifier's own regex was fixed (MC-18); the remainder is blocked on records existing, not on links | **PARTLY FIXED 2026-10-14** | The platform had a detail page and lists that could not reach it. Row-level links are now in the list surfaces (`/positions/:id`, `/orders/:id`, `/alerts/:id`, `/journal/:id`, `/profile/:id`), and two of them were dead on arrival for reasons that are their own findings — F-42 (`/profile/undefined`) and F-131 (the leaderboard read a field the API never sent). |
 | 6 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
 | 7 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
 | 8 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
@@ -100,17 +100,23 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 61 | **F-119** a token referenced as `rgb(var(--info-rgb) / N)` was declared nowhere, so the fill painted nothing | found within a minute of the reference being introduced | `pages/Portfolio.tsx` `bg-[rgb(var(--info-rgb)/0.3)]`; `design_tokens.test.ts` listed the unresolved name rather than letting it render as empty | **FIXED** — `--info-rgb` declared beside `--info` in all three scopes (base, light, AI surface). |
 | 62 | **F-120** the Tailwind-500 status palette written as literals and veils — theme-blind by construction | measured 2026-10-14 | `/reliability` and `/system-reliability` **56 elements each, worst 1.1:1** (`statusBg()` returned `#052e16`/`#431407`/`#450a0a` in both themes under theme ink); `/status` a 14 % `--on-warn` veil over the warning banner at **3.94:1, from 5.20:1** without it; `/calendar` `#eab308` on `#ffffff` 1.92:1 | **FIXED** — 317 literals across 73 files mapped onto role tokens (`codemod_status_palette.py`), the reliability status helpers return role tokens and mix their chips onto `--surface`, the `settings/ui.tsx` Button kit went from `#1e293b` + `--text` (1.1:1) to themed variants; new gate `status_palette_tokens.test.ts` (4 assertions, can-fail proof, 16-file canvas ratchet). `/reliability` 56 → **0**, `/dashboard`,`/home`,`/portfolio`,`/support-console`,`/whitelabel`,`/trade` all **0**. |
 | 63 | **F-121** the instrument could not read a `color-mix()` ground | measured 2026-10-14 | Chromium computes a mixed colour as `color(srgb r g b / a)`; `parse()` knew only `rgb()` and `#hex`, so every mixed ground read as "no background" and the row was scored against an ancestor — the landing chips scored **5.58:1 against the white card behind them** instead of **4.25:1 against their own chip** | **FIXED** — `parse()` reads `color(srgb …)`; the five chips it exposed now mix onto `--surface` (measured 4.75–4.89:1) and a new rule refuses a chip whose ground is a translucent veil of its own ink. |
+| 64 | **F-122** a role ink painted on a surface that is not its own — 21 measured rows across 14 routes, one class of defect with fourteen faces | measured 2026-10-14 on the running build | `/tca` `#e7595d` on its own 10% tint **2.72:1**, and `tokenColor('--text-muted')` serving the **dark** `#8d9399` (3.10:1) on a white light-theme card ×2; `/indicators` `--border-strong` ground under `s.btn`'s white `--accent-ink` **1.93:1** (a border token has no ink partner); `/walk-forward` `--text` on a `--link` fill **2.53:1**; `/admin` `--text` on a solid `--warn` **2.90:1**; `/elite`+`/ab-testing` `--accent` on a 12 % accent veil **4.21:1**; `/mobile` `opacity:.5` on the whole control **2.47/2.60:1**; `/checkout` brand glyphs `#f7931a` **1.92:1**, `#26a17b` 3.25:1, `#627eea` 3.69:1; `/geopolitical` `--loss` on its own 10 % tint **4.29:1**; `/affiliate` bronze `#cd7f32` **3.14:1**; `/ai-chart-dashboard` `--q-mine` `#1063d0` **3.44:1** (an *unknown* regime — the API defaults it to `ranging`, so the fall-through is the common case); `/prop-firm` the kill-switch banner painting `--loss` **on `--loss`**; `/kyc` the active step's number in `--focus` on an `--accent` disc **1.32:1** | **FIXED 2026-10-14 — at the mechanism where one existed, otherwise per site.** Mechanism: `lib/tokenColor.ts` (291 call sites) cached one value per token *name*, so a read taken under one theme could be served under the other — the cache key now carries the live `data-theme`, the resolved element's identity, the token and the fallback, and an explicit element beats the `:root` guess (a `[data-surface="ai"]` page repaints the same names; root's light `--gain` is 2.3:1 on the AI ground `#101318`); 6 tests, the first of which fails on the old key. Light `--loss` `#bf353a` → `#b52f34` (4.29 → 4.71:1 on its own tint, 5.55 → 6.14:1 on white). New `--solid`/`--on-solid`/`--on-solid-dim` for the fixed dark brand surfaces — restated identically in the light block and now asserted by `design_tokens` — and `--coin-*`, brand marks whose *ink* flips per theme. Per site: `/tca` style objects to `var()` (the lightweight-charts options keep `tokenColor` — the library paints a canvas), the session chip off `c + '22'` hex-alpha string surgery onto `color-mix`, `#8b5cf6` → `--accent`; `/indicators` a raised ground + body ink; `/walk-forward` `--accent-ink` (6.36:1); `/admin` `--on-warn`/`--on-gain` by state; `/elite`,`/ab-testing` `--text`; `/mobile` `--on-solid`/`--on-solid-dim` + `aria-disabled`; `/kyc` the disc's own ink; `/affiliate` `--rank-bronze`; `/ai-chart-dashboard` `--info`; `/prop-firm` `--on-danger`/`--on-gain`; the nuclear panels `--on-gain`, `--text`, `--solid`; the superadmin rows inside their derived cap and the signal chip a solid role fill with its own on-colour. Verified: `npx tsc --noEmit` clean · 8 colour suites / 65 tests · `codemod_arbitrary_literals.py --check` → 0 · `npx vite build` exit 0. **Re-measured on the frozen build (11:41Z, sha-pinned by the artifact's `finishedAt`): 97 routes / 6,326 text elements / 0 live below floor / 6 disabled-exempt / 2 gradient-unresolved / 120 distinct grounds / exit 0.** The two rows the re-measure itself produced are fixed too: `/geopolitical` "● LIVE" measured **2.81:1** — the run's sample of the same element at rest reads 7.75:1, so it was an animation frame, and `@keyframes pulse` had three definitions (ChartDashboard's GLOBAL_CSS, present only once that component mounts; Tailwind's emitted `50%{opacity:.5}`, which won; nothing at all on some pages). A pulse on a box containing text dims that text, so `index.css` now declares `@keyframes hk-pulse` (floor 0.8 → 5.35:1 at its darkest frame) for the two sites with text inside the pulsing element — the LIVE dot and RiskHeatmap's kill-switch panel — while the two decorative dots keep Tailwind's name; the world-monitor card's ground left its last bare literal for `var(--solid)`. The re-measure also exposed and corrected a fault in the instrument's own control: see the MC-20 addendum. |
+| 65 | **F-123** the dark theme had never been measured on a frozen build; it held **four** root causes behind 24 rows | measured 2026-10-14, `FORCE_THEME=dark`, 96 routes | ① a **solid role fill under the row's own inks** — `/observability`'s imminent-event row was `bg-warn`, so the time read **1.00:1** (`#f5a524` on `#f5a524`), the event name 1.70, the country and `Gold Impact` 1.71, the surprise 1.72; ② **a literal ink on a token fill** — `/pricing`, `/upgrade`, `/marketplace` CTAs hardcoded `#fff` on fills that are LIGHT in the dark theme (`#d9be8c` **1.80**, `#f5a524` **2.04**, `#c9a96a` **2.24**), and `PLAN_COLORS.free` was a slate literal read as an ink (`#475569` **2.38**); ③ **hex-alpha string surgery on a token** — `accent + '22'`, `${colour}18`, `${colour}40` produce `var(--link)22`, which is not a colour: the ground and the border silently vanish; ④ **a role ink on a 12 % tint of itself, one hundredth short** — `/audit`, `/audit-log`, `/bot`: `#e7595d` on `#2d1f23` **4.49:1**; plus past-event rows dimmed with `opacity-50`, which dims the TEXT — `#d99597` on white **2.42:1** in light | **FIXED 2026-10-14** — the imminent row became a 6 % warn wash on the surface with `border-l-warn` replacing the last `#ffb800` (every ink the row can paint clears 4.5: 7.97 / 4.63 / 4.66 dark, 5.68 / 5.13 light); the CTAs take their fill's own ink (`PLAN_ON_ACCENT` was already read one line above and unused) → 10.55 dark / 6.36 light; the three chips use `color-mix` onto `--surface`, and the active pill's ink moved to `--text-strong` (9.6–10.2 dark) because the plan colour on its own 22 % tint was 4.14:1; `PLAN_COLORS.free` → `--text-dim`; the loss washes went to 8 % (4.73 dark / 5.41 light) and `controlStyle` mixes onto `--surface` rather than transparent; past rows are recessed by a 5 % neutral ground instead of dimming their own text (≥4.8 both themes). Re-measured on the frozen build, **both themes, 0 live below floor** on the eight affected routes. |
+| 66 | **F-124** the wildcard route read the session flag directly, so a **signed-in deep link to an unknown path was thrown to the login form** | measured 2026-10-14, light census on the frozen build — the only one of 96 entries with no measurement | The artifact is one object: `{"route": "/this-page-does-not-exist", "skipped": "auth-lost", "auth": "still-signed-out"}` — every other route in the same walk has a `measured` count, and the walk's own re-auth could not recover it. Cause, read from the source rather than inferred: `<Route path="*" element={isAuth ? <NotFound/> : <Navigate to="/login" replace/>} />` (`App.tsx`) reads `isAuth` **directly**, while every real route is wrapped in `<AuthGuard>`. `isAuthenticated` is *deliberately* false on rehydration (`store/index.ts` `onRehydrateStorage`: "isAuthenticated is persisted so AuthGuard knows to attempt a restore … never trusted without a live check") and is set true only after `restoreSessionEx()` + `/me` return. So on a full page load of an unknown path the catch-all paints the redirect in the same tick the restoring flag is false — the exact frame before the round-trip that would have succeeded. `/positions/:id` (also a literal from the route list) and every real route wait for the guard, which is why only this one entry failed. Scope checked, not assumed: the shell's hydration gate (`if (!hydrated) return <PageFallback/>`) already covers the *unhydrated* case, so this is not a hydration race — it is a restore race the catch-all alone does not wait for | **FIXED 2026-10-14** — the wildcard now renders `<AuthGuard><NotFound /></AuthGuard>`, so it takes the same restore path as every other route, shows the guard's spinner while the session is restored, and keeps the attempted path in `state.from` (the old branch dropped it). **Verified by measurement 2026-10-14 on the frozen build (`vite build` 13:17:35Z):** the light walk now prints `/this-page-does-not-exist theme=light measured=10 below_live=0 exempt=0` and **all 96 entries carry a measurement** — the walk that previously could not finish this entry now finishes the whole list. The dark walk on the previous build is the control: it reached the same route and printed `SKIPPED — the session was gone and re-authentication did not restore it`. Replicated on the next build (14:02Z): light `measured=10 below_live=0` again, and the dark pass on that same build produced the `SKIPPED` line once more — the entry failed on the old bundle and passes on the new one, theme by theme, which is what a fix that is a *route* change looks like. The counterfactual is worth stating because it was not obvious: the wildcard sits **mid-walk** (line 85 of 96), so a lost session there costs every later route its measurement too. Eleven of the twelve routes after it still measured on the old build only because they are public (`/`, `/landing`, `/login`, `/terms`…); any authenticated route after it would have gone with it. |
+| 67 | **F-125** 75 colours were resolved at **module scope**, i.e. once, at import — frozen for the document | measured 2026-10-14 (light census, `/tca` `#8d9399` — the *dark* `--text-muted` — as an ink on a white card; `/ai-chart`'s `Loading equity curve…` reading 1.13:1 because its ink depended on what had painted behind it that frame) | Counted with the real parser rather than a grep: **58** `tokenColor()` calls inside module-scope `CSSProperties` maps (7 files — `Dashboard` 22, `CustomIndicators` 12, `WalkForward` 11, `PropFirmTracker` 5, `NuclearCandleChart` 4, `NuclearEquityPanel` 3, `LineChart` 1) and **17** inside module-scope *data* literals (`LineChart.DEFAULT_COLORS` 5, `WalkForward.FOLD_COLORS` 8, `VisualIntelligenceWorkspaces.colors` 4). A style map is built once and never rebuilt, so it keeps the palette of the theme that was live when the module first evaluated — and `index.html` had **no pre-bundle theme apply**, so that was always the default (`data-theme` is set by `ThemeContext`'s effect, i.e. after every module body has run). Canvas palettes are worse than cosmetic: a series colour array evaluated at import keeps the previous theme's colour until the component remounts, because `tokenColor()`'s per-theme cache key cannot help a value nobody asks for again | **FIXED 2026-10-14** — `index.html` now applies the persisted theme from `localStorage` (`hopefx-theme`, same key and OS fallback as `ThemeContext.getInitialTheme`) **before** the bundle script; the 58 style-map calls became `var(--token)` (the browser re-resolves them on every paint — `audit-2026-10/codemod_module_scope_colors.py`, `--check` → 0), and the three canvas palettes became functions called where they are drawn. New gate `frontend/src/test/module_scope_colors.test.ts` (3 tests: no module-scope resolver, the pre-bundle script is present and ordered before the bundle, and the script and `ThemeContext` cannot drift onto different storage keys) — **proven able to fail**: restoring one `tokenColor('--text-dim')` in a style map and deleting the `index.html` script turns 3 of 3 red, and both reverts are green. `npx tsc --noEmit` clean, 9 colour suites / 68 tests, `vite build` exit 0. |
 | 68 | **F-126** a chip veil was capped by the **light** palette while the dark theme is the stricter one — and the gate could not see the palette it was told to read | measured 2026-10-14, dark pass on the frozen build | `/reliability` rendered a status chip reading `UNKNOWN` in `--loss` on `#33252b` at **4.16:1**. The ground was `rgb(var(--loss-rgb) / .12)` under `SystemReliabilitySection.statusBg()`'s own loss ink; because the wash is translucent it composites over the **card's** ground (`--raised` `#1a1e24`), not over `--surface`, and a light red lifted off a dark ground loses contrast fast. Two defects had to line up for that to ship: (1) the veil gate (`status_palette_tokens.test.ts`) derived its alpha cap from `palette(':root[data-theme="light"]')`, which `indexOf` matched inside a **comment** near the top of `index.css` that mentions that selector while explaining the dark one — the brace scan then walked into the `:root` block, so every cap in the file was derived from one palette twice and `--loss` looked safe at 13 %; (2) the cap rule covered only the `--surface`-pinned and `transparent` forms, not the translucent `-rgb` form whose ground is the parent | **FIXED 2026-10-14** — `palette()` strips comments before locating a block (the one that has been wrong all along, in the one place whose job is to be right about the palette), and `capFor(role, groundToken)` now takes the STRICTER of both palettes per ground token: the tightest caps are `--loss` on `--raised` 4 %, `--loss` on `--surface` 11 %, `--sunken` 1 % for gain/warn/accent (a veil there is never legal — the gate now says so instead of assuming a surface). 27 sites clamped or re-pinned by `audit-2026-10/codemod_same_role_tint.py` (`--check` → 0) across 15 files, from `color-mix(..., var(--raised))` to `color-mix(..., var(--surface))` and from `rgb(var(--role-rgb) / N)` to an opaque pinned mix — the `UNKNOWN` chip's own helper now returns 11 % pinned to `--surface` and the patch rows in `AutoHealingSection` the same. The gate's own probe grew the regression it missed: a 12 % `--loss` veil on `--surface` under its own ink is now a violation, and `capFor('loss','--surface') < 0.12`. Verified: gate green on the tree, `npx tsc --noEmit` 0 errors, 34 tests across the two colour suites. **Accepted on build #8** (dark pass `audit-2026-10/evidence/dark97i.json`): the 4.16:1 rows are gone and both reliability pages are back to **136 measured elements**; the row that replaced them is a *different* defect — 8 elements at **4.50:1** (`--text-muted` on the warning status tile) — which is written up in the addendum below and fixed in the working tree (`--text-dim`, 6.17:1), to be re-walked on build #9. **Accepted on build #9** (`evidence/dark97j.json`): 96/96 measured, **0 live** rows, `/reliability` and `/system-reliability` resolved; the same bundle's light pass (`evidence/light97j.json`) returned 1 live row — a different class, written up in the addendum below and fixed for build #10. |
 | 69 | **F-127** (instrument) a looping animation was judged at whatever phase the run happened to catch | measured 2026-10-14 | The harness waits for a band to settle, then measures; an element with `animation: … infinite` never settles, so its verdict was a **sample**: the same `● LIVE` dot measured **2.81:1** on one light pass and 7.75:1 on another, and the light pass on the 13:17 build reports **7 elements across 6 routes** (`/watchlist`, `/geopolitical`, `/ai-strategy`, `/admin`, `/backtest`, `/onboarding`) as still animating after the settle window; the next light pass (14:02 build) reports **6 across 5** (`/watchlist`, `/ai-strategy`, `/admin`, `/backtest`, `/onboarding`) — the set moves pass to pass because it depends on which animation phase the walk lands on, which is the reason it is handled per element rather than per route — measured, but at an arbitrary frame. A number that moves with the sampler is not a measurement | **INSTRUMENT FIXED 2026-10-14** — for every element still moving after `settleAll`, the harness walks its own animations across one iteration (`currentTime` at 9 points), keeps the alpha the reader would see at its weakest, and judges the element THERE; the artifact records `worst_frame: true` so a pass says which sampler produced it. Stated limit: an opacity animation on an ANCESTOR of the text is still composited as-found. The re-measurement has landed: the light pass on build #8 measures **96/96 routes, 6 535 elements, 0 live, 12 animating elements across 5 routes** (`/watchlist`, `/ai-strategy`, `/admin`, `/backtest`, `/onboarding`, and 2 of the 12 on one of them), every one of them judged at its weakest frame, with `worst_frame: true` in the artifact (`audit-2026-10/evidence/light97i.json`). The set is not fixed and is not meant to be: `/geopolitical` was in the #6 set and is not in the #8 set, because "still moving 8 s after load" is a fact about what was moving when the pass ran. That is the whole point of judging per element at its worst frame instead of per route at an arbitrary one. |
 | 70 | **F-128** the paper clock's served snapshot carried `sharpe_se: infinity`, so the operator endpoint answered **500** while its work had succeeded | found live 2026-10-14 (`POST /api/broker/stamp-oanda`, twice: `ValueError: Out of range float values are not JSON compliant`; the stamp file had been written correctly) | The value came from `ml/train_advanced.py`'s `SharpeProgressTracker.status()` — `float("inf")` below two trades — while `api/status.py:907` documents the field as *"SE (null if N < 2)"* and `core/live_trading_gate.py` already reads a missing SE as unmeasured→BLOCKED. `inf` is also not JSON on disk: the same literal was in `multi_symbol_backtest.py`'s two no-trades returns, which FastAPI cannot serve either. `None` is the platform's existing word for unmeasured. | **FIXED 2026-10-14** — `_sharpe_se` returns `None` below two trades, the tracker's snapshot and the gate dict carry it, the response model is a nullable float and a missing value stays missing rather than defaulting to `0.0`; three tests that encoded `inf` now assert the contract, and the served payloads are `json.dumps`'d at 0/1/2 trades. 40 + 171 tests green. Live: the endpoint answers **200** (`updated: false`). |
 | 71 | **F-129** the startup seed **overwrote existing accounts**: a password rotation was reverted by the next boot, a suspended account was resurrected, a demoted role was re-elevated — with `.env` as a standing, unrevocable root credential | found live 2026-10-14 (`create_superadmin.py --reset` printed a working password at 16:13; after a restart the row's `updated_at` moved at 16:16:37 and the same password returned **401**) | `core/startup_factories._ensure_bootstrap_users` documented *"existing rows are left untouched"* and then ran `existing.hashed_password = hash_password(password)`, `existing.status = ACTIVE`, `existing.is_email_verified = True`, plus a silent role correction, whenever the stored hash did not match `BOOTSTRAP_*_PASSWORD`. Seeding an absent account is the job; overruling a present one is an operator decision. | **FIXED 2026-10-14** — the seed creates missing accounts, reports role mismatches instead of correcting them, keeps the stored password (logging the mismatch and both recovery paths), and adopts the env value only under an explicit `BOOTSTRAP_RESYNC_EXISTING=true` that **production refuses**. 7 controls, injection-proved (3 red on the restored defect). Live: reset at 16:18:49, restart, `updated_at` unchanged, login **200** with the rotated password and **401** for the `.env` value. |
 | 72 | **F-130** the brute-force lockout counted **its own refusals**, so retrying extended it — an attacker could keep a named account (including the superadmin being recovered) locked out indefinitely | found live 2026-10-14 while recovering F-129 (cleared both stores; one request re-set the lock and the DB count had grown by the lockout's own rows) | `AuthService.login` derives the lockout from recent failed `login_attempts` rows and writes `_record(False, "account_locked")` for every refusal, which the same query then counts. `scripts/create_superadmin.py --reset` — the documented recovery path — did not clear the lockout either, so a fresh password was refused with "Account locked. Try again in 15 minutes." | **FIXED 2026-10-14** — refusals stay in the audit trail but are excluded from the count (`failure_reason != account_locked`), and `--reset` clears the failed rows in both stores and reports how many. 3 controls, injection-proved; live: reset-with-lockout → login **200**. |
-| 66 | **F-124** the wildcard route read the session flag directly, so a **signed-in deep link to an unknown path was thrown to the login form** | measured 2026-10-14, light census on the frozen build — the only one of 96 entries with no measurement | The artifact is one object: `{"route": "/this-page-does-not-exist", "skipped": "auth-lost", "auth": "still-signed-out"}` — every other route in the same walk has a `measured` count, and the walk's own re-auth could not recover it. Cause, read from the source rather than inferred: `<Route path="*" element={isAuth ? <NotFound/> : <Navigate to="/login" replace/>} />` (`App.tsx`) reads `isAuth` **directly**, while every real route is wrapped in `<AuthGuard>`. `isAuthenticated` is *deliberately* false on rehydration (`store/index.ts` `onRehydrateStorage`: "isAuthenticated is persisted so AuthGuard knows to attempt a restore … never trusted without a live check") and is set true only after `restoreSessionEx()` + `/me` return. So on a full page load of an unknown path the catch-all paints the redirect in the same tick the restoring flag is false — the exact frame before the round-trip that would have succeeded. `/positions/:id` (also a literal from the route list) and every real route wait for the guard, which is why only this one entry failed. Scope checked, not assumed: the shell's hydration gate (`if (!hydrated) return <PageFallback/>`) already covers the *unhydrated* case, so this is not a hydration race — it is a restore race the catch-all alone does not wait for | **FIXED 2026-10-14** — the wildcard now renders `<AuthGuard><NotFound /></AuthGuard>`, so it takes the same restore path as every other route, shows the guard's spinner while the session is restored, and keeps the attempted path in `state.from` (the old branch dropped it). **Verified by measurement 2026-10-14 on the frozen build (`vite build` 13:17:35Z):** the light walk now prints `/this-page-does-not-exist theme=light measured=10 below_live=0 exempt=0` and **all 96 entries carry a measurement** — the walk that previously could not finish this entry now finishes the whole list. The dark walk on the previous build is the control: it reached the same route and printed `SKIPPED — the session was gone and re-authentication did not restore it`. Replicated on the next build (14:02Z): light `measured=10 below_live=0` again, and the dark pass on that same build produced the `SKIPPED` line once more — the entry failed on the old bundle and passes on the new one, theme by theme, which is what a fix that is a *route* change looks like. The counterfactual is worth stating because it was not obvious: the wildcard sits **mid-walk** (line 85 of 96), so a lost session there costs every later route its measurement too. Eleven of the twelve routes after it still measured on the old build only because they are public (`/`, `/landing`, `/login`, `/terms`…); any authenticated route after it would have gone with it. |
-| 67 | **F-125** 75 colours were resolved at **module scope**, i.e. once, at import — frozen for the document | measured 2026-10-14 (light census, `/tca` `#8d9399` — the *dark* `--text-muted` — as an ink on a white card; `/ai-chart`'s `Loading equity curve…` reading 1.13:1 because its ink depended on what had painted behind it that frame) | Counted with the real parser rather than a grep: **58** `tokenColor()` calls inside module-scope `CSSProperties` maps (7 files — `Dashboard` 22, `CustomIndicators` 12, `WalkForward` 11, `PropFirmTracker` 5, `NuclearCandleChart` 4, `NuclearEquityPanel` 3, `LineChart` 1) and **17** inside module-scope *data* literals (`LineChart.DEFAULT_COLORS` 5, `WalkForward.FOLD_COLORS` 8, `VisualIntelligenceWorkspaces.colors` 4). A style map is built once and never rebuilt, so it keeps the palette of the theme that was live when the module first evaluated — and `index.html` had **no pre-bundle theme apply**, so that was always the default (`data-theme` is set by `ThemeContext`'s effect, i.e. after every module body has run). Canvas palettes are worse than cosmetic: a series colour array evaluated at import keeps the previous theme's colour until the component remounts, because `tokenColor()`'s per-theme cache key cannot help a value nobody asks for again | **FIXED 2026-10-14** — `index.html` now applies the persisted theme from `localStorage` (`hopefx-theme`, same key and OS fallback as `ThemeContext.getInitialTheme`) **before** the bundle script; the 58 style-map calls became `var(--token)` (the browser re-resolves them on every paint — `audit-2026-10/codemod_module_scope_colors.py`, `--check` → 0), and the three canvas palettes became functions called where they are drawn. New gate `frontend/src/test/module_scope_colors.test.ts` (3 tests: no module-scope resolver, the pre-bundle script is present and ordered before the bundle, and the script and `ThemeContext` cannot drift onto different storage keys) — **proven able to fail**: restoring one `tokenColor('--text-dim')` in a style map and deleting the `index.html` script turns 3 of 3 red, and both reverts are green. `npx tsc --noEmit` clean, 9 colour suites / 68 tests, `vite build` exit 0. |
-| 65 | **F-123** the dark theme had never been measured on a frozen build; it held **four** root causes behind 24 rows | measured 2026-10-14, `FORCE_THEME=dark`, 96 routes | ① a **solid role fill under the row's own inks** — `/observability`'s imminent-event row was `bg-warn`, so the time read **1.00:1** (`#f5a524` on `#f5a524`), the event name 1.70, the country and `Gold Impact` 1.71, the surprise 1.72; ② **a literal ink on a token fill** — `/pricing`, `/upgrade`, `/marketplace` CTAs hardcoded `#fff` on fills that are LIGHT in the dark theme (`#d9be8c` **1.80**, `#f5a524` **2.04**, `#c9a96a` **2.24**), and `PLAN_COLORS.free` was a slate literal read as an ink (`#475569` **2.38**); ③ **hex-alpha string surgery on a token** — `accent + '22'`, `${colour}18`, `${colour}40` produce `var(--link)22`, which is not a colour: the ground and the border silently vanish; ④ **a role ink on a 12 % tint of itself, one hundredth short** — `/audit`, `/audit-log`, `/bot`: `#e7595d` on `#2d1f23` **4.49:1**; plus past-event rows dimmed with `opacity-50`, which dims the TEXT — `#d99597` on white **2.42:1** in light | **FIXED 2026-10-14** — the imminent row became a 6 % warn wash on the surface with `border-l-warn` replacing the last `#ffb800` (every ink the row can paint clears 4.5: 7.97 / 4.63 / 4.66 dark, 5.68 / 5.13 light); the CTAs take their fill's own ink (`PLAN_ON_ACCENT` was already read one line above and unused) → 10.55 dark / 6.36 light; the three chips use `color-mix` onto `--surface`, and the active pill's ink moved to `--text-strong` (9.6–10.2 dark) because the plan colour on its own 22 % tint was 4.14:1; `PLAN_COLORS.free` → `--text-dim`; the loss washes went to 8 % (4.73 dark / 5.41 light) and `controlStyle` mixes onto `--surface` rather than transparent; past rows are recessed by a 5 % neutral ground instead of dimming their own text (≥4.8 both themes). Re-measured on the frozen build, **both themes, 0 live below floor** on the eight affected routes. |
-| 64 | **F-122** a role ink painted on a surface that is not its own — 21 measured rows across 14 routes, one class of defect with fourteen faces | measured 2026-10-14 on the running build | `/tca` `#e7595d` on its own 10% tint **2.72:1**, and `tokenColor('--text-muted')` serving the **dark** `#8d9399` (3.10:1) on a white light-theme card ×2; `/indicators` `--border-strong` ground under `s.btn`'s white `--accent-ink` **1.93:1** (a border token has no ink partner); `/walk-forward` `--text` on a `--link` fill **2.53:1**; `/admin` `--text` on a solid `--warn` **2.90:1**; `/elite`+`/ab-testing` `--accent` on a 12 % accent veil **4.21:1**; `/mobile` `opacity:.5` on the whole control **2.47/2.60:1**; `/checkout` brand glyphs `#f7931a` **1.92:1**, `#26a17b` 3.25:1, `#627eea` 3.69:1; `/geopolitical` `--loss` on its own 10 % tint **4.29:1**; `/affiliate` bronze `#cd7f32` **3.14:1**; `/ai-chart-dashboard` `--q-mine` `#1063d0` **3.44:1** (an *unknown* regime — the API defaults it to `ranging`, so the fall-through is the common case); `/prop-firm` the kill-switch banner painting `--loss` **on `--loss`**; `/kyc` the active step's number in `--focus` on an `--accent` disc **1.32:1** | **FIXED 2026-10-14 — at the mechanism where one existed, otherwise per site.** Mechanism: `lib/tokenColor.ts` (291 call sites) cached one value per token *name*, so a read taken under one theme could be served under the other — the cache key now carries the live `data-theme`, the resolved element's identity, the token and the fallback, and an explicit element beats the `:root` guess (a `[data-surface="ai"]` page repaints the same names; root's light `--gain` is 2.3:1 on the AI ground `#101318`); 6 tests, the first of which fails on the old key. Light `--loss` `#bf353a` → `#b52f34` (4.29 → 4.71:1 on its own tint, 5.55 → 6.14:1 on white). New `--solid`/`--on-solid`/`--on-solid-dim` for the fixed dark brand surfaces — restated identically in the light block and now asserted by `design_tokens` — and `--coin-*`, brand marks whose *ink* flips per theme. Per site: `/tca` style objects to `var()` (the lightweight-charts options keep `tokenColor` — the library paints a canvas), the session chip off `c + '22'` hex-alpha string surgery onto `color-mix`, `#8b5cf6` → `--accent`; `/indicators` a raised ground + body ink; `/walk-forward` `--accent-ink` (6.36:1); `/admin` `--on-warn`/`--on-gain` by state; `/elite`,`/ab-testing` `--text`; `/mobile` `--on-solid`/`--on-solid-dim` + `aria-disabled`; `/kyc` the disc's own ink; `/affiliate` `--rank-bronze`; `/ai-chart-dashboard` `--info`; `/prop-firm` `--on-danger`/`--on-gain`; the nuclear panels `--on-gain`, `--text`, `--solid`; the superadmin rows inside their derived cap and the signal chip a solid role fill with its own on-colour. Verified: `npx tsc --noEmit` clean · 8 colour suites / 65 tests · `codemod_arbitrary_literals.py --check` → 0 · `npx vite build` exit 0. **Re-measured on the frozen build (11:41Z, sha-pinned by the artifact's `finishedAt`): 97 routes / 6,326 text elements / 0 live below floor / 6 disabled-exempt / 2 gradient-unresolved / 120 distinct grounds / exit 0.** The two rows the re-measure itself produced are fixed too: `/geopolitical` "● LIVE" measured **2.81:1** — the run's sample of the same element at rest reads 7.75:1, so it was an animation frame, and `@keyframes pulse` had three definitions (ChartDashboard's GLOBAL_CSS, present only once that component mounts; Tailwind's emitted `50%{opacity:.5}`, which won; nothing at all on some pages). A pulse on a box containing text dims that text, so `index.css` now declares `@keyframes hk-pulse` (floor 0.8 → 5.35:1 at its darkest frame) for the two sites with text inside the pulsing element — the LIVE dot and RiskHeatmap's kill-switch panel — while the two decorative dots keep Tailwind's name; the world-monitor card's ground left its last bare literal for `var(--solid)`. The re-measure also exposed and corrected a fault in the instrument's own control: see the MC-20 addendum. |
+| 73 | **F-134** the paper clock's `record_fill` raised `TypeError` **on the first closed trade of any fresh tracker** — the fill path died inside a log statement | found 2026-10-14 by running the paper-side suites whole; two of the tests that cover it pass alone and fail in a full run | `record_fill` logged the tracker snapshot with `se=%.3f`, and `sharpe_se` is `None` until two trades exist — F-128's contract, one file away. `logger.info` formats eagerly, so the exception came out of the logger and took the call down. The order dependence that hid it was shared tracker state: with two or more returns already recorded the format succeeded. | **FIXED 2026-10-14** — the log line prints `se=unmeasured` when the measurement does not exist, never a number and never a crash; `%.3f` on the nullable value is asserted absent by a test, and both the first and second fill are covered (26 controls in `tests/unit/test_paper_stale_flag_one_source.py`). Injection: restoring `%.3f` → 2 red. |
+| 74 | **F-133** a **designed refusal** reached the operator as `400 "Order submission failed — check server logs"` | found live 2026-10-14 while placing a paper order (`StalePriceError` in `logs/hopefx_errors.log`; the HTTP body named neither the symbol nor the reason) | `_route_to_broker`'s generic `except Exception` swallowed the typed refusal and appended "check the log file" to a decision the platform had already made and could explain. `/api/trading/ohlcv` in the same module answers the same class of situation with a structured `ohlcv_unavailable` body naming what would work. | **FIXED 2026-10-14** — a stale/absent price answers **409** with `error: stale_price`, the broker's own sentence, the symbol and two remedies (connect a feed, or opt into offline demo fills); the generic handler keeps its shape for genuinely unexpected faults. `extractApiError` renders `detail.message`, asserted rather than assumed. Injection: removing the clause → 2 red. |
+| 75 | **F-132** `PAPER_RAISE_ON_STALE` had **two defaults in two files**, so the same order filled at a seeded constant or was refused depending on which path built the broker | found 2026-10-14 while auditing the live order path: the broker's own default is `false` (warn-and-fill), the per-user registry's is `true` (refuse), and the class docstring documents `false (default)` | The process-wide broker (`brokers/factory.py`, `brokers/manager.py`, `core/startup_factories.py`) filled at the hardcoded `market_prices` constant while the per-user broker the API resolves refused with `StalePriceError` — one environment, two behaviours, no way for a caller to tell which they would get. `.env` never set the variable; only `.env.example` did (`true`), so the deployments followed one default and the developer's own runs another. | **FIXED 2026-10-14** — one reader, `brokers.paper_trading.raise_on_stale_enabled()`, used by both; the default is **fail closed** (an unset, empty or unrecognised value refuses), `=false` remains the documented offline/demo switch, and the docstring now says what the code does. 26 controls; injection (the second default restored) → 4 red. 11 suites that intentionally fill at static prices now declare `PAPER_RAISE_ON_STALE=false` explicitly. |
+| 76 | **F-131** the leaderboard read **`user_id`, `return` and `total_trades`** from a payload that sends `id`, `return_3m` and `trades` — so its drill-downs silently did not exist | found 2026-10-14 while chasing F-44's zero (the page is where a `/profile/:id` link was supposed to be) | `frontend/src/pages/Leaderboard.tsx` declared its own interface: `user_id?` (never sent), `return` (never sent), `total_trades` (never sent) and a **required** `prize` (no prize pool is configured). Nothing threw. The Trader cell rendered no `/profile/:id` link, Copy fell back to the bare `/copy-trading`, and the Return and Trades columns showed `—` beside a real Sharpe. This is F-42's defect class on the page whose entire job is to rank people. | **FIXED 2026-10-14** — the page reads `id`, `return_3m` and `trades`; the unmeasured cells render `—` because the API sends no value for them. `tests/unit/test_leaderboard_contract.py` pins the emitted key set against the page's reads on both sides (11 controls); injections go red in both directions (page reverted → 4; API renamed → 3). |
+| 77 | **F-135** GraphQL asked whether the state **had** a `broker` attribute instead of whether a broker was attached: `None.cancel_order(...)` was reported as an internal error | found 2026-10-14 as two unit tests that pass alone and fail in a full-suite run (`test_graphql_orders_are_gated.py`, cancel + modify) | `if not (state and hasattr(state, "broker"))` is true for a state whose broker is `None` — the ordinary shape before startup finishes, or after another test resets it. The mutation then reached `None.cancel_order(...)`, logged `Broker cancel_order failed: 'NoneType' object has no attribute 'cancel_order'` and returned the AttributeError instead of "Broker unavailable — order not cancelled". The mutation whose whole purpose is to refuse rather than claim a phantom cancel answered the wrong question. | **FIXED 2026-10-14** — one accessor `_broker_or_none()` answers "is a broker attached" at all six sites (3 optional reads, 2 refusals, plus the streaming ticks); a broker *object* that cannot cancel still refuses. 4 controls, injection → 1 red; the five-file group that exposed the order dependence is now green. |
+| 78 | **F-136** query defaults that only work **under FastAPI's injection**: called directly, the handler received `Query` objects and one of them is truthy | found 2026-10-14 (two tests failing in a full run, both `AttributeError: 'Query' object has no attribute 'upper'` at `api/trading.py:1697`) | `GET /api/trading/orders` declared `symbol: str \| None = Query(None, …)`. Through the app FastAPI substitutes the value; called as a function — the way the project's own tests exercise handlers — the default *is* the `Query` object, `if symbol:` is true for it, and `symbol.upper()` raises. The route itself was healthy live (`200`, filters echoed, `eurusd` → `EURUSD`), so this is a robustness defect, not a reported outage. | **FIXED 2026-10-14** — the six parameters use `Annotated[type, Query(...)] = None`, so the declared default is a real value under both call styles and the OpenAPI schema is unchanged. Covered by the two suites that were failing plus an assertion that the defaults are literals. |
 
-Methodology corrections `MC-1`…`MC-17` are grouped at the end and are **not** defects: they record where
+Methodology corrections `MC-1`…`MC-18` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
 caveated as a result.
@@ -1005,6 +1011,41 @@ async def follow_trader(trader_id: str, user: TokenPayload = Depends(get_current
 
 ---
 
+### Closure, 2026-10-14 — re-measured on the running platform, both layers
+
+**Layer 1 (the page read field names the API never sends).** `GET /api/profiles/me` now answers with
+`trader_id`, `total_followers`, `total_following`, `joined_at` **and** `created_at`, `display_name` — the
+names `Profile.tsx` reads. `user_id`, `followers_count`, `following_count` are absent from the response
+*and* from the page. Rendered proof, from the links pass on the live build (`/tmp/links_profile.json`,
+role `trader`, 2026-10-14):
+
+    /profile   links=5  detail=1  nav=4  ctrls=4
+    detail_links: [{'href': '/profile/bf5db33b-3acc-4b25-80a3-d9b7d1624b88', 'label': 'View Public Profile'}]
+
+That is the same probe whose earlier run produced `/profile/undefined` — the finding's strongest piece of
+evidence. It now resolves to the account's real `trader_id`.
+
+**Layer 2 (the endpoint accepted any string).** Live calls as the trader account, this session:
+
+| call | result |
+|---|---|
+| `POST /api/profiles/11111111-2222-3333-4444-555555555555/follow` | **404** `Trader profile not found` · `total_following` 0 → 0 |
+| `POST /api/profiles/not-a-real-id/follow` | **404** `Trader profile not found` |
+| `POST …/daea7f07-…/follow` (first time) | 200 `created: true` |
+| the same call again | 200 `created: false` — idempotent, no second count |
+
+Follow is a **row**, not a counter: the `follows` table exists (the finding recorded that *no* table matched
+`%follow%`), `unfollow` is a no-op the second time and never goes negative, and the counters equal the
+relation rows in both directions. `StorageUnavailable` from the relation store is answered as unavailable
+rather than as success — an unreadable store is not an unknown trader.
+
+**Evidence:** `tests/unit/test_profile_contract_and_follows.py` **16 passed** (public-profile field names;
+`country` null-or-code, never `""`; unknown trader 404 vs unreadable store not-404; display name and country
+surviving a restart; the directory being the account table; follow idempotence; unfollow never negative;
+counters equal relation rows; follower list resolving to rows; per-viewer follow state); the live calls and
+the links pass above; `frontend/src/pages/Profile.tsx`; `api/profiles.py`.
+
+
 ## F-43 — Page headings and money figures are rendered with Tailwind's fixed slate palette, so in the light theme they are invisible (as low as 1.10:1)
 
 > **Fixed 2026-10-14.** The ramp is a per-theme variable now, and no call site was edited to make it
@@ -1208,6 +1249,47 @@ against the route inventory, every href retained · **Blocked by:** nothing
   listed here rather than counted as a bug (F-37 category, not a correctness failure).
 - **Evidence:** `links/links.json` (raw hrefs), `links/link-classification.json`, `link-classify.py`,
   `source/page-features.json`, `anatomy/superadmin.json`.
+
+### Closure — 2026-10-14: what was reached, and what the corrected instrument says
+
+**The links now exist.** The list surfaces carry row-level links to the records they describe:
+`PositionsTable.tsx:458` → `/positions/:id`, `Dashboard.tsx:355/359/393` and `Orders.tsx:253` →
+`/orders/:id`, `PriceAlerts.tsx:319` → `/alerts/:id`, `Leaderboard.tsx` → `/profile/:id` and
+`/copy-trading?trader=:id`, `/journal/:id` for journal rows.
+
+**Two of them were dead on arrival, and those are their own findings.** `/profile/undefined` (F-42) was a
+link built from a field the API did not send; the leaderboard's `/profile/:id` was the same defect in the
+same shape, on a page whose other three columns were rendering `—` for the same reason (F-131, found
+while measuring this row and fixed in this stretch).
+
+**The number, re-measured with the instrument's own bug fixed (MC-18):**
+
+| Class | Links (2026-10-14, 96 pages) |
+|---|---|
+| another page in the inventory (`known-route`) | 953 |
+| an alias `<Navigate>` path | 64 |
+| external site | 55 |
+| in-page anchor (`#…`) | 16 |
+| other scheme (mailto/tel) | 8 |
+| **a record's own page (`detail-route`)** | **1** — `/profile` → `/profile/bf5db33b-…` |
+| an app-internal href not in the inventory | 4 |
+
+**1 of 96, and the honest reason the rest are 0 is not the links.** A row-level link can only be rendered
+by a row, and this deployment's database holds **0 orders, 0 positions and 0 trades**
+(`hopefx.db`, `state/environment.json` re-checked 2026-10-14). The pages that would drill into a record
+render their empty states instead. Two things follow, and both are now findings of their own: the fill
+path that would create those rows was crashing on its first trade (F-134) and refusing with an
+unactionable message before that (F-133), under a flag whose two defaults meant the answer depended on
+which broker you got (F-132).
+
+**What would move this number:** one closed paper trade. That is reachable — `PAPER_RAISE_ON_STALE=false`
+is the documented offline/static-price demo switch, and the platform now says so in the refusal itself —
+and until a feed is attached the fills are static-price demos that cannot validate performance.
+
+**What this row does not claim:** that every list surface drills down. Positions, orders, alerts, journal
+and the leaderboard do; the analysis pages (correlation, indicators, walk-forward) present aggregates that
+have no single record to open, and inventing one would be the mockup this audit was told not to build.
+
 
 ---
 
@@ -5226,3 +5308,317 @@ condition) turns the first test red, green again on restore.
 **Evidence:** the live sequence (cleared → one request → lock re-set with the count grown by the lockout's
 own rows); the `account_locked` rows in `login_attempts`; the reset summary line
 `Lockout  : cleared (n failed attempt(s) removed)`.
+
+---
+
+## F-131 — The leaderboard read `user_id`, `return` and `total_trades` from a payload that sends none of them
+
+**Class:** confirmed defect (a page and its API disagreeing about the same row) · **Confidence:** high —
+the page, the endpoint and the live response were read side by side · **Found:** 2026-10-14, while
+measuring F-44's zero on the page where a `/profile/:id` link was supposed to be
+
+### What was there
+
+`GET /api/leaderboard` (`api/social_feed.py`) documents and emits, per entry:
+
+```
+id, rank, name, return_3m, sharpe, followers, win_rate, trades
+```
+
+`frontend/src/pages/Leaderboard.tsx` declared its own `interface Trader` and read:
+
+| The page read | The API sends | What the user saw |
+|---|---|---|
+| `user_id` | `id` | no `/profile/:id` link; Copy fell back to the bare `/copy-trading` |
+| `return` | `return_3m` | the Return cell rendered `—` |
+| `total_trades` | `trades` | the Trades cell rendered `—` |
+| `prize` (declared **required**) | *(nothing)* | `undefined` in a prize column, with no prize pool configured |
+| `max_drawdown` | *(nothing)* | `—` (correctly: the value is not measured) |
+
+Nothing threw. A missing string in JSX renders nothing and a missing number renders `NaN` or `—`, so a
+page whose entire purpose is to rank traders could not hand you one of them — and the audit's own F-44
+measurement had been counting that page's drill-down as present in code and absent in the DOM.
+
+### The fix
+
+The interface is the API's shape, and the fields the API does not send are optional and render `—`:
+`id`, `return_3m`, `trades`, `trader.id ? … : null` for both link targets, `encodeURIComponent` on the id
+before it goes into an href. The comment in the interface names the endpoint and the test file that pins
+it, so the next reader does not have to rediscover why `prize` is optional.
+
+### The control
+
+`tests/unit/test_leaderboard_contract.py` — 11 tests:
+
+- the endpoint's emitted key set **is** the documented set (parsed from the module, and exercised through
+  a `TestClient` with a populated profile store);
+- it does not emit the retired names (`user_id`, `return`, `total_trades`, `followers_count`);
+- an empty store answers `[]`, not an invented row; a zero-trade profile is `json.dumps`-safe (F-128's
+  class: `inf`/`nan` here is a 500 from the renderer);
+- the page reads `trader.id`, `trader.return_3m`, `trader.trades` and uses them for both links;
+- every `trader.<name>` the page reads exists on its declared interface;
+- `GET /api/leaderboard/{trader_id}` answers 404 for a trader that does not exist.
+
+**Injections:** the page reverted to `trader.user_id` → **4 red**; the API renamed `id` → `user_id` →
+**3 red**; both green on restore. The negative-control test reconstructs the pre-fix interface and asserts
+it fails the same checks, so the control is shown to be able to fail rather than merely observed green.
+
+**Evidence:** the live `200 []` from `GET /api/leaderboard` (this deployment has no persisted snapshot and
+no opted-in public traders — the page's empty state is the honest rendering), `api/social_feed.py`'s
+emitted dict, `frontend/src/pages/Leaderboard.tsx`, `tests/unit/test_leaderboard_contract.py`, `tsc --noEmit` clean.
+
+---
+
+## F-132 — One flag, two defaults, and a docstring that documented a third answer
+
+**Class:** confirmed defect (a control whose behaviour depends on which constructor ran) · **Confidence:**
+high — both call sites read, and the live refusal reproduced through the API path · **Found:** 2026-10-14
+while following a paper order that could not be placed on a platform whose other broker filled happily
+
+### What was there
+
+`PAPER_RAISE_ON_STALE` decides whether a paper fill at a stale or seeded price is refused. It was read
+twice:
+
+| Where | Default | Behaviour when unset |
+|---|---|---|
+| `brokers/paper_trading.py` `__init__` | `"false"` | warn and fill at the seeded `market_prices` constant |
+| `core/account_registry.py` (per-user account) | `"true"` | raise `StalePriceError` |
+
+`.env` never set the variable (only `.env.example` did, to `true`), so in one process the process-wide
+broker built by `brokers/factory.py` / `brokers/manager.py` / `core/startup_factories.py` filled orders at
+a hardcoded constant while the per-user broker the API resolves refused the same order. The
+`StalePriceError` docstring documented `false (default)` — the value the registry did not use. Measured
+live: `POST /api/trading/orders` → `400 {"detail": "Order submission failed — check server logs"}` whose
+cause was `ORDER on EURUSD using hardcoded fallback price 1.08200 — no live feed tick received`.
+
+A control with two defaults is not one control, and the caller cannot tell which answer they will get.
+
+### The fix
+
+- One reader: `brokers.paper_trading.raise_on_stale_enabled()`. Both call sites go through it; the registry
+  imports it rather than repeating the literal.
+- **Fail closed.** Unset → refuse. An empty string, a typo or an unrecognised value → refuse. Only
+  `0`/`false`/`no`/`off` (case- and whitespace-insensitive) turn the guard off, so a misconfigured
+  deployment cannot fill at a seed silently.
+- The docstring now says what the code does, and names the two ways to get a fill without the switch
+  (`update_market_price()`, `set_price_feed()`).
+- The templates and docs already agreed with the new default (`.env.example:254`, README's "Personal paper
+  accounts reject seeded or stale quotes by default", `ARCHITECTURE.md`).
+
+### The blast radius, stated rather than hidden
+
+Six suites filled at static prices without saying so and went red. Each now declares
+`PAPER_RAISE_ON_STALE=false` in an autouse fixture whose docstring explains that the fill is a static-price
+demo (`test_paper_trading_slippage_models`, `test_slippage_models`, `test_paper_trading_broker`,
+`test_brokers`, `test_paper_broker_spread`, `test_comprehensive`); five more
+(`test_graphql_orders_are_gated`, `test_execution_engine`, `test_mcc_signal_pipeline`,
+`test_trading_endpoints_are_isolated`, `test_account_isolation`) needed the same declaration once the
+static-price dependency was visible. Four files — `test_paper_trading_lifecycle`,
+`test_per_user_accounts`, `test_signal_fill_protection`, `test_trading_route_safety_parity` — had always
+declared it, which is what settled the direction: the suite's convention is explicit opt-in.
+
+### The control
+
+`tests/unit/test_paper_stale_flag_one_source.py` — 26 tests: the flag is read in exactly one place
+(a sweep over every shipped package, not a grep of the two files known today); both callers go through the
+reader; the docstring no longer advertises the unsafe default; unset/empty/unrecognised fail closed;
+twelve parsing cases; broker and registry agree for unset/true/false; a seeded price is refused by default;
+the offline switch still fills.
+
+**Injections:** the broker's second default restored → **4 red**; `%.3f` restored → **2 red**; the
+`StalePriceError` clause removed → **2 red**.
+
+**Evidence:** live `400` + `logs/hopefx_errors.log`'s `StalePriceError` traceback; both readings side by
+side; `grep -c PAPER_RAISE_ON_STALE .env` → 0; the 11 suites above; `-k "paper"` 11 red before → **856
+passed, 0 failed** after.
+
+---
+
+## F-133 — A designed refusal was reported as a server fault
+
+**Class:** confirmed defect (an operator-facing message that names neither the reason nor the remedy) ·
+**Confidence:** high — the live response and the log line were read together · **Found:** 2026-10-14,
+live
+
+### What was there
+
+`_route_to_broker` ends in `except Exception: logger.exception(...)` +
+`400 {"detail": "Order submission failed — check server logs"}`. That is the right shape for an
+unexpected fault and the wrong one for a refusal the platform made on purpose: `StalePriceError` is
+raised *by design* when there is no current price, it carries a sentence explaining exactly that, and the
+operator was told to go and read a log file. The platform had already decided; it just did not say so.
+
+The same module answers the same class of situation correctly on `/api/trading/ohlcv`, which returns
+`503 {"error": "ohlcv_unavailable", "message": …, "available_timeframes": […]}` naming what would work.
+
+### The fix
+
+A `StalePriceError` clause before the generic handler answers **409** with:
+
+```json
+{"error": "stale_price",
+ "message": "<the broker's own sentence>",
+ "symbol": "EURUSD",
+ "remedy": ["Connect a live data feed and wait for a tick on EURUSD, then resubmit…",
+            "Or set PAPER_RAISE_ON_STALE=false to allow offline/static-price demo fills, whose P&L cannot validate performance."]}
+```
+
+The typed error is imported lazily (`api/trading.py` imports broker classes inside functions throughout)
+and falls back to a never-matching private class, so the `except` clause is a real clause in every
+environment. `extractApiError` renders `detail.message` — asserted rather than assumed — so the sentence
+reaches the screen. The generic handler keeps its behaviour for genuinely unexpected faults, where
+"check the log file" is the truthful message.
+
+**Controls:** `test_stale_price_maps_to_an_actionable_409` (status, structure, symbol, remedies, and that
+the phrase "check server logs" is absent), `test_the_frontend_can_render_that_detail`,
+`test_the_generic_handler_still_exists_for_real_faults`. Injection: removing the clause → **2 red**.
+
+**Evidence:** the live 400 and its log line; the 409 body from the fixed code; the route's docstring now
+names the 409.
+
+---
+
+## F-134 — The first closed trade on a fresh tracker crashed the fill path inside a log statement
+
+**Class:** confirmed defect (a fill path that throws before it reports) · **Confidence:** high — a
+traceback from a full-suite run, reproduced from a fresh tracker · **Found:** 2026-10-14
+
+### What was there
+
+`brokers/oanda_paper_clock.OandaPaperClock.record_fill` ends with a structured log line:
+
+```python
+logger.info("OandaPaperClock fill: … se=%.3f gate=%s …", …, status["sharpe_se"], …)
+```
+
+`status["sharpe_se"]` is `None` below two trades — deliberately, per F-128, because the value does not
+exist and an `inf` here cannot be serialised anyway. `logging` formats its arguments eagerly, so the
+`TypeError: must be real number, not NoneType` came out of `logger.info` and propagated: **the first
+closed trade on any fresh tracker took down the call that records fills.**
+
+Why it hid: the tracker is shared, so in an isolated run the snapshot already carried two or more returns
+and the format succeeded. Two tests covering this path pass alone and fail in a full run — the classic
+signature of state carried between tests, and the reason a green single-file run was not evidence.
+
+### The fix
+
+The log line prints `se=unmeasured` when the measurement does not exist — a missing number is reported as
+missing, never as a number and never as a crash. `sharpe` and `pct_to_gate` are always reals in the
+snapshot, so they keep their formats.
+
+**Controls:** `test_first_fill_does_not_crash` (one trade, real handler that formats the record),
+`test_second_fill_reports_a_real_se` (two trades, last record carries the number),
+`test_the_log_line_no_longer_formats_a_nullable_float`. Injection: `%.3f` restored → **2 red**.
+
+**Evidence:** the full-run traceback (`logging/__init__.py` → `getMessage` → `TypeError`), and the live
+log lines `n=1 … se=unmeasured` and `n=2 … se=16.852`.
+
+---
+
+## F-135 — GraphQL asked whether the state *had* a broker attribute, not whether a broker was attached
+
+**Class:** confirmed defect (a refusal that answers the wrong question) · **Confidence:** high — two
+order-dependent failures, root-caused to one guard · **Found:** 2026-10-14
+
+### What was there
+
+```python
+state = _get_broker_state()
+if not (state and hasattr(state, "broker")):
+    raise ValueError("Broker unavailable — order not cancelled")
+try:
+    state.broker.cancel_order(order_id)
+```
+
+`hasattr(state, "broker")` is true for a state whose `broker` is `None` — the ordinary shape of an app
+that has not finished startup, or of a test run after another test reset it. The guard passed, the call
+reached `None.cancel_order(...)`, the warning `Broker cancel_order failed: 'NoneType' object has no
+attribute 'cancel_order'` was logged, and the client received the AttributeError instead of the honest
+refusal. Two tests in `test_graphql_orders_are_gated.py` therefore passed alone and failed in a full-suite
+run, depending on the ambient `app.state.app_state`.
+
+### The fix
+
+One accessor, `_broker_or_none()`, answers "is a broker attached" at all six sites — the two refusal
+guards (`cancel_order`, `modify_order`), the three optional reads (`tradingData`, `performance`, the
+`price_ticks` stream) and the availability check the placements already had. A broker object that cannot
+cancel still refuses rather than claiming a phantom cancel.
+
+**Controls:** `TestANoneBrokerStillRefuses` — a `None` broker refuses cancel and modify with the honest
+sentence, no state at all refuses, and a broker without the method still refuses. Injection: the
+`hasattr` guard restored in `cancel_order` → **1 red**; the five-file group that exposed the order
+dependence is green.
+
+**Evidence:** the two failures with their tracebacks, the warning line, and the injection result.
+
+---
+
+## F-136 — A handler whose defaults work only under FastAPI's injection
+
+**Class:** confirmed defect (robustness: the same function answers differently depending on how it is
+called) · **Confidence:** high — reproduced from the project's own direct-call tests · **Found:** 2026-10-14
+
+### What was there
+
+`GET /api/trading/orders` declared its query parameters as `symbol: str | None = Query(None, …)`.
+Through the ASGI app FastAPI substitutes the parsed value; called as a plain function — which is how
+several suites in this repository exercise handlers, passing only the parameters they care about — the
+default *is* the `Query` object. `Query` is truthy, so `if symbol:` entered the branch and
+`symbol.upper()` raised `AttributeError: 'Query' object has no attribute 'upper'`
+(`api/trading.py:1697`). Two tests failed in a full run for this reason and passed nowhere else.
+
+The route itself was healthy live: `200` for no filter, `?symbol=EURUSD`, `?status=open`, `?side=buy`, and
+a lower-case `eurusd` echoed back as `EURUSD`. This is a robustness defect, not a reported outage — and it
+is the kind of defect that turns a green single-test run into a red full run for whoever touches it next.
+
+### The fix
+
+The six parameters use `Annotated[str | None, Query(…)] = None`, so the declared default is a real value
+under both call styles while the OpenAPI schema is unchanged. The two suites that were failing now pass
+without being touched; `test_the_page_is_internally_typed…`-style source assertions are not needed here
+because the defect is behavioural and the failing tests are the control.
+
+**Evidence:** the full-run failures with the `AttributeError`, and the live 200s for all five filter
+combinations.
+
+---
+
+## MC-18 — The drill-down classifier never matched a detail route: `:id` compiled to `[^/]+id`
+
+**Not a defect in the product. It invalidated a quoted number, and it is the reason F-44 read "0 of 96"
+for as long as it did.**
+
+`link-classify.py` built each parameterised route's pattern as:
+
+```python
+re.compile("^" + re.escape(path).replace(r"\:", ":").replace(":", "[^/]+") + "$")
+```
+
+The `replace(r"\:", ":")` assumed `re.escape` escapes the colon. Since Python 3.7 it does not — it only
+escapes characters that are special to a regex — so for `/profile/:id` the colon replacement produced
+`^/profile/[^/]+id$`: a path that ends with the literal letters `id`. No href could ever match. Every one
+of the seven parameterised routes in `routes.tsv` was affected
+(`/orders/:id`, `/positions/:id`, `/alerts/:id`, `/alerting/fired/:eventId`,
+`/alerting/rules/:ruleId/incidents`, `/journal/:id`, `/profile/:id`), so "pages that link to a record
+detail route" was **structurally 0** — the instrument could not say yes.
+
+**Why it survived so long:** the number it produced agreed with the finding it was measuring. F-44's
+subject was that no page drills into a record, and the classifier confirming zero was taken as
+confirmation rather than as a suspicious result. A zero from an instrument that has never been shown to
+produce a one is not a measurement.
+
+**Corrected, 2026-10-14.** The pattern is built by splitting on the parameter token and escaping only the
+literal segments (`_detail_pattern()`), and the tool now **self-tests before it classifies**: an assertion
+that `/profile/[^/]+$` matches a concrete uuid and does not match `/profile`, plus the nested
+`/alerting/rules/[^/]+/incidents` case. The classifier also takes its input paths as arguments, so a
+re-measurement no longer overwrites the standing capture.
+
+**Result of the correction, on the same 96 pages:** the distinct unknown hrefs went from 4 to 3 (the
+`/profile/<uuid>` that was being called "unknown"), and `detail-route` from 0 to **1**. The rest of F-44's
+result is unchanged: 953 `known-route`, 64 alias, 55 external, 16 in-page, 8 other-scheme — the other
+classifications never depended on the broken pattern.
+
+**Retracted:** the headline "0 of 96 routes drill into anything" wherever it was quoted as a *rendered*
+measurement. The source-level observation behind it (F-40: 2 of 82 components contain a parameterised
+link) was measured differently and stands.

@@ -32,10 +32,14 @@ function envValue(key) {
   const m = txt.match(new RegExp(`^${key}=(.*)$`, "m"));
   return m ? m[1].trim() : "";
 }
+// The account's LIVE password first (see the same note in contrast-rendered.mjs): since
+// F-129 the startup seed no longer re-applies BOOTSTRAP_*_PASSWORD over an existing
+// account, so after a `create_superadmin.py --reset` the .env value is stale by design.
+// Falls back to the .env value for accounts that have never been rotated.
 const CREDS = {
-  trader: ["trader@hopefx.io", envValue("BOOTSTRAP_TRADER_PASSWORD")],
-  admin: ["admin@hopefx.io", envValue("BOOTSTRAP_ADMIN_PASSWORD")],
-  superadmin: ["superadmin@hopefx.io", envValue("BOOTSTRAP_SUPERADMIN_PASSWORD")],
+  trader: ["trader@hopefx.io", process.env.HOPEFX_TRADER_PASSWORD || envValue("BOOTSTRAP_TRADER_PASSWORD")],
+  admin: ["admin@hopefx.io", process.env.HOPEFX_ADMIN_PASSWORD || envValue("BOOTSTRAP_ADMIN_PASSWORD")],
+  superadmin: ["superadmin@hopefx.io", process.env.HOPEFX_SUPERADMIN_PASSWORD || envValue("BOOTSTRAP_SUPERADMIN_PASSWORD")],
 };
 
 function unpackIfNeeded() {

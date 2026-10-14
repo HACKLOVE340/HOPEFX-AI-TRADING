@@ -302,13 +302,23 @@ class OandaPaperClock:
             logger.debug("OandaPaperClock: Prometheus update failed: %s", exc)
 
         # ── Structured log ────────────────────────────────────────────────────
+        # `sharpe_se` is None until two trades exist (`_sharpe_se` returns None
+        # rather than inf, because this snapshot is served over HTTP — see
+        # ml/train_advanced.py). Formatting it with `%.3f` raised
+        # `TypeError: must be real number, not NoneType` from inside
+        # `logger.info`, which took the whole call down: **the first closed trade
+        # on any fresh tracker crashed the fill-recording path**. A missing
+        # measurement is printed as missing, never as a number and never as a
+        # crash. `sharpe` and `pct_to_gate` are always reals in the snapshot.
+        _se = status.get("sharpe_se")
+        _se_txt = f"{_se:.3f}" if isinstance(_se, (int, float)) and not isinstance(_se, bool) else "unmeasured"
         logger.info(
-            "OandaPaperClock fill: symbol=%s return=%.4f n=%d sharpe=%.3f se=%.3f gate=%s pct=%.1f%%",
+            "OandaPaperClock fill: symbol=%s return=%.4f n=%d sharpe=%.3f se=%s gate=%s pct=%.1f%%",
             symbol,
             trade_return,
             status["n_trades"],
             status["sharpe"],
-            status["sharpe_se"],
+            _se_txt,
             status["gate_passed"],
             status["pct_to_gate"],
         )
