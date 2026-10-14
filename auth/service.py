@@ -303,6 +303,8 @@ def _access_token_expire_minutes() -> int:
 
 
 REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
+from sqlalchemy import func
+
 MAX_LOGIN_ATTEMPTS = int(os.getenv("MAX_LOGIN_ATTEMPTS", "5"))
 LOCKOUT_MINUTES = int(os.getenv("LOCKOUT_MINUTES", "15"))
 ALGORITHM = "HS256"
@@ -780,12 +782,22 @@ class AuthService:
 
             # DB fallback: count recent failures within the lockout window
             cutoff = _now() - timedelta(minutes=LOCKOUT_MINUTES)
+            # A refusal *while already locked* is not a credential failure, and counting
+            # it as one made the lockout self-perpetuating: every retry (or an attacker's
+            # one request every window) wrote another "failure" row and pushed the window
+            # forward, so a victim could be kept out indefinitely and the account could
+            # never unlock on its own. Observed live 2026-10-14: a cleared lockout was
+            # re-set by the next request, whose only "failure" was the lockout itself.
+            # The rows are still written (they are the audit trail); they are just not
+            # evidence of a wrong password.
             recent_failures = (
                 session.query(LoginAttempt)
                 .filter(
                     LoginAttempt.user_id == user.id,
-                    LoginAttempt.success == False,
+                    # SQLAlchemy comparison, not a Python boolean test
+                    LoginAttempt.success.is_(False),
                     LoginAttempt.attempted_at >= cutoff,
+                    func.coalesce(LoginAttempt.failure_reason, "") != "account_locked",
                 )
                 .count()
             )

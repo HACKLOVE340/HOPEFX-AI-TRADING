@@ -47,11 +47,29 @@ function envValue(key) {
   const m = txt.match(new RegExp(`^${key}=(.*)$`, "m"));
   return m ? m[1].trim() : "";
 }
+// Credentials: the LIVE password first, the bootstrap seed value as the fallback.
+//
+// Until 2026-10-14 the database password was whatever `.env` said, because the startup
+// seed re-applied `BOOTSTRAP_*_PASSWORD` over any account whose hash did not match it —
+// so reading `.env` here always worked. That behaviour was a defect (a rotation was
+// reverted by the next restart, and the environment file outranked the account), and it
+// is fixed: after a `scripts/create_superadmin.py --reset`, `.env` is stale by design.
+// The instrument therefore takes the account's own password, and says so when it only
+// has the seed value, because a walk that silently fails to sign in is a walk whose
+// every page is the login screen.
+const LIVE_PASSWORD = process.env.HOPEFX_SUPERADMIN_PASSWORD ?? "";
 const CREDS = {
-  trader: ["trader@hopefx.io", envValue("BOOTSTRAP_TRADER_PASSWORD")],
-  admin: ["admin@hopefx.io", envValue("BOOTSTRAP_ADMIN_PASSWORD")],
-  superadmin: ["superadmin@hopefx.io", envValue("BOOTSTRAP_SUPERADMIN_PASSWORD")],
+  trader: ["trader@hopefx.io", process.env.HOPEFX_TRADER_PASSWORD || envValue("BOOTSTRAP_TRADER_PASSWORD")],
+  admin: ["admin@hopefx.io", process.env.HOPEFX_ADMIN_PASSWORD || envValue("BOOTSTRAP_ADMIN_PASSWORD")],
+  superadmin: ["superadmin@hopefx.io", LIVE_PASSWORD || envValue("BOOTSTRAP_SUPERADMIN_PASSWORD")],
 };
+if (!LIVE_PASSWORD && process.env.HOPEFX_SUPERADMIN_PASSWORD !== "") {
+  console.warn(
+    "WARNING: no HOPEFX_SUPERADMIN_PASSWORD in the environment — falling back to the .env " +
+      "bootstrap value. If the account's password was rotated, the login will fail and every " +
+      "page will measure the sign-in screen.",
+  );
+}
 
 function unpackIfNeeded() {
   if (existsSync("/tmp/al2023/lib/libnss3.so")) return;

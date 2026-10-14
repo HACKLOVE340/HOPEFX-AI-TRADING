@@ -1658,6 +1658,26 @@ def _ensure_bootstrap_users(session_factory) -> None:
     Seed superadmin / admin / trader accounts from BOOTSTRAP_* env vars if
     they are absent from the database.  Safe to call on every startup —
     existing rows are left untouched.
+
+    "Left untouched" is now true. It was not: this function also **resynced the
+    password of every existing row** whose hash did not match the env var, and set
+    ``status=ACTIVE`` and ``is_email_verified=True`` while it was there. Consequences,
+    all observed live on 2026-10-14:
+
+    * ``scripts/create_superadmin.py --reset`` — the platform's own recovery path —
+      printed a new password, worked, and stopped working at the **next restart** (the
+      row's ``updated_at`` moved 4 s after boot, and the reset password got 401). A
+      documented rotation procedure that a reboot silently reverts is worse than none.
+    * ``BOOTSTRAP_*_PASSWORD`` in ``.env`` was therefore a standing root credential that
+      a password rotation could not revoke: whoever could read the environment could
+      log in as superadmin forever.
+    * A suspended account was resurrected on every boot (``status`` reset to ACTIVE),
+      and a deliberately demoted role was silently re-elevated to superadmin.
+
+    The env var's legitimate job is to seed an account that does not exist. Adopting it
+    over an existing account is an operator decision, so it now requires
+    ``BOOTSTRAP_RESYNC_EXISTING=true`` — logged loudly, refused in production, and never
+    implicit. Role and status are reported, not overwritten.
     """
     from database.user_models import User, UserRole, UserStatus
     from auth.service import hash_password
@@ -1684,29 +1704,66 @@ def _ensure_bootstrap_users(session_factory) -> None:
         ),
     ]
 
+    # Adopting the env password over an existing account is opt-in, and never in
+    # production: that is the case where the environment file would outrank the
+    # account's own credential and a rotation could not revoke it.
+    _resync = os.getenv("BOOTSTRAP_RESYNC_EXISTING", "").strip().lower() in {"1", "true", "yes", "on"}
+    _env = os.getenv("APP_ENV", "development").strip().lower()
+    _is_production = _env in {"production", "prod"}
+
+    from auth.service import verify_password as _vp
+
     with session_factory() as session:
         for email, username, password, role in _seeds:
             if not password:
                 continue  # skip if password not configured
             existing = session.query(User).filter_by(email=email).first()
             if existing:
-                changed = False
-                # Ensure role is correct (may have been downgraded accidentally)
                 if existing.role != role:
-                    existing.role = role
-                    changed = True
-                    logger.info("Bootstrap user role corrected: %s -> %s", email, role)
-                # Sync password — if .env was regenerated the hash will be stale
-                from auth.service import verify_password as _vp
-
-                if not _vp(password, existing.hashed_password):
-                    existing.hashed_password = hash_password(password)
-                    existing.status = UserStatus.ACTIVE.value
-                    existing.is_email_verified = True
-                    changed = True
-                    logger.info("Bootstrap user password resynced: %s", email)
-                if changed:
-                    session.commit()
+                    # Reported, not corrected. A boot-time seed overwriting an operator's
+                    # role is a privilege change nobody asked for; the account keeps the
+                    # role it has and the mismatch is visible in the log.
+                    logger.warning(
+                        "Bootstrap user %s has role %s (seed says %s) — left alone. "
+                        "Change the role through the admin path if the seed is right.",
+                        email,
+                        existing.role,
+                        role,
+                    )
+                if _vp(password, existing.hashed_password):
+                    continue
+                if not _resync:
+                    # The stored password wins. This is the rotation-survives-restart
+                    # rule: `create_superadmin.py --reset` must not be undone by a boot.
+                    logger.warning(
+                        "Bootstrap user %s: the stored password does not match %s. Keeping the "
+                        "stored one — a rotation has to survive a restart. To adopt the env "
+                        "value on purpose, set BOOTSTRAP_RESYNC_EXISTING=true (refused in "
+                        "production); to rotate the account, use scripts/create_superadmin.py "
+                        "--reset.",
+                        email,
+                        "BOOTSTRAP_SUPERADMIN_PASSWORD" if role == UserRole.SUPERADMIN.value else "the seed password",
+                    )
+                    continue
+                if _is_production:
+                    logger.error(
+                        "Bootstrap user %s: BOOTSTRAP_RESYNC_EXISTING is set but APP_ENV=%s — "
+                        "refusing to overwrite an existing account's password from the "
+                        "environment. Rotate with scripts/create_superadmin.py --reset.",
+                        email,
+                        _env,
+                    )
+                    continue
+                existing.hashed_password = hash_password(password)
+                existing.status = UserStatus.ACTIVE.value
+                existing.is_email_verified = True
+                session.commit()
+                logger.warning(
+                    "Bootstrap user %s: password adopted from the environment at startup "
+                    "(BOOTSTRAP_RESYNC_EXISTING=true). This overwrites the account's previous "
+                    "credential — unset the flag to go back to rotation-survives-restart.",
+                    email,
+                )
                 continue
             user = User(
                 id=str(_uuid.uuid4()),

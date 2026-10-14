@@ -48,7 +48,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 14 | **F-38** theme tokens below AA | **FIXED 2026-10-14** | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
-| 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | confirmed | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
+| 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | **FIXED 2026-10-14** | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
 | 18 | **F-48** any authenticated user can read and delete another user's signal alerts | **FIXED 2026-10-13** | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
 | 19 | **F-49** the trade journal cannot store or return a single entry | **FIXED 2026-10-13** (the ledger half remains) | The table and the API model disagreed about what an entry *is*: `trade_journal` held title/notes/tags/emotion while `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raised `ValidationError` → **500** for every stored row; the write path added a foreign key to `trades`, a table holding **0** rows after two filled orders; and behind the first break sat a second (driver `datetime`s against a model that declares strings). **Repaired:** the snapshot columns are added (migration `a9b8c7d6e5f4`, nullable, mirrored in the model), the model stops requiring what a note cannot supply, the write path stores what the model carries and refuses an unknown `trade_id` with 404 instead of an `IntegrityError`-as-500, PATCH persists the four fields it declared and dropped, statistics answer 503 rather than a measured zero, and the page renders absence as absence. A strict `xfail` became a passing test. **Remaining:** `trades` is still never written by a paper fill, so a named `trade_id` still meets the (now honest) 404. |
 | 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | confirmed | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
@@ -102,6 +102,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 63 | **F-121** the instrument could not read a `color-mix()` ground | measured 2026-10-14 | Chromium computes a mixed colour as `color(srgb r g b / a)`; `parse()` knew only `rgb()` and `#hex`, so every mixed ground read as "no background" and the row was scored against an ancestor — the landing chips scored **5.58:1 against the white card behind them** instead of **4.25:1 against their own chip** | **FIXED** — `parse()` reads `color(srgb …)`; the five chips it exposed now mix onto `--surface` (measured 4.75–4.89:1) and a new rule refuses a chip whose ground is a translucent veil of its own ink. |
 | 68 | **F-126** a chip veil was capped by the **light** palette while the dark theme is the stricter one — and the gate could not see the palette it was told to read | measured 2026-10-14, dark pass on the frozen build | `/reliability` rendered a status chip reading `UNKNOWN` in `--loss` on `#33252b` at **4.16:1**. The ground was `rgb(var(--loss-rgb) / .12)` under `SystemReliabilitySection.statusBg()`'s own loss ink; because the wash is translucent it composites over the **card's** ground (`--raised` `#1a1e24`), not over `--surface`, and a light red lifted off a dark ground loses contrast fast. Two defects had to line up for that to ship: (1) the veil gate (`status_palette_tokens.test.ts`) derived its alpha cap from `palette(':root[data-theme="light"]')`, which `indexOf` matched inside a **comment** near the top of `index.css` that mentions that selector while explaining the dark one — the brace scan then walked into the `:root` block, so every cap in the file was derived from one palette twice and `--loss` looked safe at 13 %; (2) the cap rule covered only the `--surface`-pinned and `transparent` forms, not the translucent `-rgb` form whose ground is the parent | **FIXED 2026-10-14** — `palette()` strips comments before locating a block (the one that has been wrong all along, in the one place whose job is to be right about the palette), and `capFor(role, groundToken)` now takes the STRICTER of both palettes per ground token: the tightest caps are `--loss` on `--raised` 4 %, `--loss` on `--surface` 11 %, `--sunken` 1 % for gain/warn/accent (a veil there is never legal — the gate now says so instead of assuming a surface). 27 sites clamped or re-pinned by `audit-2026-10/codemod_same_role_tint.py` (`--check` → 0) across 15 files, from `color-mix(..., var(--raised))` to `color-mix(..., var(--surface))` and from `rgb(var(--role-rgb) / N)` to an opaque pinned mix — the `UNKNOWN` chip's own helper now returns 11 % pinned to `--surface` and the patch rows in `AutoHealingSection` the same. The gate's own probe grew the regression it missed: a 12 % `--loss` veil on `--surface` under its own ink is now a violation, and `capFor('loss','--surface') < 0.12`. Verified: gate green on the tree, `npx tsc --noEmit` 0 errors, 34 tests across the two colour suites. **Accepted on build #8** (dark pass `audit-2026-10/evidence/dark97i.json`): the 4.16:1 rows are gone and both reliability pages are back to **136 measured elements**; the row that replaced them is a *different* defect — 8 elements at **4.50:1** (`--text-muted` on the warning status tile) — which is written up in the addendum below and fixed in the working tree (`--text-dim`, 6.17:1), to be re-walked on build #9. **Accepted on build #9** (`evidence/dark97j.json`): 96/96 measured, **0 live** rows, `/reliability` and `/system-reliability` resolved; the same bundle's light pass (`evidence/light97j.json`) returned 1 live row — a different class, written up in the addendum below and fixed for build #10. |
 | 69 | **F-127** (instrument) a looping animation was judged at whatever phase the run happened to catch | measured 2026-10-14 | The harness waits for a band to settle, then measures; an element with `animation: … infinite` never settles, so its verdict was a **sample**: the same `● LIVE` dot measured **2.81:1** on one light pass and 7.75:1 on another, and the light pass on the 13:17 build reports **7 elements across 6 routes** (`/watchlist`, `/geopolitical`, `/ai-strategy`, `/admin`, `/backtest`, `/onboarding`) as still animating after the settle window; the next light pass (14:02 build) reports **6 across 5** (`/watchlist`, `/ai-strategy`, `/admin`, `/backtest`, `/onboarding`) — the set moves pass to pass because it depends on which animation phase the walk lands on, which is the reason it is handled per element rather than per route — measured, but at an arbitrary frame. A number that moves with the sampler is not a measurement | **INSTRUMENT FIXED 2026-10-14** — for every element still moving after `settleAll`, the harness walks its own animations across one iteration (`currentTime` at 9 points), keeps the alpha the reader would see at its weakest, and judges the element THERE; the artifact records `worst_frame: true` so a pass says which sampler produced it. Stated limit: an opacity animation on an ANCESTOR of the text is still composited as-found. The re-measurement has landed: the light pass on build #8 measures **96/96 routes, 6 535 elements, 0 live, 12 animating elements across 5 routes** (`/watchlist`, `/ai-strategy`, `/admin`, `/backtest`, `/onboarding`, and 2 of the 12 on one of them), every one of them judged at its weakest frame, with `worst_frame: true` in the artifact (`audit-2026-10/evidence/light97i.json`). The set is not fixed and is not meant to be: `/geopolitical` was in the #6 set and is not in the #8 set, because "still moving 8 s after load" is a fact about what was moving when the pass ran. That is the whole point of judging per element at its worst frame instead of per route at an arbitrary one. |
+| 70 | **F-128** the paper clock's served snapshot carried `sharpe_se: infinity`, so the operator endpoint answered **500** while its work had succeeded | found live 2026-10-14 (`POST /api/broker/stamp-oanda`, twice: `ValueError: Out of range float values are not JSON compliant`; the stamp file had been written correctly) | The value came from `ml/train_advanced.py`'s `SharpeProgressTracker.status()` — `float("inf")` below two trades — while `api/status.py:907` documents the field as *"SE (null if N < 2)"* and `core/live_trading_gate.py` already reads a missing SE as unmeasured→BLOCKED. `inf` is also not JSON on disk: the same literal was in `multi_symbol_backtest.py`'s two no-trades returns, which FastAPI cannot serve either. `None` is the platform's existing word for unmeasured. | **FIXED 2026-10-14** — `_sharpe_se` returns `None` below two trades, the tracker's snapshot and the gate dict carry it, the response model is a nullable float and a missing value stays missing rather than defaulting to `0.0`; three tests that encoded `inf` now assert the contract, and the served payloads are `json.dumps`'d at 0/1/2 trades. 40 + 171 tests green. Live: the endpoint answers **200** (`updated: false`). |
+| 71 | **F-129** the startup seed **overwrote existing accounts**: a password rotation was reverted by the next boot, a suspended account was resurrected, a demoted role was re-elevated — with `.env` as a standing, unrevocable root credential | found live 2026-10-14 (`create_superadmin.py --reset` printed a working password at 16:13; after a restart the row's `updated_at` moved at 16:16:37 and the same password returned **401**) | `core/startup_factories._ensure_bootstrap_users` documented *"existing rows are left untouched"* and then ran `existing.hashed_password = hash_password(password)`, `existing.status = ACTIVE`, `existing.is_email_verified = True`, plus a silent role correction, whenever the stored hash did not match `BOOTSTRAP_*_PASSWORD`. Seeding an absent account is the job; overruling a present one is an operator decision. | **FIXED 2026-10-14** — the seed creates missing accounts, reports role mismatches instead of correcting them, keeps the stored password (logging the mismatch and both recovery paths), and adopts the env value only under an explicit `BOOTSTRAP_RESYNC_EXISTING=true` that **production refuses**. 7 controls, injection-proved (3 red on the restored defect). Live: reset at 16:18:49, restart, `updated_at` unchanged, login **200** with the rotated password and **401** for the `.env` value. |
+| 72 | **F-130** the brute-force lockout counted **its own refusals**, so retrying extended it — an attacker could keep a named account (including the superadmin being recovered) locked out indefinitely | found live 2026-10-14 while recovering F-129 (cleared both stores; one request re-set the lock and the DB count had grown by the lockout's own rows) | `AuthService.login` derives the lockout from recent failed `login_attempts` rows and writes `_record(False, "account_locked")` for every refusal, which the same query then counts. `scripts/create_superadmin.py --reset` — the documented recovery path — did not clear the lockout either, so a fresh password was refused with "Account locked. Try again in 15 minutes." | **FIXED 2026-10-14** — refusals stay in the audit trail but are excluded from the count (`failure_reason != account_locked`), and `--reset` clears the failed rows in both stores and reports how many. 3 controls, injection-proved; live: reset-with-lockout → login **200**. |
 | 66 | **F-124** the wildcard route read the session flag directly, so a **signed-in deep link to an unknown path was thrown to the login form** | measured 2026-10-14, light census on the frozen build — the only one of 96 entries with no measurement | The artifact is one object: `{"route": "/this-page-does-not-exist", "skipped": "auth-lost", "auth": "still-signed-out"}` — every other route in the same walk has a `measured` count, and the walk's own re-auth could not recover it. Cause, read from the source rather than inferred: `<Route path="*" element={isAuth ? <NotFound/> : <Navigate to="/login" replace/>} />` (`App.tsx`) reads `isAuth` **directly**, while every real route is wrapped in `<AuthGuard>`. `isAuthenticated` is *deliberately* false on rehydration (`store/index.ts` `onRehydrateStorage`: "isAuthenticated is persisted so AuthGuard knows to attempt a restore … never trusted without a live check") and is set true only after `restoreSessionEx()` + `/me` return. So on a full page load of an unknown path the catch-all paints the redirect in the same tick the restoring flag is false — the exact frame before the round-trip that would have succeeded. `/positions/:id` (also a literal from the route list) and every real route wait for the guard, which is why only this one entry failed. Scope checked, not assumed: the shell's hydration gate (`if (!hydrated) return <PageFallback/>`) already covers the *unhydrated* case, so this is not a hydration race — it is a restore race the catch-all alone does not wait for | **FIXED 2026-10-14** — the wildcard now renders `<AuthGuard><NotFound /></AuthGuard>`, so it takes the same restore path as every other route, shows the guard's spinner while the session is restored, and keeps the attempted path in `state.from` (the old branch dropped it). **Verified by measurement 2026-10-14 on the frozen build (`vite build` 13:17:35Z):** the light walk now prints `/this-page-does-not-exist theme=light measured=10 below_live=0 exempt=0` and **all 96 entries carry a measurement** — the walk that previously could not finish this entry now finishes the whole list. The dark walk on the previous build is the control: it reached the same route and printed `SKIPPED — the session was gone and re-authentication did not restore it`. Replicated on the next build (14:02Z): light `measured=10 below_live=0` again, and the dark pass on that same build produced the `SKIPPED` line once more — the entry failed on the old bundle and passes on the new one, theme by theme, which is what a fix that is a *route* change looks like. The counterfactual is worth stating because it was not obvious: the wildcard sits **mid-walk** (line 85 of 96), so a lost session there costs every later route its measurement too. Eleven of the twelve routes after it still measured on the old build only because they are public (`/`, `/landing`, `/login`, `/terms`…); any authenticated route after it would have gone with it. |
 | 67 | **F-125** 75 colours were resolved at **module scope**, i.e. once, at import — frozen for the document | measured 2026-10-14 (light census, `/tca` `#8d9399` — the *dark* `--text-muted` — as an ink on a white card; `/ai-chart`'s `Loading equity curve…` reading 1.13:1 because its ink depended on what had painted behind it that frame) | Counted with the real parser rather than a grep: **58** `tokenColor()` calls inside module-scope `CSSProperties` maps (7 files — `Dashboard` 22, `CustomIndicators` 12, `WalkForward` 11, `PropFirmTracker` 5, `NuclearCandleChart` 4, `NuclearEquityPanel` 3, `LineChart` 1) and **17** inside module-scope *data* literals (`LineChart.DEFAULT_COLORS` 5, `WalkForward.FOLD_COLORS` 8, `VisualIntelligenceWorkspaces.colors` 4). A style map is built once and never rebuilt, so it keeps the palette of the theme that was live when the module first evaluated — and `index.html` had **no pre-bundle theme apply**, so that was always the default (`data-theme` is set by `ThemeContext`'s effect, i.e. after every module body has run). Canvas palettes are worse than cosmetic: a series colour array evaluated at import keeps the previous theme's colour until the component remounts, because `tokenColor()`'s per-theme cache key cannot help a value nobody asks for again | **FIXED 2026-10-14** — `index.html` now applies the persisted theme from `localStorage` (`hopefx-theme`, same key and OS fallback as `ThemeContext.getInitialTheme`) **before** the bundle script; the 58 style-map calls became `var(--token)` (the browser re-resolves them on every paint — `audit-2026-10/codemod_module_scope_colors.py`, `--check` → 0), and the three canvas palettes became functions called where they are drawn. New gate `frontend/src/test/module_scope_colors.test.ts` (3 tests: no module-scope resolver, the pre-bundle script is present and ordered before the bundle, and the script and `ThemeContext` cannot drift onto different storage keys) — **proven able to fail**: restoring one `tokenColor('--text-dim')` in a style map and deleting the `index.html` script turns 3 of 3 red, and both reverts are green. `npx tsc --noEmit` clean, 9 colour suites / 68 tests, `vite build` exit 0. |
 | 65 | **F-123** the dark theme had never been measured on a frozen build; it held **four** root causes behind 24 rows | measured 2026-10-14, `FORCE_THEME=dark`, 96 routes | ① a **solid role fill under the row's own inks** — `/observability`'s imminent-event row was `bg-warn`, so the time read **1.00:1** (`#f5a524` on `#f5a524`), the event name 1.70, the country and `Gold Impact` 1.71, the surprise 1.72; ② **a literal ink on a token fill** — `/pricing`, `/upgrade`, `/marketplace` CTAs hardcoded `#fff` on fills that are LIGHT in the dark theme (`#d9be8c` **1.80**, `#f5a524` **2.04**, `#c9a96a` **2.24**), and `PLAN_COLORS.free` was a slate literal read as an ink (`#475569` **2.38**); ③ **hex-alpha string surgery on a token** — `accent + '22'`, `${colour}18`, `${colour}40` produce `var(--link)22`, which is not a colour: the ground and the border silently vanish; ④ **a role ink on a 12 % tint of itself, one hundredth short** — `/audit`, `/audit-log`, `/bot`: `#e7595d` on `#2d1f23` **4.49:1**; plus past-event rows dimmed with `opacity-50`, which dims the TEXT — `#d99597` on white **2.42:1** in light | **FIXED 2026-10-14** — the imminent row became a 6 % warn wash on the surface with `border-l-warn` replacing the last `#ffb800` (every ink the row can paint clears 4.5: 7.97 / 4.63 / 4.66 dark, 5.68 / 5.13 light); the CTAs take their fill's own ink (`PLAN_ON_ACCENT` was already read one line above and unused) → 10.55 dark / 6.36 light; the three chips use `color-mix` onto `--surface`, and the active pill's ink moved to `--text-strong` (9.6–10.2 dark) because the plan colour on its own 22 % tint was 4.14:1; `PLAN_COLORS.free` → `--text-dim`; the loss washes went to 8 % (4.73 dark / 5.41 light) and `controlStyle` mixes onto `--surface` rather than transparent; past rows are recessed by a 5 % neutral ground instead of dimming their own text (≥4.8 both themes). Re-measured on the frozen build, **both themes, 0 live below floor** on the eight affected routes. |
@@ -4662,6 +4665,12 @@ is comfortably inside the 16 % page-ground cap *taken alone*. Composited, the gr
 no longer depends on how many veils the row above happens to carry. Measured elsewhere in the dark pass on
 the same page: 0 live rows.
 
+**Accepted on build #10** (`evidence/build10-chip-light.json`, `evidence/build10-chip-dark.json`): a
+targeted re-walk of `/notifications`, `/reliability` and `/system-reliability` under both themes came back
+**0 live rows** — `/notifications` 26 measured (the chip was the only live element), the two reliability
+pages 136 each, unchanged. The whole-bundle pass was not re-run for this fix; the next census is the
+build that carries it.
+
 **Why this is not a static-gate class.** A rule can see a veil's alpha and its declared ground token; it
 cannot see that the *parent* element is also a veil, because that fact lives in another element (and often
 another file). The rendered census is the instrument, exactly as with the neutral-ink row above. The
@@ -5053,3 +5062,132 @@ also the one place the harness could not finish — the session was gone by the 
 the entry is measured like any other. `/settings` measured 5 elements on this database and `/tca` 9 — both render against the bootstrapped
 data, so their denominators are what the data drew, and a route's `measured` count is the honest denominator for
 its verdict.
+
+## F-128 — The paper clock's served snapshot carried `sharpe_se: infinity`, and the operator endpoint answered 500
+
+**Class:** confirmed defect (a served payload that cannot be serialised) · **Confidence:** high — a
+traceback from the running platform, not an inference · **Found:** 2026-10-14, live, while verifying
+F-47's fix · **Fixed:** 2026-10-14
+
+F-47 fixed the `NameError`; the endpoint still answered **500**, twice, with
+`ValueError: Out of range float values are not JSON compliant` raised inside
+`starlette.responses.JSONResponse.render`. The handler had run correctly — `data/oanda_paper_stamp.json`
+was written with the right account and start time — and the failure was the *response*: `clock.status()`
+carries `sharpe_progress`, whose `sharpe_se` was `float("inf")` with zero trades recorded.
+
+The producer is `ml/train_advanced.py`: `_sharpe_se()` returns `float("inf")` below two trades and
+`SharpeProgressTracker.status()` copied it into the snapshot. Two facts make that a defect rather than a
+style choice:
+
+* the platform already has a word for it — `api/status.py:907` documents `sharpe_se` as *"current SE
+  (null if N < 2)"*, and `core/live_trading_gate.py` treats a missing SE as *"trade count or Sharpe SE
+  unmeasured"* and **blocks**;
+* `inf` is not JSON. Anything holding it cannot be served by FastAPI and cannot be written to a `.json`
+  file that other tools may read — `multi_symbol_backtest.py` returned it from both of its no-trades
+  branches, so the backtest report had the same latent failure.
+
+**Fix.** `_sharpe_se` returns `None` below two trades (the SE does not exist — "unmeasured" is the honest
+value, and a missing SE fails the gate, which is the safe direction). The tracker's snapshot, the gate
+dict, `multi_symbol_backtest`'s two returns and `api/backtesting.py`'s response model all carry
+`float | None`; a *missing* pooled SE stays missing rather than defaulting to `0.0`. Three tests that
+asserted `math.isinf(...)` encoded the defect and now assert the contract; the new control is the
+serialisation itself — `json.dumps` on the tracker snapshot and on the gate dict at 0/1/2 trades, which
+raises `ValueError` on `inf` and therefore fails exactly where the endpoint did.
+
+**Named and deliberately out of scope:** this class is "a non-finite float in a payload", and the sweep
+for it found `api/trading.py:4025/4031` (−inf), `ml/advanced_predictor.py:368` (inf),
+`ml/calibration_metrics.py:91/104/165` (nan, `ece=nan`), `ml/continuous_learning.py:549` (nan drift
+gauge) and `api/custom_indicators.py:319/342` (nan). Each is a separate consumer and a separate decision
+about what an unmeasured number means there; they are recorded, not silently swept.
+
+**Evidence:** the server traceback (16:13Z); `data/oanda_paper_stamp.json`; the probe output
+`NON-JSON FLOAT at .sharpe_progress.sharpe_se: inf`; the JSON controls in
+`tests/unit/test_sharpe_tracker_and_lstm.py` and `tests/unit/test_oanda_paper_clock_full.py`.
+
+
+## F-129 — The startup seed overwrote existing accounts, so a rotation died at the next restart
+
+**Class:** confirmed defect (credential lifecycle / fail-open seed) · **Confidence:** high — the live
+sequence is reproduced in this document's own timeline · **Found:** 2026-10-14, by rotating the audit's
+own superadmin password and restarting · **Fixed:** 2026-10-14
+
+`core/startup_factories._ensure_bootstrap_users` says *"Seed … if they are absent from the database. Safe
+to call on every startup — existing rows are left untouched."* The code did this to every row that
+already existed, on every boot, whenever the stored hash did not match the env value:
+
+```python
+if not _vp(password, existing.hashed_password):
+    existing.hashed_password = hash_password(password)
+    existing.status = UserStatus.ACTIVE.value
+    existing.is_email_verified = True
+```
+
+and, above it, silently corrected the role to the seed's role.
+
+The consequences are not theoretical. On this sandbox: `scripts/create_superadmin.py --reset` printed a
+new password at 16:13 and the login worked; the platform was restarted at 16:16 for an unrelated fix; the
+`users` row's `updated_at` moved 4 seconds after boot and the same password returned **401**. That means a
+password rotation could not survive a restart, `BOOTSTRAP_SUPERADMIN_PASSWORD` in `.env` was a standing
+root credential no rotation could revoke, a suspended account was resurrected on every boot, and a
+deliberately demoted admin was re-elevated to superadmin at boot.
+
+**Fix.** The env var's job is to seed an account that does not exist. For an existing account the seed now
+keeps the stored password and logs the mismatch together with both deliberate paths (change the env value,
+or rotate with `create_superadmin.py --reset`); it reports a role mismatch instead of correcting it; it
+does not touch `status` or `is_email_verified`. Adopting the env value over an existing account requires
+`BOOTSTRAP_RESYNC_EXISTING=true`, is logged as a warning when it fires, and is **refused in production** —
+the one environment where the environment file must not outrank the account it is seeding.
+
+**Controls** (`tests/unit/test_bootstrap_seed_does_not_overwrite_accounts.py`, 7 tests): the rotated
+password still works after the seed runs and the seed value does not; the refusal is logged; a demoted
+role is not re-elevated; a suspended account is not resurrected; a missing account is still created (the
+positive control, so "never touch anything" cannot pass); the force flag adopts the env value outside
+production; production refuses the flag. Injection: restoring the unconditional resync turns **3** of them
+red, and they are green again on restore.
+
+**Live acceptance.** Reset at 16:18:49 → restart at 16:19 → `updated_at` **unchanged** (16:18:49.588658),
+`POST /api/auth/login` with the rotated password **200**, with the `.env` value **401**, and
+`verify_password` in-process confirms the stored hash is the rotated one.
+
+**Evidence:** the timeline above; the server log line `Bootstrap user password resynced` (before the fix);
+`tests/unit/test_bootstrap_seed_does_not_overwrite_accounts.py`.
+
+
+## F-130 — The lockout counted its own refusals, and the recovery path left the account locked
+
+**Class:** confirmed defect (a control that punishes the victim) · **Confidence:** high — reproduced live
+twice · **Found:** 2026-10-14, while recovering F-129 · **Fixed:** 2026-10-14
+
+`AuthService.login` decides whether an account is locked from the recent failed rows in
+`login_attempts`. The refusal branch is *itself* recorded as a failure:
+
+```python
+_record(False, "account_locked")
+```
+
+so the count includes the lockout's own output. Two consequences, both observed: a locked-out user who
+retries **extends their own lockout** (it never ages out while they keep trying — clearing the Redis key
+and the DB rows, then making one request, put the lock straight back), and anyone who knows an email can
+keep that account locked out indefinitely with one request per window. That is a denial of service against
+a named user, and in this session the named user was the superadmin whose recovery was in progress.
+
+Separately, `scripts/create_superadmin.py --reset` — the documented recovery path — reset the password and
+left the lockout in place, so the operator got a fresh password that the login route refused **twice** with
+*"Account locked. Too many failed attempts. Try again in 15 minutes."* before the window happened to pass.
+(The route answers 401 for that, which also reads as a wrong password; the message is honest, the status
+is a judgement call left as it was so the sign-in UI's existing mapping does not change behaviour.)
+
+**Fix.** The refusal rows stay (they are the audit trail) but no longer count as credential failures, so
+the window is measured from the last *wrong password*. `--reset` now clears the account's failed attempts
+in both stores and prints how many it removed, because "you can log in now" and "you can log in in 15
+minutes" look identical from the operator's side when the only symptom is a 401.
+
+**Controls** (`tests/unit/test_lockout_does_not_count_its_own_refusals.py`, 3 tests): with more refusals
+than the threshold on file and the genuine failures aged past the window, the account logs in; the
+refusals are still in the log; a genuinely failing account is still locked (the other direction); and
+`_clear_login_lockout` removes the failed rows. Injection: excluding the exclusion (the pre-fix
+condition) turns the first test red, green again on restore.
+
+**Evidence:** the live sequence (cleared → one request → lock re-set with the count grown by the lockout's
+own rows); the `account_locked` rows in `login_attempts`; the reset summary line
+`Lockout  : cleared (n failed attempt(s) removed)`.

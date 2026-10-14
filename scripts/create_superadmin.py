@@ -136,6 +136,35 @@ def _get_engine():
     return create_engine(db_url, connect_args=connect_args)
 
 
+def _clear_login_lockout(session, user) -> int:
+    """Remove the account's recorded failed attempts, in the DB and in Redis.
+
+    The lockout is derived from recent `login_attempts` rows (and mirrored into Redis
+    while a lock is live), so deleting the rows is what actually unlocks the account —
+    deleting only the Redis key is reversed by the next request, because the DB count is
+    re-read first. Returns the number of rows removed.
+    """
+    from database.user_models import LoginAttempt
+
+    removed = (
+        session.query(LoginAttempt)
+        .filter(LoginAttempt.user_id == str(user.id), LoginAttempt.success.is_(False))
+        .delete(synchronize_session=False)
+    )
+    try:
+        # `get_sync_redis()` is the canonical sync client: it applies the deployment's
+        # TLS rule and password injection, and returns None when no Redis is configured.
+        from cache.redis_client import get_sync_redis
+
+        client = get_sync_redis()
+        if client is not None:
+            for key in (f"hopefx:auth:lockout:{user.id}", f"hopefx:auth:failures:{user.id}"):
+                client.delete(key)
+    except Exception as exc:  # Redis is optional here; the DB rows are the lockout
+        print(f"  (Redis lockout keys not cleared: {exc})")
+    return int(removed or 0)
+
+
 def _create_or_update(email: str, username: str, password: str, reset: bool) -> dict:
     from database.schema_state import create_all_for_local_use
 
@@ -165,9 +194,18 @@ def _create_or_update(email: str, username: str, password: str, reset: bool) -> 
             existing.is_email_verified = True
             existing.email_verify_token = None
             existing.email_verify_expires = None
+            # Clear the brute-force lockout as part of the reset. `--reset` is the
+            # platform's recovery path, and a lockout left over from the operator's own
+            # failed attempts (or from an attacker's) meant the recovery printed a working
+            # password that the login route refused for the rest of the window with
+            # "Account locked" — found live on 2026-10-14, where a reset was followed by
+            # two 401s and a 15-minute wait. Unlocking is logged, like every other
+            # change this script makes.
+            unlocked = _clear_login_lockout(session, existing)
             session.commit()
             return {
                 "action": "reset",
+                "unlocked_failed_attempts": unlocked,
                 "user_id": str(existing.id),
                 "username": existing.username,
                 "email": existing.email,
@@ -416,6 +454,11 @@ def main():
         _out("  Password : (your supplied value)")
     _out("  Role     : superadmin")
     _out(f"  User ID  : {result['user_id']}")
+    if "unlocked_failed_attempts" in result:
+        # Printed because it is the difference between "you can log in now" and "you can
+        # log in in 15 minutes" — the lockout said the latter while looking like a bad
+        # password, which is how a recovery path turns into a support ticket.
+        _out(f"  Lockout  : cleared ({result['unlocked_failed_attempts']} failed attempt(s) removed)")
     _out()
     _out(token_line)
     if token_note:

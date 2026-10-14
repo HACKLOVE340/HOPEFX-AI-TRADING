@@ -850,7 +850,9 @@ class MultiSymbolBacktestResponse(BaseModel):
     n_symbols: int
     pooled_n_trades: int
     pooled_sharpe: float
-    pooled_sharpe_se: float
+    # Unmeasured is None, never 0.0: a report with no trades has no Sharpe SE, and
+    # `inf` cannot be served at all (F-47 follow-on, found live 2026-10-14).
+    pooled_sharpe_se: float | None
     sharpe_gate_passed: bool
     sharpe_credible: bool
     message: str
@@ -921,7 +923,7 @@ async def run_multi_symbol_backtest(
         n_symbols=report.get("n_symbols", len(report.get("symbols", []))),
         pooled_n_trades=pooled.get("n_total_trades", 0),
         pooled_sharpe=pooled.get("pooled_sharpe", 0.0),
-        pooled_sharpe_se=pooled.get("pooled_sharpe_se", 0.0),
+        pooled_sharpe_se=pooled.get("pooled_sharpe_se"),
         sharpe_gate_passed=pooled.get("sharpe_gate_passed", False),
         sharpe_credible=pooled.get("sharpe_credible", False),
         message=pooled.get("message", ""),

@@ -17,3 +17,5 @@ diffs one pass against another (route coverage, live rows, element count).
 | `dark97i.json` | dark | #8 14:35Z | **the F-126 acceptance**: the 4.16:1 loss-on-loss row is gone and both reliability pages are back to 136 measured elements — but 8 elements read **4.50:1** (`#8d9399` `--text-muted` on `#342b1c`, the *warning* status tile) on `/reliability` + `/system-reliability`. That follow-on neutral-ink row was fixed in the working tree (`--text-dim`) and re-walked on build #9; this file is the record of what build #8 measured. |
 | `light97j.json` | light | #9 15:18Z | 96/96 measured · 6361 elements · 1 route(s) with live rows (/notifications) |
 | `dark97j.json` | dark | #9 15:18Z | 96/96 measured · 6364 elements · 0 route(s) with live rows · 0 live |
+| `build10-chip-light.json` | light | #10 16:23Z | targeted re-walk of `/notifications`, `/reliability`, `/system-reliability` (3 routes, 298 elements) · **0 live** — the F-126 chip-on-chip row is gone. Not a whole-bundle pass: quote it for those three routes only. |
+| `build10-chip-dark.json` | dark | #10 16:24Z | same three routes · **0 live** · reliability pages 136 measured each |
