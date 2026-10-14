@@ -333,6 +333,61 @@ def test_an_unstated_verdict_is_never_a_pass():
     assert "{" not in text and "}" not in text
 
 
+def test_only_a_stated_accounting_makes_a_run_a_control(tmp_path):
+    """A control is a run that says what it injected and what survived.
+
+    The label was going to be available to any artifact whose *name* looked like a
+    defective copy, which would have let a genuine failing traversal be softened
+    into "the control working" by its own file name — and, worse, would have let a
+    round where a defect survived still read as a pass. A name is not evidence.
+    The three states have to be told apart: stated accounting (a control, pass or
+    fail on its own numbers), stated accounting with survivors (a failure of the
+    instrument), and no accounting at all (unstated, never a pass).
+    """
+    from core.review_surfaces import _summary
+
+    design = tmp_path / "audit-2026-10" / "design"
+    design.mkdir(parents=True)
+    (tmp_path / "audit-2026-10" / "FINDINGS.md").write_text("", encoding="utf-8")
+
+    def artifact(name: str, **fields):
+        payload = {
+            "prototype": f"docs/audit/prototypes/{name}/{name}.html",
+            "at": "2026-10-14T00:00:00Z",
+            "scenes": [{"scene": "one"}],
+            "console_errors": [],
+            "page_errors": [],
+            "off_file_requests": [],
+        }
+        payload.update(fields)
+        (design / name).write_text(json.dumps(payload), encoding="utf-8")
+
+    artifact("wp12-prototype-traverse-injected.json", injected=7, survived=[], verdict="PASS")
+    artifact(
+        "wp10-prototype-traverse-injected.json",
+        injected=15,
+        survived=["an unmeasured value leaks into the DOM"],
+        verdict="PASS",
+    )
+    artifact("wp09-prototype-traverse-injected.json", verdict="FAIL", failures=["a", "b"])
+
+    rows = {row["name"]: row for row in _summary(tmp_path)["runs"]}
+
+    honest = rows["wp12-prototype-traverse-injected.json"]
+    assert honest["kind"] == "injected control"
+    assert honest["verdict_state"] == "pass" and honest["caught"] == 7
+
+    survived = rows["wp10-prototype-traverse-injected.json"]
+    assert survived["kind"] == "injected control"
+    assert survived["verdict_state"] == "fail", "a control with a survivor read as a pass"
+    assert survived["survived"] == ["an unmeasured value leaks into the DOM"]
+
+    unstated = rows["wp09-prototype-traverse-injected.json"]
+    assert unstated["verdict_state"] == "unstated", "a file name decided a verdict"
+    assert "injected control" not in unstated["kind"]
+    assert "does not identify as a control" in unstated["measurement"]
+
+
 def test_a_short_line_is_what_the_table_needs():
     """The overflow half of the same defect, as a property of the text.
 

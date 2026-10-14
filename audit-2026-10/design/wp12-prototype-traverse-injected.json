@@ -1,7 +1,7 @@
 {
   "harness": "audit-2026-10/browser/prototype-traverse.mjs",
   "prototype": "docs/audit/prototypes/WP-12-alert-to-incident/alert-to-incident.html",
-  "at": "2026-10-13T23:56:51.349661+00:00",
+  "at": "2026-10-14T00:09:58.645059+00:00",
   "control_script": "audit-2026-10/browser/prototype-inject-defects.py",
   "baseline": {
     "verdict": "PASS",

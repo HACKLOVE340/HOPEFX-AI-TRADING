@@ -382,14 +382,15 @@ def _runs(root: Path) -> list[dict[str, Any]]:
             row["caught"] = int(payload["injected"]) - len(payload["survived"])
             row["survived"] = list(payload["survived"])
             row["verdict_state"] = "pass" if not payload["survived"] else "fail"
-        elif row.get("kind") == "browser traversal" and "injected" in str(subject).lower():
-            # No stated control verdict, but the file itself says the document was a
-            # defective copy. Its FAIL is the point of the run, so it is labelled as
-            # that rather than shown as the deployment's failure — this only ever
-            # softens a *deliberately broken* copy, never a real run.
-            row["kind"] = "browser traversal (defective copy)"
-            row["verdict"] = f"{row['verdict']} — on a deliberately defective copy; the failures are the control working"
-            row["verdict_state"] = "control"
+        elif row.get("kind") == "browser traversal" and "injected" in Path(str(subject)).name.lower():
+            # A traversal of a defective copy that does *not* state its accounting.
+            # The name is all we have, and a name is not evidence: this is recorded
+            # as what it is — a run whose verdict we cannot read as news about the
+            # platform either way — rather than softened into a pass or reported as
+            # an outage. Every round in the tree states its accounting, so this
+            # branch is the honest fallback and never the path the surfaces take.
+            row["kind"] = "browser traversal (defective copy, accounting unstated)"
+            row["verdict_state"] = "unstated"
 
         row["measurement"] = _measurement(row)
         rows.append(row)
@@ -432,10 +433,11 @@ def _measurement(row: dict[str, Any]) -> str:
         if survived:
             return f"{injected} injected · {caught} caught · {len(survived)} SURVIVED: {', '.join(map(str, survived))}"
         return f"{injected} injected · {caught} caught — every injected defect was detected"
-    if kind == "browser traversal (defective copy)":
-        parts = [f"{row.get('scenes', 0)} scenes"]
-        parts.append(f"{len(row.get('failures') or [])} deliberate failures detected")
-        return " · ".join(parts)
+    if kind == "browser traversal (defective copy, accounting unstated)":
+        return (
+            f"{row.get('scenes', 0)} scenes · {len(row.get('failures') or [])} failures, "
+            "on a copy the artifact does not identify as a control"
+        )
     if row.get("injected") is not None:
         return f"{row['injected']} injected"
     return "no measurement fields in the file"

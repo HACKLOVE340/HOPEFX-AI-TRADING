@@ -12,9 +12,9 @@
     }
   ],
   "suite": "tests/unit/test_review_surfaces_are_served_in_the_app.py",
-  "at": "2026-10-13T20:55:37.688811+00:00",
+  "at": "2026-10-14T00:17:46.498857+00:00",
   "worktree": "/tmp/review-surface-injection-worktree",
-  "injected": 11,
+  "injected": 12,
   "survived": [],
   "bad": 0,
   "verdict": "PASS",
@@ -29,6 +29,16 @@
       "failed_tests": [
         "test_a_dot_segment_is_refused_even_when_it_resolves_inside[directory0-WP-10-saved-views/../WP-10-saved-views/saved-views.html-WP-10-saved-views/saved-views.html]",
         "test_a_dot_segment_is_refused_even_when_it_resolves_inside[directory1-../design/reachability-injected-defects.json-reachability-injected-defects.json]"
+      ]
+    },
+    {
+      "label": "an evidence artifact is left naming a file that has been deleted",
+      "expected": [
+        "test_every_path_an_evidence_artifact_names_still_exists"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_every_path_an_evidence_artifact_names_still_exists"
       ]
     },
     {
