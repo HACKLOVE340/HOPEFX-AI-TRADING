@@ -140,13 +140,76 @@ def frontend_sources() -> list[Path]:
 #: What makes an occurrence a *call* rather than a mention. A comment that names
 #: a route (`OrderEntryForm.tsx` documents `POST /api/trading/orders`) proves
 #: somebody knew the route; it does not prove anything calls it.
+#: Where a call *starts*. The generic argument list is deliberately not consumed
+#: here: `api.post<{ plan: Record<string, unknown>; message: string }>(` has a `>`
+#: inside it, so a `<[^>]*>` pattern either stops early or fails to match at all —
+#: and a scan that cannot see the token reads a real call site as a mention.
 CALL_TOKENS = re.compile(
-    r"""\.(?:post|put|patch|delete)\s*(?:<[^>]*>)?\(|"""
+    r"""\.(?:post|put|patch|delete)\s*[<(]|"""
     r"""\bfetch\s*\(|"""
     r"""\bmethod\s*:\s*[`'"](?:POST|PUT|PATCH|DELETE)[`'"]""",
     re.IGNORECASE,
 )
-CALL_LOOKBEHIND = 300
+#: How far back a call token may sit from the path it calls. Source formatting puts
+#: them far apart: a method whose argument type is annotated
+#: (`validateProposal: (body: { proposal_id: string; environment: 'sandbox' |
+#: 'paper' | 'canary' }) => api.post<{ ... }>(` then a newline, then the path) puts
+#: ninety characters of TypeScript between the two, and a 300-character window
+#: read those call sites as *mentions*. Twelve routes the AI Operations page calls
+#: were reported as "mentioned but never called" — an instrument whose error
+#: direction is to *understate* coverage is the second-worst kind. What separates a
+#: call from a mention is not distance but structure, and structure is what
+#: `is_call_site` reads.
+CALL_LOOKBEHIND = 4000
+
+
+def is_call_site(text: str, path_start: int) -> bool:
+    """Is the path at `path_start` an argument of a call, or only a string?
+
+    The token alone is not enough. `api.get('/health'); const label = '/orders'`
+    has `.get(` within a few characters of `/orders` and calls nothing. So the last
+    call token before the path must still be *open* at the path: the parentheses it
+    opened must not have closed in between.
+
+    A `method: 'POST'` token has no parenthesis of its own, so it is bounded by
+    distance instead — it is read inside a fetch options object, a few lines at
+    most from the URL it belongs to.
+    """
+    window_start = max(0, path_start - CALL_LOOKBEHIND)
+    window = text[window_start:path_start]
+    hits = list(CALL_TOKENS.finditer(window))
+    if not hits:
+        return False
+    last = hits[-1]
+    tail = window[last.start():]
+    if last.group(0).lstrip().lower().startswith("method"):
+        return len(tail) <= 300
+    # Step over the generic argument list when the token ended with `<`, then from
+    # the call's own `(` to the path: still inside the call argument list means the
+    # depth never returns to zero.
+    start = tail.find("(")
+    generic = tail.find("<")
+    if generic != -1 and (start == -1 or generic < start):
+        depth_angle = 0
+        for position, char in enumerate(tail[generic:], start=generic):
+            if char == "<":
+                depth_angle += 1
+            elif char == ">":
+                depth_angle -= 1
+                if depth_angle == 0:
+                    start = tail.find("(", position)
+                    break
+    if start == -1:
+        return False
+    depth = 0
+    for char in tail[start:]:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth <= 0:
+                return False
+    return depth >= 1
 
 
 def display(path: Path) -> str:
@@ -178,8 +241,7 @@ def find_reference(pattern: re.Pattern[str], sources: list[tuple[Path, str]]) ->
         for match in pattern.finditer(text):
             line = text[: match.start()].count("\n") + 1
             location = f"{display(path)}:{line}"
-            window = text[max(0, match.start() - CALL_LOOKBEHIND) : match.start()]
-            if CALL_TOKENS.search(window):
+            if is_call_site(text, match.start()):
                 return location, "call"
             if first_mention is None:
                 first_mention = (location, "mention")
@@ -256,7 +318,8 @@ def classify(routes, sources) -> dict:
         "denominator": (
             "write routes of the assembled app (POST/PUT/PATCH/DELETE, deduplicated by method+path). "
             "'called' means the path appears in front-end source with a call token (`.post(`/`.put(`/`.patch(`/"
-            "`.delete(`/`fetch(`/`method: 'POST'`) within 300 characters before it; 'mentioned' means the path "
+            "`.delete(`/`fetch(`/`method: 'POST'`) that is still open at the path, or a `method: 'POST'` token "
+            "within 300 characters; 'mentioned' means the path "
             "appears only as text (a comment or doc string), which is not evidence that a screen reaches it; "
             "'headless_by_rule' means the route matched the named HEADLESS_BY_RULE list and is listed with its "
             "reason; the remainder is 'unreferenced_anywhere'. A call site is *not* proof the screen renders or "
@@ -305,6 +368,30 @@ def self_test(routes, sources) -> int:
             "matcher is probably not matching the paths it is given"
         )
     print(f"self-test: {called} of {len(routes)} write routes have a front-end call site")
+    # A closed call is not a call site for a later path, however close it is. This
+    # is the correction of the window: without the depth rule, widening the window
+    # to 4000 characters would have credited `/orders` to the `.get(` that had
+    # already been closed two statements earlier.
+    synthetic = [
+        (
+            Path("/synthetic/closed-call.ts"),
+            "api.get('/health');\nconst label = '/orders';\n",
+        )
+    ]
+    if (found := find_reference(path_pattern("/api/v1/trading/orders"), synthetic)) is not None and found[1] == "call":
+        failures.append("a path after a *closed* call was read as a call site — the depth rule is not applied")
+
+    # A path written after a real, still-open call *is* a call site, annotations and
+    # all — the shape that made twelve live call sites read as mentions.
+    synthetic_open = [
+        (
+            Path("/synthetic/open-call.ts"),
+            "const r = api.post<{ ok: boolean }>(\n  '/trading/orders', body,\n);\n",
+        )
+    ]
+    if (found := find_reference(path_pattern("/api/v1/trading/orders"), synthetic_open)) is None or found[1] != "call":
+        failures.append("a call site across a newline and a generic annotation was read as a mention")
+
     # A path nobody calls must resolve to nothing, or the matcher matches everything.
     if find_reference(re.compile(r"/this/path/is/not/anywhere/[0-9a-f]{8}/submit"), sources) is not None:
         failures.append("a fabricated path was 'found' — the matcher matches more than the paths it is given")

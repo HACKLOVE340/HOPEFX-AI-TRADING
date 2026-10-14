@@ -17,12 +17,12 @@ export type NavGroup =
 
 import type { LucideIcon } from 'lucide-react';
 import {
+  Bot,
   Activity,
   BarChart3,
   Bell,
   BellRing,
   BookOpen,
-  Bot,
   Boxes,
   Brain,
   Briefcase,
@@ -272,6 +272,10 @@ export const NAV_ITEMS: NavItem[] = [
   // search, reachable from the Operations hub, and not one more line in a sidebar
   // column that is already long.
   { path: '/geospatial', label: 'Map & Location', icon: MapPin, group: 'admin', adminOnly: true, hub: 'operations' },
+  // The supervised-agent operations surface. Same treatment as the three above:
+  // named in search, reachable from the AI hub (it is the operator's side of the
+  // agent programme), and not one more line in the sidebar column.
+  { path: '/ai-operations', label: 'AI Operations', icon: Bot, group: 'admin', adminOnly: true, hub: 'ai' },
   { path: '/admin',      label: 'Admin Panel',     icon: Wrench, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/audit',      label: 'Audit Log',       icon: ScrollText, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/security',   label: 'Security Operations', icon: ShieldCheck, group: 'admin', adminOnly: true, hub: 'operations' },

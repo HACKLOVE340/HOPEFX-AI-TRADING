@@ -135,6 +135,7 @@ const AdminPanel        = React.lazy(() => import('./pages/AdminPanel'));
 const AuditLog          = React.lazy(() => import('./pages/AuditLog'));
 const AuditProgress     = React.lazy(() => import('./pages/AuditProgress'));
 const Geospatial        = React.lazy(() => import('./pages/Geospatial'));
+const AIOperations      = React.lazy(() => import('./pages/AIOperations'));
 const StepUpAuthorization = React.lazy(() => import('./pages/StepUpAuthorization'));
 const SecurityDashboard = React.lazy(() => import('./pages/SecurityDashboard'));
 const AutoHealDashboard = React.lazy(() => import('./pages/AutoHealDashboard'));
@@ -707,6 +708,13 @@ const AppShell: React.FC = () => {
                 it need a superadmin with a verified second factor, which the backend
                 enforces and the page surfaces as the refusal it is. */}
             <Route path="/geospatial"    element={wrap(adminOnly(<Geospatial />))} />
+            {/* The supervised-agent operations surface (api/safe_agent_platform.py).
+                Fifteen of that module's write routes had no caller on any screen — a
+                task could be planned, approved, executed and rolled back only by curl.
+                Admin-tier to read; the execute, rollback and model-routing controls
+                inside it need a superadmin with a verified second factor, which the
+                backend enforces and the page states before the click. */}
+            <Route path="/ai-operations" element={wrap(adminOnly(<AIOperations />))} />
             {/* Step-up authorization: the operator's side of the mechanism that
                 replaces the session as proof of presence. Superadmin-only, because
                 every route behind it requires a superadmin with a verified second

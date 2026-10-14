@@ -1,13 +1,14 @@
 {
   "harness": "audit-2026-10/inject_type_token_defects.py",
-  "suite": "src/test/design_tokens.test.ts",
+  "suite": "frontend/src/test/design_tokens.test.ts",
+  "suite_as_vitest_names_it": "src/test/design_tokens.test.ts",
   "rule": "every var(--token) a page or component references, with no fallback, is declared in index.css",
   "target": [
     "frontend/src/index.css",
     "frontend/src/pages/Geospatial.tsx",
     "frontend/src/pages/Observability.tsx"
   ],
-  "at": "2026-10-14T02:57:22.911765+00:00",
+  "at": "2026-10-14T04:08:26.236282+00:00",
   "injected": 6,
   "caught": 4,
   "expected_green": 2,

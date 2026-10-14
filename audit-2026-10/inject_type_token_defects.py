@@ -45,6 +45,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 SUITE = "src/test/design_tokens.test.ts"
+#: The same file, named from the repository root. An evidence artifact is read by
+#: people and by `tests/unit/test_review_surfaces_are_served_in_the_app.py`, which
+#: requires every path an artifact names to resolve from the root — `src/test/…`
+#: resolves from `frontend/`, which is where vitest finds it and where nothing
+#: else does. The first version of this artifact was written with the vitest path,
+#: and the review-surface suite failed for it from the day this control landed.
+SUITE_REPO_PATH = f"frontend/{SUITE}"
 EVIDENCE = ROOT / "audit-2026-10" / "design" / "type-token-injected-defects.json"
 BACKUP = Path(tempfile.gettempdir()) / "type-token-injection-backup"
 
@@ -193,7 +200,8 @@ def main() -> int:
 
     payload = {
         "harness": "audit-2026-10/inject_type_token_defects.py",
-        "suite": SUITE,
+        "suite": SUITE_REPO_PATH,
+        "suite_as_vitest_names_it": SUITE,
         "rule": "every var(--token) a page or component references, with no fallback, is declared in index.css",
         "target": [str(p.relative_to(ROOT)) for p in targets],
         "at": datetime.now(UTC).isoformat(),

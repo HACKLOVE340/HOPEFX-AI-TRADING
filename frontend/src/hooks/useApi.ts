@@ -2291,6 +2291,212 @@ export const geospatialApi = {
     api.post(`/geospatial/follow/${encodeURIComponent(deviceId)}/stop`, {}, { params: { reason } }),
 };
 
+// ── Supervised agent operations (api/safe_agent_platform.py) ────────────────
+//
+// Fifteen of this module's write routes had no caller on any screen: a task
+// could be planned, approved and executed only by curl. The page that uses this
+// block is /ai-operations.
+//
+// The route shapes carry the platform's own distinctions, and the types keep
+// them rather than flattening them:
+//
+//   * `approved_for_restricted_execution` is not `executed` — approval records a
+//     human decision, execution is a separate gated call with a phrase the
+//     operator types;
+//   * `execute` and `rollback` and `models/route` require a **step-up**
+//     (superadmin + second factor). A 401/403 from them is the gate working, and
+//     the page says so instead of showing a generic failure;
+//   * validation returns the checks it made, each one an observation, so the
+//     verdict can be read rather than trusted.
+
+export interface SupervisorTaskRow {
+  id: string;
+  prompt: string;
+  requested_agents?: string[];
+  allow_external_read?: boolean;
+  status: string;
+  created_by?: string;
+  created_at?: string;
+  plan?: {
+    id: string; summary: string; steps: string[]; tools: string[]; external_sources: string[];
+    status: string; requires_approval?: boolean; side_effects?: string;
+  } | null;
+  approvals?: Array<Record<string, unknown>>;
+  delegation?: Record<string, unknown> | null;
+  events?: Array<{ type: string; actor?: string; at?: string; [k: string]: unknown }>;
+  last_execution?: {
+    id: string; mode: string; status: string; errors?: unknown[]; elapsed_s?: number;
+    deadline_s?: number; executed_by?: string; executed_at?: string;
+    tool_calls?: Record<string, unknown>; rollback_checkpoint?: string;
+  } | null;
+}
+
+export interface ModelRouteRow {
+  /** `reasoning` / `fast` / `vision` / `embedding`. */
+  role: string;
+  model_id: string;
+  /** Always `pending_health_check` when written: a route is a record, and
+   *  nothing has contacted the provider or measured anything. */
+  status: string;
+  reason?: string;
+  changed_by?: string;
+  changed_at?: string;
+  side_effects?: string;
+}
+
+/** One side of a weighed disagreement, with what it rests on. */
+export interface DebatePositionResult {
+  agent: string;
+  stance: string;
+  argument: string;
+  weight: number;
+  /** No evidence was given: recorded as unsupported, never scored at zero. */
+  unsupported: boolean;
+  /** Every source given has aged out of its window. */
+  all_stale: boolean;
+  evidence: Array<{
+    claim: string; source: string; quality: string; weight: number;
+    stale: boolean; unmeasured_age: string;
+  }>;
+}
+
+/** The outcome of `POST /supervisor/conflicts/resolve`. `outcome` is
+ *  `resolved` or `unresolved` — never `consensus`, because a resolved debate is
+ *  one where the evidence separated the sides, not one where everybody agreed. */
+export interface DebateResult {
+  subject: string;
+  outcome: string;
+  leading: string | null;
+  unresolved_reason: string;
+  at: string;
+  weights: Record<string, number>;
+  positions: DebatePositionResult[];
+}
+
+export interface ProposalRow {
+  id: string;
+  title: string;
+  /** `repair` / `upgrade` / `configuration` / `research` for a change somebody
+   *  prepared; `observation` for a condition `ai/awareness` raised. The page
+   *  offers different controls for the two, and the queue holds both. */
+  kind: string;
+  scope: string;
+  reason: string;
+  status: string;
+  /** A person for a change; `awareness:<department>` for an observation. */
+  created_by?: string;
+  created_at?: string;
+  /** Absent on an observation, deliberately: a notice does not go stale the way
+   *  a decision on a change does. */
+  expires_at?: string;
+  rollback_plan?: string;
+  /** Set when the quorum is not yet met — `pending` alone does not say whether
+   *  the platform is waiting on a second approver or on a superadmin. */
+  quorum_pending?: string;
+  checkpoints?: Array<Record<string, unknown>>;
+  validations?: Array<{
+    id: string; environment: string; status: string;
+    checks: Record<string, boolean>; validated_by?: string; validated_at?: string;
+  }>;
+  executions?: Array<Record<string, unknown>>;
+}
+
+export const safePlatformApi = {
+  overview: () => api.get<{
+    paper_mode: boolean; human_approval_required: boolean; pending_proposals: number;
+    agents: Array<Record<string, unknown>>; models: Array<Record<string, unknown>>;
+    capabilities: Record<string, boolean>;
+  }>('/safe-platform/overview'),
+
+  // ── supervisor tasks ────────────────────────────────────────────────────────
+  tasks: () => api.get<{ items: SupervisorTaskRow[]; side_effects: string }>('/safe-platform/supervisor/tasks'),
+  createTask: (body: { prompt: string; requested_agents?: string[]; allow_external_read?: boolean }) =>
+    api.post<{ task: SupervisorTaskRow; message: string }>('/safe-platform/supervisor/tasks', body),
+  planTask: (body: {
+    task_id: string; plan_summary: string; steps: string[]; tools?: string[];
+    external_sources?: string[]; requires_approval?: boolean;
+  }) => api.post<{ task: SupervisorTaskRow; plan: Record<string, unknown>; message: string }>(
+    '/safe-platform/supervisor/tasks/plan', body,
+  ),
+  approveTask: (taskId: string) =>
+    api.post<{ task: SupervisorTaskRow; message: string }>(
+      `/safe-platform/supervisor/tasks/${encodeURIComponent(taskId)}/approve`, {},
+    ),
+  executeTask: (body: { task_id: string; confirmation: string; mode: 'dry_run' | 'paper'; deadline_s?: number }) =>
+    api.post<{ task: SupervisorTaskRow; execution: Record<string, unknown>; message: string }>(
+      '/safe-platform/supervisor/tasks/execute', body,
+    ),
+  cancelTask: (taskId: string) =>
+    api.post<{ task: SupervisorTaskRow; message: string }>(
+      `/safe-platform/supervisor/tasks/${encodeURIComponent(taskId)}/cancel`, {},
+    ),
+  delegateTask: (body: { task_id: string; agent_ids: string[]; rationale: string }) =>
+    api.post<{ task: SupervisorTaskRow; delegation: Record<string, unknown>; message: string }>(
+      '/safe-platform/supervisor/tasks/delegate', body,
+    ),
+  requestResearch: (body: { task_id: string; query: string; sources: string[]; connector_id?: string }) =>
+    api.post<{ research: Record<string, unknown>; message: string }>('/safe-platform/research/request', body),
+
+  // ── change proposals ───────────────────────────────────────────────────────
+  proposals: () => api.get<{ items: ProposalRow[]; approval_required: boolean }>('/safe-platform/proposals'),
+  createProposal: (body: {
+    title: string; kind: 'repair' | 'upgrade' | 'configuration' | 'research'; scope: string;
+    reason: string; changes?: Record<string, unknown>; evidence_ids?: string[]; rollback_plan?: string;
+  }) => api.post<{ proposal: ProposalRow; message: string }>('/safe-platform/proposals', body),
+  decideProposal: (body: { proposal_id: string; decision: 'approve' | 'reject'; reason: string }) =>
+    api.post<{ approval: Record<string, unknown>; proposal: ProposalRow; message: string }>(
+      '/safe-platform/approvals', body,
+    ),
+  checkpointProposal: (proposalId: string) =>
+    api.post<{ checkpoint: Record<string, unknown>; message: string }>(
+      `/safe-platform/proposals/${encodeURIComponent(proposalId)}/checkpoint`, {},
+    ),
+  validateProposal: (body: { proposal_id: string; environment: 'sandbox' | 'paper' | 'canary' }) =>
+    api.post<{ validation: NonNullable<ProposalRow['validations']>[number]; message: string }>(
+      '/safe-platform/proposals/validate', body,
+    ),
+  executeProposal: (body: {
+    proposal_id: string; confirmation: string; environment: 'sandbox' | 'paper' | 'canary';
+  }) => api.post<{ proposal: ProposalRow; execution: Record<string, unknown>; message: string }>(
+    '/safe-platform/proposals/execute', body,
+  ),
+  rollbackProposal: (proposalId: string) =>
+    api.post<{ proposal: ProposalRow; message: string }>(
+      `/safe-platform/proposals/${encodeURIComponent(proposalId)}/rollback`, {},
+    ),
+
+  // ── evals and diagnostics ──────────────────────────────────────────────────
+  runEvals: () => api.post<{
+    score: number; total: number; passed: number; failed_case_ids: string[]; ran_at: string;
+    canary_promotion_allowed: boolean; gate_reason: string;
+  }>('/safe-platform/evals/run', {}),
+  diagnostics: () => api.get<{ runs: Array<Record<string, unknown>>; graph?: unknown }>(
+    '/safe-platform/diagnostics/graph',
+  ),
+  models: () => api.get<{ items: Array<Record<string, unknown>>; status: string; message: string }>(
+    '/safe-platform/models/health',
+  ),
+
+  // ── model routing · disagreement · upgrades ────────────────────────────────
+  // The last three writes on this router that had no caller anywhere in the
+  // front end (audit-2026-10/source/write-route-reachability.json).
+  modelRoutes: () => api.get<{ items: ModelRouteRow[]; status: string }>('/safe-platform/models/routes'),
+  routeModel: (body: { role: 'reasoning' | 'fast' | 'vision' | 'embedding'; model_id: string; reason: string }) =>
+    api.post<{ route: ModelRouteRow; message: string }>('/safe-platform/models/route', body),
+  resolveConflict: (body: {
+    subject: string;
+    positions: Array<{
+      agent: string; stance: string; argument: string;
+      evidence: Array<{ claim: string; source: string; quality: string }>;
+    }>;
+  }) => api.post<{ result: DebateResult; resolved_by: string; side_effects: string }>(
+    '/safe-platform/supervisor/conflicts/resolve', body,
+  ),
+  proposeUpgrade: (body: {
+    component: string; target: string; compatibility_checks: string[]; migration_plan: string;
+  }) => api.post<{ proposal: ProposalRow; message: string }>('/safe-platform/upgrades/propose', body),
+};
+
 export const devicesApi = {
   inventory:        ()         => api.get<DeviceInventory>('/devices/inventory'),
   operativeCatalog: ()         => api.get<OperativeCatalog>('/devices/operative/catalog'),

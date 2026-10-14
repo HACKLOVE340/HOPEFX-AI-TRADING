@@ -361,6 +361,21 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   .venv/bin/python -m pytest tests/unit/test_advanced_orders_report_custody.py -q
   .venv/bin/python audit-2026-10/inject_f93_defects.py
 
+  # F-95 / F-96 / F-97 (the supervised-agent surface): the operator's half of
+  # `api/safe_agent_platform.py`, where fifteen of its write routes had no caller
+  # on any screen, the queue held two populations that were rendered alike, and
+  # approving any machine-raised row answered 500 (the `expires_at` KeyError).
+  # The backend suite drives the real router over ASGI; the page suite reads the
+  # screen's own distinctions; the traversal drives the running platform in
+  # headless chromium; and the injector mutates the page in twelve plausible
+  # ways — including the three writes that had no screen at all — restoring it
+  # and rebuilding the bundle afterwards.
+  .venv/bin/python -m pytest tests/unit/test_ai_operations_surface_api.py -q
+  (cd frontend && npx vitest run src/test/ai_operations_separates_approval_from_execution.test.tsx)
+  (cd frontend && npx vite build)
+  (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node ai-operations-render.mjs)
+  .venv/bin/python audit-2026-10/inject_ai_operations_page_defects.py
+
   # F-94 (33 call sites naming a token declared nowhere). The rule reads the
   # callers, not just the stylesheet; the round proves it can fail and that it
   # stays quiet on prose and on a token name built at runtime.
