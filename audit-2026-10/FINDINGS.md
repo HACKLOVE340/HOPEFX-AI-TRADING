@@ -3920,3 +3920,25 @@ failing assertion.
 ratchet only shrinks, and an inline `#ef444422` is also the 1.83:1 defect F-94 fixed). Their contrast on every ground
 is computed from the declared values; the live computed-style measurement rides on the F-94 browser round, which is
 still owed.
+
+---
+
+## F-99 — The app could not be rendered inside the hosted preview at all
+
+`X-Frame-Options: DENY` and CSP `frame-ancestors 'none'` were sent unconditionally by
+`core/middleware.py`. Both are correct defaults and both stay the default — this is the directive that stops another
+page putting a trading UI inside its own. But it also means the app cannot render inside any hosted preview (a review
+tool's iframe, a cloud workspace): the frame comes up blank and the only symptom is in the console.
+
+`HOPEFX_FRAME_ANCESTORS` now names the ancestors instead, and everything about it is fail-closed:
+
+* unset, empty, `none`, `'none'` → `frame-ancestors 'none'` and `X-Frame-Options: DENY`, exactly as before;
+* a wildcard (`*`), `'self'`, any non-http(s) scheme, a path wildcard (`https://a.example/*/b`), or more than one
+  wildcard → treated as unset, not passed through;
+* a named host or host list (`https://*.e2b.app`) → `frame-ancestors` carries that value and **`X-Frame-Options` is
+  omitted**, because XFO cannot express a wildcard or a list and browsers honour it first — sending `DENY` beside a
+  permissive `frame-ancestors` would be a contradiction, not a defence in depth.
+
+`tests/unit/test_framing_is_named_never_widened.py` covers the boundary: eleven values that must stay `'none'` and
+four that must be permitted exactly as named, plus the assertion that naming an ancestor does not widen anything else
+(`object-src 'none'` and `frame-src 'none'` are unchanged, and the docs-page CDN rule is untouched).

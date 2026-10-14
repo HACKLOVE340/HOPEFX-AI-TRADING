@@ -38,6 +38,41 @@ def _is_production() -> bool:
     return os.getenv("APP_ENV", "development").lower() == "production"
 
 
+def _frame_ancestors() -> str:
+    """Who may embed this app in a frame, from `HOPEFX_FRAME_ANCESTORS`.
+
+    Default `none`, which is what this deployment has always sent: no framing at
+    all. A hosted preview proxied in front of the app (an iframe in a review tool,
+    a cloud workspace) cannot render it under `none` at all — the frame comes up
+    blank and the console blames the browser — so the value is overridable
+    explicitly and by name. A wildcard is refused: an operator who wants framing
+    has to say who may frame, which is the whole point of the directive.
+
+    The value is a CSP source list: `https://*.example.com`, or several separated
+    by spaces. It is not free-form — a value containing `*` outside a host
+    wildcard, or any scheme other than http/https, is treated as unset rather
+    than passed through.
+    """
+    import os
+
+    raw = (os.getenv("HOPEFX_FRAME_ANCESTORS") or "none").strip()
+    if raw.lower() in {"", "none", "'none'"}:
+        return "'none'"
+    for token in raw.split():
+        if token in {"*", "'self'", "self"}:
+            return "'none'"
+        if not token.startswith(("https://", "http://")):
+            return "'none'"
+        host = token.split("://", 1)[1]
+        if "*" in host and not host.startswith("*."):
+            # A path wildcard (`https://a.example/*/b`) is not a named ancestor:
+            # it is a pattern, and the directive admits hosts.
+            return "'none'"
+        if host.count("*") > 1:
+            return "'none'"
+    return raw
+
+
 def _build_csp(allowed_origins: list[str]) -> str:
     """Build a Content-Security-Policy header value.
 
@@ -100,7 +135,7 @@ def _build_csp(allowed_origins: list[str]) -> str:
         f"media-src 'none'; "
         f"object-src 'none'; "
         f"frame-src 'none'; "
-        f"frame-ancestors 'none'; "
+        f"frame-ancestors {_frame_ancestors()}; "
         f"base-uri 'self'; "
         f"form-action 'self';"
     )
@@ -278,9 +313,13 @@ def setup_security_headers(app: FastAPI) -> None:
     _allowed_origins: list[str] = getattr(app.state, "allowed_origins", [])
     _csp = _build_csp(_allowed_origins)
 
-    _STATIC_HEADERS: dict[str, str] = {
+    # X-Frame-Options cannot express more than one ancestor and cannot express a
+    # host wildcard, so it is sent only when nothing may frame the app — the
+    # default. When `HOPEFX_FRAME_ANCESTORS` names an ancestor, CSP
+    # `frame-ancestors` is the whole rule, and sending XFO:DENY alongside it
+    # would contradict it (browsers honour XFO first).
+    _static_headers: dict[str, str] = {
         "X-Content-Type-Options": "nosniff",
-        "X-Frame-Options": "DENY",
         "X-XSS-Protection": "1; mode=block",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         # Disable unused browser features and hardware APIs
@@ -299,12 +338,15 @@ def setup_security_headers(app: FastAPI) -> None:
         # Prevent other origins from embedding our resources
         "Cross-Origin-Resource-Policy": "same-origin",
     }
+    # Framing is refused outright unless an ancestor was named (§ `_frame_ancestors`).
+    if _frame_ancestors() == "'none'":
+        _static_headers["X-Frame-Options"] = "DENY"
     # HSTS only makes sense over TLS — skip in dev to avoid breaking http://
     if _is_production():
-        _STATIC_HEADERS["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
+        _static_headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
 
     class _SecurityHeaders(BaseHTTPMiddleware):
-        _headers: ClassVar[dict[str, str]] = _STATIC_HEADERS
+        _headers: ClassVar[dict[str, str]] = _static_headers
 
         async def dispatch(self, request: _Req, call_next):
             # Generate or propagate a request ID for distributed tracing
