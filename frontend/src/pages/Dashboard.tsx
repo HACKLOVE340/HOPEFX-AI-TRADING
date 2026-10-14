@@ -15,7 +15,7 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { tokenColor } from '../lib/tokenColor';
 import { Link, useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
@@ -39,6 +39,8 @@ import {
   selectSentiment,
 } from '../store';
 import { mlApi, tradingApi } from '../hooks/useApi';
+import { CommandStrip } from '../components/dashboard/CommandStrip';
+import { measuredTotal, sortPositions, type SortKey } from '../components/dashboard/commandStripModel';
 import { extractApiError, fmtDateTime, fmtSpread } from '../lib/utils';
 import { APP_LOCALE, formatDate, formatNumber } from '../lib/locale';
 import type { EquityPoint } from '../types';
@@ -434,6 +436,21 @@ const PositionsTable: React.FC = () => {
     positions.map((p) => ({ id: p.id, value: p.unrealized_pnl })),
   );
 
+  /**
+   * Sorting, in the page. The institutional benchmark carries it on every blotter and this
+   * audit counted it in 6 of 82 components (7 %, F-40/B2.3); a position list you cannot
+   * order by P&L is a list you read top to bottom and hope. Direction opens descending on
+   * the two columns a trader reaches for, ascending on the label.
+   */
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'pnl', dir: -1 });
+  const rows = useMemo(() => sortPositions(positions, sort.key, sort.dir), [positions, sort]);
+  const totals = measuredTotal(positions.map((p) => p.unrealized_pnl));
+
+  const toggle = (key: SortKey) =>
+    setSort((cur) =>
+      cur.key === key ? { key, dir: cur.dir === 1 ? -1 : 1 } : { key, dir: key === 'symbol' ? 1 : -1 },
+    );
+
   if (positions.length === 0) {
     return <EmptyState
         compact
@@ -452,15 +469,49 @@ const PositionsTable: React.FC = () => {
       <table style={{ ...s.table, minWidth: 560 }}>
         <thead>
           <tr>
-            {['Symbol', 'Side', 'Size', 'Entry', 'Current', 'Unreal. P&L', 'Opened', ''].map((h, i) => (
-              <th key={h || `col-${i}`} style={s.th}>
-                {h || <span className="sr-only">Actions</span>}
-              </th>
-            ))}
+            {([
+              { key: 'symbol' as SortKey,  label: 'Symbol',       align: 'left'  as const },
+              { key: null,                 label: 'Side',         align: 'left'  as const },
+              { key: 'size' as SortKey,    label: 'Size',         align: 'right' as const },
+              { key: 'entry' as SortKey,   label: 'Entry',        align: 'right' as const },
+              { key: 'mark' as SortKey,    label: 'Current',      align: 'right' as const },
+              { key: 'pnl' as SortKey,     label: 'Unreal. P&L',  align: 'right' as const },
+              { key: 'opened' as SortKey,  label: 'Opened',       align: 'left'  as const },
+              { key: null,                 label: '',             align: 'left'  as const },
+            ]).map((col, i) => {
+              const active = col.key !== null && sort.key === col.key;
+              return (
+                <th
+                  key={col.label || `col-${i}`}
+                  style={{ ...s.th, textAlign: col.align }}
+                  aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
+                >
+                  {col.key === null ? (
+                    col.label || <span className="sr-only">Actions</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggle(col.key as SortKey)}
+                      title={`Sort by ${col.label}${active ? (sort.dir === 1 ? ' — descending next' : ' — ascending next') : ''}`}
+                      style={{
+                        background: 'transparent', border: 'none', cursor: 'pointer',
+                        color: active ? 'var(--text)' : 'inherit', font: 'inherit',
+                        letterSpacing: 'inherit', padding: 0, textTransform: 'inherit',
+                      }}
+                    >
+                      {col.label}
+                      <span aria-hidden style={{ marginLeft: 3, opacity: active ? 1 : 0.35 }}>
+                        {active ? (sort.dir === 1 ? '▲' : '▼') : '↕'}
+                      </span>
+                    </button>
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {positions.map((p) => (
+          {rows.map((p) => (
             // The row opens the position, which is what clicking a position
             // means. It used to go straight to the ticket with symbol and side
             // in router state (audit F225) — useful, and one level too early:
@@ -522,6 +573,31 @@ const PositionsTable: React.FC = () => {
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          <tr style={{ borderTop: '1px solid var(--border-strong)' }}>
+            <td style={{ ...s.td, color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }} colSpan={5}>
+              {/* A total built from some of the rows states how many it covers; one built
+                  from none of them is an em dash, not 0.00. */}
+              {totals.sum === null
+                ? `${positions.length} position${positions.length === 1 ? '' : 's'} · unrealised P&L unmeasured`
+                : totals.complete
+                  ? `${positions.length} position${positions.length === 1 ? '' : 's'} · every row measured`
+                  : `${totals.measured} of ${totals.total} positions measured`}
+            </td>
+            <td
+              style={{
+                ...s.td,
+                color: totals.sum === null ? 'var(--text-dim)' : totals.sum >= 0 ? 'var(--gain)' : 'var(--loss)',
+                fontVariantNumeric: 'tabular-nums',
+                fontWeight: 700,
+                textAlign: 'right',
+              }}
+            >
+              {totals.sum === null ? '—' : fmtUSD(totals.sum)}
+            </td>
+            <td style={s.td} colSpan={2} />
+          </tr>
+        </tfoot>
       </table>
     </div>
   );
@@ -936,6 +1012,7 @@ const WsBadge: React.FC = () => {
 const Dashboard: React.FC = () => {
   const account       = useStore(selectAccount);
   const equityHistory = useStore(selectEquityCurve);
+  const positions     = useStore(selectPositions);
   const acc = account;
 
   // The window the reader set on the curve. `ALL` is the default because a fresh
@@ -991,6 +1068,22 @@ const Dashboard: React.FC = () => {
     >
 
 
+      {/* The five figures this account lives by, pinned above everything else, with the
+          window control that decides what "over the period" means. The research set this
+          audit measured against opens the institutional dashboards this way — AUM, daily
+          P&L, VaR, open-order count on a strip that survives the scroll — and the depth
+          instrument recorded this page as 2/4 with 0 buttons, 0 inputs, 0 forms (F-41).
+          The window is the page's own `range`, so the strip and the curve cannot disagree
+          about which period is being shown. */}
+      <CommandStrip
+        ranges={DASH_RANGES}
+        activeRange={range}
+        onRange={(k) => setRange(k as DashRange)}
+        windowed={shownCurve}
+        heldCount={equityHistory.length}
+        positions={positions}
+      />
+
       <PriceTicker />
 
       {!acc ? (
@@ -1025,32 +1118,17 @@ const Dashboard: React.FC = () => {
                 {fmtUSD(acc.total_pnl)}
               </span>
             )}
-            {/* A window on the curve the reader can set, instead of an all-or-nothing
-                chart. Every dashboard in the benchmark set carries one; this page had
-                two links and no control at all (depth score 2/4, F-41). Buttons, not
-                links: they change what this panel draws and go nowhere. */}
-            <div role="group" aria-label="Equity curve window" style={{ display: 'flex', gap: 2, border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}>
-              {DASH_RANGES.map((r) => (
-                <button
-                  key={r.key}
-                  type="button"
-                  onClick={() => setRange(r.key)}
-                  aria-pressed={range === r.key}
-                  style={{
-                    background: range === r.key ? 'var(--accent-soft)' : 'transparent',
-                    border: 'none',
-                    color: range === r.key ? 'var(--link)' : 'var(--text-muted)',
-                    cursor: 'pointer',
-                    fontSize: 'var(--fs-label)',
-                    fontWeight: range === r.key ? 700 : 500,
-                    minHeight: 26,
-                    padding: '0 9px',
-                  }}
-                >
-                  {r.key}
-                </button>
-              ))}
-            </div>
+            {/* The window control lives in the command strip above, because it scopes the
+                strip's figures AND this curve — two identical groups would have been one
+                piece of state wearing two faces. Stated here as the window's name, so the
+                panel says which slice of the series it is drawing. */}
+            <span
+              data-testid="curve-window"
+              style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}
+              title={`The curve is drawn from the samples inside ${DASH_RANGES.find((r) => r.key === range)?.label ?? 'the selected window'}; set the window on the strip above.`}
+            >
+              {DASH_RANGES.find((r) => r.key === range)?.label ?? 'window'}
+            </span>
             <Link
               to="/performance"
               className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent
