@@ -3817,3 +3817,106 @@ token other files use; the two that must **not** be caught are the comment and t
 values — the live computed style is measured in the browser harness that accompanies the F-95 round, on the
 rebuilt bundle. The remaining 35 AA failures in the palette audit are a separate, standing item and are
 unchanged by this fix.
+
+---
+
+## F-95 — The supervised-agent programme could be operated only by curl
+
+`api/safe_agent_platform.py` implements a complete supervised-execution programme: a task is created, planned,
+delegated, approved by a human, executed read-only under a deadline, cancelled and researched; a change proposal is
+created, approved, checkpointed, validated in an environment, executed and rolled back; evals run and the canary gate
+is read off the result. Thirty-one of its routes are writes. **Fifteen of them had no caller anywhere in the front
+end** — `audit-2026-10/source/write-route-reachability.json` read 526 write routes · 335 called · 177 unreferenced.
+
+A supervision workflow that no supervisor can reach is a workflow that runs unsupervised, so the fifteen are now
+driven from `/ai-operations`: seven measurements, the task queue with create → plan → approve → execute → cancel and
+a task detail, the proposal queue with its per-validation checks, an eval-gate panel, and a capability strip that
+states what the deployment permits. `Execute` needs the exact phrase typed **in both halves** — the button stays
+disabled and the server refuses without it — and the same for `EXECUTE APPROVED PROPOSAL`.
+
+**The control that can fail.** `tests/unit/test_ai_operations_surface_api.py` (29 tests) drives the real router over
+ASGI in the page's own order; `frontend/src/test/ai_operations_separates_approval_from_execution.test.tsx` (20)
+reads the screen; `audit-2026-10/browser/ai-operations-render.mjs` drives the running platform in headless
+chromium (**31/31**); and `audit-2026-10/inject_ai_operations_page_defects.py` injects twelve defects —
+**12 injected · 12 caught · 0 survived** (`design/ai-operations-page-injected-defects.json`), rebuilding the bundle
+the server serves for every browser-detected defect and again from the restored sources afterwards.
+
+## F-96 — Two populations in one queue, rendered alike, and a 500 on every machine-raised row
+
+Every queued row on the live deployment is `kind: "observation"` — a condition `ai/awareness` noticed. The page
+offered each one the full change lifecycle, and the server could not serve it: `validate` and `approve` answered
+**500**, `checkpoint` and `rollback` answered **200** on a row whose `changes` says *"None… no change has been
+prepared"*. A 2xx on a no-op is a finding in its own right.
+
+The traceback: `api/safe_agent_platform.py:1396` read `proposal["expires_at"]`, and `ai/awareness` never sets one —
+the key does not exist on any of the 18 queued rows. Approving a machine-raised notice was a `KeyError` dressed as
+`500 {"error":"Internal server error"}`.
+
+**The fix, and the line drawn.** `_CHANGE_KINDS` and `_is_observation()`; an observation takes **one** approver and
+lands `acknowledged` (not `approved_pending_execution`: nothing is waiting to run); validate, checkpoint, execute and
+rollback refuse an observation **by name** (409, with the sentence the operator needs); a *change* with no recorded
+approval window is refused by name rather than raising, because a window is what stops a decision taken now being
+applied to a different world later. `_rollback_plan_is_real` refuses "not applicable / none / nothing to roll back"
+openings and plans under 20 characters — the boilerplate the form used to pre-fill cannot pass, so the form no longer
+pre-fills it.
+
+**Verified live** on the running platform: `validate` **409** *"This is an observation, not a change: there is
+nothing to validate. Decide it or dismiss it."*; `checkpoint` **409**; `execute` **409**; `rollback` **409**;
+`approve` **200** → row lands `acknowledged`, a second decision **409** *"Proposal is no longer pending"*.
+
+## F-97 — The last three writes with no screen at all
+
+`POST /models/route`, `POST /supervisor/conflicts/resolve` and `POST /upgrades/propose` had no caller on any screen
+either. They are now three panels on the same page, on the terms the platform actually offers:
+
+* **model routing** — a route is a *record*, not a call: it stops at `pending_health_check`, changes no credential
+  and contacts no provider, and the panel says so. The server refuses a model outside the approved namespaces.
+* **a disagreement between agents** — the platform *weighs* positions against their evidence and will not average
+  them into a consensus. `unresolved` is a real outcome and is rendered as one, with the server's own reason; a
+  position offered with no evidence is shown as **unsupported, not scored**; each claim carries its source quality.
+* **versioned upgrades** — filing one creates a change in the same queue, needing two approvers and the same
+  checkpoint → validate → execute chain. Proposing installs nothing.
+
+**The reachability instrument was corrected in the same pass.** It credited a call only when a call token sat within
+300 characters of the path, and its token pattern could not read a generic argument list containing a `>` — so twelve
+live call sites (the page's own, written across a newline with a long type annotation) were reported as *mentions*.
+It now requires the call token to be **still open** at the path, which is a structural boundary rather than a
+distance, and names its token with `[<(]`. The artifact reads **526 write routes · 348 called · 12 mentioned-only ·
+4 headless · 162 unreferenced** after the correction and F-95..F-97 — an instrument that understated coverage by
+fifteen routes, fixed rather than quoted.
+
+## F-98 — The replay session's own transport, and a ticket that lied twice
+
+Six writes on `replay/router.py` had no caller on any screen: `play`, `pause`, `resume`, `stop`, `speed` and
+`orders`. `ReplayPage` could step and run a replay *from the browser* (a local interval calling `/step`) and could
+not drive the session's own server-side loop. Three defects sat behind it:
+
+* **the page and the server disagreed about what a state is called.** The screen typed status as
+  `created | running | paused | completed` and guarded every finished-session check on `'completed'`.
+  `replay.models.ReplayState` sends `idle | playing | paused | finished` — so no guard ever fired, the "Completed"
+  notice never rendered, and a finished session was still offered Step. The vocabulary is now the server's, and the
+  transport's own enablement is derived from it (Play only from `idle`/`paused`, Pause from `playing`, Resume from
+  `paused`, Stop from `playing`/`paused`, nothing on `finished`).
+* **`price` was accepted and ignored.** The router never passed an order type, so every order was MARKET and filled
+  at the replay bar's close whatever price was sent. The order type is now derived from the request, and the two
+  contradictions are refused by name: a MARKET order that names a price, and a LIMIT order with none.
+* **`stop_loss` / `take_profit` were accepted and dropped.** They are recorded on the trade and returned with
+  `stops_enforced: false`. The engine replays bars and runs no trigger loop; inventing one would be a worse lie than
+  the dropped field, and recording + reporting is what lets the blotter show a level *and* show that nothing watches
+  it. The ticket says "recorded, not enforced" at the input and again on the trade.
+
+A refused transport call used to go to `console.error` and nowhere else — a refusal that looks exactly like a working
+button. All of it is now displayed in the platform's own words.
+
+**The control that can fail.** `tests/unit/test_replay_transport_controls.py` (6) and
+`frontend/src/test/replay_transport_and_practice_orders.test.tsx` (11);
+`audit-2026-10/inject_replay_defects.py` injects eight defects across both halves — **8 injected · 8 caught ·
+0 survived** (`design/replay-transport-injected-defects.json`). One of the eight was first written as a partial JSX
+expression, which does not compile: the injector reported it as SURVIVED, correctly, because a suite that cannot run
+has detected nothing. The parser now says *"the suite did not run"* instead of letting an exit code stand in for a
+failing assertion.
+
+**Not claimed:** `--loss-wash` / `--loss-edge` were added as tokens for the destructive control's fill and edge (the
+ratchet only shrinks, and an inline `#ef444422` is also the 1.83:1 defect F-94 fixed). Their contrast on every ground
+is computed from the declared values; the live computed-style measurement rides on the F-94 browser round, which is
+still owed.

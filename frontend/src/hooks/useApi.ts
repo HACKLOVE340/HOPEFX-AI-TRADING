@@ -1138,6 +1138,20 @@ export const replayApi = {
   stepSession:    (id: string)                 => api.post(`/replay/sessions/${id}/step`, {}),
   runSession:     (id: string, bars: number)   => api.post(`/replay/sessions/${id}/run`, { bars }),
   deleteSession:  (id: string)                 => api.delete(`/replay/sessions/${id}`),
+  // The engine's own transport. Distinct from `stepSession`/`runSession`, which
+  // advance the replay from this browser one call at a time: these start, hold,
+  // resume and stop the session's server-side loop, and set its speed.
+  play:           (id: string)                 => api.post(`/replay/sessions/${id}/play`, {}),
+  pause:          (id: string)                 => api.post(`/replay/sessions/${id}/pause`, {}),
+  resume:         (id: string)                 => api.post(`/replay/sessions/${id}/resume`, {}),
+  stop:           (id: string)                 => api.post(`/replay/sessions/${id}/stop`, {}),
+  setSpeed:       (id: string, speed: number)  => api.post(`/replay/sessions/${id}/speed`, { speed }),
+  /** A practice order inside the replay. Nothing here reaches a broker, and a
+   *  stop-loss or take-profit sent with it is recorded and reported as *not
+   *  enforced* — this engine has no trigger loop. */
+  placeOrder:     (id: string, body: { side: 'BUY' | 'SELL'; size: number; order_type?: 'MARKET' | 'LIMIT';
+                    price?: number | null; stop_loss?: number | null; take_profit?: number | null }) =>
+                    api.post(`/replay/sessions/${id}/orders`, body),
 };
 
 // ── Whitelabel ────────────────────────────────────────────────────────────────

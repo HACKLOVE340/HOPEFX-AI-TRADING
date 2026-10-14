@@ -376,6 +376,15 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node ai-operations-render.mjs)
   .venv/bin/python audit-2026-10/inject_ai_operations_page_defects.py
 
+  # Module 3 of the write-route pass: the replay session's own transport. Six
+  # writes (`play`, `pause`, `resume`, `stop`, `speed`, `orders`) had no caller on
+  # any screen; the page had browser stepping and no engine control. The round
+  # injects eight defects across both halves and requires both suites green again
+  # afterwards.
+  .venv/bin/python -m pytest tests/unit/test_replay_transport_controls.py -q
+  (cd frontend && npx vitest run src/test/replay_transport_and_practice_orders.test.tsx)
+  .venv/bin/python audit-2026-10/inject_replay_defects.py
+
   # F-94 (33 call sites naming a token declared nowhere). The rule reads the
   # callers, not just the stylesheet; the round proves it can fail and that it
   # stays quiet on prose and on a token name built at runtime.

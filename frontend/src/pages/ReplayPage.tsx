@@ -8,6 +8,30 @@
  *   POST /api/replay/sessions/{id}/run  — run N bars
  *   GET  /api/replay/sessions/{id}      — session state
  *   DELETE /api/replay/sessions/{id}    — delete session
+ *   POST /api/replay/sessions/{id}/play · pause · resume · stop
+ *   POST /api/replay/sessions/{id}/speed
+ *   POST /api/replay/sessions/{id}/orders — a practice order
+ *
+ * Two kinds of playback, and the screen names them apart:
+ *
+ *   * **this browser's stepping** — `Step` and `Run N bars` call `/step` and
+ *     `/run`, and the "Play" button below is a local interval that keeps calling
+ *     `/step`. Nothing moves while the tab is closed;
+ *   * **the engine's transport** — `play`/`pause`/`resume`/`stop`/`speed` drive
+ *     the session's own server-side loop, which is why they are a separate block
+ *     with a separate status line.
+ *
+ * The session's states come from `replay.models.ReplayState`:
+ * `idle | playing | paused | finished`. This file used to describe them as
+ * `created | running | paused | completed`, and guarded every finished-session
+ * check on `'completed'` — a string the server never sends, so the guards never
+ * fired and the "session finished" notice never rendered. The vocabulary here is
+ * the server's.
+ *
+ * And a stop is not a protection this engine can offer: `/orders` accepts
+ * `stop_loss` / `take_profit`, records them on the trade and returns
+ * `stops_enforced: false`, because the replay engine fills practice orders at a
+ * bar's close and runs no trigger loop. The ticket says so.
  *
  * Requires: enterprise plan
  */
@@ -18,10 +42,20 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
-import { AlertTriangle, BarChart3, Bot, Check, NotebookPen, Pause, Rewind, SkipForward, TrendingUp, X } from 'lucide-react';
+import { ActionBanner } from '../components/ActionBanner';
+import {
+  AlertTriangle, BarChart3, Bot, Check, Gauge, NotebookPen, Pause, Play, Rewind, SkipForward, Square,
+  TrendingUp, X,
+} from 'lucide-react';
 // Playback speed options (ms between auto-step ticks)
 /** 1× — the speed used if an index somehow falls outside SPEED_OPTIONS. */
 const DEFAULT_SPEED_MS = 500;
+
+/** The practice-ticket fields: the same shape as the create form's. */
+const ticketField: React.CSSProperties = {
+  display: 'block', marginTop: 4, background: 'var(--raised)', border: '1px solid var(--border-strong)',
+  borderRadius: 6, padding: '6px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)', fontFamily: 'inherit',
+};
 
 /** Interval for a speed index. The callers all clamp their index, but the
     compiler cannot see that under noUncheckedIndexedAccess (audit #38). */
@@ -46,7 +80,7 @@ interface ReplaySession {
   end_date: string;
   current_bar: number;
   total_bars: number;
-  status: 'created' | 'running' | 'paused' | 'completed';
+  status: 'idle' | 'playing' | 'paused' | 'finished';
   current_price: number;
   equity: number;
   pnl: number;
@@ -178,6 +212,18 @@ const ReplayPage: React.FC = () => {
   const autoRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [autoPlay, setAutoPlay]     = useState(false);
   const [speedIdx, setSpeedIdx]     = useState(2); // default 1×
+  // The engine's transport, the ticket, and the one banner this screen shows:
+  // every result and every refusal is displayed in the platform's own words,
+  // where it used to go to `console.error` and nowhere else.
+  const [banner, setBanner]         = useState<{ message: string; ok: boolean } | null>(null);
+  const [engineState, setEngineState] = useState<string | null>(null);
+  const [orderSide, setOrderSide]   = useState<'BUY' | 'SELL'>('BUY');
+  const [orderType, setOrderType]   = useState<'MARKET' | 'LIMIT'>('MARKET');
+  const [orderSize, setOrderSize]   = useState('0.10');
+  const [orderPrice, setOrderPrice] = useState('');
+  const [stopLoss, setStopLoss]     = useState('');
+  const [takeProfit, setTakeProfit] = useState('');
+  const [lastTrade, setLastTrade]   = useState<Record<string, unknown> | null>(null);
   const selectedRef = useRef<ReplaySession | null>(null);
   selectedRef.current = selected;
 
@@ -222,6 +268,50 @@ const ReplayPage: React.FC = () => {
     },
   });
 
+  /** One engine transport call, with its result or refusal shown. */
+  const transportMut = useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: 'play' | 'pause' | 'resume' | 'stop' }) =>
+      (await replayApi[action](id)).data as { session_id: string; status: string },
+    onSuccess: (data) => {
+      setEngineState(data.status);
+      setBanner({ message: `the session's own transport: ${data.status}`, ok: true });
+      qc.invalidateQueries({ queryKey: ['replay-sessions'] });
+    },
+    onError: (err: unknown) =>
+      setBanner({ message: extractApiError(err, 'the transport call was refused'), ok: false }),
+  });
+
+  const speedMut = useMutation({
+    mutationFn: async ({ id, speed }: { id: string; speed: number }) =>
+      (await replayApi.setSpeed(id, speed)).data as { session_id: string; speed: number },
+    onSuccess: (data) => setBanner({ message: `replay speed set to ${data.speed}×`, ok: true }),
+    onError: (err: unknown) =>
+      setBanner({ message: extractApiError(err, 'the speed was refused'), ok: false }),
+  });
+
+  const orderMut = useMutation({
+    mutationFn: async (id: string) => {
+      const price = orderType === 'LIMIT' ? Number(orderPrice) : null;
+      const sl = stopLoss.trim() === '' ? null : Number(stopLoss);
+      const tp = takeProfit.trim() === '' ? null : Number(takeProfit);
+      return (await replayApi.placeOrder(id, {
+        side: orderSide, size: Number(orderSize), order_type: orderType, price, stop_loss: sl, take_profit: tp,
+      })).data as Record<string, unknown>;
+    },
+    onSuccess: (data) => {
+      setLastTrade(data);
+      const stops = data.stop_loss != null || data.take_profit != null;
+      setBanner({
+        message: `practice order ${String(data.trade_id)} ${data.status === 'FILLED' ? 'filled' : String(data.status)} `
+          + `at ${Number(data.price).toFixed(5)}${stops ? ' — its stops are recorded and not enforced' : ''}`,
+        ok: true,
+      });
+      qc.invalidateQueries({ queryKey: ['replay-sessions'] });
+    },
+    onError: (err: unknown) =>
+      setBanner({ message: extractApiError(err, 'the practice order was refused'), ok: false }),
+  });
+
   const stopAutoPlay = useCallback(() => {
     if (autoRef.current) { clearInterval(autoRef.current); autoRef.current = null; }
     setAutoPlay(false);
@@ -232,7 +322,7 @@ const ReplayPage: React.FC = () => {
     setAutoPlay(true);
     autoRef.current = setInterval(() => {
       const s = selectedRef.current;
-      if (!s || s.status === 'completed') { stopAutoPlay(); return; }
+      if (!s || s.status === 'finished') { stopAutoPlay(); return; }
       stepMut.mutate(s.session_id);
     }, ms);
   }, [stepMut, stopAutoPlay]);
@@ -260,7 +350,7 @@ const ReplayPage: React.FC = () => {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         const s = selectedRef.current;
-        if (s && s.status !== 'completed') stepMut.mutate(s.session_id);
+        if (s && s.status !== 'finished') stepMut.mutate(s.session_id);
       } else if (e.key === 'Escape') {
         stopAutoPlay();
         setSelected(null);
@@ -434,23 +524,99 @@ const ReplayPage: React.FC = () => {
               <MiniChart bars={selected.bars ?? []} currentBar={selected.current_bar} />
             </div>
 
-            {/* Controls */}
+            {banner && <ActionBanner message={banner.message} ok={banner.ok} onDismiss={() => setBanner(null)} />}
+
+            {/* The engine's own transport */}
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 10,
+              padding: 14, marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                <h3 style={{ margin: 0, fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text)' }}>
+                  <Gauge size="1em" aria-hidden /> Engine transport — this session&rsquo;s own server-side playback
+                </h3>
+                <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }} data-engine-state={selected.status}>
+                  server state: {engineState ?? selected.status} · speed from the engine, not this browser
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button type="button" data-transport="play"
+                  onClick={() => transportMut.mutate({ id: selected.session_id, action: 'play' })}
+                  disabled={transportMut.isPending || selected.status === 'playing' || selected.status === 'finished'}
+                  title={selected.status === 'playing' ? 'The session is already playing'
+                    : selected.status === 'finished' ? 'A finished session cannot be restarted' : 'Start the session server-side'}
+                  style={{ padding: '7px 14px', background: 'var(--gain)', color: 'var(--accent-ink)', border: 'none', borderRadius: 6,
+                    fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
+                    opacity: (selected.status === 'playing' || selected.status === 'finished') ? 0.5 : 1 }}>
+                  <Play size="1em" aria-hidden /> Play
+                </button>
+                <button type="button" data-transport="pause"
+                  onClick={() => transportMut.mutate({ id: selected.session_id, action: 'pause' })}
+                  disabled={transportMut.isPending || selected.status !== 'playing'}
+                  title={selected.status === 'playing' ? 'Hold the session where it is' : 'Only a playing session can be paused'}
+                  style={{ padding: '7px 14px', background: 'var(--surface-hover)', color: 'var(--text)',
+                    border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600,
+                    cursor: 'pointer', opacity: selected.status === 'playing' ? 1 : 0.5 }}>
+                  <Pause size="1em" aria-hidden /> Pause
+                </button>
+                <button type="button" data-transport="resume"
+                  onClick={() => transportMut.mutate({ id: selected.session_id, action: 'resume' })}
+                  disabled={transportMut.isPending || selected.status !== 'paused'}
+                  title={selected.status === 'paused' ? 'Carry on from the held bar' : 'Only a paused session can be resumed'}
+                  style={{ padding: '7px 14px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
+                    borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
+                    opacity: selected.status === 'paused' ? 1 : 0.5 }}>
+                  <SkipForward size="1em" aria-hidden /> Resume
+                </button>
+                <button type="button" data-transport="stop"
+                  onClick={() => transportMut.mutate({ id: selected.session_id, action: 'stop' })}
+                  disabled={transportMut.isPending || selected.status === 'idle' || selected.status === 'finished'}
+                  title="Stop and finish the session — it does not rewind, and a finished session cannot be restarted"
+                  style={{ padding: '7px 14px', background: 'var(--loss-wash)', color: 'var(--loss)',
+                    border: '1px solid var(--loss-edge)', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600,
+                    cursor: 'pointer',
+                    opacity: (selected.status === 'idle' || selected.status === 'finished') ? 0.5 : 1 }}>
+                  <Square size="1em" aria-hidden /> Stop
+                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--raised)',
+                  border: '1px solid var(--border-strong)', borderRadius: 6, padding: '2px 4px' }}>
+                  <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', padding: '0 4px' }}>speed</span>
+                  {[1, 2, 5, 10, 50, 100].map((value) => (
+                    <button key={value} type="button" data-engine-speed={value}
+                      onClick={() => speedMut.mutate({ id: selected.session_id, speed: value })}
+                      disabled={speedMut.isPending}
+                      style={{ padding: '4px 8px', borderRadius: 4, border: 'none', fontSize: 'var(--fs-label)',
+                        fontWeight: 600, cursor: 'pointer', background: 'transparent', color: 'var(--text)' }}>
+                      {value}×
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                These call the session&rsquo;s own loop. <strong>Stop finishes a session</strong> — it does not rewind,
+                and a finished session cannot be restarted; there is no seek control on this surface.
+              </p>
+            </div>
+
+            {/* Controls — this browser */}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginRight: 4 }}>
+                from this browser:
+              </span>
               <button onClick={() => stepMut.mutate(selected.session_id)}
-                disabled={stepMut.isPending || selected.status === 'completed'}
+                disabled={stepMut.isPending || selected.status === 'finished'}
                 title="Step one bar (→)"
                 style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
                   borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
-                  opacity: (stepMut.isPending || selected.status === 'completed') ? 0.5 : 1 }}>
+                  opacity: (stepMut.isPending || selected.status === 'finished') ? 0.5 : 1 }}>
                 <SkipForward size="1em" aria-hidden /> Step
               </button>
               <button onClick={toggleAutoPlay}
-                disabled={selected.status === 'completed'}
+                disabled={selected.status === 'finished'}
                 title="Play/Pause (Space)"
                 style={{ padding: '8px 16px',
                   background: autoPlay ? 'var(--loss)' : 'var(--gain)',
                   color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
-                  opacity: selected.status === 'completed' ? 0.5 : 1 }}>
+                  opacity: selected.status === 'finished' ? 0.5 : 1 }}>
                 {autoPlay ? <><Pause size="1em" aria-hidden="true" /> Pause</> : '▶ Play'}
               </button>
 
@@ -473,14 +639,89 @@ const ReplayPage: React.FC = () => {
                   aria-label="Bars to advance" min={1} max={500} style={{ width: 60, background: 'var(--surface)', border: '1px solid var(--border-strong)',
                     borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
                 <button onClick={() => runMut.mutate({ id: selected.session_id, bars: runBars })}
-                  disabled={runMut.isPending || selected.status === 'completed'}
+                  disabled={runMut.isPending || selected.status === 'finished'}
                   style={{ padding: '8px 14px', background: 'var(--warn)', color: '#000', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
-                    opacity: (runMut.isPending || selected.status === 'completed') ? 0.5 : 1 }}>
+                    opacity: (runMut.isPending || selected.status === 'finished') ? 0.5 : 1 }}>
                   Run {runBars}
                 </button>
               </div>
-              {selected.status === 'completed' && (
+              <div data-block="practice-ticket" style={{ background: 'var(--surface)',
+                border: '1px solid var(--border-strong)', borderRadius: 10, padding: 14, marginTop: 4 }}>
+                <h3 style={{ margin: '0 0 4px', fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text)' }}>
+                  <NotebookPen size="1em" aria-hidden /> Practice order in this replay
+                </h3>
+                <p style={{ margin: '0 0 10px', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                  Nothing here reaches a broker or an exchange. A MARKET order fills at the replay bar&rsquo;s close;
+                  a LIMIT order fills at the price you give it. A stop-loss or take-profit is recorded on the trade and
+                  reported as <strong>not enforced</strong> — this engine replays bars and runs no trigger loop.
+                </p>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    Side
+                    <select value={orderSide} onChange={(e) => setOrderSide(e.target.value as 'BUY' | 'SELL')}
+                      aria-label="practice side" style={ticketField}>
+                      <option value="BUY">BUY</option>
+                      <option value="SELL">SELL</option>
+                    </select>
+                  </label>
+                  <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    Size
+                    <input value={orderSize} onChange={(e) => setOrderSize(e.target.value)} aria-label="practice size"
+                      inputMode="decimal" style={ticketField} />
+                  </label>
+                  <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    Type
+                    <select value={orderType} onChange={(e) => setOrderType(e.target.value as 'MARKET' | 'LIMIT')}
+                      aria-label="practice order type" style={ticketField}>
+                      <option value="MARKET">MARKET</option>
+                      <option value="LIMIT">LIMIT</option>
+                    </select>
+                  </label>
+                  <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    Limit price
+                    <input value={orderPrice} onChange={(e) => setOrderPrice(e.target.value)} inputMode="decimal"
+                      aria-label="practice limit price" disabled={orderType !== 'LIMIT'}
+                      placeholder={orderType === 'LIMIT' ? 'required' : 'not used by a MARKET order'}
+                      style={{ ...ticketField, opacity: orderType === 'LIMIT' ? 1 : 0.55 }} />
+                  </label>
+                  <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    Stop loss <span style={{ color: 'var(--text-muted)' }}>(recorded, not enforced)</span>
+                    <input value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} inputMode="decimal"
+                      aria-label="practice stop loss" style={ticketField} />
+                  </label>
+                  <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    Take profit <span style={{ color: 'var(--text-muted)' }}>(recorded, not enforced)</span>
+                    <input value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} inputMode="decimal"
+                      aria-label="practice take profit" style={ticketField} />
+                  </label>
+                  <button type="button" data-action="place-practice-order"
+                    onClick={() => orderMut.mutate(selected.session_id)}
+                    disabled={orderMut.isPending || !(Number(orderSize) > 0)
+                      || (orderType === 'LIMIT' && !(Number(orderPrice) > 0))
+                      || selected.status === 'finished'}
+                    title={selected.status === 'finished' ? 'A finished session takes no more practice orders'
+                      : Number(orderSize) > 0 ? 'Place the practice order' : 'A size greater than zero is required'}
+                    style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
+                      borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
+                      opacity: orderMut.isPending || !(Number(orderSize) > 0) ? 0.5 : 1 }}>
+                    Place practice order
+                  </button>
+                </div>
+                {lastTrade && (
+                  <div data-block="last-practice-trade" style={{ marginTop: 10, fontFamily: 'var(--font-mono, monospace)', fontSize: 'var(--fs-label)', color: 'var(--text)' }}>
+                    {String(lastTrade.trade_id)} · {String(lastTrade.side)} {String(lastTrade.size)} @ {Number(lastTrade.price).toFixed(5)}
+                    {' · '}{String(lastTrade.order_type)} · {String(lastTrade.status)}
+                    {lastTrade.stop_loss != null && <> · SL {Number(lastTrade.stop_loss).toFixed(5)}</>}
+                    {lastTrade.take_profit != null && <> · TP {Number(lastTrade.take_profit).toFixed(5)}</>}
+                    {(lastTrade.stop_loss != null || lastTrade.take_profit != null) && (
+                      <> · <span style={{ color: 'var(--warning, var(--loss))' }}>stops recorded, not enforced</span></>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {selected.status === 'finished' && (
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', fontWeight: 600 }}><Check size="1em" aria-hidden /> Completed</span>
               )}
             </div>

@@ -79,6 +79,11 @@
     --gain:          #2fbf71;
     --loss:          #e5484d;
     --warn:          #f5a524;   /* needs attention, not yet a loss          */
+    /* A destructive control's fill and edge: the wash is --loss held back far
+       enough that --loss text stays legible on it. Declared so a light theme can
+       answer differently, which an inline `#ef444422` never could. */
+    --loss-wash:     rgba(229, 72, 77, .14);
+    --loss-edge:     rgba(229, 72, 77, .38);
     /* Navigation row height. Pro-max on a mouse, thumb-sized on touch — the
        media query below raises it rather than the sidebar guessing which it
        has. A touch target is never traded away for density. */
@@ -349,6 +354,8 @@
     --gain:  #178a50;
     --loss:  #c6373c;
     --warn:  #9a7010;
+    --loss-wash:  rgba(198, 55, 60, .10);
+    --loss-edge:  rgba(198, 55, 60, .32);
 
     /* Support desk keeps its meanings: waiting amber, mine accent, theirs
        slate, done receded, urgent its own severity. */
