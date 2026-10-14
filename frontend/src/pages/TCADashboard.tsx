@@ -829,7 +829,7 @@ const pg: Record<string, React.CSSProperties> = {
   rowEven: { background: 'transparent' },
   rowOdd:  { background: '#0f172a55' },
   brokerBadge: {
-    background: '#1e3a5f', border: '1px solid #1d4ed8', borderRadius: 4,
+    background: 'var(--accent-edge)', border: '1px solid #1d4ed8', borderRadius: 4,
     color: '#93c5fd', fontSize: 11, fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {

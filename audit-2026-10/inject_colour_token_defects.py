@@ -109,6 +109,20 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
         True,
     ),
     (
+        "F-102: the AI surface stops carrying the ramp step slate-300, so it inherits the theme's",
+        CSS,
+        "    --slate-300-rgb: 233 234 236;   /* = --text        */\n",
+        "",
+        True,
+    ),
+    (
+        "F-102: the AI surface's slate-300 drifts from its --text, back to the light ramp's value",
+        CSS,
+        "    --slate-300-rgb: 233 234 236;   /* = --text        */",
+        "    --slate-300-rgb:  35  33  28;   /* = --text        */",
+        True,
+    ),
+    (
         "a COMMENT states the old failing value — prose is not a declaration",
         CSS,
         "  :root[data-theme=\"light\"] {",

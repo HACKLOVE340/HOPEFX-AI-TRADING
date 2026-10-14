@@ -58,7 +58,7 @@ const TimeframeSelector = memo(({
         key={tf}
         style={{
           ...s.tfBtn,
-          background: active === tf ? '#1e3a5f' : 'transparent',
+          background: active === tf ? 'var(--accent-edge)' : 'transparent',
           color: active === tf ? 'var(--link)' : 'var(--text-muted)',
           borderColor: active === tf ? tokenColor('--link') : 'var(--raised)',
         }}

@@ -470,14 +470,25 @@ describe('F-43 — the neutral ramp follows the theme', () => {
       '600': ['--text-faint'], '700': ['--text-faint'],
       '800': ['--raised'], '900': ['--surface'], '950': ['--bg'],
     };
+    // F-102: the AI surface is in this list because it was not, and that is
+    // exactly how it shipped without a ramp. It declared every role token and
+    // none of the eleven triplets, so `text-slate-300` inside it resolved to the
+    // ACTIVE THEME's ramp — the light one, under Light — and painted #23211c on
+    // a #101318 canvas. Measured on /pattern-detector: the navigation labels at
+    // 1.16:1. Two palettes out of three being checked is the shape of a gap.
     for (const [themeName, scoped] of [
       ['light', light],
       ['base', base],
+      ['[data-surface="ai"]', ai],
     ] as Array<[string, Map<string, string>]>) {
       for (const [step, names] of Object.entries(roles)) {
         const got = tripletToHex(scoped.get(`--slate-${step}-rgb`)!);
         for (const name of names) {
-          const want = (scoped.get(name) ?? base.get(name))!.toLowerCase();
+          // One hop of var() for `--bg`, which the AI surface reads from
+          // --ai-ground so that the canvas and the tokens above it cannot drift.
+          const raw = (scoped.get(name) ?? base.get(name))!;
+          const ref = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(raw.trim());
+          const want = (ref ? (base.get(ref[1]!) ?? scoped.get(ref[1]!))! : raw).toLowerCase();
           expect(got, `in the ${themeName} palette slate-${step} is ${got} but ${name} is ${want}`).toBe(want);
         }
       }

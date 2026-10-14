@@ -307,8 +307,8 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
       },
       crosshair: {
         mode: 1, // magnet — snaps to OHLC values like TradingView's default
-        vertLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
-        horzLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
+        vertLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: 'var(--accent-edge)' },
+        horzLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: 'var(--accent-edge)' },
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true },
@@ -846,7 +846,7 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
           disabled={loading}
           className={cn(
             'w-full py-2 rounded text-[12px] font-bold border transition-colors',
-            'bg-accent-soft border-accent text-[var(--link)] hover:bg-[#1e3a5f]/80',
+            'bg-accent-soft border-accent text-[var(--link)] hover:bg-[var(--accent-edge)]',
             'disabled:opacity-40 disabled:cursor-not-allowed',
           )}
         >

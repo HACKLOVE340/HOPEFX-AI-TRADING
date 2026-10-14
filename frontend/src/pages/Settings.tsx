@@ -549,7 +549,7 @@ const S: Record<string, React.CSSProperties> = {
     textAlign: 'left' as const, transition: 'background 0.15s, color 0.15s', borderRadius: 0,
   },
   tabIcon:     { fontSize: 'var(--fs-body)', flexShrink: 0, width: 16, textAlign: 'center' as const },
-  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f' },
+  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid var(--accent-edge)' },
   saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   content:     { flex: 1, minWidth: 0 },
 };

@@ -501,6 +501,37 @@
     --accent-edge:   rgba(201, 169, 106, .35);
     --link:          #d9be8c;
     --focus:         #e3c584;
+
+    /* ── The neutral ramp, carried by the surface (F-102) ────────────────────
+       `text-slate-300` is a role, not a colour: tailwind.config.ts maps every
+       neutral step to `rgb(var(--slate-N-rgb) / <alpha-value>)`, and each
+       palette declares those eleven triplets. This block declared the roles
+       (--text, --text-dim, …) and NOT the ramp, so a `slate-*` utility used
+       inside the AI surface inherited the ramp of whichever theme was active.
+       Under the dark theme that is invisible — the dark ramp and this canvas
+       share a family. Under the light theme `text-slate-300` resolved to the
+       LIGHT ramp (#23211c) and painted it on this canvas's --surface #101318:
+       measured on /pattern-detector, the navigation labels at **1.16:1**.
+
+       Note this is a consequence of F-43, not a survivor of it. Before that
+       fix the ramp was one fixed dark set, which happened to look correct on a
+       dark canvas for exactly the reason it looked wrong everywhere else.
+
+       Every triplet below is a copy of a role token declared above it, and
+       `design_tokens.test.ts` asserts that pairing for this palette as well as
+       the other two — a ramp that is not the palette is a second palette. */
+    --slate-50-rgb:  247 248 249;   /* = --text-strong */
+    --slate-100-rgb: 247 248 249;   /* = --text-strong */
+    --slate-200-rgb: 233 234 236;   /* = --text        */
+    --slate-300-rgb: 233 234 236;   /* = --text        */
+    --slate-400-rgb: 168 173 181;   /* = --text-dim    */
+    --slate-500-rgb: 136 142 148;   /* = --text-muted  */
+    --slate-600-rgb: 125 133 142;   /* = --text-faint  */
+    --slate-700-rgb: 125 133 142;   /* = --text-faint  */
+    --slate-800-rgb:  22  26  32;   /* = --raised      */
+    --slate-900-rgb:  16  19  24;   /* = --surface     */
+    --slate-950-rgb:  11  13  16;   /* = --bg          */
+
     --ai-model:      #a78bfa;
     --ok:            #2fbf71;
     --degraded:      #f5a524;

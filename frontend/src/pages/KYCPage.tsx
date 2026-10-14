@@ -39,7 +39,7 @@ const STATUS_CONFIG: Record<KYCStatus, {
   unknown:      { label: 'Status unavailable', color: 'var(--warn)', bg: '#78350f22', border: '#92400e', icon: '?', badgeVariant: 'warning' },
   not_started:  { label: 'Not Started',  color: '#94a3b8', bg: '#1e293b22', border: '#334155', icon: <Circle size={16} aria-hidden />, badgeVariant: 'neutral' },
   pending:      { label: 'Pending',       color: '#f59e0b', bg: '#78350f22', border: '#92400e', icon: <Hourglass size={16} aria-hidden />, badgeVariant: 'warning' },
-  under_review: { label: 'Under Review',  color: 'var(--focus)', bg: '#1e3a5f22', border: 'var(--accent)', icon: <Search size={16} aria-hidden />, badgeVariant: 'info' },
+  under_review: { label: 'Under Review',  color: 'var(--focus)', bg: 'var(--accent-edge)', border: 'var(--accent)', icon: <Search size={16} aria-hidden />, badgeVariant: 'info' },
   approved:     { label: 'Approved',      color: '#4ade80', bg: '#14532d22', border: '#166534', icon: <Check size={16} aria-hidden />, badgeVariant: 'success' },
   rejected:     { label: 'Rejected',      color: '#f87171', bg: '#450a0a22', border: '#7f1d1d', icon: <X size={16} aria-hidden />, badgeVariant: 'danger' },
 };

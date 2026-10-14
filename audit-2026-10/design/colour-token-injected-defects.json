@@ -7,9 +7,9 @@
     "frontend/src/index.css",
     "frontend/tailwind.config.ts"
   ],
-  "at": "2026-10-14T05:21:15.312999+00:00",
-  "injected": 9,
-  "caught": 7,
+  "at": "2026-10-14T06:21:23.757699+00:00",
+  "injected": 11,
+  "caught": 9,
   "expected_green": 2,
   "survived": [],
   "bad": 0,
@@ -70,11 +70,27 @@
       "verdict": "ok",
       "named_the_rule": false,
       "tail": [
-        "    \u001b[90m427|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
-        "    \u001b[90m428|\u001b[39m       )\u001b[33m;\u001b[39m",
+        "    \u001b[90m450|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
+        "    \u001b[90m451|\u001b[39m       )\u001b[33m;\u001b[39m",
         "",
         "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
       ]
+    },
+    {
+      "label": "F-102: the AI surface stops carrying the ramp step slate-300, so it inherits the theme's",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-102: the AI surface's slate-300 drifts from its --text, back to the light ramp's value",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
     },
     {
       "label": "a COMMENT states the old failing value \u2014 prose is not a declaration",

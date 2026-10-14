@@ -560,7 +560,7 @@ const Trade: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               to="/watchlist"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-accent-soft text-[var(--focus)] hover:bg-[#1e3a5f]/40 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-accent-soft text-[var(--focus)] hover:bg-[var(--accent-edge)] transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Eye size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Watchlist</span>

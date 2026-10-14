@@ -1530,7 +1530,7 @@ const HealingTab: React.FC<{
           <Button variant="secondary" onClick={onReindexTests}>Re-index Test Files</Button>
         </div>
         {actionMsg && (
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', padding: '8px 12px', background: '#0c1a2e', borderRadius: 6, border: '1px solid #1e3a5f' }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', padding: '8px 12px', background: '#0c1a2e', borderRadius: 6, border: '1px solid var(--accent-edge)' }}>
             {actionMsg}
           </div>
         )}

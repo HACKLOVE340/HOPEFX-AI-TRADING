@@ -218,8 +218,13 @@ const NotificationsPage: React.FC = () => {
           key={n.id}
           onClick={() => { if (!n.read) markRead(n.id); }}
           style={{
-            background: n.read ? 'var(--surface)' : '#0f1e35',
-            border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-soft)'}`,
+            // F-103: this was a hardcoded dark navy. The rest of the row uses
+            // theme ink, so under Light an unread notification rendered dark
+            // ink on a dark card — measured at 1.13:1, nine elements. An
+            // "unread" highlight is emphasis, and the palette already has an
+            // emphasis tint that follows the theme.
+            background: n.read ? 'var(--surface)' : 'var(--accent-soft)',
+            border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-edge)'}`,
             borderRadius: 10, padding: '14px 16px', marginBottom: 10,
             cursor: n.read ? 'default' : 'pointer',
             display: 'flex', gap: 14, alignItems: 'flex-start',

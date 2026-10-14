@@ -83,6 +83,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 44 | **F-94** 33 `var(--…)` call sites named a design token that is declared nowhere — 29 font sizes that never set a size, and 3 accent-filled controls whose text colour fell back to **1.83:1** | **FIXED 2026-10-14** | `--fs-sm` (23), `--fs-caption` (4), `--fs-lg` (2), `--on-accent` (3), `--surface-raised` (1). A custom property with no value and no fallback makes the declaration invalid at computed-value time: the font size was dropped and the element inherited, and the three controls (`Dashboard`'s primary action, `Observability`'s and `Transparency`'s filter chips) painted the panel's `--text` on the accent — **1.83:1**, below AA and below even 3:1. `--accent-ink` on the accent is **8.45:1**. Nothing could see it: the token-completeness rule lived in `design_tokens.test.ts` and read **index.css only**, and `contrast-audit.py` checks palette pairs, not call sites. The rule now scans every `pages/` and `components/` caller, and 6 injections prove it can fail (4 must be caught, **0 survived**) and that it stays quiet on prose and on a name built at runtime. |
 | 45 | **F-100** ten AI routes render their page title at 1.05:1 in the light theme — the AI surface's ground is never painted | **FIXED 2026-10-14** | The same user-visible cost as rank 1: an invisible page heading. Appended at 45 rather than re-sorted into the table because 44 rows would have to be renumbered, and the row states its own severity rather than inheriting a position. Found *because* the F-43 fix moved these pages' numbers and made them worth reading closely. |
 | 46 | **F-101** the AA gate measured ten tokens; the palette renders words in sixteen | **FIXED 2026-10-14** | Fifteen failing pairs the gate had never looked at, including the service-health labels on `/system-status` (3.85:1 measured in a browser). Found by the rendered pass, not by the gate — which is the point: the gate reported 0 failures over a set it had not measured. Sixteen tokens × five surfaces × three palettes = **240 pairs, none skipped**. |
+| 47 | **F-102** the AI surface carried every role token and none of the neutral ramp, so `slate-*` inside it rendered the light theme's ink on its dark canvas | **FIXED 2026-10-14** | Measured at **1.16:1** on the navigation labels of every AI page; the dominant failure on `/pattern-detector` (115), `/ai-chart` (51), `/ai-chart-dashboard` (50). A consequence of F-43's fix: the ramp follows the theme, and the surfaces that deliberately do not follow it needed their own. The gate that pins ramp-to-role covered two palettes of three — that is why a missing ramp step was invisible. |
+| 48 | **F-103** thirty-three hardcoded dark surfaces carry theme ink, so in the light theme a panel and its text are the same darkness | **PARTLY FIXED 2026-10-14** · rest enumerated and open | `/notifications` rendered unread rows on a literal `#0f1e35` with the theme's ink: **1.13:1**, nine elements. The measured cases and the whole `#1e3a5f` family (33 sites, 24 files) are tokenised; **84 distinct dark literals across 303 occurrences** remain in inline styles, each needing a decision about which token it means. The colour ratchet banked the progress: **1,512 → 1,478 literals, 169 → 167 files**. |
+| 49 | **F-104** the legacy `terminal-*` colour family is five fixed dark literals, so in the light theme its panels stay dark under theme ink | **MEASURED 2026-10-14** · fix designed, not applied | `tailwind.config.ts` declares `terminal: { bg, surface, raised, border, muted }` as literals. `bg-terminal-raised` renders `#1a1e24` under Light while the ink on it follows the theme: **1.04:1 on `/wallet`** (`↑ Withdraw`), 1.05 on `/sub-accounts`, 1.05 on `/auto-heal`, 1.12 on `/docs`. 80 class uses across 8 files; 4 of them carry an alpha modifier (`/60`, `/50`), so mapping the family onto the live tokens needs rgb triplets for the surface roles first — that is the decision, and it is why this is not half-applied. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1234,6 +1237,27 @@ click sweep is inferred from those two facts and labelled as such · **Blocked b
   so a moving subject is now expressed as a pattern.
 
 ## Measurement corrections (not new defects)
+
+- **MC-20 — the rendered colour instrument never measured what the ink was sitting on, and every rendered number
+  in this register that came from it is retracted.** `browser/contrast-rendered.mjs` composites the ancestor chain
+  to find the ground behind a text node, walking outermost → innermost, and returned as soon as the accumulated
+  background was opaque. The first node in that walk is always `body`, so the composite **never reached the element
+  it was measuring**: every pair in every run was *ink vs the page ground*, never *ink vs the card, dialog, cell or
+  button it actually sits on*. The signature was in the data and unread for three passes: a full 97-route run
+  produced **305 below-floor examples with exactly ONE distinct background** among them, the light theme's body
+  background. Fixed — the composite now reaches the innermost ancestor, because an opaque ancestor hides what is
+  behind the element and says nothing about what is painted in front of it. Consequence, measured on six routes
+  before and after the fix: `/teams` 1 → **0** (a white label on a dark button, reported as 1.12:1 against the page
+  ground — a **false positive**), `/pattern-detector` 349 → **115**, and `/notifications` 1 → **9** (**false
+  negatives**: dark ink on a dark card, invisible to a run that thought everything sat on pale grey). The grounds
+  actually in use are now printed with the run, and a run that resolves everything to a single ground **refuses**
+  (`exit 2`) rather than reporting. Retracted with this correction: the F-43 rendered figures (1,016 below floor /
+   93 of 96 routes), the light-pass figures (419 → 248, 1,520 → 669, "61 % reduction") and every per-route rendered
+  count quoted from this harness. What stands unchanged: F-38's static gate and `contrast-audit.py` (their own
+  parser, never involved), F-100's verification (a different harness, `ai-surface-ground.mjs`, whose own walk goes
+  upward from the heading to the first painted ancestor) and the direction of every fix — the mapped ramp, the AI
+  ground and the six token values were each verified by a method that does not use this composite. Re-measured
+  with the fix, before and after, in both themes; the numbers in the F-43/F-100/F-101 rows are the corrected ones.
 
 - **MC-19 — the register's own contrast pass silently dropped any token whose value was not a hex, and went on
   counting it.** `theme_blocks` kept a declaration only `if v.strip().startswith("#")`, so when F-100 wrote the AI
@@ -4223,3 +4247,120 @@ because a red suite is not a verdict — `instruments agreed on every injection:
 
 **Evidence:** the two failure tables above; `audit-2026-10/contrast-audit.py --check` (0 of 240, exit 0);
 `frontend/src/test/design_tokens.test.ts`; the injector and its evidence file.
+
+---
+
+## F-102 — The AI surface carried every role token and none of the neutral ramp, so `slate-*` inside it rendered the light theme's ink on its dark canvas
+
+**Class:** confirmed defect (colour + theming, third scope — a consequence of F-43's own fix) · **Confidence:** high
+— mechanism read from the declarations and the rendered DOM · **Found:** 2026-10-14, from the first pass with MC-20
+repaired · **Fixed:** 2026-10-14
+
+`tailwind.config.ts` maps every neutral step to a role: `text-slate-300` is
+`rgb(var(--slate-300-rgb) / <alpha-value>)`, and each palette declares the eleven triplets that make the ramp mean
+something. The `[data-surface="ai"]` block declared the roles — `--text`, `--text-dim`, `--text-muted`,
+`--text-faint`, `--text-strong`, `--raised`, `--surface`, `--bg` — and **not one of the triplets**. So a `slate-*`
+utility used inside the AI surface resolved the ramp of whichever theme was active:
+
+| theme | `text-slate-300` inside the AI surface | its ground (`--surface`) | ratio |
+|---|---|---|---|
+| dark | `#e9eaec` (the dark ramp — the same family as the canvas) | `#101318` | 13.5 ✅ |
+| light | `#23211c` (**the light ramp**) | `#101318` | **1.16 ❌** |
+
+- **Measured on ten routes, and it was the dominant failure on every AI page:** `/pattern-detector` 115 below floor
+  with the navigation labels ("Charts", "Trading ticket", "Signal feed", "Trade journal") at **1.16:1**;
+  `/ai-chart` and `/ai-charts` 51 of 68; `/ai-chart-dashboard` 50 of 77; `/intelligence` 20 of 145;
+  `/ai-strategy` 26 of 37.
+- **This is a consequence of F-43, not a survivor of it.** Before F-43 the ramp was one fixed dark set for every
+  theme. On a permanently dark canvas that looked correct — for exactly the reason it looked wrong on the light
+  theme's pages. F-43 made the ramp follow the theme; the canvases that deliberately *do not* follow the theme
+  needed their own, and only the two theme blocks got one.
+- **The instrument could not have caught it, and said so.** The test that pins the ramp to the roles —
+  `gives each step the value of the role it stands for` — iterated `[light, base]`. The AI surface was not in the
+  list, so the pairing was verified for two palettes out of three. It now iterates all three, which is the actual
+  fix to the *gate*: the missing third entry is why a missing ramp step was invisible.
+
+**Fix.** Eleven triplets added to `[data-surface="ai"]`, each an exact copy of the role token declared above it in
+that same block (50/100 = `--text-strong`, 200/300 = `--text`, 400 = `--text-dim`, 500 = `--text-muted`,
+600/700 = `--text-faint`, 800 = `--raised`, 900 = `--surface`, 950 = `--bg`). `--bg` is read through
+`var(--ai-ground)`, so the canvas token and the ramp's darkest step remain the same value by construction.
+
+**Controls.**
+
+- The pairing test now covers `[data-surface="ai"]` as well as the two themes — two additional assertions over
+  eleven steps, and the one-hop `var()` resolution for `--bg` is stated in the test rather than assumed.
+- `audit-2026-10/inject_colour_token_defects.py` grew from 9 injections to 11 — **11 injected · 9 caught ·
+  2 stayed green · 0 survived**. The two new ones are the AI surface *dropping* `--slate-300-rgb` (so it inherits
+  the theme's, exactly as it shipped) and the AI surface's `--slate-300-rgb` *drifting* from its `--text`. Both
+  are caught by name.
+
+**Evidence:** the two-palette table above; `frontend/src/index.css`; `frontend/src/test/design_tokens.test.ts`;
+`design/colour-token-injected-defects.json`.
+
+---
+
+## F-103 — 33 hardcoded dark surfaces carry theme ink, so in the light theme the panel and its text are the same darkness
+
+**Class:** confirmed defect (colour, absolute literals) · **Confidence:** high for the mechanism and the two
+rendered cases; the family is enumerated rather than exhausted · **Found:** 2026-10-14, from the repaired pass ·
+**Fixed:** partly — the two measured cases and the whole `#1e3a5f` family; the rest is enumerated and open
+
+Inline styles carry absolute dark values that cannot follow the theme. The row that made it visible:
+`NotificationsPage.tsx` painted unread rows `background: '#0f1e35'` and then rendered the theme's own ink on them —
+measured on `/notifications`, **`#121110 on #0f1e35` = 1.13:1**, nine elements, in the light theme. The panel and
+its text are the same darkness; the same file's read rows use `var(--surface)` and are fine, so the defect is
+exactly the literal, not the design.
+
+| where | literal | replaced with |
+|---|---|---|
+| `NotificationsPage.tsx` unread rows | `#0f1e35` background | `var(--accent-soft)` |
+| same row's border | `--accent-soft` | `var(--accent-edge)` (emphasis, and no longer the same value as the fill) |
+| `VoiceTradingPanel.tsx` pending-intent panel | `#0f1e35` + `#1e3a5f` | `var(--accent-soft)` + `var(--accent-edge)` |
+| 33 occurrences across 24 files | `#1e3a5f` | `var(--accent-edge)` |
+
+The `#1e3a5f` sweep is the accent family's edge colour, which the palette already declares per theme
+(`#57492e` / `#c4b285` / a translucent gold). Three of the occurrences are Tailwind arbitrary values
+(`hover:bg-[#1e3a5f]/70`); an alpha modifier on a `var()` arbitrary value is not something Tailwind can emit, so
+the modifier went and the token stayed. No occurrence was a text colour — checked, because `--accent-edge` is a
+border token and handing it to `color:` would be a worse defect than the one being fixed.
+
+**The rest of the family, enumerated rather than guessed.** A scan for hex literals below 0.16 relative luminance
+used in a `background`/`border` declaration finds **84 distinct values across 303 occurrences in
+`frontend/src/**/*.tsx`** — `#334155` ×39, `#1e3a5f` ×29 (now gone), `#166534` ×20, `#1e293b` ×17, `#0c1a2e` ×11
+and so on. That list is this finding's remaining work, not a claim that it is finished, and it is why the entry
+reads **partly fixed**: what is closed is the part that was measured to cost legibility plus the one family with
+an unambiguous token; what is open is the rest, each of which needs a decision about which token it *means*.
+
+**Controls.** The colour ratchet is the control for this class and it moved for the first time on this evidence:
+**1,512 → 1,478 literals, 169 → 167 files**, adopted with `--adopt` and verified `--check` exit 0 with no entry
+left at zero — the two files whose only literals these were have left the list entirely, which is the rule
+(`a file reaching zero must be DELETED from this list rather than left at 0`).
+
+**Evidence:** the rendered pair from `/notifications`; `frontend/src/pages/NotificationsPage.tsx`;
+`frontend/src/components/voice/VoiceTradingPanel.tsx`; `docs/FRONTEND_COLOUR_DEBT.json` before and after.
+
+### The corrected light-theme baseline, and what it says
+
+The first pass with the composite repaired (MC-20) measured the platform as it stands after F-100 and F-101:
+
+| | |
+|---|---|
+| pages | **97** |
+| text elements measured | **6,495** |
+| below the floor (live) | **1,260** |
+| below floor but disabled (exempt) | 7 |
+| unresolved by this method (gradient, image, over a `<canvas>`) | 55 |
+| **distinct grounds in use** | **86** — `#101318` ×304, `#ffffff` ×264, `#14171b` ×114, `#0a1628` ×108, `#052e16` ×100 |
+
+That 86 is the number that says the instrument is now measuring something real; the run before it reported **one**.
+The heaviest pages after F-100 and F-101, in order: `/pattern-detector` **115**, `/reliability` 63, `/ai-chart` and
+`/ai-charts` 51 each, `/ai-chart-dashboard` 50, `/nuclear` 33, `/wallet` 28, `/master-control` 29,
+`/superadmin` 29, `/observability` 26, `/ai-strategy` 26, `/intelligence` 20, `/auto-heal` 17.
+
+Two families account for most of it, and both are named above rather than described: **F-102** (the AI ramp — the
+`1.16:1` on every AI page) and **F-104** (`terminal-*`, the `#121110 on #14171b` family). A third,
+narrower class is visible in the same data and is **not yet fixed**: elements whose text is the *same colour as
+its own background* — `#bf353a on #bf353a` on `/ai-strategy`, `/observability`, `/profile/:id`;
+`#87620e on #87620e` on `/risk-calc`, `/superadmin`; `#147745 on #147745` on `/master-control`. A colour identical
+to its own ground is never a near miss, and each of those is a chip or a banner using one token for both the fill
+and the ink.

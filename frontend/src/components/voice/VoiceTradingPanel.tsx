@@ -179,7 +179,12 @@ const VoiceTradingPanel: React.FC = () => {
             <div style={{
               fontSize: 'var(--fs-value)', fontWeight: 800,
               color: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
-              background: '#0f1e35', border: '1px solid #1e3a5f', borderRadius: 9, padding: '12px 14px', marginBottom: 16,
+              // F-103: hardcoded navy with a hardcoded border, on a panel whose
+              // text colour is --loss/--link. Tokenised for the same reason: a
+              // literal cannot follow three palettes, and this one is read
+              // immediately before an irreversible action.
+              background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)',
+              borderRadius: 9, padding: '12px 14px', marginBottom: 16,
             }}>
               {describeIntent(pending)}
             </div>

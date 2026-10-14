@@ -468,7 +468,7 @@ export function AIChart({
             'disabled:opacity-40 disabled:cursor-not-allowed',
             analyzing
               ? 'bg-accent-soft border-accent text-[var(--link)] animate-pulse'
-              : 'bg-accent-soft border-accent text-[var(--link)] hover:bg-[#1e3a5f]/70',
+              : 'bg-accent-soft border-accent text-[var(--link)] hover:bg-[var(--accent-edge)]',
           )}
         >
           {analyzing ? <><Zap size="1em" aria-hidden="true" /> …</> : <><Zap size="1em" aria-hidden="true" /> AI</>}

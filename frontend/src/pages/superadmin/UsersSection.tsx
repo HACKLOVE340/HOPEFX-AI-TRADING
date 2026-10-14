@@ -456,7 +456,7 @@ const UsersSection: React.FC = () => {
         {checkedIds.size > 0 && (
           <div style={{
             display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            background: '#0f1f35', border: '1px solid #1e3a5f',
+            background: '#0f1f35', border: '1px solid var(--accent-edge)',
             borderRadius: 8, padding: '10px 14px', marginBottom: 12,
           }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--focus)', fontWeight: 600 }}>

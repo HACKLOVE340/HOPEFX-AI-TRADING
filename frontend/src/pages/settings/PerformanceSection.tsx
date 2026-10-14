@@ -417,7 +417,7 @@ const PerformanceSection: React.FC = () => {
                   />
                   <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{c.name}</span>
                   {c.critical && (
-                    <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f' }}>
+                    <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid var(--accent-edge)' }}>
                       CRITICAL
                     </span>
                   )}

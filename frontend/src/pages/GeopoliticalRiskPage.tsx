@@ -437,7 +437,7 @@ const s: Record<string, React.CSSProperties> = {
   groupBtn: {
     padding: '5px 14px',
     background: 'rgba(255,255,255,0.03)',
-    border: '1px solid #1e3a5f',
+    border: '1px solid var(--accent-edge)',
     borderRadius: 6,
     color: 'var(--text-muted)',
     fontSize: 'var(--fs-label)',
@@ -457,7 +457,7 @@ const s: Record<string, React.CSSProperties> = {
     gap: 5,
     padding: '4px 10px',
     background: 'rgba(255,255,255,0.02)',
-    border: '1px solid #1e3a5f',
+    border: '1px solid var(--accent-edge)',
     borderRadius: 5,
     color: 'var(--text-muted)',
     fontSize: 'var(--fs-micro)',
@@ -506,7 +506,7 @@ const s: Record<string, React.CSSProperties> = {
   layerActionBtn: {
     padding: '2px 8px',
     background: 'rgba(255,255,255,0.03)',
-    border: '1px solid #1e3a5f',
+    border: '1px solid var(--accent-edge)',
     borderRadius: 4,
     color: 'var(--text-faint)',
     fontSize: 'var(--fs-micro)',
@@ -542,7 +542,7 @@ const s: Record<string, React.CSSProperties> = {
   openBtn: {
     padding: '3px 10px',
     background: 'rgba(255,255,255,0.03)',
-    border: '1px solid #1e3a5f',
+    border: '1px solid var(--accent-edge)',
     borderRadius: 4,
     color: 'var(--link)',
     fontSize: 'var(--fs-micro)',

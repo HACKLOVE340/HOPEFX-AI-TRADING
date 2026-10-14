@@ -306,7 +306,7 @@ const TaxReportsPanel: React.FC = () => {
     >
       {msg && <Flash msg={msg} ok={msgOk} onClear={() => setMsg('')} />}
       {creating && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 16, padding: '14px 16px', background: '#0f1f35', borderRadius: 8, border: '1px solid #1e3a5f' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 16, padding: '14px 16px', background: '#0f1f35', borderRadius: 8, border: '1px solid var(--accent-edge)' }}>
           <Input label="Period (e.g. 2025-Q1)" value={newPeriod} onChange={e => setNewPeriod(e.target.value)} placeholder="2025-Q1" />
           <Input label="Jurisdiction" value={newJurisdiction} onChange={e => setNewJurisdiction(e.target.value)} placeholder="US-Federal" />
           <ActionBtn label="Create" onClick={create} variant="primary" loading={busy === 'create'} />
@@ -878,7 +878,7 @@ const FinancialSection: React.FC = () => {
               color: activeTab === t.id ? 'var(--text-strong)' : 'var(--text-muted)',
               fontWeight: activeTab === t.id ? 600 : 400,
               fontSize: 'var(--fs-body)', cursor: 'pointer', whiteSpace: 'nowrap',
-              outline: activeTab === t.id ? '1px solid #1e3a5f' : 'none',
+              outline: activeTab === t.id ? '1px solid var(--accent-edge)' : 'none',
               transition: 'background 0.12s, color 0.12s',
             }}
           >

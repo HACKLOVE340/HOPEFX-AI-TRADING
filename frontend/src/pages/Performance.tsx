@@ -669,7 +669,7 @@ const Performance: React.FC = () => {
                   ))}
                 </div>
                 {wr.ai_commentary && (
-                  <div style={{ background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: '12px 16px' }}>
+                  <div style={{ background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 8, padding: '12px 16px' }}>
                     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', marginBottom: 6, fontWeight: 600 }}><Bot size="1em" aria-hidden /> AI Commentary</div>
                     <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: 0, lineHeight: 1.6 }}>{String(wr.ai_commentary)}</p>
                   </div>

@@ -51,7 +51,7 @@ const PlanBadge: React.FC<{ plan: Plan; role: string }> = ({ plan, role }) => {
     return (
       <span style={{
         fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px', borderRadius: 4,
-        background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f',
+        background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid var(--accent-edge)',
         textTransform: 'uppercase', letterSpacing: '0.05em',
       }}>
         ADMIN
