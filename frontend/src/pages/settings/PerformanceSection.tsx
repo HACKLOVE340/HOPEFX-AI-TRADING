@@ -193,7 +193,7 @@ const PerformanceSection: React.FC = () => {
   );
 
   if (error && !data) return (
-    <div style={{ padding: 20, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8 }}>
+    <div style={{ padding: 20, color: 'var(--loss)', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8 }}>
       {error}
     </div>
   );

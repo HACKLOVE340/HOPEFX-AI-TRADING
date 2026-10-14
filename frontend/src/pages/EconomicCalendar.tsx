@@ -336,7 +336,7 @@ const EconomicCalendar: React.FC = () => {
       {/* Blackout banner */}
       {macro?.is_blackout && (
         <div style={{
-          background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+          background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
           padding: '10px 16px', marginBottom: 16,
           display: 'flex', alignItems: 'center', gap: 10,
           color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600,
@@ -442,7 +442,7 @@ const s: Record<string, React.CSSProperties> = {
   currencyBadge: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-dim)', fontSize: 'var(--fs-label)', padding: '1px 6px' },
   countryBadge:  { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-muted)', fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 0.5, padding: '1px 6px' },
   empty:         { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
-  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  errorBox:      { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
 };
 
 export default EconomicCalendar;

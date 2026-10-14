@@ -329,7 +329,7 @@ const SecurityDashboard: React.FC = () => {
             <span style={panelCountStyle}>{blockedIPs.length}</span>
           </div>
           {unblockErr && (
-            <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '6px 10px', margin: '0 0 8px' }}>
+            <div style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '6px 10px', margin: '0 0 8px' }}>
               {unblockErr}
             </div>
           )}

@@ -24,23 +24,23 @@ const fmtDate = (iso: string | null) =>
 /** Fallback for an unrecognised key. Named so it is not itself an
     index access, which `noUncheckedIndexedAccess` types as possibly
     undefined (audit #38). Value is unchanged. */
-const CB_COLORS_DEFAULT = { color: 'var(--gain)', bg: 'var(--gain)' };
+const CB_COLORS_DEFAULT = { color: 'var(--gain)', bg: 'var(--raised)' };
 
 const CB_COLORS: Record<string, { color: string; bg: string }> = {
   closed: CB_COLORS_DEFAULT,
-  open:      { color: 'var(--loss)', bg: 'var(--loss)' },
-  half_open: { color: 'var(--warn)', bg: 'var(--warn)' },
+  open:      { color: 'var(--loss)', bg: 'var(--raised)' },
+  half_open: { color: 'var(--warn)', bg: 'var(--raised)' },
 };
 
 /** Fallback for an unrecognised key. Named so it is not itself an
     index access, which `noUncheckedIndexedAccess` types as possibly
     undefined (audit #38). Value is unchanged. */
-const BREACH_SEVERITY_COLORS_DEFAULT = { color: 'var(--warn)', bg: 'var(--warn)' };
+const BREACH_SEVERITY_COLORS_DEFAULT = { color: 'var(--warn)', bg: 'var(--raised)' };
 
 const BREACH_SEVERITY_COLORS: Record<string, { color: string; bg: string }> = {
   warning: BREACH_SEVERITY_COLORS_DEFAULT,
-  breach:       { color: 'var(--loss)', bg: 'var(--loss)' },
-  disqualified: { color: 'var(--loss)', bg: 'var(--loss)' },
+  breach:       { color: 'var(--loss)', bg: 'var(--raised)' },
+  disqualified: { color: 'var(--loss)', bg: 'var(--raised)' },
 };
 
 const BREACH_STATUS_COLORS: Record<string, string> = {
@@ -229,7 +229,7 @@ const RiskManagementSection: React.FC = () => {
           subtitle={`${openBreakers} open · ${breakers.length} total`}
           actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
           {openBreakers > 0 && (
-            <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
               <OctagonAlert size={16} aria-hidden />
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 600 }}>{openBreakers} circuit breaker{openBreakers > 1 ? 's' : ''} OPEN — affected services are failing fast</span>
             </div>

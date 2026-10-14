@@ -342,7 +342,7 @@ const CreateTenantForm: React.FC<CreateTenantFormProps> = ({ onClose, onCreated 
             </div>
           </div>
         </div>
-        {err && <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 6, background: 'var(--loss)', color: 'var(--loss)', fontSize: 'var(--fs-body)'}}>{err}</div>}
+        {err && <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 6, background: 'var(--raised)', color: 'var(--loss)', fontSize: 'var(--fs-body)'}}>{err}</div>}
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
           <ActionBtn label="Cancel" onClick={onClose} variant="ghost" style={{ flex: 1 }} />
           <ActionBtn label={saving ? 'Creating…' : 'Create Tenant'} onClick={create} variant="primary" loading={saving} style={{ flex: 2 }} />

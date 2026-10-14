@@ -526,7 +526,7 @@ const DiagnosticsPanel: React.FC = () => {
             <div>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 8 }}>Top Issues</div>
               {(summary.top_issues as Array<Record<string,string>>).map((issue, i) => (
-                <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 6 }}>
+                <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--raised)', border: '1px solid var(--loss)', marginBottom: 6 }}>
                   <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{issue.check_name}</div>
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{issue.message}</div>
                   {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>Fix: {issue.remediation}</div>}
@@ -1097,7 +1097,7 @@ const SystemReliabilitySection: React.FC = () => {
       </Card>
 
       {error && (
-        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 16px', marginBottom: 12, fontSize: 'var(--fs-body)', color: 'var(--loss)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 16px', marginBottom: 12, fontSize: 'var(--fs-body)', color: 'var(--loss)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <span><XCircle size="1em" aria-hidden /> {error}</span>
           <button
             onClick={fetchStatus}

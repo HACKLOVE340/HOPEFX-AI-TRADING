@@ -130,7 +130,7 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.user_overrides > 0 && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--warn)',
-                    background: 'var(--warn)', border: '1px solid #d97706',
+                    background: 'var(--raised)', border: '1px solid #d97706',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.user_overrides} override{flag.user_overrides !== 1 ? 's' : ''}

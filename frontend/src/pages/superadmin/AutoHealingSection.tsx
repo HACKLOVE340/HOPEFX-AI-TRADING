@@ -594,7 +594,7 @@ const SafetyGatesPanel: React.FC<{
                 {opt.value === 'nuclear' && active && (
                   <span style={{
                     marginLeft: 'auto', fontSize: 'var(--fs-micro)', fontWeight: 700,
-                    color: 'var(--loss)', background: 'var(--loss)',
+                    color: 'var(--loss)', background: 'var(--raised)',
                     border: '1px solid var(--loss)', borderRadius: 4, padding: '2px 7px',
                   }}><AlertTriangle size="1em" aria-hidden /> DANGEROUS</span>
                 )}

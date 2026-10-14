@@ -376,6 +376,106 @@ describe('F-38 — every text token clears AA on every surface it can land on', 
     ).toEqual([]);
   });
 
+  /**
+   * ── F-105: ink ON a fill, and ink on a TINT of it ─────────────────────────
+   *
+   * The gate above measures text tokens against the five GROUNDS. It does not
+   * measure the two ways this platform puts text on something that is not a
+   * ground, and both had shipped broken:
+   *
+   *   a SOLID semantic fill with its on-colour. `--on-danger` existed and was
+   *   never checked; the other two hues had no on-colour at all, so call sites
+   *   reached for literals — `#fff` on `--accent` (2.3:1), `#fde68a` on `--warn`
+   *   (1.5:1 in the dark theme, because --warn is bright there and dark in
+   *   Light, so a single literal cannot be right in both).
+   *
+   *   a TINTED fill with an ink of the same hue — 34 sites shipped as
+   *   `{ bg: 'var(--loss)', color: 'var(--loss)' }`, text and ground the same
+   *   value, a flat 1.00:1 in every theme. Reaching for a literal cannot work
+   *   either: the tint is translucent, so what it composites to depends on what
+   *   is underneath it — which is why this composites before it measures.
+   *
+   * So both are measured here, and the tint one is measured the way a browser
+   * renders it: composite the alpha over each ground, then check the ink.
+   */
+  const ON_FILL: Array<[string, string]> = [
+    ['--on-danger', '--loss'],
+    ['--on-gain', '--gain'],
+    ['--on-warn', '--warn'],
+    ['--accent-ink', '--accent'],
+  ];
+  // `--accent-soft` is the ONE tint in the palette, and it is here because it is
+  // the one that can carry its own ink: the gold `--link` has headroom on every
+  // ground, so a 12 % gold wash over it still clears the floor. The three
+  // semantic hues were tried and removed — light `--gain` is 4.65:1 on its bare
+  // worst ground and `--loss` 4.61, `--warn` 4.62, so a tint of any alpha down
+  // to 0.010 pushes them under 4.5. This list is what remains after that
+  // measurement, and 34 chips whose fill WAS the ink are now `--raised` panels.
+  const ON_TINT: Array<[string, string]> = [
+    ['--link', '--accent-soft'],
+  ];
+
+  /** `rgba(r, g, b, a)` over a hex, as the browser composites it. */
+  const over = (rgba: string, hex: string): string => {
+    const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/.exec(rgba);
+    expect(m, `${rgba} is not an rgba() tint`).not.toBeNull();
+    const a = Number(m![4]);
+    const base = /^#([0-9a-fA-F]{6})$/.exec(hex)![1]!;
+    const ch = [0, 2, 4].map((i) => {
+      const under = parseInt(base.slice(i, i + 2), 16);
+      return Math.round(Number(m![1 + i / 2]) * a + under * (1 - a));
+    });
+    return '#' + ch.map((v) => v.toString(16).padStart(2, '0')).join('');
+  };
+
+  it.each([
+    [':root, [data-theme="dark"]', base],
+    ['[data-theme="light"]', light],
+    ['[data-surface="ai"]', ai],
+  ] as Array<[string, Map<string, string>]>)(
+    '%s: ink on a solid fill, and ink on a tint of itself, both clear the floor',
+    (themeName, scoped) => {
+      const val = (name: string): string => {
+        const raw = scoped.get(name) ?? base.get(name);
+        expect(raw, `${name} is declared in no palette`).toBeTruthy();
+        // One hop, because the AI surface's --bg is `var(--ai-ground)` — the
+        // canvas token — and a gate that could not see through that would be
+        // refusing the F-100 fix rather than measuring it.
+        const ref = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(raw!.trim());
+        if (!ref) return raw!;
+        const pointed = scoped.get(ref[1]!) ?? base.get(ref[1]!);
+        expect(pointed, `${name} points at ${ref[1]}, declared in no palette`).toBeTruthy();
+        return pointed!;
+      };
+      const failures: string[] = [];
+
+      for (const [ink, fill] of ON_FILL) {
+        const ratio = contrastRatio(val(ink), val(fill));
+        if (ratio < TEXT_FLOOR) {
+          failures.push(`${ink} ${val(ink)} on the solid ${fill} ${val(fill)} = ${ratio.toFixed(2)}:1`);
+        }
+      }
+
+      // A tint lands on a ground, so it is measured on all five.
+      for (const [ink, tint] of ON_TINT) {
+        for (const ground of SURFACES) {
+          const composed = over(val(tint), val(ground));
+          const ratio = contrastRatio(val(ink), composed);
+          if (ratio < TEXT_FLOOR) {
+            failures.push(
+              `${ink} ${val(ink)} on ${tint} over ${ground} (renders ${composed}) = ${ratio.toFixed(2)}:1`,
+            );
+          }
+        }
+      }
+
+      expect(
+        failures,
+        `in the ${themeName} palette these pairs cannot reach ${TEXT_FLOOR}:1 where they are used at body size:\n  ${failures.join('\n  ')}`,
+      ).toEqual([]);
+    },
+  );
+
   it('the instrument can fail — the other theme’s ink on this ground is caught', () => {
     // The gate above is a loop over a list; if the list, the helper or the
     // floor were mis-wired it would pass on any palette at all, and "the
@@ -491,6 +591,79 @@ describe('F-43 — the neutral ramp follows the theme', () => {
           const want = (ref ? (base.get(ref[1]!) ?? scoped.get(ref[1]!))! : raw).toLowerCase();
           expect(got, `in the ${themeName} palette slate-${step} is ${got} but ${name} is ${want}`).toBe(want);
         }
+      }
+    }
+  });
+
+  /**
+   * ── F-104: the legacy `terminal-*` chrome family reads the palette ─────────
+   *
+   * `tailwind.config.ts` declared `terminal: { bg, surface, raised, border,
+   * muted }` as five hex literals. In the dark theme those literals happened to
+   * be exactly the dark palette's values, so the family looked correct; under
+   * the light theme `bg-terminal-raised` kept painting #1a1e24 while the ink on
+   * it followed the theme — measured at 1.04:1 on /wallet, 1.05 on
+   * /sub-accounts and /auto-heal, 1.12 on /docs.
+   *
+   * The family is mapped to rgb triplets for one reason the slate ramp already
+   * demonstrates: four of its 80 uses carry an alpha modifier (`/60`, `/50`),
+   * and Tailwind cannot apply one to a bare `var()`. So the triplets exist, and
+   * they carry the same value as the role they stand for — asserted here for
+   * every palette, because a triplet that drifts from its role IS a second
+   * palette, which is the defect this file exists to prevent.
+   */
+  it('the terminal chrome family reads the palette in every theme', () => {
+    // The config must not go back to literals: that is what made a light page
+    // keep a dark panel.
+    const config = readFileSync(resolve(__dirname, '../../tailwind.config.ts'), 'utf8');
+    const family = config.match(/terminal:\s*\{([^}]*)\}/);
+    expect(family, 'no terminal family in tailwind.config.ts').not.toBeNull();
+    const body = family![1]!;
+    expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+    for (const [key, token] of [
+      ['bg', '--bg-rgb'], ['surface', '--surface-rgb'], ['raised', '--raised-rgb'],
+      ['border', '--border-rgb'], ['muted', '--surface-hover-rgb'],
+    ] as Array<[string, string]>) {
+      expect(body, `terminal.${key} should resolve ${token}`).toContain(`rgb(var(${token}) / <alpha-value>)`);
+    }
+  });
+
+  /** `rgba(r, g, b, a)` over a hex, as the browser composites it. */
+  const composite = (rgba: string, hex: string): string => {
+    const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/.exec(rgba)!;
+    const a = Number(m[4]);
+    const under = [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16));
+    return '#' + [0, 1, 2].map((i) => Math.round(Number(m[1 + i]) * a + under[i]! * (1 - a)).toString(16).padStart(2, '0')).join('');
+  };
+
+  it('each surface triplet carries its role token in every palette', () => {
+    const pairs: Array<[string, string]> = [
+      ['--bg-rgb', '--bg'],
+      ['--surface-rgb', '--surface'],
+      ['--raised-rgb', '--raised'],
+      ['--border-rgb', '--border'],
+      ['--surface-hover-rgb', '--surface-hover'],
+    ];
+    // `--bg` on the AI surface is `var(--ai-ground)`, so the reference is
+    // resolved one hop exactly as `palette()` does for the contrast gate.
+    const resolve = (scoped: Map<string, string>, name: string): string => {
+      const raw = (scoped.get(name) ?? base.get(name))!;
+      const ref = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(raw.trim());
+      return (ref ? (scoped.get(ref[1]!) ?? base.get(ref[1]!))! : raw).toLowerCase();
+    };
+    for (const [themeName, scoped] of [
+      ['light', light], ['base', base], ['[data-surface="ai"]', ai],
+    ] as Array<[string, Map<string, string>]>) {
+      for (const [triplet, role] of pairs) {
+        const got = tripletToHex(scoped.get(triplet)!);
+        // `--border` on the AI surface is a translucent gold, so there is no
+        // hex to compare against — the triplet is that value composited over
+        // --surface, which is what a card edge sits on. Computed here rather
+        // than trusted: this asserts the declaration, not a copy of it.
+        const raw = resolve(scoped, role);
+        const tint = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/.exec(raw);
+        const want = tint ? composite(raw, resolve(scoped, '--surface')) : raw;
+        expect(got, `in the ${themeName} palette ${triplet} is ${got} but ${role} is ${want}`).toBe(want);
       }
     }
   });

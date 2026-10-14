@@ -554,7 +554,7 @@ const s: Record<string, React.CSSProperties> = {
   backupCode:   { background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 6,
     padding: '10px 12px', fontSize: 'var(--fs-value)', color: 'var(--text-dim)', textAlign: 'center',
     letterSpacing: 3, fontFamily: 'monospace' },
-  errorBox:     { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+  errorBox:     { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
   appLink:      { fontSize: 'var(--fs-body)', color: 'var(--link)', textDecoration: 'none',
     padding: '4px 10px', border: '1px solid var(--accent-edge)', borderRadius: 6,

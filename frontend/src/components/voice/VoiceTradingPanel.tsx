@@ -129,7 +129,7 @@ const VoiceTradingPanel: React.FC = () => {
     <div style={panelStyle}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--loss)' }}><Mic size="1em" aria-hidden /> Voice Trading</span>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 6, padding: '1px 7px' }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 6, padding: '1px 7px' }}>
           SUPER ADMIN
         </span>
       </div>

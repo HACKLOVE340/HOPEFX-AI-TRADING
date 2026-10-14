@@ -314,7 +314,8 @@ const KYCPage: React.FC = () => {
               </div>
             </div>
             {status === 'rejected' && kycState?.rejection_reason && (
-              <div style={{ marginTop: 16, background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px' }}>
+              // F-105: the fill was the same token as the heading's ink inside it.
+              <div style={{ marginTop: 16, background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px' }}>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 700, marginBottom: 4 }}>Rejection Reason</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5 }}>{kycState.rejection_reason}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 8 }}>Please re-upload corrected documents and resubmit.</div>
@@ -380,7 +381,7 @@ const KYCPage: React.FC = () => {
                           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{doc.desc}</div>
                         </div>
                         {isUploaded && (
-                          <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', fontWeight: 700, background: 'var(--gain)', border: '1px solid #166534', borderRadius: 6, padding: '2px 8px', flexShrink: 0 }}>
+                          <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', fontWeight: 700, background: 'var(--raised)', border: '1px solid #166534', borderRadius: 6, padding: '2px 8px', flexShrink: 0 }}>
                             <Check size="1em" aria-hidden /> Uploaded
                           </span>
                         )}

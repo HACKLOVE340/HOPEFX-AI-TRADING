@@ -713,7 +713,7 @@ const st: Record<string, React.CSSProperties> = {
     padding: '6px 14px', border: '1px solid var(--border-strong)', borderRadius: 6 },
   warnBox:    { background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16 },
-  errorBox:   { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+  errorBox:   { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
 };
 

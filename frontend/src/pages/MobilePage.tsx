@@ -129,7 +129,7 @@ const SessionRow: React.FC<{
       <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 8 }}>
         {session.device_name || 'Unknown Device'}
         {session.is_current && (
-          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', background: 'var(--gain)', border: '1px solid #166534', borderRadius: 4, padding: '1px 6px', fontWeight: 700 }}>
+          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', background: 'var(--raised)', border: '1px solid #166534', borderRadius: 4, padding: '1px 6px', fontWeight: 700 }}>
             Current
           </span>
         )}
@@ -285,7 +285,7 @@ const MobilePage: React.FC = () => {
             <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               <span style={{
                 width: 20, height: 20, borderRadius: '50%',
-                background: 'var(--gain)', border: '1px solid #166534',
+                background: 'var(--raised)', border: '1px solid #166534',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 'var(--fs-micro)', color: 'var(--gain)', flexShrink: 0, fontWeight: 700,
               }}><Check size="1em" aria-hidden /></span>

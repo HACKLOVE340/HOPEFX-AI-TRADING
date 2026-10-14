@@ -253,7 +253,7 @@ const AIStrategyGenerator: React.FC = () => {
         </div>
       )}
       {llmStatus === 'unavailable' && (
-        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
           <strong>AI backend not configured.</strong>{' '}
           {llmDetail
             ? <span>{llmDetail}</span>
@@ -514,7 +514,7 @@ const s: Record<string, React.CSSProperties> = {
   code:          { background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 8, padding: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', overflowX: 'auto', marginTop: 8 },
   deployRow:     { display: 'flex', alignItems: 'center', gap: 16 },
   deployBtn:     { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
-  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
+  errorBox:      { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
   tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   histRow:       { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border)' },

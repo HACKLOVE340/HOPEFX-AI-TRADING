@@ -529,7 +529,7 @@ const S: Record<string, React.CSSProperties> = {
   header:    { maxWidth: 1400, margin: '0 auto 28px' },
   heading:   { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', margin: 0, letterSpacing: '-0.02em' },
   subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
+  saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'var(--raised)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 28, alignItems: 'flex-start' },
   sidebar: {
     width: 230, flexShrink: 0, background: 'var(--surface)', borderRadius: 12,
@@ -550,7 +550,7 @@ const S: Record<string, React.CSSProperties> = {
   },
   tabIcon:     { fontSize: 'var(--fs-body)', flexShrink: 0, width: 16, textAlign: 'center' as const },
   adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid var(--accent-edge)' },
-  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
+  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--raised)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   content:     { flex: 1, minWidth: 0 },
 };
 

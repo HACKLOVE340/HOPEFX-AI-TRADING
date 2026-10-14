@@ -253,7 +253,7 @@ const TradingSection: React.FC = () => {
           </div>
           {form.kill_switch_enabled ? (
             <div style={{
-              padding: '10px 14px', background: 'var(--loss)',
+              padding: '10px 14px', background: 'var(--raised)',
               border: '1px solid var(--loss)', borderRadius: 8, fontSize: 'var(--fs-body)', color: 'var(--loss)',
             }}>
               <AlertTriangle size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Kill switch is active. All automated trading is halted.

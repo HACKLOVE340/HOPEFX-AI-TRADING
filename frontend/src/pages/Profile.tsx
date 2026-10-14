@@ -487,7 +487,7 @@ const s: Record<string,React.CSSProperties> = {
   th:{textAlign:'left',fontSize: 'var(--fs-body)',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:0.5,padding:'8px 12px',borderBottom:'1px solid var(--border-strong)'},
   tr:{borderBottom:'1px solid var(--border)'},
   td:{padding:'10px 12px',fontSize: 'var(--fs-body)',color:'var(--text-dim)'},
-  errorBox:{background:'var(--loss)',border:'1px solid var(--loss)',borderRadius:10,padding:'20px 24px',color:'var(--loss)'},
+  errorBox:{background:'var(--raised)',border:'1px solid var(--loss)',borderRadius:10,padding:'20px 24px',color:'var(--loss)'},
   retryBtn:{marginLeft:16,background:'transparent',border:'1px solid var(--loss)',color:'var(--loss)',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
 };
 

@@ -707,7 +707,7 @@ const s: Record<string, React.CSSProperties> = {
   tabBtn:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
   tabBtnActive:{ background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   refreshBtn:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
-  errorBox:    { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 16 },
+  errorBox:    { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 16 },
   statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 },
   statCard:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
   statLabel:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.08em' },

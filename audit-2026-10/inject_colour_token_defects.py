@@ -48,6 +48,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 SUITE = "src/test/design_tokens.test.ts"
+#: The F-105 class needs its own scanner: the token gate cannot see it.
+SUITE_EXTRA = "src/test/no_chip_is_its_own_ink.test.ts"
 #: The same file named from the repository root — `tests/unit/test_review_surfaces_are_served_in_the_app.py`
 #: requires every path an artifact names to resolve from the root.
 SUITE_REPO_PATH = f"frontend/{SUITE}"
@@ -56,6 +58,8 @@ BACKUP = Path(tempfile.gettempdir()) / "colour-token-injection-backup"
 
 CSS = ROOT / "frontend" / "src" / "index.css"
 CONFIG = ROOT / "frontend" / "tailwind.config.ts"
+#: One file whose tone map is the canonical shape of the F-105 defect.
+CHIP = ROOT / "frontend" / "src" / "pages" / "superadmin" / "ui.tsx"
 
 #: (label, path, anchor, replacement, must_be_caught)
 DEFECTS: list[tuple[str, Path, str, str, bool]] = [
@@ -109,6 +113,48 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
         True,
     ),
     (
+        "F-105: --on-danger goes back to near-white in the dark theme (3.30:1 on the bright red fill)",
+        CSS,
+        "    --on-danger:     #2a0608;   /* on --loss */",
+        "    --on-danger:     #fff6f6;   /* on --loss */",
+        True,
+    ),
+    (
+        "F-105: the accent tint gets strong enough to spoil the link ink on it",
+        CSS,
+        "    --accent-soft:   rgba(201, 169, 106, .14);",
+        "    --accent-soft:   rgba(201, 169, 106, .55);",
+        True,
+    ),
+    (
+        "F-105: a chip goes back to ink-and-fill on the same token (invisible text)",
+        CHIP,
+        "  banned:    { bg: 'var(--raised)', color: 'var(--loss)' },",
+        "  banned:    { bg: 'var(--loss)', color: 'var(--loss)' },",
+        True,
+    ),
+    (
+        "F-104: terminal.raised goes back to a literal, so a light page keeps a dark panel",
+        CONFIG,
+        "          raised:   'rgb(var(--raised-rgb) / <alpha-value>)',",
+        "          raised:   '#1a1e24',",
+        True,
+    ),
+    (
+        "F-104: the light theme's --raised-rgb drifts from --raised",
+        CSS,
+        "    --raised-rgb:        255 255 255;\n",
+        "    --raised-rgb:        26 30 36;\n",
+        True,
+    ),
+    (
+        "F-104: the AI surface's --surface-rgb drifts from --surface",
+        CSS,
+        "    --surface-rgb:       16 19 24;\n",
+        "    --surface-rgb:       20 23 27;\n",
+        True,
+    ),
+    (
         "F-102: the AI surface stops carrying the ramp step slate-300, so it inherits the theme's",
         CSS,
         "    --slate-300-rgb: 233 234 236;   /* = --text        */\n",
@@ -148,7 +194,7 @@ def digest(path: Path) -> str:
 
 def run_suite() -> tuple[int, str]:
     proc = subprocess.run(
-        ["npx", "vitest", "run", SUITE],
+        ["npx", "vitest", "run", SUITE, SUITE_EXTRA],
         cwd=FRONTEND,
         capture_output=True,
         text=True,

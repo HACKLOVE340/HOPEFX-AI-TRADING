@@ -86,6 +86,21 @@
     --slate-900-rgb: 20 23 27;
     --slate-950-rgb: 14 16 19;
 
+    /* The five surface roles as rgb triplets (F-104). `terminal-bg`,
+       `terminal-surface`, `terminal-raised`, `terminal-border` and
+       `terminal-muted` were five fixed literals in tailwind.config.ts — so in
+       the light theme a `bg-terminal-raised` row stayed dark while the ink on
+       it followed the theme: measured 1.04:1 on /wallet, 1.05 on /sub-accounts
+       and /auto-heal, 1.12 on /docs. Four of the family's 80 uses carry an
+       alpha modifier (`/60`, `/50`) and a var() cannot take one, which is why
+       these are triplets and not plain variables. */
+    --bg-rgb:            14 16 19;
+    --surface-rgb:       20 23 27;
+    --raised-rgb:        26 30 36;
+    --border-rgb:        35 39 46;
+    --surface-hover-rgb: 29 33 39;
+
+
     /* App layer contract; chart internals use their own local stacking context. */
     --z-mobile-backdrop: 30;
     --z-chrome:          40;
@@ -218,7 +233,17 @@
     /* Text on a saturated danger fill. Near-white in EVERY theme, because the
        fill is red in every theme — reaching for --text-strong here puts
        near-black on red the moment the light palette loads. */
-    --on-danger:     #fff6f6;
+    /* Ink for a SOLID semantic fill. The comment here used to say near-white
+       was right in every theme "because the fill is red in every theme" — and
+       measuring it said otherwise: the DARK --loss is a bright red (#e7595d)
+       and near-white on it is 3.30:1. So the on-colour flips with the fill's
+       lightness here too. --gain and --warn had no on-colour at all, which is
+       why call sites reached for literals and got 1.5-3.3:1 in one theme or the
+       other. The F-38 gate measures each of these against its own fill. */
+    --on-danger:     #2a0608;   /* on --loss */
+    --on-gain:       #06120c;   /* on --gain */
+    --on-warn:       #1a1206;   /* on --warn */
+
     --focus:         #e3c584;   /* focus ring, never reused as decoration   */
     --overlay:       rgba(5, 6, 8, .62);
     --info:          #7dd3fc;   /* neutral notice, not a gain and not a loss */
@@ -361,6 +386,21 @@
     --slate-900-rgb: 255 255 255;
     --slate-950-rgb: 244 242 238;
 
+    /* The five surface roles as rgb triplets (F-104). `terminal-bg`,
+       `terminal-surface`, `terminal-raised`, `terminal-border` and
+       `terminal-muted` were five fixed literals in tailwind.config.ts — so in
+       the light theme a `bg-terminal-raised` row stayed dark while the ink on
+       it followed the theme: measured 1.04:1 on /wallet, 1.05 on /sub-accounts
+       and /auto-heal, 1.12 on /docs. Four of the family's 80 uses carry an
+       alpha modifier (`/60`, `/50`) and a var() cannot take one, which is why
+       these are triplets and not plain variables. */
+    --bg-rgb:            244 242 238;
+    --surface-rgb:       255 255 255;
+    --raised-rgb:        255 255 255;
+    --border-rgb:        220 216 208;
+    --surface-hover-rgb: 241 239 234;
+
+
     --surface:       #ffffff;
     --raised:        #ffffff;
     --sunken:        #eceae5;
@@ -378,6 +418,9 @@
     --accent-ink:    #ffffff;
     --accent-edge:   #c4b285;
     --on-danger:     #fff6f6;
+    --on-gain:       #f2fbf6;   /* on --gain */
+    --on-warn:       #fdf7ea;   /* on --warn */
+
     --link:          #7a5a17;
     --focus:         #8a6d2f;
     --overlay:       rgba(28, 25, 18, .38);
@@ -531,6 +574,21 @@
     --slate-800-rgb:  22  26  32;   /* = --raised      */
     --slate-900-rgb:  16  19  24;   /* = --surface     */
     --slate-950-rgb:  11  13  16;   /* = --bg          */
+
+    /* The five surface roles as rgb triplets (F-104). `terminal-bg`,
+       `terminal-surface`, `terminal-raised`, `terminal-border` and
+       `terminal-muted` were five fixed literals in tailwind.config.ts — so in
+       the light theme a `bg-terminal-raised` row stayed dark while the ink on
+       it followed the theme: measured 1.04:1 on /wallet, 1.05 on /sub-accounts
+       and /auto-heal, 1.12 on /docs. Four of the family's 80 uses carry an
+       alpha modifier (`/60`, `/50`) and a var() cannot take one, which is why
+       these are triplets and not plain variables. */
+    --bg-rgb:            11 13 16;
+    --surface-rgb:       16 19 24;
+    --raised-rgb:        22 26 32;
+    --border-rgb:        44 42 36;
+    --surface-hover-rgb: 23 27 33;
+
 
     --ai-model:      #a78bfa;
     --ok:            #2fbf71;

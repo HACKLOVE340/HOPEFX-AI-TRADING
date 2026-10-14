@@ -379,7 +379,7 @@ const CopyTrading: React.FC = () => {
                 <button
                   onClick={() => handleStopCopy(sess.trader_id)}
                   disabled={stoppingId === sess.trader_id}
-                  style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' }}
+                  style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' }}
                 >
                   {stoppingId === sess.trader_id ? 'Stopping…' : <><Square size="1em" aria-hidden="true" /> Stop Copying</>}
                 </button>

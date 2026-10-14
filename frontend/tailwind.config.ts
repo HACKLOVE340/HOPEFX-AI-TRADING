@@ -151,12 +151,17 @@ const config: Config = {
         // ── end stock-palette remap ────────────────────────────────────────
         // Obsidian & Gold — mature graphite terminal palette (2026-10-09 reskin).
         // Names kept stable so existing class sites restyle in place.
+        // F-104: five fixed dark literals until 2026-10-14. The dark theme is
+        // unchanged by construction — the triplets hold exactly the values these
+        // literals held — but in the light theme `bg-terminal-raised` kept
+        // painting #1a1e24 under theme ink: 1.04:1 on /wallet. The family now
+        // reads the same roles the rest of the app reads.
         terminal: {
-          bg:       '#0e1013',
-          surface:  '#14171b',
-          raised:   '#1a1e24',
-          border:   '#23272e',
-          muted:    '#1d2127',
+          bg:       'rgb(var(--bg-rgb) / <alpha-value>)',
+          surface:  'rgb(var(--surface-rgb) / <alpha-value>)',
+          raised:   'rgb(var(--raised-rgb) / <alpha-value>)',
+          border:   'rgb(var(--border-rgb) / <alpha-value>)',
+          muted:    'rgb(var(--surface-hover-rgb) / <alpha-value>)',
         },
         // Champagne-gold accent family; semantics matured (no neon).
         neon: {

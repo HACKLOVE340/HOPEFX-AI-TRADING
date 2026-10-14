@@ -85,7 +85,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 46 | **F-101** the AA gate measured ten tokens; the palette renders words in sixteen | **FIXED 2026-10-14** | Fifteen failing pairs the gate had never looked at, including the service-health labels on `/system-status` (3.85:1 measured in a browser). Found by the rendered pass, not by the gate — which is the point: the gate reported 0 failures over a set it had not measured. Sixteen tokens × five surfaces × three palettes = **240 pairs, none skipped**. |
 | 47 | **F-102** the AI surface carried every role token and none of the neutral ramp, so `slate-*` inside it rendered the light theme's ink on its dark canvas | **FIXED 2026-10-14** | Measured at **1.16:1** on the navigation labels of every AI page; the dominant failure on `/pattern-detector` (115), `/ai-chart` (51), `/ai-chart-dashboard` (50). A consequence of F-43's fix: the ramp follows the theme, and the surfaces that deliberately do not follow it needed their own. The gate that pins ramp-to-role covered two palettes of three — that is why a missing ramp step was invisible. |
 | 48 | **F-103** thirty-three hardcoded dark surfaces carry theme ink, so in the light theme a panel and its text are the same darkness | **PARTLY FIXED 2026-10-14** · rest enumerated and open | `/notifications` rendered unread rows on a literal `#0f1e35` with the theme's ink: **1.13:1**, nine elements. The measured cases and the whole `#1e3a5f` family (33 sites, 24 files) are tokenised; **84 distinct dark literals across 303 occurrences** remain in inline styles, each needing a decision about which token it means. The colour ratchet banked the progress: **1,512 → 1,478 literals, 169 → 167 files**. |
-| 49 | **F-104** the legacy `terminal-*` colour family is five fixed dark literals, so in the light theme its panels stay dark under theme ink | **MEASURED 2026-10-14** · fix designed, not applied | `tailwind.config.ts` declares `terminal: { bg, surface, raised, border, muted }` as literals. `bg-terminal-raised` renders `#1a1e24` under Light while the ink on it follows the theme: **1.04:1 on `/wallet`** (`↑ Withdraw`), 1.05 on `/sub-accounts`, 1.05 on `/auto-heal`, 1.12 on `/docs`. 80 class uses across 8 files; 4 of them carry an alpha modifier (`/60`, `/50`), so mapping the family onto the live tokens needs rgb triplets for the surface roles first — that is the decision, and it is why this is not half-applied. |
+| 49 | **F-104** the legacy `terminal-*` colour family was five fixed dark literals, so in the light theme its panels stayed dark under theme ink | **FIXED 2026-10-14** | Measured `#121110 on #14171b` = **1.05:1** on `/sub-accounts` and `/auto-heal`, **1.04:1** on `/wallet` (`↑ Withdraw`), 1.12 on `/docs`; 80 uses across 8 files. Now five rgb triplets per palette — triplets, not variables, because four uses carry an alpha modifier a `var()` cannot take. The dark palette's five are byte-identical to the literals, so dark is unchanged by construction. |
+| 50 | **F-105** thirty-nine elements painted their text in the colour of their own background, so the text was invisible in every theme | **FIXED 2026-10-14** | `{ color: 'var(--loss)', bg: 'var(--loss)' }` rendered as a flat **1.00:1** on `/superadmin`, `/risk-calc`, `/observability`, `/ai-strategy`, `/profile/:id`, `/master-control`. Fixed with the pattern the same maps already used for `training` — but the fill is `--raised`, not a tint, because the measurement said three of the six inks are within a rounding error of the floor on their bare grounds and no tint of them can carry them. The three tints were added, measured and **removed** rather than shipped. The scanner that closes the class found five sites a one-off grep had missed. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1258,6 +1259,12 @@ click sweep is inferred from those two facts and labelled as such · **Blocked b
   upward from the heading to the first painted ancestor) and the direction of every fix — the mapped ramp, the AI
   ground and the six token values were each verified by a method that does not use this composite. Re-measured
   with the fix, before and after, in both themes; the numbers in the F-43/F-100/F-101 rows are the corrected ones.
+  **Re-applied 2026-10-14.** The first version of this fix was committed as documentation only: the harness edit
+  itself was never staged in `0e338a5` (the `git add` listed the audit's markdown and `frontend/src`, and this file
+  is neither), the sandbox was recycled, and the working copy came back from the snapshot with the early return
+  still in it. The next pass therefore produced exactly the old signature — page-ground everywhere — and the
+  refusal added alongside the fix is what made that obvious instead of plausible. A record of a fix is not the
+  fix; that is why the refusal is in the instrument and not only in this register.
 
 - **MC-19 — the register's own contrast pass silently dropped any token whose value was not a hex, and went on
   counting it.** `theme_blocks` kept a declaration only `if v.strip().startswith("#")`, so when F-100 wrote the AI
@@ -4364,3 +4371,106 @@ its own background* — `#bf353a on #bf353a` on `/ai-strategy`, `/observability`
 `#87620e on #87620e` on `/risk-calc`, `/superadmin`; `#147745 on #147745` on `/master-control`. A colour identical
 to its own ground is never a near miss, and each of those is a chip or a banner using one token for both the fill
 and the ink.
+
+---
+
+## F-104 — The legacy `terminal-*` chrome family was five fixed dark literals, so in the light theme its panels stayed dark under theme ink
+
+**Class:** confirmed defect (colour, absolute literals in the config) · **Confidence:** high — mechanism read from
+the config, cost measured in a browser on four routes · **Found:** 2026-10-14 · **Fixed:** 2026-10-14
+
+`tailwind.config.ts` declared the chrome family as literals:
+
+```ts
+terminal: { bg: '#0e1013', surface: '#14171b', raised: '#1a1e24', border: '#23272e', muted: '#1d2127' }
+```
+
+In the **dark** theme those are exactly the dark palette's values, so the family looked correct and had done for as
+long as it existed. In the light theme nothing changed it, while the ink *on* those panels followed the theme:
+measured `#121110 on #14171b` = **1.05:1** on `/sub-accounts` and `/auto-heal`, **1.04:1** on `/wallet`
+(`↑ Withdraw`), **1.12:1** on `/docs`. 80 class uses across 8 files.
+
+**Fix.** Five rgb triplets per palette — `--bg-rgb`, `--surface-rgb`, `--raised-rgb`, `--border-rgb`,
+`--surface-hover-rgb` — and the family reads them: `raised: 'rgb(var(--raised-rgb) / <alpha-value>)'`. Triplets and
+not plain variables because **four of the 80 uses carry an alpha modifier** (`border-terminal-border/60`,
+`hover:bg-terminal-raised/50`) and Tailwind cannot apply one to a bare `var()`. Each triplet holds its role token's
+value, asserted for all three palettes by `design_tokens.test.ts`; the dark palette's five are byte-identical to
+the literals they replace, so the dark theme is unchanged by construction rather than by hope.
+
+**The AI surface is the exception the test computes, not assumes.** Its `--border` is a translucent gold
+(`rgba(201, 169, 106, .15)`) and there is no hex to compare against — so the test composites it over `--surface`
+and asserts *that*, which is a statement about the declaration rather than a copy of it.
+
+**Controls.** `inject_colour_token_defects.py` grew to **17 injections · 15 caught · 2 stayed green · 0 survived**,
+three of them F-104's: `terminal.raised` going back to a literal, the light `--raised-rgb` drifting from `--raised`,
+and the AI `--surface-rgb` drifting from `--surface`.
+
+**Evidence:** the four rendered pairs above; `frontend/tailwind.config.ts`; `frontend/src/index.css`;
+`design/colour-token-injected-defects.json`.
+
+---
+
+## F-105 — Thirty-nine elements painted their text in the colour of their own background
+
+**Class:** confirmed defect (colour, no-theme-can-rescue-it) · **Confidence:** high — a source scanner plus a
+browser · **Found:** 2026-10-14 from the repaired pass · **Fixed:** 2026-10-14
+
+```jsx
+{ background: 'var(--loss)', border: '1px solid var(--loss)', color: 'var(--loss)' }
+{ color: 'var(--warn)', bg: 'var(--warn)' }
+```
+
+The ink and the ground are the same value, so the text is invisible **in every theme**, and the rendered pass saw
+it as a flat `1.00:1`: `/superadmin`, `/risk-calc` (`Couldn't load`), `/observability`, `/ai-strategy`,
+`/profile/:id`, `/master-control`. The platform's own correct pattern sits in the same maps — `training` renders
+`{ bg: 'var(--accent-soft)', color: 'var(--link)' }` — so this was 39 departures from a house style that was
+already there, not a missing design.
+
+### The fill is a panel, and the measurement is why
+
+The first attempt added `--gain-soft` / `--loss-soft` / `--warn-soft` and moved the fills to those, which is the
+obvious shape. The gate then measured a tint the way a browser renders one — composite the alpha over every ground,
+then check the ink on it — and the answer was no:
+
+| palette | token | on its bare worst ground | best same-hue tint |
+|---|---|---|---|
+| light | `--gain` | 4.65:1 | none clears 4.60 at any alpha to 0.010 |
+| light | `--loss` | 4.61:1 | none |
+| light | `--warn` | 4.62:1 | none |
+| dark | `--loss` | 4.61:1 | none |
+| dark | `--gain` | 6.78:1 | 0.200 |
+| dark | `--warn` | 7.92:1 | 0.200 |
+
+Three of the six inks sit within a rounding error of the 4.5 floor **before** anything is added to the ground, so
+any tint of the same hue pushes them under it. The three tokens were **removed** rather than shipped unusable — the
+tokens were mine, added an hour earlier, and the measurement is what settled it. A design that works in one theme
+and not the other is the defect class this whole family belongs to, so there is one rule: **fill `var(--raised)`,
+ink the hue, border the hue.** `--accent-soft` survives because it is the one tint that can carry its own ink (the
+gold `--link` has headroom on every ground), and the gate keeps measuring it.
+
+**`--on-danger` was wrong too, and its own comment said otherwise.** The palette carried a note that near-white is
+right on a danger fill "in every theme, because the fill is red in every theme". The dark theme's `--loss` is a
+*bright* red (`#e7595d`) and near-white on it is **3.30:1**. `--on-danger` now flips with the fill's lightness, and
+`--on-gain` / `--on-warn` exist at all for the first time — their absence is why call sites used `#fff` on
+`--accent` (2.3:1) and `#fde68a` on `--warn` (1.5:1 in the dark theme).
+
+### The scanner, and the five sites it found that a grep had not
+
+`frontend/src/test/no_chip_is_its_own_ink.test.ts` is the control: no block may set a fill and an ink from the same
+`var()` token. It is a separate gate because **no other gate in this repository can see this defect** — a contrast
+pass measures ink against grounds, the colour ratchet measures literals, and the code reads as deliberate.
+
+Its first version walked each `{…}` block and continued **from its closing brace**, so anything nested inside a
+block it skipped was never examined; the tone map in `pages/superadmin/ui.tsx` is ~1.4 kB and was skipped for size,
+taking twelve offending entries with it. That is the exact way a control reports zero violations. Corrected, it
+immediately found **five further sites** no scan had reported — `KYCPage`, `settings/PlatformConfiguration`,
+`settings/SecuritySection`, `superadmin/RiskManagementSection`, `superadmin/SystemReliabilitySection` (plus two
+`Toast` variants and a `#fecaca` body text that was 1.3:1 on the light panel). 39 sites in total, not the 34 a
+one-off scan found.
+
+**Controls.** Three F-105 injections (the dark `--on-danger` back to near-white, the accent tint made strong enough
+to spoil the ink on it, and a chip returned to ink-and-fill on one token) — all caught, `bad: 0`. The scanner's own
+can-fail rule feeds the regexes the shape that shipped.
+
+**Evidence:** the rendered `1.00:1` rows; `audit-2026-10/codemod_same_hue_chips.py` (57 rewrites, re-runnable and
+reviewable); `frontend/src/test/no_chip_is_its_own_ink.test.ts`; the tint table above.

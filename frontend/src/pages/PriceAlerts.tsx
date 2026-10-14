@@ -432,7 +432,7 @@ const s: Record<string, React.CSSProperties> = {
   iconBtn:          { background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-value)', cursor: 'pointer', padding: '4px 6px' },
   historyRow:       { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--border)' },
   historyMeta:      { color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginBottom: 12 },
-  errorBox:         { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  errorBox:         { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
   empty:            { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
 };
 

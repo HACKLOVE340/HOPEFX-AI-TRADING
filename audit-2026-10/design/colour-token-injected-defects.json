@@ -5,11 +5,12 @@
   "rule": "F-38: every text token clears 4.5:1 on every surface, in every theme block. F-43: the neutral ramp is a per-theme variable and each step carries the value of the role token it stands for.",
   "target": [
     "frontend/src/index.css",
+    "frontend/src/pages/superadmin/ui.tsx",
     "frontend/tailwind.config.ts"
   ],
-  "at": "2026-10-14T06:21:23.757699+00:00",
-  "injected": 11,
-  "caught": 9,
+  "at": "2026-10-14T06:43:47.337868+00:00",
+  "injected": 17,
+  "caught": 15,
   "expected_green": 2,
   "survived": [],
   "bad": 0,
@@ -70,11 +71,64 @@
       "verdict": "ok",
       "named_the_rule": false,
       "tail": [
-        "    \u001b[90m450|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
-        "    \u001b[90m451|\u001b[39m       )\u001b[33m;\u001b[39m",
+        "    \u001b[90m550|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
+        "    \u001b[90m551|\u001b[39m       )\u001b[33m;\u001b[39m",
         "",
         "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
       ]
+    },
+    {
+      "label": "F-105: --on-danger goes back to near-white in the dark theme (3.30:1 on the bright red fill)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-105: the accent tint gets strong enough to spoil the link ink on it",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-105: a chip goes back to ink-and-fill on the same token (invisible text)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m116|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m117|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-104: terminal.raised goes back to a literal, so a light page keeps a dark panel",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-104: the light theme's --raised-rgb drifts from --raised",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-104: the AI surface's --surface-rgb drifts from --surface",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
     },
     {
       "label": "F-102: the AI surface stops carrying the ramp step slate-300, so it inherits the theme's",

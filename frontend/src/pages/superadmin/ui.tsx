@@ -141,21 +141,21 @@ export const SectionCard: React.FC<SectionCardProps> = ({
 // ── Status Badge ──────────────────────────────────────────────────────────────
 
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
-  active:    { bg: 'var(--gain)', color: 'var(--gain)' },
-  running:   { bg: 'var(--gain)', color: 'var(--gain)' },
-  healthy:   { bg: 'var(--gain)', color: 'var(--gain)' },
-  ok:        { bg: 'var(--gain)', color: 'var(--gain)' },
-  online:    { bg: 'var(--gain)', color: 'var(--gain)' },
-  banned:    { bg: 'var(--loss)', color: 'var(--loss)' },
-  stopped:   { bg: 'var(--loss)', color: 'var(--loss)' },
-  critical:  { bg: 'var(--loss)', color: 'var(--loss)' },
-  error:     { bg: 'var(--loss)', color: 'var(--loss)' },
-  paused:    { bg: 'var(--warn)', color: 'var(--warn)' },
-  degraded:  { bg: 'var(--warn)', color: 'var(--warn)' },
-  warn:      { bg: 'var(--warn)', color: 'var(--warn)' },
+  active:    { bg: 'var(--raised)', color: 'var(--gain)' },
+  running:   { bg: 'var(--raised)', color: 'var(--gain)' },
+  healthy:   { bg: 'var(--raised)', color: 'var(--gain)' },
+  ok:        { bg: 'var(--raised)', color: 'var(--gain)' },
+  online:    { bg: 'var(--raised)', color: 'var(--gain)' },
+  banned:    { bg: 'var(--raised)', color: 'var(--loss)' },
+  stopped:   { bg: 'var(--raised)', color: 'var(--loss)' },
+  critical:  { bg: 'var(--raised)', color: 'var(--loss)' },
+  error:     { bg: 'var(--raised)', color: 'var(--loss)' },
+  paused:    { bg: 'var(--raised)', color: 'var(--warn)' },
+  degraded:  { bg: 'var(--raised)', color: 'var(--warn)' },
+  warn:      { bg: 'var(--raised)', color: 'var(--warn)' },
   training:  { bg: 'var(--accent-soft)', color: 'var(--link)' },
   staged:    { bg: '#2e1065', color: 'var(--ai-model)' },
-  pending:   { bg: 'var(--warn)', color: 'var(--warn)' },
+  pending:   { bg: 'var(--raised)', color: 'var(--warn)' },
   inactive:  { bg: 'var(--raised)', color: 'var(--text-muted)' },
   retired:   { bg: 'var(--raised)', color: 'var(--text-muted)' },
 };
@@ -189,9 +189,9 @@ const SEV_COLORS_DEFAULT = { bg: 'var(--raised)', color: 'var(--text-dim)' };
 
 const SEV_COLORS: Record<string, { bg: string; color: string }> = {
   low: SEV_COLORS_DEFAULT,
-  medium:   { bg: 'var(--warn)', color: 'var(--warn)' },
+  medium:   { bg: 'var(--raised)', color: 'var(--warn)' },
   high:     { bg: '#7c2d12', color: '#fb923c' },
-  critical: { bg: 'var(--loss)', color: 'var(--loss)' },
+  critical: { bg: 'var(--raised)', color: 'var(--loss)' },
 };
 
 export const SeverityBadge: React.FC<{ severity: string }> = ({ severity }) => {
@@ -234,10 +234,10 @@ interface ActionBtnProps {
 
 const BTN_VARIANTS = {
   primary: { bg: 'var(--accent-soft)', color: 'var(--link)', border: 'var(--accent)' },
-  danger:  { bg: 'var(--loss)', color: 'var(--loss)', border: 'var(--loss)' },
+  danger:  { bg: 'var(--raised)', color: 'var(--loss)', border: 'var(--loss)' },
   ghost:   { bg: 'transparent', color: 'var(--text-dim)', border: 'var(--border-strong)' },
-  warning: { bg: 'var(--warn)', color: 'var(--warn)', border: '#d97706' },
-  success: { bg: 'var(--gain)', color: 'var(--gain)', border: 'var(--gain)' },
+  warning: { bg: 'var(--raised)', color: 'var(--warn)', border: '#d97706' },
+  success: { bg: 'var(--raised)', color: 'var(--gain)', border: 'var(--gain)' },
 };
 
 export const ActionBtn: React.FC<ActionBtnProps> = ({

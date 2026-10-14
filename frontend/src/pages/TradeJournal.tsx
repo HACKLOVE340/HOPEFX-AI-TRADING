@@ -545,7 +545,7 @@ const TradeJournal: React.FC = () => {
                   <div key={entry.trade_id} style={{ ...s.tradeCard, border: '1px solid var(--loss)' }}>
                     <div style={s.tradeHeader}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ ...s.sideBadge, background: 'var(--loss)', color: 'var(--loss)' }}>{(entry.side ?? '').toUpperCase() || '—'}</span>
+                        <span style={{ ...s.sideBadge, background: 'var(--raised)', color: 'var(--loss)' }}>{(entry.side ?? '').toUpperCase() || '—'}</span>
                         <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol ?? 'No trade'}</span>
                         <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> {entry.rule_deviation ?? 'Rule deviation'}</span>
                         {entry.emotion && <span style={{ ...s.emotionBadge, color: EMOTION_TONE[entry.emotion] ?? 'var(--text-muted)' }}>{entry.emotion}</span>}
@@ -618,7 +618,7 @@ const s: Record<string, React.CSSProperties> = {
   tradeCard:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', marginBottom: 10 },
   tradeHeader:     { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   sideBadge:       { borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px' },
-  deviationBadge:  { background: 'var(--loss)', color: 'var(--loss)', fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4 },
+  deviationBadge:  { background: 'var(--raised)', color: 'var(--loss)', fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4 },
   emotionBadge:    { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 600, padding: '1px 6px', textTransform: 'capitalize' as const },
   priceRow:        { display: 'flex', gap: 16, marginBottom: 8 },
   priceItem:       { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },

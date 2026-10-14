@@ -2674,7 +2674,7 @@ const DiagnosticsTab: React.FC = () => {
         <Card>
           <SectionHeader icon={<AlertTriangle size={18} aria-hidden />} title="Top Issues" />
           {(summary.top_issues as Array<Record<string,string>>).map((issue, i) => (
-            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 8 }}>
+            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--raised)', border: '1px solid var(--loss)', marginBottom: 8 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{issue.check_name}</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{issue.message}</div>
               {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>Fix: {issue.remediation}</div>}

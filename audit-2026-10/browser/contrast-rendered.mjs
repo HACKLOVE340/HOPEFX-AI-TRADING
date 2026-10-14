@@ -115,6 +115,16 @@ const MEASURE = () => {
     while (n && n !== document.documentElement) { chain.push(n); n = n.parentElement; }
     return chain.reverse();                      // outermost -> innermost
   };
+  // MC-20, re-applied 2026-10-14 after a recycle reverted it: this walked
+  // outermost -> innermost and returned as soon as what it had accumulated was
+  // opaque — which is always `body`, the first node in the chain. So the
+  // composite never reached the element it was measuring: every pair in the pass
+  // was "ink vs the page ground", never "ink vs the card, dialog, cell or button
+  // it actually sits on". Measured over a full 97-route pass: 305 below-floor
+  // examples, ONE distinct background among them. It reported white ink on a
+  // dark button as 1.12:1 (false positive) and could not see dark ink on a dark
+  // card at all (false negative). An opaque ancestor hides what is BEHIND the
+  // element and says nothing about what is painted in front of it.
   const effectiveBg = (el) => {
     let acc = pageBg;
     for (const node of chainOf(el)) {
@@ -123,7 +133,6 @@ const MEASURE = () => {
       const op = parseFloat(cs.opacity);
       const opacity = isFinite(op) ? op : 1;
       if (bg && bg.a > 0) acc = over({ ...bg, a: bg.a * opacity }, acc);
-      if (acc.a >= 0.999 && opacity >= 1) return acc;
     }
     return acc;
   };
@@ -298,10 +307,30 @@ async function main() {
   }
   results.finishedAt = new Date().toISOString();
   writeFileSync(outPath, JSON.stringify(results, null, 2));
+  // MC-20's control: the bug's signature was every pair resolving to one ground.
+  // A run cannot be quiet about that -- one distinct ground across a platform is
+  // not a palette, it is a broken walk.
+  const grounds = new Map();
+  for (const p of results.pages) {
+    for (const r of [...(p.examples || []), ...(p.below_all || [])]) {
+      if (r.bg) grounds.set(r.bg, (grounds.get(r.bg) || 0) + 1);
+    }
+  }
+  results.ground_distribution = Object.fromEntries([...grounds].sort((a, b) => b[1] - a[1]).slice(0, 12));
+  results.distinct_grounds = grounds.size;
+  console.log(`  grounds used: ${grounds.size} distinct` +
+    (grounds.size ? ` — ${[...grounds].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => `${c} x${n}`).join(", ")}` : ""));
+
   const tot = results.pages.reduce((n, p) => n + (p.measured || 0), 0);
   const bad = results.pages.reduce((n, p) => n + (p.below_live ?? p.below ?? 0), 0);
   const exm = results.pages.reduce((n, p) => n + (p.below_disabled_exempt || 0), 0);
   const img = results.pages.reduce((n, p) => n + (p.below_over_image_unresolved || 0), 0);
+  if (tot > 40 && grounds.size === 1) {
+    console.error(`\nREFUSING TO REPORT: ${tot} text elements measured and every one of them resolved to the same ` +
+      `ground (${[...grounds.keys()][0]}). That is the signature of the ancestor composite returning early at body ` +
+      `(MC-20) -- a run in this state is not measuring what ink sits on.`);
+    process.exitCode = 2;
+  }
   console.log(`\nwrote ${outPath} — ${results.pages.length} pages, ${tot} text elements measured`);
   console.log(`  below floor: ${bad} live + ${exm} disabled-exempt = ${bad + exm}`);
   console.log(`  unresolved by this method: ${img} (gradient/image background or over a <canvas>)`);

@@ -195,8 +195,11 @@ const SecuritySection: React.FC = () => {
           <div
             role="alert"
             style={{
+              // F-105 + F-103: the panel was a red fill, the "retry" link inside
+              // it was red too (invisible), and this body text was the literal
+              // #fecaca — a pale pink that is 1.3:1 on the LIGHT theme's panel.
               marginTop: 12, padding: '10px 14px', borderRadius: 8,
-              background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
+              background: 'var(--raised)', border: '1px solid var(--loss)', color: 'var(--text)', fontSize: 'var(--fs-body)',
             }}
           >
             {twoFAErr} — the status above is unknown, not necessarily off.{' '}
