@@ -81,6 +81,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 42 | **F-92** the WP-12 prototype was restored without a registry entry, so the docs-registry gate had been red since `b0f51ac` | **FIXED 2026-10-14** | A document on disk with no registry entry is a blocking finding by the repository's own rule; the restore commit added the prototype and the README but not the entry, and nothing ran the checker. Registered now, with the gate's own suite green (21 passed). |
 | 43 | **F-93** an advanced order was reported as submitted while nothing held it and nothing monitored it | **FIXED 2026-10-14** | Two managers existed: `core/startup_factories` built and started one, wired it to ticks, and put it on `app_state`; every route called `get_advanced_order_manager()`, a second singleton nobody started. Orders filed through the API went into an object with no broker adapter, no tick subscription and no monitor loop, and the reply said "submitted successfully". A failed native submission was logged and swallowed on the same path. The manager now reports **custody** (`broker` / `platform` / `none`), refuses a submission nothing would hold (409 `no_custodian`), records the broker's own refusal on the order, and the singleton resolves to the manager the application started. 8 injected · 8 caught. |
 | 44 | **F-94** 33 `var(--…)` call sites named a design token that is declared nowhere — 29 font sizes that never set a size, and 3 accent-filled controls whose text colour fell back to **1.83:1** | **FIXED 2026-10-14** | `--fs-sm` (23), `--fs-caption` (4), `--fs-lg` (2), `--on-accent` (3), `--surface-raised` (1). A custom property with no value and no fallback makes the declaration invalid at computed-value time: the font size was dropped and the element inherited, and the three controls (`Dashboard`'s primary action, `Observability`'s and `Transparency`'s filter chips) painted the panel's `--text` on the accent — **1.83:1**, below AA and below even 3:1. `--accent-ink` on the accent is **8.45:1**. Nothing could see it: the token-completeness rule lived in `design_tokens.test.ts` and read **index.css only**, and `contrast-audit.py` checks palette pairs, not call sites. The rule now scans every `pages/` and `components/` caller, and 6 injections prove it can fail (4 must be caught, **0 survived**) and that it stays quiet on prose and on a name built at runtime. |
+| 45 | **F-100** ten AI routes render their page title at 1.05:1 in the light theme — the AI surface's ground is never painted | **FIXED 2026-10-14** | The same user-visible cost as rank 1: an invisible page heading. Appended at 45 rather than re-sorted into the table because 44 rows would have to be renumbered, and the row states its own severity rather than inheriting a position. Found *because* the F-43 fix moved these pages' numbers and made them worth reading closely. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -924,13 +925,17 @@ async def follow_trader(trader_id: str, user: TokenPayload = Depends(get_current
 
 **Class:** confirmed defect (colour + theming) · **Confidence:** high for the mechanism and the rendered
 values; the register is heavy on this one even though it is "only" colour, because of *what* is invisible ·
+**Everything from here to the end of this entry describes the state at discovery (2026-10-12); the fix
+record above is dated 2026-10-14.**
 **Blocked by:** nothing. **Distinct from F-38:** F-38 is the theme's own tokens landing under 4.5:1
 (3.5–4.4:1). This is component markup that ignores the theme entirely and lands at **1.10–1.25:1**.
 
 - **Where:** ~508 uses of Tailwind's absolute `text-slate-*` scale across 33+ page/component files, of
   which **146 are the light shades** that assume a dark background (`text-slate-300` 76, `text-slate-200`
-  52, `text-slate-100` 17, `text-slate-50` 1). Tailwind's slate scale is a *fixed* palette: it does not
-  read `index.css`, so it cannot follow `[data-theme]` the way `var(--text)` does.
+  52, `text-slate-100` 17, `text-slate-50` 1). Tailwind's slate scale *was* a fixed palette at this
+  commit: it did not read `index.css` and could not follow `[data-theme]` the way `var(--text)` does. It
+  reads `--slate-*-rgb` now, so the 43 files still written against these classes follow the theme — the
+  mechanism is gone; the second mechanism below (a token's value under AA) is F-38, fixed the same day.
 - **Rendered evidence — the pilot became a full pass.** Two methods, in this order, over every route the
 crawler could reach (96 of 97; `/protocol` was not). Both artefacts are committed.
 
@@ -4033,3 +4038,110 @@ tool's iframe, a cloud workspace): the frame comes up blank and the only symptom
 `tests/unit/test_framing_is_named_never_widened.py` covers the boundary: eleven values that must stay `'none'` and
 four that must be permitted exactly as named, plus the assertion that naming an ancestor does not widen anything else
 (`object-src 'none'` and `frame-src 'none'` are unchanged, and the docs-page CDN rule is untouched).
+
+---
+
+## F-100 — The AI surface declares a ground it never painted: the page title of seven AI routes rendered at 1.05:1 in the light theme
+
+**Class:** confirmed defect (colour + theming, second scope) · **Confidence:** high — the mechanism is read out of
+the rendered DOM on all ten AI routes in both themes · **Found:** 2026-10-14, reading the F-43 re-measurement ·
+**Fixed:** 2026-10-14, same pass
+
+`PageSurface` is the one place that decides how all 87 routes are dressed, and it stamps the AI palette on
+
+```jsx
+<div data-density={…} {...(surface === 'ai' ? { 'data-surface': 'ai' } : {})} className="contents">
+```
+
+`display: contents` generates no box. An element with no box paints nothing — so `[data-surface="ai"]` scoped the
+instrument palette's ink **and its own `--bg`** onto a subtree whose first **painted** ground was `body`, which is
+the *theme's* ground.
+
+| theme | painted ground behind the page heading | heading ink | ratio | ground vs the scope's `--bg` |
+|---|---|---|---|---|
+| dark | the dark theme's ground `rgb(14, 16, 19)` | `rgb(247, 248, 249)` | 17.9 ✅ | **wrong** — the scope declares `#0b0d10` |
+| light | the light theme's ground `rgb(244, 242, 238)` | `rgb(247, 248, 249)` | **1.05 ❌** | **wrong** |
+
+- **The dark theme is why this survived, and it is also part of the finding.** The instrument's ink is dark-theme
+  ink, so against the dark theme's ground it read as intended — *for the wrong reason*, standing on a ground that
+  belongs to a different palette. Nothing in the default configuration looks wrong. In the light theme the same ink
+  lands on a near-white ground and the page heading disappears: **1.05:1 on `/ai-assistant`, `/ai-strategy`,
+  `/ai-chart-dashboard`, `/intelligence`, `/nuclear`, `/pattern-detector` and `/strategy-builder`** — seven of the
+  ten AI routes, each one the page's own `<h1>`. (`/ai-chart` and `/ai-charts` render no page heading; `/ai-core`
+  goes through `InstrumentSurface`, which *does* paint its ground, and was never affected. That contrast — two
+  mechanisms for the same palette, one of them correct — is what pointed at the wrapper.)
+- **Not a styling preference. A stated contract, unmet.** `index.css` ships an AI palette, and
+  `InstrumentSurface.tsx` documents its purpose: *"It stays dark under both themes on purpose, the way Xcode,
+  Logic and Final Cut keep a dark working canvas in Light. This is where plotted output and live inference are
+  read."* The palette was applied to a subtree; the canvas was never painted. A scoped token block is a statement
+  about ink, and ink needs a surface.
+- **How it presented.** After the F-43 ramp fix, `/pattern-detector` still had 349 of 442 elements below floor and
+  `/intelligence` 89 of 145 — every one of them the instrument's own near-white ink. The ramp fix did not touch
+  them (F-43 is a different row and a different fix), which is why the tail was worth reading closely instead of
+  being written off as "the same finding".
+
+### The fix: paint a ground that already exists, rather than add a box
+
+`index.css` paints the scroll container the app already has, scoped with `:has()` to the routes that stamp the AI
+surface, from the single token the scope also reads for `--bg`:
+
+```css
+--ai-ground: #0b0d10;   /* declared once per theme block, same value in both */
+[data-surface="ai"]     { --bg: var(--ai-ground); … }
+.app-shell-scroller:has(> [data-surface="ai"]) { background-color: var(--ai-ground); }
+```
+
+The ground and the ink are now the **same variable**, so they cannot drift apart. No element gains a parent, so
+nothing can shift. The scroller paints at full width and across the whole scrollable area, which is what makes
+this work where a positioned overlay would not have.
+
+**The rejected variant, and why it is recorded.** The obvious fix — give the AI branch a box and paint it — was
+built, measured and discarded. A box in this flex column becomes the containing block for every percentage height
+inside it, and `/ai-chart`'s root is `height: 100%`: the page grew **205px** (scroll height 1,093 → 1,298). That
+variant survives as injection 6 in the control below, because *"this wrapper adds no box, so nothing shifts"* is a
+sentence a future contributor will be tempted to trade away again — and that sentence is what cost the palette in
+the first place.
+
+### Evidence, before and after
+
+`audit-2026-10/browser/ai-surface-ground.mjs` boots the app, pins each theme with `evaluateOnNewDocument`, asserts
+`<html data-theme>` inside the measurement, reads the painted ground behind each AI page's heading, resets the
+scroller (this page focuses its composer, which scrolls) and records every rect — scroller, page shell, heading,
+the surface box, the first content block, and the scroller's child count and scroll height.
+
+| | before | after |
+|---|---|---|
+| measurements | 20 (10 routes × 2 themes) | 20 |
+| failures | **21** — 7 contrast + 14 ground | **0** |
+| worst ratio | **1.05:1** (7 routes, light theme) | **18.3:1** (all) |
+| ground vs the scope's `--bg` | wrong in **both** themes | `ground=--bg` everywhere |
+| geometry changes vs before | — | **0** |
+
+The **ground check is the stronger instrument**, and the reason this record is not just a ratio. A ratio-only check
+passes in the dark theme, where the page looked right on the wrong ground. Comparing the painted ground to the
+scope's own `--bg` fails in both themes, so this defect class is now detectable under the *default* configuration —
+which is the one nobody has a reason to question.
+
+### Controls
+
+- **`frontend/src/test/page_surface_dresses_every_route.test.tsx`** — four rules: no surface gets a box (`contents`
+  on every route, which is what keeps the geometry table above true); the scope reads `--bg` from
+  `var(--ai-ground)` rather than repeating a literal; the scroller rule paints the ground from that same token; and
+  the rule is scoped to the AI routes, so the other 87 keep the theme's ground. Plus a rule that the two theme
+  declarations of `--ai-ground` hold the **same** value — that equality is the decision, stated where it can fail.
+- **`audit-2026-10/inject_ai_surface_defects.py` — 7 injected · 6 caught · 1 stayed green · 0 survived**
+  (`design/ai-surface-injected-defects.json`): no ground rule at all; the scope falling back to a literal; the
+  ground painted from `--bg` (which outside the scope is the *theme's* ground); the rule un-scoped so all 87 routes
+  go dark; the light theme given a different canvas; and the 205px box variant. The one that must stay green is a
+  different `--ai-ground` **in both themes**, which is a palette change, not a defect.
+- **`design_tokens.test.ts`** — the F-38 gate refused the fix before it accepted it: *"`--bg` is
+  `var(--ai-ground)`; this gate measures hex colours only."* It now follows one `var()` hop and still throws on a
+  second hop, on a circular reference, or on a token no theme declares — so the gate measures one more shape of
+  palette without acquiring a way to skip a pair.
+- **`scripts/frontend_colour_ratchet.py`** — this file is inside the ratchet and deliberately not comment-aware
+  ("a literal written in a comment is a literal the next contributor copies"). The F-100 prose therefore names
+  tokens instead of hexes; the ratchet stays at **1,512 / 169, exit 0**, with no re-baseline.
+
+**Evidence:** the probe output and both measurement JSONs in this entry; `audit-2026-10/browser/ai-surface-ground.mjs`;
+`frontend/src/index.css`; `frontend/src/components/system/PageSurface.tsx`;
+`frontend/src/components/system/InstrumentSurface.tsx` (the component that already did this correctly).

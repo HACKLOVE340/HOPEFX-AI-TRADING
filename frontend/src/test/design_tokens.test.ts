@@ -319,14 +319,29 @@ describe('F-38 — every text token clears AA on every surface it can land on', 
    * colours are the base ones and why this cannot simply skip a missing key.
    */
   const palette = (scoped: Map<string, string>) => (name: string): string => {
-    const raw = scoped.get(name) ?? base.get(name);
-    if (raw === undefined) throw new Error(`${name} is declared in no theme block`);
-    // The ratio helper reads hex. A token written as rgba() would be silently
-    // unmeasurable, so refuse rather than skip it: a skipped pair is a pair
-    // that cannot fail.
-    const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(raw);
-    if (!m) throw new Error(`${name} is ${raw}; this gate measures hex colours only`);
-    return raw;
+    // One hop of `var()` is followed, because a palette that reads its ground
+    // from a single named token is a better palette than one that repeats the
+    // literal — and `--bg` on the AI surface does exactly that (F-100), so a
+    // gate that refused the indirection would be refusing the fix. More than
+    // one hop, or a reference to a token no theme declares, still throws: this
+    // measures hex, and a pair it cannot measure is a pair that cannot fail.
+    const seen = new Set<string>();
+    let current = name;
+    for (;;) {
+      const raw = scoped.get(current) ?? base.get(current);
+      if (raw === undefined) throw new Error(`${current} is declared in no theme block`);
+      const ref = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(raw.trim());
+      if (!ref) {
+        const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(raw);
+        if (!m) throw new Error(`${current} is ${raw}; this gate measures hex colours only`);
+        return raw;
+      }
+      const pointed = ref[1]!;
+      if (seen.has(pointed)) throw new Error(`${current} is circular through ${pointed}`);
+      seen.add(pointed);
+      current = pointed;
+      if (seen.size > 2) throw new Error(`${current} resolves through more than one var() hop`);
+    }
   };
 
   const themes: Array<[string, Map<string, string>]> = [

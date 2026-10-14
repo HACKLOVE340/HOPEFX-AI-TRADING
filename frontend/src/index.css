@@ -315,6 +315,12 @@
        otherwise silent and inherits the wrong colour. */
     --ai-model: #a78bfa;   /* model and inference state, distinct from accent */
     --ai-grid:  none;      /* plotting-field texture, off outside AI pages    */
+    /* The AI canvas, and the ONE declaration of it. Declared here rather than
+       in both theme blocks because this value must not follow the theme, and a
+       token in two places is a token that drifts: the AI surface paints its
+       ground from this and reads its own --bg from this, so the ground behind
+       the text and the ink on it can never disagree (F-100). */
+    --ai-ground: #0b0d10;
 
     /* Rank badges (leaderboards, affiliate tiers). Never the only signal for
        rank — the badge always carries the numeral and an accessible label
@@ -429,6 +435,14 @@
     --q-on-accent:   #ffffff;
 
     --ai-model: #6d43d6;
+    /* Same value as the base block, on purpose, and redefined here rather than
+       left to inherit because this file's own rule is that a colour token the
+       base declares must have a light value — choosing Light must not leave
+       anything dark. For this token the light value IS the dark one: the AI
+       canvas does not follow the theme. `design_tokens.test.ts` enforces the
+       redeclaration; `page_surface_dresses_every_route.test.tsx` enforces that
+       the two values are equal, which is the part that is a decision. */
+    --ai-ground: #0b0d10;
     --ok:       #0f8b5f;
     --degraded: #9a6206;
     --failed:   #c0303c;
@@ -468,7 +482,7 @@
      unambiguous, and design_tokens.test.ts fails if this block reaches them.
      ═══════════════════════════════════════════════════════════════════════ */
   [data-surface="ai"] {
-    --bg:            #0b0d10;
+    --bg:            var(--ai-ground);
     --surface:       #101318;
     --raised:        #161a20;
     --sunken:        #08090c;
@@ -500,6 +514,30 @@
     --ai-grid:
       repeating-linear-gradient(to right,  var(--hairline) 0 1px, transparent 1px 32px),
       repeating-linear-gradient(to bottom, var(--hairline) 0 1px, transparent 1px 32px);
+  }
+
+  /* ── F-100: the AI canvas needs a GROUND, and it cannot paint one itself ────
+     A scoped token block is a statement about ink, and ink needs a surface. The
+     scope is stamped on `<div class="contents">` — an element with
+     `display: contents` generates no box, and an element with no box paints
+     nothing. So the AI palette reached every descendant while the first painted
+     ground behind them was `body`: #0e1013 in dark, #f4f2ee in light. The dark
+     theme looked right by luck; the light theme rendered every AI page title at
+     1.05:1 — measured on all ten AI routes, the page's own h1.
+
+     Two ways out: give the scope a box and paint it, or paint the canvas behind
+     it. The first is a box in a flex column that every page's layout has to
+     survive — verified twice, and it moved /ai-chart by 205px, because that
+     page's root is `height: 100%` and the containing block for that percentage
+     changed from the scroller to the new box. The second changes no element's
+     parent, so nothing can shift: this rule paints the scroll container the app
+     already has, across its whole scrollable area, at full width.
+
+     Scoped with :has() to the routes that stamp the AI surface, so the 87
+     non-AI routes keep the theme's own ground. Reads --ai-ground, the same
+     token the scope reads for --bg. */
+  .app-shell-scroller:has(> [data-surface="ai"]) {
+    background-color: var(--ai-ground);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════

@@ -178,7 +178,30 @@ export const PageSurface: React.FC<{ children: React.ReactNode }> = ({ children 
       // acquire a palette nobody chose for it.
       {...(surface === 'ai' ? { 'data-surface': 'ai' } : {})}
       /* display:contents — the attributes inherit and the footer lands in the
-         page's own flow, but this wrapper adds no box, so nothing shifts. */
+         page's own flow, but this wrapper adds no box, so nothing shifts.
+                                                                        ──── F-100
+         That sentence is true, and for a while it cost a palette: an element
+         with `display: contents` generates no box, and an element with no box
+         paints nothing. So `data-surface="ai"` scoped the instrument palette's
+         ink and its `--bg` onto a subtree whose first PAINTED ground was `body`
+         — the THEME's ground, not the AI canvas (see `--ai-ground` in
+         index.css; the two values are written down in FINDINGS.md F-100, not
+         here, because this file is inside the colour ratchet and a hex in a
+         comment is debt the next contributor copies). Dark ink on the dark
+         theme's ground reads as intended by luck; on the light theme's it
+         rendered every AI page title at **1.05:1**, invisible.
+                                                                        ────
+         So the ground is NOT painted here. `index.css` paints it on the scroll
+         container the app already has, scoped by `:has(> [data-surface="ai"])`,
+         at full width and across the whole scrollable area — no element gains a
+         parent, so nothing can shift.
+
+         Adding a box here instead is the obvious move and it measured badly: a
+         box in this flex column changes the containing block for every
+         percentage height inside it, and `/ai-chart` (root `height: 100%`) grew
+         by 205px. `audit-2026-10/browser/ai-surface-ground.mjs` records the
+         rects; `page_surface_dresses_every_route.test.tsx` fails if a box comes
+         back. Keep this class as `contents` on both surfaces. */
       className="contents"
     >
       {/* The fallback below sits OUTSIDE this provider deliberately: it renders
