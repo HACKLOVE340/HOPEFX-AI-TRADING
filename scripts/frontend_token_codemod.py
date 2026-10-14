@@ -112,13 +112,13 @@ APPROVED_OPTION_A: dict[str, tuple[str, str]] = {
     "#e2e8f0": ("--text", "#e9eaec"),
     "#f8fafc": ("--text-strong", "#f7f8f9"),
     "#94a3b8": ("--text-dim", "#a8adb5"),
-    "#64748b": ("--text-muted", "#7a8087"),
-    "#56627a": ("--text-faint", "#6e7681"),
+    "#64748b": ("--text-muted", "#8d9399"),
+    "#56627a": ("--text-faint", "#838a93"),
     "#00d4ff": ("--accent", "#c9a96a"),
     "#60a5fa": ("--link", "#d9be8c"),
     "#38bdf8": ("--focus", "#e3c584"),
     "#4ade80": ("--gain", "#2fbf71"),
-    "#f87171": ("--loss", "#e5484d"),
+    "#f87171": ("--loss", "#e7595d"),
     "#fbbf24": ("--warn", "#f5a524"),
 }
 

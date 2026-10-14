@@ -43,6 +43,49 @@
   :root,
   [data-theme="dark"] {
     --ai-head-reference-glow: #c9a96a30;
+    /* ── The neutral ramp, as a THEME-RELATIVE scale ──────────────────────
+       `tailwind.config.ts` re-aims the stock `slate`/`gray`/`zinc`/`neutral`/
+       `stone` families at this ramp, and ~500 call sites across 43 files are
+       written against it (`text-slate-300` 75, `text-slate-200` 51,
+       `text-slate-100` 9, and 183 `text-slate-500`). The ramp used to be fixed
+       hex in the config — a dark palette, whatever theme was on. Under
+       `[data-theme="light"]`, whose ground is #f4f2ee, `text-slate-100`
+       (#e8e6e1) measured **1.09:1**: the page title and the account balance
+       were invisible for any user whose OS is in light mode (F-43, measured
+       across 1 016 elements on 93 of 96 routes). A fixed scale cannot follow a
+       theme; a variable can.
+
+       Each step is named by the role it plays, and takes that role's value in
+       whichever theme is on — so `text-slate-300` is legible on both grounds
+       and inside the `[data-surface="ai"]` subtree, with no call site edited.
+       The numbers are the palette and live here (this file is where tokens are
+       defined); `theme_ramp_is_legible_in_both_themes.test.ts` asserts each one
+       still resolves to the semantic token of the same role, so the two cannot
+       drift apart, and measures every step against its ground in both themes.
+
+         50  100        --text-strong     headings, figures
+         200 300        --text            body
+         400            --text-dim        secondary
+         500            --text-muted      muted — the most-used step
+         600 700        --text-faint      captions, axis labels, placeholders
+         800 900        --surface/--raised  panel fills
+         950            --bg              page ground
+
+       Triplets, because Tailwind composes them with `<alpha-value>`: six call
+       sites use an opacity modifier (`bg-slate-500/10`, `bg-slate-900/90`), and
+       a `var()` colour would silently drop the alpha half of those. */
+    --slate-50-rgb:  247 248 249;
+    --slate-100-rgb: 247 248 249;
+    --slate-200-rgb: 233 234 236;
+    --slate-300-rgb: 233 234 236;
+    --slate-400-rgb: 168 173 181;
+    --slate-500-rgb: 141 147 153;
+    --slate-600-rgb: 131 138 147;
+    --slate-700-rgb: 131 138 147;
+    --slate-800-rgb: 26 30 36;
+    --slate-900-rgb: 20 23 27;
+    --slate-950-rgb: 14 16 19;
+
     /* App layer contract; chart internals use their own local stacking context. */
     --z-mobile-backdrop: 30;
     --z-chrome:          40;
@@ -52,7 +95,7 @@
     --raised:        #1a1e24;
     --border:        #23272e;
     --text:          #e9eaec;
-    --text-muted:    #7a8087;
+    --text-muted:    #8d9399;
     --accent:        #c9a96a;
     --bull:          #22c55e;
     --bear:          #f43f5e;
@@ -77,7 +120,7 @@
        --bear stay as they are: those are the tick-flash colours, where a
        brief full-strength flash is the point. */
     --gain:          #2fbf71;
-    --loss:          #e5484d;
+    --loss:          #e7595d;
     --warn:          #f5a524;   /* needs attention, not yet a loss          */
     /* A destructive control's fill and edge: the wash is --loss held back far
        enough that --loss text stays legible on it. Declared so a light theme can
@@ -183,7 +226,7 @@
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
        thing being read. */
-    --text-faint:    #6e7681;
+    --text-faint:    #838a93;
 
     /* ── Service health ────────────────────────────────────────────────────
        Separate names from --gain/--loss even where the hue is close, for the
@@ -297,6 +340,21 @@
   :root[data-theme="light"] {
     --ai-head-reference-glow: #c9a96a30;
     --bg:            #f4f2ee;
+    /* The same ramp, inverted: a step that was light-on-dark is now
+       dark-on-light, so the role survives the theme and 43 files do not have to
+       be re-edited. */
+    --slate-50-rgb:  18 17 16;
+    --slate-100-rgb: 18 17 16;
+    --slate-200-rgb: 35 33 28;
+    --slate-300-rgb: 35 33 28;
+    --slate-400-rgb: 87 83 74;
+    --slate-500-rgb: 100 96 88;
+    --slate-600-rgb: 108 104 96;
+    --slate-700-rgb: 108 104 96;
+    --slate-800-rgb: 255 255 255;
+    --slate-900-rgb: 255 255 255;
+    --slate-950-rgb: 244 242 238;
+
     --surface:       #ffffff;
     --raised:        #ffffff;
     --sunken:        #eceae5;
@@ -307,9 +365,9 @@
     --text:          #23211c;
     --text-strong:   #121110;
     --text-dim:      #57534a;
-    --text-muted:    #6b675f;
-    --text-faint:    #7d786f;
-    --accent:        #8a6d2f;
+    --text-muted:    #646058;
+    --text-faint:    #6c6860;
+    --accent:        #7f642b;
     --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
     --accent-edge:   #c4b285;
@@ -351,9 +409,9 @@
        by lightness as well as hue. */
     --bull:  #0b8f5a;
     --bear:  #c22f2f;
-    --gain:  #178a50;
-    --loss:  #c6373c;
-    --warn:  #9a7010;
+    --gain:  #147745;
+    --loss:  #bf353a;
+    --warn:  #87620e;
     --loss-wash:  rgba(198, 55, 60, .10);
     --loss-edge:  rgba(198, 55, 60, .32);
 
@@ -421,8 +479,8 @@
     --text:          #e9eaec;
     --text-strong:   #f7f8f9;
     --text-dim:      #a8adb5;
-    --text-muted:    #7a8087;
-    --text-faint:    #6e7681;
+    --text-muted:    #888e94;
+    --text-faint:    #7d858e;
     --accent:        #c9a96a;
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;

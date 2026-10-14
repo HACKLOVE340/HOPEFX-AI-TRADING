@@ -32,7 +32,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | # | Finding | Class | Why it ranks here |
 |---|---|---|---|
-| 1 | **F-43** fixed Tailwind slate palette | confirmed | At 1.10–1.25:1 the page title and the account balance are **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. Now measured on pixels as well as computed styles: 1 016 confirmed below-floor elements, 113 of them under 2:1, across 93 of 96 routes. |
+| 1 | **F-43** fixed Tailwind slate palette | **FIXED 2026-10-14** | At 1.10–1.25:1 the page title and the account balance were **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. Now measured on pixels as well as computed styles: 1 016 confirmed below-floor elements, 113 of them under 2:1, across 93 of 96 routes. The ramp reads per-theme variables now, so all ~500 call sites follow `[data-theme]` without one of them being edited. |
 | 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **PART-FIXED 2026-10-13** · readiness + message + probe + **the revocation store's own Redis** done; the remaining `REDIS_URL` sweep (55 sites) open | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
 | 3 | **F-46** the session is killed mid-use by a refresh-token race | confirmed (server behaviour reproduced; the racing pair inferred) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
 | 4 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
@@ -45,7 +45,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 11 | **F-39** alias routes, two mismatched | confirmed | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` serve functionality the URL does not name. |
 | 12 | **F-31** documented build command fails | confirmed | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. |
 | 13 | **F-32** five declarations disagree about the frontend artifact | confirmed | A deployment copies a directory the build never creates. |
-| 14 | **F-38** theme tokens below AA | confirmed | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
+| 14 | **F-38** theme tokens below AA | **FIXED 2026-10-14** | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
 | 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | confirmed | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
@@ -527,6 +527,58 @@ per-endpoint unreachability
 
 ## F-38 — Light theme fails WCAG AA on 19 token pairs, including the money colours and the most-used muted text
 
+> **Fixed 2026-10-14 — 35 pairs → 0, and the instrument that measured them is now the gate.** Eleven
+> token values moved; each is the smallest step along its own hue that clears 4.5:1 on the worst ground
+> it can land on, so the semantics (green gain, red loss, amber warn, gold accent) survive and the
+> hierarchy is preserved (in both themes `--text-dim` > `--text-muted` > `--text-faint` still hold, and
+> the gaps are still visible). Nothing was re-lightened to make a number pass; the *light* theme got
+> darker text, which is the direction the finding asked for.
+>
+> | theme | token | was | now | worst pair |
+> |---|---|---|---|---|
+> | light | `--text-faint` | `#7d786f` | `#6c6860` | 3.65 → **4.61** on `--sunken` |
+> | light | `--gain` (money) | `#178a50` | `#147745` | 3.65 → **4.65** on `--sunken` |
+> | light | `--warn` | `#9a7010` | `#87620e` | 3.72 → **4.62** on `--sunken` |
+> | light | `--accent` | `#8a6d2f` | `#7f642b` | 4.05 → **4.65** on `--sunken` |
+> | light | `--loss` (money) | `#c6373c` | `#bf353a` | 4.35 → **4.61** on `--sunken` |
+> | light | `--text-muted` | `#6b675f` | `#646058` | pushed past `--text-faint`, not merely level with it |
+> | dark | `--text-faint` | `#6e7681` | `#838a93` | 3.52 → **4.64** on `--surface-hover` |
+> | dark | `--text-muted` | `#7a8087` | `#8d9399` | 4.05 → **5.21** on `--surface-hover` |
+> | dark | `--loss` (money) | `#e5484d` | `#e7595d` | 4.13 → **4.61** on `--surface-hover` |
+> | AI | `--text-faint` | `#6e7681` | `#7d858e` | 3.76 → **4.62** on `--surface-hover` |
+> | AI | `--text-muted` | `#7a8087` | `#888e94` | 4.33 → **5.22** on `--surface-hover` |
+>
+> `python3 audit-2026-10/contrast-audit.py .` — the instrument this finding cites, unchanged — now
+> reports `AA failures: 0 (themes=3, pairs checked=150)` and **exits 0**. Widen the denominators: that
+> is 10 text roles × 5 surfaces × 3 palettes, and it is the *palette*; the rendered pages are measured
+> separately by `contrast-rendered.mjs`.
+>
+> **What moved as a consequence, because a token has more than one copy.** `--slate-500-rgb`,
+> `--slate-600-rgb` and `--slate-700-rgb` in both palettes were re-derived from the new role values
+> (that is the F-43 pairing, and `design_tokens.test.ts` asserts it). `frontend/src/lib/tokenColor.ts`
+> carries the historical literals it falls back to when there is no computed style (jsdom, SSR) and
+> two of them moved with the palette. `scripts/frontend_token_codemod.py`'s `APPROVED_OPTION_A` records
+> the value each retune was approved against, and the repository's own
+> `tests/unit/test_frontend_token_codemod.py` refuses a stale one — it failed on the first run of this
+> change and was satisfied by updating the record, which is the control working.
+>
+> **The control that can fail.** The finding's proposed regression test is now the first block of
+> `frontend/src/test/design_tokens.test.ts`: every one of the 10 text roles against every one of the 5
+> surfaces, in all three theme blocks, ≥ 4.5:1 — using `contrastRatio`/`TEXT_FLOOR` from
+> `src/hub/a11yContrast.ts`, the helper the hub's own gate uses, so there is one WCAG implementation
+> rather than two. It resolves an undeclared token through the base block the way the cascade does, and
+> it **refuses** a token written in a form it cannot measure rather than skipping the pair (a skipped
+> pair is a pair that cannot fail). It ships with a self-test that proves it can go red, and with
+> `inject_colour_token_defects.py` (**9 injected · 7 caught · 2 stayed green · 0 survived**), which puts
+> four of these exact values back one at a time and shows each one being caught by name.
+>
+> **Declared limit, so the 0 is not read as more than it is.** Three tokens are deliberately not in the
+> measured set: `--on-danger`, `--accent-ink` and `--q-on-accent` are ink for text sitting ON a filled
+> chip, so measuring them against the page ground is a category error — against `--bg` they score ~1:1
+> and mean nothing. Their pairs (ink on `--loss`, ink on `--accent`, ink on `--q-mine`) are a separate
+> table this instrument does not yet cover; that is unfinished, not passing. The 150 pairs above are
+> text-on-ground only.
+
 **Class:** confirmed defect (colour/contrast) · **Confidence:** high (computed from the tokens,
 usage-counted) · **Blocked by:** nothing
 
@@ -587,7 +639,7 @@ usage-counted) · **Blocked by:** nothing
     **nothing**: no contrast assertion on the app palette exists.
   ⇒ A page can be built entirely from `<4.5:1` theme tokens on 40 page files and the suite stays
   green. This is the same "a passing test does not prove the flow" pattern the audit brief calls out.
-- **Correction (proposed, not applied):** darken light-theme `--text-faint`/`--gain`/`--warn`/
+- **Correction (APPLIED 2026-10-14 — see the fix record above for the values):** darken light-theme `--text-faint`/`--gain`/`--warn`/
   `--accent` (or lighten the `--sunken` well) until each pair clears 4.5:1, keeping the semantic
   meaning of gain/loss. **Regression test:** extend `design_tokens.test.ts` with the same computation
   `hub_a11y.test.ts` already uses — every `--text*`/`--gain`/`--loss`/`--warn`/`--accent` × `--bg`/
@@ -830,6 +882,45 @@ async def follow_trader(trader_id: str, user: TokenPayload = Depends(get_current
 ---
 
 ## F-43 — Page headings and money figures are rendered with Tailwind's fixed slate palette, so in the light theme they are invisible (as low as 1.10:1)
+
+> **Fixed 2026-10-14.** The ramp is a per-theme variable now, and no call site was edited to make it
+> one. `tailwind.config.ts` maps all five stock neutral family names to a single `ramp` object whose
+> eleven steps are `rgb(var(--slate-N-rgb) / <alpha-value>)`; `frontend/src/index.css` declares those
+> triplets per theme — the dark values under `:root, [data-theme="dark"]`, the inverted values under
+> `:root[data-theme="light"]`, so one step keeps one role in both. The `--slate-*-rgb` steps are tied
+> to the semantic roles they stand for by assertion (`--slate-500-rgb` must equal `--text-muted`,
+> `--slate-600/-700` must equal `--text-faint`, and so on) rather than by a comment, because the ramp
+> is a second copy of the palette and a second copy drifts.
+>
+> **The `rgb(… / <alpha-value>)` form is load-bearing, not cosmetic.** Six call sites use a Tailwind
+> opacity modifier (`bg-slate-500/10`, `bg-slate-900/90`, `bg-slate-950/90`). Tailwind cannot compose
+> an alpha into a bare `var()` colour — it emits the colour and drops the modifier — so the triplet
+> form is what keeps `/90` meaning 90 %. Measured in the built stylesheet: `.bg-slate-900\/90` was a
+> fixed `#14171be6` (a dark-theme value, opaque to the prefix "90"), and is now
+> `rgb(var(--slate-900-rgb) / .9)`.
+>
+> **Rendered evidence, same instrument, same method, light theme forced: 419 → 248 below-floor
+> elements on the six heaviest routes** (`contrast-rendered.mjs`, `FORCE_THEME=light`; `/portfolio`
+> 83→35, `/pnl` 48→16, `/terminal` 73→34, `/trade` 68→39, `/superadmin` 102→79, `/dashboard` 45→45).
+> `/dashboard` did not move under this fix alone because its failures were never the light shades —
+> they were the mid-ramp steps and the token band, which is F-38, fixed the same day.
+>
+> **The controls that can fail.** Four assertions in `design_tokens.test.ts` (the ramp is declared as a
+> triplet in every theme; every family name points at the shared variable and the declaration holds no
+> hex; each step equals the role token it stands for; the ramp is inverted between themes rather than
+> repeated). `page_titles_and_money_follow_the_theme.test.tsx` keeps both halves of the original case —
+> that the literal ramp is gone from the config, **and** that what replaced it measures ≥4.5:1 where
+> the literal measured 1.12:1 — so undoing the fix fails a test rather than passing quietly. And
+> because all of that reads source, `audit-2026-10/browser/theme-ramp-render.mjs` boots the platform,
+> pins each theme, and reads the **computed colour of a real element** carrying the class
+> (**PASS**, both themes: `.text-slate-500` computes to `rgb(141, 147, 153)` under dark and
+> `rgb(100, 96, 88)` under light).
+> `inject_colour_token_defects.py` — **9 injected · 7 caught · 2 stayed green · 0 survived**
+> (`design/colour-token-injected-defects.json`); `inject_ramp_render_defect.py` puts the eleven
+> literals back, **rebuilds**, and shows the rendered harness refusing it — **1 injected · 1 caught ·
+> 0 survived** (`design/colour-ramp-rendered-injected-defect.json`). The two that must stay green are
+> the ones that are not defects: a comment quoting the old values, and a redeclared step written with
+> different spacing.
 
 **Class:** confirmed defect (colour + theming) · **Confidence:** high for the mechanism and the rendered
 values; the register is heavy on this one even though it is "only" colour, because of *what* is invisible ·

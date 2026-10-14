@@ -6,11 +6,22 @@
  * recorded as a hypothesis; it is not a hypothesis any more:
  *
  *   `frontend/tailwind.config.ts` re-aims Tailwind's neutral ramps at literal
- *   hexes ("Obsidian & Gold stock-palette remap"), so `text-slate-100` is
- *   `#e8e6e1` — a *fixed* light grey with no `[data-theme]` variant. On the dark
- *   ground (`--bg: #0e1013`) it reads at 15.3:1. On the light ground
- *   (`--bg: #f4f2ee`) it reads at 1.12:1. The theme toggle changes nothing for
- *   any element painted with those classes.
+ *   hexes ("Obsidian & Gold stock-palette remap"), so `text-slate-100` was the
+ *   ramp's own step 100 — a *fixed* light grey with no `[data-theme]` variant.
+ *   On the dark ground it read at 15.3:1. On the light ground it read at
+ *   1.12:1: the theme toggle changed nothing for any element painted with those
+ *   classes.
+ *
+ * **Fixed 2026-10-14.** The ramp is now `rgb(var(--slate-*-rgb) / <alpha-value>)`,
+ * declared per theme in `index.css` and inverted in light, so one step keeps one
+ * role and the ~500 call sites across 43 files follow the theme without being
+ * edited. This file keeps the two assertions that made the case — that the
+ * literal is gone from the config, and that what replaced it is legible where the
+ * literal was not — because a fix whose justification is deleted cannot be
+ * re-checked. The rendered proof lives in
+ * `audit-2026-10/browser/theme-ramp-render.mjs` (computed colour of a real
+ * element, both themes), and the palette-level floors in
+ * `design_tokens.test.ts`.
  *
  * This file is the regression gate, and it is deliberately made of two kinds of
  * assertion:
@@ -64,8 +75,14 @@ const ratio = (a: string, b: string) => {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 };
 
-/** The declared value of `--name` in the rule introduced by `marker`. */
-function token(marker: string, name: string): string {
+/**
+ * The body of the LAST rule introduced by `marker`, brace-balanced.
+ *
+ * Extracted so the triplet reader below shares one implementation: a second
+ * brace-walker is a second thing to get subtly wrong, and the two would then
+ * disagree about which text a declaration was read from.
+ */
+function cssBlock(marker: string): string {
   const re = new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{', 'g');
   let m: RegExpExecArray | null = null;
   let last: RegExpExecArray | null = null;
@@ -78,13 +95,34 @@ function token(marker: string, name: string): string {
     else if (CSS[i] === '}') depth--;
     i++;
   }
-  const block = CSS.slice(start, i - 1);
+  return CSS.slice(start, i - 1);
+}
+
+/** The declared value of `--name` in the rule introduced by `marker`. */
+function token(marker: string, name: string): string {
+  const block = cssBlock(marker);
   // `noUncheckedIndexedAccess` is on in this repository's tsconfig, so a capture
   // group is `string | undefined` and must be narrowed explicitly.
   const found = block.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
   const value = found?.[1];
   if (value === undefined) throw new Error(`--${name} is not declared in ${marker}`);
   return value;
+}
+
+/**
+ * A `--slate-N-rgb` channel triplet, read from a theme block in index.css and
+ * converted to the hex form this file's own `ratio()` takes.
+ *
+ * The dark block's header is the two-line `:root,\n  [data-theme="dark"] {`,
+ * so the markers are the attribute selectors the two-line form still contains.
+ */
+function triplet(theme: 'light' | 'dark', name: string): string {
+  const block = cssBlock(theme === 'light' ? ':root[data-theme="light"]' : '[data-theme="dark"]');
+  const found = block.match(new RegExp(`--${name}:\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)`));
+  if (!found) throw new Error(`--${name} is not declared as a triplet in the ${theme} theme`);
+  const channels = [found[1], found[2], found[3]];
+  if (channels.some((c) => c === undefined)) throw new Error(`--${name} did not resolve to three channels`);
+  return '#' + channels.map((c) => Number(c).toString(16).padStart(2, '0')).join('');
 }
 
 /** A step of the stock-palette remap, read from tailwind.config.ts. */
@@ -132,16 +170,42 @@ describe('the theme tokens the titles and figures now use', () => {
     });
   }
 
-  it('the fixed palette value that caused F-43 is unreadable on the light ground', () => {
-    // Not decoration: this is the measurement that justifies the change, and it
-    // fails loudly if the ramp is ever re-aimed at theme variables.
-    const slate100 = palette('slate', 100);
+  it('the fixed ramp is gone from the config, and what replaced it measures the other way round', () => {
+    // This test used to read #e8e6e1 out of `tailwind.config.ts` and assert it
+    // measured 1.12:1 on the light ground — the measurement that justified the
+    // change, and a tripwire against re-aiming the ramp at theme variables.
+    // The ramp WAS re-aimed at theme variables on 2026-10-14, which is the fix;
+    // so the literal is gone from the config by design and the same measurement
+    // is now made against the palette, where the values live.
+    //
+    // Both halves matter. The first asserts the defect cannot come back; the
+    // second asserts the replacement is actually legible, so "the ramp is a
+    // variable now" cannot be satisfied by a variable holding a bad value.
+    expect(() => palette('slate', 100), 'a literal ramp is back in tailwind.config.ts').toThrow(
+      /ramp not found|not found in tailwind\.config\.ts/,
+    );
+    expect(TW).toContain('rgb(var(--slate-100-rgb) / <alpha-value>)');
+
     const lightBg = token(':root[data-theme="light"]', 'bg');
-    const r = ratio(slate100, lightBg);
-    expect(slate100.toLowerCase()).toBe('#e8e6e1');
-    expect(r, `slate.100 ${slate100} on the light ground ${lightBg} measures ${r.toFixed(2)}:1`).toBeLessThan(2);
+    // The light theme's own step 100 — dark ink on the light ground.
+    const lightStep = triplet('light', 'slate-100-rgb');
+    expect(
+      ratio(lightStep, lightBg),
+      `the light theme's slate-100 ${lightStep} on its own ground ${lightBg} is ` +
+        `${ratio(lightStep, lightBg).toFixed(2)}:1`,
+    ).toBeGreaterThanOrEqual(4.5);
+
+    // And the dark palette's step 100 is the ink the fixed ramp painted in BOTH
+    // themes. On the light ground it is still unreadable — which is the
+    // historical measurement, kept alive without needing the literal.
+    const darkStep = triplet('dark', 'slate-100-rgb');
+    const r = ratio(darkStep, lightBg);
+    expect(
+      r,
+      `the dark palette's slate-100 ${darkStep} on the light ground ${lightBg} measures ${r.toFixed(2)}:1`,
+    ).toBeLessThan(2);
     // …and it is fine on the dark one, which is exactly why the defect hid.
-    expect(ratio(slate100, token('[data-theme="dark"]', 'bg'))).toBeGreaterThan(10);
+    expect(ratio(darkStep, token('[data-theme="dark"]', 'bg'))).toBeGreaterThan(10);
   });
 });
 

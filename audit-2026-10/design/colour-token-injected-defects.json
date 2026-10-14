@@ -1,0 +1,97 @@
+{
+  "harness": "audit-2026-10/inject_colour_token_defects.py",
+  "suite": "frontend/src/test/design_tokens.test.ts",
+  "suite_as_vitest_names_it": "src/test/design_tokens.test.ts",
+  "rule": "F-38: every text token clears 4.5:1 on every surface, in every theme block. F-43: the neutral ramp is a per-theme variable and each step carries the value of the role token it stands for.",
+  "target": [
+    "frontend/src/index.css",
+    "frontend/tailwind.config.ts"
+  ],
+  "at": "2026-10-14T05:21:15.312999+00:00",
+  "injected": 9,
+  "caught": 7,
+  "expected_green": 2,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "F-38: light --text-faint goes back to #7d786f (3.65:1 on the sunken well)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-38: light --gain goes back to #178a50 (the money colour, 3.65:1)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-38: dark --text-muted goes back to #7a8087 (4.19:1 on --raised)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-38: AI surface --text-faint goes back to #6e7681 (3.76:1 on surface-hover)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-43: a light ramp step stops carrying the role token's value",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-43: the light theme stops declaring a ramp step (slate-100)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-43: a neutral family goes back to a literal ramp instead of the variable",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m427|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
+        "    \u001b[90m428|\u001b[39m       )\u001b[33m;\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "a COMMENT states the old failing value \u2014 prose is not a declaration",
+      "expected": "GREEN",
+      "result": "GREEN",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": []
+    },
+    {
+      "label": "a ramp step is redeclared with different spacing (tolerated, not a defect)",
+      "expected": "GREEN",
+      "result": "GREEN",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": []
+    }
+  ],
+  "note": "Each injection was applied alone against a hash-verified backup and restored before the next; the tree was compared by hash after every restore, and the suite was re-run green from the restored sources. Two of the nine must NOT be caught: a comment quoting the old failing values (prose is not a declaration) and a redeclared ramp step with different spacing."
+}

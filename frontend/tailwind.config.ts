@@ -1,5 +1,22 @@
 import type { Config } from 'tailwindcss';
 
+/** The eleven steps of the neutral ramp, as CSS variables declared per theme in
+ *  `src/index.css`. Declared once so the five stock family names that share it
+ *  cannot drift apart — see the F-43 note below. */
+const ramp = {
+  50:  'rgb(var(--slate-50-rgb) / <alpha-value>)',
+  100: 'rgb(var(--slate-100-rgb) / <alpha-value>)',
+  200: 'rgb(var(--slate-200-rgb) / <alpha-value>)',
+  300: 'rgb(var(--slate-300-rgb) / <alpha-value>)',
+  400: 'rgb(var(--slate-400-rgb) / <alpha-value>)',
+  500: 'rgb(var(--slate-500-rgb) / <alpha-value>)',
+  600: 'rgb(var(--slate-600-rgb) / <alpha-value>)',
+  700: 'rgb(var(--slate-700-rgb) / <alpha-value>)',
+  800: 'rgb(var(--slate-800-rgb) / <alpha-value>)',
+  900: 'rgb(var(--slate-900-rgb) / <alpha-value>)',
+  950: 'rgb(var(--slate-950-rgb) / <alpha-value>)',
+} as const;
+
 const config: Config = {
   darkMode: ['class', '[data-theme="dark"]'],
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -22,31 +39,30 @@ const config: Config = {
         // the token values instead of re-editing ~100 components. Same hue
         // ROLE, different paint: blues/golds for actions, the obsidian ramp
         // for neutrals, gain/loss/warn for state.
-        slate: {
-          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
-          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
-          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
-        },
-        gray: {
-          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
-          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
-          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
-        },
-        zinc: {
-          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
-          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
-          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
-        },
-        neutral: {
-          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
-          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
-          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
-        },
-        stone: {
-          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
-          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
-          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
-        },
+        //
+        // THE NEUTRAL RAMP IS A VARIABLE NOW, NOT A LITERAL — that is F-43.
+        // It was eleven fixed hex values: a dark palette whatever theme was
+        // on, so `text-slate-100` (#e8e6e1) on the light theme's ground
+        // (#f4f2ee) measured 1.09:1 — invisible, on 93 of 96 routes, with no
+        // user action needed to reach it, because ThemeContext resolves
+        // stored preference -> OS preference -> dark. The ramp reads
+        // `--slate-*-rgb`, declared per theme in src/index.css and inverted
+        // in light, so one step keeps one role, every existing call site
+        // follows the theme, and the `[data-surface="ai"]` subtree follows
+        // its own.
+        //
+        // `rgb(… / <alpha-value>)` is required, not decorative: six call
+        // sites use an opacity modifier (`bg-slate-500/10`, `bg-slate-900/90`)
+        // and Tailwind cannot compose an alpha into a bare `var()` colour —
+        // it emits the colour and silently drops the modifier.
+        slate: ramp,
+        // The same ramp under its other four stock names, so a page that
+        // reaches for `text-gray-400` follows the theme exactly as
+        // `text-slate-400` does. One declaration above, five names.
+        gray: ramp,
+        zinc: ramp,
+        neutral: ramp,
+        stone: ramp,
         blue: {
           50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
           400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',

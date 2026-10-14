@@ -21,12 +21,28 @@ fall**, per file, and a file that reaches zero is deleted from the baseline
 rather than left at 0.
 
 Scope, stated as a denominator: every `text-(slate|gray|zinc|neutral|stone)-
-{50,100,200,300}` occurrence under `frontend/src/`, in `.tsx`, `.ts` and `.css`.
-Those five ramps are the same fixed values in `tailwind.config.ts`, so a use of
-any of them is a use of a colour that cannot follow `[data-theme]`. The three
-lighter steps (`50/100/200/300`) are the ones that flip from "near-white on
-near-black" to "near-white on near-white"; the `400`–`950` steps are legible on
-the light ground and are not counted here.
+{50,100,200,300}` occurrence under `frontend/src/`, in `.tsx`, `.ts` and `.css`,
+**in code**. Comments are blanked before counting (offset-preserving, newlines
+kept): a comment is not a call site, and counting prose makes the number say
+something that is not true of the product. That is not hypothetical — the F-43
+note in `index.css` names four of these classes while explaining why they can no
+longer fail, and reading it as five new uses reported "the fixed palette grew"
+about a change that added no use at all. `frontend/src/index.css` was re-baselined
+from 5 to 4 for the same reason: one of the five was the pre-existing comment at
+the top of the components layer.
+
+**The premise changed on 2026-10-14, and the classes are no longer a legibility
+defect.** Until then those five ramps WERE the fixed values in
+`tailwind.config.ts`, and a use of any of them was a use of a colour that could
+not follow `[data-theme]` — `text-slate-100` measured 1.09:1 on the light ground.
+The ramp is now `rgb(var(--slate-*-rgb) / <alpha-value>)`, declared per theme and
+inverted in light, so every step follows the theme and every text step clears
+4.5:1 on every ground in both themes (`design_tokens.test.ts` measures it, and
+`audit-2026-10/browser/theme-ramp-render.mjs` reads the computed colour out of a
+real browser). What remains is the *second-vocabulary* debt: `text-slate-200` and
+`--text-dim` are two names for one role, so a page can drift without anyone
+choosing to. That is a consistency measure, not a legibility one, and it is why
+the number may still only fall.
 
     python scripts/frontend_light_palette_ratchet.py            # report
     python scripts/frontend_light_palette_ratchet.py --check    # gate (exit 1 on a rise)
@@ -71,6 +87,25 @@ def _iter_sources():
         yield path
 
 
+def _without_comments(path: Path, text: str) -> str:
+    """`text` with comment bodies blanked, offsets and newlines preserved.
+
+    A comment is not a call site. Blanking rather than deleting keeps any
+    line/column a downstream message reports pointing at the real file.
+    """
+    blank = lambda m: re.sub(r"[^\n]", " ", m.group(0))  # noqa: E731 - local, one shape
+    text = re.sub(r"/\*.*?\*/", blank, text, flags=re.S)
+    if path.suffix != ".css":
+        # `//` to end of line, but not the `//` of a URL in a string: a `:` or
+        # `/` immediately before means it is part of `https://` or a path, and
+        # stripping there would delete the rest of a line that may carry a real
+        # use. A `//` inside a string literal that is not a URL is still counted
+        # as a comment — the failure direction is a smaller number, and this is
+        # a ratchet whose baseline was taken with the same rule.
+        text = re.sub(r"(?<![:/])//[^\n]*", blank, text)
+    return text
+
+
 def count_current() -> dict[str, int]:
     """Occurrences per file, repo-relative, files with zero omitted."""
     counts: dict[str, int] = {}
@@ -79,7 +114,7 @@ def count_current() -> dict[str, int]:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:  # pragma: no cover — a binary under src/
             continue
-        n = len(PATTERN.findall(text))
+        n = len(PATTERN.findall(_without_comments(path, text)))
         if n:
             counts[str(path.relative_to(REPO))] = n
     return counts

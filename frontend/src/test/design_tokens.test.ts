@@ -40,6 +40,10 @@
  */
 
 import { describe, it, expect } from 'vitest';
+// The finding (F-38) named this helper as the working model to copy: it is
+// the repository's one WCAG implementation, already tested against the
+// published anchors in hub_a11y.test.ts.
+import { contrastRatio, TEXT_FLOOR } from '../hub/a11yContrast';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
@@ -282,5 +286,189 @@ describe('design tokens — index.css', () => {
     expect(CSS).toContain('prefers-reduced-motion');
     // And the rule must actually zero the declared durations, not merely exist.
     expect(CSS).toMatch(/--dur-fast:\s*0/);
+  });
+});
+
+/**
+ * ── F-38: the palette's own pairs, measured rather than asserted ─────────────
+ *
+ * `hub_a11y.test.ts` has done exactly this computation since it was written —
+ * for the hub's private palette (`src/hub/a11yContrast.ts`), which reads
+ * `index.css` nowhere. `--text-faint` was consumed by 40 page files and 0 hub
+ * files, so the one contrast gate in the repository measured a palette the
+ * pages do not use, and the app-wide palette shipped **35 pairs under 4.5:1**:
+ * light 19, dark 9, the AI surface 7. The worst were `--text-faint` 3.65:1 and
+ * `--gain`/money 3.65:1 on the `--sunken` well, in the sizes the same file sets
+ * to `--fs-label` 11.5px and `--fs-micro` 10.5px — far under WCAG's 18.66px
+ * large-text threshold, so the 3:1 allowance did not apply to any of them.
+ *
+ * The gate existed and passed because it measured the wrong palette. This is
+ * the same computation pointed at the palette every page actually uses, using
+ * the helper that already existed.
+ */
+describe('F-38 — every text token clears AA on every surface it can land on', () => {
+  const TEXT_TOKENS = [
+    '--text-strong', '--text', '--text-dim', '--text-muted', '--text-faint',
+    '--gain', '--loss', '--warn', '--accent', '--link',
+  ];
+  const SURFACES = ['--bg', '--surface', '--raised', '--sunken', '--surface-hover'];
+
+  /**
+   * Resolve a token the way the cascade does: a scoped block that does not
+   * redeclare it inherits the base value, which is why the AI surface's money
+   * colours are the base ones and why this cannot simply skip a missing key.
+   */
+  const palette = (scoped: Map<string, string>) => (name: string): string => {
+    const raw = scoped.get(name) ?? base.get(name);
+    if (raw === undefined) throw new Error(`${name} is declared in no theme block`);
+    // The ratio helper reads hex. A token written as rgba() would be silently
+    // unmeasurable, so refuse rather than skip it: a skipped pair is a pair
+    // that cannot fail.
+    const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(raw);
+    if (!m) throw new Error(`${name} is ${raw}; this gate measures hex colours only`);
+    return raw;
+  };
+
+  const themes: Array<[string, Map<string, string>]> = [
+    [':root, [data-theme="dark"]', base],
+    ['[data-theme="light"]', light],
+    ['[data-surface="ai"]', ai],
+  ];
+
+  it.each(themes)('%s: no token on any surface is below the floor', (_themeName, scoped) => {
+    const value = palette(scoped);
+    const failures: string[] = [];
+    for (const token of TEXT_TOKENS) {
+      for (const surface of SURFACES) {
+        if (token === surface) continue;
+        const ratio = contrastRatio(value(token), value(surface));
+        if (ratio < TEXT_FLOOR) {
+          failures.push(`${token} ${value(token)} on ${surface} ${value(surface)} = ${ratio.toFixed(2)}:1`);
+        }
+      }
+    }
+    expect(
+      failures,
+      `these token pairs cannot reach ${TEXT_FLOOR}:1 wherever they are used at body size:\n  ${failures.join('\n  ')}`,
+    ).toEqual([]);
+  });
+
+  it('the instrument can fail — the other theme’s ink on this ground is caught', () => {
+    // The gate above is a loop over a list; if the list, the helper or the
+    // floor were mis-wired it would pass on any palette at all, and "the
+    // palette is AA" would be an assertion rather than a measurement. The
+    // defect class this file exists for is *one theme's ink landing on the
+    // other theme's ground*, so the control is proved against exactly that
+    // rather than against a literal hex: the base (dark) palette's brightest
+    // text, measured on the light palette's raised surface.
+    const crossTheme = contrastRatio(base.get('--text-strong')!, light.get('--surface')!);
+    expect(
+      crossTheme,
+      'the dark palette’s strongest text scores as legible on the light palette’s surface — either index.css stopped overriding one of these in [data-theme="light"], or this gate cannot see the difference',
+    ).toBeLessThan(TEXT_FLOOR);
+    // and the same pair measured inside its own theme must pass, so the check
+    // above cannot be satisfied by the helper collapsing to a constant.
+    expect(contrastRatio(base.get('--text-strong')!, base.get('--surface')!)).toBeGreaterThanOrEqual(TEXT_FLOOR);
+  });
+});
+
+/**
+ * ── F-43: the neutral ramp is a variable, and it stays one ───────────────────
+ *
+ * ~500 call sites across 43 files are written against Tailwind's stock neutral
+ * families. `tailwind.config.ts` re-aims all five of them at one ramp, and that
+ * ramp was eleven fixed hex values — a dark palette whatever theme was on. On
+ * the light theme's ground, `text-slate-100` resolved to the ramp's own step 100
+ * — the DARK palette's brightest ink — which is **1.09:1**. The page title and
+ * the account balance, invisible, for any user
+ * whose OS is in light mode — and `ThemeContext` resolves stored preference →
+ * OS preference → dark, so it is the default state for most desktops.
+ *
+ * The ramp now reads `--slate-*-rgb`, declared per theme and inverted in light,
+ * so one step keeps one role and no call site had to be edited. These rules are
+ * what stops it becoming a literal again: the failure mode was not a wrong
+ * colour, it was a colour that could not move.
+ */
+describe('F-43 — the neutral ramp follows the theme', () => {
+  const CONFIG = readFileSync(resolve(__dirname, '../../tailwind.config.ts'), 'utf8');
+  const STEPS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
+  const FAMILIES = ['slate', 'gray', 'zinc', 'neutral', 'stone'];
+
+  /** A `--slate-N-rgb` triplet as the hex a role token can be compared with. */
+  const tripletToHex = (triplet: string): string =>
+    '#' +
+    triplet
+      .trim()
+      .split(/\s+/)
+      .map((n) => Number(n).toString(16).padStart(2, '0'))
+      .join('');
+
+  it('declares every step as a triplet in every theme, so alpha still composes', () => {
+    for (const [themeName, scoped] of [
+      ['base', base],
+      ['light', light],
+    ] as Array<[string, Map<string, string>]>) {
+      for (const step of STEPS) {
+        const v = scoped.get(`--slate-${step}-rgb`);
+        expect(v, `--slate-${step}-rgb is missing from the ${themeName} palette`).toBeDefined();
+        expect(
+          v!.trim().split(/\s+/).map(Number).every((n) => Number.isInteger(n) && n >= 0 && n <= 255),
+          `--slate-${step}-rgb in ${themeName} is ${v}, not three 0-255 channels`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('points every neutral family at the variable, never at a literal', () => {
+    for (const family of FAMILIES) {
+      // `slate: ramp,` — one declaration shared by all five names, so they
+      // cannot drift apart the way five copies of the same ramp would.
+      expect(CONFIG, `${family} is not mapped to the shared ramp`).toMatch(
+        new RegExp(`^\\s*${family}:\\s*ramp,\\s*$`, 'm'),
+      );
+    }
+    // And the shared declaration itself must be variables throughout.
+    const rampBody = /const ramp = \{([\s\S]*?)\} as const;/.exec(CONFIG);
+    expect(rampBody, 'tailwind.config.ts has no `const ramp` declaration').not.toBeNull();
+    const body = rampBody![1]!;
+    expect(body).toContain('rgb(var(--slate-500-rgb) / <alpha-value>)');
+    expect(body).not.toMatch(/#[0-9a-fA-F]{6}/);
+  });
+
+  it('gives each step the value of the role it stands for', () => {
+    // The ramp is a second copy of the palette: `--slate-500-rgb` has to carry
+    // what `--text-muted` carries, or "text-slate-500 means muted" is only true
+    // until someone edits one of them. This is the pairing, asserted.
+    const roles: Record<string, string[]> = {
+      '50': ['--text-strong'], '100': ['--text-strong'],
+      '200': ['--text'], '300': ['--text'],
+      '400': ['--text-dim'],
+      '500': ['--text-muted'],
+      '600': ['--text-faint'], '700': ['--text-faint'],
+      '800': ['--raised'], '900': ['--surface'], '950': ['--bg'],
+    };
+    for (const [themeName, scoped] of [
+      ['light', light],
+      ['base', base],
+    ] as Array<[string, Map<string, string>]>) {
+      for (const [step, names] of Object.entries(roles)) {
+        const got = tripletToHex(scoped.get(`--slate-${step}-rgb`)!);
+        for (const name of names) {
+          const want = (scoped.get(name) ?? base.get(name))!.toLowerCase();
+          expect(got, `in the ${themeName} palette slate-${step} is ${got} but ${name} is ${want}`).toBe(want);
+        }
+      }
+    }
+  });
+
+  it('the ramp is inverted between themes, not merely repeated', () => {
+    // A ramp that "follows the theme" by being identical in both is the defect
+    // in a new costume. Every text step has to move.
+    for (const step of ['100', '200', '300', '400', '500', '600', '700']) {
+      expect(
+        base.get(`--slate-${step}-rgb`),
+        `slate-${step} is the same value in both themes — it cannot be following the theme`,
+      ).not.toBe(light.get(`--slate-${step}-rgb`));
+    }
   });
 });
