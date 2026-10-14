@@ -2,7 +2,11 @@
 
 **Audited commit:** `801245bb84a695d850ecb7affb9c93cce1810181`
 **Environment:** 2026-10-12 (Africa/Lagos), isolated audit instance — `APP_ENV=development`,
-SQLite `hopefx.db`, 1 uvicorn worker, Redis 6.2.14 on `localhost:6379` (no password),
+SQLite `hopefx.db`, 1 uvicorn worker, Redis 6.2.14 on `localhost:6379` (no password on that date;
+since the sandbox recycle the host runs the **emulated** stand-in, which takes the deployment's own
+`REDIS_PASSWORD` — F-88 — and still serves a client that never authenticates, a divergence a real
+`redis-server` does not have and which is recorded as **MC-18** exactly so it is never cited as a
+security claim),
 `RATE_LIMIT_DEFAULT_ENABLED=false`, headless Chromium 153, **emulated** viewport 1440×900.
 **Status:** the original register `F-01`…`F-30` was in `/home/user/hopefx-audit/` and was
 destroyed by the sandbox reset (see `HANDOVER.md`). Only its cross-cutting results survive, in
@@ -249,7 +253,9 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
   written. With the repository's own **emulated** Redis stand-in
   (`audit-2026-10/redis_protocol_standin.py`, labelled) reachable and `REDIS_PASSWORD` empty, the same
   two calls answered **200** and the operator journey completed; that run is labelled emulated evidence
-  and is not a substitute for the fix. The config half reproduced too: with the stand-in running but
+  and is not a substitute for the fix. (That run predates F-88, which taught the stand-in to take the
+  deployment's password: the empty password was a property of *that* run's setup, not of the stand-in
+  as it now ships. MC-18 carries the limit it does still have — it answers an unauthenticated client.) The config half reproduced too: with the stand-in running but
   `.env`'s `REDIS_PASSWORD` still set, the client logged
   `invalid username-password pair or user is disabled` and fell back to fakeredis — the same 503.
   **The correction below is now the next fix, not a suggestion.**
