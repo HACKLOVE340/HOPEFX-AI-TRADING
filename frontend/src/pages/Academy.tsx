@@ -441,7 +441,10 @@ const Academy: React.FC = () => {
       breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Academy' }]}
       width="wide"
       badge={
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: `${PLAN_COLORS[userPlan]}18`, color: PLAN_COLORS[userPlan], border: `1px solid ${PLAN_COLORS[userPlan]}40`, letterSpacing: 1 }}>
+        // F-123: `${colour}18` is a hex-alpha suffix — it only works while the
+        // colour is a literal, and it silently drops the ground when the value
+        // is a token.
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: `color-mix(in srgb, ${PLAN_COLORS[userPlan]} 10%, var(--surface))`, color: PLAN_COLORS[userPlan], border: `1px solid color-mix(in srgb, ${PLAN_COLORS[userPlan]} 35%, var(--surface))`, letterSpacing: 1 }}>
           {PLAN_LABELS[userPlan]}
         </span>
       }

@@ -677,8 +677,12 @@ export default function BotOperations() {
 function controlStyle(busy: boolean, tint = 'var(--link)'): React.CSSProperties {
   return {
     display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px',
-    borderRadius: 9, border: `1px solid color-mix(in srgb, ${tint} 45%, transparent)`,
-    background: `color-mix(in srgb, ${tint} 12%, transparent)`, color: tint,
+    borderRadius: 9, border: `1px solid color-mix(in srgb, ${tint} 45%, var(--surface))`,
+    // F-123: 12% of the tint over the card left --loss at 4.49:1 on its own
+    // wash in the dark theme — a hundredth short, which is still short. Mixed
+    // onto the surface rather than onto transparent so the ground is the same
+    // on any parent, and 8% clears it (4.73:1 dark, 5.41:1 light).
+    background: `color-mix(in srgb, ${tint} 8%, var(--surface))`, color: tint,
     cursor: busy ? 'progress' : 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
     opacity: busy ? 0.7 : 1,
   };

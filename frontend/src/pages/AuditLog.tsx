@@ -241,7 +241,7 @@ const AuditLog: React.FC = () => {
               <Microscope size="1em" aria-hidden /> Audit Progress
             </button>
             <button onClick={() => navigate('/security')}
-              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--loss) 12%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.12)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.12)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
             </button>
             <button onClick={() => navigate('/auto-heal')}

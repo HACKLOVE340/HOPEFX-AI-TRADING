@@ -179,8 +179,18 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       <button onClick={onSelect} style={{
         width: '100%', padding: '11px 0', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700,
         cursor: 'pointer', border: 'none', marginBottom: 24,
-        background: isActive ? accent + '22' : accent,
-        color: isActive ? accent : '#fff', transition: 'opacity 0.15s',
+        // F-123: `accent + '22'` was hex-alpha string surgery on a token (it
+        // silently produced `var(--link)22` — no tint at all), and the ink was
+        // a literal #fff on fills that are LIGHT in the dark theme: 1.80:1 on
+        // --link, 2.04 on --warn, 2.24 on --accent. PLAN_ON_ACCENT already
+        // carried the right pairing and was read one line above, unused.
+        background: isActive ? `color-mix(in srgb, ${accent} 22%, var(--surface))` : accent,
+        // The ACTIVE pill is a 22% tint of the plan colour, and the plan colour
+        // itself as ink on that tint measured 4.14:1 (the free plan's
+        // 'Current Plan'). --text-strong on the same tint: 9.6-10.2 dark,
+        // 13.7-13.9 light — and the card's 2px border already carries the plan
+        // colour, so nothing is lost.
+        color: isActive ? 'var(--text-strong)' : onAccent, transition: 'opacity 0.15s',
       }}>
         {isActive ? 'Current Plan' : isFree ? 'Get Started' : 'Upgrade'}
       </button>

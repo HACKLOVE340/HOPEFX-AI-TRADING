@@ -62,7 +62,10 @@ const PlanBadge: React.FC<{ plan: Plan; role: string }> = ({ plan, role }) => {
   return (
     <span style={{
       fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px', borderRadius: 4,
-      background: `${color}18`, color, border: `1px solid ${color}40`,
+      // F-123: same hex-alpha surgery as the academy chip; color-mix keeps the
+      // ground and the border when the plan colour is a token.
+      background: `color-mix(in srgb, ${color} 10%, var(--surface))`, color,
+      border: `1px solid color-mix(in srgb, ${color} 35%, var(--surface))`,
       textTransform: 'uppercase', letterSpacing: '0.05em',
     }}>
       {PLAN_LABELS[plan]}

@@ -204,7 +204,10 @@ export const PLAN_LABELS: Record<Plan, string> = {
 };
 
 export const PLAN_COLORS: Record<Plan, string> = {
-  free:         '#475569',
+  // F-123: #475569 is a slate literal, and it is read as an INK (the plan chip,
+  // the sidebar badge, the gate's heading): 2.38:1 on the dark theme's surface.
+  // --text-dim is the neutral role it was standing in for, in both themes.
+  free:         'var(--text-dim)',
   starter:      'var(--link)',
   professional: 'var(--accent)',
   enterprise:   'var(--link)',
