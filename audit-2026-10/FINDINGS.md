@@ -100,8 +100,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 61 | **F-119** a token referenced as `rgb(var(--info-rgb) / N)` was declared nowhere, so the fill painted nothing | found within a minute of the reference being introduced | `pages/Portfolio.tsx` `bg-[rgb(var(--info-rgb)/0.3)]`; `design_tokens.test.ts` listed the unresolved name rather than letting it render as empty | **FIXED** — `--info-rgb` declared beside `--info` in all three scopes (base, light, AI surface). |
 | 62 | **F-120** the Tailwind-500 status palette written as literals and veils — theme-blind by construction | measured 2026-10-14 | `/reliability` and `/system-reliability` **56 elements each, worst 1.1:1** (`statusBg()` returned `#052e16`/`#431407`/`#450a0a` in both themes under theme ink); `/status` a 14 % `--on-warn` veil over the warning banner at **3.94:1, from 5.20:1** without it; `/calendar` `#eab308` on `#ffffff` 1.92:1 | **FIXED** — 317 literals across 73 files mapped onto role tokens (`codemod_status_palette.py`), the reliability status helpers return role tokens and mix their chips onto `--surface`, the `settings/ui.tsx` Button kit went from `#1e293b` + `--text` (1.1:1) to themed variants; new gate `status_palette_tokens.test.ts` (4 assertions, can-fail proof, 16-file canvas ratchet). `/reliability` 56 → **0**, `/dashboard`,`/home`,`/portfolio`,`/support-console`,`/whitelabel`,`/trade` all **0**. |
 | 63 | **F-121** the instrument could not read a `color-mix()` ground | measured 2026-10-14 | Chromium computes a mixed colour as `color(srgb r g b / a)`; `parse()` knew only `rgb()` and `#hex`, so every mixed ground read as "no background" and the row was scored against an ancestor — the landing chips scored **5.58:1 against the white card behind them** instead of **4.25:1 against their own chip** | **FIXED** — `parse()` reads `color(srgb …)`; the five chips it exposed now mix onto `--surface` (measured 4.75–4.89:1) and a new rule refuses a chip whose ground is a translucent veil of its own ink. |
+| 64 | **F-122** a role ink painted on a surface that is not its own — 21 measured rows across 14 routes, one class of defect with fourteen faces | measured 2026-10-14 on the running build | `/tca` `#e7595d` on its own 10% tint **2.72:1**, and `tokenColor('--text-muted')` serving the **dark** `#8d9399` (3.10:1) on a white light-theme card ×2; `/indicators` `--border-strong` ground under `s.btn`'s white `--accent-ink` **1.93:1** (a border token has no ink partner); `/walk-forward` `--text` on a `--link` fill **2.53:1**; `/admin` `--text` on a solid `--warn` **2.90:1**; `/elite`+`/ab-testing` `--accent` on a 12 % accent veil **4.21:1**; `/mobile` `opacity:.5` on the whole control **2.47/2.60:1**; `/checkout` brand glyphs `#f7931a` **1.92:1**, `#26a17b` 3.25:1, `#627eea` 3.69:1; `/geopolitical` `--loss` on its own 10 % tint **4.29:1**; `/affiliate` bronze `#cd7f32` **3.14:1**; `/ai-chart-dashboard` `--q-mine` `#1063d0` **3.44:1** (an *unknown* regime — the API defaults it to `ranging`, so the fall-through is the common case); `/prop-firm` the kill-switch banner painting `--loss` **on `--loss`**; `/kyc` the active step's number in `--focus` on an `--accent` disc **1.32:1** | **FIXED 2026-10-14 — at the mechanism where one existed, otherwise per site.** Mechanism: `lib/tokenColor.ts` (291 call sites) cached one value per token *name*, so a read taken under one theme could be served under the other — the cache key now carries the live `data-theme`, the resolved element's identity, the token and the fallback, and an explicit element beats the `:root` guess (a `[data-surface="ai"]` page repaints the same names; root's light `--gain` is 2.3:1 on the AI ground `#101318`); 6 tests, the first of which fails on the old key. Light `--loss` `#bf353a` → `#b52f34` (4.29 → 4.71:1 on its own tint, 5.55 → 6.14:1 on white). New `--solid`/`--on-solid`/`--on-solid-dim` for the fixed dark brand surfaces — restated identically in the light block and now asserted by `design_tokens` — and `--coin-*`, brand marks whose *ink* flips per theme. Per site: `/tca` style objects to `var()` (the lightweight-charts options keep `tokenColor` — the library paints a canvas), the session chip off `c + '22'` hex-alpha string surgery onto `color-mix`, `#8b5cf6` → `--accent`; `/indicators` a raised ground + body ink; `/walk-forward` `--accent-ink` (6.36:1); `/admin` `--on-warn`/`--on-gain` by state; `/elite`,`/ab-testing` `--text`; `/mobile` `--on-solid`/`--on-solid-dim` + `aria-disabled`; `/kyc` the disc's own ink; `/affiliate` `--rank-bronze`; `/ai-chart-dashboard` `--info`; `/prop-firm` `--on-danger`/`--on-gain`; the nuclear panels `--on-gain`, `--text`, `--solid`; the superadmin rows inside their derived cap and the signal chip a solid role fill with its own on-colour. Verified: `npx tsc --noEmit` clean · 8 colour suites / 65 tests · `codemod_arbitrary_literals.py --check` → 0 · `npx vite build` exit 0 · frozen-build re-census run in this turn on the fixed instrument. |
 
-Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
+Methodology corrections `MC-1`…`MC-17` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
 caveated as a result.
@@ -4716,3 +4717,41 @@ redeclares a role without its on-fill partner fails.
 | 57 | **F-110 OPEN** a literal that reaches an ink position through a variable, and a dark literal panel under theme ink | measured 2026-10-14 | `/pattern-detector` **31** examples: `#f87171` on `#e7595d` (1.27:1) and `#4ade80` on `#2fbf71` (1.37:1) — ternaries and tone-map values the syntactic scan cannot see. `/observability` **23**: one literal dark terminal subtree, `pages/Trading.tsx:1063` `bg-[#060d18] text-slate-200`, renders under theme ink at 1.48:1. `/auto-heal` 1: `--loss` on a light red wash 4.45:1. |
 | 58 | **F-111 OPEN** a deliberately dark subtree in a light theme needs a scope, not literals | measured 2026-10-14 | `pages/Trading.tsx:1063`, `components/panels/NewsTicker.tsx:49`, `pages/GeopoliticalRiskPage.tsx:478`, `features/chart-bot/components/NuclearDashboard.tsx:208`, `NuclearExplainPanel.tsx:265`, `NuclearMobileView.tsx:199` and `features/chart-bot/utils/design-tokens.ts:14` all paint `#060d18` panels. With theme-aware ink inside them (F-107) they invert in the light theme: 1.48:1. F-100 answered this for the AI well with `[data-surface="ai"]`; the terminal needs the same answer, which is a design decision with an owner. |
 -->
+
+---
+
+## MC-17 — The band walk scrolled the window; every app page scrolls inside its own element
+
+**Not a defect in the product. It invalidated a census, and it is the reason the 2026-10-14 light pass
+reported fewer candidates than the retired 2026-10-13 pass on the pages with the most text.**
+
+`contrast-rendered.mjs` walked each page in bands with `window.scrollTo(0, y)`. Inside the app shell that
+call moves nothing: `div.app-shell-scroller` is a fixed-height box with its own `overflow`, so the
+document stayed exactly one viewport tall and the walk re-measured the first screen until it ran out of
+scroll. Nothing errored, nothing was skipped loudly, and the per-route verdict printed `below_live=0` —
+because the elements below the fold had never been asked.
+
+Measured directly, on the frozen build, with a per-band counter added for the purpose:
+
+| route | candidates | measured as reported | after the fix | unmeasured when the walk ended |
+|---|---|---|---|---|
+| `/observability` | 476 | **53** | **316** | **263** |
+| `/audit` | 53 | 53 | 53 | 0 |
+
+`/observability`'s document height read `900` at every band; after the fix it reads `2364` across 5 bands.
+The split that hid it is what makes the correction worth recording: **public routes scroll the document
+and were measured correctly** (`/landing`, `/terms` — `docH` grew, ratios were real), so the pages that
+had been audited most looked right while the page set that had been measured least was the one being
+under-counted. The sub-counts are now written into the JSON per route and per band
+(`band_log: [y, docH, items, unmeasured]`), so a walk that stops early is legible in its own artifact:
+a clean page and a short walk no longer print the same thing.
+
+Two consequences, applied rather than noted:
+
+* the 2026-10-14 light pass `…33f39b89` is **withdrawn as a count** — its rows are leads, not a floor,
+  and its `/nuclear` rows in particular were measured on pre-scope code (the mid-run `vite build`
+  split its vintage; a live probe on the frozen build shows the same 1m/5m/1h buttons inside
+  `div.contents[data-surface="ai"]` with `--link #d9be8c` on `--sunken #08090c`, which is a scope
+  applying, not a defect);
+* every number in this register that came from that pass is re-measured on a frozen build before it is
+  quoted as a count. The first re-measure is the frozen-build light + dark census of 2026-10-14.
