@@ -235,6 +235,24 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
         ],
         ["test_the_evidence_json_is_served_parsable"],
     ),
+    (
+        # The removed heuristic, restored verbatim from b7cbac5^: a run of a
+        # defective copy whose *file name* says "injected" was labelled a control
+        # and its failures explained away as the control working. A name is not
+        # evidence; a failing traversal must not be softened by what it is called.
+        "a file name, not a stated accounting, decides that a run was a control",
+        [
+            (
+                SURFACES,
+                '''            row["kind"] = "browser traversal (defective copy, accounting unstated)"
+            row["verdict_state"] = "unstated"''',
+                '''            row["kind"] = "browser traversal (defective copy)"
+            row["verdict"] = f"{row['verdict']} — on a deliberately defective copy; the failures are the control working"
+            row["verdict_state"] = "control"''',
+            ),
+        ],
+        ["test_only_a_stated_accounting_makes_a_run_a_control"],
+    ),
 ]
 
 

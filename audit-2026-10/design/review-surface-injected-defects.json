@@ -12,9 +12,9 @@
     }
   ],
   "suite": "tests/unit/test_review_surfaces_are_served_in_the_app.py",
-  "at": "2026-10-14T00:42:42.592899+00:00",
+  "at": "2026-10-14T00:46:31.268657+00:00",
   "worktree": "/tmp/review-surface-injection-worktree",
-  "injected": 12,
+  "injected": 13,
   "survived": [],
   "bad": 0,
   "verdict": "PASS",
@@ -141,6 +141,16 @@
       "result": "CAUGHT",
       "failed_tests": [
         "test_the_evidence_json_is_served_parsable"
+      ]
+    },
+    {
+      "label": "a file name, not a stated accounting, decides that a run was a control",
+      "expected": [
+        "test_only_a_stated_accounting_makes_a_run_a_control"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_only_a_stated_accounting_makes_a_run_a_control"
       ]
     }
   ]
