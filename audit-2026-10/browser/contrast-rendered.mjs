@@ -202,6 +202,37 @@ const MEASURE = async () => {
     return a;
   };
 
+  // A looping animation has no settled frame, so a single reading of it is a
+  // sample of whatever phase the run caught: the `LIVE` dot measured 2.81:1 on
+  // one light pass and 7.75:1 on another, and the difference was the sampler,
+  // not the page. For each element still mid-animation after settleAll, this
+  // steps its own animations across one iteration, keeps the alpha the reader
+  // would see at its weakest, and judges the element there. Animated text is
+  // then measured at its worst frame rather than sampled at an arbitrary one.
+  //
+  // Stated limit: this walks the element's OWN animations. An opacity animation
+  // on an ancestor of the text is not captured (the chain above still
+  // composites whatever opacity that ancestor happens to hold).
+  const worstFrame = new WeakMap();
+  const pinWorstFrame = (el) => {
+    if (worstFrame.has(el)) return worstFrame.get(el);
+    let lo = 1;
+    try {
+      const anims = el.getAnimations ? el.getAnimations() : [];
+      for (const a of anims) {
+        const dur = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming().duration : 0;
+        if (!dur || !isFinite(dur) || dur <= 0) continue;
+        for (let i = 0; i <= 8; i += 1) {
+          a.currentTime = (dur * i) / 8;
+          lo = Math.min(lo, effectiveAlpha(el));
+        }
+        a.currentTime = null;              // hand the animation back to the timeline
+      }
+    } catch { /* no Web Animations API: the live sample stands */ }
+    worstFrame.set(el, lo);
+    return lo;
+  };
+
   // WCAG 1.4.3 exempts inactive controls, and text over a background-image is
   // not resolvable from background-color alone. Both are classified rather than
   // silently counted, so the published number can exclude what the standard
@@ -272,7 +303,7 @@ const MEASURE = async () => {
     const bg = effectiveBg(el);
     // fade the glyph by its own alpha and by every ancestor's opacity, then
     // composite it over the ground it is drawn on
-    const alpha = fg.a * effectiveAlpha(el);
+    const alpha = fg.a * (worstFrame.has(el) ? worstFrame.get(el) : effectiveAlpha(el));
     const fgSolid = alpha < 1 ? over({ ...fg, a: alpha }, bg) : fg;
     // In view, settled, and still invisible: that is not a transient any more, it
     // is content the reader cannot reach. Counted apart from the contrast rows and
@@ -492,6 +523,12 @@ const MEASURE = async () => {
     // Settle whatever his band is animating before judging any of it, then measure.
     const weak = pending.filter((it) => effectiveAlpha(it.el) < 0.95);
     if (weak.length) await settleAll(weak.map((it) => it.el));
+    // Whatever is still moving is looping, and a loop never settles: pin it to
+    // its weakest frame so the verdict does not depend on the sample instant.
+    for (const it of pending) {
+      const a = effectiveAlpha(it.el);
+      if (a > 0.02 && a < 0.95) pinWorstFrame(it.el);
+    }
     for (const it of pending) {
       if (!it.el.isConnected) continue;
       if (effectiveAlpha(it.el) < 0.02) {
@@ -558,6 +595,7 @@ async function main() {
   const results = existsSync(outPath)
     ? JSON.parse(readFileSync(outPath, "utf8"))
     : { role, base: BASE, settle_ms: SETTLE_MS, forced_theme: FORCE_THEME || "(none)",
+       worst_frame: true,
         instrument: "computed styles, content-scoped, WCAG 2.1", pages: [] };
   const done = new Set(results.pages.map((p) => p.route));
 
