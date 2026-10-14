@@ -24,7 +24,9 @@ The domain→route mapping used for the "hidden capability" column is an explici
 dictionary in this file, not a guess made at render time: where a route has no
 entry, the column says `—` rather than borrowing another page's endpoints.
 """
-import json, os, sys
+import json
+import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_MD = os.path.join(HERE, "spec", "SCORECARD.md")
@@ -160,13 +162,12 @@ def main():
           "is the explicit dictionary in the generator; a route without an entry shows `—` rather than "
           "borrowing another page's endpoints.",
           "",
-          "**Swept so far: %d of %d routes** — the rest are pending, not clean." % (len(swept), len(rows)),
-          "",
+          f'**Swept so far: {len(swept):d} of {len(rows):d} routes** — the rest are pending, not clean.'          "",
           "| Route | Class | Chars | Ctl | Lnk | Tab | API | Hidden | Clicked | In place | Away | No change | Skipped | Verdict |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         md.append("| `%s`%s | %s | %d | %d | %d | %d | %d | %s | %s | %s | %s | %s | %s | %s |" % (
-            r["route"], "" if r["rendered"] == r["route"] else " →`%s`" % r["rendered"], r["class"], r["chars"],
+            r["route"], "" if r["rendered"] == r["route"] else " →`{}`".format(r["rendered"]), r["class"], r["chars"],
             r["controls"], r["links"], r["tabs"], r["api_calls"],
             r["hidden"] if r["hidden"] is not None else "—",
             r["clicked"] if r["clicked"] is not None else "—",
@@ -184,10 +185,10 @@ def main():
            "| Route | Hidden endpoints in its domain | Examples |", "|---|---|---|"]
     for r in sorted([x for x in rows if x["hidden"]], key=lambda x: -x["hidden"]):
         hits = hidden(r["route"])[1][:3]
-        md.append("| `%s` | %d | %s |" % (r["route"], r["hidden"], ", ".join("`%s`" % h for h in hits)))
+        md.append("| `%s` | %d | %s |" % (r["route"], r["hidden"], ", ".join(f"`{h}`" for h in hits)))
     md.append("")
     md.append("Routes with no domain mapping (their capability is not counted here, which is a gap in this "
-              "table rather than a clean bill): %s." % ", ".join("`%s`" % r["route"] for r in rows if r["hidden"] is None))
+              "table rather than a clean bill): {}.".format(", ".join("`{}`".format(r["route"]) for r in rows if r["hidden"] is None)))
     md.append("")
 
     open(OUT_MD, "w", encoding="utf-8").write("\n".join(md) + "\n")

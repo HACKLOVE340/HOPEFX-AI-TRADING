@@ -308,9 +308,18 @@ def _harnesses(root: Path) -> list[dict[str, Any]]:
         except (OSError, ValueError):
             rows.append({"name": path.name, "error": "unreadable", "href": f"/review/evidence/{path.name}"})
             continue
+        suite = payload.get("suite", path.name)
+        if isinstance(suite, (list, tuple)):
+            # A round may run more than one file, and the control that does says so
+            # with a list. Rendered raw it reached the page as a Python repr
+            # ("['src/test/a.tsx', 'src/test/b.tsx']"), which is a shape leaking into
+            # a surface rather than a name.
+            suite = ", ".join(str(item) for item in suite)
+        elif not isinstance(suite, str):
+            suite = path.name
         rows.append(
             {
-                "name": payload.get("suite", path.name),
+                "name": suite,
                 "harness": payload.get("harness", ""),
                 "injected": payload.get("injected"),
                 "survived": len(payload.get("survived") or []),

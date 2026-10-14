@@ -26,7 +26,9 @@ Drill-down is measured by the dedicated pass (browser/links.mjs + drilldown.mjs)
 so this pass scores 4 floors and prints F4 as "pending". The per-page drill-down
 verdict is joined in by depth/SUMMARY.md when that pass has run.
 """
-import json, os, re, sys
+import json
+import os
+import re
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -88,8 +90,8 @@ def main():
         agg["scored"] += 1
         for i, f in enumerate(flags):
             if not f:
-                agg["miss_f%d" % FLOOR_NUM[i]] += 1
-        agg["tier_%d" % score] += 1
+                agg[f'miss_f{FLOOR_NUM[i]:d}'] += 1
+        agg[f'tier_{score:d}'] += 1
         rows.append({
             "route": route, "score": score,
             "chars": r.get("chars_innerText"),
@@ -126,9 +128,9 @@ def main():
              3: ">=3 in-page controls",
              5: "explicit loading/empty/error/denied state"}
     for i in (1, 2, 3, 5):
-        md.append("| F%d | %s | %d of %d |" % (i, names[i], agg["miss_f%d" % i], agg["scored"]))
+        md.append(f'| F{i:d} | {names[i]} | {agg["miss_f%d" % i]:d} of {agg["scored"]:d} |')
     md.append("| F4 | drill-down link to a detail route | pending — measured by the link/drill-down pass |")
-    md += ["", "Scores (of the 4 floors scored in this pass; F4 pending): " + ", ".join("%d/4 = %d page%s" % (k, agg["tier_%d" % k], "" if agg["tier_%d" % k] == 1 else "s")
+    md += ["", "Scores (of the 4 floors scored in this pass; F4 pending): " + ", ".join(f'{k:d}/4 = {agg["tier_%d" % k]:d} page{"" if agg["tier_%d" % k] == 1 else "s"}'
                                       for k in sorted(int(k.split("_")[1]) for k in agg if k.startswith("tier_"))),
            "", "## Pages, weakest first", "",
            "| Route | Score (/4) | chars | tbl | canv | charts | btn | inp | links | headings | states |",
@@ -139,9 +141,9 @@ def main():
             r["btn"], r["inp"], r["lnk"], (r["heads"] or "—")[:60], r["markers"] or "—"))
     open(os.path.join(OUTDIR, "SUMMARY.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
 
-    print("routes scored: %d  failed captures: %d" % (agg["scored"], agg["capture_failed"]))
-    print("floor misses: " + ", ".join("F%d=%d" % (i, agg["miss_f%d" % i]) for i in (1, 2, 3, 5)))
-    print("scores: " + ", ".join("%d/4=%d" % (k, agg["tier_%d" % k])
+    print(f'routes scored: {agg["scored"]:d}  failed captures: {agg["capture_failed"]:d}')
+    print("floor misses: " + ", ".join(f'F{i:d}={agg["miss_f%d" % i]:d}' for i in (1, 2, 3, 5)))
+    print("scores: " + ", ".join(f'{k:d}/4={agg["tier_%d" % k]:d}'
                                  for k in sorted(int(kk.split("_")[1]) for kk in agg if kk.startswith("tier_"))))
     print("wrote depth/per-page.tsv and depth/SUMMARY.md")
 

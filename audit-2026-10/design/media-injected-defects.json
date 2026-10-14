@@ -1,0 +1,79 @@
+{
+ "harness": "audit-2026-10/browser/media-injection-control.py",
+ "control_script": "audit-2026-10/browser/media-injection-control.py",
+ "suite": [
+  "frontend/src/test/hub_media_depth.test.tsx",
+  "frontend/src/test/hub_media_workflow.test.tsx"
+ ],
+ "at": "2026-10-14T00:28:01.028121+00:00",
+ "baseline": {
+  "verdict": "PASS",
+  "runs": 1
+ },
+ "injected": 7,
+ "survived": [],
+ "bad": 0,
+ "verdict": "PASS",
+ "injections": [
+  {
+   "label": "mediaSource.ts guesses a kind for an extension it cannot state one for",
+   "expects": "refuses an extension it cannot state a kind for",
+   "result": "CAUGHT",
+   "failed_tests": [
+    "refuses an extension it cannot state a kind for, and lists what it accepts"
+   ]
+  },
+  {
+   "label": "VizMarks.tsx fabricates a duration of zero for a stream",
+   "expects": "treats a stream's infinite duration as an absence",
+   "result": "CAUGHT",
+   "failed_tests": [
+    "says not measured for what the browser did not report, and never prints a zero",
+    "treats a stream's infinite duration as an absence, not as 0:00"
+   ]
+  },
+  {
+   "label": "VizMarks.tsx drops the media error code",
+   "expects": "names the media error code and what it means",
+   "result": "CAUGHT",
+   "failed_tests": [
+    "names the media error code and what it means",
+    "says the cause is not measured when no code was reported",
+    "distinguishes a network failure from a decode failure"
+   ]
+  },
+  {
+   "label": "VizMarks.tsx records load timing as zero instead of measuring it",
+   "expects": "reports an image's natural pixels and the time its metadata took",
+   "result": "CAUGHT",
+   "failed_tests": [
+    "reports an image's natural pixels and the time its metadata took",
+    "800');"
+   ]
+  },
+  {
+   "label": "VizMarks.tsx leaks the raw source through the tooltip",
+   "expects": "shows origin and file, and withholds a signed query string",
+   "result": "CAUGHT",
+   "failed_tests": [
+    "shows origin and file, and withholds a signed query string"
+   ]
+  },
+  {
+   "label": "VizMarks.tsx leaks the raw source through the file tooltip",
+   "expects": "shows origin and file, and withholds a signed query string",
+   "result": "CAUGHT",
+   "failed_tests": [
+    "shows origin and file, and withholds a signed query string"
+   ]
+  },
+  {
+   "label": "VizMarks.tsx calls an in-memory blob an app asset",
+   "expects": "does not call an in-memory recording an app asset",
+   "result": "CAUGHT",
+   "failed_tests": [
+    "does not call an in-memory recording an app asset"
+   ]
+  }
+ ]
+}

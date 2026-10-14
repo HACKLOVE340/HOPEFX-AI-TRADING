@@ -388,6 +388,43 @@ def test_only_a_stated_accounting_makes_a_run_a_control(tmp_path):
     assert "does not identify as a control" in unstated["measurement"]
 
 
+def test_a_harness_that_runs_two_files_is_named_not_printed(tmp_path):
+    """A list is data; a Python repr on the page is a leak of the reader's shape.
+
+    The media-depth control runs two suites and says so with a list. The page read
+    that field straight into the name and rendered `['src/test/a.tsx', ...]`.
+    """
+    from core.review_surfaces import _harnesses
+
+    design = tmp_path / "audit-2026-10" / "design"
+    design.mkdir(parents=True)
+    (design / "media-injected-defects.json").write_text(
+        json.dumps(
+            {
+                "suite": ["src/test/hub_media_depth.test.tsx", "src/test/hub_media_workflow.test.tsx"],
+                "harness": "audit-2026-10/browser/media-injection-control.py",
+                "injected": 7,
+                "survived": [],
+                "verdict": "PASS",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (design / "other-injected-defects.json").write_text(
+        json.dumps({"suite": 42, "injected": 1, "survived": [], "verdict": "PASS"}), encoding="utf-8"
+    )
+
+    rows = {row["name"]: row for row in _harnesses(tmp_path)}
+
+    media = next(row for name, row in rows.items() if "hub_media_depth" in name)
+    assert media["name"] == "src/test/hub_media_depth.test.tsx, src/test/hub_media_workflow.test.tsx"
+    assert "[" not in media["name"] and "'" not in media["name"]
+    assert media["verdict_state"] == "pass"
+
+    odd = next(row for name, row in rows.items() if name == "other-injected-defects.json")
+    assert odd["name"] == "other-injected-defects.json", "a non-string suite became the name"
+
+
 def test_a_short_line_is_what_the_table_needs():
     """The overflow half of the same defect, as a property of the text.
 

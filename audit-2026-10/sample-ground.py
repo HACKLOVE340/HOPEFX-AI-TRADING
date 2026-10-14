@@ -21,7 +21,9 @@ foreground. Then classify:
 
 Usage: .venv/bin/python sample-ground.py <contrast.json> <shots_dir>
 """
-import json, os, sys
+import json
+import os
+import sys
 from collections import Counter
 from PIL import Image
 
@@ -49,16 +51,25 @@ def ratio(a, b):
 
 
 def main():
-    src = sys.argv[1] if len(sys.argv) > 1 else "/tmp/c6q.json"
+    # The default input used to be /tmp/c6q.json: a file that exists on no machine
+    # after a reset, is named after nothing, and made this instrument unrunnable
+    # from the repository alone. The capture it wants is the one the committed
+    # browser probe writes, so that is the default, and a missing capture is named
+    # rather than raised as a FileNotFoundError nobody can act on.
+    src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "colour", "contrast-rendered.json")
     shots = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "colour", "shots")
-    d = json.load(open(src))
+    if not os.path.exists(src):
+        print(f"no capture at {src} — run browser/contrast-rendered.mjs, or pass a capture as the first argument")
+        return 2
+    with open(src, encoding="utf-8") as fh:
+        d = json.load(fh)
     out = []
     for p in d["pages"]:
         if not p.get("below_all"):
             continue
         shot = os.path.join(shots, p.get("screenshot") or "")
         if not os.path.exists(shot):
-            print("  (no screenshot for %s)" % p["route"])
+            print("  (no screenshot for {})".format(p["route"]))
             continue
         im = Image.open(shot).convert("RGB")
         W, H = im.size
@@ -96,17 +107,18 @@ def main():
                 verdict = "confirmed"
             cls[verdict] += 1
             rows.append({"text": e.get("text"), "fg": e["fg"], "computed_bg": e["bg"],
-                         "sampled_ground": "#%02x%02x%02x" % ground, "computed_ratio": e["ratio"],
+                         "sampled_ground": "#{:02x}{:02x}{:02x}".format(*ground), "computed_ratio": e["ratio"],
                          "sampled_ratio": round(sampled, 2), "verdict": verdict})
         out.append({"route": p["route"], "counts": dict(cls), "rows": rows})
         tot = sum(cls.values())
         print("  %-14s %3d checked | confirmed %3d | resolved %3d | indistinguishable %3d | out-of-range %2d"
               % (p["route"], tot, cls["confirmed"], cls["resolved"], cls["indistinguishable"], cls["out-of-range"]))
-    json.dump({"pages": out}, open(os.path.join(HERE, "colour", "ground-sampling.json"), "w"), indent=1)
+    with open(os.path.join(HERE, "colour", "ground-sampling.json"), "w", encoding="utf-8") as fh:
+        json.dump({"pages": out}, fh, indent=1)
     tc = sum(sum(v for k, v in p["counts"].items() if k == "confirmed") for p in out)
     tr = sum(sum(v for k, v in p["counts"].items() if k == "resolved") for p in out)
     ti = sum(sum(v for k, v in p["counts"].items() if k == "indistinguishable") for p in out)
-    print("\nTOTAL confirmed %d | resolved-as-passing %d | indistinguishable %d" % (tc, tr, ti))
+    print(f'\nTOTAL confirmed {tc:d} | resolved-as-passing {tr:d} | indistinguishable {ti:d}')
     print("wrote colour/ground-sampling.json")
     return 0
 

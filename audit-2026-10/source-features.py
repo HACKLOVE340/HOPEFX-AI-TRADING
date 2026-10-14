@@ -16,7 +16,9 @@ Feature detection is deliberately literal (regex over the component's own file,
 plus files it imports one level deep in the same directory tree) and each hit is
 reported with a line number so it can be checked by hand.
 """
-import json, os, re, sys
+import json
+import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, ".."))
@@ -126,7 +128,7 @@ def main():
             vals = [str(r.get(c, "") or "") for c in ["route", "component", "file_resolved", "loc", "navigate_target"]]
             for f in FEATURES:
                 v = (r.get("features") or {}).get(f[0])
-                vals.append(("L%s" % ",".join(map(str, v["lines"]))) if v and v["present"] else "")
+                vals.append(("L{}".format(",".join(map(str, v["lines"])))) if v and v["present"] else "")
             fh.write("\t".join(vals) + "\n")
     json.dump(js, open(os.path.join(OUT, "page-features.json"), "w", encoding="utf-8"), indent=1)
 
@@ -134,10 +136,10 @@ def main():
     print("routes mapped: %d (navigate/alias: %d, unresolved file: %d)"
           % (len(rows), sum(1 for r in rows if r["navigate_target"]),
              sum(1 for r in rows if not r["navigate_target"] and not r["file_resolved"])))
-    print("components scanned: %d" % len(resolved))
+    print(f'components scanned: {len(resolved):d}')
     for f in FEATURES:
         n = sum(1 for r in resolved if (r.get("features") or {}).get(f[0], {}).get("present"))
-        print("  %-14s %3d of %d   (%s)" % (f[0], n, len(resolved), f[2]))
+        print(f'  {f[0]:<14s} {n:3d} of {len(resolved):d}   ({f[2]})')
     print("wrote source/page-features.tsv and source/page-features.json")
 
 if __name__ == "__main__":

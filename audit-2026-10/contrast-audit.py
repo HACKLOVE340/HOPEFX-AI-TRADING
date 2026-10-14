@@ -11,7 +11,9 @@ foreground/background pair the audit cares about.
 Usage:  python3 contrast-audit.py [repo_root]
 Exit:   0 if no AA failure, 1 if any pair < 4.5:1
 """
-import re, sys, os
+import re
+import sys
+import os
 
 AA_TEXT = 4.5          # WCAG 2.1 SC 1.4.3 normal text
 # Token names as they actually exist in index.css. Inventing plausible names
@@ -32,7 +34,7 @@ def luminance(hexstr):
     if len(h) == 3:
         h = "".join(ch * 2 for ch in h)
     if len(h) != 6:
-        raise ValueError("not a hex colour: %r" % hexstr)
+        raise ValueError(f"not a hex colour: {hexstr!r}")
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
     return 0.2126 * srgb_to_lin(r) + 0.7152 * srgb_to_lin(g) + 0.0722 * srgb_to_lin(b)
 
@@ -116,8 +118,17 @@ def theme_blocks(css, origin=0, out=None, full=None):
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else ".."
+    # The default used to be "..", which is the repository root only when the
+    # caller happens to stand in audit-2026-10/. Run from the repository root —
+    # the way every other script in this directory is run — it resolved to
+    # /home/frontend/src/index.css and died with FileNotFoundError, so the
+    # instrument that measures the theme could not be run at all.
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(here)
     path = os.path.join(root, "frontend", "src", "index.css")
+    if not os.path.exists(path):
+        print(f"no theme file at {path} — pass the repository root as the first argument")
+        return 2
     raw = open(path, encoding="utf-8").read()
     # Comments are blanked to spaces (newlines kept) BEFORE any parsing: a
     # comment is not a declaration, but '/* below --bg: wells, inputs, code */'
@@ -128,12 +139,12 @@ def main():
                  lambda m: re.sub(r"[^\n]", " ", m.group(0)), raw, flags=re.S)
     blocks = theme_blocks(css)
     for sel, line, pal in blocks:
-        print("found theme block: %-42s index.css:%d  (%d hex tokens)" % (sel, line, len(pal)))
+        print(f'found theme block: {sel:<42s} index.css:{line:d}  ({len(pal):d} hex tokens)')
     found = {sel for sel, _, _ in blocks}
     required = ['[data-theme="dark"]', '[data-theme="light"]', '[data-surface="ai"]']
     missing = [r for r in required if not any(r in f for f in found)]
     if missing:
-        print("EXPECTED palettes missing: %s -- refusing to report" % missing)
+        print(f"EXPECTED palettes missing: {missing} -- refusing to report")
         return 2
     if len(blocks) < 3:
         print("EXPECTED 3 theme blocks, found %d -- refusing to report "
@@ -145,13 +156,13 @@ def main():
     unknown = [t for t in TARGETS + SURFACES
                if not any(t in pal for _, _, pal in blocks)]
     if unknown:
-        print("token names not found in any palette: %s -- refusing to report" % unknown)
+        print(f"token names not found in any palette: {unknown} -- refusing to report")
         return 2
     failures = 0
     per_theme = []
     for selector, line, pal in blocks:
         print("=" * 78)
-        print("theme %s  (index.css:%d)  bg=%s" % (selector, line, pal.get("--bg", "?")))
+        print(f'theme {selector}  (index.css:{line:d})  bg={pal.get("--bg", "?")}')
         n0 = failures
         for tgt in TARGETS:
             if tgt not in pal:
@@ -170,8 +181,8 @@ def main():
     print("=" * 78)
     print("AA failures: %d  (themes=%d, pairs checked=%d)"
           % (failures, len(blocks), len(TARGETS) * len(SURFACES) * len(blocks)))
-    print("  per theme: " + ", ".join("%s=%d" % (n, c) for n, c in per_theme))
-    print("  tokens=%d surfaces=%d" % (len(TARGETS), len(SURFACES)))
+    print("  per theme: " + ", ".join(f'{n}={c:d}' for n, c in per_theme))
+    print(f'  tokens={len(TARGETS):d} surfaces={len(SURFACES):d}')
     return 1 if failures else 0
 
 

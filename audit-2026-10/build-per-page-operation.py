@@ -24,7 +24,9 @@ Deliberate limitations, printed in the document as well:
     design — MC-7) renders thinner at runtime than its markup is, and the
     verdicts say so rather than reading the emptiness as a design choice.
 """
-import json, os, sys
+import json
+import os
+import sys
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -93,18 +95,18 @@ def main():
         c = a.get("counts_content", {}) or {}
         rendered = a.get("path") or route
 
-        L_out.append("### `%s`%s" % (route, "" if rendered == route else "  →  renders `%s`" % rendered))
+        L_out.append("### `{}`{}".format(route, "" if rendered == route else f"  →  renders `{rendered}`"))
         L_out.append("")
         L_out.append("| Depth (runtime, superadmin) | Value |")
         L_out.append("|---|---|")
         L_out.append("| Content characters | %d |" % (a.get("chars_innerText") or 0))
         L_out.append("| Headings | %d — %s |" % (len(a.get("headings") or []),
                                                  esc("; ".join((a.get("headings") or [])[:6]), 120)))
-        L_out.append("| In-page controls / links | %s / %s |" % (c.get("buttons", "?"), c.get("links", "?")))
-        L_out.append("| Tables / rows | %s / %s |" % (c.get("tables", "?"), c.get("table_rows", "?")))
-        L_out.append("| Canvases (charts) | %s |" % (c.get("canvases", "?")))
-        L_out.append("| Inputs / forms | %s / %s |" % (c.get("inputs", "?"), c.get("forms", "?")))
-        L_out.append("| Declared tabs | %s |" % (c.get("tabs_declared", "?")))
+        L_out.append("| In-page controls / links | {} / {} |".format(c.get("buttons", "?"), c.get("links", "?")))
+        L_out.append("| Tables / rows | {} / {} |".format(c.get("tables", "?"), c.get("table_rows", "?")))
+        L_out.append("| Canvases (charts) | {} |".format(c.get("canvases", "?")))
+        L_out.append("| Inputs / forms | {} / {} |".format(c.get("inputs", "?"), c.get("forms", "?")))
+        L_out.append("| Declared tabs | {} |".format(c.get("tabs_declared", "?")))
         api = a.get("api") or {}
         # `calls` is a count in the capture and `failed` is a list of paths; a
         # generator that assumes both are lists crashes on the real file (it did).
@@ -127,17 +129,16 @@ def main():
             for link in tl:
                 href = link.get("href") or "?"
                 seen[href] += 1
-                cells.append("`%s` → `%s`" % (esc(link.get("label"), 34), href))
+                cells.append("`{}` → `{}`".format(esc(link.get("label"), 34), href))
             L_out.append(", ".join(cells))
             dup = [h for h, n in seen.most_common() if n > 1]
             if dup:
                 L_out.append("")
-                L_out.append("_Links that appear more than once on the page: %s._" %
-                             ", ".join("`%s` ×%d" % (h, seen[h]) for h in dup[:8]))
+                L_out.append("_Links that appear more than once on the page: {}._".format(", ".join("`%s` ×%d" % (h, seen[h]) for h in dup[:8])))
             L_out.append("")
         ext = (l.get("external_links") or [])[:6]
         if ext:
-            L_out.append("_External: %s_" % ", ".join("`%s`" % (e.get("href") or e) for e in ext))
+            L_out.append("_External: {}_".format(", ".join("`%s`" % (e.get("href") or e) for e in ext)))
             L_out.append("")
 
         # The click test.
@@ -155,13 +156,13 @@ def main():
             if away:
                 dests = Counter(k.get("to_path") for k in away)
                 L_out.append("")
-                L_out.append("Sent the user to: %s" % ", ".join("`%s` ×%d" % (k, v) for k, v in dests.most_common(8)))
+                L_out.append("Sent the user to: {}".format(", ".join("`%s` ×%d" % (k, v) for k, v in dests.most_common(8))))
             if inplace:
                 L_out.append("")
-                L_out.append("Produced a result here: %s" % ", ".join(esc(k.get("label"), 40) for k in inplace[:8]))
+                L_out.append("Produced a result here: {}".format(", ".join(esc(k.get("label"), 40) for k in inplace[:8])))
             if noop:
                 L_out.append("")
-                L_out.append("No visible change: %s" % ", ".join(esc(k.get("label"), 40) for k in noop[:8]))
+                L_out.append("No visible change: {}".format(", ".join(esc(k.get("label"), 40) for k in noop[:8])))
             if d.get("session_recoveries"):
                 L_out.append("")
                 L_out.append("_The session had to be re-established %d time(s) while this page was being "
@@ -173,15 +174,15 @@ def main():
             L_out.append("")
 
         if s:
-            L_out.append("**Is it enough? (institutional baseline B1–B6)** %s" % esc(s.get("verdict"), 400))
+            L_out.append("**Is it enough? (institutional baseline B1–B6)** {}".format(esc(s.get("verdict"), 400)))
             adds = s.get("additions") or []
             if adds:
                 L_out.append("")
-                L_out.append("Additions the baseline asks for here: %s" % "; ".join(
-                    esc((x.get("row", "") + " " + (x.get("add") or "")).strip(), 80) for x in adds[:6]))
+                L_out.append("Additions the baseline asks for here: {}".format("; ".join(
+                    esc((x.get("row", "") + " " + (x.get("add") or "")).strip(), 80) for x in adds[:6])))
             if s.get("state_note"):
                 L_out.append("")
-                L_out.append("_%s_" % esc(s["state_note"], 240))
+                L_out.append("_{}_".format(esc(s["state_note"], 240)))
             L_out.append("")
         L_out.append("---")
         L_out.append("")
@@ -191,13 +192,13 @@ def main():
     total = sum(tot_clicks.values())
     summary = ["## Totals across the swept routes", "",
                "| Measure | Count |", "|---|---|",
-               "| Clicks measured | %d |" % (tot_clicks["in_place"] + tot_clicks["away"] + tot_clicks["noop"]),
-               "| Produced the result on the page | %d |" % tot_clicks["in_place"],
-               "| Left the page | %d |" % tot_clicks["away"],
-               "| No visible change | %d |" % tot_clicks["noop"],
-               "| Skipped (unresolved coverage) | %d |" % tot_clicks["skipped"],
+               f'| Clicks measured | {tot_clicks["in_place"] + tot_clicks["away"] + tot_clicks["noop"]:d} |',
+               f'| Produced the result on the page | {tot_clicks["in_place"]:d} |',
+               f'| Left the page | {tot_clicks["away"]:d} |',
+               f'| No visible change | {tot_clicks["noop"]:d} |',
+               f'| Skipped (unresolved coverage) | {tot_clicks["skipped"]:d} |',
                "",
-               "Routes with a click test: %d of %d." % (len(D), len(routes)),
+               f'Routes with a click test: {len(D):d} of {len(routes):d}.',
                "",
                "---", ""]
     md = "\n".join(head + summary + body)

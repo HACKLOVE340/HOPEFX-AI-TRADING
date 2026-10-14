@@ -21,7 +21,10 @@ Classes:
   unknown-route  an app-internal href that is not in the inventory
   external / other-scheme / in-page-anchor / unparseable
 """
-import json, os, re, sys
+import json
+import os
+import re
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LINKS = os.path.join(HERE, "links", "links.json")
@@ -71,7 +74,7 @@ def main():
     d = json.load(open(LINKS, encoding="utf-8"))
     base = d.get("base", "http://127.0.0.1:8000")
     known, aliases, detail_pat = inventory()
-    print("inventory: %d routes, %d aliases, %d detail patterns" % (len(known), len(aliases), len(detail_pat)))
+    print(f'inventory: {len(known):d} routes, {len(aliases):d} aliases, {len(detail_pat):d} detail patterns')
 
     out, totals = [], {}
     for p in d["pages"]:
@@ -93,15 +96,15 @@ def main():
     json.dump({"base": base, "pages": out, "totals": totals}, open(OUT, "w"), indent=1)
 
     print("\ntotals across all pages:", json.dumps(totals, indent=1))
-    zero = [r["route"] for r in out if "counts" in r and r["counts"].get("detail-route", 0) == 0]
+    [r["route"] for r in out if "counts" in r and r["counts"].get("detail-route", 0) == 0]
     withdr = [(r["route"], r["detail_routes"]) for r in out if "counts" in r and r["counts"].get("detail-route", 0)]
-    print("\npages that link to a record detail route: %d of %d" % (len(withdr), len([r for r in out if 'counts' in r])))
+    print(f"\npages that link to a record detail route: {len(withdr):d} of {len([r for r in out if 'counts' in r]):d}")
     for r, dr in withdr:
-        print("   %-24s %s" % (r, [x["href"] for x in dr][:6]))
+        print(f'   {r:<24s} {[x["href"] for x in dr][:6]}')
     unknown = [(r["route"], r["unknown_routes"]) for r in out if "counts" in r and r["counts"].get("unknown-route", 0)]
-    print("\npages linking to an app-internal route not in the inventory: %d" % len(unknown))
+    print(f'\npages linking to an app-internal route not in the inventory: {len(unknown):d}')
     for r, u in unknown[:12]:
-        print("   %-24s %s" % (r, [x["href"] for x in u][:5]))
+        print(f'   {r:<24s} {[x["href"] for x in u][:5]}')
     uniq = sorted({x["href"] for _, us in unknown for x in us})
     print("   distinct unknown hrefs:", uniq)
     return 0
