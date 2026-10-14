@@ -264,7 +264,7 @@ const titleStyle: React.CSSProperties = {
 
 const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
   background: hasPending ? '#facc1522' : 'var(--raised)',
-  color: hasPending ? '#facc15' : 'var(--text-muted)',
+  color: hasPending ? 'var(--warn)' : 'var(--text-muted)',
   border: `1px solid ${hasPending ? '#facc15' : '#334155'}`,
   borderRadius: 12,
   fontSize: 11,

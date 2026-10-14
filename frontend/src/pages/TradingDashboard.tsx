@@ -51,7 +51,7 @@ const QuickActionBar: React.FC = () => {
   const navigate = useNavigate();
   const positions = useStore((s) => s.positions ?? []);
   const unrealisedPnl = positions.reduce((sum: number, p) => sum + (p.unrealized_pnl ?? 0), 0);
-  const pnlColor = unrealisedPnl >= 0 ? '#22c55e' : '#ef4444';
+  const pnlColor = unrealisedPnl >= 0 ? 'var(--gain)' : 'var(--loss)';
 
   const actions = [
     { label: 'Trade', icon: Zap,           path: '/trade',           color: 'var(--link)' },
@@ -70,7 +70,8 @@ const QuickActionBar: React.FC = () => {
     <div style={{
       display: 'flex', alignItems: 'center', gap: 8,
       padding: '4px 8px',
-      background: 'rgba(6,13,24,0.8)',
+      background: 'var(--surface)',   // F-111: was rgba(6,13,24,.8) — a
+      // hardcoded dark strip over a light page, 1.48–2.04:1 for the ink on it
       borderBottom: '1px solid var(--raised)',
       overflowX: 'auto', flexShrink: 0,
     }}>
@@ -79,12 +80,12 @@ const QuickActionBar: React.FC = () => {
         <Link
           to="/dashboard"
           style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textDecoration: 'none', fontWeight: 600, letterSpacing: 0.5 }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#64748b'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
         >
           HOME
         </Link>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--raised)' }}>›</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>›</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontWeight: 600, letterSpacing: 0.5 }}>TERMINAL</span>
       </div>
 
@@ -134,7 +135,7 @@ const QuickActionBar: React.FC = () => {
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
-            (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8';
+            (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)';
             (e.currentTarget as HTMLButtonElement).style.borderColor = `${color}30`;
           }}
         >
@@ -256,7 +257,7 @@ function DashboardInner() {
       <CrossLinkBar
         links={TD_CROSS_LINKS}
         title="Quick Nav"
-        style={{ padding: '8px 8px 10px', margin: 0, borderTop: '1px solid var(--raised)', background: 'rgba(6,13,24,0.8)', flexShrink: 0 }}
+        style={{ padding: '8px 8px 10px', margin: 0, borderTop: '1px solid var(--raised)', background: 'var(--surface)', flexShrink: 0 }}
       />
     </div>
   );

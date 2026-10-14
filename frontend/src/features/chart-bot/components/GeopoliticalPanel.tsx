@@ -73,7 +73,7 @@ const RiskGauge = memo(({ score }: { score: number }) => {
 });
 
 const OutlookBadge = memo(({ outlook }: { outlook: string }) => {
-  const color = OUTLOOK_COLORS[outlook] ?? '#94a3b8';
+  const color = OUTLOOK_COLORS[outlook] ?? 'var(--text-faint)';
   const label = outlook.replace(/_/g, ' ').toUpperCase();
   return (
     <div style={{ ...s.outlookBadge, borderColor: color, color }}>
@@ -106,7 +106,7 @@ const CountRow = memo(({ label, value, color }: { label: string; value: number; 
 ));
 
 const EventItem = memo(({ event }: { event: GeopoliticalAssessment['key_events'][0] }) => {
-  const color = SEVERITY_COLORS[event.severity] ?? '#94a3b8';
+  const color = SEVERITY_COLORS[event.severity] ?? 'var(--text-faint)';
   return (
     <div style={s.eventItem}>
       <div style={{ ...s.severityDot, background: color }} />

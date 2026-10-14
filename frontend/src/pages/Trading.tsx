@@ -217,7 +217,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
       <span className={cn(
         'text-[10px] px-2 py-0.5 rounded font-bold border',
         feedLive
-          ? 'bg-[var(--bull)]/10 border-[var(--bull)]/30 text-[var(--bull)]'
+          ? 'bg-[var(--raised)] border-[var(--bull)]/30 text-[var(--bull)]'
           : 'bg-[var(--raised)] border-[var(--warn)] text-[var(--warn)]',
       )}>
         {feedLive ? '● LIVE' : wsStatus === 'connected' ? '● STALLED' : '○ REST'}
@@ -619,7 +619,7 @@ function TradeHistoryPanel({ symbol }: { symbol: string }) {
               <tr key={t.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
                 <td className="px-3 py-2 font-semibold text-slate-200">{t.symbol}</td>
                 <td className="px-3 py-2">
-                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
@@ -672,12 +672,12 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
                 ? Math.abs(sig.take_profit - sig.entry_price) / _rrRisk
                 : null
             );
-            const confColor = sig.confidence >= 0.75 ? 'var(--bull)' : sig.confidence >= 0.55 ? '#ffb800' : '#ff6b35';
+            const confColor = sig.confidence >= 0.75 ? 'var(--bull)' : sig.confidence >= 0.55 ? 'var(--warn)' : '#ff6b35';
             return (
               <tr key={sig.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
                 <td className="px-3 py-2 font-semibold text-slate-200">{sig.symbol.replace('_','/')}</td>
                 <td className="px-3 py-2">
-                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
@@ -689,9 +689,9 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
                 <td className="px-3 py-2 text-slate-500 font-mono truncate max-w-[100px]">{sig.model}</td>
                 <td className="px-3 py-2">
                   <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold',
-                    sig.status === 'active' ? 'bg-[var(--bull)]/10 text-[var(--bull)]' :
-                    sig.status === 'triggered' ? 'bg-accent text-[var(--link)]' :
-                    'bg-[var(--border-strong)]/30 text-slate-500'
+                    sig.status === 'active' ? 'bg-[var(--raised)] text-[var(--bull)]' :
+                    sig.status === 'triggered' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' :
+                    'bg-[var(--raised)] text-[var(--text-muted)]'
                   )}>{sig.status}</span>
                 </td>
                 <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{fmtRelative(sig.generated_at)}</td>
@@ -755,7 +755,7 @@ function MarketRegimePanel({ symbol }: { symbol: string }) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-slate-500">Confidence</span>
-                <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
+                <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
                   {(data.confidence * 100).toFixed(0)}%
                 </span>
               </div>
@@ -854,7 +854,7 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
         </button>
 
         {error && (
-          <div className="px-3 py-2 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">{error}</div>
+          <div className="px-3 py-2 rounded bg-[var(--raised)] border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">{error}</div>
         )}
 
         {result && (
@@ -865,7 +865,7 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] text-slate-500">Confidence</span>
-              <span className="text-[12px] font-semibold tabular-nums" style={{ color: result.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
+              <span className="text-[12px] font-semibold tabular-nums" style={{ color: result.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
                 {(result.confidence * 100).toFixed(0)}%
               </span>
             </div>
@@ -958,7 +958,7 @@ function EmergencyStopButton() {
           'disabled:opacity-40 disabled:cursor-not-allowed',
           confirming
             ? 'bg-[var(--bear)] border-[var(--bear)] text-white animate-pulse'
-            : 'bg-[var(--bear)]/10 border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--bear)]/20',
+            : 'bg-[var(--raised)] border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)]',
         )}
       >
         {loading ? 'Stopping…'
@@ -1060,7 +1060,7 @@ function TradingPage() {
   const tick     = prices[symbol];
 
   return (
-    <div className="flex flex-col bg-[#060d18] text-slate-200 overflow-x-hidden overflow-y-auto" style={{ flex: 1, minHeight: 0, height: 0 }}>
+    <div className="flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-x-hidden overflow-y-auto" style={{ flex: 1, minHeight: 0, height: 0 }}>
       <TopBar
         symbol={symbol} setSymbol={setSymbol}
         timeframe={timeframe} setTimeframe={setTimeframe}

@@ -45,7 +45,7 @@ function ConfirmDialog({
         </button>
         <button
           onClick={onConfirm}
-          className="px-2.5 py-1 rounded text-[11px] font-semibold bg-[var(--bear)]/20 border border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--bear)]/30 transition-colors"
+          className="px-2.5 py-1 rounded text-[11px] font-semibold bg-[var(--raised)] border border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)] transition-colors"
         >
           Confirm
         </button>
@@ -63,8 +63,8 @@ function PnlBadge({ value }: { value: number }) {
       className={cn(
         'inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold tabular-nums',
         positive
-          ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-          : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+          ? 'bg-[var(--raised)] text-[var(--bull)]'
+          : 'bg-[var(--raised)] text-[var(--bear)]',
       )}
     >
       {fmtPnl(value)}
@@ -90,8 +90,8 @@ function SideBadge({ side }: { side: 'long' | 'short' | null }) {
       className={cn(
         'inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
         isLong
-          ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-          : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+          ? 'bg-[var(--raised)] text-[var(--bull)]'
+          : 'bg-[var(--raised)] text-[var(--bear)]',
       )}
     >
       {isLong ? '▲ Long' : '▼ Short'}
@@ -120,7 +120,7 @@ function CloseBtn({
         'px-2 py-1 rounded text-[11px] font-semibold border transition-colors',
         'disabled:opacity-40 disabled:cursor-not-allowed',
         danger
-          ? 'border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--bear)]/10'
+          ? 'border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)]'
           : 'border-[var(--border-strong)] text-slate-400 hover:text-slate-200 hover:border-[var(--text-muted)]',
       )}
     >
@@ -337,7 +337,7 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
       )}
 
       {error && (
-        <div className="mx-4 mt-3 px-s4 py-s3 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">
+        <div className="mx-4 mt-3 px-s4 py-s3 rounded bg-[var(--raised)] border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">
           {error}
         </div>
       )}
@@ -442,7 +442,7 @@ function PositionRow({
           ) : (
             <span className={cn(
               'text-[10px] tabular-nums',
-              pnlPct >= 0 ? 'text-[var(--bull)]/70' : 'text-[var(--bear)]/70',
+              pnlPct >= 0 ? 'text-[var(--bull)]' : 'text-[var(--bear)]',
             )}>
               {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%
             </span>

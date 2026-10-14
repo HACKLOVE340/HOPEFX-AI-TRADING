@@ -236,7 +236,7 @@ const BTN_VARIANTS = {
   primary: { bg: 'var(--accent-soft)', color: 'var(--link)', border: 'var(--accent)' },
   danger:  { bg: 'var(--raised)', color: 'var(--loss)', border: 'var(--loss)' },
   ghost:   { bg: 'transparent', color: 'var(--text-dim)', border: 'var(--border-strong)' },
-  warning: { bg: 'var(--raised)', color: 'var(--warn)', border: '#d97706' },
+  warning: { bg: 'var(--raised)', color: 'var(--warn)', border: 'var(--warn)' },
   success: { bg: 'var(--raised)', color: 'var(--gain)', border: 'var(--gain)' },
 };
 
@@ -383,7 +383,7 @@ interface ToggleProps {
  * An `aria-label` carrying a second copy of the string would pass the same
  * check and start lying at the first rename.
  */
-export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onChange, disabled, accent = '#22c55e' }) => {
+export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onChange, disabled, accent = 'var(--gain)' }) => {
   // One id per instance. 64 toggles share this component and several pages
   // render a dozen; a constant id would point every switch at the first one.
   const uid = React.useId();

@@ -97,7 +97,11 @@ interface PatternCardProps {
 const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) => {
   const bullish = pattern.direction === 'bullish';
   const neutral = pattern.direction === 'neutral';
-  const dirColor = neutral ? '#94a3b8' : bullish ? '#4ade80' : '#f87171';
+  // F-110: this was a ternary of literals — '#4ade80' / '#f87171' — which is why
+  // neither the sweep nor its gate could see it: the hex is not the value of a
+  // `color` key, it is one branch of an expression. It is an ink ON A SOLID FILL
+  // (`background` below), so it takes the fill's own on-colour.
+  const dirInk = neutral ? 'var(--text-muted)' : bullish ? 'var(--on-gain)' : 'var(--on-danger)';
   const barColor = confidenceColor(pattern.confidence);
   const pct = Math.round(pattern.confidence * 100);
 
@@ -111,8 +115,8 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 8px', borderRadius: 20,
           background: neutral ? 'var(--raised)' : bullish ? 'var(--gain)' : 'var(--loss)',
-          color: dirColor,
-          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? '#166534' : 'var(--loss)'}`,
+          color: dirInk,
+          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? 'var(--gain)' : 'var(--loss)'}`,
           textTransform: 'uppercase',
           letterSpacing: '0.05em',
         }}>
@@ -170,8 +174,11 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
           style={{
             width: '100%', padding: '8px 0', borderRadius: 7, cursor: 'pointer', fontWeight: 700,
             fontSize: 'var(--fs-body)', fontFamily: 'inherit',
-            background: bullish ? 'rgba(74,222,128,0.12)' : 'rgba(248,113,113,0.12)',
-            border: `1px solid ${bullish ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.4)'}`,
+            // F-105's measured rule, in the ternary form: a texture of the hue under
+            // its own ink cannot clear the floor at any alpha, so the ground is the
+            // neutral panel and the hue is carried by the ink and the edge.
+            background: 'var(--raised)',
+            border: `1px solid ${bullish ? 'var(--gain)' : 'var(--loss)'}`,
             color: bullish ? 'var(--gain)' : 'var(--loss)',
           }}
         >

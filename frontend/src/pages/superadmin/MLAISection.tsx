@@ -198,11 +198,11 @@ const MLAISection: React.FC = () => {
             { label: 'Active Model',     value: mlStatus.active_model,                           color: 'var(--ai-model)', icon: <Package size={16} aria-hidden /> },
             { label: 'Latency',          value: `${mlStatus.inference_latency_ms.toFixed(0)}ms`, color: mlStatus.inference_latency_ms < 50 ? 'var(--ok)' : 'var(--warn)', icon: <Zap size={16} aria-hidden /> },
             { label: 'Predictions Today', value: mlStatus.predictions_today.toLocaleString(),    color: 'var(--focus)', icon: <BarChart3 size={16} aria-hidden /> },
-            { label: 'Training OOS Accuracy', value: mlStatus.accuracy_measured ? `${mlStatus.accuracy_7d.toFixed(1)}%` : 'not measured', color: !mlStatus.accuracy_measured ? '#64748b' : mlStatus.accuracy_7d >= 65 ? 'var(--ok)' : 'var(--failed)', icon: <Target size={16} aria-hidden /> },
+            { label: 'Training OOS Accuracy', value: mlStatus.accuracy_measured ? `${mlStatus.accuracy_7d.toFixed(1)}%` : 'not measured', color: !mlStatus.accuracy_measured ? 'var(--text-muted)' : mlStatus.accuracy_7d >= 65 ? 'var(--ok)' : 'var(--failed)', icon: <Target size={16} aria-hidden /> },
             // Never renders a number the backend did not measure: an
             // unreachable drift monitor reads "not measured", in grey, not a
             // green 0.000.
-            { label: 'Drift Score',      value: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? 'not measured' : mlStatus.drift_score.toFixed(3), color: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? '#64748b' : mlStatus.drift_score < 0.1 ? 'var(--ok)' : mlStatus.drift_score < 0.3 ? 'var(--warn)' : 'var(--failed)', icon: <TrendingUp size={16} aria-hidden /> },
+            { label: 'Drift Score',      value: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? 'not measured' : mlStatus.drift_score.toFixed(3), color: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? 'var(--text-muted)' : mlStatus.drift_score < 0.1 ? 'var(--ok)' : mlStatus.drift_score < 0.3 ? 'var(--warn)' : 'var(--failed)', icon: <TrendingUp size={16} aria-hidden /> },
           ].map(m => (
             <div key={m.label}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 3 }}>{m.icon} {m.label}</div>

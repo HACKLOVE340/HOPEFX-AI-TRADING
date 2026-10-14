@@ -460,8 +460,8 @@ const TradeHistory: React.FC = () => {
                         className={cn(
                           'inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
                           isLong
-                            ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-                            : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                            ? 'bg-[var(--raised)] text-[var(--bull)]'
+                            : 'bg-[var(--raised)] text-[var(--bear)]',
                         )}
                       >
                         {isLong ? '▲ Long' : '▼ Short'}
@@ -475,8 +475,8 @@ const TradeHistory: React.FC = () => {
                         className={cn(
                           'inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold tabular-nums',
                           pnlPos
-                            ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-                            : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                            ? 'bg-[var(--raised)] text-[var(--bull)]'
+                            : 'bg-[var(--raised)] text-[var(--bear)]',
                         )}
                       >
                         {fmtPnl(t.pnl)}
@@ -501,7 +501,10 @@ const TradeHistory: React.FC = () => {
 
 // ── Allocation pie chart (SVG) ────────────────────────────────────────────────
 
-const PIE_COLORS = ['var(--link)','var(--gain)','#f59e0b','#a78bfa','#f87171','#38bdf8','#fb923c'];
+// A categorical palette is an identity, not a role — but it still has to
+// follow the theme, or two slices change colour when the theme does and five
+// do not. Every entry is a token, and no two entries are the same hue.
+const PIE_COLORS = ['var(--link)','var(--gain)','var(--warn)','var(--ai-model)','var(--loss)','var(--info)','var(--q-mine)'];
 
 const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: number }[] }> = ({ slices }) => {
   const R = 60; const CX = 80; const CY = 80;
@@ -522,7 +525,7 @@ const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: num
     const d = isSingleFullSlice
       ? `M${CX},${CY - R} A${R},${R} 0 1,1 ${CX - 0.01},${CY - R} Z`
       : `M${CX},${CY} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z`;
-    return { d, color: PIE_COLORS[i % PIE_COLORS.length] ?? '#64748b', label: s.label, pct: s.pct };
+    return { d, color: PIE_COLORS[i % PIE_COLORS.length] ?? 'var(--text-muted)', label: s.label, pct: s.pct };
   });
 
   return (
@@ -623,7 +626,7 @@ const SymbolPnLSparklines: React.FC = () => {
               </div>
               <div className="flex gap-1 flex-wrap">
                 {entries.map((e, i) => (
-                  <span key={i} className={cn('text-[9px] px-1 py-0.5 rounded', e.side === 'long' ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span key={i} className={cn('text-[9px] px-1 py-0.5 rounded', e.side === 'long' ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {e.side === 'long' ? '▲' : '▼'} {Number.isFinite(e.pnl) ? `$${e.pnl.toFixed(2)}` : '—'}
                   </span>
                 ))}
@@ -778,7 +781,7 @@ const Portfolio: React.FC = () => {
       <AccountSummary />
 
       {equityQuery.isError && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--bear)]/10 border border-[var(--bear)]/30 text-[var(--bear)] text-[12px]">
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--raised)] border border-[var(--bear)]/30 text-[var(--bear)] text-[12px]">
           <span><AlertTriangle size="1em" aria-hidden /></span>
           <span>
             Equity curve unavailable — {extractApiError(equityQuery.error, 'check your connection')}

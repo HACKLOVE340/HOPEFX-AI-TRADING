@@ -92,7 +92,7 @@ const LayerSelector = memo(({ allLayers, active, onChange }: LayerSelectorProps)
   <div style={s.layerGrid}>
     {allLayers.map((layer) => {
       const on = active.has(layer);
-      const color = LAYER_COLORS[layer] ?? '#64748b';
+      const color = LAYER_COLORS[layer] ?? 'var(--text-muted)';
       return (
         <button
           key={layer}

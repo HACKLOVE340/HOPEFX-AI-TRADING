@@ -108,7 +108,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
           <span
             className={cn(
               'text-[10px] font-semibold px-1.5 py-0.5 rounded',
-              isUp ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+              isUp ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
             )}
           >
             {isUp ? '+' : ''}{change.toFixed(2)}%
@@ -165,9 +165,9 @@ const BrokerStatusBanner: React.FC = () => {
   if (account || feedLive) return null;
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-warn border border-warn text-[11px]">
-      <span className="text-warn font-bold"><AlertTriangle size="1em" aria-hidden /></span>
-      <span className="text-warn font-semibold">
+    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--warn)] border border-[var(--warn)] text-[11px]">
+      <span className="text-[var(--on-warn)] font-bold"><AlertTriangle size="1em" aria-hidden /></span>
+      <span className="text-[var(--on-warn)] font-semibold">
         Paper trading broker is initialising — orders will be accepted once ready.
         The account bar will populate automatically.
       </span>
@@ -287,7 +287,7 @@ function TradeHistoryTab() {
                 <td className="px-3 py-2">
                   <span className={cn(
                     'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase',
-                    isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                    isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
                   )}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
@@ -339,7 +339,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
           <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[#0a0f1a] border border-[var(--border)]">
             <span className={cn(
               'text-[10px] font-bold px-2 py-0.5 rounded uppercase',
-              isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+              isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
             )}>
               {isLong ? '▲ Long' : '▼ Short'}
             </span>
@@ -582,7 +582,7 @@ const Trade: React.FC = () => {
             <button
               onClick={handleCloseAll}
               disabled={closingAll}
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[var(--bear)]/10 border border-[var(--bear)]/30 text-[var(--bear)] hover:bg-[var(--bear)]/20 transition-colors disabled:opacity-50 min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[var(--raised)] border border-[var(--bear)]/30 text-[var(--bear)] hover:bg-[var(--raised)] transition-colors disabled:opacity-50 min-h-[36px]"
             >
               {closingAll ? 'Closing…' : <><X size="1em" aria-hidden="true" /> Close All</>}
             </button>

@@ -109,7 +109,7 @@ const FEATURES: Feature[] = [
     desc: 'Live DXY, 10Y/2Y yield spread, and CPI from FRED feed directly into the ML feature matrix.',
   },
   {
-    icon: <CreditCard size={22} />, accent: '#f59e0b',
+    icon: <CreditCard size={22} />, accent: 'var(--warn)',
     title: 'Crypto Payments',
     desc: 'Subscribe with Bitcoin, Ethereum, or USDT (TRC20/ERC20/BEP20). No card required.',
   },

@@ -222,8 +222,8 @@ const DocsPage: React.FC = () => {
             {/* Breadcrumb */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 20 }}>
               <Link to="/home" style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none' }}
-                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
               >Home</Link>
               <ChevronRight size={12} style={{ color: 'var(--text-faint)' }} />
               <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>Documentation</span>
@@ -335,7 +335,7 @@ const DocsPage: React.FC = () => {
                         transition: 'color 0.15s',
                       }}
                       onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#e2e8f0'; }}
-                      onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
+                      onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
                     >
                       <ChevronRight size={12} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
                       {entry.label}
@@ -409,8 +409,8 @@ const DocsPage: React.FC = () => {
                 key={l.label}
                 to={l.to}
                 style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none' }}
-                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
               >
                 {l.label}
               </Link>
@@ -424,8 +424,8 @@ const DocsPage: React.FC = () => {
               display: 'inline-flex', alignItems: 'center', gap: 6,
               color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none',
             }}
-            onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-            onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+            onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+            onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
           >
             <ExternalLink size={12} />
             View on GitHub

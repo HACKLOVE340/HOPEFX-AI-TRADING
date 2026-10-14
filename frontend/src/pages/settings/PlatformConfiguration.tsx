@@ -1333,12 +1333,12 @@ const KillSwitchTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformCo
 const TEST_CATEGORY_META: { key: string; label: string; desc: string; accent: string }[] = [
   { key: 'unit',        label: 'Unit Tests',        desc: 'Fast isolated tests for individual functions and classes', accent: 'var(--link)' },
   { key: 'api',         label: 'API Tests',         desc: 'FastAPI endpoint integration tests', accent: 'var(--accent)' },
-  { key: 'broker',      label: 'Broker Tests',      desc: 'Broker connector and order routing tests', accent: '#f59e0b' },
-  { key: 'risk',        label: 'Risk Tests',        desc: 'Risk manager, gatekeeper, and drawdown tests', accent: '#ef4444' },
+  { key: 'broker',      label: 'Broker Tests',      desc: 'Broker connector and order routing tests', accent: 'var(--warn)' },
+  { key: 'risk',        label: 'Risk Tests',        desc: 'Risk manager, gatekeeper, and drawdown tests', accent: 'var(--loss)' },
   { key: 'ml',          label: 'ML / AI Tests',     desc: 'Model inference, training pipeline, and signal filter tests', accent: '#10b981' },
-  { key: 'security',    label: 'Security Tests',    desc: 'Auth, JWT, self-healer, and integrity tests', accent: '#dc2626' },
-  { key: 'performance', label: 'Performance Tests', desc: 'Latency and throughput benchmarks (slow)', accent: '#64748b' },
-  { key: 'e2e',         label: 'End-to-End Tests',  desc: 'Full pipeline tests — require live broker connection', accent: '#64748b' },
+  { key: 'security',    label: 'Security Tests',    desc: 'Auth, JWT, self-healer, and integrity tests', accent: 'var(--loss)' },
+  { key: 'performance', label: 'Performance Tests', desc: 'Latency and throughput benchmarks (slow)', accent: 'var(--text-muted)' },
+  { key: 'e2e',         label: 'End-to-End Tests',  desc: 'Full pipeline tests — require live broker connection', accent: 'var(--text-muted)' },
 ];
 
 const HealingTab: React.FC<{

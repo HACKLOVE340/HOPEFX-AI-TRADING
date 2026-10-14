@@ -359,7 +359,7 @@ const NoLiveFeedBanner: React.FC = () => {
   // Always amber — this is an informational notice, not an error state.
   const bg     = '#451a03';
   const border = '#78350f';
-  const color  = '#fbbf24';
+  const color  = 'var(--warn)';
 
   return (
     <div

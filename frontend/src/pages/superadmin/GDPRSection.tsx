@@ -180,7 +180,7 @@ const GDPRSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Pending Requests"  value={pending}           icon={<Hourglass size={18} aria-hidden />} accent={pending > 0 ? '#fbbf24' : '#22c55e'} />
+        <KpiTile label="Pending Requests"  value={pending}           icon={<Hourglass size={18} aria-hidden />} accent={pending > 0 ? 'var(--warn)' : '#22c55e'} />
         <KpiTile label="Total Requests"    value={requests.length}   icon={<ClipboardList size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Erasure Requests"  value={erasures}          icon={<Trash2 size={18} aria-hidden />} accent="var(--loss)" />
         <KpiTile label="Retention Policies" value={policies.length}  icon={<Calendar size={18} aria-hidden />} accent="var(--ai-model)" />

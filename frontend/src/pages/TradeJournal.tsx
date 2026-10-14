@@ -91,7 +91,7 @@ function fmt(n: number | null | undefined, d = 2): string {
 
 function pnlColor(pnl: number | null): string {
   if (pnl === null) return '#94a3b8';
-  return pnl >= 0 ? '#4ade80' : '#f87171';
+  return pnl >= 0 ? 'var(--gain)' : 'var(--loss)';
 }
 
 /**
@@ -491,7 +491,7 @@ const TradeJournal: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {(stats.by_emotion ?? []).map((e) => {
                   const pct = Math.min(Math.max(e.win_rate, 0), 100);
-                  const color = pct >= 50 ? '#4ade80' : '#f87171';
+                  const color = pct >= 50 ? 'var(--gain)' : 'var(--loss)';
                   return (
                     <div key={e.tag} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ width: 110, fontSize: 'var(--fs-label)', color: 'var(--text-dim)', textAlign: 'right', flexShrink: 0 }}>

@@ -235,7 +235,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
             <StatCard label="Total P&L" value={`$${fmtPrice(perf.total_pnl)}`}
-              color={(perf.total_pnl ?? 0) >= 0 ? '#22c55e' : '#ef4444'} />
+              color={(perf.total_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)'} />
             <StatCard label="Win Rate" value={Number.isFinite(perf.win_rate) ? `${(perf.win_rate * 100).toFixed(1)}%` : '—'} />
             <StatCard label="Total Trades" value={(perf.total_trades ?? 0).toString()} />
             <StatCard label="Sharpe" value={fmtRatio(perf.sharpe)} />

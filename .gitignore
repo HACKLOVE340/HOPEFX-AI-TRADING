@@ -354,3 +354,7 @@ backups/
 
 # Runtime quarantine copies written by security/self_healer.py (generated, not source)
 data/quarantine/
+
+# Rendered screenshots from the browser harnesses (audit-2026-10/browser/*.mjs).
+# Evidence that resolves is regenerated on demand; the tarball stays small.
+audit-2026-10/browser/*.jpg

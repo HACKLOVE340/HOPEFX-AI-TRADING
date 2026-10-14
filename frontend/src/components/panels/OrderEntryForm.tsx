@@ -418,9 +418,9 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
           The backend PreTradeGate will also block the order, but we disable
           the form here so the trader gets immediate feedback before submitting. */}
       {isBlackout && (
-        <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded bg-loss border border-loss">
-          <AlertTriangle size={14} aria-hidden className="text-loss" />
-          <span className="text-[11px] text-loss font-semibold">
+        <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded bg-[var(--loss)] border border-[var(--loss)]">
+          <AlertTriangle size={14} aria-hidden className="text-[var(--on-danger)]" />
+          <span className="text-[11px] text-[var(--on-danger)] font-semibold">
             Trading paused — high-impact event blackout active
           </span>
         </div>
@@ -484,9 +484,9 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
               className={cn(
                 'py-2 rounded font-bold text-[13px] border transition-colors',
                 side === s && s === 'buy'
-                  ? 'bg-[var(--bull)]/15 border-[var(--bull)]/50 text-[var(--bull)]'
+                  ? 'bg-[var(--raised)] border-[var(--bull)]/50 text-[var(--bull)]'
                   : side === s && s === 'sell'
-                  ? 'bg-[var(--bear)]/15 border-[var(--bear)]/50 text-[var(--bear)]'
+                  ? 'bg-[var(--raised)] border-[var(--bear)]/50 text-[var(--bear)]'
                   : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
               )}
             >
@@ -598,8 +598,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             className={cn(
               'px-3 py-2 rounded text-[11px] font-medium border',
               result.ok
-                ? 'bg-[var(--bull)]/10 border-[var(--bull)]/20 text-[var(--bull)]'
-                : 'bg-[var(--bear)]/10 border-[var(--bear)]/20 text-[var(--bear)]',
+                ? 'bg-[var(--raised)] border-[var(--bull)]/20 text-[var(--bull)]'
+                : 'bg-[var(--raised)] border-[var(--bear)]/20 text-[var(--bear)]',
             )}
           >
             {result.msg}

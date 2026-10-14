@@ -17,7 +17,7 @@ const fmtDate = (iso: string) =>
 
 const LatencyBar: React.FC<{ ms: number; max?: number }> = ({ ms, max = 500 }) => {
   const pct   = Math.min((ms / max) * 100, 100);
-  const color = ms < 50 ? '#4ade80' : ms < 150 ? '#fbbf24' : '#f87171';
+  const color = ms < 50 ? 'var(--gain)' : ms < 150 ? 'var(--warn)' : 'var(--loss)';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <div style={{ flex: 1, height: 5, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
@@ -29,7 +29,7 @@ const LatencyBar: React.FC<{ ms: number; max?: number }> = ({ ms, max = 500 }) =
 };
 
 const FillRateBar: React.FC<{ pct: number }> = ({ pct }) => {
-  const color = pct >= 98 ? '#4ade80' : pct >= 90 ? '#fbbf24' : '#f87171';
+  const color = pct >= 98 ? 'var(--gain)' : pct >= 90 ? 'var(--warn)' : 'var(--loss)';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <div style={{ flex: 1, height: 5, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>

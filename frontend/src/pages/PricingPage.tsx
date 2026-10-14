@@ -110,7 +110,7 @@ interface PlanCardProps {
 }
 
 function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
-  const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
+  const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
   const badge  = plan.badge ?? PLAN_BADGES[plan.id] ?? null;
   const isFree = plan.price_usd_monthly === 0;
 
@@ -234,7 +234,7 @@ function ComparisonTable({ plans }: { plans: PlanData[] }) {
               Feature
             </th>
             {plans.map(p => {
-              const accent = PLAN_ACCENTS[p.id] ?? '#475569';
+              const accent = PLAN_ACCENTS[p.id] ?? 'var(--text-faint)';
               return (
                 <th key={p.id} style={{ textAlign: 'center', padding: '12px 8px',
                   color: accent, fontWeight: 700, borderBottom: '1px solid var(--border-strong)',
@@ -492,7 +492,7 @@ const PricingPage: React.FC = () => {
             <div style={{ display: 'flex', gap: 0, borderRadius: 8, overflow: 'hidden',
               border: '1px solid var(--border-strong)' }}>
               {plans.map((plan, i) => {
-                const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
+                const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
                 return (
                   <div key={plan.id} onClick={() => handleSelect(plan.id)} style={{
                     flex: 1, padding: '16px 12px', textAlign: 'center', cursor: 'pointer',

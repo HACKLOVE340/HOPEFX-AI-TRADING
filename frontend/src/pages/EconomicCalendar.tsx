@@ -119,7 +119,7 @@ function formatDate(iso: string): string {
 // ── Event Row ─────────────────────────────────────────────────────────────────
 
 const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = ({ event: ev, onPlanTrade }) => {
-  const color = IMPORTANCE_COLOR[ev.importance] ?? '#64748b';
+  const color = IMPORTANCE_COLOR[ev.importance] ?? 'var(--text-muted)';
   const country = ev.country || 'GLOBAL';
   const mins  = minutesUntil(ev);
   const isHighImpact = ev.importance === 'high' || ev.importance === 'critical';

@@ -112,11 +112,11 @@ export function regimeLabel(regime: string): string {
 export function regimeColor(regime: string): string {
   const map: Record<string, string> = {
     trending_bull: 'var(--gain)',
-    trending_bear: '#ff3366',
-    ranging:       '#f59e0b',
+    trending_bear: 'var(--loss)',
+    ranging:       'var(--warn)',
     volatile:      'var(--accent)',
     breakout:      'var(--q-mine)',
-    reversal:      '#fbbf24',
+    reversal:      'var(--warn)',
   };
   return map[regime] ?? '#64748b';
 }
@@ -125,9 +125,9 @@ export function regimeColor(regime: string): string {
 
 export function impactColor(label: string): string {
   const map: Record<string, string> = {
-    high:   '#ff3366',
-    medium: '#f59e0b',
-    low:    '#64748b',
+    high:   'var(--loss)',
+    medium: 'var(--warn)',
+    low:    'var(--text-muted)',
   };
   return map[label] ?? '#64748b';
 }

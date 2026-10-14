@@ -204,8 +204,8 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
                   borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 600, padding: '9px 18px',
                 }}
-                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#475569'; (e.currentTarget as HTMLButtonElement).style.color = '#f1f5f9'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#334155'; (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLButtonElement).style.color = '#f1f5f9'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#334155'; (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
               >
                 {opts.cancelLabel ?? 'Cancel'}
               </button>

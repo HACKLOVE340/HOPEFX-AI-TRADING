@@ -148,9 +148,9 @@ const NuclearControlsSection: React.FC = () => {
 
       {/* Status KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? '#ef4444' : '#22c55e'} />
-        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? '#ef4444' : '#22c55e'} />
-        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? '#fbbf24' : '#475569'} />
+        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? 'var(--loss)' : '#22c55e'} />
+        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? 'var(--loss)' : '#22c55e'} />
+        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? 'var(--warn)' : '#475569'} />
         <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? '#f97316' : '#475569'} />
       </div>
 
@@ -361,7 +361,7 @@ const PropFirmBreachPanel: React.FC = () => {
       {drawdown && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 16 }}>
           {[
-            { label: 'Current DD', value: `${Number(drawdown.current_drawdown_pct ?? 0).toFixed(2)}%`, color: Number(drawdown.current_drawdown_pct ?? 0) > 5 ? '#ef4444' : '#22c55e' },
+            { label: 'Current DD', value: `${Number(drawdown.current_drawdown_pct ?? 0).toFixed(2)}%`, color: Number(drawdown.current_drawdown_pct ?? 0) > 5 ? 'var(--loss)' : 'var(--gain)' },
             { label: 'Max DD', value: `${Number(drawdown.max_drawdown_pct ?? 0).toFixed(2)}%`, color: 'var(--warn)' },
             { label: 'Accounts in DD', value: String(drawdown.accounts_in_drawdown ?? 0), color: 'var(--text-muted)' },
             { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: 'var(--loss)' },

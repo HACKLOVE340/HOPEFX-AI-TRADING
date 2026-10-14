@@ -226,7 +226,7 @@ const HealthEnginePanel: React.FC = () => {
   const statusColor = (s: string) =>
     s === 'ok' ? '#22c55e' : s === 'warning' || s === 'degraded' ? '#f59e0b' : '#ef4444';
 
-  const overallColor = report ? statusColor(report.overall) : '#64748b';
+  const overallColor = report ? statusColor(report.overall) : 'var(--text-muted)';
 
   const HTABS = [
     { id: 'report',  label: 'Live Report', icon: BarChart3 },
@@ -512,7 +512,7 @@ const DiagnosticsPanel: React.FC = () => {
               { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: 'var(--warn)' },
               { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: 'var(--loss)' },
               { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: 'var(--loss)' },
-              { label: 'Healer Running', value: summary.healer_running ? 'YES' : 'NO', color: summary.healer_running ? '#22c55e' : '#ef4444' },
+              { label: 'Healer Running', value: summary.healer_running ? 'YES' : 'NO', color: summary.healer_running ? 'var(--gain)' : 'var(--loss)' },
               { label: 'Drift Events', value: String(summary.healer_drift_events ?? 0), color: 'var(--warn)' },
               { label: 'Patches Applied', value: String(summary.healer_patches_applied ?? 0), color: 'var(--focus)' },
             ].map(m => (

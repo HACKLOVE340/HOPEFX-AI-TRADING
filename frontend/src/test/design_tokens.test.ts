@@ -695,6 +695,7 @@ describe('F-43 — the neutral ramp follows the theme', () => {
       ['--surface-rgb', '--surface'],
       ['--raised-rgb', '--raised'],
       ['--border-rgb', '--border'],
+      ['--border-strong-rgb', '--border-strong'],
       ['--surface-hover-rgb', '--surface-hover'],
     ];
     // `--bg` on the AI surface is `var(--ai-ground)`, so the reference is

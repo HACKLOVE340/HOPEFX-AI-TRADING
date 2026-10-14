@@ -150,8 +150,8 @@ export function MacroCalendar() {
       <div className="flex flex-col h-full overflow-y-auto scrollbar-terminal">
         {/* Blackout banner */}
         {isBlackout && (
-          <div className="flex items-center gap-2 px-4 py-2 bg-loss border-b border-loss">
-            <span className="text-[10px] text-loss font-semibold">
+          <div className="flex items-center gap-2 px-4 py-2 bg-[var(--loss)] border-b border-[var(--loss)]">
+            <span className="text-[10px] text-[var(--on-danger)] font-semibold">
               Trading blackout window active — high-impact event imminent
             </span>
           </div>

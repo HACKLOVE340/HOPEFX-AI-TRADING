@@ -478,8 +478,8 @@ const Settings: React.FC = () => {
                       : false;
 
                     const activeColor   = isDanger || isSA ? '#fca5a5' : 'var(--focus)';
-                    const inactiveColor = locked ? '#475569' : (isDanger || isSA ? '#f87171' : '#94a3b8');
-                    const borderColor   = isDanger || isSA ? '#ef4444' : 'var(--link)';
+                    const inactiveColor = locked ? 'var(--text-faint)' : (isDanger || isSA ? 'var(--loss)' : 'var(--text-faint)');
+                    const borderColor   = isDanger || isSA ? 'var(--loss)' : 'var(--link)';
 
                     return (
                       <button

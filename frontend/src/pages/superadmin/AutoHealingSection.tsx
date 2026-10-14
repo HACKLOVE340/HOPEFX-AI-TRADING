@@ -112,12 +112,12 @@ interface TestRunResult {
 const TEST_CATEGORIES: TestCategory[] = [
   { key: 'unit',        label: 'Core Unit Tests',            description: 'Fast isolated unit tests for core modules', accent: 'var(--link)', icon: <Microscope size={16} aria-hidden /> },
   { key: 'api',         label: 'API & Endpoint Tests',       description: 'FastAPI route and schema validation tests',  accent: 'var(--accent)', icon: <Globe size={16} aria-hidden /> },
-  { key: 'broker',      label: 'Broker Integration Tests',   description: 'Broker connector and order routing tests',   accent: '#f59e0b', icon: <Landmark size={16} aria-hidden /> },
-  { key: 'risk',        label: 'Risk & Position Tests',      description: 'VaR, circuit breakers, position sizing',     accent: '#ef4444', icon: <Zap size={16} aria-hidden /> },
+  { key: 'broker',      label: 'Broker Integration Tests',   description: 'Broker connector and order routing tests',   accent: 'var(--warn)', icon: <Landmark size={16} aria-hidden /> },
+  { key: 'risk',        label: 'Risk & Position Tests',      description: 'VaR, circuit breakers, position sizing',     accent: 'var(--loss)', icon: <Zap size={16} aria-hidden /> },
   { key: 'ml',          label: 'ML Model & Signal Tests',    description: 'Model inference, drift, signal pipeline',    accent: '#a78bfa', icon: <Brain size={16} aria-hidden /> },
   { key: 'security',    label: 'Security & Integrity Tests', description: 'Auth, JWT, self-healer, vault tests',        accent: '#f97316', icon: <Shield size={16} aria-hidden /> },
   { key: 'performance', label: 'Performance & Load Tests',   description: 'Latency, throughput, k6 load scenarios',     accent: 'var(--link)', icon: <BarChart3 size={16} aria-hidden /> },
-  { key: 'e2e',         label: 'End-to-End Trading Tests',   description: 'Full pipeline from signal to execution',     accent: '#22c55e', icon: <RefreshCw size={16} aria-hidden /> },
+  { key: 'e2e',         label: 'End-to-End Trading Tests',   description: 'Full pipeline from signal to execution',     accent: 'var(--gain)', icon: <RefreshCw size={16} aria-hidden /> },
 ];
 
 const STRATEGY_OPTIONS = [
@@ -217,13 +217,13 @@ const LiveStatusCard: React.FC<{
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
         {[
           { label: 'Baseline Files',    value: status ? String(status.baseline_files) : '—',   icon: <Folder size={16} aria-hidden />, accent: 'var(--link)' },
-          { label: 'Drift Events',      value: status ? String(status.drift_events) : '—',      icon: <AlertTriangle size={16} aria-hidden />, accent: status?.drift_events ? '#f59e0b' : '#22c55e' },
-          { label: 'Patches Applied',   value: status ? String(status.patches_applied) : '—',   icon: <Wrench size={16} aria-hidden />, accent: '#22c55e' },
-          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? '#ef4444' : '#475569' },
+          { label: 'Drift Events',      value: status ? String(status.drift_events) : '—',      icon: <AlertTriangle size={16} aria-hidden />, accent: status?.drift_events ? 'var(--warn)' : '#22c55e' },
+          { label: 'Patches Applied',   value: status ? String(status.patches_applied) : '—',   icon: <Wrench size={16} aria-hidden />, accent: 'var(--gain)' },
+          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? 'var(--loss)' : '#475569' },
           { label: 'Tests Indexed',     value: testIndex ? String(testIndex.total) : '—',       icon: <FlaskConical size={16} aria-hidden />, accent: 'var(--accent)' },
           { label: 'Last Scan',         value: fmtAgo(status?.last_scan ?? null),               icon: <Clock size={16} aria-hidden />, accent: 'var(--link)' },
           { label: 'Last Test Run',     value: fmtAgo(testIndex?.last_run ?? null),             icon: <Play size={16} aria-hidden />, accent: '#a78bfa' },
-          { label: 'Last Run Result',   value: testIndex?.last_run_passed != null ? `${testIndex.last_run_passed} passed · ${testIndex.last_run_failed ?? 0} failed` : '—', icon: <ClipboardList size={16} aria-hidden />, accent: testIndex?.last_run_failed ? '#ef4444' : '#22c55e' },
+          { label: 'Last Run Result',   value: testIndex?.last_run_passed != null ? `${testIndex.last_run_passed} passed · ${testIndex.last_run_failed ?? 0} failed` : '—', icon: <ClipboardList size={16} aria-hidden />, accent: testIndex?.last_run_failed ? 'var(--loss)' : '#22c55e' },
         ].map(tile => (
           <KpiTile key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} accent={tile.accent} />
         ))}
@@ -962,8 +962,8 @@ const TestRunPanel: React.FC<{
 type LiveTab = 'drift' | 'patches' | 'quarantine' | 'approval';
 
 const LIVE_TABS: { id: LiveTab; label: string; icon: React.ReactNode; accent: string }[] = [
-  { id: 'drift',     label: 'Drift Events',      icon: <AlertTriangle size={16} aria-hidden />, accent: '#f59e0b' },
-  { id: 'patches',   label: 'Patch History',      icon: <Wrench size={16} aria-hidden />, accent: '#22c55e' },
+  { id: 'drift',     label: 'Drift Events',      icon: <AlertTriangle size={16} aria-hidden />, accent: 'var(--warn)' },
+  { id: 'patches',   label: 'Patch History',      icon: <Wrench size={16} aria-hidden />, accent: 'var(--gain)' },
   { id: 'quarantine',label: 'Quarantine',         icon: <ShieldCheck size={16} aria-hidden />, accent: '#f97316' },
   { id: 'approval',  label: 'Pending Approval',   icon: <ClipboardList size={16} aria-hidden />, accent: '#a78bfa' },
 ];

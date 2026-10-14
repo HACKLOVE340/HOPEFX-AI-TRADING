@@ -671,9 +671,9 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
   const pct = (v: number) => ((v - low) / range) * 100;
 
   const levels = [
-    { label: isLong ? 'Take Profit' : 'Stop Loss', price: tp,    color: isLong ? '#4ade80' : '#f87171' },
+    { label: isLong ? 'Take Profit' : 'Stop Loss', price: tp,    color: isLong ? 'var(--gain)' : 'var(--loss)' },
     { label: 'Entry',                               price: entry, color: 'var(--focus)' },
-    { label: isLong ? 'Stop Loss' : 'Take Profit', price: sl,    color: isLong ? '#f87171' : '#4ade80' },
+    { label: isLong ? 'Stop Loss' : 'Take Profit', price: sl,    color: isLong ? 'var(--loss)' : 'var(--gain)' },
   ].sort((a, b) => b.price - a.price);
 
   return (

@@ -76,7 +76,7 @@ const fmtPct = (n: number) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
 interface GaugeBarProps { label: string; value: number; max?: number; color?: string; unit?: string }
 const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = 'var(--link)', unit = '%' }) => {
   const pct = Math.min((value / max) * 100, 100);
-  const barColor = pct > 85 ? '#ef4444' : pct > 65 ? '#f59e0b' : color;
+  const barColor = pct > 85 ? 'var(--loss)' : pct > 65 ? '#f59e0b' : color;
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -378,10 +378,10 @@ const OverviewSection: React.FC = () => {
                       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Redis Cache</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 }}>
                         {[
-                          { label: 'Hit Rate',     value: `${(infra.cache.hit_rate_pct ?? 0).toFixed(1)}%`, color: (infra.cache.hit_rate_pct ?? 0) > 80 ? '#4ade80' : '#fbbf24' },
+                          { label: 'Hit Rate',     value: `${(infra.cache.hit_rate_pct ?? 0).toFixed(1)}%`, color: (infra.cache.hit_rate_pct ?? 0) > 80 ? 'var(--gain)' : 'var(--warn)' },
                           { label: 'Total Keys',   value: (infra.cache.total_keys   ?? 0).toLocaleString(), color: 'var(--text-muted)' },
                           { label: 'Memory',       value: `${infra.cache.memory_used_mb ?? 0} MB`,          color: 'var(--focus)' },
-                          { label: 'Evictions',    value: (infra.cache.evictions    ?? 0).toLocaleString(), color: (infra.cache.evictions ?? 0) > 100 ? '#f87171' : '#4ade80' },
+                          { label: 'Evictions',    value: (infra.cache.evictions    ?? 0).toLocaleString(), color: (infra.cache.evictions ?? 0) > 100 ? 'var(--loss)' : 'var(--gain)' },
                           { label: 'Clients',      value: infra.cache.connected_clients ?? 0,               color: 'var(--text-muted)' },
                           { label: 'Ops/sec',      value: (infra.cache.ops_per_sec  ?? 0).toLocaleString(), color: 'var(--ai-model)' },
                         ].map(m => (
@@ -398,11 +398,11 @@ const OverviewSection: React.FC = () => {
                       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Database</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                         {[
-                          { label: 'Connections',  value: `${infra.db.active_connections ?? 0}/${infra.db.max_connections ?? 0}`, color: ((infra.db.active_connections ?? 0) / (infra.db.max_connections || 1)) > 0.8 ? '#f87171' : '#4ade80' },
-                          { label: 'Avg Query',    value: `${(infra.db.query_time_avg_ms ?? 0).toFixed(1)}ms`,               color: (infra.db.query_time_avg_ms ?? 0) > 100 ? '#fbbf24' : '#4ade80' },
+                          { label: 'Connections',  value: `${infra.db.active_connections ?? 0}/${infra.db.max_connections ?? 0}`, color: ((infra.db.active_connections ?? 0) / (infra.db.max_connections || 1)) > 0.8 ? 'var(--loss)' : 'var(--gain)' },
+                          { label: 'Avg Query',    value: `${(infra.db.query_time_avg_ms ?? 0).toFixed(1)}ms`,               color: (infra.db.query_time_avg_ms ?? 0) > 100 ? 'var(--warn)' : 'var(--gain)' },
                           { label: 'DB Size',      value: `${(infra.db.size_mb ?? 0).toFixed(0)} MB`,                        color: 'var(--focus)' },
-                          { label: 'Slow Queries', value: infra.db.slow_queries ?? 0,                                        color: (infra.db.slow_queries ?? 0) > 0 ? '#f87171' : '#4ade80' },
-                          { label: 'Deadlocks',    value: infra.db.deadlocks ?? 0,                                           color: (infra.db.deadlocks ?? 0) > 0 ? '#f87171' : '#4ade80' },
+                          { label: 'Slow Queries', value: infra.db.slow_queries ?? 0,                                        color: (infra.db.slow_queries ?? 0) > 0 ? 'var(--loss)' : 'var(--gain)' },
+                          { label: 'Deadlocks',    value: infra.db.deadlocks ?? 0,                                           color: (infra.db.deadlocks ?? 0) > 0 ? 'var(--loss)' : 'var(--gain)' },
                         ].map(m => (
                           <div key={m.label} style={{ background: 'var(--surface)', borderRadius: 6, padding: '8px 10px' }}>
                             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{m.label}</div>

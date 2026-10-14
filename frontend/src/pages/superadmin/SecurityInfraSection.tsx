@@ -194,7 +194,7 @@ const SecurityInfraSection: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon={<Wrench size={18} aria-hidden />} accent={STATUS_COLOR(healer?.status ?? '')} />
         <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent='var(--focus)' />
-        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? '#f87171' : '#22c55e'} />
+        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? 'var(--loss)' : '#22c55e'} />
         <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
@@ -224,8 +224,8 @@ const SecurityInfraSection: React.FC = () => {
                 { label: 'Tracked Files',   value: healer.tracked_files,             color: 'var(--focus)' },
                 { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: 'var(--text-muted)' },
                 { label: 'Patches Applied', value: healer.patches_applied,           color: 'var(--ai-model)' },
-                { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? '#f87171' : '#22c55e' },
-                { label: 'Violations',      value: healer.violations?.length ?? 0,   color: healer.violations?.length ? '#f87171' : '#22c55e' },
+                { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? 'var(--loss)' : 'var(--gain)' },
+                { label: 'Violations',      value: healer.violations?.length ?? 0,   color: healer.violations?.length ? 'var(--loss)' : 'var(--gain)' },
               ].map(item => (
                 <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
@@ -259,8 +259,8 @@ const SecurityInfraSection: React.FC = () => {
               { label: 'Status',          value: av.status,                                    color: STATUS_COLOR(av.status) },
               { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: 'var(--text-muted)' },
               { label: 'Files Scanned',   value: (av.files_scanned ?? 0).toLocaleString(),     color: 'var(--focus)' },
-              { label: 'Threats Found',   value: av.threats_found ?? 0,                        color: av.threats_found ? '#f87171' : '#22c55e' },
-              { label: 'ClamAV',          value: av.clamav_available ? 'Available' : 'N/A',   color: av.clamav_available ? '#22c55e' : '#64748b' },
+              { label: 'Threats Found',   value: av.threats_found ?? 0,                        color: av.threats_found ? 'var(--loss)' : 'var(--gain)' },
+              { label: 'ClamAV',          value: av.clamav_available ? 'Available' : 'N/A',   color: av.clamav_available ? 'var(--gain)' : 'var(--text-muted)' },
               /* Rendered the literal string "undefined": the API never sent
                  yara_rules_loaded, and `String(undefined)` is "undefined". It
                  sends it now; the fallback keeps a missing field readable

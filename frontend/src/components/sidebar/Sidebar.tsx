@@ -128,7 +128,7 @@ const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
   const isLive = mode === 'live';
   const label = isLive ? 'LIVE' : 'PAPER';
   const bg    = isLive ? 'rgba(34,197,94,0.12)'  : 'rgba(251,191,36,0.12)';
-  const color = isLive ? '#22c55e'                : '#fbbf24';
+  const color = isLive ? 'var(--gain)'                : 'var(--warn)';
   const border = isLive ? 'rgba(34,197,94,0.35)' : 'rgba(251,191,36,0.35)';
 
   if (collapsed) {

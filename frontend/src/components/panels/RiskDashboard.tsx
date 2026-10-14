@@ -21,8 +21,8 @@ function KillSwitchBadge({ active }: { active: boolean }) {
       className={cn(
         'flex items-center gap-2 px-3 py-1.5 rounded border text-xs font-semibold uppercase tracking-wider',
         active
-          ? 'bg-[var(--bear)]/10 border-[var(--bear)]/30 text-[var(--bear)] animate-pulse'
-          : 'bg-[var(--bull)]/5 border-[var(--bull)]/20 text-[var(--bull)]',
+          ? 'bg-[var(--raised)] border-[var(--bear)]/30 text-[var(--bear)] animate-pulse'
+          : 'bg-[var(--raised)] border-[var(--bull)]/20 text-[var(--bull)]',
       )}
     >
       <span className={cn('w-1.5 h-1.5 rounded-full', active ? 'bg-[var(--bear)]' : 'bg-[var(--bull)]')} />
@@ -119,12 +119,12 @@ export function RiskDashboard() {
             {
               label: 'Daily P&L',
               value: account ? fmtPctRaw(account.daily_pnl_pct) : '—',
-              color: account?.daily_pnl == null ? '#475569' : account.daily_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
+              color: account?.daily_pnl == null ? 'var(--text-faint)' : account.daily_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
             {
               label: 'Total P&L',
               value: account ? fmtPrice(account.total_pnl) : '—',
-              color: account?.total_pnl == null ? '#475569' : account.total_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
+              color: account?.total_pnl == null ? 'var(--text-faint)' : account.total_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
           ].map(({ label, value, color }) => (
             <div key={label} className="bg-[var(--surface)] px-2 py-3 min-w-0">

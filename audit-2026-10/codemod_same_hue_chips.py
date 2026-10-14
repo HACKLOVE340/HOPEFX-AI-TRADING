@@ -117,6 +117,27 @@ def transform_classes(text: str, where: str) -> tuple[str, list[str]]:
     """Rewrite every class string that paints text and ground in one hue."""
     notes: list[str] = []
 
+    def fix_token_tint(m: re.Match) -> str:
+        # The same chip written with an arbitrary value and an alpha modifier:
+        # `bg-[var(--bull)]/10 text-[var(--bull)]`. The hue, not the family, is
+        # in the class name, so the reason is the identical one: the ink is the
+        # fill. 46 sites, and until F-112 they were not even painting a fill —
+        # `rgb(var(--bull-rgb) / 0.1)` was invalid at computed-value time, the
+        # declaration was dropped and the chip had no ground at all, which hid
+        # the defect from the rendered pass instead of exposing it.
+        quote, body = m.group(1), m.group(2)
+        pairs = re.findall(r"\bbg-\[var\((--[a-z0-9-]+)\)\]/\d+", body)
+        hit = [tok for tok in pairs if f"text-[var({tok})]" in body]
+        if not hit:
+            return m.group(0)
+        out = body
+        for tok in dict.fromkeys(hit):
+            out = re.sub(rf"bg-\[var\({re.escape(tok)}\)\]/\d+", "bg-[var(--raised)]", out)
+        if out == body:
+            return m.group(0)
+        notes.append(f"{where}: {body[:70]} -> {out[:70]}")
+        return quote + out + quote
+
     def fix(m: re.Match) -> str:
         quote, body = m.group(1), m.group(2)
         bgs = {f for f, _ in re.findall(r"\bbg-([a-z]+)-(\d{2,3})(?:/\d+)?", body)}
@@ -145,6 +166,7 @@ def transform_classes(text: str, where: str) -> tuple[str, list[str]]:
         notes.append(f"{where}: {body[:70]} -> {out[:70]}")
         return quote + out + quote
 
+    text = CLASS_STRING.sub(fix_token_tint, text)
     return CLASS_STRING.sub(fix, text), notes
 
 

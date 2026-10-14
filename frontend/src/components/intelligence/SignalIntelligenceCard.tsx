@@ -33,7 +33,7 @@ const num = (v: unknown, dp = 2): string =>
 // ── Confidence meter ──────────────────────────────────────────────────────────
 const ConfidenceMeter: React.FC<{ value: number; raw?: number }> = ({ value, raw }) => {
   const calibrated = Math.max(0, Math.min(1, value));
-  const color = calibrated >= 0.7 ? '#22c55e' : calibrated >= 0.55 ? '#fbbf24' : '#f87171';
+  const color = calibrated >= 0.7 ? 'var(--gain)' : calibrated >= 0.55 ? 'var(--warn)' : 'var(--loss)';
   return (
     <div style={{ minWidth: 0, flex: 1 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>

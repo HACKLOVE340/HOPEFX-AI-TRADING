@@ -119,7 +119,7 @@ const ReportingSection: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Total Reports" value={reports.length} icon={<BarChart3 size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Completed" value={completed} icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
-        <KpiTile label="Generating" value={generating} icon={<Hourglass size={18} aria-hidden />} accent={generating > 0 ? '#fbbf24' : '#475569'} />
+        <KpiTile label="Generating" value={generating} icon={<Hourglass size={18} aria-hidden />} accent={generating > 0 ? 'var(--warn)' : '#475569'} />
         <KpiTile label="Total Size" value={`${(totalSizeKb / 1024).toFixed(1)} MB`} icon={<Save size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 

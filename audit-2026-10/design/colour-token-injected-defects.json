@@ -4,7 +4,8 @@
   "suite_as_vitest_names_it": [
     "src/test/design_tokens.test.ts",
     "src/test/no_chip_is_its_own_ink.test.ts",
-    "src/test/theme_blind_ink.test.ts"
+    "src/test/theme_blind_ink.test.ts",
+    "src/test/alpha_tokens.test.ts"
   ],
   "rule": "F-38: every text token clears 4.5:1 on every surface, in every theme block. F-43: the neutral ramp is a per-theme variable and each step carries the value of the role token it stands for.",
   "target": [
@@ -13,9 +14,9 @@
     "frontend/src/pages/superadmin/ui.tsx",
     "frontend/tailwind.config.ts"
   ],
-  "at": "2026-10-14T07:35:03.839226+00:00",
-  "injected": 22,
-  "caught": 20,
+  "at": "2026-10-14T08:42:24.501123+00:00",
+  "injected": 24,
+  "caught": 22,
   "expected_green": 2,
   "survived": [],
   "bad": 0,
@@ -211,6 +212,32 @@
       "verdict": "ok",
       "named_the_rule": false,
       "tail": []
+    },
+    {
+      "label": "F-112: the light palette stops declaring --bear-rgb, so every `bg-[var(--bear)]/n` on it compiles to invalid-at-computed-value-time CSS and paints nothing at all",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m135|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m136|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-113: the AI surface declares --gain but not the ink that sits on it, so the light theme paints its near-white --on-gain on a bright fill",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m248|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m249|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
     }
   ],
   "note": "Each injection was applied alone against a hash-verified backup and restored before the next; the tree was compared by hash after every restore, and the suite was re-run green from the restored sources. Two of the nine must NOT be caught: a comment quoting the old failing values (prose is not a declaration) and a redeclared ramp step with different spacing."

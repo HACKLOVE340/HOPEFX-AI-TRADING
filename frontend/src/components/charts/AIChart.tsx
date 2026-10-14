@@ -477,7 +477,7 @@ export function AIChart({
 
       {/* ── AI error ───────────────────────────────────────────────── */}
       {aiError && (
-        <div className="px-3 py-1.5 text-[10px] text-[var(--bear)] bg-[var(--bear)]/5 border-b border-[var(--bear)]/10">
+        <div className="px-3 py-1.5 text-[10px] text-[var(--bear)] bg-[var(--raised)] border-b border-[var(--bear)]/10">
           {aiError}
         </div>
       )}

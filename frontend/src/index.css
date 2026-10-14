@@ -114,6 +114,14 @@
     --accent:        #c9a96a;
     --bull:          #22c55e;
     --bear:          #f54966;
+    /* F-112. A Tailwind alpha modifier compiles to `rgb(var(--x-rgb) / a)`.
+       With no triplet the declaration is invalid at computed-value time and
+       paints nothing at all — the class is in the bundle, the build passes,
+       the chip has no ground. `--bull` and `--bear` had 73 call sites
+       between them and no triplet in any scope. */
+    --bull-rgb:          34 197 94;
+    --bear-rgb:          245 73 102;
+    --border-strong-rgb: 52 58 67;
 
     /* ── Added 2026-09-11 ──────────────────────────────────────────────────
        Eight tokens for meanings the twelve originals had no word for, which
@@ -475,6 +483,9 @@
        by lightness as well as hue. */
     --bull:  #09774b;
     --bear:  #c22f2f;
+    --bull-rgb:           9 119 75;
+    --bear-rgb:          194 47 47;
+    --border-strong-rgb: 191 186 176;
     --gain:  #147745;
     --loss:  #bf353a;
     --warn:  #87620e;
@@ -563,6 +574,16 @@
     --accent:        #c9a96a;
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;
+    /* F-113. F-106 gave this surface its own --gain/--loss/--warn/--bull/--bear,
+       because its ground is dark in both themes. The inks that sit ON those
+       fills were not redeclared, so in the light theme the surface painted
+       light-theme near-white on its own bright hues: --on-gain #f2fbf6 on
+       --gain #2fbf71 measured 2.26:1 and --on-danger #fff6f6 on --loss
+       #e7595d 3.30:1 on /pattern-detector. A role and its on-fill ink are one
+       decision; declaring half of it is what F-106 fixed and this repeats. */
+    --on-gain:       #06120c;
+    --on-warn:       #1a1206;
+    --on-danger:     #2a0608;
     --accent-edge:   rgba(201, 169, 106, .35);
     --link:          #d9be8c;
     --focus:         #e3c584;
@@ -608,7 +629,12 @@
     --bg-rgb:            11 13 16;
     --surface-rgb:       16 19 24;
     --raised-rgb:        22 26 32;
+    /* This surface's --border and --border-strong are translucent gold, so the
+       triplets are those values composited over --surface — what a card edge
+       actually shows — not the raw channel numbers. F-43 asserts exactly
+       that, per palette. */
     --border-rgb:        44 42 36;
+    --border-strong-rgb: 72 64 49;
     --surface-hover-rgb: 23 27 33;
 
 
@@ -633,6 +659,8 @@
     --bull:          #22c55e;
     --bear:          #f54966;
     --info:          #7dd3fc;
+    --bull-rgb:          34 197 94;
+    --bear-rgb:          245 73 102;
     --gain-rgb:          47 191 113;
     --loss-rgb:          231 89 93;
     --warn-rgb:          245 165 36;

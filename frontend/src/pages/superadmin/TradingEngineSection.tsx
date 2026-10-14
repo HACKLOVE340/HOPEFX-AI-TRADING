@@ -146,10 +146,12 @@ const TradingEngineSection: React.FC = () => {
         const engineStatus = status.status ?? (status.running ? 'running' : 'stopped');
         const isRunning  = status.running;
         const isStandby  = engineStatus === 'standby';
-        const dotColor   = isRunning ? '#4ade80' : isStandby ? '#f59e0b' : '#f87171';
-        const textColor  = isRunning ? '#4ade80' : isStandby ? '#f59e0b' : '#f87171';
+        const dotColor   = isRunning ? 'var(--gain)' : isStandby ? '#f59e0b' : '#f87171';
+        const textColor  = isRunning ? 'var(--gain)' : isStandby ? 'var(--warn)' : 'var(--loss)';
         const label      = isRunning ? 'RUNNING' : isStandby ? 'STANDBY' : engineStatus.toUpperCase();
-        const bgColor    = isRunning ? '#052e16' : isStandby ? '#1c1408' : '#450a0a';
+        // F-105's rule: the hue belongs to the ink and the edge, the ground stays
+        // a palette surface, which is the pair the F-38 gate measures.
+        const bgColor    = 'var(--raised)';
         const borderColor = isRunning ? '#16a34a44' : isStandby ? '#d9770644' : '#dc262644';
         return (
         <div style={{
@@ -256,7 +258,7 @@ const TradingEngineSection: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12, marginBottom: 20 }}>
           <KpiTile label="Trades Today"      value={metrics.trades_today}                    icon={<BarChart3 size={18} aria-hidden />} accent='var(--link)' />
           <KpiTile label="Open Positions"    value={metrics.open_positions}                  icon={<TrendingUp size={18} aria-hidden />} accent="var(--gain)" />
-          <KpiTile label="PnL Today"         value={`$${metrics.pnl_today.toFixed(2)}`}      icon={<Banknote size={18} aria-hidden />} accent={metrics.pnl_today >= 0 ? '#22c55e' : '#ef4444'} />
+          <KpiTile label="PnL Today"         value={`$${metrics.pnl_today.toFixed(2)}`}      icon={<Banknote size={18} aria-hidden />} accent={metrics.pnl_today >= 0 ? 'var(--gain)' : '#ef4444'} />
           <KpiTile label="Win Rate"          value={`${(metrics.win_rate_today * 100).toFixed(1)}%`} icon={<Target size={18} aria-hidden />} accent='var(--accent)' />
           <KpiTile label="Avg Execution"     value={`${metrics.avg_execution_ms}ms`}         icon={<Zap size={18} aria-hidden />} accent="var(--warn)" />
           <KpiTile label="Rejected Orders"   value={metrics.rejected_orders}                 icon={<Ban size={18} aria-hidden />} accent="var(--loss)" />

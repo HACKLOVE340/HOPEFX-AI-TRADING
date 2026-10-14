@@ -401,7 +401,7 @@ const INTENT_COLOUR: Record<string, string> = {
 };
 
 function intentChipStyle(intent: string): React.CSSProperties {
-  const colour = INTENT_COLOUR[intent] ?? '#94a3b8';
+  const colour = INTENT_COLOUR[intent] ?? 'var(--text-faint)';
   return {
     background: colour + '22',
     border: `1px solid ${colour}`,

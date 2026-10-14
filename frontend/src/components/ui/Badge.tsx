@@ -16,13 +16,13 @@ interface BadgeProps {
 }
 
 const STYLES: Record<Variant, string> = {
-  bull:     'bg-[var(--bull)]/10 text-[var(--bull)] border-[var(--bull)]/20',
-  bear:     'bg-[var(--bear)]/10 text-[var(--bear)] border-[var(--bear)]/20',
+  bull:     'bg-[var(--raised)] text-[var(--bull)] border-[var(--bull)]/20',
+  bear:     'bg-[var(--raised)] text-[var(--bear)] border-[var(--bear)]/20',
   neutral:  'bg-slate-800 text-slate-400 border-slate-700',
   high:     'bg-[var(--raised)] text-[var(--loss)] border-[var(--loss)]',
   medium:   'bg-[var(--raised)] text-[var(--warn)] border-[var(--warn)]',
-  low:      'bg-[var(--accent)]/10 text-[var(--accent)] border-[var(--accent)]/20',
-  active:   'bg-[var(--bull)]/10 text-[var(--bull)] border-[var(--bull)]/20',
+  low:      'bg-[var(--raised)] text-[var(--accent)] border-[var(--accent-edge)]',
+  active:   'bg-[var(--raised)] text-[var(--bull)] border-[var(--bull)]/20',
   expired:  'bg-slate-800 text-slate-500 border-slate-700',
   default:  'bg-slate-800 text-slate-300 border-slate-700',
 };

@@ -121,12 +121,12 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             }}
             onMouseEnter={(e) => {
               const el = e.currentTarget as HTMLAnchorElement;
-              el.style.color = '#94a3b8';
+              el.style.color = 'var(--text-faint)';
               el.style.borderColor = '#334155';
             }}
             onMouseLeave={(e) => {
               const el = e.currentTarget as HTMLAnchorElement;
-              el.style.color = '#475569';
+              el.style.color = 'var(--text-faint)';
               el.style.borderColor = '#1e293b';
             }}
           >

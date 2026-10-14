@@ -52,6 +52,9 @@ SUITE = "src/test/design_tokens.test.ts"
 SUITE_EXTRA = "src/test/no_chip_is_its_own_ink.test.ts"
 #: And so does the call site that writes a literal instead of a token (F-107).
 SUITE_EXTRA_2 = "src/test/theme_blind_ink.test.ts"
+#: And so does the palette's own completeness: an alpha modifier needs a triplet
+#: (F-112), and a role needs the ink that sits on it (F-113).
+SUITE_EXTRA_3 = "src/test/alpha_tokens.test.ts"
 #: The same file named from the repository root — `tests/unit/test_review_surfaces_are_served_in_the_app.py`
 #: requires every path an artifact names to resolve from the root.
 SUITE_REPO_PATH = f"frontend/{SUITE}"
@@ -224,6 +227,23 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
         "    --slate-950-rgb:244 242 238;",
         False,
     ),
+    (
+        "F-112: the light palette stops declaring --bear-rgb, so every "
+        "`bg-[var(--bear)]/n` on it compiles to invalid-at-computed-value-time CSS "
+        "and paints nothing at all",
+        CSS,
+        "    --bear-rgb:          194 47 47;\n",
+        "",
+        True,
+    ),
+    (
+        "F-113: the AI surface declares --gain but not the ink that sits on it, so "
+        "the light theme paints its near-white --on-gain on a bright fill",
+        CSS,
+        "    --on-gain:       #06120c;\n",
+        "",
+        True,
+    ),
 ]
 
 
@@ -233,7 +253,7 @@ def digest(path: Path) -> str:
 
 def run_suite() -> tuple[int, str]:
     proc = subprocess.run(
-        ["npx", "vitest", "run", SUITE, SUITE_EXTRA, SUITE_EXTRA_2],
+        ["npx", "vitest", "run", SUITE, SUITE_EXTRA, SUITE_EXTRA_2, SUITE_EXTRA_3],
         cwd=FRONTEND,
         capture_output=True,
         text=True,
@@ -327,7 +347,7 @@ def main() -> int:
     payload = {
         "harness": "audit-2026-10/inject_colour_token_defects.py",
         "suite": SUITE_REPO_PATH,
-        "suite_as_vitest_names_it": [SUITE, SUITE_EXTRA, SUITE_EXTRA_2],
+        "suite_as_vitest_names_it": [SUITE, SUITE_EXTRA, SUITE_EXTRA_2, SUITE_EXTRA_3],
         "rule": (
             "F-38: every text token clears 4.5:1 on every surface, in every theme block. "
             "F-43: the neutral ramp is a per-theme variable and each step carries the value "

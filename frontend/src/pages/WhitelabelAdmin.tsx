@@ -45,12 +45,12 @@ const ALL_FEATURES = [
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const statusColor = (s: string) => ({
-  active:     '#4ade80',
-  trial:      '#facc15',
-  suspended:  '#f87171',
-  pending:    '#94a3b8',
-  terminated: '#475569',
-}[s] ?? '#94a3b8');
+  active:     'var(--gain)',
+  trial:      'var(--warn)',
+  suspended:  'var(--loss)',
+  pending:    'var(--text-faint)',
+  terminated: 'var(--text-muted)',
+}[s] ?? 'var(--text-faint)');
 
 // ─── Create Tenant Modal ──────────────────────────────────────────────────────
 

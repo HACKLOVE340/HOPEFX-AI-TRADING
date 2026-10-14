@@ -121,13 +121,13 @@ const NotFound: React.FC = () => {
           }}
           onMouseEnter={(e) => {
             const btn = e.currentTarget as HTMLButtonElement;
-            btn.style.borderColor = '#475569';
+            btn.style.borderColor = 'var(--border-strong)';
             btn.style.color = '#f1f5f9';
           }}
           onMouseLeave={(e) => {
             const btn = e.currentTarget as HTMLButtonElement;
             btn.style.borderColor = '#334155';
-            btn.style.color = '#94a3b8';
+            btn.style.color = 'var(--text-faint)';
           }}
         >
           Go Back

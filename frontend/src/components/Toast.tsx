@@ -157,8 +157,8 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
           cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '0 2px', flexShrink: 0,
           lineHeight: 1, marginTop: 1,
         }}
-        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
-        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#475569'; }}
+        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
+        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
       >
         ×
       </button>

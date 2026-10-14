@@ -156,7 +156,7 @@ function parseRates(data: unknown): Record<CryptoOption, number> {
 const PlanCard: React.FC<{ plan: Plan; selected: boolean; onSelect: () => void }> = ({
   plan, selected, onSelect,
 }) => {
-  const accent = PLAN_COLORS[plan.id as keyof typeof PLAN_COLORS] ?? '#475569';
+  const accent = PLAN_COLORS[plan.id as keyof typeof PLAN_COLORS] ?? 'var(--text-faint)';
   return (
     <div onClick={onSelect} style={{
       background: selected ? 'var(--accent-soft)' : 'var(--raised)',

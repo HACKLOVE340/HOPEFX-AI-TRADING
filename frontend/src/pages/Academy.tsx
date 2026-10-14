@@ -59,7 +59,7 @@ interface Episode {
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function planColor(plan: Plan): string {
-  return PLAN_COLORS[plan] ?? '#475569';
+  return PLAN_COLORS[plan] ?? 'var(--text-faint)';
 }
 
 function levelColor(level: string): string {

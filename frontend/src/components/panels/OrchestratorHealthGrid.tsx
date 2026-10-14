@@ -53,8 +53,8 @@ function statusBg(s: StatusLevel | string): string {
     case 'ok':       return 'bg-[var(--bull)]/10';
     case 'degraded': return 'bg-warn';
     case 'error':    return 'bg-[var(--bear)]/10';
-    case 'offline':  return 'bg-[var(--text-muted)]/10';
-    default:         return 'bg-[var(--border-strong)]/10';
+    case 'offline':  return 'bg-[var(--raised)]';
+    default:         return 'bg-[var(--raised)]';
   }
 }
 

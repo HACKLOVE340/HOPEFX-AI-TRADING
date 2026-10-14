@@ -44,8 +44,8 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
         transition: 'color 0.15s',
         lineHeight: 1,
       }}
-      onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-      onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+      onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+      onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
       title="Dashboard"
     >
       {/* Lucide, not the "house" glyph: it renders differently per OS and
@@ -75,8 +75,8 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
                 gap: 4,
                 transition: 'color 0.15s',
               }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#64748b'; }}
+              onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+              onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
             >
               {item.icon && <span style={{ lineHeight: 1, fontSize: 'var(--fs-label)'}}>{item.icon}</span>}
               {item.label}

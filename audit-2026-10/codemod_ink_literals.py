@@ -371,6 +371,20 @@ def plan() -> list[dict]:
                 continue
             edits.append({"file": rel, "kind": "ink", "at": at, "before": lit,
                           "after": f"var({tok})", "line": text[:at].count("\n") + 1})
+        edits += branch_edits(text, rel)
+        for m in PROP_HEX.finditer(text):
+            lit = m.group(4).lower()
+            if lit in BRAND or BRANCH_SKIP.match(lit) or lit not in BRANCH_ROLE:
+                continue
+            window = text[max(0, m.start() - 200):m.end() + 200]
+            if THEME_BRANCHED.search(window) or BRANCH_PALETTE.search(window):
+                continue
+            tok = BRANCH_ROLE[lit]
+            if BORDER_KEY.search(m.group(1)) and tok in ('--text-muted', '--text-faint'):
+                tok = '--border-strong'
+            edits.append({"file": rel, "kind": "prop-ink", "at": m.start(4),
+                          "before": m.group(4), "after": f"var({tok})",
+                          "line": text.count('\n', 0, m.start()) + 1})
         for m in re.finditer(rf"text-\[({HEX})\]", text):
             lit = m.group(1)
             tok = role(lit)
@@ -391,6 +405,144 @@ def plan() -> list[dict]:
     return unique
 
 
+# ── the prop-carried form ────────────────────────────────────────────────────
+#
+# `accent={criticalFired > 0 ? '#ef4444' : '#22c55e'}` and
+# `{ label: 'Drift Events', accent: '#f59e0b' }` carry the colour through a
+# prop, and the component paints it as its value text. 104 of them, and the
+# rendered pass found them where the props land: `#f59e0b` on a white tile is
+# 2.15:1 and `#ef4444` on the same tile 3.76:1, on /superadmin and
+# /master-control, with no class or style attribute to scan.
+#
+# The role table is the same one, because the meaning is the same one. The
+# exception is a *canvas* option (`upColor`, `textColor`, `lineColor`): a chart
+# draws into a bitmap, where `var()` does not resolve, so those take
+# `tokenColor('--x')` instead and are handled by hand where they appear.
+#: `hex` is deliberately absent: it names a hex VALUE in a data table, not an
+#: ink. The first version of this list had it, and the sweep rewrote the
+#: accessibility library's own `FORBIDDEN_TEXT` table — the hexes it measures —
+#: into `var(--text-muted)`, which its test caught. A palette that exists to be
+#: MEASURED is data.
+PROP_KEYS = ('color', 'fg', 'ink', 'accent', 'accentColor', 'tone', 'stroke', 'fill',
+             'borderColor', 'dotColor', 'barColor', 'iconColor', 'valueColor',
+             'badgeColor', 'trendColor')
+PROP_HEX = re.compile(rf"\b({'|'.join(PROP_KEYS)})(\s*[:=]\s*)((?:[^'\",\n]*?\?\s*)?)'({HEX})'")
+BORDER_KEY = re.compile(r"border(?:Color|Top|Bottom|Left|Right)$", re.I)
+
+# ── the branch form ──────────────────────────────────────────────────────────
+#
+# `color={a.tp_rate >= 0.5 ? '#22c55e' : '#fbbf24'}` is an ink literal that the
+# sweep above cannot see, because the hex is not the value of a key — it is one
+# branch of an expression. 125 of them in the tree, and the rendered pass found
+# them the hard way: `/pattern-detector`'s direction badge measured 1.27:1
+# (#f87171 on a solid --loss fill) and 1.37:1 (#4ade80 on --gain).
+#
+# The rule is the same as everywhere else, so the mapping is the same table. The
+# only new decision is what counts as an ink position when there is no key:
+#
+#   * the nearest `key:` to the LEFT on the same line, when it is an ink key;
+#   * a `return '…'` inside a function whose name says it returns a colour
+#     (`regimeColor`, `impactColor`, `confidenceColor`), which is how the
+#     chart-bot helpers are written;
+#   * a `color:` inside a chart option object, where `var()` does not resolve —
+#     those go through `tokenColor()` and keep any alpha suffix as a suffix.
+#
+# An expression that already branches on the theme (`isDark ? … : …`) is left
+# alone: a literal that answers to `[data-theme]` is not theme-blind.
+THEME_BRANCHED = re.compile(r"isDark|prefers-color-scheme|\btheme\s*===|data-theme", re.I)
+BRANCH_HEX = re.compile(rf"(\?\s*|:\s*)'({HEX})'")
+COLOUR_HELPER = re.compile(r"function\s+\w*(?:Color|Colour|Ink|Tone|Hue)\w*\s*\(")
+#: `scoreColor`, `statusColor`, `severityTone` are ink keys too — the list above
+#: was four literal strings, and `const scoreColor = score >= 90 ? '#22c55e' :
+#: '#f59e0b'` walked past all four. The negative lookahead keeps the FILL keys
+#: out: `bgColor`, `borderColor`, `fillColor` name a ground or a graphic.
+INK_KEY_RE = re.compile(
+    r"^(?!.*(?:bg|background|fill|border|shadow|dot|bar|line|area|series|band|stroke|up|down))"
+    r"[A-Za-z_]*?(?:color|colour|ink|fg|foreground|tone|hue)[A-Za-z_]*$", re.I)
+#: And an early return inside a colour helper is the same defect in another
+#: shape: `function statusColor(s) { if (s === 'warning') return '#f59e0b'; }`
+RETURN_HEX = re.compile(rf"return\s+'({HEX})'")
+
+# Roles that are unambiguous *because the literal is the role*.  A mid-tone red
+# in an ink position is the loss ink in every theme the platform ships; a pale
+# tint is not, so pale tints are absent from this table and stay untouched.
+BRANCH_ROLE = {
+    '#f87171': '--loss', '#ef4444': '--loss', '#ff3366': '--loss', '#ff3b5c': '--loss',
+    '#dc2626': '--loss', '#cc3311': '--loss',
+    '#4ade80': '--gain', '#22c55e': '--gain', '#16a34a': '--gain', '#34d399': '--gain',
+    '#fbbf24': '--warn', '#f59e0b': '--warn', '#ffb800': '--warn', '#facc15': '--warn',
+    '#d97706': '--warn', '#ee7733': '--warn',
+    '#64748b': '--text-muted', '#888888': '--text-muted', '#8090a8': '--text-muted',
+    '#9aabc0': '--text-muted',
+    '#475569': '--text-faint', '#53647c': '--text-faint', '#94a3b8': '--text-faint',
+    '#0077bb': '--info', '#60a5fa': '--info',
+}
+# Not in the table, and not to be inferred: a pale or alpha hex in an ink
+# position needs the ground that is actually behind it.  They are handled by
+# hand against a rendered measurement, where the ground is known.
+# The role table is itself the allow-list, so the only extra guard is the
+# alpha forms: `#00e67630` is a translucent series colour whose alpha must
+# survive the mapping, and nothing in this pass is allowed to drop it.
+BRANCH_SKIP = re.compile(r"^#(?:[0-9a-f]{4}|[0-9a-f]{8})$", re.I)
+
+
+# `lib/tokenColor.ts` is the mechanism that turns a token into a literal for a
+# canvas: its FALLBACKS table and its `fallback` argument are literal by
+# definition. Scanning it would rewrite the resolver into a call it cannot make.
+# `color_blind_mode` selects a colour-blind-safe *palette* — an identity, not a
+# role — so its swatches keep their own hues.
+BRANCH_FILE_SKIP = ('frontend/src/lib/tokenColor.ts',)
+BRANCH_PALETTE = re.compile(r"color_blind_mode|CVD|deuteranopia|protanopia")
+
+
+def branch_edits(text: str, rel: str) -> list[dict]:
+    """Ink literals that are a branch of an expression rather than a key's value."""
+    if rel in BRANCH_FILE_SKIP:
+        return []
+    edits: list[dict] = []
+    lines = text.split("\n")
+    offset = 0
+    helper_scope = False
+    for i, line in enumerate(lines):
+        if COLOUR_HELPER.search(line):
+            helper_scope = True
+        elif re.match(r"^\s*\}", line):
+            helper_scope = False
+        window = "\n".join(lines[max(0, i - 2):i + 3])
+        if THEME_BRANCHED.search(window) or BRANCH_PALETTE.search(window):
+            offset += len(line) + 1
+            continue
+        for m in BRANCH_HEX.finditer(line):
+            lit = m.group(2).lower()
+            if lit in BRAND or BRANCH_SKIP.match(lit) or lit not in BRANCH_ROLE:
+                continue
+            before = line[:m.start()]
+            keys = re.findall(r"([A-Za-z_]\w*)\s*[:=]", before)
+            key = keys[-1] if keys else None
+            if key is not None and key in CANVAS_KEYS:
+                continue                      # a bitmap does not resolve var()
+            ink_position = (key is not None and INK_KEY_RE.match(key)) or (key is None and helper_scope)
+            early_return = key is None and helper_scope and RETURN_HEX.search(line)
+            if not (ink_position or early_return):
+                continue
+            # `const ofiColor = ofi > 0.1 ? tokenColor('--bull') : '#ffb800'` — when
+            # the expression already routes through tokenColor the value is bound
+            # for a bitmap, so the literal beside it takes the same route.
+            if "tokenColor(" in line:
+                # The expression is bound for a bitmap; the literal beside it has
+                # to take the same route. The replaced span is the QUOTED literal,
+                # not the hex inside it — writing `tokenColor('--warn')` between
+                # the quotes produces `'tokenColor('--warn')'`.
+                edits.append({"file": rel, "kind": "branch-bitmap", "at": offset + m.start(2) - 1,
+                              "before": f"'{m.group(2)}'", "after": f"tokenColor('{BRANCH_ROLE[lit]}')",
+                              "line": i + 1})
+                continue
+            edits.append({"file": rel, "kind": "branch-ink", "at": offset + m.start(2),
+                          "before": m.group(2), "after": f"var({BRANCH_ROLE[lit]})", "line": i + 1})
+        offset += len(line) + 1
+    return edits
+
+
 def apply(edits: list[dict]) -> int:
     by_file: dict[str, list[dict]] = {}
     for e in edits:
@@ -399,7 +551,7 @@ def apply(edits: list[dict]) -> int:
         # decision that needs the fill's own on-colour, which is chosen by a
         # condition this script cannot read. Writing either one into the tree
         # would put prose in a style object.
-        if e["kind"] in ("canvas-skip", "manual-dark-ink"):
+        if e["kind"] in ("canvas-skip", "manual-dark-ink"):  # notes, not rewrites
             continue
         by_file.setdefault(e["file"], []).append(e)
     written = 0

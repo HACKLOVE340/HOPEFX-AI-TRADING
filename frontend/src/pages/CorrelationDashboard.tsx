@@ -275,8 +275,8 @@ const CorrelationDashboard: React.FC = () => {
                 })}
                 style={{
                   marginTop:16, width:'100%', padding:'9px 0', borderRadius:8, fontWeight:700, fontSize: 'var(--fs-body)', cursor:'pointer',
-                  background: cot.sentiment === 'BULLISH' ? 'rgba(74,222,128,0.12)' : 'rgba(248,113,113,0.12)',
-                  border: `1px solid ${cot.sentiment === 'BULLISH' ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.4)'}`,
+                  background: 'var(--raised)',
+                  border: `1px solid ${cot.sentiment === 'BULLISH' ? 'var(--gain)' : 'var(--loss)'}`,
                   color: cot.sentiment === 'BULLISH' ? 'var(--gain)' : 'var(--loss)',
                 }}
               >
