@@ -34,7 +34,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 |---|---|---|---|
 | 1 | **F-43** fixed Tailwind slate palette | **FIXED 2026-10-14** | At 1.10–1.25:1 the page title and the account balance were **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. Now measured on pixels as well as computed styles: 1 016 confirmed below-floor elements, 113 of them under 2:1, across 93 of 96 routes. The ramp reads per-theme variables now, so all ~500 call sites follow `[data-theme]` without one of them being edited. |
 | 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **FIXED 2026-10-14** · readiness, messages, probe and the revocation store landed 2026-10-13; the `REDIS_URL` sweep finished 2026-10-14 — **36 sites → 0**, and the ratchet is zero-tolerance | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
-| 3 | **F-46** the session is killed mid-use by a refresh-token race | confirmed (server behaviour reproduced; the racing pair inferred) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
+| 3 | **F-46** the session is killed mid-use by a refresh-token race | **FIXED 2026-10-14** — both halves in the code and both verified on the running platform: the rotation is idempotent for a 30 s grace window (replaying the same pair) and a stale body token is healed from a still-valid cookie; the client's two refresh paths share one single-flight (`restoreSession`) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
 | 4 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
 | 5 | **F-44** no page drills into a record (0 of 96) | confirmed | The platform has a detail page and no way to reach it: every list is a dead end. This is the mechanism behind the brief's first criterion. |
 | 6 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
@@ -1631,6 +1631,41 @@ Consequence for the register: **cite 472 (or 460 excluding the mobile duplicates
 the pointer. **Evidence:** `api-inventory.json`, `api-uncalled.json`, `backend_uncalled.json`.
 
 ---
+
+### Closure, 2026-10-14 — all four steps of the reproduction re-run against the running platform
+
+The two mechanisms the correction proposed are both in the code, and the finding's own reproduction
+sequence now behaves differently at every step. Re-run with the **trader** account (its own session; the
+superadmin's was not touched), against the platform on `c1165c5`:
+
+| step | the finding's result (2026-10-12) | today |
+|---|---|---|
+| 1 | login → 200, 64-char refresh | unchanged |
+| 2 | first refresh → 200, rotation | unchanged |
+| 3 | **the same token again → 401 `Invalid or expired refresh token`** — the kill switch | **200, and the same pair replayed** (`Refresh token already rotated; replaying the same pair`) |
+| 4 | two simultaneous refreshes → both 200, **two divergent pairs** (which sets up step 3 on a later request) | both 200 and **the same pair** — one rotation, one answer |
+
+And the part-2 mechanism, which is what an operator with two tabs actually hits: login (cookie jar) →
+rotate once in "tab A" → **wait 31 s, past the grace window** so this is the heal path and not the replay
+path → "tab B" presents the *stale* body token *with the current cookie* → **200, session healed** (the
+router logs `the body token was refused (…) but this request's refresh cookie was valid — session healed`).
+Only that direction is allowed, so a rejected cookie still cannot make a stale body token acceptable.
+
+Client side, `useWebSocket.ts`'s handshake no longer issues its own `fetch('/api/auth/refresh')`; it calls
+`authApi.restoreSession()`, which goes through `useApi.ts`'s module-level `_refreshPromise`, so the socket
+and every pending REST call converge on one rotation and one store write.
+
+**Evidence:** `tests/unit/test_refresh_rotation_is_idempotent.py` 13 passed (grace window, expiry, the
+`REFRESH_ROTATION_GRACE_SECONDS=0` strict mode, the logout/`logout_all` purge);
+`frontend/src/test/only_one_refresh_per_page_load.test.tsx` + `useApiAuth.test.ts` 21 passed (one refresh
+per cold load, the socket path, the 401-is-definite rule); the four live steps above; the router's own
+heal log line.
+
+**Also recorded here because it is the same symptom with a different cause:** the wildcard-route finding
+(F-124) is what threw the *signed-in* deep link to the login form, and the probe's session-recovery counter
+exists because this one did. Both are closed; if a session is ever dropped again, those two mechanisms are
+no longer where to look first.
+
 
 ## F-47 — The OANDA paper clock refuses to start by raising `NameError`, and the operator endpoint returns 500
 
