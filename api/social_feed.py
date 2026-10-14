@@ -20,9 +20,11 @@ Users can react and comment. Copy-count is tracked per signal.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import math
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 
@@ -401,11 +403,17 @@ async def get_leaderboard(
     Return ranked trader performance for the leaderboard.
 
     Data sources (in priority order):
-    1. Persisted leaderboard snapshot in db_store (written by a background job)
-    2. Live TraderProfile records from the profile manager (opted-in users only)
+    1. Persisted leaderboard snapshot in db_store (written by the scheduler)
+    2. Live ranking over each trader's own paper account — see `_ranked_traders`
 
-    Returns an empty list when no real data is available — the frontend
-    must handle this case and show an appropriate empty state.
+    **A trader appears when they have at least one closed trade inside the
+    window.** That is the membership rule: a performance table ranks measured
+    performance, and an account with no closed trades has no return to report.
+    Showing such an account with `return_3m: 0.00` would be an invented number
+    presented as a measurement.
+
+    Returns an empty list when nothing has been measured yet — the frontend
+    shows its empty state for that.
 
     Fields per entry:
       id, rank, name, return_3m, sharpe, followers, win_rate, trades
@@ -419,93 +427,76 @@ async def get_leaderboard(
     except Exception as exc:
         logger.debug("Leaderboard DB read failed: %s", exc)
 
-    # ── 2. Live profile store — opted-in traders only ─────────────────────────
+    # ── 2. Live ranking over the durable directory + each trader's account ───
     try:
-        from social.profiles import TraderProfileManager as _TPM
-
-        mgr = _TPM()
-        profiles = mgr.list_profiles(public_only=True)
-        if profiles:
-            ranked = sorted(profiles, key=lambda p: p.sharpe_ratio, reverse=True)
-            result = []
-            for i, p in enumerate(ranked[:limit], 1):
-                result.append(
-                    {
-                        "id": p.trader_id,
-                        "rank": i,
-                        "name": p.username,
-                        "return_3m": round(p.total_pnl / max(p.total_trades, 1), 2),
-                        "sharpe": round(p.sharpe_ratio, 2),
-                        "followers": p.total_followers,
-                        "win_rate": round(p.win_rate, 1),
-                        "trades": p.total_trades,
-                    }
-                )
-            if result:
-                # ── Write-through cache: persist for next request ─────────────────
-                try:
-                    stored_write = db_get("leaderboard") or {}
-                    stored_write[period] = result
-                    db_set("leaderboard", stored_write, changed_by="leaderboard_builder")
-                except Exception as exc:
-                    logger.debug("Leaderboard cache write failed: %s", exc)
-                return result
+        rows = await _ranked_traders(period, limit)
+        if rows:
+            # ── Write-through cache: persist for next request ─────────────────
+            try:
+                stored_write = db_get("leaderboard") or {}
+                stored_write[period] = rows
+                db_set("leaderboard", stored_write, changed_by="leaderboard_builder")
+            except Exception as exc:
+                logger.debug("Leaderboard cache write failed: %s", exc)
+            return rows
     except Exception as exc:
-        logger.debug("Profile store leaderboard failed: %s", exc)
+        logger.debug("Live leaderboard failed: %s", exc)
 
-    # No real data yet — return empty list with a status hint
+    # Nothing measured yet — an empty list is the honest answer.
     return []
 
 
 @leaderboard_router.get("/leaderboard/{trader_id}", summary="Trader leaderboard profile")
 async def get_leaderboard_profile(trader_id: str):
-    """Return a single trader's leaderboard profile."""
-    try:
-        from api.profiles import _manager
+    """One trader's ranked row, from the same measurement the list uses.
 
-        profile = _manager.get_profile(trader_id)
-        if not profile:
-            raise HTTPException(status_code=404, detail="Trader not found")
+    This route used to read `api.profiles._manager`, an in-process dict that is
+    empty in every process that has not written to *that* instance — so it
+    answered 404 for traders that exist (F-137). It now derives the row exactly
+    as the list does, for the trader's whole record (`all`).
+    """
+    from api.profiles import list_traders_for_ranking
+
+    try:
+        identities = {row["trader_id"]: row for row in list_traders_for_ranking(limit=2000)}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Profile storage is unavailable.") from exc
+
+    identity = identities.get(trader_id)
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Trader not found")
+
+    rows = await _ranked_traders("all", limit=2000)
+    row = next((r for r in rows if r["id"] == trader_id), None)
+    if row is None:
+        # The trader exists and has no measured closed trades. That is stated,
+        # not filled in with zeros: an absent measurement is not a performance.
         return {
             "id": trader_id,
-            "name": getattr(profile, "username", trader_id),
-            "return_3m": round(getattr(profile, "total_pnl", 0.0) / max(getattr(profile, "total_trades", 1), 1), 2),
-            "sharpe": round(getattr(profile, "sharpe_ratio", 0.0), 2),
-            "followers": getattr(profile, "total_followers", 0),
-            "win_rate": round(getattr(profile, "win_rate", 0.0), 1),
-            "trades": getattr(profile, "total_trades", 0),
-            "bio": getattr(profile, "bio", ""),
-            "avatar_url": getattr(profile, "avatar_url", None),
+            "name": identity.get("stored_display_name") or identity.get("username") or "trader",
+            "return_3m": None,
+            "sharpe": None,
+            "followers": None,
+            "win_rate": None,
+            "trades": 0,
+            "bio": None,
+            "avatar_url": identity.get("avatar_url"),
+            "measured": False,
+            "note": "No closed trades on this account yet — nothing to rank.",
         }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.debug("leaderboard profile lookup failed: %s", exc)
-        raise HTTPException(status_code=404, detail="Trader not found") from exc
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "return_3m": row["return_3m"],
+        "sharpe": row["sharpe"],
+        "followers": row["followers"],
+        "win_rate": row["win_rate"],
+        "trades": row["trades"],
+        "avatar_url": identity.get("avatar_url"),
+        "measured": True,
+    }
 
 
-@leaderboard_router.get("/leaderboard/{trader_id}/stats", summary="Trader leaderboard stats")
-async def get_leaderboard_stats(trader_id: str):
-    """Return detailed performance stats for a leaderboard trader."""
-    try:
-        from api.profiles import _manager
-
-        profile = _manager.get_profile(trader_id)
-        if not profile:
-            return {"trader_id": trader_id, "total_trades": 0, "win_rate": 0.0, "sharpe_ratio": 0.0}
-        return {
-            "trader_id": trader_id,
-            "total_trades": getattr(profile, "total_trades", 0),
-            "win_rate": getattr(profile, "win_rate", 0.0),
-            "sharpe_ratio": getattr(profile, "sharpe_ratio", 0.0),
-            "max_drawdown_pct": getattr(profile, "max_drawdown_pct", 0.0),
-            "total_return_pct": getattr(profile, "total_return_pct", 0.0),
-            "avg_trade_duration_h": getattr(profile, "avg_trade_duration_h", 0.0),
-            "followers": getattr(profile, "total_followers", 0),
-        }
-    except Exception as exc:
-        logger.debug("leaderboard stats lookup failed: %s", exc)
-        return {"trader_id": trader_id, "total_trades": 0, "win_rate": 0.0, "sharpe_ratio": 0.0}
 
 
 # ── Copy-trading router ───────────────────────────────────────────────────────
@@ -519,6 +510,59 @@ _copy_router = APIRouter(prefix="/api/social", tags=["Copy Trading"])
 # In-memory store: user_id → list of copy relationship dicts
 # Each entry: { id, trader_id, trader_name, allocation_amount, signal_id, started_at }
 _copy_relationships: dict[str, list[dict]] = {}
+
+
+@leaderboard_router.get("/leaderboard/{trader_id}/stats", summary="Trader leaderboard stats")
+async def get_leaderboard_stats(trader_id: str):
+    """Detailed performance for one trader — measured, or an explicit refusal.
+
+    This returned `{"total_trades": 0, "win_rate": 0.0, "sharpe_ratio": 0.0}`
+    for *any* trader it did not find, and it found no trader: it read the same
+    in-process dict the list did (F-137). Zeros read as "a trader who has not
+    traded" rather than "this deployment cannot measure this". Unmeasured
+    figures are `None` here, and `measured` says which answer this is.
+    """
+    from api.profiles import list_traders_for_ranking
+
+    try:
+        identity = next(
+            (row for row in list_traders_for_ranking(limit=2000) if row["trader_id"] == trader_id),
+            None,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Profile storage is unavailable.") from exc
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Trader not found")
+
+    rows = await _ranked_traders("all", limit=2000)
+    row = next((r for r in rows if r["id"] == trader_id), None)
+    if row is None:
+        return {
+            "trader_id": trader_id,
+            "measured": False,
+            "total_trades": 0,
+            "win_rate": None,
+            "sharpe_ratio": None,
+            "return_3m": None,
+            "followers": None,
+            "max_drawdown_pct": None,
+            "total_return_pct": None,
+            "avg_trade_duration_h": None,
+            "note": "No closed trades on this account yet.",
+        }
+    return {
+        "trader_id": trader_id,
+        "measured": True,
+        "total_trades": row["trades"],
+        "win_rate": row["win_rate"],
+        "sharpe_ratio": row["sharpe"],
+        "return_3m": row["return_3m"],
+        "followers": row["followers"],
+        # Not computed on this path — absent, not zero.
+        "max_drawdown_pct": None,
+        "total_return_pct": None,
+        "avg_trade_duration_h": None,
+    }
 
 
 def _user_copies(user_id: str) -> list[dict]:
@@ -643,62 +687,155 @@ _LEADERBOARD_PERIODS = ("monthly", "quarterly", "all")
 _LEADERBOARD_LIMIT = 100
 
 
-def _build_leaderboard_snapshot() -> dict[str, list[dict]]:
-    """
-    Build a leaderboard snapshot keyed by period.
+# Window each period means, in days. `all` is None — every closed trade the
+# account has.
+_LEADERBOARD_WINDOW_DAYS = {"monthly": 30, "quarterly": 90, "all": None}
 
-    Returns a dict mapping period → ranked list of trader dicts.
-    Falls back to an empty dict if the profile store is unavailable.
+
+def _period_pnls(closed_trades: list, period: str) -> list[float]:
+    """Realized P&L per closed trade inside the period, oldest first.
+
+    The period is a real filter now. It used to be accepted, validated against
+    `^(monthly|quarterly|all)$` and then ignored: all three answered the same
+    list. A trader reading "monthly" was shown their lifetime record.
     """
-    snapshot: dict[str, list[dict]] = {}
+    window = _LEADERBOARD_WINDOW_DAYS.get(period)
+    cutoff = None if window is None else datetime.now(UTC) - timedelta(days=window)
+    out: list[float] = []
+    for trade in closed_trades or []:
+        if cutoff is not None:
+            exit_time = getattr(trade, "exit_time", None)
+            if exit_time is None:
+                continue  # an undated outcome cannot be placed in a window
+            if getattr(exit_time, "tzinfo", None) is None:
+                exit_time = exit_time.replace(tzinfo=UTC)
+            if exit_time < cutoff:
+                continue
+        try:
+            out.append(float(getattr(trade, "realized_pnl", 0.0)))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+async def _ranked_traders(period: str, limit: int) -> list[dict]:
+    """Rank traders by measured closed-trade performance over *period*.
+
+    Membership is measured performance, not registration: a trader appears when
+    their paper account has at least one closed trade inside the window. That is
+    the honest rule for a performance table — a trader with no closed trades has
+    no return to report, and showing them with `0.00` would be an invented
+    number dressed as a measurement.
+
+    Every figure comes from that trader's own account:
+      `trades`     count of their closed trades in the window
+      `return_3m`  mean realized P&L per closed trade (the key keeps its name —
+                   the frontend reads it — but the column it fills is labelled
+                   for what it is, not for a 3-month return it never computed)
+      `win_rate`   share of those trades with positive P&L
+      `sharpe`     mean/stdev of those P&L, **null below two trades**: with one
+                   trade there is no dispersion to measure, and `inf` is not a
+                   number JSON can carry (F-128)
+      `followers`  follow rows for that trader
+    """
+    from api.profiles import _relation_counts, list_traders_for_ranking
+
     try:
-        from social.profiles import TraderProfileManager as _TPM
-
-        mgr = _TPM()
-        profiles = mgr.list_profiles(public_only=True)
-        if not profiles:
-            return snapshot
-
-        def _rank(profiles_list: list, limit: int) -> list[dict]:
-            ranked = sorted(profiles_list, key=lambda p: p.sharpe_ratio, reverse=True)
-            return [
-                {
-                    "id": p.trader_id,
-                    "rank": i,
-                    "name": p.username,
-                    "return_3m": round(p.total_pnl / max(p.total_trades, 1), 2),
-                    "sharpe": round(p.sharpe_ratio, 2),
-                    "followers": p.total_followers,
-                    "win_rate": round(p.win_rate, 1),
-                    "trades": p.total_trades,
-                }
-                for i, p in enumerate(ranked[:limit], 1)
-            ]
-
-        for period in _LEADERBOARD_PERIODS:
-            snapshot[period] = _rank(profiles, _LEADERBOARD_LIMIT)
-
+        identities = list_traders_for_ranking(limit=max(limit * 4, 200))
     except Exception as exc:
-        logger.debug("leaderboard snapshot build failed: %s", exc)
+        logger.debug("leaderboard directory unavailable: %s", exc)
+        return []
 
+    from api.trading import _user_broker_call
+
+    ranked: list[dict] = []
+    for identity in identities:
+        trader_id = identity.get("trader_id")
+        if not trader_id:
+            continue
+        try:
+            closed = await _user_broker_call(trader_id, "get_closed_trades")
+        except Exception as exc:
+            # An account that cannot be read is unmeasured, not empty. It is
+            # skipped rather than ranked at zero.
+            logger.debug("leaderboard: skipping %s — %s", trader_id, exc)
+            continue
+        pnls = _period_pnls(closed, period)
+        if not pnls:
+            continue
+
+        mean_pnl = sum(pnls) / len(pnls)
+        wins = [p for p in pnls if p > 0]
+        sharpe: float | None = None
+        if len(pnls) >= 2:
+            variance = sum((p - mean_pnl) ** 2 for p in pnls) / (len(pnls) - 1)
+            stdev = math.sqrt(variance)
+            if stdev > 1e-12:
+                sharpe = mean_pnl / stdev
+
+        try:
+            followers, _following = _relation_counts(trader_id)
+        except Exception:
+            followers = 0
+
+        ranked.append(
+            {
+                "id": trader_id,
+                "rank": 0,  # assigned after the sort
+                "name": identity.get("stored_display_name") or identity.get("username") or "trader",
+                "return_3m": round(mean_pnl, 2),
+                "sharpe": None if sharpe is None else round(sharpe, 2),
+                "followers": int(followers),
+                "win_rate": round(len(wins) / len(pnls) * 100, 1),
+                "trades": len(pnls),
+            }
+        )
+
+    ranked.sort(key=lambda row: (row["return_3m"], row["trades"]), reverse=True)
+    for index, row in enumerate(ranked[:limit], 1):
+        row["rank"] = index
+    return ranked[:limit]
+
+
+async def _build_leaderboard_snapshot() -> dict[str, list[dict]]:
+    """Build a leaderboard snapshot keyed by period → ranked list."""
+    snapshot: dict[str, list[dict]] = {}
+    for period in _LEADERBOARD_PERIODS:
+        try:
+            snapshot[period] = await _ranked_traders(period, _LEADERBOARD_LIMIT)
+        except Exception as exc:
+            logger.debug("leaderboard snapshot build failed for %s: %s", period, exc)
+            snapshot[period] = []
     return snapshot
 
 
-def refresh_leaderboard_cache() -> None:
-    """
-    Rebuild and persist the leaderboard snapshot to db_store.
-
-    Called by the scheduler (every 15 minutes) and on demand.
-    """
-    snapshot = _build_leaderboard_snapshot()
-    if snapshot:
+async def refresh_leaderboard_cache_async() -> None:
+    """Rebuild and persist the leaderboard snapshot (async core)."""
+    snapshot = await _build_leaderboard_snapshot()
+    if any(snapshot.values()):
         db_set("leaderboard", snapshot, changed_by="leaderboard_refresh")
-        logger.info(
-            "leaderboard cache refreshed: %s",
-            {p: len(v) for p, v in snapshot.items()},
-        )
+        logger.info("leaderboard cache refreshed: %s", {p: len(v) for p, v in snapshot.items()})
     else:
-        logger.debug("leaderboard cache refresh skipped — no profile data")
+        logger.debug("leaderboard cache refresh skipped — no measured closed trades yet")
+
+
+def refresh_leaderboard_cache() -> None:
+    """Sync entry point kept for the startup warm-up and the scheduler job.
+
+    Runs the async core on a fresh loop when there is none, and schedules it as
+    a task when the caller already has one (the startup warm-up happens inside
+    the app's lifespan). A caller that never runs the coroutine would leave the
+    cache cold and log a success, which is the shape this function had before —
+    so the scheduled path says so in the log.
+    """
+    coro = refresh_leaderboard_cache_async()
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        asyncio.run(coro)
+    else:
+        loop.create_task(coro)
+        logger.debug("leaderboard refresh scheduled on the running loop")
 
 
 # =============================================================================

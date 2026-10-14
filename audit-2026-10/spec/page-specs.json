@@ -6,8 +6,8 @@
    "class": "dashboard",
    "nav_group": "core",
    "gated": "dashboard",
-   "element": "",
-   "src_line": "579",
+   "element": "Dashboard",
+   "src_line": "580",
    "measured": {
     "content_chars": [
      "measured",
@@ -123,7 +123,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/dashboard",
-   "src_line": "580",
+   "src_line": "581",
    "measured": {
     "content_chars": [
      "measured",
@@ -238,8 +238,8 @@
    "class": "order-entry",
    "nav_group": "core",
    "gated": "trade",
-   "element": "",
-   "src_line": "581",
+   "element": "Trade",
+   "src_line": "582",
    "measured": {
     "content_chars": [
      "measured",
@@ -378,8 +378,8 @@
    "class": "portfolio-risk",
    "nav_group": "core",
    "gated": "portfolio",
-   "element": "",
-   "src_line": "582",
+   "element": "Portfolio",
+   "src_line": "583",
    "measured": {
     "content_chars": [
      "measured",
@@ -517,8 +517,8 @@
    "class": "blotter",
    "nav_group": "core",
    "gated": "trade",
-   "element": "",
-   "src_line": "583",
+   "element": "Orders",
+   "src_line": "584",
    "measured": {
     "content_chars": [
      "measured",
@@ -654,8 +654,8 @@
    "class": "blotter",
    "nav_group": "",
    "gated": "portfolio",
-   "element": "",
-   "src_line": "592",
+   "element": "PositionDetail",
+   "src_line": "593",
    "measured": {
     "content_chars": [
      "measured",
@@ -792,7 +792,7 @@
    "nav_group": "trading",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "598",
+   "src_line": "599",
    "measured": {
     "content_chars": [
      "measured",
@@ -912,7 +912,7 @@
    "nav_group": "analytics",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "599",
+   "src_line": "600",
    "measured": {
     "content_chars": [
      "measured",
@@ -1051,7 +1051,7 @@
    "nav_group": "community",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "600",
+   "src_line": "601",
    "measured": {
     "content_chars": [
      "measured",
@@ -1162,7 +1162,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "601",
+   "src_line": "602",
    "measured": {
     "content_chars": [
      "measured",
@@ -1272,8 +1272,8 @@
    "class": "ops-observability",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "602",
+   "element": "Hub",
+   "src_line": "603",
    "measured": {
     "content_chars": [
      "measured",
@@ -1397,8 +1397,8 @@
    "class": "market-data",
    "nav_group": "core",
    "gated": "watchlist",
-   "element": "",
-   "src_line": "603",
+   "element": "WatchlistPage",
+   "src_line": "604",
    "measured": {
     "content_chars": [
      "measured",
@@ -1517,8 +1517,8 @@
    "class": "market-data",
    "nav_group": "core",
    "gated": "calendar",
-   "element": "",
-   "src_line": "604",
+   "element": "EconomicCalendar",
+   "src_line": "605",
    "measured": {
     "content_chars": [
      "measured",
@@ -1637,8 +1637,8 @@
    "class": "other",
    "nav_group": "core",
    "gated": "alerts",
-   "element": "",
-   "src_line": "605",
+   "element": "PriceAlerts",
+   "src_line": "606",
    "measured": {
     "content_chars": [
      "measured",
@@ -1743,8 +1743,8 @@
    "class": "ops-observability",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "615",
+   "element": "StatusPage",
+   "src_line": "616",
    "measured": {
     "content_chars": [
      "measured",
@@ -1869,7 +1869,7 @@
    "nav_group": "core",
    "gated": "",
    "element": "Navigate->/system-status",
-   "src_line": "616",
+   "src_line": "617",
    "measured": {
     "content_chars": [
      "measured",
@@ -1993,8 +1993,8 @@
    "class": "market-data",
    "nav_group": "trading",
    "gated": "ai-chart",
-   "element": "",
-   "src_line": "620",
+   "element": "ChartDashboard",
+   "src_line": "621",
    "measured": {
     "content_chars": [
      "measured",
@@ -2114,7 +2114,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/ai-chart",
-   "src_line": "621",
+   "src_line": "622",
    "measured": {
     "content_chars": [
      "measured",
@@ -2233,8 +2233,8 @@
    "class": "market-data",
    "nav_group": "trading",
    "gated": "ai-chart",
-   "element": "",
-   "src_line": "623",
+   "element": "AIChartDashboard",
+   "src_line": "624",
    "measured": {
     "content_chars": [
      "measured",
@@ -2353,8 +2353,8 @@
    "class": "order-entry",
    "nav_group": "trading",
    "gated": "terminal",
-   "element": "",
-   "src_line": "625",
+   "element": "TradingTerminal",
+   "src_line": "626",
    "measured": {
     "content_chars": [
      "measured",
@@ -2494,7 +2494,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/ai-chart",
-   "src_line": "627",
+   "src_line": "628",
    "measured": {
     "content_chars": [
      "measured",
@@ -2599,8 +2599,8 @@
    "class": "strategy-ml",
    "nav_group": "trading",
    "gated": "trade",
-   "element": "",
-   "src_line": "628",
+   "element": "BotOperations",
+   "src_line": "629",
    "measured": {
     "content_chars": [
      "measured",
@@ -2719,8 +2719,8 @@
    "class": "strategy-ml",
    "nav_group": "trading",
    "gated": "nuclear",
-   "element": "",
-   "src_line": "629",
+   "element": "NuclearDashboard",
+   "src_line": "630",
    "measured": {
     "content_chars": [
      "measured",
@@ -2839,8 +2839,8 @@
    "class": "market-data",
    "nav_group": "analytics",
    "gated": "geopolitical",
-   "element": "",
-   "src_line": "630",
+   "element": "GeopoliticalRiskPage",
+   "src_line": "631",
    "measured": {
     "content_chars": [
      "measured",
@@ -2959,8 +2959,8 @@
    "class": "community",
    "nav_group": "tools",
    "gated": "journal",
-   "element": "",
-   "src_line": "633",
+   "element": "TradeJournal",
+   "src_line": "634",
    "measured": {
     "content_chars": [
      "measured",
@@ -3070,8 +3070,8 @@
    "class": "strategy-ml",
    "nav_group": "tools",
    "gated": "prop-firm",
-   "element": "",
-   "src_line": "638",
+   "element": "PropFirmTracker",
+   "src_line": "639",
    "measured": {
     "content_chars": [
      "measured",
@@ -3190,8 +3190,8 @@
    "class": "strategy-ml",
    "nav_group": "tools",
    "gated": "copy-trading",
-   "element": "",
-   "src_line": "639",
+   "element": "CopyTrading",
+   "src_line": "640",
    "measured": {
     "content_chars": [
      "measured",
@@ -3310,8 +3310,8 @@
    "class": "portfolio-risk",
    "nav_group": "tools",
    "gated": "risk-calculator",
-   "element": "",
-   "src_line": "641",
+   "element": "RiskCalculator",
+   "src_line": "642",
    "measured": {
     "content_chars": [
      "measured",
@@ -3450,7 +3450,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/risk-calculator",
-   "src_line": "642",
+   "src_line": "643",
    "measured": {
     "content_chars": [
      "measured",
@@ -3588,8 +3588,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "ai-strategy",
-   "element": "",
-   "src_line": "645",
+   "element": "AIIntelligence",
+   "src_line": "646",
    "measured": {
     "content_chars": [
      "measured",
@@ -3694,8 +3694,8 @@
    "class": "portfolio-risk",
    "nav_group": "analytics",
    "gated": "performance",
-   "element": "",
-   "src_line": "646",
+   "element": "Performance",
+   "src_line": "647",
    "measured": {
     "content_chars": [
      "measured",
@@ -3833,8 +3833,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "performance",
-   "element": "",
-   "src_line": "647",
+   "element": "PnLDashboard",
+   "src_line": "648",
    "measured": {
     "content_chars": [
      "measured",
@@ -3939,8 +3939,8 @@
    "class": "strategy-ml",
    "nav_group": "analytics",
    "gated": "ai-strategy",
-   "element": "",
-   "src_line": "648",
+   "element": "AIStrategyGenerator",
+   "src_line": "649",
    "measured": {
     "content_chars": [
      "measured",
@@ -4059,8 +4059,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "correlation",
-   "element": "",
-   "src_line": "649",
+   "element": "CorrelationDashboard",
+   "src_line": "650",
    "measured": {
     "content_chars": [
      "measured",
@@ -4165,8 +4165,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "indicators",
-   "element": "",
-   "src_line": "650",
+   "element": "CustomIndicators",
+   "src_line": "651",
    "measured": {
     "content_chars": [
      "measured",
@@ -4271,8 +4271,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "pattern-detector",
-   "element": "",
-   "src_line": "651",
+   "element": "PatternDetector",
+   "src_line": "652",
    "measured": {
     "content_chars": [
      "measured",
@@ -4377,8 +4377,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "walk-forward",
-   "element": "",
-   "src_line": "652",
+   "element": "WalkForward",
+   "src_line": "653",
    "measured": {
     "content_chars": [
      "measured",
@@ -4483,8 +4483,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "ab-testing",
-   "element": "",
-   "src_line": "653",
+   "element": "ABTesting",
+   "src_line": "654",
    "measured": {
     "content_chars": [
      "measured",
@@ -4589,8 +4589,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "tca",
-   "element": "",
-   "src_line": "654",
+   "element": "TCADashboard",
+   "src_line": "655",
    "measured": {
     "content_chars": [
      "measured",
@@ -4695,8 +4695,8 @@
    "class": "community",
    "nav_group": "community",
    "gated": "",
-   "element": "",
-   "src_line": "661",
+   "element": "Leaderboard",
+   "src_line": "662",
    "measured": {
     "content_chars": [
      "measured",
@@ -4806,8 +4806,8 @@
    "class": "community",
    "nav_group": "community",
    "gated": "signals",
-   "element": "",
-   "src_line": "663",
+   "element": "SocialFeed",
+   "src_line": "664",
    "measured": {
     "content_chars": [
      "measured",
@@ -4918,7 +4918,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/signals",
-   "src_line": "664",
+   "src_line": "665",
    "measured": {
     "content_chars": [
      "measured",
@@ -5029,7 +5029,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/signals",
-   "src_line": "665",
+   "src_line": "666",
    "measured": {
     "content_chars": [
      "measured",
@@ -5140,7 +5140,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/signals",
-   "src_line": "666",
+   "src_line": "667",
    "measured": {
     "content_chars": [
      "measured",
@@ -5250,8 +5250,8 @@
    "class": "community",
    "nav_group": "community",
    "gated": "",
-   "element": "",
-   "src_line": "667",
+   "element": "Marketplace",
+   "src_line": "668",
    "measured": {
     "content_chars": [
      "measured",
@@ -5361,8 +5361,8 @@
    "class": "other",
    "nav_group": "community",
    "gated": "affiliate",
-   "element": "",
-   "src_line": "668",
+   "element": "Affiliate",
+   "src_line": "669",
    "measured": {
     "content_chars": [
      "measured",
@@ -5467,8 +5467,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "research",
-   "element": "",
-   "src_line": "671",
+   "element": "ResearchPage",
+   "src_line": "672",
    "measured": {
     "content_chars": [
      "measured",
@@ -5573,8 +5573,8 @@
    "class": "strategy-ml",
    "nav_group": "community",
    "gated": "teams",
-   "element": "",
-   "src_line": "672",
+   "element": "TeamsPage",
+   "src_line": "673",
    "measured": {
     "content_chars": [
      "measured",
@@ -5693,8 +5693,8 @@
    "class": "strategy-ml",
    "nav_group": "analytics",
    "gated": "replay",
-   "element": "",
-   "src_line": "673",
+   "element": "ReplayPage",
+   "src_line": "674",
    "measured": {
     "content_chars": [
      "measured",
@@ -5813,8 +5813,8 @@
    "class": "account",
    "nav_group": "account",
    "gated": "profile",
-   "element": "",
-   "src_line": "676",
+   "element": "Profile",
+   "src_line": "677",
    "measured": {
     "content_chars": [
      "measured",
@@ -5924,8 +5924,8 @@
    "class": "account",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "677",
+   "element": "Profile",
+   "src_line": "678",
    "measured": {
     "content_chars": [
      "measured",
@@ -6035,8 +6035,8 @@
    "class": "blotter",
    "nav_group": "account",
    "gated": "wallet",
-   "element": "",
-   "src_line": "678",
+   "element": "Wallet",
+   "src_line": "679",
    "measured": {
     "content_chars": [
      "measured",
@@ -6172,8 +6172,8 @@
    "class": "blotter",
    "nav_group": "account",
    "gated": "sub-accounts",
-   "element": "",
-   "src_line": "679",
+   "element": "SubAccounts",
+   "src_line": "680",
    "measured": {
     "content_chars": [
      "measured",
@@ -6309,8 +6309,8 @@
    "class": "other",
    "nav_group": "account",
    "gated": "elite",
-   "element": "",
-   "src_line": "680",
+   "element": "EliteDashboard",
+   "src_line": "681",
    "measured": {
     "content_chars": [
      "measured",
@@ -6416,7 +6416,7 @@
    "nav_group": "",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "681",
+   "src_line": "682",
    "measured": {
     "content_chars": [
      "measured",
@@ -6521,8 +6521,8 @@
    "class": "compliance-admin",
    "nav_group": "account",
    "gated": "",
-   "element": "",
-   "src_line": "685",
+   "element": "PricingPage",
+   "src_line": "686",
    "measured": {
     "content_chars": [
      "measured",
@@ -6641,8 +6641,8 @@
    "class": "dashboard",
    "nav_group": "core",
    "gated": "",
-   "element": "",
-   "src_line": "687",
+   "element": "DocsPage",
+   "src_line": "688",
    "measured": {
     "content_chars": [
      "measured",
@@ -6757,8 +6757,8 @@
    "class": "compliance-admin",
    "nav_group": "account",
    "gated": "settings",
-   "element": "",
-   "src_line": "688",
+   "element": "Settings",
+   "src_line": "689",
    "measured": {
     "content_chars": [
      "measured",
@@ -6878,7 +6878,7 @@
    "nav_group": "",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "689",
+   "src_line": "690",
    "measured": {
     "content_chars": [
      "measured",
@@ -6998,7 +6998,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "690",
+   "src_line": "691",
    "measured": {
     "content_chars": [
      "measured",
@@ -7104,7 +7104,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "691",
+   "src_line": "692",
    "measured": {
     "content_chars": [
      "measured",
@@ -7215,7 +7215,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "692",
+   "src_line": "693",
    "measured": {
     "content_chars": [
      "measured",
@@ -7335,7 +7335,7 @@
    "nav_group": "community",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "693",
+   "src_line": "694",
    "measured": {
     "content_chars": [
      "measured",
@@ -7441,7 +7441,7 @@
    "nav_group": "core",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "694",
+   "src_line": "695",
    "measured": {
     "content_chars": [
      "measured",
@@ -7547,7 +7547,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "695",
+   "src_line": "696",
    "measured": {
     "content_chars": [
      "measured",
@@ -7658,7 +7658,7 @@
    "nav_group": "account",
    "gated": "",
    "element": "AuthGuard",
-   "src_line": "696",
+   "src_line": "697",
    "measured": {
     "content_chars": [
      "measured",
@@ -7763,8 +7763,8 @@
    "class": "compliance-admin",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "699",
+   "element": "AdminPanel",
+   "src_line": "700",
    "measured": {
     "content_chars": [
      "measured",
@@ -7883,8 +7883,8 @@
    "class": "ops-observability",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "700",
+   "element": "AuditLog",
+   "src_line": "701",
    "measured": {
     "content_chars": [
      "measured",
@@ -8009,7 +8009,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/audit",
-   "src_line": "715",
+   "src_line": "723",
    "measured": {
     "content_chars": [
      "measured",
@@ -8134,7 +8134,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/ai-strategy",
-   "src_line": "716",
+   "src_line": "724",
    "measured": {
     "content_chars": [
      "measured",
@@ -8253,8 +8253,8 @@
    "class": "compliance-admin",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "717",
+   "element": "SecurityDashboard",
+   "src_line": "725",
    "measured": {
     "content_chars": [
      "measured",
@@ -8373,8 +8373,8 @@
    "class": "other",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "718",
+   "element": "AutoHealDashboard",
+   "src_line": "726",
    "measured": {
     "content_chars": [
      "measured",
@@ -8479,8 +8479,8 @@
    "class": "ops-observability",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "724",
+   "element": "Observability",
+   "src_line": "732",
    "measured": {
     "content_chars": [
      "measured",
@@ -8604,8 +8604,8 @@
    "class": "other",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "725",
+   "element": "MLDashboard",
+   "src_line": "733",
    "measured": {
     "content_chars": [
      "measured",
@@ -8710,8 +8710,8 @@
    "class": "strategy-ml",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "726",
+   "element": "AICore",
+   "src_line": "734",
    "measured": {
     "content_chars": [
      "measured",
@@ -8830,8 +8830,8 @@
    "class": "compliance-admin",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "727",
+   "element": "SupportConsole",
+   "src_line": "735",
    "measured": {
     "content_chars": [
      "measured",
@@ -8950,8 +8950,8 @@
    "class": "strategy-ml",
    "nav_group": "tools",
    "gated": "strategy-builder",
-   "element": "",
-   "src_line": "728",
+   "element": "StrategyBuilder",
+   "src_line": "736",
    "measured": {
     "content_chars": [
      "measured",
@@ -9070,8 +9070,8 @@
    "class": "other",
    "nav_group": "analytics",
    "gated": "",
-   "element": "",
-   "src_line": "729",
+   "element": "Transparency",
+   "src_line": "737",
    "measured": {
     "content_chars": [
      "measured",
@@ -9176,8 +9176,8 @@
    "class": "market-data",
    "nav_group": "analytics",
    "gated": "",
-   "element": "",
-   "src_line": "730",
+   "element": "NewsSentiment",
+   "src_line": "738",
    "measured": {
     "content_chars": [
      "measured",
@@ -9296,8 +9296,8 @@
    "class": "other",
    "nav_group": "admin",
    "gated": "",
-   "element": "",
-   "src_line": "731",
+   "element": "WhitelabelAdmin",
+   "src_line": "739",
    "measured": {
     "content_chars": [
      "measured",
@@ -9402,8 +9402,8 @@
    "class": "compliance-admin",
    "nav_group": "superadmin",
    "gated": "",
-   "element": "",
-   "src_line": "734",
+   "element": "SuperAdminDashboard",
+   "src_line": "742",
    "measured": {
     "content_chars": [
      "measured",
@@ -9523,7 +9523,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/master-control",
-   "src_line": "735",
+   "src_line": "743",
    "measured": {
     "content_chars": [
      "measured",
@@ -9642,8 +9642,8 @@
    "class": "portfolio-risk",
    "nav_group": "superadmin",
    "gated": "",
-   "element": "",
-   "src_line": "737",
+   "element": "SystemReliability",
+   "src_line": "745",
    "measured": {
     "content_chars": [
      "measured",
@@ -9782,7 +9782,7 @@
    "nav_group": "",
    "gated": "",
    "element": "Navigate->/reliability",
-   "src_line": "738",
+   "src_line": "746",
    "measured": {
     "content_chars": [
      "measured",
@@ -9925,8 +9925,8 @@
    "class": "dashboard",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "781",
+   "element": "LandingPage",
+   "src_line": "789",
    "measured": {
     "content_chars": [
      "measured",
@@ -10041,8 +10041,8 @@
    "class": "dashboard",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "782",
+   "element": "LandingPage",
+   "src_line": "790",
    "measured": {
     "content_chars": [
      "measured",
@@ -10157,8 +10157,8 @@
    "class": "other",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "783",
+   "element": "Login",
+   "src_line": "791",
    "measured": {
     "content_chars": [
      "measured",
@@ -10263,8 +10263,8 @@
    "class": "other",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "784",
+   "element": "Register",
+   "src_line": "792",
    "measured": {
     "content_chars": [
      "measured",
@@ -10369,8 +10369,8 @@
    "class": "other",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "785",
+   "element": "ForgotPassword",
+   "src_line": "793",
    "measured": {
     "content_chars": [
      "measured",
@@ -10475,8 +10475,8 @@
    "class": "other",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "786",
+   "element": "ResetPassword",
+   "src_line": "794",
    "measured": {
     "content_chars": [
      "measured",
@@ -10581,8 +10581,8 @@
    "class": "other",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "787",
+   "element": "Onboarding",
+   "src_line": "795",
    "measured": {
     "content_chars": [
      "measured",
@@ -10687,8 +10687,8 @@
    "class": "compliance-admin",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "791",
+   "element": "PricingPage",
+   "src_line": "799",
    "measured": {
     "content_chars": [
      "measured",
@@ -10807,8 +10807,8 @@
    "class": "dashboard",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "797",
+   "element": "TermsAndRiskDisclosure",
+   "src_line": "805",
    "measured": {
     "content_chars": [
      "measured",
@@ -10923,8 +10923,8 @@
    "class": "dashboard",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "798",
+   "element": "TermsAndRiskDisclosure",
+   "src_line": "806",
    "measured": {
     "content_chars": [
      "measured",
@@ -11039,8 +11039,8 @@
    "class": "other",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "799",
+   "element": "PrivacyPolicy",
+   "src_line": "807",
    "measured": {
     "content_chars": [
      "measured",
@@ -11145,8 +11145,8 @@
    "class": "other",
    "nav_group": "",
    "gated": "",
-   "element": "",
-   "src_line": "800",
+   "element": "AppShell",
+   "src_line": "808",
    "measured": {
     "content_chars": [
      "measured",

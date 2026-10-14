@@ -393,6 +393,26 @@ async def list_profiles(
     }
 
 
+def list_traders_for_ranking(limit: int = 500) -> list[dict]:
+    """Durable identities for surfaces that rank traders.
+
+    The leaderboard used to enumerate `social.profiles.TraderProfileManager()`,
+    which is an in-process dict: a freshly constructed manager has never seen
+    anyone, so the endpoint answered `[]` no matter how many real traders were
+    opted in — and the 15-minute cache job could not warm it either (F-137).
+    This is the same durable directory `/api/profiles` serves from the account
+    table, exposed as a function so a caller does not reach into
+    `_identity_store` directly.
+
+    Returns the durable half only (trader_id, username, stored display name,
+    avatar, country) — no performance figures. Those are measured per trader by
+    the caller, because a trader with no closed trades has no performance to
+    report and must be absent rather than present with zeros.
+    """
+    rows, _total = _identity_store.list_identities(max(1, min(int(limit), 2000)), 0, None)
+    return rows
+
+
 @router.get("/me", response_model=PrivateProfile)
 async def get_my_profile(user: TokenPayload = Depends(get_current_user)):
     """Return the authenticated user's profile."""

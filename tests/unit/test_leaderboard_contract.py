@@ -99,7 +99,11 @@ def _emitted_names() -> set[str]:
     rename is caught where an empty result would hide it.
     """
     src = (REPO / "api" / "social_feed.py").read_text()
-    body = src.split("def get_leaderboard(", 1)[1].split("# No real data yet", 1)[0]
+    # The function that builds the row. It used to be built inline in the route;
+    # it moved to `_ranked_traders` when the endpoint stopped reading an
+    # in-process dict (F-137), and the contract followed the row, not the file
+    # position.
+    body = src.split("async def _ranked_traders(", 1)[1].split("async def _build_leaderboard_snapshot", 1)[0]
     return {m.group(1) for m in re.finditer(r'"(\w+)":\s', body)}
 
 
@@ -135,27 +139,42 @@ def test_empty_store_answers_an_empty_list_not_an_invented_row(client: TestClien
 
 
 def test_populated_store_returns_documented_names_only(client: TestClient, monkeypatch) -> None:
-    """With real (opted-in) profiles the row carries the documented names."""
+    """A trader with measured closed trades produces the documented row.
+
+    The source is the durable directory plus that trader's own account — the
+    in-memory `TraderProfileManager` this used to patch is exactly what made the
+    endpoint answer `[]` forever (F-137).
+    """
+    from datetime import UTC, datetime
     from types import SimpleNamespace
 
+    from api import profiles as profiles_api
     from api import social_feed
-    import social.profiles as profiles
 
-    class _Manager:
-        def list_profiles(self, public_only: bool = True):
-            return [
-                SimpleNamespace(
-                    trader_id="bf5db33b-3acc-4b25-80a3-d9b7d1624b88",
-                    username="hayford",
-                    total_pnl=1200.0,
-                    total_trades=40,
-                    sharpe_ratio=1.25,
-                    total_followers=7,
-                    win_rate=55.0,
-                )
-            ]
+    monkeypatch.setattr(
+        profiles_api,
+        "list_traders_for_ranking",
+        lambda limit=500: [
+            {
+                "trader_id": "bf5db33b-3acc-4b25-80a3-d9b7d1624b88",
+                "username": "hayford",
+                "stored_display_name": "Hayford",
+            }
+        ],
+    )
+    monkeypatch.setattr(profiles_api, "_relation_counts", lambda _tid: (7, 3))
 
-    monkeypatch.setattr(profiles, "TraderProfileManager", _Manager)
+    now = datetime.now(UTC)
+    trades = [
+        SimpleNamespace(realized_pnl=120.0, exit_time=now),
+        SimpleNamespace(realized_pnl=-40.0, exit_time=now),
+        SimpleNamespace(realized_pnl=80.0, exit_time=now),
+    ]
+
+    async def _closed(_user_id, _method):
+        return trades
+
+    monkeypatch.setattr("api.trading._user_broker_call", _closed)
     monkeypatch.setattr(social_feed, "db_get", lambda _key: {})
     monkeypatch.setattr(social_feed, "db_set", lambda *_a, **_k: None)
 
@@ -166,7 +185,119 @@ def test_populated_store_returns_documented_names_only(client: TestClient, monke
     row = rows[0]
     assert set(row) == DOCUMENTED_ENTRY_FIELDS, f"row keys drifted: {sorted(row)}"
     assert row["id"] == "bf5db33b-3acc-4b25-80a3-d9b7d1624b88"
+    assert row["name"] == "Hayford"
+    assert row["trades"] == 3
+    assert row["win_rate"] == pytest.approx(66.7, abs=0.1)
+    assert row["return_3m"] == pytest.approx(53.33, abs=0.01)
+    assert isinstance(row["sharpe"], float)
+    assert row["followers"] == 7
+    assert row["rank"] == 1
     assert not (RETIRED_NAMES & set(row))
+
+
+def test_a_trader_with_no_closed_trades_is_absent_not_zero(client: TestClient, monkeypatch) -> None:
+    """Membership is measured performance. No closed trades ⇒ no row, no zeros."""
+    from api import profiles as profiles_api
+    from api import social_feed
+
+    monkeypatch.setattr(
+        profiles_api,
+        "list_traders_for_ranking",
+        lambda limit=500: [{"trader_id": "t-1", "username": "quiet", "stored_display_name": None}],
+    )
+
+    async def _none(_user_id, _method):
+        return []
+
+    monkeypatch.setattr("api.trading._user_broker_call", _none)
+    monkeypatch.setattr(social_feed, "db_get", lambda _key: {})
+    monkeypatch.setattr(social_feed, "db_set", lambda *_a, **_k: None)
+    assert client.get("/api/leaderboard").json() == []
+
+
+def test_an_unreadable_account_is_skipped_not_ranked(client: TestClient, monkeypatch) -> None:
+    """An account that cannot be read is unmeasured, not zero."""
+    from api import profiles as profiles_api
+    from api import social_feed
+
+    monkeypatch.setattr(
+        profiles_api,
+        "list_traders_for_ranking",
+        lambda limit=500: [{"trader_id": "t-boom", "username": "boom"}],
+    )
+
+    async def _raise(_user_id, _method):
+        raise RuntimeError("account store unavailable")
+
+    monkeypatch.setattr("api.trading._user_broker_call", _raise)
+    monkeypatch.setattr(social_feed, "db_get", lambda _key: {})
+    monkeypatch.setattr(social_feed, "db_set", lambda *_a, **_k: None)
+    assert client.get("/api/leaderboard").json() == []
+
+
+def test_one_trade_has_no_sharpe_rather_than_infinity(client: TestClient, monkeypatch) -> None:
+    """One trade: no dispersion to measure ⇒ sharpe is null, and JSON-safe."""
+    import json
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from api import profiles as profiles_api
+    from api import social_feed
+
+    monkeypatch.setattr(
+        profiles_api,
+        "list_traders_for_ranking",
+        lambda limit=500: [{"trader_id": "t-1", "username": "one-trade"}],
+    )
+    monkeypatch.setattr(profiles_api, "_relation_counts", lambda _tid: (0, 0))
+
+    async def _one(_user_id, _method):
+        return [SimpleNamespace(realized_pnl=10.0, exit_time=datetime.now(UTC))]
+
+    monkeypatch.setattr("api.trading._user_broker_call", _one)
+    monkeypatch.setattr(social_feed, "db_get", lambda _key: {})
+    monkeypatch.setattr(social_feed, "db_set", lambda *_a, **_k: None)
+
+    r = client.get("/api/leaderboard")
+    rows = r.json()
+    assert len(rows) == 1
+    assert rows[0]["sharpe"] is None
+    assert rows[0]["trades"] == 1
+    json.dumps(rows, allow_nan=False)
+
+
+def test_period_is_a_real_filter(client: TestClient, monkeypatch) -> None:
+    """`monthly` counts the last 30 days; `all` counts everything."""
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from api import profiles as profiles_api
+    from api import social_feed
+
+    monkeypatch.setattr(
+        profiles_api,
+        "list_traders_for_ranking",
+        lambda limit=500: [{"trader_id": "t-1", "username": "old-and-new"}],
+    )
+    monkeypatch.setattr(profiles_api, "_relation_counts", lambda _tid: (0, 0))
+
+    now = datetime.now(UTC)
+    trades = [
+        SimpleNamespace(realized_pnl=500.0, exit_time=now - timedelta(days=400)),
+        SimpleNamespace(realized_pnl=10.0, exit_time=now - timedelta(days=2)),
+    ]
+
+    async def _closed(_user_id, _method):
+        return trades
+
+    monkeypatch.setattr("api.trading._user_broker_call", _closed)
+    monkeypatch.setattr(social_feed, "db_get", lambda _key: {})
+    monkeypatch.setattr(social_feed, "db_set", lambda *_a, **_k: None)
+
+    monthly = client.get("/api/leaderboard?period=monthly").json()
+    every = client.get("/api/leaderboard?period=all").json()
+    assert monthly[0]["trades"] == 1, "monthly must exclude a 400-day-old trade"
+    assert every[0]["trades"] == 2
 
 
 def test_every_row_is_json_safe(client: TestClient, monkeypatch) -> None:

@@ -185,7 +185,11 @@ async function main() {
         filters: raw.filters,
         body_links: raw.body_links,
       };
-      console.log(`  ${route.padEnd(24)} links=${String(raw.links.length).padStart(3)} detail=${counts["detail-child"] ?? 0} nav=${counts["top-level-nav"] ?? 0} ctrls=${String(raw.controls.length).padStart(2)} panels=${raw.panels} tabs=${raw.tabs} filters=${raw.filters}`);
+      // `detail<shape>` is the in-browser heuristic and NOT the drill-down count:
+      // it decides from the shape of the href, so it disagrees with the offline
+      // classification (link-classify.py against routes.tsv) in both directions.
+      // Read the drill-down number from that step, never from this column.
+      console.log(`  ${route.padEnd(24)} links=${String(raw.links.length).padStart(3)} detail<shape>=${counts["detail-child"] ?? 0} nav=${counts["top-level-nav"] ?? 0} ctrls=${String(raw.controls.length).padStart(2)} panels=${raw.panels} tabs=${raw.tabs} filters=${raw.filters}`);
     } catch (err) {
       row = { route, error: String(err).slice(0, 300) };
       console.log(`  ${route.padEnd(24)} ERROR ${row.error}`);

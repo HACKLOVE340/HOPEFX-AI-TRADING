@@ -18,7 +18,14 @@ Classes:
                  drill-down into one record
   known-route    the href is another page in the inventory
   alias-route    the href is one of the <Navigate> alias paths
-  unknown-route  an app-internal href that is not in the inventory
+  api-route      the href names a real endpoint of this deployment (matched
+                 against api-inventory.json, the 1100 paths read from the live
+                 /openapi.json). Pages link these on purpose to hand the reader
+                 the raw JSON -- "JSON API" on /status, "Raw data:
+                 /api/performance/public" on /performance. They are not pages,
+                 but they resolve, so they are not unknown routes either.
+  unknown-route  an app-internal href that is neither a page nor an endpoint:
+                 the app points at something that does not exist
   external / other-scheme / in-page-anchor / unparseable
 """
 import json
@@ -45,13 +52,20 @@ OUT = (
 # routes.tsv columns: path, gated_key, element, src_line
 ELEMENT_COLUMN = 2
 
+# The deployment's own endpoint list, so a deliberate link to raw JSON is not
+# filed as an unknown route. Optional: without the file, api-route is simply
+# never produced (and no href is misclassified as a page).
+API_INVENTORY = os.path.join(HERE, "api-inventory.json")
+
 _PARAM = re.compile(r":[A-Za-z_][A-Za-z0-9_]*")
+_BRACE_PARAM = re.compile(r"\{[^/{}]+\}")
 
 
-def _detail_pattern(path: str) -> re.Pattern:
-    """Compile an inventory path with parameters into a matching regex.
+def _param_pattern(path: str, token: re.Pattern) -> re.Pattern:
+    """Compile a parameterised path into a matching regex.
 
-    `/positions/:id` must become `^/positions/[^/]+$`.
+    `/positions/:id` (router source) and `/api/accounts/teams/{team_id}` (OpenAPI)
+    both become `^/positions/[^/]+$` / `^/api/accounts/teams/[^/]+$`.
 
     The previous construction was
     `re.escape(path).replace(r"\\:", ":").replace(":", "[^/]+")`, which assumed
@@ -63,8 +77,31 @@ def _detail_pattern(path: str) -> re.Pattern:
     an artifact of this line, not a reading of the platform. Split on the
     parameter token and escape only the literal segments.
     """
-    literal = _PARAM.split(path)
+    literal = token.split(path)
     return re.compile("^" + "[^/]+".join(re.escape(part) for part in literal) + "$")
+
+
+def _detail_pattern(path: str) -> re.Pattern:
+    return _param_pattern(path, _PARAM)
+
+
+def api_inventory():
+    """(static paths, parameterised patterns) for this deployment's endpoints."""
+    try:
+        d = json.loads(Path(API_INVENTORY).read_text(encoding="utf-8"))
+    except OSError:
+        return set(), []
+    paths = d.get("paths", []) if isinstance(d, dict) else list(d)
+    static, pat = set(), []
+    for p in paths:
+        if not isinstance(p, str):
+            continue
+        norm = p.rstrip("/") or "/"
+        if _BRACE_PARAM.search(p):
+            pat.append(_param_pattern(norm, _BRACE_PARAM))
+        else:
+            static.add(norm)
+    return static, pat
 
 
 def self_test() -> None:
@@ -77,6 +114,16 @@ def self_test() -> None:
     assert not nested.match("/alerting/rules/incidents"), nested.pattern
     multi = _detail_pattern("/alerting/fired/:eventId")
     assert multi.match("/alerting/fired/evt-1"), multi.pattern
+
+    # api-route: a real endpoint resolves, a fabricated one still reports unknown
+    api_static, api_pat = {"/api/status/json"}, [_param_pattern("/api/orders/{id}", _BRACE_PARAM)]
+    assert api_pat[0].match("/api/orders/7d844975-9129-45ba-962a-4105cc2c7906"), api_pat[0].pattern
+    assert not api_pat[0].match("/api/orders"), api_pat[0].pattern
+    args = (set(), set(), [])
+    assert classify("/api/status/json", "http://x", *args, api_static, api_pat) == "api-route"
+    assert classify("/api/orders/9", "http://x", *args, api_static, api_pat) == "api-route"
+    assert classify("/api/no-such-endpoint", "http://x", *args, api_static, api_pat) == "unknown-route"
+    assert classify("/ai-operations", "http://x", *args, api_static, api_pat) == "unknown-route"
 
 
 def inventory():
@@ -95,7 +142,7 @@ def inventory():
     return known, aliases, detail_pat
 
 
-def classify(href, base_origin, known, aliases, detail_pat):
+def classify(href, base_origin, known, aliases, detail_pat, api_static=frozenset(), api_pat=()):
     if not href:
         return "no-href"
     if href.startswith("#"):
@@ -113,6 +160,8 @@ def classify(href, base_origin, known, aliases, detail_pat):
             return "detail-route"
     if path in known:
         return "known-route"
+    if path in api_static or any(p.match(path) for p in api_pat):
+        return "api-route"
     return "unknown-route"
 
 
@@ -121,7 +170,9 @@ def main():
     d = json.loads(Path(LINKS).read_text(encoding="utf-8"))
     base = d.get("base", "http://127.0.0.1:8000")
     known, aliases, detail_pat = inventory()
+    api_static, api_pat = api_inventory()
     print(f'inventory: {len(known):d} routes, {len(aliases):d} aliases, {len(detail_pat):d} detail patterns')
+    print(f'api inventory: {len(api_static):d} endpoints, {len(api_pat):d} parameterised patterns')
 
     out, totals = [], {}
     for p in d["pages"]:
@@ -131,7 +182,7 @@ def main():
             continue
         counts, dr, unknown = {}, [], []
         for l in links:
-            c = classify(l.get("href"), base, known, aliases, detail_pat)
+            c = classify(l.get("href"), base, known, aliases, detail_pat, api_static, api_pat)
             counts[c] = counts.get(c, 0) + 1
             totals[c] = totals.get(c, 0) + 1
             if c == "detail-route":
@@ -150,6 +201,10 @@ def main():
     print(f"\npages that link to a record detail route: {len(withdr):d} of {len([r for r in out if 'counts' in r]):d}")
     for r, dr in withdr:
         print(f'   {r:<24s} {[x["href"] for x in dr][:6]}')
+    api = [(r["route"], r["counts"]["api-route"]) for r in out if "counts" in r and r["counts"].get("api-route", 0)]
+    print(f'\npages linking to a raw endpoint of this deployment (api-route): {len(api):d}')
+    for r, n in api[:12]:
+        print(f'   {r:<24s} {n}')
     unknown = [(r["route"], r["unknown_routes"]) for r in out if "counts" in r and r["counts"].get("unknown-route", 0)]
     print(f'\npages linking to an app-internal route not in the inventory: {len(unknown):d}')
     for r, u in unknown[:12]:

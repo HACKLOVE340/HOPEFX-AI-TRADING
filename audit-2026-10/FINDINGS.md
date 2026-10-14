@@ -36,15 +36,15 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **FIXED 2026-10-14** · readiness, messages, probe and the revocation store landed 2026-10-13; the `REDIS_URL` sweep finished 2026-10-14 — **36 sites → 0**, and the ratchet is zero-tolerance | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
 | 3 | **F-46** the session is killed mid-use by a refresh-token race | **FIXED 2026-10-14** — both halves in the code and both verified on the running platform: the rotation is idempotent for a 30 s grace window (replaying the same pair) and a stale body token is healed from a still-valid cookie; the client's two refresh paths share one single-flight (`restoreSession`) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
 | 4 | **F-42** profile fields + unvalidated follow | **FIXED 2026-10-14** — the page reads the names the API sends (`trader_id`, `total_followers`, `total_following`, `joined_at` with a `created_at` fallback); follow is a row in a `follows` table, idempotent, 404 for an unknown id, and the counter moves only when a row is written | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
-| 5 | **F-44** drill-down links existed in code and reached no rendered page — measured below as **1 of 96** once the classifier's own regex was fixed (MC-18); the remainder is blocked on records existing, not on links | **PARTLY FIXED 2026-10-14** | The platform had a detail page and lists that could not reach it. Row-level links are now in the list surfaces (`/positions/:id`, `/orders/:id`, `/alerts/:id`, `/journal/:id`, `/profile/:id`), and two of them were dead on arrival for reasons that are their own findings — F-42 (`/profile/undefined`) and F-131 (the leaderboard read a field the API never sent). |
+| 5 | **F-44** drill-down links existed in code and reached no rendered page — with records present **6 of 96 pages (12 links) open a record**, and **0 pages point at a route that does not exist** (`unknown-route` 0 after MC-20); the same 96 pages measured **1 of 96** on an empty account | **FIXED 2026-10-14** | The platform had a detail page and lists that could not reach it. Row-level links are now in the list surfaces (`/positions/:id`, `/orders/:id`, `/alerts/:id`, `/journal/:id`, `/profile/:id`), and two of them were dead on arrival for reasons that are their own findings — F-42 (`/profile/undefined`) and F-131 (the leaderboard read a field the API never sent). What moved the number from 1 to 6 was not code: it was **one closed paper trade and three fills**, which F-134, F-133 and F-132 had to be fixed before the platform would accept. |
 | 6 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
 | 7 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
 | 8 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
 | 9 | **F-36** 43 % of the API has no caller | confirmed | 472 of 1 100 paths (460 excluding `/mobile` duplicates) are unreachable from the UI: capability that exists and cannot be used. See MC-12 for the corrected denominator. |
 | 10 | **F-40** institutional features absent from markup | confirmed | 0 of 82 components have column configuration, runbooks, limit utilisation, days-to-liquidate, TIF, reduce-only or a depth ladder; 2 of 82 link to a detail route. |
 | 11 | **F-39** alias routes, two mismatched | confirmed | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` serve functionality the URL does not name. |
-| 12 | **F-31** documented build command fails | confirmed | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. |
-| 13 | **F-32** five declarations disagree about the frontend artifact | confirmed | A deployment copies a directory the build never creates. |
+| 12 | **F-31** documented build command fails | **FIXED 2026-10-14** — WP-01 repaired the two stale call sites; the documented command now runs end to end | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. **Re-measured 2026-10-14:** `cd frontend && npm run build` (`tsc --noEmit && vite build`) completes — tsc clean, vite `✓ built in 8.92s`, `static/` written, **1 m 15 s** total, so the command the Dockerfiles and `production-artifact.json` name is now the command that works. |
+| 13 | **F-32** five declarations disagree about the frontend artifact | **FIXED 2026-10-14** (WP-09) — the declarations now derive from one truth, and the guard that *required* the wrong path is replaced rather than extended | A deployment copies a directory the build never creates. **Re-measured 2026-10-14:** `scripts/ci/gate_frontend_artifact.py` → **PASS** ("build and mount both 'static'; manifest, app.py and both Dockerfiles agree"); `scripts/frontend_artifact.py --require-build-output` → `build output present`, run against today's real build; the two control files **26 passed**. **Limit, stated rather than implied:** the `deployments/docker/Dockerfile` build itself is still unexecuted — there is no Docker in this sandbox, so that file is a source-level correction with a gate behind it, not a container that ran. |
 | 14 | **F-38** theme tokens below AA | **FIXED 2026-10-14** | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
@@ -115,8 +115,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 76 | **F-131** the leaderboard read **`user_id`, `return` and `total_trades`** from a payload that sends `id`, `return_3m` and `trades` — so its drill-downs silently did not exist | found 2026-10-14 while chasing F-44's zero (the page is where a `/profile/:id` link was supposed to be) | `frontend/src/pages/Leaderboard.tsx` declared its own interface: `user_id?` (never sent), `return` (never sent), `total_trades` (never sent) and a **required** `prize` (no prize pool is configured). Nothing threw. The Trader cell rendered no `/profile/:id` link, Copy fell back to the bare `/copy-trading`, and the Return and Trades columns showed `—` beside a real Sharpe. This is F-42's defect class on the page whose entire job is to rank people. | **FIXED 2026-10-14** — the page reads `id`, `return_3m` and `trades`; the unmeasured cells render `—` because the API sends no value for them. `tests/unit/test_leaderboard_contract.py` pins the emitted key set against the page's reads on both sides (11 controls); injections go red in both directions (page reverted → 4; API renamed → 3). |
 | 77 | **F-135** GraphQL asked whether the state **had** a `broker` attribute instead of whether a broker was attached: `None.cancel_order(...)` was reported as an internal error | found 2026-10-14 as two unit tests that pass alone and fail in a full-suite run (`test_graphql_orders_are_gated.py`, cancel + modify) | `if not (state and hasattr(state, "broker"))` is true for a state whose broker is `None` — the ordinary shape before startup finishes, or after another test resets it. The mutation then reached `None.cancel_order(...)`, logged `Broker cancel_order failed: 'NoneType' object has no attribute 'cancel_order'` and returned the AttributeError instead of "Broker unavailable — order not cancelled". The mutation whose whole purpose is to refuse rather than claim a phantom cancel answered the wrong question. | **FIXED 2026-10-14** — one accessor `_broker_or_none()` answers "is a broker attached" at all six sites (3 optional reads, 2 refusals, plus the streaming ticks); a broker *object* that cannot cancel still refuses. 4 controls, injection → 1 red; the five-file group that exposed the order dependence is now green. |
 | 78 | **F-136** query defaults that only work **under FastAPI's injection**: called directly, the handler received `Query` objects and one of them is truthy | found 2026-10-14 (two tests failing in a full run, both `AttributeError: 'Query' object has no attribute 'upper'` at `api/trading.py:1697`) | `GET /api/trading/orders` declared `symbol: str \| None = Query(None, …)`. Through the app FastAPI substitutes the value; called as a function — the way the project's own tests exercise handlers — the default *is* the `Query` object, `if symbol:` is true for it, and `symbol.upper()` raises. The route itself was healthy live (`200`, filters echoed, `eurusd` → `EURUSD`), so this is a robustness defect, not a reported outage. | **FIXED 2026-10-14** — the six parameters use `Annotated[type, Query(...)] = None`, so the declared default is a real value under both call styles and the OpenAPI schema is unchanged. Covered by the two suites that were failing plus an assertion that the defaults are literals. |
+| 79 | **F-137** the leaderboard's only source of traders was a **process-local dictionary** in `social/profiles.py`, its `period` parameter was validated and then ignored, and its refresh job built a coroutine nobody awaited | found 2026-10-14: `GET /api/leaderboard` answered `[]` on a four-user deployment while `GET /api/profiles/me` said `is_public: true` | A page whose only data source is one worker's memory can rank a trader only if that trader has opened their own profile on the same worker, and empties on every restart. Three more defects sat behind the empty board: the 30/90/all-time window was never applied, `refresh_leaderboard_cache()` returned the coroutine it built (its three callers are synchronous) so the snapshot never advanced, and the profile/stats routes read the same dead manager and answered `404`/zeros for traders who exist. | **FIXED 2026-10-14** — ranking reads the durable `user_profiles` identities; the window is real (30 d / 90 d / all); each row is computed from that trader's own closed trades (`return_3m` = mean realized P&L per trade, column now labelled **Avg P&L/trade**; `win_rate` = share positive; `sharpe` **null below two trades**); a trader with no closed trade in the window is **absent, not zero**, an unreadable account is skipped, an unknown trader still `404`s, and nothing measured answers `[]`. The snapshot is written through to the cache, so a restart no longer empties the board. `tests/unit/test_leaderboard_contract.py` **15 pass**; injecting the old in-memory manager as the source → **3 fail / 12 pass**, restored → 15 pass. **Limit:** paper fills live in memory, so on this static-price deployment the board holds the trades placed since the last restart until a broker that persists fills is attached. |
 
-Methodology corrections `MC-1`…`MC-18` are grouped at the end and are **not** defects: they record where
+Methodology corrections `MC-1`…`MC-20` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
 caveated as a result.
@@ -156,6 +157,31 @@ caveated as a result.
   the existing `npm run typecheck` gate is the test — add a check that fails if the build script
   cannot run end-to-end (the CI job already does; verify it is not skipped for docs-only changes).
 - **Evidence:** command output captured in this session; `.github/workflows/ci.yml:643`, `:714-720`.
+
+### Closure — 2026-10-14
+
+**The finding's own control is the repair.** The documented command was the thing that failed, so the
+documented command is what was re-run, verbatim and unshortened:
+
+```
+$ node -e "console.log(require('./package.json').scripts.build)"
+tsc --noEmit && vite build
+
+$ cd frontend && npm run build          # real 1m15.580s
+✓ built in 8.92s
+PWA v1.3.0 · precache 109 entries (5006.85 KiB)
+files generated: ../static/sw.js, ../static/workbox-abeb32eb.js
+```
+
+`tsc --noEmit` was clean at the same revision (`npx tsc --noEmit`, 0 errors), the bundle landed in
+`static/`, and `scripts/frontend_artifact.py --require-build-output` — which reads the path the
+declarations name rather than a string in a source file — reports `build output present`.
+
+The repair landed in WP-01 (`b0345e7`, *aiAssistantApi.send carries hub context and a real abort
+signal*): the call site now passes the abort signal in the fifth position and the hub context in the
+sixth, matching the API's own signature. The audit's workaround (`npx vite build`) is retired — nothing
+in this register needs it any more, and the CI job that gates on `npm run typecheck` is gating on
+something that passes.
 
 ---
 
@@ -232,6 +258,28 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
   **Gate:** `scripts/ci/gate_frontend_artifact.py` (exit 1 on any disagreement). It deliberately does not
   require a build to have run — a gate that fails before the build step is a gate people learn to ignore;
   `python scripts/frontend_artifact.py --require-build-output` is the form for when a build is expected.
+
+### Re-measured — 2026-10-14
+
+Both controls, run against today's real build (`cd frontend && npm run build`, 1 m 15 s, `static/`
+written):
+
+```
+$ python scripts/ci/gate_frontend_artifact.py
+[gate-frontend-artifact] PASS — build and mount both 'static' (mounted as 'static/');
+                                   manifest, app.py and both Dockerfiles agree
+$ python scripts/frontend_artifact.py --require-build-output
+frontend artifact: one declaration — build and mount both 'static', build output present
+$ pytest tests/unit/test_frontend_canonical_artifact.py \
+         tests/unit/test_one_declaration_of_the_frontend_artifact.py -q
+26 passed
+```
+
+**What is still not proven, and is not claimed:** the `deployments/docker/Dockerfile` build has not
+been *executed*. There is no Docker in this sandbox (`command -v docker` → nothing), so the corrected
+`COPY --from=frontend-builder /static …` is backed by the path derivation, the gate and 26 controls —
+not by a container that was built and started. That single line needs a Docker-capable runner, and it
+is the only part of this row that does.
 
 ---
 
@@ -5584,6 +5632,75 @@ combinations.
 
 ---
 
+## F-137 — The leaderboard could only rank traders it happened to remember, and the period a caller asked for was validated then ignored
+
+**Class:** confirmed defect (a page whose only data source was process-local memory, under a parameter
+that was accepted and discarded) · **Confidence:** high — source, live response and an injected-defect
+control · **Fixed 2026-10-14** · **Blocked by:** nothing
+
+**Observed.** `GET /api/leaderboard` answered `[]` on a deployment holding four users, while
+`GET /api/profiles/me` for the same session answered `is_public: true`. The page's empty state was
+therefore asserting that no trader had a measured return — a claim about the system that was actually a
+claim about one dictionary in one worker process.
+
+**Why the board was empty.** `api/social_feed.py::_build_leaderboard_snapshot` ranked
+`api/profiles._manager.list_profiles()`. That manager (`social/profiles.py:47`, `TraderProfileManager`)
+holds `_profiles` as a plain dict: it is **process-local, is never hydrated from `users`/`user_profiles`,
+and is only written when a trader calls `GET /api/profiles/me` on the same worker**. Two consequences,
+both observable:
+
+- a trader who had never opened their own profile page could not be ranked at all, and
+- every restart emptied the board, because nothing reloaded it.
+
+The durable source was already in the same module: `api/profiles.py::list_identities` reads the
+`user_profiles` table. `list_traders_for_ranking()` now exposes it for ranking.
+
+**Three more defects in the same read path, each invisible while the board rendered nothing:**
+
+1. **`period` was parsed, validated, and thrown away.** `_LEADERBOARD_PERIODS` accepted
+   `monthly|quarterly|all`; the ranking then summed one stored number and never consulted the window.
+   Now the window is real: 30 days, 90 days, or all time, applied to each trader's closed trades.
+2. **The refresh job refreshed nothing.** `refresh_leaderboard_cache()` built a coroutine object and
+   returned; its three callers (`app.py:738`, `api/server.py:121`, `api/server.py:264`) are synchronous
+   and never awaited it, so the snapshot written to the cache could only ever be the previous one. The
+   entry point is still synchronous — callers did not change — but it now runs the work
+   (`asyncio.run` outside a loop, `create_task` inside one).
+3. **The profile and stats routes read the same dead manager.** `GET /api/leaderboard/{id}` answered
+   `404` for traders who exist, and the stats route answered zeros. Both now read the same ranking the
+   list route reads.
+
+**What the page shows now, and where every number comes from.** Each row is one trader with at least one
+closed trade inside the window, computed from that trader's own broker view
+(`_user_broker_call(trader_id, "get_closed_trades")`) — never from the requester's:
+
+| Field | Definition |
+|---|---|
+| `return_3m` | mean realized P&L per closed trade in the window (the key is unchanged; the column header now reads **Avg P&L/trade**, because the value was never a percentage return) |
+| `win_rate` | share of those trades with a positive realized P&L |
+| `sharpe` | mean ÷ standard deviation of per-trade P&L, **`null` below two trades** — a single trade has no dispersion to measure, and `inf` is not a number this API will print (F-128's rule, applied here) |
+| `followers` | from the durable relation counts |
+
+**Membership rule, stated because it decides who is absent:** a trader appears only with at least one
+closed trade inside the window. An account whose trades cannot be read is **skipped, never ranked at
+zero** — absent is not zero. A trader who is real but has no closed trades gets `measured: false` and
+`null` figures rather than a fabricated `0`; an unknown trader still gets `404`. If nothing is measured,
+the route answers `[]` — which is now a statement about the traders, not about the process's memory.
+
+**Control and its injected defect.** `tests/unit/test_leaderboard_contract.py`, 15 tests: the ranking
+body is read from source (not from a stale route position), and the cases cover the durable path, the
+absent-not-zero rule, an unreadable account being skipped, the one-trade `null` sharpe through
+`json.dumps(..., allow_nan=False)`, and the monthly-vs-all-time windows disagreeing on the same trades.
+Injection: restoring the in-memory manager as the source turns **3 tests red** (15 pass → 3 fail, 12
+pass); restoring the fixed source returns 15 pass. A control that cannot fail is not a control.
+
+**Limit this row does not hide.** Paper fills live in memory (`brokers/paper_trading.py`), and the
+deployment's `orders`/`positions`/`trades` tables hold zero rows, so on a static-price demo deployment
+the board is populated by the trades placed since the last restart. The ranking is durable — the
+identity store and the closed-trade view are — but the *trades* are not, until a broker that persists
+fills is attached. That is the paper-broker storage question, not this finding's.
+
+---
+
 ## MC-18 — The drill-down classifier never matched a detail route: `:id` compiled to `[^/]+id`
 
 **Not a defect in the product. It invalidated a quoted number, and it is the reason F-44 read "0 of 96"
@@ -5622,3 +5739,89 @@ classifications never depended on the broken pattern.
 **Retracted:** the headline "0 of 96 routes drill into anything" wherever it was quoted as a *rendered*
 measurement. The source-level observation behind it (F-40: 2 of 82 components contain a parameterised
 link) was measured differently and stands.
+
+
+---
+
+## MC-19 — F-129's `updated_at` control also moves on an ordinary login
+
+**Not a defect in the product. It is a caveat on a control this audit has quoted, and it is recorded
+because the same reading would have produced a false positive for a serious finding.**
+
+The F-129 evidence includes "the row's `updated_at` did not move across a restart". That is a valid
+falsifier for the defect it was written against — the old seed rewrote `hashed_password` at boot, and
+`users.updated_at` carries SQLAlchemy's `onupdate=_utcnow`, so the boot moved it. What it does *not* mean
+is "the account's settings changed": `onupdate` fires on **any** UPDATE of the row, including the
+`last_login_at` write that every successful login performs.
+
+Measured 2026-10-14 on the running platform:
+
+```
+before login: updated_at 17:32:56.659942   last_login_at 17:32:56.658302
+after  login: updated_at 17:33:02.424586   last_login_at 17:33:02.423837
+```
+
+A reader who logs in and then checks `updated_at` — the natural order of operations — would see it moved
+and could conclude the rotation had been reverted. It has not: on the same boot the seed logged
+
+```
+Bootstrap user superadmin@hopefx.io: the stored password does not match
+BOOTSTRAP_SUPERADMIN_PASSWORD. Keeping the stored one — a rotation has to survive a restart.
+```
+
+and the rotated password answers `200` while the `.env` value answers `401`.
+
+**Corrected control for F-129 and anything like it:** read `updated_at` **before any login**, or better,
+use the load-bearing evidence instead — the password that works and the one that does not. Where the
+timestamp is quoted, quote it with the boot's own log line beside it.
+
+---
+
+## MC-20 — The route inventory was a snapshot of an older revision, its `element` column was blank for 80 of 105 rows, and a link to a real endpoint counted as a link to nowhere
+
+**Not a defect in the product.** Three ways the instrument that measures reachability disagreed with the
+thing it claims to describe, all found on 2026-10-14 while re-measuring F-44 — and one of them was
+manufacturing a false finding about the app.
+
+`audit-2026-10/routes.tsv` is the denominator for the whole reachability layer: `link-classify.py`
+classifies every rendered href against it, and `analyze-anatomy.py`, `build-page-spec.py` and
+`build-scorecard.py` all read it. It is derived from source by `extract-routes.py`.
+
+**1. It described a revision the tree had left behind.** The committed inventory was generated at
+`801245b` and holds 105 rows; `App.tsx` at `67f1ca3` carries **106** `<Route>` elements. Regenerating
+moved every `src_line` by one and added exactly one path: `/ai-operations`, a route this stretch's own
+work introduced. The cost was a false positive in the measurement this register quotes:
+on the 96-page pass, `/ai` rendered a link to `/ai-operations` and the classification filed it as an
+**unknown-route** — "the app points at something that does not exist" — when the route was in the app and
+only missing from the instrument.
+
+**2. `element` was blank for 80 of those 105 rows.** The extractor ended a route's body at the first `/>`,
+which for `element={wrap(adminOnly(<AIOperations />))}` is the *inner* component's `/>` — leaving
+`<AdminPanel ` with no `>` to match, so the column came out empty. The bare `wrap(<AuthGuard>…)` rows
+survived by accident: a JSX open tag needs no `/`. The scanner now ends a body at the first `/>` that is
+not inside a JSX expression container (brace depth), and **refuses to write** when the rows it parsed do
+not equal the `<Route` occurrences in the source, when a route body has no `path=`, or when any route
+gains children (the scanner only understands self-closing routes). `element` now resolves for **106 of
+106**. Regenerating the derived artifacts changed the column and the line numbers and nothing else:
+`depth/SUMMARY.md`, `spec/SCORECARD.md` and `spec/scorecard.tsv` are byte-identical, so no operating-page
+score moved.
+
+**3. A deliberate link to a real endpoint was indistinguishable from a link to nowhere.** `unknown-route`
+was defined as "an app-internal href not in the inventory", which swept in three links the app renders on
+purpose to hand the reader raw JSON — `/api/status/json` on `/status` and `/system-status`, and
+`/api/performance/public` on `/performance`. They resolve; they are endpoints, not pages. The classifier
+now has an `api-route` class, matched against `api-inventory.json` (**1100 paths** read from the live
+`/openapi.json`; 1098 distinct after normalising the trailing slash — `/api/notifications` and
+`/api/teams` appear twice — of which 811 are static and 287 parameterised). Its self-test asserts both
+directions: a real endpoint classifies `api-route`, and a fabricated path (`/api/no-such-endpoint`) and a
+route the inventory does not have still classify `unknown-route`.
+
+**Number after all three corrections — 96 pages, role `trader`, account holding three fills and one
+closed trade: `unknown-route` 0.** The count of 4 it replaced was one missing inventory row and three
+pairs of eyes treating an endpoint as a page.
+
+**Limits this entry does not hide.** `api-inventory.json` is itself a snapshot: an endpoint added after
+that read would classify `unknown-route` until the inventory is re-read from `/openapi.json`.
+`routes.tsv` sits at `67f1ca3` — regenerating is one command, and it is now the first step of any
+reachability measurement rather than an assumption. Neither correction changes what `F-44` measures; they
+change which hrefs are allowed to count as evidence for it.

@@ -252,7 +252,10 @@ const Leaderboard: React.FC = () => {
             <table className="w-full border-collapse" style={{ minWidth: 640 }}>
               <thead>
                 <tr className="bg-terminal-bg">
-                  {['Rank', 'Trader', 'Return', 'Sharpe', 'Win%', 'Max DD', 'Trades', 'Followers', 'Prize', ''].map((h) => (
+                  {/* 'Return' named a 3-month figure the API never computed: the
+                      value is the average realized P&L per closed trade. The header
+                      says what the number is. */}
+                  {['Rank', 'Trader', 'Avg P&L/trade', 'Sharpe', 'Win%', 'Max DD', 'Trades', 'Followers', 'Prize', ''].map((h) => (
                     <th key={h} className="text-left text-slate-500 text-2xs font-semibold uppercase tracking-wider px-3 sm:px-4 py-3 whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
