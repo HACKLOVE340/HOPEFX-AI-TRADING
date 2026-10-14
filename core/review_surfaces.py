@@ -371,9 +371,42 @@ def _runs(root: Path) -> list[dict[str, Any]]:
             row["failed"] = payload.get("failed")
         else:
             row["kind"] = "record"
+
+        if is_injected_control(payload):
+            # A run that states what it injected and what survived is a *control*:
+            # its verdict is about the instrument, not about the platform. WP-12's
+            # round used to record only the defective copy's own FAIL, which the
+            # page then showed as a failing run — a control reading as an outage,
+            # the same class of error as an outage reading as a control.
+            row["kind"] = "injected control"
+            row["caught"] = int(payload["injected"]) - len(payload["survived"])
+            row["survived"] = list(payload["survived"])
+            row["verdict_state"] = "pass" if not payload["survived"] else "fail"
+        elif row.get("kind") == "browser traversal" and "injected" in str(subject).lower():
+            # No stated control verdict, but the file itself says the document was a
+            # defective copy. Its FAIL is the point of the run, so it is labelled as
+            # that rather than shown as the deployment's failure — this only ever
+            # softens a *deliberately broken* copy, never a real run.
+            row["kind"] = "browser traversal (defective copy)"
+            row["verdict"] = f"{row['verdict']} — on a deliberately defective copy; the failures are the control working"
+            row["verdict_state"] = "control"
+
         row["measurement"] = _measurement(row)
         rows.append(row)
     return rows
+
+
+def is_injected_control(payload: dict[str, Any]) -> bool:
+    """Does this artifact state its own injected-defect accounting?
+
+    The two fields are what make a round a control: how many defects were
+    deliberately introduced, and which of them the checks failed to notice. A run
+    reporting only the *page's* verdict cannot say that, so it is not news about
+    the instrument and must not be read as a control's pass.
+    """
+    injected = payload.get("injected")
+    survived = payload.get("survived")
+    return isinstance(injected, int) and injected > 0 and isinstance(survived, list)
 
 
 def _measurement(row: dict[str, Any]) -> str:
@@ -393,6 +426,16 @@ def _measurement(row: dict[str, Any]) -> str:
         return " · ".join(parts)
     if kind == "browser checks":
         return f"{row.get('passed')} passed · {row.get('failed')} failed"
+    if kind == "injected control":
+        injected, survived = row.get("injected") or 0, row.get("survived") or []
+        caught = int(injected) - len(survived)
+        if survived:
+            return f"{injected} injected · {caught} caught · {len(survived)} SURVIVED: {', '.join(map(str, survived))}"
+        return f"{injected} injected · {caught} caught — every injected defect was detected"
+    if kind == "browser traversal (defective copy)":
+        parts = [f"{row.get('scenes', 0)} scenes"]
+        parts.append(f"{len(row.get('failures') or [])} deliberate failures detected")
+        return " · ".join(parts)
     if row.get("injected") is not None:
         return f"{row['injected']} injected"
     return "no measurement fields in the file"
@@ -558,6 +601,7 @@ border:1px solid transparent;font-weight:600}
 .pill.open{color:var(--open);background:var(--open-bg);border-color:#f3c9c9}
 .pill.other{color:var(--muted);background:#f1f3f6;border-color:var(--line)}
 .pill.confirmed{color:var(--conf);background:var(--conf-bg);border-color:#dde3ea}
+.pill.control{color:#3b4a63;background:#eef2f8;border-color:#d5dfec}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
 .card h3{margin:0 0 6px;font-size:15px}
@@ -654,7 +698,7 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
     )
     for row in harnesses:
         verdict = row.get("verdict", "")
-        pill = {"pass": "done", "fail": "open", "mixed": "open", "unstated": "other"}[
+        pill = {"pass": "done", "fail": "open", "mixed": "open", "unstated": "other", "control": "control"}[
             row.get("verdict_state") or "unstated"
         ]
         add(
@@ -680,7 +724,7 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
     add("<tr><th>run</th><th>subject</th><th>kind</th><th>what the file states</th><th>verdict</th><th>raw</th></tr>")
     for row in runs:
         verdict = row.get("verdict") or "—"
-        pill = {"pass": "done", "fail": "open", "mixed": "open", "unstated": "other"}[
+        pill = {"pass": "done", "fail": "open", "mixed": "open", "unstated": "other", "control": "control"}[
             row.get("verdict_state") or "unstated"
         ]
         add(

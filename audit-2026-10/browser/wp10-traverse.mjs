@@ -44,6 +44,7 @@
 // ---------------------------------------------------------------------------
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { repoRelative } from "./repo-path.mjs";
 import puppeteer from "puppeteer-core";
 
 const OUT = process.argv[2] ?? "/tmp/wp10-traverse.json";
@@ -88,7 +89,7 @@ const offFile = [];
 page.on("request", (r) => { if (!r.url().startsWith("file://") && !r.url().startsWith("about:")) offFile.push(r.url()); });
 
 const out = {
-  prototype: FILE, at: new Date().toISOString(),
+  prototype: repoRelative(FILE), at: new Date().toISOString(),
   requested_window: `${WINDOW.width}x${WINDOW.height}`,
   actual_window: `${windowInner.w}x${windowInner.h}`,
   loaded: false, console_errors: consoleErrors, page_errors: pageErrors,

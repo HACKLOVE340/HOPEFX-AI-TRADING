@@ -11,13 +11,25 @@ Discipline (unchanged from the Python injection harnesses):
     not evidence, "it failed on the counts rule" is.
 """
 import json
-import shutil
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
+#: Where the defective copies live. Derived, not hard-coded, so the script does
+#: not carry a machine-specific path and stays honest about temporary storage.
+TMP = Path(tempfile.gettempdir())
+
+
+def _temp(name: str):
+    return TMP / name
+
+
 SRC = Path(__file__).resolve().parents[2] / "docs/audit/prototypes/WP-10-saved-views/saved-views.html"
-SANDBOX = Path("/tmp/wp10-inject")
+SANDBOX = _temp("wp10-inject")
+
+
 HARNESS = Path(__file__).resolve().parent / "wp10-traverse.mjs"
 
 INJECTIONS = [
@@ -124,10 +136,11 @@ body.rev-collapsed .shell{padding-right:36px}""",
 
 
 def run(harness_in, out_json):
-    env = {"LD_LIBRARY_PATH": "/tmp/al2023/lib", "PATH": "/usr/bin:/bin:/usr/local/bin",
+    env = {"LD_LIBRARY_PATH": os.environ.get("HOPEFX_CHROMIUM_LIBS", str(_temp("al2023") / "lib")),
+           "PATH": "/usr/bin:/bin:/usr/local/bin",
            "HOME": "/root", "PROTOTYPE": str(harness_in)}
-    proc = subprocess.run(["node", str(HARNESS), str(out_json), "/tmp/wp10-inject-shots"],
-                          capture_output=True, text=True, env=env, cwd="audit-2026-10/browser", timeout=600)
+    proc = subprocess.run(["node", str(HARNESS), str(out_json), str(_temp("wp10-inject-shots"))],
+                          capture_output=True, text=True, env=env, cwd="audit-2026-10/browser", timeout=600, check=False)
     try:
         return json.loads(Path(out_json).read_text()), proc.stdout
     except Exception:
@@ -141,7 +154,7 @@ def main():
 
     # baseline: the untouched copy must pass, or the injections prove nothing
     target.write_text(base)
-    res, log = run(target, "/tmp/wp10-inject-baseline.json")
+    res, log = run(target, _temp("wp10-inject-baseline.json"))
     if res is None or res.get("verdict") != "PASS":
         print("BASELINE IS NOT GREEN — the injections would prove nothing")
         print(log[-2000:])
@@ -166,7 +179,7 @@ def main():
             print(f"[{i:2}] ANCHOR MISS ({base.count(old)}x)  {label}")
             continue
         target.write_text(base.replace(old, new))
-        res, log = run(target, f"/tmp/wp10-inject-{i}.json")
+        res, log = run(target, _temp(f"wp10-inject-{i}.json"))
         if res is None:
             bad.append(label)
             summary["survived"].append(label)

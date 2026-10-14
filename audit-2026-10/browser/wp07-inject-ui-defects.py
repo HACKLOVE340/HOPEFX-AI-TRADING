@@ -15,13 +15,24 @@ refusals are distinguishable, and the container decision holds.
 """
 import datetime
 import json
+import os
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2] / "docs/audit/prototypes/WP-07-step3-inspector/evidence-inspector.html"
+#: Where the defective copies live. Derived, not hard-coded, so the script does
+#: not carry a machine-specific path and stays honest about temporary storage.
+TMP = Path(tempfile.gettempdir())
+
+
+def _temp(name: str):
+    return TMP / name
+
+
 HARNESS = Path(__file__).resolve().parent / "wp07-traverse.mjs"
-SANDBOX = Path("/tmp/wp07-inject")
+SANDBOX = _temp("wp07-inject")
 
 INJECTIONS = [
     (
@@ -164,11 +175,12 @@ INJECTIONS = [
 
 
 def run(harness_in, out_json):
-    env = {"LD_LIBRARY_PATH": "/tmp/al2023/lib", "PATH": "/usr/bin:/bin:/usr/local/bin",
+    env = {"LD_LIBRARY_PATH": os.environ.get("HOPEFX_CHROMIUM_LIBS", str(_temp("al2023") / "lib")),
+           "PATH": "/usr/bin:/bin:/usr/local/bin",
            "HOME": "/root", "PROTOTYPE": str(harness_in)}
-    proc = subprocess.run(["node", str(HARNESS), str(out_json), "/tmp/wp07-inject-shots"],
+    proc = subprocess.run(["node", str(HARNESS), str(out_json), str(_temp("wp07-inject-shots"))],
                           capture_output=True, text=True, env=env,
-                          cwd=str(HARNESS.parent), timeout=600)
+                          cwd=str(HARNESS.parent), timeout=600, check=False)
     try:
         return json.loads(Path(out_json).read_text()), proc.stdout
     except Exception:
@@ -189,7 +201,7 @@ def main():
         return 2
 
     target.write_text(base, encoding="utf-8")
-    res, log = run(target, "/tmp/wp07-inject-baseline.json")
+    res, log = run(target, _temp("wp07-inject-baseline.json"))
     if res is None or res.get("verdict") != "PASS":
         print("BASELINE IS NOT GREEN — the injections would prove nothing")
         print(log[-2000:])
@@ -208,7 +220,7 @@ def main():
     bad = []
     for i, (label, old, new, expected) in enumerate(INJECTIONS, 1):
         target.write_text(base.replace(old, new, 1), encoding="utf-8")
-        res, log = run(target, f"/tmp/wp07-inject-{i}.json")
+        res, log = run(target, _temp(f"wp07-inject-{i}.json"))
         if res is None:
             bad.append(label)
             summary["injections"].append({"label": label, "expected": expected,

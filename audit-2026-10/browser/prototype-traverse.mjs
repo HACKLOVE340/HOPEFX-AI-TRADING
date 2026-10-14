@@ -27,6 +27,7 @@
 // ---------------------------------------------------------------------------
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { repoRelative } from "./repo-path.mjs";
 import puppeteer from "puppeteer-core";
 
 const OUT = process.argv[2] ?? "/tmp/prototype-traverse.json";
@@ -66,7 +67,7 @@ const offFile = [];
 page.on("request", (r) => { if (!r.url().startsWith("file://")) offFile.push(r.url()); });
 
 const out = {
-  prototype: FILE, at: new Date().toISOString(),
+  prototype: repoRelative(FILE), at: new Date().toISOString(),
   requested_window: `${WINDOW.width}x${WINDOW.height}`,
   actual_window: `${windowInner.w}x${windowInner.h}`,
   stage_room_for: { desktop_1440: windowInner.w - 340 >= 1440 },
@@ -231,17 +232,63 @@ try {
         }
       }
       over.sort((a, b) => b.past_right_edge - a.past_right_edge);
+      // The secondary columns and whether the narrow-viewport rule is still doing
+      // its job. Without this, deleting that rule was invisible: the table keeps
+      // `table-layout:fixed` and the cells keep `overflow:hidden`, so the columns
+      // are merely squeezed and clipped — nothing scrolls, nothing leaks a token,
+      // and the reader who "just deleted a media query" sees a green run. Measured
+      // because the deliberate-defect round found exactly that survivor.
+      const colVisible = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        return getComputedStyle(el).display !== "none";
+      };
       return {
         main_width: Math.round(limit.width),
         table_width: table ? Math.round(table.getBoundingClientRect().width) : null,
         scrolls: main.scrollWidth > main.clientWidth + 1,
         scroll_by: main.scrollWidth - main.clientWidth,
         overflowing: over.slice(0, 6),
+        // NB: measured against the *browser* viewport, which the stage simulation
+        // does not change — so inside a stage these report the wide-viewport
+        // answer whatever the stage's simulated width says. The real test is
+        // `out.real_viewports` below, which resizes the actual window.
+        secondary_columns_at_browser_viewport: {
+          rule: colVisible("main .col-rule"),
+          when: colVisible("main .col-when"),
+        },
       };
     });
     out.viewports.push({ viewport: vp, stage, ...m });
     await page.screenshot({ path: path.join(SHOTS, `vp-${vp}.png`) });
   }
+
+  // ── 5b. the responsive rules, at the widths they are written for ──────────
+  // The stage loop above simulates a narrow *product* inside a 1920px browser, so
+  // `@media (max-width: 560px)` cannot fire there: measured, the secondary columns
+  // are visible at every stage width. The rule is real, so it is measured where it
+  // actually applies — by resizing the window. Without this pass, deleting the
+  // rule was invisible to the harness: the cells keep their own overflow clipping,
+  // so nothing scrolls and no token leaks, and the run stayed green.
+  const columnState = () => page.evaluate(() => {
+    const el = document.querySelector("main .col-rule");
+    const when = document.querySelector("main .col-when");
+    return {
+      rule_present: !!el,
+      rule_display: el ? getComputedStyle(el).display : null,
+      when_display: when ? getComputedStyle(when).display : null,
+      main_width: Math.round(document.getElementById("main").getBoundingClientRect().width),
+      document_scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    };
+  });
+  out.real_viewports = {};
+  for (const [label, size] of [["narrow", { width: 375, height: 900 }], ["wide", { width: 1600, height: 1000 }]]) {
+    await page.setViewport(size);
+    await sleep(250);
+    out.real_viewports[label] = { viewport: size.width, ...(await columnState()) };
+  }
+  await page.setViewport({ width: 1920, height: 1080 });
+  await sleep(200);
   // ── 6. the review chrome must not sit on the product it reviews ───────────
   const geometry = () => page.evaluate(() => {
     const box = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.x), right: Math.round(b.right), w: Math.round(b.width) }; };
@@ -294,9 +341,16 @@ try {
 // number the reader has to interpret.
 const failures = [];
 let checksRun = 0;   // the artefact reports its own denominator rather than the prose
+const failureNames = [];
 const check = (name, ok, detail) => {
   checksRun++;
-  if (!ok) failures.push(`${name}${detail ? ` (${detail})` : ""}`);
+  if (!ok) {
+    failures.push(`${name}${detail ? ` (${detail})` : ""}`);
+    // The name alone as well as the text: the deliberate-defect round has to name
+    // the check that must go red, and "it failed somehow" is not evidence. Same
+    // shape as wp10-traverse.mjs, so both rounds report the same way.
+    failureNames.push(name);
+  }
 };
 
 check("prototype loads", out.loaded === true);
@@ -352,6 +406,14 @@ check("the review opener is reachable once the panel is collapsed",
 check("no viewport scrolls horizontally", out.viewports.every((v) => !v.scrolls),
   out.viewports.filter((v) => v.scrolls).map((v) => `${v.viewport}+${v.scroll_by}px`).join(","));
 check("all three viewports measured", out.viewports.length === 3, `measured=${out.viewports.length}`);
+const narrow = out.real_viewports?.narrow;
+const wide = out.real_viewports?.wide;
+check("the narrow viewport hides the secondary columns",
+  !!(narrow?.rule_present && narrow.rule_display === "none" && narrow.when_display === "none"),
+  JSON.stringify(narrow));
+check("the wide viewport shows them again",
+  !!(wide?.rule_present && wide.rule_display !== "none" && wide.when_display !== "none"),
+  JSON.stringify(wide));
 out.checks_run = checksRun;
 out.failures = failures;
 out.verdict = failures.length === 0 ? "PASS" : "FAIL";
@@ -374,6 +436,7 @@ for (const v of out.viewports) {
     (v.scrolls ? ` H-SCROLLS by ${v.scroll_by}px -> ${v.overflowing.map((o) => `${o.tag}.${o.cls} +${o.past_right_edge}`).join(" | ")}` : ""));
 }
 if (out.fatal) console.log(`FATAL: ${out.fatal}`);
+out.failure_names = failureNames;
 writeFileSync(OUT, JSON.stringify(out, null, 2));
 console.log(`wrote ${OUT}`);
 console.log(`checks_run=${checksRun} failures=${failures.length}`);

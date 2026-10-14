@@ -1,7 +1,7 @@
 {
   "harness": "audit-2026-10/browser/wp07-traverse.mjs",
   "prototype": "docs/audit/prototypes/WP-07-step3-inspector/evidence-inspector.html",
-  "at": "2026-10-13T13:55:45.398881+00:00",
+  "at": "2026-10-14T00:02:27.870933+00:00",
   "control_script": "audit-2026-10/browser/wp07-inject-ui-defects.py",
   "baseline": {
     "verdict": "PASS",

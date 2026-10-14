@@ -1,6 +1,6 @@
 {
   "prototype": "docs/audit/prototypes/WP-12-alert-to-incident/alert-to-incident.html",
-  "at": "2026-10-13T05:13:50.122Z",
+  "at": "2026-10-14T00:00:19.626Z",
   "requested_window": "1920x1080",
   "actual_window": "1920x1080",
   "stage_room_for": {
@@ -20,7 +20,7 @@
       "links": 0,
       "buttons": 3,
       "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin \u00b7 scope applied: none Severity any critical warning Rule any Portfolio Drawdown > 10%",
+      "head": "Fired alerts Alerting · superadmin · scope applied: none Severity any critical warning Rule any Portfolio Drawdown > 10%",
       "ok": true
     },
     {
@@ -32,7 +32,7 @@
       "links": 0,
       "buttons": 0,
       "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin Loading is a designed state. Skeleton rows sit in the real column geometry, so nothin",
+      "head": "Fired alerts Alerting · superadmin Loading is a designed state. Skeleton rows sit in the real column geometry, so nothin",
       "ok": true
     },
     {
@@ -44,7 +44,7 @@
       "links": 0,
       "buttons": 3,
       "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin \u00b7 scope applied: none Severity any critical warning Rule any Portfolio Drawdown > 10%",
+      "head": "Fired alerts Alerting · superadmin · scope applied: none Severity any critical warning Rule any Portfolio Drawdown > 10%",
       "ok": true
     },
     {
@@ -56,7 +56,7 @@
       "links": 0,
       "buttons": 1,
       "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin Severity any critical warning Rule any Portfolio Drawdown > 10% Kill Switch Activated",
+      "head": "Fired alerts Alerting · superadmin Severity any critical warning Rule any Portfolio Drawdown > 10% Kill Switch Activated",
       "ok": true
     },
     {
@@ -68,7 +68,7 @@
       "links": 0,
       "buttons": 1,
       "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin \u26d4 You do not have access to this surface Fired alerts are a superadmin view. Your acc",
+      "head": "Fired alerts Alerting · superadmin ⛔ You do not have access to this surface Fired alerts are a superadmin view. Your acc",
       "ok": true
     },
     {
@@ -80,7 +80,7 @@
       "links": 0,
       "buttons": 4,
       "bad_token": null,
-      "head": "Incident 1b88f6c5-ec83-4e43-890c-046e635530e2 \u00b7 id: stored \u00b7 opened 28m ago WHAT FIRED UNACKNOWLEDGED Severity \u25b2 critica",
+      "head": "Incident 1b88f6c5-ec83-4e43-890c-046e635530e2 · id: stored · opened 28m ago WHAT FIRED UNACKNOWLEDGED Severity ▲ critica",
       "ok": true
     },
     {
@@ -92,7 +92,7 @@
       "links": 0,
       "buttons": 4,
       "bad_token": null,
-      "head": "Incident c3f1a902-77bd-4a76-8e2f-51b0d9aa4417 \u00b7 id: stored \u00b7 opened 1h 50m ago WHAT FIRED UNACKNOWLEDGED Severity \u25c6 warn",
+      "head": "Incident c3f1a902-77bd-4a76-8e2f-51b0d9aa4417 · id: stored · opened 1h 50m ago WHAT FIRED UNACKNOWLEDGED Severity ◆ warn",
       "ok": true
     },
     {
@@ -104,7 +104,7 @@
       "links": 0,
       "buttons": 4,
       "bad_token": null,
-      "head": "Incident c3f1a902-77bd-4a76-8e2f-51b0d9aa4417 \u00b7 id: stored \u00b7 opened 1h 50m ago WHAT FIRED UNACKNOWLEDGED Severity \u25c6 warn",
+      "head": "Incident c3f1a902-77bd-4a76-8e2f-51b0d9aa4417 · id: stored · opened 1h 50m ago WHAT FIRED UNACKNOWLEDGED Severity ◆ warn",
       "ok": true
     },
     {
@@ -116,7 +116,7 @@
       "links": 0,
       "buttons": 1,
       "bad_token": null,
-      "head": "Incident not found Alerting \u00b7 superadmin \u26a0 No incident with that id The store was read \u2014 so this is a real absence, not ",
+      "head": "Incident not found Alerting · superadmin ⚠ No incident with that id The store was read — so this is a real absence, not ",
       "ok": true
     },
     {
@@ -128,7 +128,7 @@
       "links": 0,
       "buttons": 2,
       "bad_token": null,
-      "head": "Portfolio Drawdown > 10% The reverse link \u2014 every incident this rule has produced Condition drawdown_pct > 0.10 Fire cou",
+      "head": "Portfolio Drawdown > 10% The reverse link — every incident this rule has produced Condition drawdown_pct > 0.10 Fire cou",
       "ok": true
     }
   ],
@@ -159,7 +159,7 @@
     "links": 0,
     "buttons": 1,
     "bad_token": null,
-    "head": "Fired alerts Alerting \u00b7 superadmin \u26d4 You do not have access to this surface Fired alerts are a superadmin view. Your acc",
+    "head": "Fired alerts Alerting · superadmin ⛔ You do not have access to this surface Fired alerts are a superadmin view. Your acc",
     "mentions_refusal": true,
     "shows_measured_zero": false
   },
@@ -184,14 +184,18 @@
         "declared": 375,
         "stage": 375,
         "narrowed": false,
-        "note": "stage 375 px \u2014 the frame is at its declared width.",
+        "note": "stage 375 px — the frame is at its declared width.",
         "note_warns": false
       },
       "main_width": 373,
       "table_width": 343,
       "scrolls": false,
       "scroll_by": 0,
-      "overflowing": []
+      "overflowing": [],
+      "secondary_columns_at_browser_viewport": {
+        "rule": true,
+        "when": true
+      }
     },
     {
       "viewport": "768",
@@ -199,14 +203,18 @@
         "declared": 768,
         "stage": 768,
         "narrowed": false,
-        "note": "stage 768 px \u2014 the frame is at its declared width.",
+        "note": "stage 768 px — the frame is at its declared width.",
         "note_warns": false
       },
       "main_width": 766,
       "table_width": 736,
       "scrolls": false,
       "scroll_by": 0,
-      "overflowing": []
+      "overflowing": [],
+      "secondary_columns_at_browser_viewport": {
+        "rule": true,
+        "when": true
+      }
     },
     {
       "viewport": "1440",
@@ -214,16 +222,38 @@
         "declared": 1440,
         "stage": 1440,
         "narrowed": false,
-        "note": "stage 1440 px \u2014 the frame is at its declared width.",
+        "note": "stage 1440 px — the frame is at its declared width.",
         "note_warns": false
       },
       "main_width": 1400,
       "table_width": 1370,
       "scrolls": false,
       "scroll_by": 0,
-      "overflowing": []
+      "overflowing": [],
+      "secondary_columns_at_browser_viewport": {
+        "rule": true,
+        "when": true
+      }
     }
   ],
+  "real_viewports": {
+    "narrow": {
+      "viewport": 375,
+      "rule_present": true,
+      "rule_display": "none",
+      "when_display": "none",
+      "main_width": 373,
+      "document_scrolls": true
+    },
+    "wide": {
+      "viewport": 1600,
+      "rule_present": true,
+      "rule_display": "table-cell",
+      "when_display": "table-cell",
+      "main_width": 1400,
+      "document_scrolls": false
+    }
+  },
   "chrome": {
     "panel_open": {
       "shell": {
@@ -282,8 +312,8 @@
       "note_warns": false
     }
   },
-  "checks_run": 28,
+  "checks_run": 30,
   "failures": [],
   "verdict": "PASS",
-  "control_script": "audit-2026-10/browser/prototype-inject-defects.py"
+  "failure_names": []
 }

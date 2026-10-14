@@ -102,6 +102,21 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
         ],
     ),
     (
+        # The WP-12 prototype directory was deleted by a later commit of this audit
+        # ("absorbed"), which orphaned every evidence artifact naming it and made
+        # its traversal round un-runnable. Nothing failed at the time; this is the
+        # control that would have.
+        "an evidence artifact is left naming a file that has been deleted",
+        [
+            (
+                "docs/audit/prototypes/WP-12-alert-to-incident",
+                "DELETE",
+                "",
+            ),
+        ],
+        ["test_every_path_an_evidence_artifact_names_still_exists"],
+    ),
+    (
         "the register's rows are answered from a constant instead of the file",
         [
             (
@@ -367,6 +382,21 @@ def main() -> int:
             applied = True
             for rel, old, new in edits:
                 path = WORKTREE / rel
+                if old == "DELETE":
+                    # Whole-file deletion, because that is exactly how the WP-12
+                    # prototype was orphaned: a commit removed the directory and
+                    # every artifact naming it kept pointing at nothing.
+                    if not path.exists():
+                        print(f"[{index:2}] DELETE MISS (already gone)  {label}  [{rel}]")
+                        survived.append(label)
+                        results.append({"label": label, "expected": expected, "result": "DELETE MISS"})
+                        applied = False
+                        break
+                    if path.is_dir():
+                        shutil.rmtree(path)
+                    else:
+                        path.unlink()
+                    continue
                 source = path.read_text()
                 if source.count(old) != 1:
                     print(f"[{index:2}] ANCHOR MISS ({source.count(old)}x)  {label}  [{rel}]")
@@ -395,7 +425,16 @@ def main() -> int:
                     survived.append(label)
 
             for rel in {rel for rel, _old, _new in edits}:
-                (WORKTREE / rel).write_text(originals[rel])
+                if rel in originals:
+                    (WORKTREE / rel).write_text(originals[rel])
+                    continue
+                source = ROOT / rel
+                target = WORKTREE / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if source.is_dir():
+                    shutil.copytree(source, target, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(source, target)
 
         # ── The page's own guard, which only vitest can prove ──────────────
         frontend_results = []

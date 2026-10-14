@@ -55,6 +55,10 @@ MINIMUM_FINDINGS = 25
 MINIMUM_SURFACES = 3
 MINIMUM_FRAMES = 5
 MINIMUM_LINKS_CHECKED = 8
+#: Floors for the evidence-path control: measured 2026-10-13 as 30 artifacts
+#: naming ~40 in-tree paths. The floor exists to catch a reader that stopped
+#: finding things, not to freeze today's count.
+MINIMUM_NAMED_PATHS = 15
 
 
 def register_rows() -> list[str]:
@@ -134,6 +138,49 @@ def test_every_link_the_page_renders_resolves(client):
         if response.status_code != 200:
             broken.append(f"{href} → {response.status_code}")
     assert broken == [], "these links do not resolve: " + "; ".join(broken)
+
+
+def test_every_path_an_evidence_artifact_names_still_exists():
+    """An artifact that points at a file is a claim that the file is there.
+
+    The register's evidence files name the prototype they traversed, the harness
+    that produced them and the control script that proved the harness able to
+    fail. Nothing checked those paths resolved — so when the WP-12 prototype
+    directory was deleted by a later commit, every artifact naming it became an
+    orphan and no control noticed: `wp12-prototype-traverse.json` still said
+    `"loaded": true` about a document that no longer existed, and the traversal
+    round could not be re-run at all. This is the check that would have failed.
+    """
+    import re
+
+    named: list[tuple[str, str]] = []
+    for path in sorted(DESIGN.glob("*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        for key in ("prototype", "harness", "control_script", "suite", "evidence", "script"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                values = [v for v in value if isinstance(v, str)]
+            elif isinstance(value, str):
+                values = [value]
+            else:
+                continue
+            for raw in values:
+                candidate = raw.split("::")[0].split("#")[0].strip()
+                if not candidate or candidate.startswith("/tmp") or candidate.startswith("/"):
+                    continue
+                # a path with a suffix, naming a file in the tree
+                if not re.search(r"\.(html|mjs|js|py|json|md|tsx|ts)$", candidate):
+                    continue
+                named.append((path.name, candidate))
+
+    assert len(named) >= MINIMUM_NAMED_PATHS, f"only {len(named)} path(s) were read out of the evidence"
+    missing = [f"{artifact} names {target}" for artifact, target in named if not (REPO_ROOT / target).exists()]
+    assert missing == [], "these evidence artifacts point at files that are gone: " + "; ".join(sorted(set(missing)))
 
 
 def test_every_prototype_document_on_disk_is_offered(client):
