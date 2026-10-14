@@ -386,8 +386,8 @@ const s: Record<string, React.CSSProperties> = {
     padding: '28px 32px',
   },
   sectionHighlight: {
-    background: 'rgba(239,68,68,0.08)',
-    border: '1px solid rgba(239,68,68,0.3)',
+    background: 'rgb(var(--loss-rgb) / 0.08)',
+    border: '1px solid rgb(var(--loss-rgb) / 0.3)',
   },
   sectionTitle: {
     fontSize: 'var(--fs-title)',

@@ -52,7 +52,7 @@ interface MarketRegime {
 
 
 function regimeColor(r?: string): string {
-  if (!r) return '#64748b';
+  if (!r) return 'var(--text-muted)';
   const l = r.toLowerCase();
   if (l.includes('bull') || l.includes('trend_up'))   return 'var(--bull)';
   if (l.includes('bear') || l.includes('trend_down')) return 'var(--bear)';
@@ -203,7 +203,7 @@ class ChartErrorBoundary extends React.Component<
           <span className="text-[var(--bear)] text-xs font-semibold">{this.props.label} failed to load</span>
           <span className="text-slate-600 text-[10px]">{this.state.message}</span>
           <button
-            className="mt-2 px-3 py-1 text-[11px] bg-[var(--border)] text-slate-400 rounded hover:bg-[#263548]"
+            className="mt-2 px-3 py-1 text-[11px] bg-[var(--border)] text-slate-400 rounded hover:bg-raised"
             onClick={() => this.setState({ hasError: false, message: '' })}
           >
             Retry
@@ -231,7 +231,7 @@ export default function AIChartDashboard() {
         ]}>
 
       {/* ── Top bar ────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-4 px-4 py-2.5 bg-[#0a0f1a] border-b border-[var(--border)] shrink-0">
+      <div className="flex items-center gap-4 px-4 py-2.5 bg-sunken border-b border-[var(--border)] shrink-0">
         <div>
 
           <p className="text-[11px] text-slate-500">Multi-symbol AI analysis</p>
@@ -267,7 +267,7 @@ export default function AIChartDashboard() {
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: sym } } })}
                 className="absolute top-2 right-2 z-10 px-2 py-1 rounded text-[10px] font-bold"
-                style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', color: 'var(--link)', cursor: 'pointer' }}
+                style={{ background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.3)', color: 'var(--link)', cursor: 'pointer' }}
                 title={`Go to Trade page for ${sym}`}
               >
                 <Zap size="1em" aria-hidden /> Trade

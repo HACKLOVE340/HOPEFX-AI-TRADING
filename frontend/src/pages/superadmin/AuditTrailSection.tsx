@@ -206,7 +206,7 @@ const AuditTrailSection: React.FC = () => {
         <>
       {/* Compliance notice */}
       <div style={{
-        background: 'rgba(167,139,250,0.05)', border: '1px solid #4c1d95',
+        background: 'rgb(var(--ai-model-rgb) / 0.05)', border: '1px solid #4c1d95',
         borderRadius: 10, padding: '12px 16px', marginBottom: 16,
         display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
       }}>
@@ -259,7 +259,7 @@ const AuditTrailSection: React.FC = () => {
                     display: 'flex', alignItems: 'center', gap: 12,
                     padding: '10px 16px', cursor: 'pointer',
                     borderBottom: '1px solid var(--hairline)',
-                    background: expanded === r.sequence ? '#0f1f35' : 'transparent',
+                    background: expanded === r.sequence ? 'var(--raised)' : 'transparent',
                   }}
                 >
                   {/* Sequence */}
@@ -299,7 +299,7 @@ const AuditTrailSection: React.FC = () => {
                   <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{expanded === r.sequence ? '▲' : '▼'}</span>
                 </div>
                 {expanded === r.sequence && (
-                  <div style={{ background: '#050d1a', padding: '12px 16px', borderBottom: '1px solid var(--hairline)' }}>
+                  <div style={{ background: 'var(--sunken)', padding: '12px 16px', borderBottom: '1px solid var(--hairline)' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 10 }}>
                       <div>
                         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 4 }}>FULL HASH CHAIN</div>

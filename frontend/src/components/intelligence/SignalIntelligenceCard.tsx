@@ -119,8 +119,8 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
       <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
         {([
           ['Entry', signal.entry_price, '#cbd5e1'],
-          ['Stop',  signal.stop_loss,   '#f87171'],
-          ['Target',signal.take_profit, '#22c55e'],
+          ['Stop',  signal.stop_loss,   'var(--loss)'],
+          ['Target',signal.take_profit, 'var(--gain)'],
         ] as const).map(([label, val, color]) => (
           <div key={label} style={{ flex: 1 }}>
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>{label}</div>

@@ -139,8 +139,8 @@ const NuclearCandleChart = memo(() => {
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
-        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
+        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: 'var(--raised)' },
+        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: 'var(--raised)' },
       },
       rightPriceScale: {
         borderColor: tokenColor('--raised'),

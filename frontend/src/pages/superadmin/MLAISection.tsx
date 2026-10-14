@@ -393,7 +393,7 @@ const MLSubsystemsPanel: React.FC = () => {
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             padding: '5px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
             fontWeight: tab === t.id ? 700 : 500,
-            background: tab === t.id ? '#2e1065' : 'var(--raised)',
+            background: tab === t.id ? 'rgb(var(--ai-model-rgb) / .18)' : 'var(--raised)',
             color: tab === t.id ? 'var(--ai-model)' : 'var(--text-dim)',
           }}><t.icon size="1em" aria-hidden /> {t.label}</button>
         ))}

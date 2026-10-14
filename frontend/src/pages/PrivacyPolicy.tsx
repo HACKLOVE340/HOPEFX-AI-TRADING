@@ -207,7 +207,7 @@ const s: Record<string, React.CSSProperties> = {
   logoLink:   { display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' },
   logoIcon:   {
     width: 26, height: 26, borderRadius: 7,
-    background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
+    background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   logo:       { fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
@@ -216,7 +216,7 @@ const s: Record<string, React.CSSProperties> = {
   titleBlock: { marginBottom: 48 },
   badge: {
     display: 'inline-flex', alignItems: 'center', gap: 6,
-    background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.25)',
+    background: 'rgb(var(--info-rgb) / 0.1)', border: '1px solid rgb(var(--info-rgb) / 0.25)',
     color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 0.5,
     padding: '4px 12px', borderRadius: 20, marginBottom: 16,
     textTransform: 'uppercase',
@@ -232,7 +232,7 @@ const s: Record<string, React.CSSProperties> = {
   sectionHeader: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 },
   sectionIcon: {
     width: 32, height: 32, borderRadius: 8,
-    background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.2)',
+    background: 'rgb(var(--info-rgb) / 0.1)', border: '1px solid rgb(var(--info-rgb) / 0.2)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     color: 'var(--link)', flexShrink: 0,
   },

@@ -92,14 +92,14 @@ const fmtDate = (iso: string) => {
 };
 
 const severityColor = (sev: string) =>
-  sev === 'critical' ? '#f87171' : sev === 'warning' ? '#fbbf24' : 'var(--focus)';
+  sev === 'critical' ? 'var(--loss)' : sev === 'warning' ? 'var(--warn)' : 'var(--focus)';
 
 const eventColor = (type: string) => {
   const t = (type ?? '').toLowerCase();
-  if (t.includes('fail') || t.includes('ban') || t.includes('block')) return '#f87171';
-  if (t.includes('warn') || t.includes('withdraw')) return '#fbbf24';
+  if (t.includes('fail') || t.includes('ban') || t.includes('block')) return 'var(--loss)';
+  if (t.includes('warn') || t.includes('withdraw')) return 'var(--warn)';
   if (t.includes('trade') || t.includes('signal')) return 'var(--focus)';
-  return '#94a3b8';
+  return 'var(--text-muted)';
 };
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -300,7 +300,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           gridColumn: '1 / -1',
           padding: '10px 14px', borderRadius: 7, fontSize: 'var(--fs-body)', fontWeight: 600,
           background: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--loss)' : 'var(--gain)',
-          color: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--loss)' : 'var(--gain)',
+          color: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--on-danger)' : 'var(--on-gain)',
         }}>
           {statusMsg}
         </div>
@@ -401,7 +401,7 @@ const AdminPanel: React.FC = () => {
             <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="var(--warn)" />
             <KpiCard label="Active Subs"      value={overview ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? `${overview.pending_withdrawals} pending withdrawals` : undefined}                    accent='var(--accent)' />
             <KpiCard label="Platform Uptime"  value={overview && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? `${overview.ws_connections} WS connections` : undefined}                              accent='var(--link)' />
-            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? 'var(--loss)' : '#22c55e'} />
+            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? 'var(--loss)' : 'var(--gain)'} />
           </div>
 
           {/* Active Alerts */}

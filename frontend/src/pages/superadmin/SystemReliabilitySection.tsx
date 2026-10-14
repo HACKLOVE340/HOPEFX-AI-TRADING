@@ -51,18 +51,34 @@ interface TraceSpan {
 
 // ── Status colour helper ──────────────────────────────────────────────────────
 
+// Status colours are ROLE tokens, never fixed hexes. The fixed set this replaced
+// held up only in the dark theme: on the light ground `#052e16` and `#431407`
+// stayed dark while the text over them followed the theme, and the render pass
+// read 56 elements on this page at ratios down to 1.1:1 (#23211c on #1e293b).
+// Every value below moves with the theme, so the card, the chip and the ink in
+// it are legible in both.
 function statusColor(s: string): string {
-  if (s === 'ok') return '#22c55e';
-  if (s === 'warning') return '#f59e0b';
-  if (s === 'degraded') return '#f97316';
-  return '#ef4444';
+  if (s === 'ok') return 'var(--gain)';
+  if (s === 'warning') return 'var(--warn)';
+  if (s === 'degraded') return 'var(--degraded)';
+  return 'var(--loss)';
 }
 
 function statusBg(s: string): string {
-  if (s === 'ok') return '#052e16';
-  if (s === 'warning') return '#451a03';
-  if (s === 'degraded') return '#431407';
-  return '#450a0a';
+  if (s === 'ok') return 'rgb(var(--gain-rgb) / .12)';
+  if (s === 'warning') return 'rgb(var(--warn-rgb) / .12)';
+  if (s === 'degraded') return 'rgb(var(--warn-rgb) / .16)';
+  return 'rgb(var(--loss-rgb) / .12)';
+}
+
+// A token cannot carry a hex alpha suffix (`var(--gain) + '22'` is not a colour),
+// so the washes are mixed the way CSS mixes them. A chip mixes onto `--surface`,
+// not onto `transparent`: a translucent wash lets the PAGE ground show through, and
+// the light page ground is dark enough that a 13% wash of the ink's own hue put the
+// chip at 4.25:1 (measured) -- the role inks are already within a few percent of the
+// AA floor on the light wells, so the chip must supply its own, lighter surface.
+function statusWash(s: string, pct: number): string {
+  return `color-mix(in srgb, ${statusColor(s)} ${pct}%, var(--surface))`;
 }
 
 function StatusIcon({ status }: { status: string }) {
@@ -80,7 +96,7 @@ const ComponentCard: React.FC<{
 }> = ({ comp, onProbe, probing }) => (
   <div style={{
     background: statusBg(comp.status),
-    border: `1px solid ${statusColor(comp.status)}33`,
+    border: `1px solid ${statusWash(comp.status, 20)}`,
     borderRadius: 10,
     padding: '14px 16px',
     display: 'flex',
@@ -93,8 +109,8 @@ const ComponentCard: React.FC<{
       </span>
       <span style={{
         fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 6,
-        background: statusColor(comp.status) + '22', color: statusColor(comp.status),
-        border: `1px solid ${statusColor(comp.status)}44`,
+        background: statusWash(comp.status, 13), color: statusColor(comp.status),
+        border: `1px solid ${statusWash(comp.status, 27)}`,
         textTransform: 'uppercase',
       }}>{comp.status}</span>
     </div>
@@ -224,7 +240,7 @@ const HealthEnginePanel: React.FC = () => {
   };
 
   const statusColor = (s: string) =>
-    s === 'ok' ? '#22c55e' : s === 'warning' || s === 'degraded' ? '#f59e0b' : '#ef4444';
+    s === 'ok' ? 'var(--gain)' : s === 'warning' || s === 'degraded' ? 'var(--warn)' : 'var(--loss)';
 
   const overallColor = report ? statusColor(report.overall) : 'var(--text-muted)';
 
@@ -467,7 +483,7 @@ const DiagnosticsPanel: React.FC = () => {
   };
 
   const score = summary ? Number(summary.health_score ?? 0) : null;
-  const scoreColor = score === null ? '#94a3b8' : score >= 90 ? '#22c55e' : score >= 70 ? '#f59e0b' : '#ef4444';
+  const scoreColor = score === null ? 'var(--text-muted)' : score >= 90 ? 'var(--gain)' : score >= 70 ? 'var(--warn)' : 'var(--loss)';
 
   const DTABS = [
     { id: 'summary',     label: 'Summary', icon: BarChart3 },
@@ -547,7 +563,7 @@ const DiagnosticsPanel: React.FC = () => {
                 <div key={i} style={{
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '8px 12px', borderRadius: 6, marginBottom: 4,
-                  background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? '#451a03' : 'var(--loss)',
+                  background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / .12)' : 'var(--loss)',
                   border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
                 }}>
                   <div>
@@ -576,8 +592,8 @@ const DiagnosticsPanel: React.FC = () => {
           )}
           {latestResults.map((r, i) => {
             const status = String(r.status ?? r.result ?? 'unknown');
-            const statusColor = status === 'ok' || status === 'pass' ? '#22c55e'
-              : status === 'warning' || status === 'warn' ? '#f59e0b' : '#ef4444';
+            const statusColor = status === 'ok' || status === 'pass' ? 'var(--gain)'
+              : status === 'warning' || status === 'warn' ? 'var(--warn)' : 'var(--loss)';
             return (
               <div key={i} style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -685,11 +701,11 @@ const RoutesPanel: React.FC = () => {
 
   const methodColor = (m: string) => {
     const upper = m.toUpperCase();
-    if (upper === 'GET')    return '#22c55e';
+    if (upper === 'GET')    return 'var(--gain)';
     if (upper === 'POST')   return 'var(--link)';
-    if (upper === 'PUT' || upper === 'PATCH') return '#f59e0b';
-    if (upper === 'DELETE') return '#ef4444';
-    return '#94a3b8';
+    if (upper === 'PUT' || upper === 'PATCH') return 'var(--warn)';
+    if (upper === 'DELETE') return 'var(--loss)';
+    return 'var(--text-muted)';
   };
 
   return (
@@ -773,10 +789,10 @@ const ValidatePanel: React.FC = () => {
   };
 
   const layerColor = (layer: Record<string, unknown>) => {
-    if (layer.error) return '#ef4444';
-    if (layer.match) return '#22c55e';
-    if (layer.found) return '#f59e0b';
-    return '#64748b';
+    if (layer.error) return 'var(--loss)';
+    if (layer.match) return 'var(--gain)';
+    if (layer.found) return 'var(--warn)';
+    return 'var(--text-muted)';
   };
 
   return (
@@ -1283,7 +1299,7 @@ const SystemReliabilitySection: React.FC = () => {
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
                 {statusHistory.slice(0, 60).map((snap, i) => {
                   const overall = snap.overall as string;
-                  const color = overall === 'ok' ? '#22c55e' : overall === 'warning' ? '#f59e0b' : '#ef4444';
+                  const color = overall === 'ok' ? 'var(--gain)' : overall === 'warning' ? 'var(--warn)' : 'var(--loss)';
                   return (
                     <div
                       key={i}
@@ -1309,7 +1325,7 @@ const SystemReliabilitySection: React.FC = () => {
                   <tbody>
                     {statusHistory.map((snap, i) => {
                       const overall = snap.overall as string;
-                      const color = overall === 'ok' ? '#22c55e' : overall === 'warning' ? '#f59e0b' : '#ef4444';
+                      const color = overall === 'ok' ? 'var(--gain)' : overall === 'warning' ? 'var(--warn)' : 'var(--loss)';
                       return (
                         <tr key={i} style={{ borderBottom: '1px solid var(--hairline)' }}>
                           <td style={{ padding: '5px 10px', color: 'var(--text-dim)', fontFamily: 'monospace' }}>

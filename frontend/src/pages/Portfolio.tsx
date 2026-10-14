@@ -755,7 +755,7 @@ const Portfolio: React.FC = () => {
             onClick={handleExport}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-[11px]
                        font-semibold bg-accent-soft text-[var(--link)] ring-1 ring-inset ring-accent
-                       cursor-pointer transition-colors duration-150 hover:bg-[#1d4ed8]/30
+                       cursor-pointer transition-colors duration-150 hover:bg-[rgb(var(--info-rgb)/0.3)]
                        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             <Download size={13} strokeWidth={1.75} aria-hidden />

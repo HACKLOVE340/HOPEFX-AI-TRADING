@@ -63,7 +63,7 @@ const ROLE_COLORS_DEFAULT = { bg: '#64748b22', color: 'var(--text-dim)' };
 
 const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
   owner:   { bg: '#f59e0b22', color: 'var(--warn)' },
-  manager: { bg: '#8b5cf622', color: 'var(--accent)' },
+  manager: { bg: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', color: 'var(--accent)' },
   trader:  { bg: '#3b82f622', color: 'var(--link)' },
   viewer:  ROLE_COLORS_DEFAULT,
 };
@@ -153,7 +153,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
             style={{ padding: '8px 16px', background: 'none', border: 'none', cursor: 'pointer',
               fontSize: 'var(--fs-body)', fontWeight: tab === t ? 600 : 400,
               color: tab === t ? 'var(--accent)' : 'var(--text-muted)',
-              borderBottom: tab === t ? '2px solid #8b5cf6' : '2px solid transparent',
+              borderBottom: tab === t ? '2px solid var(--accent)' : '2px solid transparent',
               textTransform: 'capitalize' }}>
             {t}
           </button>
@@ -304,7 +304,7 @@ const TeamsPage: React.FC = () => {
       subtitle="Collaborative trading with shared strategies and P&L — enterprise tier"
       actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgb(var(--warn-rgb) / 0.12)', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           <button onClick={() => navigate('/copy-trading')}

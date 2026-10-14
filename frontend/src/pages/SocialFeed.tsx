@@ -220,7 +220,7 @@ const SocialFeed: React.FC = () => {
             style={{
               padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
               background: symbolFilter === sym ? 'var(--link)' : 'var(--raised)',
-              color: symbolFilter === sym ? '#fff' : 'var(--text-dim)',
+              color: symbolFilter === sym ? 'var(--accent-ink)' : 'var(--text-dim)',
             }}
           >
             {sym}
@@ -260,7 +260,7 @@ const SocialFeed: React.FC = () => {
           <div key={item.signal_id} style={s.card}>
             <div style={s.cardTop}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ ...s.dirBadge, background: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>
+                <span style={{ ...s.dirBadge, background: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: item.direction === 'BUY' ? 'var(--on-gain)' : 'var(--on-danger)' }}>
                   {item.direction}
                 </span>
                 <span style={s.symbol}>{item.symbol}</span>

@@ -68,7 +68,7 @@ const Flash: React.FC<{ msg: string; ok: boolean; onClear: () => void }> = ({ ms
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       padding: '11px 16px', borderRadius: 8, marginBottom: 12,
       background: isErr ? 'var(--loss)' : 'var(--gain)',
-      color: isErr ? 'var(--loss)' : 'var(--gain)',
+      color: isErr ? 'var(--on-danger)' : 'var(--on-gain)',
       fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? '#dc262633' : '#16a34a33'}`,
     }}>
       <span>{msg}</span>
@@ -306,7 +306,7 @@ const TaxReportsPanel: React.FC = () => {
     >
       {msg && <Flash msg={msg} ok={msgOk} onClear={() => setMsg('')} />}
       {creating && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 16, padding: '14px 16px', background: '#0f1f35', borderRadius: 8, border: '1px solid var(--accent-edge)' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 16, padding: '14px 16px', background: 'var(--raised)', borderRadius: 8, border: '1px solid var(--accent-edge)' }}>
           <Input label="Period (e.g. 2025-Q1)" value={newPeriod} onChange={e => setNewPeriod(e.target.value)} placeholder="2025-Q1" />
           <Input label="Jurisdiction" value={newJurisdiction} onChange={e => setNewJurisdiction(e.target.value)} placeholder="US-Federal" />
           <ActionBtn label="Create" onClick={create} variant="primary" loading={busy === 'create'} />
@@ -874,7 +874,7 @@ const FinancialSection: React.FC = () => {
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
               padding: '7px 14px', borderRadius: 7, border: 'none',
-              background: activeTab === t.id ? '#0f1f35' : 'transparent',
+              background: activeTab === t.id ? 'var(--raised)' : 'transparent',
               color: activeTab === t.id ? 'var(--text-strong)' : 'var(--text-muted)',
               fontWeight: activeTab === t.id ? 600 : 400,
               fontSize: 'var(--fs-body)', cursor: 'pointer', whiteSpace: 'nowrap',

@@ -85,8 +85,49 @@ function blocks(text: string): Array<{ body: string; line: number }> {
   return found;
 }
 
-const FILL = /(?:background|backgroundColor|bg)\s*:\s*'var\((--[a-z0-9-]+)\)'/;
-const INK = /(?<![a-zA-Z])(?:color)\s*:\s*'var\((--[a-z0-9-]+)\)'/;
+/**
+ * The first version of these two regexes required a *bare* quoted value —
+ * `background: 'var(--loss)'` — and so it walked straight past the same defect
+ * written as a conditional, which is how this codebase writes half of its
+ * styles: `background: dir === 'BUY' ? 'var(--gain)' : 'var(--loss)'` with the
+ * identical expression on `color`. Found on `/signals` in the F-115 dark pass
+ * at 1.00:1, with this gate green. The expression is now captured whole, up to
+ * the next key, and every token inside it counts.
+ */
+/**
+ * The value expression for a style key, read with a paren-aware scan: from the
+ * key's colon to the first comma or newline that is NOT inside parentheses and
+ * that is followed by the next key. A regex cannot do this — `var(--a, var(--b))`
+ * and a multi-line object both defeat a lazy match, and the first attempt at
+ * this rule reported `--fs-body` (a font size) and spliced two token names
+ * together, which is how a gate starts being ignored instead of fixed.
+ */
+function valueExpr(body: string, key: RegExp): string | null {
+  const m = key.exec(body);
+  if (!m) return null;
+  const start = m.index + m[0].length;
+  let depth = 0;
+  let i = start;
+  for (; i < body.length; i++) {
+    const c = body[i];
+    // parens AND braces: a template literal's `${…}` must not read as the end of
+    // the object, and the object's own closing brace must read as the end.
+    if (c === '(' || c === '{') depth++;
+    else if (c === ')') depth--;
+    else if (c === '}') {
+      if (depth === 0) break;
+      depth--;
+    } else if (depth === 0 && (c === ';' || c === ',' || c === '\n')) {
+      const after = body.slice(i + 1);
+      if (/^\s*[a-zA-Z_$][\w$]*\s*:/.test(after)) break;
+    }
+  }
+  return body.slice(start, i);
+}
+const FILL = /(?:background|backgroundColor|bg)\s*:/;
+const INK = /(?<![a-zA-Z])color\s*:/;
+const tokensIn = (expr: string): Set<string> =>
+  new Set([...expr.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1] as string));
 
 describe('F-105 — no element paints its text in the colour of its own background', () => {
   const files = tsxFiles(SRC);
@@ -101,12 +142,27 @@ describe('F-105 — no element paints its text in the colour of its own backgrou
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
       for (const { body, line } of blocks(text)) {
-        const fill = FILL.exec(body);
-        const ink = INK.exec(body);
-        if (!fill || !ink) continue;
-        if (fill[1] !== ink[1]) continue;
+        // A JSX region is not a style object: a `background:` at the top of one
+        // and a `color:` belonging to a different child object are not a pair.
+        // Style objects never contain a tag, so this is the separator.
+        if (body.includes('<')) continue;
+        const fillExpr = valueExpr(body, FILL);
+        const inkExpr = valueExpr(body, INK);
+        if (!fillExpr || !inkExpr) continue;
+        // The defect is the ink expression BEING the fill expression. Comparing
+        // tokens rather than expressions flagged a legitimate tint of the same
+        // hue (`color-mix(in srgb, var(--x) 13%, transparent)` under `var(--x)`),
+        // which is the pattern the platform is supposed to use — so the rule is
+        // exact, and the shapes that merely share a hint are left alone.
+        const norm = (e: string) => e.replace(/\s+/g, ' ').trim();
+        // Type annotations are not values: `Record<K, { bg: string; color: string }>`
+        // made this rule report four tone maps that were already fixed. A colour
+        // is always quoted, or read through var()/tokenColor().
+        const isValue = (e: string) => /['"`]|var\(|tokenColor\(/.test(e);
+        if (!isValue(fillExpr) || !isValue(inkExpr)) continue;
+        if (norm(fillExpr) !== norm(inkExpr)) continue;
         const rel = file.slice(SRC.length + 1);
-        violations.push(`${rel}:${line} sets both a fill and a text colour to var(${ink[1]})`);
+        violations.push(`${rel}:${line} sets both a fill and a text colour to the same expression: ${norm(fillExpr).slice(0, 72)}`);
       }
     }
     expect(
@@ -119,14 +175,32 @@ describe('F-105 — no element paints its text in the colour of its own backgrou
     // The loop above is a predicate over files; if the regexes or the block
     // splitter were mis-wired it would pass on anything. This feeds the same
     // predicates the exact shape that shipped 34 times.
-    const sample = "{ background: 'var(--loss)', color: 'var(--loss)' }";
-    const fill = FILL.exec(sample);
-    const ink = INK.exec(sample);
-    expect(fill?.[1]).toBe('--loss');
-    expect(ink?.[1]).toBe('--loss');
-    // and the shape that is correct must NOT be caught
-    const good = "{ background: 'var(--raised)', color: 'var(--loss)' }";
-    expect(FILL.exec(good)?.[1]).not.toBe(INK.exec(good)?.[1]);
+    const caught = (src: string): boolean => {
+      const fillExpr = valueExpr(src, FILL);
+      const inkExpr = valueExpr(src, INK);
+      if (!fillExpr || !inkExpr) return false;
+      const norm = (e: string) => e.replace(/\s+/g, ' ').trim();
+      return norm(fillExpr) === norm(inkExpr);
+    };
+    // both shapes that shipped: the bare pair, and the conditional pair
+    expect(caught("{ background: 'var(--loss)', color: 'var(--loss)' }")).toBe(true);
+    expect(caught("{ bg: 'var(--loss)', color: 'var(--loss)' }")).toBe(true);
+    expect(
+      caught(
+        "{ background: dir === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: dir === 'BUY' ? 'var(--gain)' : 'var(--loss)' }",
+      ),
+    ).toBe(true);
+    // and the shapes that are correct must NOT be caught
+    expect(caught("{ background: 'var(--raised)', color: 'var(--loss)' }")).toBe(false);
+    expect(
+      caught(
+        "{ background: dir === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: dir === 'BUY' ? 'var(--on-gain)' : 'var(--on-danger)' }",
+      ),
+    ).toBe(false);
+    expect(caught("{ background: 'var(--raised)', border: '1px solid var(--loss)', color: 'var(--loss)' }")).toBe(false);
+    expect(
+      caught("{ background: `color-mix(in srgb, ${SW} 13%, transparent)`, color: SW }"),
+    ).toBe(false);
   });
 });
 

@@ -484,7 +484,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 onClick={() => void send(s)}
                 style={{
                   display: 'block', width: '100%', textAlign: 'left', marginBottom: 8,
-                  background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.30)',
+                  background: 'rgb(var(--info-rgb) / 0.10)', border: '1px solid rgb(var(--info-rgb) / 0.30)',
                   borderRadius: 8, color: 'var(--focus)', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
                 }}
               >
@@ -527,12 +527,12 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           const own = t.role === 'user';
           return (
             <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-end' }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? 'var(--accent-soft)' : '#16233a' }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? 'var(--accent-soft)' : 'var(--raised)' }}>
                 {own ? <User size="1em" aria-hidden /> : <Bot size="1em" aria-hidden />}
               </div>
               <div style={{
                 maxWidth: '78%',
-                background: own ? 'var(--accent-soft)' : '#16233a',
+                background: own ? 'var(--accent-soft)' : 'var(--raised)',
                 border: `1px solid ${own ? '#1e4a7f' : t.failed ? 'var(--warn)' : '#243b5a'}`,
                 borderRadius: own ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
                 padding: pad, fontSize: fs, color: 'var(--text)', lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
@@ -567,7 +567,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         })}
         {sending && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: 'var(--raised)' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
         )}

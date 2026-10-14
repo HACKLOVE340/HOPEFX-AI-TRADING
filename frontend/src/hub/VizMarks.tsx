@@ -657,7 +657,7 @@ export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' 
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           aria-label={media.alt}
-          style={{ width: '100%', borderRadius: 6, background: '#000', maxHeight: 180 }}
+          style={{ width: '100%', borderRadius: 6, background: 'rgba(0, 0, 0, .55)', maxHeight: 180 }}
         />
       ) : (
         <img

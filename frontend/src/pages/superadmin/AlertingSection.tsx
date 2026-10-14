@@ -242,9 +242,9 @@ const AlertingSection: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Bell size={18} aria-hidden />} accent='var(--focus)' />
-        <KpiTile label="Fired (24h)" value={fired.length} icon={<Siren size={18} aria-hidden />} accent={fired.length > 0 ? 'var(--warn)' : '#22c55e'} />
-        <KpiTile label="Critical Firing" value={criticalFired} icon={<Circle size={18} aria-hidden />} accent={criticalFired > 0 ? 'var(--loss)' : '#22c55e'} />
-        <KpiTile label="Prometheus" value={promStatus?.available ? 'Connected' : 'Offline'} icon={<Radio size={18} aria-hidden />} accent={promStatus?.available ? 'var(--gain)' : '#f87171'} />
+        <KpiTile label="Fired (24h)" value={fired.length} icon={<Siren size={18} aria-hidden />} accent={fired.length > 0 ? 'var(--warn)' : 'var(--gain)'} />
+        <KpiTile label="Critical Firing" value={criticalFired} icon={<Circle size={18} aria-hidden />} accent={criticalFired > 0 ? 'var(--loss)' : 'var(--gain)'} />
+        <KpiTile label="Prometheus" value={promStatus?.available ? 'Connected' : 'Offline'} icon={<Radio size={18} aria-hidden />} accent={promStatus?.available ? 'var(--gain)' : 'var(--loss)'} />
       </div>
 
       {/* Prometheus status */}

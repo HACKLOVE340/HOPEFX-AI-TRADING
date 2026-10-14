@@ -435,7 +435,7 @@ const Performance: React.FC = () => {
               aria-label="Refresh performance data"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs
                          font-semibold text-slate-300 ring-1 ring-inset ring-[var(--border)] cursor-pointer
-                         transition-colors duration-150 hover:bg-[#243447]
+                         transition-colors duration-150 hover:bg-raised
                          disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none
                          focus-visible:ring-2 focus-visible:ring-sky-500"
             >
@@ -705,7 +705,7 @@ const s: Record<string, React.CSSProperties> = {
   title:       { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabBtn:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
-  tabBtnActive:{ background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:{ background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   refreshBtn:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
   errorBox:    { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 16 },
   statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 },

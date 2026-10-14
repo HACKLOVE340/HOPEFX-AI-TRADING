@@ -208,7 +208,7 @@ export const PLAN_COLORS: Record<Plan, string> = {
   starter:      'var(--link)',
   professional: 'var(--accent)',
   enterprise:   'var(--link)',
-  elite:        '#f59e0b',
+  elite:        'var(--warn)',
 };
 
 // PLAN_PRICES was removed (audit #59). It was exported and never read — a
@@ -227,7 +227,7 @@ export const ROLE_COLORS: Record<UserRole, string> = {
   user:       '#475569',
   trader:     'var(--link)',
   admin:      'var(--accent)',
-  superadmin: '#ef4444',
+  superadmin: 'var(--loss)',
 };
 
 export const ROLE_BADGE_STYLES: Record<UserRole, { bg: string; color: string; border: string }> = {

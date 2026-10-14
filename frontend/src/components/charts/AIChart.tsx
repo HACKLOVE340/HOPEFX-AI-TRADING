@@ -436,7 +436,7 @@ export function AIChart({
         )}
 
         <span className="text-[12px] font-bold text-slate-200">{symbol}</span>
-        <span className="text-[10px] text-slate-600 font-mono bg-[var(--border)] px-1.5 py-0.5 rounded">
+        <span className="text-[10px] text-slate-600 font-mono bg-[var(--raised)] px-1.5 py-0.5 rounded">
           {timeframe}
         </span>
 

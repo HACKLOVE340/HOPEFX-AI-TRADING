@@ -76,7 +76,7 @@ const fmtPct = (n: number) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
 interface GaugeBarProps { label: string; value: number; max?: number; color?: string; unit?: string }
 const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = 'var(--link)', unit = '%' }) => {
   const pct = Math.min((value / max) * 100, 100);
-  const barColor = pct > 85 ? 'var(--loss)' : pct > 65 ? '#f59e0b' : color;
+  const barColor = pct > 85 ? 'var(--loss)' : pct > 65 ? 'var(--warn)' : color;
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>

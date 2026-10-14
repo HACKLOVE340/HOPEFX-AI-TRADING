@@ -152,7 +152,7 @@ const NuclearDashboard = memo(() => {
       <div style={{
         display: 'flex', justifyContent: 'flex-end',
         padding: '4px 12px', borderBottom: '1px solid var(--surface)',
-        background: '#020408', gap: 8,
+        background: 'var(--sunken)', gap: 8,
       }}>
         <button
           onClick={handleExplainToggle}
@@ -196,7 +196,7 @@ const s: Record<string, React.CSSProperties> = {
   root: {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
-    background: '#020408',
+    background: 'var(--sunken)',
     color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui, sans-serif',
     overflow: 'hidden',
@@ -205,7 +205,7 @@ const s: Record<string, React.CSSProperties> = {
   wsBar: {
     display: 'flex', alignItems: 'center', gap: 8,
     padding: '4px 16px',
-    background: '#060d18',
+    background: 'var(--sunken)',
     borderBottom: '1px solid var(--bg)',
     flexShrink: 0,
   },

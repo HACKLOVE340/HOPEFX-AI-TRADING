@@ -70,6 +70,17 @@ const FEATURE_LABELS: Record<string, string> = {
 
 const ALL_FEATURES = Object.keys(FEATURE_LABELS);
 
+/** F-115: each plan's accent is a *fill* here, so the badge's ink has to be that
+ *  token's on-colour. `color: 'var(--text)'` measured 1.86:1 on `--accent` and
+ *  1.70:1 on `--warn` in the dark theme. */
+const PLAN_ON_ACCENT: Record<string, string> = {
+  free:         'var(--bg)',
+  starter:      'var(--accent-ink)',
+  professional: 'var(--accent-ink)',
+  enterprise:   'var(--accent-ink)',
+  elite:        'var(--on-warn)',
+};
+
 const PLAN_ACCENTS: Record<string, string> = {
   free:         'var(--text-muted)',
   starter:      'var(--link)',
@@ -111,6 +122,7 @@ interface PlanCardProps {
 
 function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
   const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
+  const onAccent = PLAN_ON_ACCENT[plan.id] ?? 'var(--text)';
   const badge  = plan.badge ?? PLAN_BADGES[plan.id] ?? null;
   const isFree = plan.price_usd_monthly === 0;
 
@@ -124,7 +136,7 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       {badge && (
         <div style={{
           position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
-          background: accent, color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 700,
+          background: accent, color: onAccent, fontSize: 'var(--fs-label)', fontWeight: 700,
           padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap',
         }}>{badge}</div>
       )}

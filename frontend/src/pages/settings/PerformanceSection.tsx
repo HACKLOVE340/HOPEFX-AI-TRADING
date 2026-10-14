@@ -107,9 +107,9 @@ function fmtUptime(seconds: number): string {
 }
 
 function pctColor(pct: number, warn = 70, danger = 90): string {
-  if (pct >= danger) return '#f87171';
-  if (pct >= warn)   return '#fbbf24';
-  return '#4ade80';
+  if (pct >= danger) return 'var(--loss)';
+  if (pct >= warn)   return 'var(--warn)';
+  return 'var(--gain)';
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────

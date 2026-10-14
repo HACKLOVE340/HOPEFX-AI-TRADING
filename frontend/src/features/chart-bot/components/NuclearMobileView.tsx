@@ -191,12 +191,12 @@ const ms: Record<string, React.CSSProperties> = {
   root: {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
-    background: '#020408', color: 'var(--text-strong)',
+    background: 'var(--sunken)', color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui', overflow: 'hidden',
   },
   statusBar: {
     display: 'flex', alignItems: 'center', gap: 6,
-    padding: '4px 12px', background: '#060d18',
+    padding: '4px 12px', background: 'var(--sunken)',
     borderBottom: '1px solid var(--bg)', flexShrink: 0,
   },
   statusDot: { width: 6, height: 6, borderRadius: '50%' },

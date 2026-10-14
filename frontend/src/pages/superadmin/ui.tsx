@@ -154,7 +154,7 @@ const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
   degraded:  { bg: 'var(--raised)', color: 'var(--warn)' },
   warn:      { bg: 'var(--raised)', color: 'var(--warn)' },
   training:  { bg: 'var(--accent-soft)', color: 'var(--link)' },
-  staged:    { bg: '#2e1065', color: 'var(--ai-model)' },
+  staged:    { bg: 'rgb(var(--ai-model-rgb) / .18)', color: 'var(--ai-model)' },
   pending:   { bg: 'var(--raised)', color: 'var(--warn)' },
   inactive:  { bg: 'var(--raised)', color: 'var(--text-muted)' },
   retired:   { bg: 'var(--raised)', color: 'var(--text-muted)' },

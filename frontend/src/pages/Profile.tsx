@@ -336,11 +336,11 @@ const Profile: React.FC = () => {
         </div>
         <div style={s.headerActions}>
           <button onClick={() => navigate('/trade')}
-            style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Zap size="1em" aria-hidden /> Trade
           </button>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgb(var(--warn-rgb) / 0.12)', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           {isOwn ? (
@@ -349,7 +349,7 @@ const Profile: React.FC = () => {
                 href={`/profile/${profile.trader_id}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ ...s.editBtn, textDecoration: 'none', background: 'rgba(59,130,246,0.1)', border: '1px solid var(--accent-edge)', color: 'var(--link)', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-body)'}}
+                style={{ ...s.editBtn, textDecoration: 'none', background: 'rgb(var(--info-rgb) / 0.1)', border: '1px solid var(--accent-edge)', color: 'var(--link)', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-body)'}}
                 title="See how your profile looks to other traders"
               >
                 <Eye size="1em" aria-hidden /> View Public Profile

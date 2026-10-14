@@ -142,7 +142,7 @@ const AmountForm: React.FC<{
         <button
           onClick={handle}
           disabled={busy || !amount}
-          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-bold cursor-pointer transition-colors disabled:opacity-50 border-0"
+          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold cursor-pointer transition-colors disabled:opacity-50 border-0"
         >
           {busy ? 'Processing…' : 'Confirm'}
         </button>
@@ -363,7 +363,7 @@ const Wallet: React.FC = () => {
           <div className="flex gap-2 sm:flex-shrink-0">
             <button
               onClick={() => { setActionMode('deposit'); setActionMsg(''); }}
-              className="flex-1 sm:flex-none px-5 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-bold cursor-pointer transition-colors border-0"
+              className="flex-1 sm:flex-none px-5 py-2.5 bg-green-600 hover:bg-green-500 text-[var(--on-gain)] rounded-lg text-sm font-bold cursor-pointer transition-colors border-0"
             >
               ↓ Deposit
             </button>
@@ -406,7 +406,7 @@ const Wallet: React.FC = () => {
                 ? 'text-blue-400 border-b-blue-500'
                 : 'text-slate-500 border-b-transparent hover:text-slate-300'
             }`}
-            style={{ borderBottom: tab === t.id ? '2px solid #3b82f6' : '2px solid transparent' }}
+            style={{ borderBottom: tab === t.id ? '2px solid var(--info)' : '2px solid transparent' }}
           >
             <span className="text-xs">{t.icon}</span>
             <span>{t.label}</span>
@@ -495,7 +495,7 @@ const Wallet: React.FC = () => {
               description="Subscribe to unlock AI signals, copy trading, and advanced analytics."
               action={
                 <Link to="/pricing"
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-bold no-underline transition-colors">
+                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold no-underline transition-colors">
                   View Plans
                 </Link>
               }
@@ -536,7 +536,7 @@ const Wallet: React.FC = () => {
               )}
               <div className="border-t border-terminal-border pt-4 flex gap-2 flex-wrap">
                 <Link to="/pricing"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-bold no-underline transition-colors">
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold no-underline transition-colors">
                   Upgrade Plan
                 </Link>
                 {subscription.status === 'active' && (

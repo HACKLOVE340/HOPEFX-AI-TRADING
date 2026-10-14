@@ -532,7 +532,7 @@ const EliteDashboard: React.FC = () => {
         <div style={s.heading}><Star size="1em" aria-hidden /> Elite Dashboard</div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => navigate('/walk-forward')}
-            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <TrendingUp size="1em" aria-hidden /> Walk-Forward
           </button>
           <button onClick={() => navigate('/ai-strategy')}
@@ -540,7 +540,7 @@ const EliteDashboard: React.FC = () => {
             <Bot size="1em" aria-hidden /> AI Strategy
           </button>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgb(var(--warn-rgb) / 0.12)', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
         </div>

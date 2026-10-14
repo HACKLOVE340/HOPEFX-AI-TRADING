@@ -450,7 +450,7 @@ const s: Record<string, React.CSSProperties> = {
   stepTitle:  { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 8px' },
   stepSub:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 20px' },
   optionBtn:  { width: '100%', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', cursor: 'pointer', transition: 'border-color 0.15s' },
-  infoBox:    { background: '#0c1a2e', border: '1px solid var(--accent-edge)', borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--focus)', marginTop: 12 },
+  infoBox:    { background: 'var(--raised)', border: '1px solid var(--accent-edge)', borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--focus)', marginTop: 12 },
   code:       { background: 'var(--raised)', borderRadius: 4, padding: '1px 5px', fontFamily: 'monospace', fontSize: 'var(--fs-body)'},
   primaryBtn: { width: '100%', background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--on-warn)', fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', padding: '14px 0' },
   resultBox:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: 16 },

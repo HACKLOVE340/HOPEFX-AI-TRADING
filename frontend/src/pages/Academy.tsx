@@ -281,7 +281,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
         {/* Player or preview */}
         <div style={{ paddingTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {ep.published && ep.video_url ? (
-            <div style={{ position: 'relative', paddingTop: '56.25%', background: '#000', borderRadius: 10, overflow: 'hidden' }}>
+            <div style={{ position: 'relative', paddingTop: '56.25%', background: 'rgba(0, 0, 0, .55)', borderRadius: 10, overflow: 'hidden' }}>
               <iframe
                 src={ep.video_url}
                 title={ep.title}

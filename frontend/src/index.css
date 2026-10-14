@@ -271,7 +271,9 @@
 
     --focus:         #e3c584;   /* focus ring, never reused as decoration   */
     --overlay:       rgba(5, 6, 8, .62);
-    --info:          #7dd3fc;   /* neutral notice, not a gain and not a loss */
+    --info:          #7dd3fc;
+    --info-rgb:      125 211 252;   /* F-119: declared so rgb(var(--info-rgb) / N) can paint */
+    --info-rgb:      125 211 252;   /* F-119: declared so rgb(var(--info-rgb) / N) can paint */   /* neutral notice, not a gain and not a loss */
     /* Referenced by .stat-tile-label since that component was written and
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
@@ -450,6 +452,7 @@
     --focus:         #6b5220;   /* F-109: #8a6d2f measured 4.05:1 on the light well */
     --overlay:       rgba(28, 25, 18, .38);
     --info:          #0369a1;
+    --info-rgb:      3 105 161;   /* F-119: declared so rgb(var(--info-rgb) / N) can paint */
 
     /* The same ground, lit. Not an inversion: the aurora tints keep their hue
        and lose most of their weight, because a wash that reads as depth on a
@@ -499,10 +502,10 @@
 
     /* Support desk keeps its meanings: waiting amber, mine accent, theirs
        slate, done receded, urgent its own severity. */
-    --q-waiting:     #a96b00;
+    --q-waiting:     #945d00;   /* 3.92:1 on --bg as #a96b00; F-118 */
     --q-mine:        #1063d0;
-    --q-theirs:      #5b6b8a;
-    --q-done:        #8d99ad;
+    --q-theirs:      #5a6988;   /* 4.46:1 on --sunken as #5b6b8a; F-118 */
+    --q-done:        #5c6a81;   /* 2.40:1 on --sunken as #8d99ad -- receded by wash, not by missing AA; F-118 */
     --q-urgent:      #c01b3c;
     --q-urgent-bg:   #fdeaee;
     --q-urgent-text: #7a0c22;

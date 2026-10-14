@@ -97,6 +97,17 @@ const STATUS_BG: Record<string, string> = {
   unknown:   'var(--raised)',
 };
 
+/** F-115: the banner's ground is a solid semantic fill, so its ink must be that
+ *  fill's on-colour. `--text-strong` on `--warn` measured 1.92:1 and
+ *  `--text-dim` on it 1.11:1 in the dark theme (the light theme passes by
+ *  accident, because there the fills are dark). */
+const STATUS_ON: Record<string, string> = {
+  healthy:   'var(--on-gain)',
+  degraded:  'var(--on-warn)',
+  unhealthy: 'var(--on-danger)',
+  unknown:   'var(--text-strong)',
+};
+
 const STATUS_BORDER: Record<string, string> = {
   healthy:   'var(--gain)',
   degraded:  'var(--warn)',
@@ -255,10 +266,11 @@ const StatusPage: React.FC = () => {
     return (
       <PageShell {...shell}>
         <div style={{ ...styles.banner, background: 'var(--loss)', border: '1px solid var(--loss)' }}>
+          {/* the on-loss ink, not the theme's reading ink: the fill is solid */}
           <span style={{ fontSize: 32 }}><XCircle size="1em" aria-hidden /></span>
           <div>
-            <div style={styles.bannerTitle}>Status unavailable</div>
-            <div style={styles.bannerSub}>{error ?? 'No data received from the API.'}</div>
+            <div style={{ ...styles.bannerTitle, color: STATUS_ON.unhealthy }}>Status unavailable</div>
+            <div style={{ ...styles.bannerSub, color: STATUS_ON.unhealthy }}>{error ?? 'No data received from the API.'}</div>
           </div>
           <button onClick={load} style={styles.refreshBtn} title="Retry">↻</button>
         </div>
@@ -285,8 +297,8 @@ const StatusPage: React.FC = () => {
       }}>
         <span style={{ fontSize: 32 }}>{(() => { const I = STATUS_ICON[status] ?? HelpCircle; return <I size="1em" aria-hidden />; })()}</span>
         <div>
-          <div style={styles.bannerTitle}>{STATUS_TEXT[status]}</div>
-          <div style={styles.bannerSub}>
+          <div style={{ ...styles.bannerTitle, color: STATUS_ON[status] ?? 'var(--text-strong)' }}>{STATUS_TEXT[status]}</div>
+          <div style={{ ...styles.bannerSub, color: STATUS_ON[status] ?? 'var(--text-strong)' }}>
             Uptime: {data?.uptime_human ?? '—'} &nbsp;·&nbsp; Checked: {data ? fmtTime(data.checked_at) : '—'}
           </div>
         </div>
@@ -294,10 +306,17 @@ const StatusPage: React.FC = () => {
           <button
             onClick={() => navigate('/dashboard')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold
-                       text-[var(--link)] cursor-pointer transition-colors duration-150
-                       hover:bg-[rgba(59,130,246,0.25)] focus-visible:outline-none
+                       cursor-pointer transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)' }}
+            style={{
+              // NOT a veil of the on-colour: over a solid semantic fill it lightens
+              // the ground the ink sits on (measured 3.94:1 on the warning banner,
+              // from 5.20:1 without it). The pill is drawn with a border instead, so
+              // the text stays on the banner's own fill.
+              background: 'transparent',
+              border: `1px solid color-mix(in srgb, ${STATUS_ON[status] ?? 'var(--text-strong)'} 40%, transparent)`,
+              color: STATUS_ON[status] ?? 'var(--text-strong)',
+            }}
           >
             <LayoutDashboard size={14} strokeWidth={1.75} aria-hidden /> Dashboard
           </button>
@@ -306,9 +325,9 @@ const StatusPage: React.FC = () => {
             title="Refresh now"
             aria-label="Refresh status now"
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg
-                       text-slate-400 cursor-pointer transition-colors duration-150
-                       hover:bg-[var(--border)] focus-visible:outline-none focus-visible:ring-2
-                       focus-visible:ring-sky-500"
+                       cursor-pointer transition-opacity duration-150 hover:opacity-80 focus-visible:outline-none
+                       focus-visible:ring-2 focus-visible:ring-sky-500"
+            style={{ color: STATUS_ON[status] ?? 'var(--text-strong)' }}
           >
             <RefreshCw size={15} strokeWidth={2} aria-hidden />
           </button>
@@ -330,8 +349,8 @@ const StatusPage: React.FC = () => {
           {liveGate && (
             <div style={{
               display: 'flex', alignItems: 'flex-start', gap: 12,
-              background: liveGate.allowed ? 'rgba(34,197,94,0.08)' : 'rgba(251,191,36,0.08)',
-              border: `1px solid ${liveGate.allowed ? 'rgba(34,197,94,0.3)' : 'rgba(251,191,36,0.3)'}`,
+              background: liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.08)' : 'rgba(251,191,36,0.08)',
+              border: `1px solid ${liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.3)' : 'rgba(251,191,36,0.3)'}`,
               borderRadius: 10, padding: '12px 16px', marginBottom: 10,
             }}>
               {liveGate.allowed

@@ -54,7 +54,7 @@ const NotFound: React.FC = () => {
           fontSize:    '6rem',
           fontWeight:  900,
           lineHeight:  1,
-          background:  'linear-gradient(135deg, #3b82f6, #8b5cf6)',
+          background:  'linear-gradient(135deg, var(--info), var(--ai-model))',
           WebkitBackgroundClip: 'text',
           WebkitTextFillColor:  'transparent',
           backgroundClip:       'text',
@@ -148,7 +148,7 @@ const NotFound: React.FC = () => {
               key={path}
               onClick={() => navigate(path)}
               style={{
-                background:   'rgba(59,130,246,0.08)',
+                background:   'rgb(var(--info-rgb) / 0.08)',
                 border:       '1px solid var(--border)',
                 borderRadius: '6px',
                 color:        'var(--text-muted)',

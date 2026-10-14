@@ -216,11 +216,11 @@ const SecurityDashboard: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={() => navigate('/')}
-              style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 14px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <BarChart3 size="1em" aria-hidden /> Dashboard
             </button>
             <button onClick={() => navigate('/audit-log')}
-              style={{ padding: '6px 14px', background: 'rgba(167,139,250,0.12)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <ClipboardList size="1em" aria-hidden /> Audit Log
             </button>
           </div>
@@ -244,8 +244,8 @@ const SecurityDashboard: React.FC = () => {
           disabled={togglingLockdown}
           style={{
             background: lockdown.lockdown_active ? 'var(--gain)' : 'var(--loss)',
-            border: `1px solid ${lockdown.lockdown_active ? '#166534' : 'var(--loss)'}`,
-            borderRadius: 8, color: lockdown.lockdown_active ? 'var(--gain)' : 'var(--loss)',
+            border: `1px solid ${lockdown.lockdown_active ? 'rgb(var(--gain-rgb) / .12)' : 'var(--loss)'}`,
+            borderRadius: 8, color: lockdown.lockdown_active ? 'var(--on-gain)' : 'var(--on-danger)',
             cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '8px 18px',
             flexShrink: 0,
           }}

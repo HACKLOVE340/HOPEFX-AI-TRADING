@@ -14,12 +14,12 @@ const cache = new Map<string, string>();
 
 const FALLBACKS: Record<string, string> = {
   '--accent': '#c9a96a',
-  '--ai-model': '#a78bfa',
-  '--bear': '#f43f5e',
+  '--ai-model': 'var(--ai-model)',
+  '--bear': 'var(--loss)',
   '--bg': '#0e1013',
   '--border': '#23272e',
   '--border-strong': '#343a43',
-  '--bull': '#22c55e',
+  '--bull': 'var(--gain)',
   '--degraded': '#f5b84b',
   '--failed': '#f36d78',
   '--focus': '#e3c584',

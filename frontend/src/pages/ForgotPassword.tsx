@@ -82,7 +82,7 @@ const ForgotPassword: React.FC = () => {
                   style={{
                     ...s.input,
                     border:    `1px solid ${focused ? 'var(--link)' : 'var(--border-strong)'}`,
-                    boxShadow: focused ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
+                    boxShadow: focused ? '0 0 0 3px rgb(var(--info-rgb) / 0.15)' : 'none',
                   }}
                   placeholder="trader@hopefx.io"
                   autoComplete="email" autoFocus disabled={loading}
@@ -120,7 +120,7 @@ const ForgotPassword: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'radial-gradient(ellipse at 50% 0%,rgba(59,130,246,0.06) 0%,var(--surface) 60%)',
+    background: 'radial-gradient(ellipse at 50% 0%,rgb(var(--info-rgb) / 0.06) 0%,var(--surface) 60%)',
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
@@ -132,7 +132,7 @@ const s: Record<string, React.CSSProperties> = {
   logoLink: { display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textDecoration: 'none', marginBottom: 20 },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
+    background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   logo:        { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
@@ -155,7 +155,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   btn: {
-    background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',
+    background: 'linear-gradient(135deg,var(--info) 0%,var(--info) 100%)',
     color: 'var(--text)', border: 'none', borderRadius: 8, padding: '14px',
     fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer',
     minHeight: 48, width: '100%',

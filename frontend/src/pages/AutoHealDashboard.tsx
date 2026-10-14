@@ -156,7 +156,7 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 'var(--fs-body)', padding: '2px 8px', borderRadius: 4, background: patch.success ? 'var(--gain)' : 'var(--loss)', color: patch.success ? 'var(--gain)' : 'var(--loss)' }}>
+          <span style={{ fontSize: 'var(--fs-body)', padding: '2px 8px', borderRadius: 4, background: patch.success ? 'var(--gain)' : 'var(--loss)', color: patch.success ? 'var(--on-gain)' : 'var(--on-danger)' }}>
             {patch.success ? <><CheckCircle2 size="1em" aria-hidden /> Applied</> : <><XCircle size="1em" aria-hidden /> Failed</>}
           </span>
           <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-head)', lineHeight: 1 }}>×</button>
@@ -358,7 +358,7 @@ const AutoHealDashboard: React.FC = () => {
               <Shield size="1em" aria-hidden /> Security
             </button>
             <button onClick={() => navigate('/')}
-              style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 14px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <BarChart3 size="1em" aria-hidden /> Dashboard
             </button>
           </div>
@@ -567,7 +567,7 @@ const DRIFT_COLOURS: Record<string, string> = {
 };
 
 function typeBadgeStyle(type: string): React.CSSProperties {
-  const c = DRIFT_COLOURS[type] ?? '#94a3b8';
+  const c = DRIFT_COLOURS[type] ?? 'var(--text-muted)';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
@@ -576,7 +576,7 @@ function typeBadgeStyle(type: string): React.CSSProperties {
 }
 
 function successBadgeStyle(ok: boolean): React.CSSProperties {
-  const c = ok ? '#22c55e' : '#ef4444';
+  const c = ok ? 'var(--gain)' : 'var(--loss)';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px', flexShrink: 0,
@@ -588,7 +588,7 @@ const SEVERITY_COLOURS: Record<string, string> = {
 };
 
 function severityBadgeStyle(sev: string): React.CSSProperties {
-  const c = SEVERITY_COLOURS[sev] ?? '#94a3b8';
+  const c = SEVERITY_COLOURS[sev] ?? 'var(--text-muted)';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',

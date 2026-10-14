@@ -291,7 +291,7 @@ const st:Record<string,React.CSSProperties>={
   copyBtn:{padding:'8px 16px',background:'var(--link)',color:'var(--accent-ink)',border:'none',borderRadius:6,fontSize: 'var(--fs-body)',cursor:'pointer',whiteSpace:'nowrap'},
   tabs:{display:'flex',gap:4,marginBottom:20,borderBottom:'1px solid var(--border)'},
   tab:{padding:'10px 20px',background:'transparent',border:'none',color:'var(--text-muted)',fontSize: 'var(--fs-body)',cursor:'pointer',borderBottom:'2px solid transparent',fontWeight:500},
-  tabActive:{color:'var(--link)',borderBottom:'2px solid #3b82f6'},
+  tabActive:{color:'var(--link)',borderBottom:'2px solid var(--info)'},
   metricsGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginBottom:20},
   metricCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'16px 18px'},
   metricValue:{fontSize: 'var(--fs-hero)',fontWeight:700,color:'var(--text-strong)',marginBottom:4},

@@ -201,7 +201,7 @@ const BillingSection: React.FC = () => {
             <div key={id} style={{
               padding: '14px', borderRadius: 10,
               border: `1px solid ${highlight ? 'var(--link)' : 'var(--border-strong)'}`,
-              background: highlight ? '#0c1a2e' : 'var(--surface)',
+              background: highlight ? 'var(--raised)' : 'var(--surface)',
               position: 'relative',
             }}>
               {highlight && (

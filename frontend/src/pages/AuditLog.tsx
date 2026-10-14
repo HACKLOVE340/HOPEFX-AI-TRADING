@@ -241,11 +241,11 @@ const AuditLog: React.FC = () => {
               <Microscope size="1em" aria-hidden /> Audit Progress
             </button>
             <button onClick={() => navigate('/security')}
-              style={{ padding: '6px 13px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'rgb(var(--loss-rgb) / 0.12)', border: '1px solid rgb(var(--loss-rgb) / 0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
             </button>
             <button onClick={() => navigate('/auto-heal')}
-              style={{ padding: '6px 13px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'rgb(var(--gain-rgb) / 0.12)', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Wrench size="1em" aria-hidden /> Auto-Heal
             </button>
             <button

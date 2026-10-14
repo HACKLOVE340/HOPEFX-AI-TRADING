@@ -309,7 +309,7 @@ const TwoFactorSetup: React.FC = () => {
       <div style={{
         ...s.statusBanner,
         background: status.enabled ? 'var(--gain)' : 'var(--raised)',
-        border: '1px solid ' + (status.enabled ? '#166534' : 'var(--border-strong)'),
+        border: '1px solid ' + (status.enabled ? 'rgb(var(--gain-rgb) / .12)' : 'var(--border-strong)'),
       }}>
         <span style={{ fontSize: 'var(--fs-head)'}}>{status.enabled ? <Lock size="1em" aria-label="Two-factor enabled" /> : <LockOpen size="1em" aria-label="Two-factor disabled" />}</span>
         <div style={{ flex: 1 }}>
@@ -457,7 +457,7 @@ const TwoFactorSetup: React.FC = () => {
       {step === 'backup' && backupCodes.length > 0 && (
         <div style={s.card}>
           <h2 style={s.cardTitle}>Backup Codes</h2>
-          <div style={{ background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+          <div style={{ background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid var(--warn)', borderRadius: 8,
             padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
             <AlertTriangle size="1em" aria-hidden /> Save these codes now. They will not be shown again.
             Each code can only be used once.

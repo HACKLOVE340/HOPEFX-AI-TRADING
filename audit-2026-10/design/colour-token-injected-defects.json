@@ -5,22 +5,29 @@
     "src/test/design_tokens.test.ts",
     "src/test/no_chip_is_its_own_ink.test.ts",
     "src/test/theme_blind_ink.test.ts",
-    "src/test/alpha_tokens.test.ts"
+    "src/test/alpha_tokens.test.ts",
+    "src/test/onfill_ink.test.ts",
+    "src/test/ground_literal_ink.test.ts"
   ],
   "rule": "F-38: every text token clears 4.5:1 on every surface, in every theme block. F-43: the neutral ramp is a per-theme variable and each step carries the value of the role token it stands for.",
   "target": [
     "frontend/src/index.css",
+    "frontend/src/pages/Login.tsx",
+    "frontend/src/pages/SocialFeed.tsx",
     "frontend/src/pages/Wallet.tsx",
     "frontend/src/pages/superadmin/ui.tsx",
     "frontend/tailwind.config.ts"
   ],
-  "at": "2026-10-14T08:42:24.501123+00:00",
-  "injected": 24,
-  "caught": 22,
+  "at": "2026-10-14T09:44:29.481291+00:00",
+  "injected": 30,
+  "caught": 26,
   "expected_green": 2,
-  "survived": [],
-  "bad": 0,
-  "verdict": "PASS",
+  "survived": [
+    "F-116: the sign-in page's ground goes back to a fixed near-black under the theme's ink (1.07:1 in the light theme)",
+    "F-116: the sign-in card goes back to 72% of a fixed navy instead of a theme surface"
+  ],
+  "bad": 2,
+  "verdict": "FAIL",
   "defects": [
     {
       "label": "F-38: light --text-faint goes back to #7d786f (3.65:1 on the sunken well)",
@@ -106,8 +113,8 @@
       "verdict": "ok",
       "named_the_rule": false,
       "tail": [
-        "    \u001b[90m116|\u001b[39m   })\u001b[33m;\u001b[39m",
-        "    \u001b[90m117|\u001b[39m",
+        "    \u001b[90m172|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m173|\u001b[39m",
         "",
         "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
       ]
@@ -143,8 +150,8 @@
       "verdict": "ok",
       "named_the_rule": false,
       "tail": [
-        "    \u001b[90m180|\u001b[39m   })\u001b[33m;\u001b[39m",
-        "    \u001b[90m181|\u001b[39m })\u001b[33m;\u001b[39m",
+        "    \u001b[90m254|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m255|\u001b[39m })\u001b[33m;\u001b[39m",
         "",
         "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
       ]
@@ -156,6 +163,79 @@
       "verdict": "ok",
       "named_the_rule": true,
       "tail": []
+    },
+    {
+      "label": "F-105(b): the direction badge's ink goes back to BEING its fill, through a conditional (the form the first gate walked past at 1.00:1)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m172|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m173|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-116: the sign-in page's ground goes back to a fixed near-black under the theme's ink (1.07:1 in the light theme)",
+      "expected": "CAUGHT",
+      "result": "GREEN",
+      "verdict": "BAD",
+      "named_the_rule": false,
+      "tail": [
+        "\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m6 passed\u001b[39m\u001b[22m\u001b[90m (6)\u001b[39m",
+        "\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m51 passed\u001b[39m\u001b[22m\u001b[90m (51)\u001b[39m",
+        "\u001b[2m   Start at \u001b[22m 09:40:43",
+        "\u001b[2m   Duration \u001b[22m 13.63s\u001b[2m (transform 418ms, setup 1.12s, import 629ms, tests 2.92s, environment 7.44s)\u001b[22m"
+      ]
+    },
+    {
+      "label": "F-116: the sign-in card goes back to 72% of a fixed navy instead of a theme surface",
+      "expected": "CAUGHT",
+      "result": "GREEN",
+      "verdict": "BAD",
+      "named_the_rule": false,
+      "tail": [
+        "\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m6 passed\u001b[39m\u001b[22m\u001b[90m (6)\u001b[39m",
+        "\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m51 passed\u001b[39m\u001b[22m\u001b[90m (51)\u001b[39m",
+        "\u001b[2m   Start at \u001b[22m 09:40:58",
+        "\u001b[2m   Duration \u001b[22m 12.69s\u001b[2m (transform 460ms, setup 1.32s, import 474ms, tests 2.63s, environment 6.85s)\u001b[22m"
+      ]
+    },
+    {
+      "label": "F-114: the deposit control goes back to a literal white ink on a token fill (2.38:1 in the dark theme)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m158|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m159|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-114: the AI scope keeps its own bright --warn but inks it with the light theme's dark amber",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-114: the AI scope keeps the bright fill and drops the on-ink, so the light theme inks it near-white",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m248|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m249|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
     },
     {
       "label": "F-106: the AI surface stops declaring --bear, so the light theme hands a dark surface its own red",

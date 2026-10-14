@@ -64,23 +64,23 @@ const TABS: TabDef[] = [
   OVERVIEW_TAB,
   { id: 'users',             label: 'Users',          icon: <Users size={16} aria-hidden />, description: 'User management & roles',         accent: 'var(--gain)', group: 'core' },
   { id: 'platform',          label: 'Platform',       icon: <Settings size={16} aria-hidden />, description: 'Config, maintenance, banners',    accent: 'var(--accent)', group: 'core' },
-  { id: 'ml-ai',             label: 'ML / AI',        icon: <Brain size={16} aria-hidden />, description: 'Models, RL agent, metrics',       accent: '#a78bfa', group: 'core' },
+  { id: 'ml-ai',             label: 'ML / AI',        icon: <Brain size={16} aria-hidden />, description: 'Models, RL agent, metrics',       accent: 'var(--ai-model)', group: 'core' },
   { id: 'trading-engine',    label: 'Trading Engine', icon: <TrendingUp size={16} aria-hidden />, description: 'Engine, kill switch, risk',       accent: 'var(--loss)', group: 'core' },
   { id: 'financial',         label: 'Financial',      icon: <Banknote size={16} aria-hidden />, description: 'Revenue, payments, refunds',      accent: 'var(--warn)', group: 'core' },
   { id: 'security',          label: 'Security',       icon: <Shield size={16} aria-hidden />, description: 'Events, IPs, sessions',           accent: 'var(--loss)', group: 'core' },
   { id: 'logs',              label: 'Logs',           icon: <ClipboardList size={16} aria-hidden />, description: 'System logs & log levels',        accent: 'var(--link)', group: 'core' },
   { id: 'feature-flags',     label: 'Feature Flags',  icon: <Flag size={16} aria-hidden />, description: 'Global flags & overrides',        accent: 'var(--warn)', group: 'core' },
   { id: 'compliance',        label: 'Compliance',     icon: <Scale size={16} aria-hidden />, description: 'KYC, AML, sanctions',             accent: 'var(--warn)', group: 'compliance' },
-  { id: 'audit-trail',       label: 'Audit Trail',    icon: <Link2 size={16} aria-hidden />, description: 'Immutable hash-chained log',      accent: '#a78bfa', group: 'compliance' },
+  { id: 'audit-trail',       label: 'Audit Trail',    icon: <Link2 size={16} aria-hidden />, description: 'Immutable hash-chained log',      accent: 'var(--ai-model)', group: 'compliance' },
   { id: 'gdpr',              label: 'GDPR',           icon: <Lock size={16} aria-hidden />, description: 'Data subject requests, erasure',  accent: 'var(--focus)', group: 'compliance' },
-  { id: 'risk-management',   label: 'Risk',           icon: <Zap size={16} aria-hidden />, description: 'Circuit breakers, VaR, stress',   accent: '#f97316', group: 'risk' },
+  { id: 'risk-management',   label: 'Risk',           icon: <Zap size={16} aria-hidden />, description: 'Circuit breakers, VaR, stress',   accent: 'var(--degraded)', group: 'risk' },
   { id: 'nuclear-controls',  label: 'Nuclear',        icon: <OctagonAlert size={16} aria-hidden />, description: 'Emergency halt, hedge, override', accent: 'var(--loss)', group: 'risk' },
   { id: 'broker-management', label: 'Brokers',        icon: <Landmark size={16} aria-hidden />, description: 'Health, TCA, routing',            accent: 'var(--gain)', group: 'risk' },
   { id: 'whitelabel',        label: 'White-Label',    icon: <Building2 size={16} aria-hidden />, description: 'Tenants, branding, API keys',     accent: 'var(--accent)', group: 'ops' },
   { id: 'alerting',          label: 'Alerting',       icon: <Bell size={16} aria-hidden />, description: 'Alert rules, Prometheus',         accent: 'var(--warn)', group: 'ops' },
   { id: 'rate-limiting',     label: 'Rate Limits',    icon: <Lock size={16} aria-hidden />, description: 'Per-endpoint throttling',         accent: 'var(--focus)', group: 'ops' },
   { id: 'reporting',         label: 'Reporting',      icon: <BarChart3 size={16} aria-hidden />, description: 'Generate & download reports',     accent: 'var(--gain)', group: 'ops' },
-  { id: 'security-infra',    label: 'Sec. Infra',     icon: <Wrench size={16} aria-hidden />, description: 'SelfHealer, HSM, Antivirus',      accent: '#f97316', group: 'ops' },
+  { id: 'security-infra',    label: 'Sec. Infra',     icon: <Wrench size={16} aria-hidden />, description: 'SelfHealer, HSM, Antivirus',      accent: 'var(--degraded)', group: 'ops' },
   { id: 'system-health',     label: 'System Health',  icon: <Laptop size={16} aria-hidden />, description: 'Services, backups, jobs',         accent: 'var(--link)', group: 'ops' },
   { id: 'auto-healing',      label: 'Auto Healing',   icon: <Shield size={16} aria-hidden />, description: 'Autonomous healing engine',       accent: 'var(--gain)', group: 'ops' },
   { id: 'reliability',       label: 'Reliability',    icon: <Microscope size={16} aria-hidden />, description: 'E2E connectivity & health probes', accent: 'var(--link)', group: 'ops' },
@@ -146,7 +146,7 @@ const KillSwitchConfirm: React.FC<{
           <button onClick={onConfirm} disabled={typed !== required}
             className={`flex-1 py-2.5 rounded-lg border-0 text-sm font-bold cursor-pointer transition-colors disabled:cursor-not-allowed ${
               typed === required
-                ? currentlyActive ? 'bg-green-700 hover:bg-green-600 text-white' : 'bg-red-700 hover:bg-red-600 text-white'
+                ? currentlyActive ? 'bg-green-700 hover:bg-green-600 text-[var(--on-gain)]' : 'bg-red-700 hover:bg-red-600 text-[var(--on-danger)]'
                 : 'bg-terminal-raised text-slate-600'
             }`}>
             {currentlyActive

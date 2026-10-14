@@ -73,9 +73,9 @@ const fmtPrice = (n: number): string =>
   Number.isFinite(n) ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
 
 function confidenceColor(c: number): string {
-  if (c >= 0.7) return '#4ade80';
-  if (c >= 0.5) return '#facc15';
-  return '#f87171';
+  if (c >= 0.7) return 'var(--gain)';
+  if (c >= 0.5) return 'var(--warn)';
+  return 'var(--loss)';
 }
 
 function riskReward(entry: number, target: number, stop: number): string {
@@ -97,7 +97,7 @@ interface PatternCardProps {
 const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) => {
   const bullish = pattern.direction === 'bullish';
   const neutral = pattern.direction === 'neutral';
-  // F-110: this was a ternary of literals — '#4ade80' / '#f87171' — which is why
+  // F-110: this was a ternary of literals — 'var(--gain)' / 'var(--loss)' — which is why
   // neither the sweep nor its gate could see it: the hex is not the value of a
   // `color` key, it is one branch of an expression. It is an ink ON A SOLID FILL
   // (`background` below), so it takes the fill's own on-colour.
@@ -452,7 +452,7 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '5px 9px', cursor: 'pointer',
     fontWeight: 500,
   },
-  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: 'var(--accent-ink)' },
+  tfBtnActive: { background: 'var(--link)', border: '1px solid var(--info)', color: 'var(--accent-ink)' },
 
   scanBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,

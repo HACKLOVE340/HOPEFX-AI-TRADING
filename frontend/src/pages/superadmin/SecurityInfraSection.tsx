@@ -75,8 +75,8 @@ interface ThreatIndicator {
 }
 
 const STATUS_COLOR = (s: string) =>
-  s === 'running' || s === 'healthy' ? '#4ade80' :
-  s === 'unknown' ? '#fbbf24' : '#f87171';
+  s === 'running' || s === 'healthy' ? 'var(--gain)' :
+  s === 'unknown' ? 'var(--warn)' : 'var(--loss)';
 
 const SecurityInfraSection: React.FC = () => {
   const [healer, setHealer]     = useState<SelfHealerStatus | null>(null);
@@ -194,7 +194,7 @@ const SecurityInfraSection: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon={<Wrench size={18} aria-hidden />} accent={STATUS_COLOR(healer?.status ?? '')} />
         <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent='var(--focus)' />
-        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? 'var(--loss)' : '#22c55e'} />
+        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? 'var(--loss)' : 'var(--gain)'} />
         <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
@@ -374,7 +374,7 @@ const SecurityInfraSection: React.FC = () => {
                 </thead>
                 <tbody>
                   {threatIntel.map((ti, i) => {
-                    const sevColor = ti.severity === 'critical' ? '#f87171' : ti.severity === 'high' ? '#f97316' : ti.severity === 'medium' ? '#fbbf24' : '#94a3b8';
+                    const sevColor = ti.severity === 'critical' ? 'var(--loss)' : ti.severity === 'high' ? 'var(--degraded)' : ti.severity === 'medium' ? 'var(--warn)' : 'var(--text-muted)';
                     return (
                       <tr key={i} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                         <td style={{ padding: '8px 12px' }}>

@@ -232,7 +232,7 @@ const Marketplace: React.FC = () => {
       actions={
         <button
           onClick={() => navigate('/ai-strategy')}
-          style={{ background:'rgba(167,139,250,0.12)', border:'1px solid rgba(167,139,250,0.35)', borderRadius:8, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'8px 18px', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}
+          style={{ background:'rgb(var(--ai-model-rgb) / 0.12)', border:'1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius:8, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'8px 18px', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}
         >
           <Bot size={14} aria-hidden />
           Build Your Own Strategy
@@ -256,7 +256,7 @@ const Marketplace: React.FC = () => {
           </div>
           <div style={st.categoryRow}>{CATEGORIES.map(c=><button key={c} onClick={()=>setCategory(c)} style={{...st.categoryPill,background:category===c?'var(--link)':'var(--raised)',color:category===c?'#fff':'var(--text-dim)',border:`1px solid ${category===c?'var(--link)':'var(--border-strong)'}`}}>{c==='all'?'All':c.replace('_',' ')}</button>)}</div>
           {loadErr&&<div style={st.errorBox}>{loadErr}</div>}
-          {loading?<p style={{color:'var(--text-muted)',padding:'40px 0'}}>Loading strategies…</p>:!loadErr&&visible.length===0?(<div style={{padding:'40px 0',textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',gap:12}}><div style={{fontSize:36}}><ShoppingCart size="1em" aria-hidden /></div><p style={{color:'var(--text-dim)',fontSize: 'var(--fs-value)',fontWeight:600,margin:0}}>No strategies match your filters.</p><p style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)',margin:0}}>Try clearing your filters or browse all categories.</p><button onClick={()=>{setSearch('');setCategory('all');}} style={{padding:'7px 18px',background:'rgba(59,130,246,0.15)',border:'1px solid rgba(59,130,246,0.4)',borderRadius:8,color:'var(--link)',fontSize: 'var(--fs-body)',fontWeight:700,cursor:'pointer',marginTop:4}}>Clear Filters</button></div>):(
+          {loading?<p style={{color:'var(--text-muted)',padding:'40px 0'}}>Loading strategies…</p>:!loadErr&&visible.length===0?(<div style={{padding:'40px 0',textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',gap:12}}><div style={{fontSize:36}}><ShoppingCart size="1em" aria-hidden /></div><p style={{color:'var(--text-dim)',fontSize: 'var(--fs-value)',fontWeight:600,margin:0}}>No strategies match your filters.</p><p style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)',margin:0}}>Try clearing your filters or browse all categories.</p><button onClick={()=>{setSearch('');setCategory('all');}} style={{padding:'7px 18px',background:'rgb(var(--info-rgb) / 0.15)',border:'1px solid rgb(var(--info-rgb) / 0.4)',borderRadius:8,color:'var(--link)',fontSize: 'var(--fs-body)',fontWeight:700,cursor:'pointer',marginTop:4}}>Clear Filters</button></div>):(
             <div style={st.grid}>{visible.map(s=><StrategyCard key={s.strategy_id} strategy={s} onSelect={handleSelect}/>)}</div>
           )}
         </>

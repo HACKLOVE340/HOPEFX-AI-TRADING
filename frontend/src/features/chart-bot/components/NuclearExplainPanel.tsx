@@ -262,7 +262,7 @@ export default NuclearExplainPanel;
 const s: Record<string, React.CSSProperties> = {
   panel: {
     width: 300, flexShrink: 0,
-    background: '#060d18',
+    background: 'var(--sunken)',
     borderLeft: '1px solid var(--raised)',
     display: 'flex', flexDirection: 'column',
     height: '100%', overflow: 'hidden',

@@ -11,9 +11,9 @@ export const COLORS = {
   // Backgrounds — deep institutional blacks
   bg: {
     void:    'var(--sunken)',   // absolute darkest — chart canvas
-    base:    '#060d18',   // primary app background
+    base:    'var(--sunken)',   // primary app background
     surface: '#0a1628',   // card surfaces
-    elevated:'#0f1f35',   // elevated panels
+    elevated:'var(--raised)',   // elevated panels
     overlay: '#162540',   // hover/active states
     border:  '#1a2e4a',   // subtle borders
     divider: '#1e3550',   // dividers
@@ -41,7 +41,7 @@ export const COLORS = {
     strong:  '#ff3366',   // strong loss
     base:    '#ef4444',   // standard loss
     muted:   '#dc2626',   // muted loss
-    bg:      '#2d0a0a',   // loss background
+    bg:      'rgb(var(--loss-rgb) / .10)',   // loss background
     border:  '#7f1d1d',   // loss border
   },
 
@@ -65,7 +65,7 @@ export const COLORS = {
   text: {
     primary:   '#f0f6ff',   // primary content
     secondary: '#8ba3c7',   // secondary labels
-    muted:     '#4a6080',   // muted / disabled
+    muted:     '#7893b9',   // muted / disabled — F-115: #4a6080 measured 2.39–3.04:1 on this palette's own grounds (#162540/#0f1f35/#0a1628/#060d18)
     accent:    'var(--q-mine)',   // accent text
     gold:      '#f59e0b',   // gold price text
   },

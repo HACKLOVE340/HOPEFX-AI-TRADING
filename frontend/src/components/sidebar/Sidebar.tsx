@@ -29,9 +29,9 @@ import { SIDEBAR_LANE, releaseLane, reserveLane } from '../../hub/floatingLanes'
 const WsDot: React.FC = () => {
   const status = useStore(selectWsStatus);
   const color =
-    status === 'connected'  ? '#22c55e' :
-    status === 'connecting' ? '#fbbf24' :
-    status === 'error'      ? '#f87171' : '#475569';
+    status === 'connected'  ? 'var(--gain)' :
+    status === 'connecting' ? 'var(--warn)' :
+    status === 'error'      ? 'var(--loss)' : '#475569';
   return (
     <span
       title={`WebSocket: ${status}`}
@@ -127,9 +127,9 @@ const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
 
   const isLive = mode === 'live';
   const label = isLive ? 'LIVE' : 'PAPER';
-  const bg    = isLive ? 'rgba(34,197,94,0.12)'  : 'rgba(251,191,36,0.12)';
+  const bg    = isLive ? 'rgb(var(--gain-rgb) / 0.12)'  : 'rgba(251,191,36,0.12)';
   const color = isLive ? 'var(--gain)'                : 'var(--warn)';
-  const border = isLive ? 'rgba(34,197,94,0.35)' : 'rgba(251,191,36,0.35)';
+  const border = isLive ? 'rgb(var(--gain-rgb) / 0.35)' : 'rgba(251,191,36,0.35)';
 
   if (collapsed) {
     return (
@@ -579,7 +579,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         <style>{`
           .hopefx-pin { opacity: 0; transition: opacity 0.12s, color 0.12s; }
           .hopefx-navrow:hover .hopefx-pin { opacity: 0.7; }
-          .hopefx-pin:hover { opacity: 1 !important; color: #fbbf24 !important; }
+          .hopefx-pin:hover { opacity: 1 !important; color: var(--warn) !important; }
           .hopefx-pin.pinned { opacity: 1; }
         `}</style>
 

@@ -306,7 +306,7 @@ const ResearchPage: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No research notebooks yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create one to start AI-powered market analysis</div>
               <button onClick={() => navigate('/ai-strategy')}
-                style={{ padding: '7px 18px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '7px 18px', background: 'rgb(var(--gain-rgb) / 0.15)', border: '1px solid rgb(var(--gain-rgb) / 0.4)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Bot size="1em" aria-hidden /> AI Strategy
               </button>
             </div>
@@ -420,7 +420,7 @@ const ResearchPage: React.FC = () => {
                         onClick={() => navigate('/ai-strategy', { state: { signals: selected.results?.signals ?? [], source: 'research', title: selected.title } })}
                         style={{
                           padding: '4px 12px', borderRadius: 5, cursor: 'pointer',
-                          background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)',
+                          background: 'rgb(var(--ai-model-rgb) / 0.1)', border: '1px solid rgb(var(--ai-model-rgb) / 0.3)',
                           color: 'var(--ai-model)', fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'inherit',
                         }}
                         title="Use these research signals to generate a trading strategy"

@@ -531,7 +531,7 @@ const s: Record<string, React.CSSProperties> = {
   copyBtn:       { background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--on-warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '12px 24px' },
   cancelBtn:     { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '12px 20px' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
-  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   sessMetric:    { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' },
 };
 

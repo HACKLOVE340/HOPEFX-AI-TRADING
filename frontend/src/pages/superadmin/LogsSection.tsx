@@ -14,7 +14,7 @@ import { ClipboardList, Download, RefreshCw, SlidersHorizontal } from 'lucide-re
 /** Fallback for an unrecognised key. Named so it is not itself an
     index access, which `noUncheckedIndexedAccess` types as possibly
     undefined (audit #38). Value is unchanged. */
-const LEVEL_COLORS_DEFAULT = { color: 'var(--link)', bg: '#0c1a2e' };
+const LEVEL_COLORS_DEFAULT = { color: 'var(--link)', bg: 'var(--raised)' };
 
 const LEVEL_COLORS: Record<string, { color: string; bg: string }> = {
   DEBUG:    { color: 'var(--text-dim)', bg: 'var(--raised)' },
@@ -196,7 +196,7 @@ const LogsSection: React.FC = () => {
         ) : (
           <div style={{
             height: 520, overflowY: 'auto', fontFamily: 'monospace',
-            fontSize: 'var(--fs-body)', background: '#020817',
+            fontSize: 'var(--fs-body)', background: 'var(--sunken)',
           }}>
             {loading && filteredLogs.length === 0 ? (
               <div style={{ padding: 20, color: 'var(--text-faint)' }}>Loading logs…</div>

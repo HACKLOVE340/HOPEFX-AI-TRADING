@@ -464,7 +464,7 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Logo */}
         <a href="/" className="flex items-center gap-2 shrink-0">
-          <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
+          <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
             <Activity size={14} className="text-accent" />
           </div>
           <span className="text-lg font-bold tracking-tight text-strong">
@@ -571,7 +571,7 @@ function Hero() {
           initial={{ opacity: 0, scale: 0.85 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5, delay: 0.1 }}
-          className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-accent text-xs font-semibold px-4 py-1.5 rounded-full mb-8 tracking-wide"
+          className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-accent text-xs font-semibold px-4 py-1.5 rounded-full mb-8 tracking-wide"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse-fast" />
           AI-Powered Trading Platform
@@ -824,7 +824,7 @@ function PricingSection() {
             </button>
             <span className={`text-sm font-medium ${annual ? 'text-strong' : 'text-muted'}`}>
               Annual
-              <span className="ml-2 text-2xs font-bold text-gain bg-[color-mix(in_srgb,var(--gain)_10%,transparent)] border border-[color-mix(in_srgb,var(--gain)_30%,transparent)] px-2 py-0.5 rounded-full">
+              <span className="ml-2 text-2xs font-bold text-gain bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--gain)_30%,transparent)] px-2 py-0.5 rounded-full">
                 Save {savingsPct}%
               </span>
             </span>
@@ -973,7 +973,7 @@ function TestimonialsSection() {
                 <p className="text-sm text-ink leading-relaxed italic flex-1 mb-5">{t.text}</p>
 
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] flex items-center justify-center text-xs font-bold text-accent shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] flex items-center justify-center text-xs font-bold text-accent shrink-0">
                     {t.avatar}
                   </div>
                   <div>
@@ -999,7 +999,7 @@ function CTABand() {
       <div className="absolute inset-0 bg-grid-terminal opacity-40 pointer-events-none" />
       <Reveal>
         <div className="relative max-w-3xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] border border-[color-mix(in_srgb,var(--warn)_30%,transparent)] text-warn text-xs font-semibold px-4 py-1.5 rounded-full mb-6 tracking-wide">
+          <div className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--warn)_30%,transparent)] text-warn text-xs font-semibold px-4 py-1.5 rounded-full mb-6 tracking-wide">
             <span className="w-1.5 h-1.5 rounded-full bg-warn animate-pulse-fast" />
             Limited Elite spots available
           </div>
@@ -1019,7 +1019,7 @@ function CTABand() {
             </a>
             <a
               href="/register?plan=elite"
-              className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
+              className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
             >
               Unlock Elite <Eye size={16} />
             </a>
@@ -1049,7 +1049,7 @@ function Footer() {
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <a href="/" className="flex items-center gap-2 mb-3 w-fit">
-              <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
                 <Activity size={14} className="text-accent" />
               </div>
               <span className="text-lg font-bold text-strong">

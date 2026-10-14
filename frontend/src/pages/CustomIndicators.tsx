@@ -74,7 +74,7 @@ function highlightFormula(formula: string): React.ReactNode[] {
 
 const FormulaHighlight: React.FC<{ formula: string }> = ({ formula }) => (
   <div style={{
-    background: '#0a0f1a', border: '1px solid var(--raised)', borderRadius: 6,
+    background: 'var(--sunken)', border: '1px solid var(--raised)', borderRadius: 6,
     padding: '8px 12px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', lineHeight: 1.6,
     marginTop: 6, minHeight: 36, wordBreak: 'break-all',
   }}>
@@ -335,7 +335,7 @@ const s: Record<string, React.CSSProperties> = {
   textarea: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
   input: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none', boxSizing:'border-box' },
   select: { flex:1, background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none' },
-  btn: { width:'100%', background:tokenColor('--link'), border:'none', borderRadius:8, color:'var(--text)', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
+  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'var(--accent-ink)', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
   exBtn: { background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:6, color:tokenColor('--text-dim'), padding:'4px 10px', fontSize:11, cursor:'pointer' },
   divider: { height:1, background:tokenColor('--border-strong'), margin:'16px 0' },
   error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--loss'), marginTop:8 },

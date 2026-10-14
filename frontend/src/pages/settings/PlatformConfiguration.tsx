@@ -1335,7 +1335,7 @@ const TEST_CATEGORY_META: { key: string; label: string; desc: string; accent: st
   { key: 'api',         label: 'API Tests',         desc: 'FastAPI endpoint integration tests', accent: 'var(--accent)' },
   { key: 'broker',      label: 'Broker Tests',      desc: 'Broker connector and order routing tests', accent: 'var(--warn)' },
   { key: 'risk',        label: 'Risk Tests',        desc: 'Risk manager, gatekeeper, and drawdown tests', accent: 'var(--loss)' },
-  { key: 'ml',          label: 'ML / AI Tests',     desc: 'Model inference, training pipeline, and signal filter tests', accent: '#10b981' },
+  { key: 'ml',          label: 'ML / AI Tests',     desc: 'Model inference, training pipeline, and signal filter tests', accent: 'var(--gain)' },
   { key: 'security',    label: 'Security Tests',    desc: 'Auth, JWT, self-healer, and integrity tests', accent: 'var(--loss)' },
   { key: 'performance', label: 'Performance Tests', desc: 'Latency and throughput benchmarks (slow)', accent: 'var(--text-muted)' },
   { key: 'e2e',         label: 'End-to-End Tests',  desc: 'Full pipeline tests — require live broker connection', accent: 'var(--text-muted)' },
@@ -1530,7 +1530,7 @@ const HealingTab: React.FC<{
           <Button variant="secondary" onClick={onReindexTests}>Re-index Test Files</Button>
         </div>
         {actionMsg && (
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', padding: '8px 12px', background: '#0c1a2e', borderRadius: 6, border: '1px solid var(--accent-edge)' }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', padding: '8px 12px', background: 'var(--raised)', borderRadius: 6, border: '1px solid var(--accent-edge)' }}>
             {actionMsg}
           </div>
         )}
@@ -2416,7 +2416,7 @@ const InfrastructureTab: React.FC = () => {
   };
 
   const statusColor = (s: string) =>
-    s === 'healthy' || s === 'ok' ? '#22c55e' : s === 'degraded' || s === 'warning' ? '#f59e0b' : '#ef4444';
+    s === 'healthy' || s === 'ok' ? 'var(--gain)' : s === 'degraded' || s === 'warning' ? 'var(--warn)' : 'var(--loss)';
 
   return (
     <>
@@ -2613,7 +2613,7 @@ const DiagnosticsTab: React.FC = () => {
   };
 
   const score = summary ? Number(summary.health_score ?? 0) : null;
-  const scoreColor = score === null ? '#94a3b8' : score >= 90 ? '#22c55e' : score >= 70 ? '#f59e0b' : '#ef4444';
+  const scoreColor = score === null ? 'var(--text-muted)' : score >= 90 ? 'var(--gain)' : score >= 70 ? 'var(--warn)' : 'var(--loss)';
 
   return (
     <>
@@ -2632,7 +2632,7 @@ const DiagnosticsTab: React.FC = () => {
             role="alertdialog"
             aria-label="Confirm auto-remediation"
             style={{
-              background: '#451a03', border: '1px solid #d97706', borderRadius: 8,
+              background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid #d97706', borderRadius: 8,
               padding: '12px 14px', marginBottom: 12,
             }}
           >
@@ -2692,7 +2692,7 @@ const DiagnosticsTab: React.FC = () => {
             <div key={i} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               padding: '8px 12px', borderRadius: 6, marginBottom: 4,
-              background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? '#451a03' : 'var(--loss)',
+              background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / .12)' : 'var(--loss)',
               border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
             }}>
               <div>

@@ -172,9 +172,9 @@ const FixRow: React.FC<FixRowProps> = ({
 }) => {
   const time = fix.ts ? new Date(fix.ts).toLocaleString() : '—';
   const statusColour =
-    fix.status === 'approved' ? '#4ade80'
-    : fix.status === 'declined' ? '#f87171'
-    : '#facc15';
+    fix.status === 'approved' ? 'var(--gain)'
+    : fix.status === 'declined' ? 'var(--loss)'
+    : 'var(--warn)';
 
   return (
     <div style={rowStyle}>
@@ -265,7 +265,7 @@ const titleStyle: React.CSSProperties = {
 const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
   background: hasPending ? '#facc1522' : 'var(--raised)',
   color: hasPending ? 'var(--warn)' : 'var(--text-muted)',
-  border: `1px solid ${hasPending ? '#facc15' : '#334155'}`,
+  border: `1px solid ${hasPending ? 'var(--warn)' : '#334155'}`,
   borderRadius: 12,
   fontSize: 11,
   fontWeight: 600,

@@ -538,10 +538,10 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
         )}
         <div className="flex-1" />
         <label className="flex items-center gap-1 text-[10px] text-slate-500 cursor-pointer select-none">
-          <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-volume-label">Vol</span>
+          <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[var(--focus)]" /> <span id="trading-show-volume-label">Vol</span>
         </label>
         <label className="flex items-center gap-1 text-[10px] text-slate-500 cursor-pointer select-none">
-          <input type="checkbox" aria-labelledby="trading-show-ma20-label" checked={showMA} onChange={(e) => setShowMA(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-ma20-label">MA20</span>
+          <input type="checkbox" aria-labelledby="trading-show-ma20-label" checked={showMA} onChange={(e) => setShowMA(e.target.checked)} className="accent-[var(--focus)]" /> <span id="trading-show-ma20-label">MA20</span>
         </label>
       </div>
       <div className="relative">
@@ -957,7 +957,7 @@ function EmergencyStopButton() {
           'w-full py-2 rounded text-[12px] font-bold border transition-colors',
           'disabled:opacity-40 disabled:cursor-not-allowed',
           confirming
-            ? 'bg-[var(--bear)] border-[var(--bear)] text-white animate-pulse'
+            ? 'bg-[var(--bear)] border-[var(--bear)] text-[var(--on-danger)] animate-pulse'
             : 'bg-[var(--raised)] border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)]',
         )}
       >

@@ -90,7 +90,7 @@ function fmt(n: number | null | undefined, d = 2): string {
 }
 
 function pnlColor(pnl: number | null): string {
-  if (pnl === null) return '#94a3b8';
+  if (pnl === null) return 'var(--text-muted)';
   return pnl >= 0 ? 'var(--gain)' : 'var(--loss)';
 }
 
@@ -354,7 +354,7 @@ const TradeJournal: React.FC = () => {
               {/* Header row */}
               <div style={s.tradeHeader}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ ...s.sideBadge, background: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)', color: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)' }}>
+                  <span style={{ ...s.sideBadge, background: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)', color: entry.side === 'long' ? 'var(--on-gain)' : 'var(--on-danger)' }}>
                     {(entry.side ?? '').toUpperCase() || '—'}
                   </span>
                   <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol ?? 'No trade'}</span>
@@ -612,7 +612,7 @@ const s: Record<string, React.CSSProperties> = {
   subtitle:        { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabs:            { display: 'flex', gap: 8, marginBottom: 20 },
   tab:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
-  tabActive:       { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabActive:       { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   filterRow:       { marginBottom: 16 },
   select:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   tradeCard:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', marginBottom: 10 },
@@ -632,7 +632,7 @@ const s: Record<string, React.CSSProperties> = {
   input:           { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)', boxSizing: 'border-box' },
   tagPicker:       { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 },
   tagPickerBtn:    { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
-  tagPickerBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tagPickerBtnActive: { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   saveBtn:         { background: 'var(--gain)', border: 'none', borderRadius: 8, color: 'var(--on-gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '8px 20px', marginTop: 8 },
   saveErrBox:      { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 6, padding: '6px 10px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 8 },
   statsGrid:       { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 24 },

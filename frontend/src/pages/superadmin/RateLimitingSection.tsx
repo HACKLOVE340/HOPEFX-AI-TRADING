@@ -177,7 +177,7 @@ const RateLimitingSection: React.FC = () => {
         <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Lock size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Total Requests" value={stats.total_requests.toLocaleString()} icon={<BarChart3 size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Blocked Requests" value={stats.blocked_requests.toLocaleString()} icon={<Ban size={18} aria-hidden />} accent="var(--loss)" />
-        <KpiTile label="Block Rate" value={`${blockRate}%`} icon={<TrendingDown size={18} aria-hidden />} accent={parseFloat(blockRate) > 5 ? 'var(--loss)' : '#22c55e'} />
+        <KpiTile label="Block Rate" value={`${blockRate}%`} icon={<TrendingDown size={18} aria-hidden />} accent={parseFloat(blockRate) > 5 ? 'var(--loss)' : 'var(--gain)'} />
       </div>
 
       <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>

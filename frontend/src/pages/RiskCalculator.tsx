@@ -400,10 +400,10 @@ const RiskCalculator: React.FC = () => {
   };
 
   const rrColor =
-    !result          ? '#64748b' :
-    result.rrRatio >= 2 ? '#4ade80' :
-    result.rrRatio >= 1 ? '#facc15' :
-    '#f87171';
+    !result          ? 'var(--text-muted)' :
+    result.rrRatio >= 2 ? 'var(--gain)' :
+    result.rrRatio >= 1 ? 'var(--warn)' :
+    'var(--loss)';
 
   return (
     <PageShell width="wide"
@@ -421,15 +421,15 @@ const RiskCalculator: React.FC = () => {
                 fetch is failing — the price feeding position sizing would then
                 look current when it is not (F1-01). */}
             {livePrice && !freshness.failed && (
-              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'rgb(var(--gain-rgb) / 0.08)', border: '1px solid rgb(var(--gain-rgb) / 0.2)', borderRadius: 6 }}>
                 ● {state.symbol} {livePrice.toFixed(livePrice < 10 ? 5 : 2)} <span style={{ color: 'var(--text-faint)' }}>{livePriceAge}s</span>
               </div>
             )}
             <button onClick={() => setShowHistory(h => !h)}
-              style={{ padding: '6px 12px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '6px 12px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               <ClipboardList size="1em" aria-hidden /> History {history.length > 0 ? `(${history.length})` : ''}
             </button>
-            <Link to="/trade" style={{ padding: '6px 12px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/trade" style={{ padding: '6px 12px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Zap size="1em" aria-hidden /> Trade
             </Link>
             <Link to="/journal" style={{ padding: '6px 12px', background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
@@ -572,7 +572,7 @@ const RiskCalculator: React.FC = () => {
                 }}
                 style={{
                   display: 'block', width: '100%', padding: '10px 0', borderRadius: 8,
-                  background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
+                  background: 'rgb(var(--info-rgb) / 0.1)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
                   color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none',
                   textAlign: 'center', marginBottom: 10, boxSizing: 'border-box',
                 }}
@@ -640,11 +640,11 @@ const RiskCalculator: React.FC = () => {
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button onClick={() => loadFromHistory(h)}
-                      style={{ padding: '4px 10px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                      style={{ padding: '4px 10px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                       Load
                     </button>
                     <button onClick={() => void handleDeleteHistory(h.id)}
-                      style={{ padding: '4px 10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 5, color: 'var(--loss)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                      style={{ padding: '4px 10px', background: 'rgb(var(--loss-rgb) / 0.1)', border: '1px solid rgb(var(--loss-rgb) / 0.3)', borderRadius: 5, color: 'var(--loss)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                       <X size="1em" aria-hidden />
                     </button>
                   </div>

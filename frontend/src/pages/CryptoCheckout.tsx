@@ -554,7 +554,7 @@ const CryptoCheckout: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+          <div style={{ background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid var(--warn)', borderRadius: 8,
             padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--warn)', marginBottom: 14 }}>
             <AlertTriangle size="1em" aria-hidden /> Send only <strong>{selectedCrypto}</strong> on the{' '}
             <strong>{depositInfo.network.toUpperCase()}</strong> network.
@@ -711,7 +711,7 @@ const st: Record<string, React.CSSProperties> = {
     color: 'var(--text)', fontSize: 'var(--fs-body)', padding: '5px 12px', cursor: 'pointer' },
   headerLink: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textDecoration: 'none',
     padding: '6px 14px', border: '1px solid var(--border-strong)', borderRadius: 6 },
-  warnBox:    { background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+  warnBox:    { background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid var(--warn)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16 },
   errorBox:   { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },

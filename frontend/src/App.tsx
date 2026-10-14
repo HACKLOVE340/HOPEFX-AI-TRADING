@@ -357,7 +357,7 @@ const NoLiveFeedBanner: React.FC = () => {
         : 'No live broker feed — prices updating via REST (30 s). Connect a broker in Settings.';
 
   // Always amber — this is an informational notice, not an error state.
-  const bg     = '#451a03';
+  const bg     = 'rgb(var(--warn-rgb) / .12)';
   const border = '#78350f';
   const color  = 'var(--warn)';
 

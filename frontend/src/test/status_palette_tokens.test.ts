@@ -1,0 +1,187 @@
+/**
+ * F-103's last class: the Tailwind-500 status palette written as literals.
+ *
+ * `#22c55e`, `#ef4444`, `#f59e0b`, `#f97316` and their veils
+ * (`rgba(239,68,68,0.12)`) are the dark-theme aesthetic. On the light theme's own
+ * wells `#ef4444` is 3.76:1 on `#ffffff` and `#22c55e` is 2.28:1 — the light theme
+ * uses `#bf353a` and `#147745` for exactly that reason. A literal cannot follow
+ * either theme; the role token can.
+ *
+ * What this gate deliberately allows:
+ *  - `features/chart-bot/**` and any `design-tokens.ts`: the chart-bot's dark
+ *    instrument palette, a matched literal set on the `[data-surface="ai"]` scope.
+ *  - files that import a CANVAS renderer (`lightweight-charts`, `chart.js`,
+ *    `echarts`): a `var(--x)` handed to a canvas paints nothing, so those sites
+ *    are a per-site judgement about the canvas, not a theme fix. They are counted
+ *    and reported rather than silently rewritten — and their count is asserted
+ *    below so the exemption cannot grow unnoticed.
+ *  - rgba veils of *neutral* colours (scrims, shadows): they carry no status.
+ *  - `hub/a11yContrast.ts`: the contrast checker itself. Its literals are the
+ *    SUBJECTS of a check -- one table lists `#64748b` as FORBIDDEN with the ratio
+ *    that condemns it -- so rewriting them would delete the evidence.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const SRC = resolve(__dirname, '..');
+
+const STATUS_INKS = [
+  '22c55e', '16a34a', '10b981', '4ade80',
+  'ef4444', 'dc2626', 'f43f5e', 'f87171',
+  'f59e0b', 'eab308', 'fbbf24', 'facc15',
+  'f97316', 'fb923c',
+  '94a3b8', '64748b', '9ca3af',
+  '3b82f6', '2563eb', '8b5cf6', 'a78bfa',
+];
+
+const STATUS_VEILS = [
+  '239,68,68', '220,38,38', '34,197,94', '16,185,129', '22,163,74',
+  '245,158,11', '249,115,22', '234,179,8', '59,130,246', '37,99,235',
+  '14,165,233', '139,92,246', '167,139,250', '192,132,252',
+];
+
+const CANVAS_RENDERER = /lightweight-charts|chart\.js|react-chartjs|echarts/;
+const EXEMPT_PATH = /chart-bot|design-tokens\.ts|\.test\.ts|a11yContrast\.ts/;
+
+export function statusLiteralsIn(text: string): string[] {
+  const found: string[] = [];
+  for (const hex of STATUS_INKS) {
+    // a complete literal only: `#22c55e22` is a different value
+    const re = new RegExp(`#${hex}(?![\\da-fA-F])`, 'gi');
+    for (const m of text.matchAll(re)) found.push(m[0].toLowerCase());
+  }
+  for (const rgb of STATUS_VEILS) {
+    // the whole call, alpha included -- reporting `rgba(34,197,94,` as the finding
+    // tells the reader nothing about what to replace it with
+    const re = new RegExp(`rgba\\(\\s*${rgb.replace(/,/g, '\\s*,\\s*')}\\s*,\\s*[0-9.]+\\s*\\)`, 'g');
+    for (const m of text.matchAll(re)) found.push(m[0].replace(/\s+/g, ' '));
+  }
+  return found;
+}
+
+function sourceFiles(dir: string, out: string[] = []): string[] {
+  for (const entry of require('node:fs').readdirSync(dir, { withFileTypes: true })) {
+    const p = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules') continue;
+      sourceFiles(p, out);
+    } else if (/\.tsx?$/.test(entry.name)) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+describe('the status palette is role tokens, not Tailwind-500 literals', () => {
+  it('finds none in the tree, and counts the canvas files it exempts', () => {
+    const violations: string[] = [];
+    let canvasExempt = 0;
+    for (const file of sourceFiles(SRC)) {
+      const rel = file.slice(SRC.length + 1);
+      if (EXEMPT_PATH.test(rel)) continue;
+      const text = readFileSync(file, 'utf8');
+      if (CANVAS_RENDERER.test(text)) {
+        canvasExempt++;
+        continue;
+      }
+      for (const literal of statusLiteralsIn(text)) {
+        violations.push(`${rel}: ${literal}`);
+      }
+    }
+    expect(violations, `theme-blind status colours:\n  ${violations.join('\n  ')}`).toEqual([]);
+    // The exemption is for canvas renderers only, and it is a ratchet: 16 files
+    // import a canvas charting library today (measured). If this number GROWS, a
+    // file started importing one and its colours need a human look -- the gate
+    // must not silently widen to cover a new theme violation.
+    expect(canvasExempt).toBeLessThanOrEqual(16);
+  });
+
+
+  it('the check can fail — a literal or a veil is caught, the token form is not', () => {
+    expect(statusLiteralsIn("color: '#22c55e'")).toEqual(['#22c55e']);
+    expect(statusLiteralsIn("background: 'rgba(34,197,94,0.12)'")).toEqual(['rgba(34,197,94,0.12)']);
+    expect(statusLiteralsIn("background: 'rgba(34, 197, 94, 0.12)'")).toEqual(['rgba(34, 197, 94, 0.12)']);
+    // spaced form, which is how most of them were written
+    expect(statusLiteralsIn("background: 'rgba(34, 197, 94, 0.12)'").length).toBe(1);
+    // the alpha-suffixed form is a different value and must not be half-matched
+    expect(statusLiteralsIn("background: '#22c55e22'")).toEqual([]);
+    // the correct shape
+    expect(statusLiteralsIn("color: 'var(--gain)'")).toEqual([]);
+    expect(statusLiteralsIn("background: 'rgb(var(--gain-rgb) / .12)'")).toEqual([]);
+  });
+});
+
+/**
+ * A chip's ground must not be a translucent veil of its own ink's hue.
+ *
+ * `bg-[color-mix(in srgb, var(--accent) 10%, transparent)]` with `text-accent` in
+ * it lets the PAGE ground through the chip, and the light page ground is dark
+ * enough that the composite lands at 4.25-4.40:1 — measured on the landing page
+ * after the parser learned to read `color(srgb ...)` grounds (before that the veil
+ * was invisible to the instrument and the same chips scored 5.58:1 against the
+ * white card behind them). The remedy is one word: mix onto `var(--surface)` so
+ * the chip supplies its own, lighter ground.
+ */
+const VEIL_UNDER_OWN_INK =
+  /color-mix\(in srgb,\s*var\(--([a-z-]+)\)[ _](\d+)%,\s*transparent\)/g;
+
+export function veilUnderOwnInk(line: string, next = ''): string[] {
+  const found: string[] = [];
+  // Tailwind's arbitrary-value syntax writes the comma as an underscore; the rule
+  // reads both forms, so a caller cannot pass the shape that happens to slip
+  // through.
+  const norm = (t: string) => t.replace(/color-mix\(in_srgb,/g, 'color-mix(in srgb,');
+  const window = `${norm(line)}\n${norm(next)}`;
+  for (const m of window.matchAll(VEIL_UNDER_OWN_INK)) {
+    const role = m[1];
+    if (Number(m[2]) > 25) continue;                  // 60%+ is a scrim, <=5% a glow
+    const ink =
+      window.includes(`text-${role}`) ||
+      // assembled rather than written out: Tailwind's content scanner reads this
+      // file too, and a bracket class containing an interpolation is a candidate it
+      // tries to compile -- which fails the build with an invalid CSS value. (The
+      // comment that originally explained this contained the same text and broke
+      // the build on its own; comments are scanned as well.)
+      window.includes('text-[var(' + '--' + role + ')]') ||
+      window.includes(`color: 'var(--${role})'`) ||
+      window.includes(`color:'var(--${role})'`);
+    if (ink) found.push(m[0]);
+  }
+  return found;
+}
+
+describe('a chip does not sit on a translucent veil of its own ink', () => {
+  it('finds none in the tree', () => {
+    const violations: string[] = [];
+    for (const file of sourceFiles(SRC)) {
+      const rel = file.slice(SRC.length + 1);
+      if (EXEMPT_PATH.test(rel)) continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        // the Tailwind arbitrary form writes the mix with underscores
+        const probe = line.replace(/color-mix\(in_srgb,/g, 'color-mix(in srgb,');
+        for (const hit of veilUnderOwnInk(probe, (lines[i + 1] || '').replace(/color-mix\(in_srgb,/g, 'color-mix(in srgb,'))) {
+          violations.push(`${rel}:${i + 1} ${hit}`);
+        }
+      });
+    }
+    expect(violations, `chip ground is a veil of its own ink:\n  ${violations.join('\n  ')}`).toEqual([]);
+  });
+
+  it('the check can fail — a matching veil is caught, a surface mix is not', () => {
+    expect(veilUnderOwnInk("className='bg-[color-mix(in srgb, var(--accent) 10%, transparent)] text-accent'"))
+      .toEqual(['color-mix(in srgb, var(--accent) 10%, transparent)']);
+    // the underscore form Tailwind requires
+    expect(veilUnderOwnInk("className='bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] text-warn'")
+      .length).toBe(1);
+    // the fixed form
+    expect(veilUnderOwnInk("className='bg-[color-mix(in srgb, var(--gain) 10%, var(--surface))] text-gain'"))
+      .toEqual([]);
+    // a decorative glow under a DIFFERENT ink is not this defect
+    expect(veilUnderOwnInk("className='bg-[color-mix(in srgb, var(--accent) 5%, transparent)]'")).toEqual([]);
+    // a scrim at 60% is a surface treatment, not a chip
+    expect(veilUnderOwnInk("className='bg-[color-mix(in srgb, var(--surface) 60%, transparent)] text-surface'"))
+      .toEqual([]);
+  });
+});

@@ -506,7 +506,7 @@ const s: Record<string, React.CSSProperties> = {
   title:       { fontSize: 22, fontWeight: 700, color: 'var(--text)', margin: 0, flex: 1 },
   loading:     { textAlign: 'center', color: tokenColor('--text-muted'), padding: 48 },
   notice:      { background: tokenColor('--raised'), border: '1px solid var(--border-strong)', borderRadius: 8, color: tokenColor('--text-dim'), padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)' },
-  errorBox:    { background: tokenColor('--loss'), border: '1px solid #7f1d1d', borderRadius: 8, color: tokenColor('--loss'), padding: '12px 16px', marginBottom: 16, fontSize: 13 },
+  errorBox:    { background: 'var(--loss)', border: '1px solid var(--on-danger)', borderRadius: 8, color: 'var(--on-danger)', padding: '12px 16px', marginBottom: 16, fontSize: 13 },
   banner:      { borderRadius: 8, padding: '12px 16px', marginBottom: 20, fontSize: 14, fontWeight: 500 },
   equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },
   equityCard:  { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' },

@@ -491,7 +491,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
               )}
             >
               {s === 'buy' ? '▲ Buy' : '▼ Sell'}
-              <span className="ml-1 text-[9px] opacity-50" aria-hidden="true">
+              <span className="ml-1 text-[9px]" aria-hidden="true">
                 {s === 'buy' ? 'B' : 'S'}
               </span>
             </button>

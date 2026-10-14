@@ -200,7 +200,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark style={{ background: 'rgba(59,130,246,0.35)', color: 'var(--focus)', borderRadius: 2, padding: '0 1px' }}>
+      <mark style={{ background: 'rgb(var(--info-rgb) / 0.35)', color: 'var(--focus)', borderRadius: 2, padding: '0 1px' }}>
         {text.slice(idx, idx + q.length)}
       </mark>
       {text.slice(idx + q.length)}

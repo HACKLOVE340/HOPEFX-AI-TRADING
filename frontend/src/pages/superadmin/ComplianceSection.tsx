@@ -46,7 +46,7 @@ const KYC_STATUS_COLORS: Record<string, { color: string; bg: string }> = {
   unverified: KYC_STATUS_COLORS_DEFAULT,
   pending:      { color: 'var(--warn)', bg: 'var(--raised)' },
   submitted:    { color: 'var(--link)', bg: 'var(--accent-soft)' },
-  under_review: { color: 'var(--ai-model)', bg: '#2e1065' },
+  under_review: { color: 'var(--ai-model)', bg: 'rgb(var(--ai-model-rgb) / .18)' },
   approved:     { color: 'var(--gain)', bg: 'var(--raised)' },
   rejected:     { color: 'var(--loss)', bg: 'var(--raised)' },
 };

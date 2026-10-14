@@ -60,6 +60,23 @@ function unpackIfNeeded() {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A reader scrolls; the instrument has to as well. Reveal-on-scroll sections stay
+// at opacity 0 until they enter the viewport, so a pass that jumps straight to
+// measuring from the top of the document measures the animations' start state.
+// That is wrong in both directions: it invents failures for content that is fine,
+// and it never measures the below-the-fold half of a page at all -- on /landing
+// that half is most of the page.
+const revealPass = async (page) => {
+  const h = await page.evaluate(() => Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
+  const step = 700;
+  for (let y = 0, i = 0; y < h && i < 40; y += step, i++) {
+    await page.evaluate((yy) => window.scrollTo(0, yy), y);
+    await sleep(80);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(450);
+};
+
 async function login(page, [email, password]) {
   if (FORCE_THEME) {
     await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -73,12 +90,56 @@ async function login(page, [email, password]) {
   await page.waitForFunction(() => !location.pathname.startsWith("/login"), { timeout: 25000 });
 }
 
-const MEASURE = () => {
+/** Routes where landing on the sign-in screen IS the page. */
+const AUTH_ROUTES = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
+
+/**
+ * Is this page the sign-in screen, whatever URL was asked for?
+ *
+ * The harness used to file whatever rendered under the route it requested. On a
+ * 97-route light pass the session lapsed for seven routes (F-46, the refresh
+ * rotation race) and `/wallet`, `/sub-accounts`, `/elite`, `/ai-assistant`,
+ * `/mobile` and `/*` were each measured as **the login card**: 13 below-floor
+ * rows apiece, attributed to six pages that never rendered. The instrument was
+ * reporting a page it had not measured, which is worse than a wrong ratio.
+ */
+const ON_LOGIN = () => !!document.querySelector("#identifier") && !!document.querySelector("#password");
+
+async function ensureSignedIn(page, route, creds) {
+  if (AUTH_ROUTES.has(route)) return "auth-route";
+  let onLogin = await page.evaluate(ON_LOGIN).catch(() => false);
+  if (!onLogin) return "ok";
+  // One re-authentication. A session lost to a transient rotation race comes
+  // back; a genuinely dead session will land here again and the row is skipped.
+  await login(page, creds);
+  await page.evaluate((t) => { try { localStorage.setItem("hopefx-theme", t); } catch { /* ignore */ } }, FORCE_THEME);
+  await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await sleep(SETTLE_MS);
+  onLogin = await page.evaluate(ON_LOGIN).catch(() => false);
+  return onLogin ? "still-signed-out" : "recovered";
+}
+
+const MEASURE = async () => {
+  // Chromium reports a computed `color-mix()` as `color(srgb r g b / a)` with
+  // 0-1 channel floats, and a hex literal is reported as `rgb()`. A reader that
+  // only knows `rgb()` returns null for the first form, and a null background is
+  // indistinguishable from "this element paints nothing" -- so the walk silently
+  // substitutes the ancestor's ground and reports a ratio for a surface that is
+  // not what is on screen. Found on the reliability chips: `color-mix(in srgb,
+  // var(--warn) 13%, var(--surface))` read as no ground at all and the row was
+  // scored against the card behind it.
   const parse = (c) => {
     const m = (c || "").match(/rgba?\(([^)]+)\)/);
-    if (!m) return null;
-    const p = m[1].split(",").map((v) => parseFloat(v));
-    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    if (m) {
+      const p = m[1].split(",").map((v) => parseFloat(v));
+      return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    }
+    const cm = (c || "").match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)/);
+    if (cm) {
+      return { r: parseFloat(cm[1]) * 255, g: parseFloat(cm[2]) * 255, b: parseFloat(cm[3]) * 255,
+               a: cm[4] === undefined ? 1 : parseFloat(cm[4]) };
+    }
+    return null;
   };
   const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
   const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
@@ -174,7 +235,14 @@ const MEASURE = () => {
   const overlapsCanvas = (r) => canvasRects.some((c) =>
     Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 &&
     Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1);
-  const measured = [], skipped = { noText: 0, hidden: 0, canvasText: 0, overCanvas: 0 };
+  const measured = [], faintWatch = [];
+  const skipped = { noText: 0, hidden: 0, canvasText: 0, overCanvas: 0, animating: 0, unrevealed: 0 };
+  // MC-20's control needs a CONTRADICTION, not just a flat reading: a legal page
+  // whose every element really does sit on the page ground is a correct result
+  // (it blocked a whole run from /terms), while an element that has an opaque
+  // ancestor of its own and still resolves to the page ground is a broken walk.
+  const pageBgHex = hex(pageBg);
+  let groundContradictions = 0;
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const seen = new Set();
   let node;
@@ -196,6 +264,20 @@ const MEASURE = () => {
     // composite it over the ground it is drawn on
     const alpha = fg.a * effectiveAlpha(el);
     const fgSolid = alpha < 1 ? over({ ...fg, a: alpha }, bg) : fg;
+
+    // A reveal-on-scroll section sits at opacity 0 until the reader reaches it. A
+    // pass that measures that state reports ratio-1 pairs for content that is
+    // perfectly legible the moment it is scrolled to -- 111 phantom failures on
+    // each of / and /landing in the 2026-10-14 correction pass, and the full-page
+    // screenshots showed the same blank bands. A transient is not a design, so a
+    // faded element is sampled twice: still moving means "animating", not
+    // "failing". Stably faint is kept, because an `opacity-50` dimmer IS a state
+    // the reader sees (that is how the dimmers were found and deleted).
+    const faint = alpha < 0.95;
+    if (faint && alpha < 0.02) { skipped.unrevealed++; continue; }
+    // The re-sample is deferred to the end of the walk: one 650 ms wait for the
+    // whole page, not one per faded element. Sleeping inside the loop cost a
+    // minute per heavy route and made a 97-route pass take two hours.
     const size = parseFloat(cs.fontSize) || 14;
     const weight = parseInt(cs.fontWeight, 10) || 400;
     const large = size >= 24 || (size >= 18.66 && weight >= 700);
@@ -213,6 +295,13 @@ const MEASURE = () => {
       return `${node.tagName.toLowerCase()}.${(node.className || "").toString().trim().split(/\s+/).slice(0, 3).join(".")}` +
              `[${hex({ ...bg2, a: bg2.a })}${bg2.a < 1 ? `/${bg2.a}` : ""}${isFinite(op2) && op2 < 1 ? ` op${op2}` : ""}]`;
     }).filter(Boolean).slice(-4);
+    const innerOpaque = chainOf(el).some((n) => {
+      if (n === document.body || n === document.documentElement) return false;
+      const b = parse(getComputedStyle(n).backgroundColor);
+      return !!b && b.a >= 0.999 && hex(b) !== pageBgHex;
+    });
+    if (innerOpaque && hex(bg) === pageBgHex) groundContradictions++;
+    if (faint) faintWatch.push({ idx: measured.length, el, a: alpha, fgA: fg.a });
     measured.push({
       rect: { x: Math.round(r.left + window.scrollX), y: Math.round(r.top + window.scrollY),
               w: Math.round(r.width), h: Math.round(r.height) },
@@ -230,6 +319,16 @@ const MEASURE = () => {
       overCanvas: overlapsCanvas(r),
     });
   }
+  if (faintWatch.length) {
+    await new Promise((r) => setTimeout(r, 650));
+    for (const w of faintWatch) {
+      const after = effectiveAlpha(w.el) * w.fgA;   // same ink, alpha now
+      if (Math.abs(after - w.a) > 0.02) measured[w.idx]._animating = true;
+    }
+    for (let i = measured.length - 1; i >= 0; i--) {
+      if (measured[i]._animating) { delete measured[i]._animating; skipped.animating++; measured.splice(i, 1); }
+    }
+  }
   const below = measured.filter((m) => m.below);
   const belowExempt = below.filter((m) => m.disabled);          // WCAG-exempt: inactive controls
   // A gradient/image background cannot be resolved from background-color, so those
@@ -238,10 +337,22 @@ const MEASURE = () => {
   // which computed styles cannot see, and the first corrected pass called it 1.12:1.
   const belowUnresolved = below.filter((m) => !m.disabled && (m.overImage || m.overCanvas));
   const belowLive = below.filter((m) => !m.disabled && !m.overImage && !m.overCanvas);  // resolvable
+  // The ground histogram is built over EVERY measured pair, not over the failures.
+  // MC-20's control used to tally `examples` + `below_all` -- i.e. only the rows that
+  // already failed -- so a walk that broke while the theme's inks still happened to
+  // land legibly on the one wrong ground (the dark theme is exactly that case) would
+  // never fire it. Over all rows the control is a property of the walk, not of the
+  // ratios, so it cannot be satisfied by a lucky palette.
+  const groundHist = {};
+  for (const m of measured) if (m.bg) groundHist[m.bg] = (groundHist[m.bg] || 0) + 1;
   return {
     theme: document.documentElement.getAttribute("data-theme") || "(none)",
     surface: root.getAttribute("data-surface") || "(none)",
     measured: measured.length,
+    ground_histogram: groundHist,
+    // rows whose own opaque ancestor was not the ground they reported -- the
+    // contradiction MC-20 leaves behind, surfaced so the run can refuse
+    ground_contradictions: groundContradictions,
     below: below.length,
     below_live: belowLive.length,
     below_disabled_exempt: belowExempt.length,
@@ -301,6 +412,22 @@ async function main() {
     try {
       await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded", timeout: 30000 });
       await sleep(SETTLE_MS);
+      const auth = await ensureSignedIn(page, route, CREDS[role]);
+      if (auth === "still-signed-out") {
+        // The route never rendered. Counting its elements would be counting a
+        // page nobody asked for, so the row is recorded as skipped and the
+        // totals exclude it.
+        results.auth_losses = (results.auth_losses || 0) + 1;
+        results.pages.push({ route, skipped: "auth-lost", auth });
+        console.log(`  ${route.padEnd(24)} SKIPPED — the session was gone and re-authentication did not restore it`);
+        await page.close().catch(() => {});
+        continue;
+      }
+      if (auth === "recovered") {
+        results.auth_recoveries = (results.auth_recoveries || 0) + 1;
+        console.log(`  ${route.padEnd(24)} session had lapsed; re-authenticated before measuring`);
+      }
+      await revealPass(page);
       const data = await page.evaluate(MEASURE);
       // full-page screenshot with the SAME viewport the rects were measured in, so
       // offline sampling can map a rect to the pixels that were painted there
@@ -323,11 +450,11 @@ async function main() {
   writeFileSync(outPath, JSON.stringify(results, null, 2));
   // MC-20's control: the bug's signature was every pair resolving to one ground.
   // A run cannot be quiet about that -- one distinct ground across a platform is
-  // not a palette, it is a broken walk.
+  // not a palette, it is a broken walk. Measured over every pair, per page.
   const grounds = new Map();
   for (const p of results.pages) {
-    for (const r of [...(p.examples || []), ...(p.below_all || [])]) {
-      if (r.bg) grounds.set(r.bg, (grounds.get(r.bg) || 0) + 1);
+    for (const [g, n] of Object.entries(p.ground_histogram || {})) {
+      grounds.set(g, (grounds.get(g) || 0) + n);
     }
   }
   results.ground_distribution = Object.fromEntries([...grounds].sort((a, b) => b[1] - a[1]).slice(0, 12));
@@ -339,15 +466,32 @@ async function main() {
   const bad = results.pages.reduce((n, p) => n + (p.below_live ?? p.below ?? 0), 0);
   const exm = results.pages.reduce((n, p) => n + (p.below_disabled_exempt || 0), 0);
   const img = results.pages.reduce((n, p) => n + (p.below_over_image_unresolved || 0), 0);
-  if (tot > 40 && grounds.size === 1) {
-    console.error(`\nREFUSING TO REPORT: ${tot} text elements measured and every one of them resolved to the same ` +
-      `ground (${[...grounds.keys()][0]}). That is the signature of the ancestor composite returning early at body ` +
-      `(MC-20) -- a run in this state is not measuring what ink sits on.`);
+  // One page can break while the platform as a whole looks varied, so the check runs
+  // per page as well as in aggregate.
+  const flatPages = results.pages.filter(
+    (p) => (p.measured || 0) > 40 && Object.keys(p.ground_histogram || {}).length === 1
+  );
+  // Flat is only suspicious with a contradiction behind it. /terms -- a legal page
+  // that really is one white sheet end to end -- tripped the earlier form of this
+  // check and stopped a 97-route run from producing any figure at all, on a page
+  // with nothing wrong with it.
+  const contradicted = results.pages.filter((p) => (p.ground_contradictions || 0) > 0);
+  if (contradicted.length || (tot > 40 && grounds.size === 1)) {
+    const who = contradicted.length
+      ? `${contradicted.map((p) => p.route).join(", ")} — ${contradicted[0].ground_contradictions} of that page's elements sit on an opaque ancestor of their own yet resolve to the page ground`
+      : `${tot} text elements measured and every one of them resolved to the same ground (${[...grounds.keys()][0]})`;
+    console.error(`\nREFUSING TO REPORT: ${who}. That is the signature of the ancestor composite ` +
+      `returning early at body (MC-20) -- a run in this state is not measuring what ink sits on.`);
     process.exitCode = 2;
+  } else if (flatPages.length) {
+    console.log(`  flat, not suspicious: ${flatPages.map((p) => `${p.route} (${p.measured} elements, all on ${Object.keys(p.ground_histogram)[0]})`).join(", ")}`);
   }
+  const anim = results.pages.reduce((n, p) => n + (p.skipped?.animating || 0), 0);
+  const unrev = results.pages.reduce((n, p) => n + (p.skipped?.unrevealed || 0), 0);
   console.log(`\nwrote ${outPath} — ${results.pages.length} pages, ${tot} text elements measured`);
   console.log(`  below floor: ${bad} live + ${exm} disabled-exempt = ${bad + exm}`);
   console.log(`  unresolved by this method: ${img} (gradient/image background or over a <canvas>)`);
+  console.log(`  excluded as in-motion or never revealed: ${anim} animating + ${unrev} unrevealed (scroll reveals; not counted as failures)`);
   await browser.close();
 }
 

@@ -53,7 +53,7 @@ export function useConfirm(): (opts: ConfirmOptions) => Promise<boolean> {
 // ── Variant styles ────────────────────────────────────────────────────────────
 
 const CONFIRM_BTN: Record<string, React.CSSProperties> = {
-  default: { background: 'var(--accent)', border: '1px solid #3b82f6', color: 'var(--accent-ink)' },
+  default: { background: 'var(--accent)', border: '1px solid var(--info)', color: 'var(--accent-ink)' },
   danger:  { background: 'var(--raised)', border: '1px solid var(--loss)', color: 'var(--loss)' },
   warning: { background: 'var(--warn)', border: '1px solid var(--warn)', color: 'var(--on-warn)' },
 };

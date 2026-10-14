@@ -123,7 +123,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           );
 
           const sharedStyle: React.CSSProperties = {
-            borderBottom: isActive ? '2px solid #3b82f6' : '2px solid transparent',
+            borderBottom: isActive ? '2px solid var(--info)' : '2px solid transparent',
           };
 
           const sharedClass = `flex min-h-[44px] items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset ${

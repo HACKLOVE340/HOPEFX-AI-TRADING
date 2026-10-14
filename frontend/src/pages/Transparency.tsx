@@ -109,7 +109,7 @@ const Transparency: React.FC = () => {
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading decisions…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {!loading && (

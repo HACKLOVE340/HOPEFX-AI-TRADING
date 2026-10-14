@@ -335,8 +335,8 @@ const MobilePage: React.FC = () => {
           <div style={{
             marginTop: 10, fontSize: 'var(--fs-body)', padding: '8px 12px', borderRadius: 7,
             background: tokenOk ? 'var(--gain)' : 'var(--loss)',
-            border: `1px solid ${tokenOk ? '#166534' : 'var(--loss)'}`,
-            color: tokenOk ? 'var(--gain)' : 'var(--loss)',
+            border: `1px solid ${tokenOk ? 'rgb(var(--gain-rgb) / .12)' : 'var(--loss)'}`,
+            color: tokenOk ? 'var(--on-gain)' : 'var(--on-danger)',
           }}>
             {tokenMsg}
           </div>

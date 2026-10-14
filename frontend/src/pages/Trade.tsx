@@ -97,7 +97,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         'hover-lift flex flex-col gap-1.5 px-3 py-2.5 rounded-lg border text-left transition-all',
         'min-w-[148px] flex-shrink-0',
         selected
-          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_#3b82f6]'
+          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_var(--info)]'
           : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)]',
       )}
     >
@@ -122,7 +122,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
           {fmtPrice(tick.mid)}
         </span>
       ) : (
-        <span className="text-[12px] text-slate-600">No feed</span>
+        <span className="text-[12px] text-[var(--text-muted)]">No feed</span>
       )}
 
       {/* Bid / Ask / Spread row */}
@@ -336,7 +336,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
         const isLong = sig.direction === 'long';
         const conf   = (sig.confidence ?? 0) * 100;
         return (
-          <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[#0a0f1a] border border-[var(--border)]">
+          <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-sunken border border-[var(--border)]">
             <span className={cn(
               'text-[10px] font-bold px-2 py-0.5 rounded uppercase',
               isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
@@ -436,7 +436,7 @@ function BottomSection() {
 // ── Keyboard shortcut hint bar ────────────────────────────────────────────────
 
 const KeyboardHints: React.FC = () => (
-  <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-[#0a0f1a] border border-[var(--border)] text-[10px] text-slate-600">
+  <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-sunken border border-[var(--border)] text-[10px] text-slate-600">
     {[
       // Digits select from SYMBOLS, of which only the first nine are reachable
       // by a single keypress — the hint said 1–6 while twelve are listed.
@@ -560,14 +560,14 @@ const Trade: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               to="/watchlist"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-accent-soft text-[var(--focus)] hover:bg-[var(--accent-edge)] transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-raised border border-accent-soft text-[var(--focus)] hover:bg-[var(--accent-edge)] transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Eye size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Watchlist</span>
             </Link>
             <Link
               to="/portfolio"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#1e1b4b] border border-[#4338ca] text-[var(--ai-model)] hover:bg-[#4338ca]/20 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[rgb(var(--ai-model-rgb)/0.12)] border border-edge-strong text-[var(--ai-model)] hover:bg-[rgb(var(--ai-model-rgb)/0.12)] transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Briefcase size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Portfolio</span>

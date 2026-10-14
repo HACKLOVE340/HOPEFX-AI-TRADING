@@ -422,7 +422,7 @@ const AIStrategyGenerator: React.FC = () => {
                       }).catch(() => {});
                     }}
                     style={{
-                      background: copied ? 'rgba(34,197,94,0.1)' : 'rgba(59,130,246,0.1)',
+                      background: copied ? 'rgb(var(--gain-rgb) / 0.1)' : 'rgb(var(--info-rgb) / 0.1)',
                       border: `1px solid ${copied ? '#22c55e40' : '#3b82f640'}`,
                       borderRadius: 5, color: copied ? 'var(--gain)' : 'var(--link)',
                       fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer', padding: '3px 10px',
@@ -449,7 +449,7 @@ const AIStrategyGenerator: React.FC = () => {
                 <button
                   onClick={() => navigate('/walk-forward')}
                   style={{
-                    background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)',
+                    background: 'rgb(var(--ai-model-rgb) / 0.1)', border: '1px solid rgb(var(--ai-model-rgb) / 0.3)',
                     borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600,
                     cursor: 'pointer', padding: '9px 16px', fontFamily: 'inherit',
                   }}
@@ -506,7 +506,7 @@ const s: Record<string, React.CSSProperties> = {
   btn:           { background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
   resultHeader:  { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 },
   strategyName:  { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
-  badge:         { background: '#166534', color: 'var(--gain)', fontSize: 'var(--fs-body)', padding: '3px 10px', borderRadius: 20 },
+  badge:         { background: 'rgb(var(--gain-rgb) / .12)', color: 'var(--gain)', fontSize: 'var(--fs-body)', padding: '3px 10px', borderRadius: 20 },
   metricsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 20 },
   metricCard:    { background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 8, padding: '12px 16px' },
   codeDetails:   { marginBottom: 20 },
@@ -516,7 +516,7 @@ const s: Record<string, React.CSSProperties> = {
   deployBtn:     { background: 'var(--gain)', border: 'none', borderRadius: 8, color: 'var(--on-gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
   errorBox:      { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
-  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   histRow:       { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border)' },
   delBtn:        { background: 'transparent', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
 };

@@ -148,10 +148,10 @@ const NuclearControlsSection: React.FC = () => {
 
       {/* Status KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? 'var(--loss)' : '#22c55e'} />
-        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? 'var(--loss)' : '#22c55e'} />
+        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? 'var(--loss)' : 'var(--gain)'} />
+        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? 'var(--loss)' : 'var(--gain)'} />
         <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? 'var(--warn)' : '#475569'} />
-        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? '#f97316' : '#475569'} />
+        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? 'var(--degraded)' : '#475569'} />
       </div>
 
       {/* Emergency Halt */}
@@ -347,7 +347,7 @@ const PropFirmBreachPanel: React.FC = () => {
   useEffect(() => { load(); }, [load]);
 
   const severityColor = (s: string) =>
-    s === 'disqualified' ? '#dc2626' : s === 'breach' ? '#ef4444' : '#f59e0b';
+    s === 'disqualified' ? 'var(--loss)' : s === 'breach' ? 'var(--loss)' : 'var(--warn)';
 
   return (
     <SectionCard title="Prop Firm Breach Tracker" icon={<BarChart3 size={18} aria-hidden />} accent="var(--warn)">
@@ -392,7 +392,7 @@ const PropFirmBreachPanel: React.FC = () => {
       {breaches.map((b, i) => (
         <div key={i} style={{
           padding: '12px 14px', borderRadius: 8, marginBottom: 6,
-          background: '#1a0a0a', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
+          background: 'rgb(var(--loss-rgb) / .10)', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>

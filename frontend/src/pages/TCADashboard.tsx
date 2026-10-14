@@ -767,11 +767,11 @@ const pg: Record<string, React.CSSProperties> = {
     color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnCsv: {
-    background: '#0f2a1a', border: '1px solid #166534', borderRadius: 6,
+    background: 'rgb(var(--gain-rgb) / .12)', border: '1px solid #166534', borderRadius: 6,
     color: tokenColor('--gain'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnDanger: {
-    background: '#2d0a0a', border: '1px solid #7f1d1d', borderRadius: 6,
+    background: 'rgb(var(--loss-rgb) / .10)', border: '1px solid #7f1d1d', borderRadius: 6,
     color: tokenColor('--loss'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   alertBanner: {

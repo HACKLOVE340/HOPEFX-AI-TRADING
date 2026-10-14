@@ -261,7 +261,7 @@ const Register: React.FC = () => {
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
     border:    `1px solid ${focusField === field ? 'var(--link)' : '#334155'}`,
-    boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
+    boxShadow: focusField === field ? '0 0 0 3px rgb(var(--info-rgb) / 0.15)' : 'none',
   });
 
   return (
@@ -372,7 +372,7 @@ const Register: React.FC = () => {
                       confirm && confirm !== password
                         ? 'rgba(248,113,113,0.5)'
                         : confirm && confirm === password
-                          ? 'rgba(34,197,94,0.5)'
+                          ? 'rgb(var(--gain-rgb) / 0.5)'
                           : focusField === 'confirm' ? 'var(--link)' : 'var(--border-strong)'
                     }`,
                   }}
@@ -416,7 +416,7 @@ const Register: React.FC = () => {
                 role="status"
                 style={{
                   display: 'flex', alignItems: 'flex-start', gap: 8,
-                  background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+                  background: 'rgb(var(--warn-rgb) / .12)', border: '1px solid var(--warn)', borderRadius: 8,
                   padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16,
                 }}
               >
@@ -462,14 +462,15 @@ const s: Record<string, React.CSSProperties> = {
   page: {
     position: 'relative',
     minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: '#070b14',
+    background: 'var(--bg)',   /* F-116: was #070b14 — a fixed dark ground under the theme's
+                                    ink, so in the light theme the sign-in card measured 1.07:1 */
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
     position: 'relative', zIndex: 1,
-    background: 'rgba(20, 30, 48, 0.72)',
+    background: 'color-mix(in srgb, var(--surface) 88%, transparent)',
     backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgba(59,130,246,0.18)', borderRadius: 16,
+    border: '1px solid rgb(var(--info-rgb) / 0.18)', borderRadius: 16,
     padding: 'clamp(20px, 6vw, 40px) clamp(16px, 5vw, 36px)',
     width: '100%', maxWidth: 440,
     boxShadow: '0 24px 70px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.02) inset',
@@ -477,7 +478,7 @@ const s: Record<string, React.CSSProperties> = {
   logoLink: { display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textDecoration: 'none', marginBottom: 4 },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
+    background: 'rgb(var(--info-rgb) / 0.15)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
@@ -514,16 +515,16 @@ const s: Record<string, React.CSSProperties> = {
   },
   successBox: {
     display: 'flex', alignItems: 'center', gap: 10,
-    background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)',
+    background: 'rgb(var(--gain-rgb) / 0.08)', border: '1px solid rgb(var(--gain-rgb) / 0.25)',
     borderRadius: 8, padding: '16px', fontSize: 'var(--fs-body)', color: 'var(--gain)',
     lineHeight: 1.6, marginBottom: 8,
   },
   refBadge: {
-    background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)',
+    background: 'rgb(var(--info-rgb) / 0.08)', border: '1px solid rgb(var(--info-rgb) / 0.25)',
     borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--focus)',
   },
   btn: {
-    background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',
+    background: 'linear-gradient(135deg,var(--info) 0%,var(--info) 100%)',
     color: 'var(--text)', border: 'none', borderRadius: 8, padding: '14px',
     fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', marginTop: 4,
     minHeight: 48, width: '100%',

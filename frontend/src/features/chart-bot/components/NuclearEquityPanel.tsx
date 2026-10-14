@@ -262,7 +262,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 1,
   },
   statLabel: {
-    fontSize: 8, color: tokenColor('--border-strong'), letterSpacing: 1.5, fontWeight: 700,
+    fontSize: 8, color: tokenColor('--text-muted')  /* F-115: a border token used as ink measured 1.71:1 on --sunken */, letterSpacing: 1.5, fontWeight: 700,
   },
   statValue: {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',

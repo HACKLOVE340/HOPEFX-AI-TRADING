@@ -55,6 +55,10 @@ SUITE_EXTRA_2 = "src/test/theme_blind_ink.test.ts"
 #: And so does the palette's own completeness: an alpha modifier needs a triplet
 #: (F-112), and a role needs the ink that sits on it (F-113).
 SUITE_EXTRA_3 = "src/test/alpha_tokens.test.ts"
+#: F-114: literal white/black ink on a token fill, and the on-ink pairing itself.
+SUITE_EXTRA_4 = "src/test/onfill_ink.test.ts"
+#: F-116: a fixed dark ground under a theme ink (the sign-in page at 1.07:1).
+SUITE_EXTRA_5 = "src/test/ground_literal_ink.test.ts"
 #: The same file named from the repository root — `tests/unit/test_review_surfaces_are_served_in_the_app.py`
 #: requires every path an artifact names to resolve from the root.
 SUITE_REPO_PATH = f"frontend/{SUITE}"
@@ -67,6 +71,12 @@ CONFIG = ROOT / "frontend" / "tailwind.config.ts"
 CHIP = ROOT / "frontend" / "src" / "pages" / "superadmin" / "ui.tsx"
 #: A page that renders money and status, for the F-107 injection.
 WALLET = ROOT / "frontend" / "src" / "pages" / "Wallet.tsx"
+#: The sign-in page, whose fixed dark ground under the theme's ink measured
+#: 1.07:1 in the light theme (F-116).
+LOGIN = ROOT / "frontend" / "src" / "pages" / "Login.tsx"
+#: The direction badge whose ink expression WAS its fill expression (F-105, the
+#: conditional form) — the fixture for the widened gate.
+SOCIAL_FEED = ROOT / "frontend" / "src" / "pages" / "SocialFeed.tsx"
 
 #: (label, path, anchor, replacement, must_be_caught)
 DEFECTS: list[tuple[str, Path, str, str, bool]] = [
@@ -176,6 +186,49 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
         True,
     ),
     (
+        "F-105(b): the direction badge's ink goes back to BEING its fill, through a conditional "
+        "(the form the first gate walked past at 1.00:1)",
+        SOCIAL_FEED,
+        "color: item.direction === 'BUY' ? 'var(--on-gain)' : 'var(--on-danger)' }}>",
+        "color: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>",
+        True,
+    ),
+    (
+        "F-116: the sign-in page's ground goes back to a fixed near-black under the theme's ink (1.07:1 in the light theme)",
+        LOGIN,
+        "    background: 'var(--bg)',   /* F-116: was #070b14 — a fixed dark ground under the theme's\n                                    ink, so in the light theme the sign-in card measured 1.07:1 */",
+        "    background: '#070b14',",
+        True,
+    ),
+    (
+        "F-116: the sign-in card goes back to 72% of a fixed navy instead of a theme surface",
+        LOGIN,
+        "    background: 'color-mix(in srgb, var(--surface) 88%, transparent)',",
+        "    background: 'rgba(20, 30, 48, 0.72)',",
+        True,
+    ),
+    (
+        "F-114: the deposit control goes back to a literal white ink on a token fill (2.38:1 in the dark theme)",
+        WALLET,
+        "px-5 py-2.5 bg-green-600 hover:bg-green-500 text-[var(--on-gain)] rounded-lg",
+        "px-5 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg",
+        True,
+    ),
+    (
+        "F-114: the AI scope keeps its own bright --warn but inks it with the light theme's dark amber",
+        CSS,
+        "    --on-warn:       #1a1206;\n    --on-danger:     #2a0608;\n", 
+        "    --on-warn:       #7a5a17;\n    --on-danger:     #2a0608;\n",
+        True,
+    ),
+    (
+        "F-114: the AI scope keeps the bright fill and drops the on-ink, so the light theme inks it near-white",
+        CSS,
+        "    --on-gain:       #06120c;\n",
+        "",
+        True,
+    ),
+    (
         "F-106: the AI surface stops declaring --bear, so the light theme hands a dark surface its own red",
         CSS,
         "    --bear:          #f54966;\n    --info:          #7dd3fc;\n",
@@ -253,7 +306,7 @@ def digest(path: Path) -> str:
 
 def run_suite() -> tuple[int, str]:
     proc = subprocess.run(
-        ["npx", "vitest", "run", SUITE, SUITE_EXTRA, SUITE_EXTRA_2, SUITE_EXTRA_3],
+        ["npx", "vitest", "run", SUITE, SUITE_EXTRA, SUITE_EXTRA_2, SUITE_EXTRA_3, SUITE_EXTRA_4, SUITE_EXTRA_5],
         cwd=FRONTEND,
         capture_output=True,
         text=True,
@@ -347,7 +400,7 @@ def main() -> int:
     payload = {
         "harness": "audit-2026-10/inject_colour_token_defects.py",
         "suite": SUITE_REPO_PATH,
-        "suite_as_vitest_names_it": [SUITE, SUITE_EXTRA, SUITE_EXTRA_2, SUITE_EXTRA_3],
+        "suite_as_vitest_names_it": [SUITE, SUITE_EXTRA, SUITE_EXTRA_2, SUITE_EXTRA_3, SUITE_EXTRA_4, SUITE_EXTRA_5],
         "rule": (
             "F-38: every text token clears 4.5:1 on every surface, in every theme block. "
             "F-43: the neutral ramp is a per-theme variable and each step carries the value "

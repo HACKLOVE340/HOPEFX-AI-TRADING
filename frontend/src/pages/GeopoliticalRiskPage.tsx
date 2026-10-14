@@ -319,7 +319,7 @@ const GeopoliticalRiskPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <Link to="/research"
-              style={{ background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'rgb(var(--ai-model-rgb) / 0.1)', border: '1px solid rgb(var(--ai-model-rgb) / 0.3)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Microscope size="1em" aria-hidden /> Research
             </Link>
             <Link to="/correlation"
@@ -327,7 +327,7 @@ const GeopoliticalRiskPage: React.FC = () => {
               <BarChart3 size="1em" aria-hidden /> Correlation
             </Link>
             <Link to="/nuclear"
-              style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'rgb(var(--loss-rgb) / 0.1)', border: '1px solid rgb(var(--loss-rgb) / 0.3)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Radiation size="1em" aria-hidden /> Nuclear AI
             </Link>
             <Link
@@ -445,8 +445,8 @@ const s: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
   },
   groupBtnActive: {
-    background: 'rgba(59,130,246,0.15)',
-    border: '1px solid #3b82f6',
+    background: 'rgb(var(--info-rgb) / 0.15)',
+    border: '1px solid var(--info)',
     color: 'var(--focus)',
   },
 
@@ -466,7 +466,7 @@ const s: Record<string, React.CSSProperties> = {
     whiteSpace: 'nowrap' as const,
   },
   tabActive: {
-    background: 'rgba(239,68,68,0.12)',
+    background: 'rgb(var(--loss-rgb) / 0.12)',
     border: '1px solid var(--loss)',
     color: 'var(--loss)',
   },
