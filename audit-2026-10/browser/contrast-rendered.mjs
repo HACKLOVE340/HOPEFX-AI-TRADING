@@ -243,6 +243,15 @@ const MEASURE = async () => {
   // ancestor of its own and still resolves to the page ground is a broken walk.
   const pageBgHex = hex(pageBg);
   let groundContradictions = 0;
+  // A refusal that names only a COUNT sends the reader back to the source to
+  // guess. Seven contradictions on /superadmin was a number; this makes it a
+  // list -- the element, what it resolved to, and the ancestor chain with each
+  // link's display/background/opacity, which is what distinguishes an element
+  // whose ancestor really paints (a broken composite) from one whose ancestor
+  // is `display: contents` or `opacity: 0` and paints nothing at all (a broken
+  // CONTROL: the contradiction test looks at the parsed colour and ignores
+  // whether the box exists).
+  const contradictionSample = [];
 
   // Measure ONE text element, at the moment the page is scrolled to it and its
   // reveal has finished. A faded element is never judged mid-transition: the band
@@ -295,12 +304,51 @@ const MEASURE = async () => {
       return `${node.tagName.toLowerCase()}.${(node.className || "").toString().trim().split(/\s+/).slice(0, 3).join(".")}` +
              `[${hex({ ...bg2, a: bg2.a })}${bg2.a < 1 ? `/${bg2.a}` : ""}${isFinite(op2) && op2 < 1 ? ` op${op2}` : ""}]`;
     }).filter(Boolean).slice(-4);
+    // A CONTRADICTION is: an inner opaque ancestor paints something other than
+    // the page ground, AND the composite still came back as the page ground.
+    //
+    // The second half of that sentence was missing and it refused a whole run.
+    // On /superadmin four headings sit inside a white card that contains a panel
+    // painted the PAGE colour (`div[bg:#f4f2ee]` inside `div[bg:#ffffff]`) — a
+    // sunken section inside a raised one. The composite correctly lands back on
+    // #f4f2ee, the white card counts as "an inner opaque ancestor", and the walk
+    // was accused of returning early at body. It had not: an ancestor really
+    // paints the resolved colour. So the test now asks whether the chain
+    // EXPLAINS the answer, and only an unexplained one is a broken walk.
+    // body/html are excluded here as well: the injected-defect proof showed that
+    // without the exclusion `body` — which paints the page ground by definition —
+    // satisfies "an ancestor paints the resolved colour" and suppresses the very
+    // contradiction this clause was added to sharpen.
+    const paintsResolved = (n) => {
+      if (n === document.body || n === document.documentElement) return false;
+      const b = parse(getComputedStyle(n).backgroundColor);
+      return !!b && b.a >= 0.999 && hex({ ...b, a: 1 }) === hex(bg);
+    };
     const innerOpaque = chainOf(el).some((n) => {
       if (n === document.body || n === document.documentElement) return false;
       const b = parse(getComputedStyle(n).backgroundColor);
       return !!b && b.a >= 0.999 && hex(b) !== pageBgHex;
-    });
-    if (innerOpaque && hex(bg) === pageBgHex) groundContradictions++;
+    }) && !chainOf(el).some(paintsResolved);
+    if (innerOpaque && hex(bg) === pageBgHex) {
+      groundContradictions++;
+      if (contradictionSample.length < 8) contradictionSample.push({
+        text: txt.slice(0, 40),
+        tag: el.tagName.toLowerCase(),
+        cls: (el.className || "").toString().slice(0, 60),
+        resolved: hex(bg),
+        page_ground: pageBgHex,
+        descendants_of_note: chainOf(el).map((n) => {
+          const cs3 = getComputedStyle(n);
+          const b3 = parse(cs3.backgroundColor);
+          const op3 = parseFloat(cs3.opacity);
+          return `${n.tagName.toLowerCase()}.${(n.className || "").toString().trim().split(/\s+/).slice(0, 2).join(".")}` +
+            `[display:${cs3.display}` +
+            `${b3 && b3.a > 0 ? ` bg:${hex({ ...b3, a: b3.a })}${b3.a < 1 ? `/${b3.a}` : ""}` : " bg:none"}` +
+            `${isFinite(op3) && op3 < 1 ? ` op:${op3}` : ""}` +
+            `${n.getBoundingClientRect().width === 0 ? " zero-width" : ""}]`;
+        }).slice(-6),
+      });
+    }
     const row = {
       rect: { x: Math.round(r.left), y: Math.round(r.top + scrollHost.scrollTop),
               w: Math.round(r.width), h: Math.round(r.height) },
@@ -485,6 +533,7 @@ const MEASURE = async () => {
     // rows whose own opaque ancestor was not the ground they reported -- the
     // contradiction MC-20 leaves behind, surfaced so the run can refuse
     ground_contradictions: groundContradictions,
+    ground_contradiction_sample: contradictionSample,
     below: below.length,
     below_live: belowLive.length,
     below_disabled_exempt: belowExempt.length,
@@ -626,6 +675,12 @@ async function main() {
       : `${tot} text elements measured and every one of them resolved to the same ground (${[...grounds.keys()][0]})`;
     console.error(`\nREFUSING TO REPORT: ${who}. That is the signature of the ancestor composite ` +
       `returning early at body (MC-20) -- a run in this state is not measuring what ink sits on.`);
+    for (const p of contradicted.slice(0, 2)) {
+      for (const s of (p.ground_contradiction_sample || []).slice(0, 4)) {
+        console.error(`  ${p.route}  "${s.text}"  resolved=${s.resolved} page_ground=${s.page_ground}`);
+        console.error(`    ${s.descendants_of_note.join(" > ")}`);
+      }
+    }
     process.exitCode = 2;
   } else if (flatPages.length) {
     console.log(`  flat, not suspicious: ${flatPages.map((p) => `${p.route} (${p.measured} elements, all on ${Object.keys(p.ground_histogram)[0]})`).join(", ")}`);

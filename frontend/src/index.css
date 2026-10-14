@@ -1172,6 +1172,22 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    ANIMATIONS
 ───────────────────────────────────────────────────────────────────────────── */
+/* F-122 — a pulse on TEXT is an ink change, and the name `pulse` was not ours.
+   Three definitions existed: `@keyframes pulse` in ChartDashboard's injected
+   GLOBAL_CSS (only in the document once that component mounts), Tailwind's own
+   `pulse` emitted by the built stylesheet (50% { opacity: .5 }), and whatever a
+   given page happened to have. Measured on /geopolitical: the "● LIVE" dot sat
+   at 2.83:1 for half of every two-second cycle — --gain composited through a
+   0.5 animation frame on its own dark card — while the run's own sample of the
+   same element at rest read 7.75:1. An animation that is correct half the time
+   is not correct. This keyframe is declared here, so it cannot be shadowed, and
+   its floor keeps the darkest frame at 5.35:1. Decorative dots that carry no
+   text keep Tailwind's `pulse` — nothing to read, nothing to dim. */
+@keyframes hk-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.8; }
+}
+
 @keyframes shimmer {
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }

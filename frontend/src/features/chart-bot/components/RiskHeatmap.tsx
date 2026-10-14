@@ -305,7 +305,10 @@ const rh: Record<string, React.CSSProperties> = {
   ksActive: {
     background: `${COLORS.loss.base}18`,
     border: `1px solid ${COLORS.loss.base}66`,
-    animation: 'pulse 2s infinite',
+    // This pulses a BOX THAT CONTAINS TEXT: at Tailwind's 0.5 floor the
+    // kill-switch label and its reason dim to half their ink. hk-pulse's
+    // floor keeps them above AA while the panel still reads as live.
+    animation: 'hk-pulse 2s infinite',
   },
   ksText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.06em' },
   ksReason: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)', color: COLORS.text.secondary, marginTop: 2 },

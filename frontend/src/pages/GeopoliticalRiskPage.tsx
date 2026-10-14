@@ -414,7 +414,10 @@ const s: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     gap: 12,
     padding: '14px 16px',
-    background: 'rgba(6,13,24,0.97)',
+    // A fixed dark surface: --solid is declared for exactly this (dark in every
+    // theme, with --on-solid for its ink), and the card is [data-surface="ai"]
+    // so its role inks come from that scope rather than from the light theme.
+    background: 'var(--solid)',
     border: '1px solid var(--raised)',
     borderRadius: 8,
   },
@@ -429,7 +432,7 @@ const s: Record<string, React.CSSProperties> = {
   wmHeader: { display: 'flex', flexDirection: 'column', gap: 4 },
   wmTitleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
   wmTitle: { fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)' },
-  liveDot: { color: 'var(--gain)', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'pulse 2s infinite' },
+  liveDot: { color: 'var(--gain)', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'hk-pulse 2s infinite' },
   wmSubtitle: { margin: 0, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' },
   wmExtLink: { fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' },
 
