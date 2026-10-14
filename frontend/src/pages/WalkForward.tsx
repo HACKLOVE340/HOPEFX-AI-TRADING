@@ -59,7 +59,8 @@ interface MonteCarloResult {
 const nf = (v: number | null | undefined, d = 1) => (Number.isFinite(v as number) ? (v as number).toFixed(d) : '—');
 const nInt = (v: number | null | undefined) => (Number.isFinite(v as number) ? (v as number).toLocaleString() : '—');
 
-const FOLD_COLORS = [
+// Resolved per use (canvas-bound series colours — see LineChart.defaultColors).
+const foldColors = (): string[] => [
   tokenColor('--link'), tokenColor('--gain'), tokenColor('--warn'), tokenColor('--loss'), tokenColor('--ai-model'),
   tokenColor('--gain'), '#fb923c', tokenColor('--ai-model'), tokenColor('--focus'), '#84cc16',
 ];
@@ -88,7 +89,7 @@ const EquityChart: React.FC<{ folds: FoldResult[]; visibleFolds: Set<number> }> 
     folds.forEach((fold) => {
       if (!visibleFolds.has(fold.fold)) return;
       const series = chart.addSeries(LineSeries, {
-        color: FOLD_COLORS[(fold.fold - 1) % FOLD_COLORS.length],
+        color: foldColors()[(fold.fold - 1) % foldColors().length],
         lineWidth: 2,
         title: `Fold ${fold.fold}`,
       });
@@ -318,7 +319,7 @@ const WalkForward: React.FC = () => {
                 style={{
                   ...s.foldBtn,
                   background: visibleFolds.has(f.fold)
-                    ? FOLD_COLORS[(f.fold - 1) % FOLD_COLORS.length]
+                    ? foldColors()[(f.fold - 1) % foldColors().length]
                     : 'var(--raised)',
                   color: visibleFolds.has(f.fold) ? 'var(--sunken)' : 'var(--text-muted)',
                 }}
@@ -350,7 +351,7 @@ const WalkForward: React.FC = () => {
                   <td style={s.td}>
                     <span style={{
                       display: 'inline-block', width: 10, height: 10, borderRadius: '50%',
-                      background: FOLD_COLORS[(f.fold - 1) % FOLD_COLORS.length],
+                      background: foldColors()[(f.fold - 1) % foldColors().length],
                       marginRight: 6,
                     }} />
                     {f.fold}
@@ -415,14 +416,14 @@ const s: Record<string, React.CSSProperties> = {
   // page renders inside PageShell, which draws the header from a `title` PROP,
   // and nothing had read them since that migration. They were counted as size
   // and colour debt with nothing to convert.
-  loading: { color: tokenColor('--text-dim'), padding: 48, textAlign: 'center' },
+  loading: { color: 'var(--text-dim)', padding: 48, textAlign: 'center' },
   searchRow: { display: 'flex', gap: 8 },
   searchInput: {
-    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 8,
-    color: tokenColor('--text-strong'), padding: '8px 12px', fontSize: 14, outline: 'none',
+    background: 'var(--raised)', border: '1px solid #334155', borderRadius: 8,
+    color: 'var(--text-strong)', padding: '8px 12px', fontSize: 14, outline: 'none',
   },
   btn: {
-    background: tokenColor('--link'), border: 'none', borderRadius: 8,
+    background: 'var(--link)', border: 'none', borderRadius: 8,
     color: 'var(--text)', padding: '8px 16px', fontSize: 14, cursor: 'pointer',
   },
   metricsRow: {
@@ -431,18 +432,18 @@ const s: Record<string, React.CSSProperties> = {
     gap: 16, marginBottom: 24,
   },
   metricCard: {
-    background: tokenColor('--raised'), borderRadius: 12, padding: 20,
+    background: 'var(--raised)', borderRadius: 12, padding: 20,
     border: '1px solid #334155',
   },
-  metricLabel: { fontSize: 12, color: tokenColor('--text-dim'), marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
+  metricLabel: { fontSize: 12, color: 'var(--text-dim)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
   metricValue: { fontSize: 'var(--fs-hero)', fontWeight: 800 },
   card: {
-    background: tokenColor('--raised'), borderRadius: 12, padding: 24,
+    background: 'var(--raised)', borderRadius: 12, padding: 24,
     border: '1px solid #334155', marginBottom: 24,
   },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 },
   cardTitle: {
-    fontSize: 14, fontWeight: 600, color: tokenColor('--text-dim'),
+    fontSize: 14, fontWeight: 600, color: 'var(--text-dim)',
     textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 16,
   },
   foldToggles: { display: 'flex', gap: 6, flexWrap: 'wrap' },
@@ -453,18 +454,18 @@ const s: Record<string, React.CSSProperties> = {
   table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
   th: {
     textAlign: 'left', padding: '10px 12px',
-    color: tokenColor('--text-muted'), fontWeight: 600, borderBottom: '1px solid #334155',
+    color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid #334155',
     whiteSpace: 'nowrap',
   },
   tr: { borderBottom: '1px solid #1e293b' },
-  td: { padding: '10px 12px', color: tokenColor('--text'), whiteSpace: 'nowrap' },
+  td: { padding: '10px 12px', color: 'var(--text)', whiteSpace: 'nowrap' },
   mcGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
     gap: 16,
   },
   mcCard: {
-    background: tokenColor('--sunken'), borderRadius: 8, padding: 16,
+    background: 'var(--sunken)', borderRadius: 8, padding: 16,
     border: '1px solid #334155',
   },
 };

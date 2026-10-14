@@ -745,15 +745,15 @@ const AppShell: React.FC = () => {
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
             <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
 
-            {/* Fallback — authenticated users see 404 page, others redirect to /login */}
-            <Route
-              path="*"
-              element={
-                isAuth
-                  ? <NotFound />
-                  : <Navigate to="/login" replace />
-              }
-            />
+            {/* Fallback — runs the SAME session-restore path as every other route.
+                Reading isAuth here directly made a full page load of an unknown
+                path redirect a SIGNED-IN user to the login form: isAuthenticated
+                is deliberately false until the restore round-trip finishes, and
+                this route never waited for it (F-124 — measured as
+                `auth-lost / still-signed-out` on /this-page-does-not-exist by the
+                rendered-contrast walk, the only row in the walk that failed).
+                AuthGuard also preserves the attempted path in `state.from`. */}
+            <Route path="*" element={<AuthGuard><NotFound /></AuthGuard>} />
           </Routes>
         </Suspense>
         </div>

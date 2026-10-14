@@ -327,7 +327,7 @@ const GeopoliticalRiskPage: React.FC = () => {
               <BarChart3 size="1em" aria-hidden /> Correlation
             </Link>
             <Link to="/nuclear"
-              style={{ background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.1)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'color-mix(in srgb, var(--loss) 6%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.1)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Radiation size="1em" aria-hidden /> Nuclear AI
             </Link>
             <Link

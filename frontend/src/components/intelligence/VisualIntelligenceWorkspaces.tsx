@@ -5,11 +5,19 @@ import { FrameSummary, FrameTriage } from '../../hub/frameTriage';
 import { Camera, CheckCircle2, CircleDot, Eye, Pause, Play, RotateCcw, ScanLine, ShieldCheck, Sparkles, StopCircle, XCircle } from 'lucide-react';
 
 type Tone = 'green' | 'amber' | 'red' | 'blue' | 'muted';
-const colors: Record<Tone, string> = { green: tokenColor('--ok'), amber: tokenColor('--degraded'), red: tokenColor('--failed'), blue: tokenColor('--link'), muted: '#9aabc0' };
+// Resolved per render (module scope froze the palette at import) and `muted`
+// was a literal that measured 2.1:1 once the light theme was on.
+const toneColors = (): Record<Tone, string> => ({ green: tokenColor('--ok'), amber: tokenColor('--degraded'), red: tokenColor('--failed'), blue: tokenColor('--link'), muted: tokenColor('--text-dim') });
 const panel: React.CSSProperties = { background: 'linear-gradient(145deg, rgba(16,25,42,.96), rgba(10,16,28,.96))', border: '1px solid #20304a', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.16)' };
 const label: React.CSSProperties = { color: 'var(--text-muted)', fontSize: 10, fontWeight: 800, letterSpacing: '.09em', textTransform: 'uppercase' };
 
-const Badge = ({ children, tone = 'muted' }: { children: React.ReactNode; tone?: Tone }) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 7px', border: `1px solid ${colors[tone]}55`, borderRadius: 5, color: colors[tone], background: `${colors[tone]}12`, fontSize: 'var(--fs-micro)', fontWeight: 800 }}>{children}</span>;
+const Badge = ({ children, tone = 'muted' }: { children: React.ReactNode; tone?: Tone }) => {
+  const colors = toneColors();
+  // The `+ '55'` string surgery only ever worked on a hex literal; a resolved
+  // token can come back as any colour syntax, and an invalid value deletes the
+  // border silently. color-mix keeps it a real colour on any ground.
+  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 7px', border: `1px solid color-mix(in srgb, ${colors[tone]} 34%, transparent)`, borderRadius: 5, color: colors[tone], background: `color-mix(in srgb, ${colors[tone]} 8%, var(--surface))`, fontSize: 'var(--fs-micro)', fontWeight: 800 }}>{children}</span>;
+};
 
 function summarizeFrame(canvas: HTMLCanvasElement): FrameSummary | null {
   const context = canvas.getContext('2d');
@@ -65,6 +73,7 @@ export const HologramPanel: React.FC<{ degraded?: boolean }> = ({ degraded = fal
 
   useEffect(() => { if (degraded) return; let active = true; api.get('/safe-platform/overview').then((response) => { if (!active) return; const capabilities = response.data?.capabilities ?? {}; if (capabilities.live_trading === false) setReadinessNote('Supervisor is paper-safe. Consequential actions remain approval-gated.'); }).catch(() => { if (active) { setState('degraded'); setReadinessNote('Safe platform readiness is unavailable; visual state is informational only.'); } }); return () => { active = false; }; }, [degraded]);
   const status = degraded ? 'degraded' : state;
+  const colors = toneColors();
   return <section aria-labelledby="hologram-title" style={{ ...panel, padding: 16, overflow: 'hidden', position: 'relative' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}><div><div style={label}>Active visual intelligence</div><h2 id="hologram-title" style={{ margin: '5px 0', color: 'var(--text)', fontSize: 'var(--fs-title)'}}>AI Hologram</h2><p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)', margin: 0 }}>A readable system presence driven by readiness and agent state.</p></div><Badge tone={status === 'ready' ? 'green' : status === 'degraded' ? 'amber' : 'blue'}><CircleDot size={10} /> {status.toUpperCase()}</Badge></div><div className="ai-hologram-stage" aria-hidden="true"><div className="ai-hologram-ring ring-one" /><div className="ai-hologram-ring ring-two" /><div className="ai-hologram-core"><Sparkles size={28} /><span>{status === 'ready' ? 'READY' : status === 'analyzing' ? 'ANALYZING' : status === 'approval' ? 'REVIEW' : 'DEGRADED'}</span></div></div><div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 'var(--fs-label)', minHeight: 26 }}>{status === 'ready' && <><CheckCircle2 size={14} color={colors.green} /> {readinessNote} No capital action is available from this surface.</>}{status === 'analyzing' && <><Eye size={14} color={colors.blue} /> Inspecting authoritative model, risk, and agent evidence.</>}{status === 'approval' && <><ShieldCheck size={14} color={colors.amber} /> Waiting for human approval before any permissioned workflow.</>}{status === 'degraded' && <><XCircle size={14} color={colors.amber} /> Visual state is available, but authoritative sources need attention.</>}</div><div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 10 }}><button type="button" onClick={refreshReadiness} style={buttonStyle('#162741')}>Refresh readiness</button><button type="button" onClick={() => setState('ready')} style={buttonStyle('var(--surface)')}>Reset visual</button></div></section>;
 };
 
@@ -188,6 +197,7 @@ export const VisualizationsPanel: React.FC = () => {
   const [status, setStatus] = useState<'idle' | 'generating' | 'ready' | 'degraded'>('idle');
   const [sourceNote, setSourceNote] = useState('Select a view to generate from live state.');
   const visualizations = ['Agent topology', 'Risk heatmap', 'Decision trace', 'Model comparison', 'Startup graph', 'Replay timeline'];
+  const colors = toneColors();
   const generate = async (name: string) => { setActive(name); setStatus('generating'); if (name === 'Startup graph') { try { const response = await api.get('/safe-platform/diagnostics/graph'); const nodeCount = response.data?.nodes?.length ?? 0; setSourceNote(`Live diagnostics graph loaded with ${nodeCount} observable nodes. No mutations were performed.`); setStatus('ready'); } catch { setSourceNote('Diagnostics graph unavailable. Showing no generated substitute.'); setStatus('degraded'); } return; } window.setTimeout(() => { setSourceNote(`${name} is a presentation surface; authoritative data source is not connected yet.`); setStatus('degraded'); }, 500); };
   return <section aria-labelledby="visualizations-title" style={{ ...panel, padding: 16 }}><div style={label}>Generative visual workspace</div><h2 id="visualizations-title" style={{ margin: '5px 0', color: 'var(--text)', fontSize: 'var(--fs-title)'}}>System Visualizations</h2><p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Generate readable views from current authoritative data. Unavailable sources remain explicit.</p><div role="status" aria-live="polite" style={{ marginTop: 10, color: status === 'ready' ? colors.green : status === 'degraded' ? colors.amber : colors.blue, fontSize: 'var(--fs-label)'}}>{status === 'generating' ? `Loading ${active}…` : sourceNote}</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginTop: 14 }}>{visualizations.map((name, index) => <button key={name} type="button" onClick={() => generate(name)} aria-pressed={active === name} style={{ ...buttonStyle(active === name ? '#162f50' : 'var(--surface)'), textAlign: 'left', minHeight: 70 }}><div style={{ color: 'var(--link)', fontWeight: 800 }}>{name}</div><div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 5 }}>{index === 4 ? 'Live readiness graph' : 'Generate from live state'}</div></button>)}</div></section>;
 };

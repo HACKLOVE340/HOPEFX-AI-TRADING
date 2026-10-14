@@ -624,7 +624,7 @@ const TCADashboard: React.FC = () => {
             <>
               <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 8 }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
-                <span style={{ ...pg.badge, background: '#ef444422', color: 'var(--loss)' }}>
+                <span style={{ ...pg.badge, background: 'rgb(var(--loss-rgb) / 0.12)', color: 'var(--loss)' }}>
                   {alerts.length}
                 </span>
               </div>
@@ -840,11 +840,11 @@ const pg: Record<string, React.CSSProperties> = {
     color: 'var(--info)', fontSize: 11, fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {
-    background: '#ef444422', border: '1px solid #ef4444', borderRadius: 10,
+    background: 'rgb(var(--loss-rgb) / 0.12)', border: '1px solid rgb(var(--loss-rgb) / 0.35)', borderRadius: 10,
     color: 'var(--loss)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   okPill: {
-    background: '#16a34a22', border: '1px solid #16a34a', borderRadius: 10,
+    background: 'rgb(var(--gain-rgb) / 0.12)', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 10,
     color: 'var(--gain)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   select: {

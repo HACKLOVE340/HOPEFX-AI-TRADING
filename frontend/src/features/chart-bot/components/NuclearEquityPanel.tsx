@@ -242,7 +242,7 @@ export default NuclearEquityPanel;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     height: 200, display: 'flex', flexDirection: 'column',
-    background: tokenColor('--sunken'),
+    background: 'var(--sunken)',
     borderTop: '1px solid #1a2e4a',
     flexShrink: 0,
   },
@@ -253,7 +253,7 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   title: {
-    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: tokenColor('--text-muted'),
+    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)',
     flexShrink: 0,
   },
   statsRow: {
@@ -263,7 +263,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 1,
   },
   statLabel: {
-    fontSize: 8, color: tokenColor('--text-muted')  /* F-115: a border token used as ink measured 1.71:1 on --sunken */, letterSpacing: 1.5, fontWeight: 700,
+    fontSize: 8, color: 'var(--text-muted)'  /* F-115: a border token used as ink measured 1.71:1 on --sunken */, letterSpacing: 1.5, fontWeight: 700,
   },
   statValue: {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',

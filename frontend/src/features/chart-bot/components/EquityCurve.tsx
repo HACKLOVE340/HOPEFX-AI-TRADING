@@ -499,6 +499,12 @@ const styles: Record<string, React.CSSProperties> = {
     height: 200,
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 12,
+    // F-122: the label carried no ground of its own, so its ratio was whatever had
+    // painted behind it by that frame — the panel (#0a1628 → 4.71:1) or, when the
+    // loading state renders before the panel, the light page ground (2.4:1). A
+    // loading state is exactly the frame where nothing else has painted, so it
+    // states its own pair instead of inheriting one.
+    background: COLORS.bg.base,
     color: COLORS.text.muted,
     letterSpacing: '0.08em',
   },

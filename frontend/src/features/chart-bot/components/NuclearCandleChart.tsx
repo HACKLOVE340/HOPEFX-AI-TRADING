@@ -359,7 +359,7 @@ export default NuclearCandleChart;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     flex: 1, display: 'flex', flexDirection: 'column',
-    background: tokenColor('--sunken'), position: 'relative', minWidth: 0,
+    background: 'var(--sunken)', position: 'relative', minWidth: 0,
   },
   headerRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -371,7 +371,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 12,
   },
   symbolLabel: {
-    fontSize: 13, fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
+    fontSize: 13, fontWeight: 800, color: 'var(--warn)', letterSpacing: 1,
   },
   midPrice: {
     fontSize: 20, fontWeight: 900, color: 'var(--text)', fontFamily: 'monospace',
@@ -380,7 +380,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
   },
   spread: {
-    fontSize: 10, color: tokenColor('--text-muted'), fontFamily: 'monospace',
+    fontSize: 10, color: 'var(--text-muted)', fontFamily: 'monospace',
   },
   severityTag: {
     fontSize: 10, fontWeight: 800, padding: '2px 8px',
@@ -411,7 +411,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   legendItem: {
     display: 'flex', alignItems: 'center', gap: 4,
-    fontSize: 10, color: tokenColor('--text-muted'),
+    fontSize: 10, color: 'var(--text-muted)',
   },
   legendDot: {
     width: 8, height: 8, borderRadius: '50%',
