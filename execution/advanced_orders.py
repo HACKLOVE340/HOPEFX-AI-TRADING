@@ -121,6 +121,22 @@ except Exception:
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
 
+class AdvancedOrderRefused(Exception):
+    """An advanced order could not be placed, and the reason has a name.
+
+    Raised instead of filing an order nothing holds. An OCO order that exists only
+    in this process's memory and is not monitored is not protection: it will never
+    trigger, and the operator who reads "submitted" believes their position is
+    covered. The rule is the device framework's DEV-009 — an acknowledgement is not
+    physical completion — applied to orders.
+    """
+
+    def __init__(self, reason: str, statement: str) -> None:
+        super().__init__(f"{reason}: {statement}")
+        self.reason = reason
+        self.statement = statement
+
+
 class AdvancedOrderType(Enum):
     OCO = "oco"
     TRAILING_STOP = "trailing_stop"
@@ -167,6 +183,11 @@ class OCOOrder:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     slippage: float = 0.0
     native_broker_support: bool = False
+    #: Why the broker does not hold this order, when a native submission was
+    #: attempted and failed. Recorded rather than only logged: the operator reading
+    #: the order list is the one who needs to know the protection is thinner than
+    #: the reply first suggested (F-93).
+    native_error: str | None = None
 
     # Who submitted this order. api/advanced_orders.py is the only caller, and
     # every endpoint there used to ignore the authenticated user entirely, so
@@ -195,6 +216,23 @@ class OCOOrder:
             "created_at": self.created_at.isoformat(),
             "slippage": self.slippage,
             "native_broker_support": self.native_broker_support,
+            # The broker's own words when a native submission was attempted and
+            # failed — the difference between "the broker holds this" and "we tried" (F-93).
+            "native_error": self.native_error,
+            # Who holds this order and whether anything will act on it. Rendered by
+            # every surface that shows an order, so "submitted" is never read as "protected".
+            "custody": {
+                "held_by": "broker" if self.native_broker_support else "platform",
+                # An order can only be filed while something holds it (F-93); the
+                # live verdict for the deployment is on the order-list payload.
+                "monitoring": True,
+                "statement": (
+                    "The broker holds this order natively."
+                    if self.native_broker_support
+                    else "No broker holds this order type natively; this platform monitors "
+                    "it against live ticks, and it does not survive a restart."
+                ),
+            },
         }
 
 
@@ -219,6 +257,8 @@ class TrailingStopOrder:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     activated: bool = False
     native_broker_support: bool = False
+    #: Why the broker does not hold this order, when a native attempt failed (F-93).
+    native_error: str | None = None
 
     # Who submitted this order. api/advanced_orders.py is the only caller, and
     # every endpoint there used to ignore the authenticated user entirely, so
@@ -248,6 +288,23 @@ class TrailingStopOrder:
             "created_at": self.created_at.isoformat(),
             "activated": self.activated,
             "native_broker_support": self.native_broker_support,
+            # The broker's own words when a native submission was attempted and
+            # failed — the difference between "the broker holds this" and "we tried" (F-93).
+            "native_error": self.native_error,
+            # Who holds this order and whether anything will act on it. Rendered by
+            # every surface that shows an order, so "submitted" is never read as "protected".
+            "custody": {
+                "held_by": "broker" if self.native_broker_support else "platform",
+                # An order can only be filed while something holds it (F-93); the
+                # live verdict for the deployment is on the order-list payload.
+                "monitoring": True,
+                "statement": (
+                    "The broker holds this order natively."
+                    if self.native_broker_support
+                    else "No broker holds this order type natively; this platform monitors "
+                    "it against live ticks, and it does not survive a restart."
+                ),
+            },
         }
 
 
@@ -270,6 +327,8 @@ class StopLimitOrder:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     expires_at: datetime | None = None
     native_broker_support: bool = False
+    #: Why the broker does not hold this order, when a native attempt failed (F-93).
+    native_error: str | None = None
     # Guards the "price past limit" warning so a resting order logs it once
     # rather than on every monitor tick. Runtime bookkeeping, not order state,
     # so it is deliberately absent from to_dict().
@@ -301,6 +360,23 @@ class StopLimitOrder:
             "created_at": self.created_at.isoformat(),
             "expires_at": self.expires_at.isoformat() if self.expires_at else None,
             "native_broker_support": self.native_broker_support,
+            # The broker's own words when a native submission was attempted and
+            # failed — the difference between "the broker holds this" and "we tried" (F-93).
+            "native_error": self.native_error,
+            # Who holds this order and whether anything will act on it. Rendered by
+            # every surface that shows an order, so "submitted" is never read as "protected".
+            "custody": {
+                "held_by": "broker" if self.native_broker_support else "platform",
+                # An order can only be filed while something holds it (F-93); the
+                # live verdict for the deployment is on the order-list payload.
+                "monitoring": True,
+                "statement": (
+                    "The broker holds this order natively."
+                    if self.native_broker_support
+                    else "No broker holds this order type natively; this platform monitors "
+                    "it against live ticks, and it does not survive a restart."
+                ),
+            },
         }
 
 
@@ -485,6 +561,60 @@ class AdvancedOrderManager:
             self._adapter.supports_native_stop_limit if self._adapter else False,
         )
 
+    def custody(self) -> dict[str, Any]:
+        """Who would hold an order submitted now, and will anything monitor it.
+
+        Three answers, and they are not interchangeable:
+
+          * ``broker``   — the deployment's broker accepts this order type natively,
+            so the broker holds the order and this record mirrors a real one.
+          * ``platform`` — no native support, but this process is running a price
+            monitor and subscribed to ticks, so the platform holds it. It is real
+            while the process lives, and it dies with the process.
+          * ``none``     — neither. An order filed now would be a number in a
+            dictionary that nothing will ever evaluate.
+        """
+        monitor_running = bool(
+            self._running and self._monitor_task is not None and not self._monitor_task.done()
+        )
+        native = {
+            "oco": bool(self._adapter and self._adapter.supports_native_oco),
+            "trailing_stop": bool(self._adapter and self._adapter.supports_native_trailing_stop),
+            "stop_limit": bool(self._adapter and self._adapter.supports_native_stop_limit),
+        }
+        if monitor_running:
+            held_by = "platform"
+            statement = (
+                "No broker holds this order type natively here; this platform monitors it "
+                "against live ticks while the process runs, and it does not survive a restart."
+            )
+        elif any(native.values()):
+            held_by = "broker"
+            statement = "The broker accepts this order type natively and holds the order it is given."
+        else:
+            held_by = "none"
+            statement = (
+                "Nothing holds this order: the broker does not accept this order type "
+                "natively and no price monitor is running, so the order would never trigger."
+            )
+        return {
+            "held_by": held_by,
+            "monitoring": monitor_running,
+            "native_support": native,
+            "statement": statement,
+        }
+
+    def _require_a_custodian(self) -> None:
+        """Refuse a submission that nothing would hold or monitor (F-93).
+
+        Called before an order is constructed, so a refusal leaves no trace in the
+        book: an order that appears in the active list is one the platform is
+        prepared to act on.
+        """
+        custody = self.custody()
+        if custody["held_by"] == "none":
+            raise AdvancedOrderRefused("no_custodian", custody["statement"])
+
     async def stop(self) -> None:
         """Graceful shutdown."""
         self._running = False
@@ -544,6 +674,7 @@ class AdvancedOrderManager:
         If the broker supports native OCO, submits directly.
         Otherwise, manages both legs in-memory with tick monitoring.
         """
+        self._require_a_custodian()
         order_id = f"oco_{uuid.uuid4().hex[:12]}"
         start_time = time.monotonic()
 
@@ -582,6 +713,9 @@ class AdvancedOrderManager:
                 logger.warning("Native OCO submission failed, falling back to in-memory: %s", exc)
                 order.state = AdvancedOrderState.ACTIVE
                 order.native_broker_support = False
+                # Recorded on the order, not only in the log: the broker does not hold
+                # this order, and the operator is the one who needs to know (F-93).
+                order.native_error = f"{type(exc).__name__}: {exc}"
         else:
             order.state = AdvancedOrderState.ACTIVE
             order.native_broker_support = False
@@ -613,6 +747,7 @@ class AdvancedOrderManager:
         The stop price follows the market price by trail_distance_pips.
         If activation_price is set, trailing only begins after that price is reached.
         """
+        self._require_a_custodian()
         order_id = f"trail_{uuid.uuid4().hex[:12]}"
         start_time = time.monotonic()
 
@@ -658,6 +793,9 @@ class AdvancedOrderManager:
                 order.state = AdvancedOrderState.ACTIVE
                 order.native_broker_support = False
                 order.activated = activation_price is None
+                # Recorded on the order, not only in the log: the broker does not hold
+                # this order, and the operator is the one who needs to know (F-93).
+                order.native_error = f"{type(exc).__name__}: {exc}"
         else:
             order.state = AdvancedOrderState.ACTIVE
             order.native_broker_support = False
@@ -690,6 +828,7 @@ class AdvancedOrderManager:
 
         When price reaches stop_price, a limit order at limit_price is placed.
         """
+        self._require_a_custodian()
         order_id = f"stoplim_{uuid.uuid4().hex[:12]}"
         start_time = time.monotonic()
 
@@ -722,6 +861,9 @@ class AdvancedOrderManager:
                 logger.warning("Native stop-limit failed, falling back to in-memory: %s", exc)
                 order.state = AdvancedOrderState.ACTIVE
                 order.native_broker_support = False
+                # Recorded on the order, not only in the log: the broker does not hold
+                # this order, and the operator is the one who needs to know (F-93).
+                order.native_error = f"{type(exc).__name__}: {exc}"
         else:
             order.state = AdvancedOrderState.ACTIVE
             order.native_broker_support = False
@@ -1165,8 +1307,31 @@ _manager: AdvancedOrderManager | None = None
 
 
 def get_advanced_order_manager() -> AdvancedOrderManager:
-    """Return the module-level AdvancedOrderManager singleton."""
+    """Return the advanced-order manager **the application is running**.
+
+    This used to return a module-level singleton created on first call, while
+    ``core/startup_factories.init_advanced_order_manager`` built a different
+    instance, started it with the deployment's broker and handed it to
+    ``core/roadmap_event_wiring`` for tick subscription. Every route in
+    ``api/advanced_orders.py`` then filed orders into an object that had never
+    been started — no broker adapter, no tick subscription, no monitor loop —
+    and the replies said ``submitted successfully`` (F-93).
+
+    Resolution order: the started instance on ``app_state`` (what the platform
+    is running), then the module-level singleton for callers with no application
+    (tests, one-off scripts). A caller that gets the bare singleton gets an
+    honest ``custody()`` of ``none`` until it starts one.
+    """
     global _manager
+    try:
+        from core.app_state import app_state
+
+        started = getattr(app_state, "advanced_order_manager", None)
+        if isinstance(started, AdvancedOrderManager):
+            _manager = started
+            return started
+    except Exception:  # pragma: no cover — no application, or an import cycle
+        pass
     if _manager is None:
         _manager = AdvancedOrderManager()
     return _manager

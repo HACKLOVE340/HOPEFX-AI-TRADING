@@ -354,6 +354,12 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   (cd frontend && npx vitest run src/test/geospatial_surface_shows_and_refuses.test.tsx)
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node geospatial-render.mjs)
   .venv/bin/python audit-2026-10/inject_geospatial_page_defects.py
+  # F-93 (an advanced order nothing held was reported as submitted): the custodian
+  # rule, the named refusal, the broker's own words recorded on the order, and the
+  # manager the application actually started. Eight injections, each one the
+  # plausible way this gets written wrong, the last being the original defect.
+  .venv/bin/python -m pytest tests/unit/test_advanced_orders_report_custody.py -q
+  .venv/bin/python audit-2026-10/inject_f93_defects.py
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
   (cd frontend && npx vitest run src/test/audit_progress_shows_the_artifacts.test.tsx)

@@ -1,0 +1,108 @@
+{
+  "harness": "audit-2026-10/inject_f93_defects.py",
+  "suite": "tests/unit/test_advanced_orders_report_custody.py",
+  "target": [
+    "execution/advanced_orders.py",
+    "api/advanced_orders.py"
+  ],
+  "at": "2026-10-14T02:44:25.213661+00:00",
+  "worktree": "/tmp/f93-injection-worktree",
+  "injected": 8,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "restored": true,
+  "injections": [
+    {
+      "label": "the custodian check is a no-op",
+      "expected": [
+        "test_a_submission_nothing_holds_is_refused_by_name",
+        "test_submitting_to_a_manager_nothing_monitors_is_refused"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_submitting_to_a_manager_nothing_monitors_is_refused",
+        "test_the_refusal_names_both_halves_of_the_condition",
+        "test_a_submission_nothing_holds_is_refused_by_name"
+      ]
+    },
+    {
+      "label": "an unstarted manager is reported as monitoring",
+      "expected": [
+        "test_the_manager_reports_no_custodian_when_it_never_started",
+        "test_the_active_list_does_not_imply_protection"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_manager_reports_no_custodian_when_it_never_started",
+        "test_submitting_to_a_manager_nothing_monitors_is_refused",
+        "test_the_refusal_names_both_halves_of_the_condition",
+        "test_a_submission_nothing_holds_is_refused_by_name",
+        "test_the_active_list_does_not_imply_protection"
+      ]
+    },
+    {
+      "label": "the OCO route stops asking whether anything holds the order",
+      "expected": [
+        "test_a_submission_nothing_holds_is_refused_by_name",
+        "test_submitting_to_a_manager_nothing_monitors_is_refused"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_submitting_to_a_manager_nothing_monitors_is_refused",
+        "test_a_submission_nothing_holds_is_refused_by_name"
+      ]
+    },
+    {
+      "label": "the broker's refusal is logged and not recorded",
+      "expected": [
+        "test_the_reason_the_broker_rejected_it_is_carried_on_the_order"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_reason_the_broker_rejected_it_is_carried_on_the_order"
+      ]
+    },
+    {
+      "label": "the reply goes back to a bare success",
+      "expected": [
+        "test_a_started_manager_answers_with_the_custody_of_the_order"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_started_manager_answers_with_the_custody_of_the_order"
+      ]
+    },
+    {
+      "label": "a refusal nothing holds becomes a 500",
+      "expected": [
+        "test_a_submission_nothing_holds_is_refused_by_name"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_submission_nothing_holds_is_refused_by_name"
+      ]
+    },
+    {
+      "label": "the active list stops saying who holds the orders",
+      "expected": [
+        "test_the_active_list_does_not_imply_protection"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_active_list_does_not_imply_protection",
+        "test_a_started_manager_answers_with_the_custody_of_the_order"
+      ]
+    },
+    {
+      "label": "the original defect: the API decides the manager without asking the application",
+      "expected": [
+        "test_get_advanced_order_manager_prefers_the_started_instance"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_get_advanced_order_manager_prefers_the_started_instance"
+      ]
+    }
+  ]
+}

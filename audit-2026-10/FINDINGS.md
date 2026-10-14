@@ -79,6 +79,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 40 | **F-90** the map and location surface could not be operated from the platform, and 7 of its write routes had no caller | **FIXED 2026-10-14** | `api/geospatial.py` shipped 19 endpoints (12 reads, 7 acting) and no screen reached any of them. The page now does, from the Operations hub, and the acting half is where the refusal machinery is visible: an out-of-range bounding box is refused **on screen**, by name, against the live API. Reachability moved `called from the front end` **328 → 335** with `unreferenced` unchanged at **177** — 7 more routes reachable, no new dead routes. |
 | 41 | **F-91** the audit's own browser harnesses could not sign in once the operator had a second factor, and counted their own expected 401 as a failure | **FIXED 2026-10-14** | Found live, after the deployment was rebuilt and both operators were re-enrolled: `audit-progress-render.mjs` stopped at the login screen, and had it got past it the console filter would have failed the run on the login's own first-attempt 401. Both harnesses now answer the code (RFC 6238 in ~60 lines, cross-checked against `pyotp`) and judge statuses from **responses they caused**, naming each one. |
 | 42 | **F-92** the WP-12 prototype was restored without a registry entry, so the docs-registry gate had been red since `b0f51ac` | **FIXED 2026-10-14** | A document on disk with no registry entry is a blocking finding by the repository's own rule; the restore commit added the prototype and the README but not the entry, and nothing ran the checker. Registered now, with the gate's own suite green (21 passed). |
+| 43 | **F-93** an advanced order was reported as submitted while nothing held it and nothing monitored it | **FIXED 2026-10-14** | Two managers existed: `core/startup_factories` built and started one, wired it to ticks, and put it on `app_state`; every route called `get_advanced_order_manager()`, a second singleton nobody started. Orders filed through the API went into an object with no broker adapter, no tick subscription and no monitor loop, and the reply said "submitted successfully". A failed native submission was logged and swallowed on the same path. The manager now reports **custody** (`broker` / `platform` / `none`), refuses a submission nothing would hold (409 `no_custodian`), records the broker's own refusal on the order, and the singleton resolves to the manager the application started. 8 injected · 8 caught. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -3706,3 +3707,53 @@ and why the omission is a finding). `tests/unit/test_docs_registry.py` → **21 
 `scripts/doc_metrics.py --check` → 13 living documents · 39 stated figures · 0 drifted;
 `scripts/docs_freshness.py` → 0 blocking, 0 baselined. The gate is in `bootstrap.sh`'s verification
 block, which is what makes this a fix rather than a one-off.
+
+## F-93 — An advanced order was reported as submitted while nothing held it
+
+**Class:** confirmed defect (phantom protection) · **Confidence:** high, reproduced · **Fixed 2026-10-14.**
+
+Found while mapping `/api/orders/advanced/*` for the screen the operator does not have — F-79's instrument lists
+all four of its write routes as unreferenced. Two mechanisms composed into one lie:
+
+1. **Split brain.** `core/startup_factories.init_advanced_order_manager` builds an `AdvancedOrderManager`,
+   starts it with the deployment's broker and puts it on `app_state`; `core/roadmap_event_wiring` subscribes
+   *that* instance to ticks. Every route in `api/advanced_orders.py` called
+   `get_advanced_order_manager()` — a **second**, module-level singleton created on first call and never
+   started. An order submitted through the API therefore landed in a manager with no broker adapter, no tick
+   subscription, `_running` False and no monitor loop, while the manager that *is* wired never saw it.
+2. **A bare success.** `submit_oco` catches a failed native submission, logs a warning, marks the order ACTIVE
+   in memory, and the route answers `{"status": "success", "message": "OCO order submitted successfully."}` —
+   with nothing saying the broker does not hold it.
+
+**Why it matters here more than elsewhere.** The module's own header calls these stop levels *"the most
+sensitive data in the system, since knowing where stops sit is knowing where forced liquidations occur"*. The
+failure mode is the opposite of a leak and worse for the operator: they believe a stop is in place. It is
+DEV-009 — an acknowledgement is not physical completion — applied to orders.
+
+**The fix.**
+- `execution/advanced_orders.py`: `custody()` returns `held_by` ∈ {`broker`, `platform`, `none`} with
+  `monitoring` and a plain-language `statement`; `_require_a_custodian()` raises **`AdvancedOrderRefused`
+  (`no_custodian`)** *before* the order is constructed, so a refusal leaves no trace in the book; a failed
+  native submission records `native_error` on the order (the broker's own words, not only a log line); all
+  three order types serialise `custody` and `native_error`; `get_advanced_order_manager()` resolves the
+  started instance on `app_state` first and states the split-brain history in its docstring.
+- `api/advanced_orders.py`: `_submitted()` renders the reply with the order's custody and any native error;
+  `_refused()` answers **409 with `error` + `statement`** instead of a 500; the active list carries the live
+  deployment verdict so a list of orders can never imply protection the deployment does not have.
+
+**The control that can fail.** `tests/unit/test_advanced_orders_report_custody.py` — **9 controls**, three of
+which drive the real router through the ASGI stack with the auth dependency overridden (a source-text check
+passes the moment someone writes the word somewhere, which is the trap this repository records as "a file name
+is not evidence"). `audit-2026-10/inject_f93_defects.py` — **8 injected · 8 caught · 0 survived · bad 0**
+(`design/f93-injected-defects.json`), in a throwaway worktree whose bytes are verified back to their starting
+state, and whose last injection is **the original defect verbatim** (the singleton ignoring the application's
+manager).
+
+**Two existing suites had to change, and that is the finding rather than collateral:** both called `submit_*`
+on a manager they had never started — the same unmonitored-manager shape the API had in production — so they
+now start one, which is what the application's own factory does.
+
+**Not claimed:** the platform's custody is **in-memory**. An order the platform holds is monitored while the
+process lives and does not survive a restart (F-52 is the same gap for the operative surface); a broker-native
+order is the only custodian that survives. No live broker is configured on this deployment, so `broker` custody
+is asserted in unit tests against a fake that advertises native support, not against a real venue.
