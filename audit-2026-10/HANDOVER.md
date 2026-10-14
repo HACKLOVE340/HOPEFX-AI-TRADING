@@ -194,6 +194,27 @@ Auditing + isolated harnesses/reproductions only. No merge, deploy, retrain/prom
 trading. Existing working files and uncommitted work preserved. Files in this directory are audit
 output, not production fixes; proposed fixes stay separate (§5 of the spec).
 
-**Sole exception, per the user's 2026-10-12 instruction:** audit artifacts under `audit-2026-10/` may
-be committed and pushed to `arena/ba94b376-hopefx-ai-trading` so they survive a sandbox reset. Nothing
-under `frontend/`, `api/` or any other production path is modified, staged or pushed by this audit.
+**Superseded 2026-10-13, by the user's own instruction** ("fix them too never leave pre existing issues
+or problems fix them" / "continue fix everything u listed once and for all"): findings are FIXED, not
+only reported. Fixes land under `frontend/` and `api/` on `arena/ba94b376-hopefx-ai-trading`, with the
+report and the fix kept distinguishable — the register row says which of the two a finding got, and no
+fix is claimed without either an injected defect that proves the control can fail or a measurement.
+Still excluded: merge, deploy, retrain/promote, real-money trading, deleting routes or findings.
+
+## 6b. Which census artifact may be quoted
+
+`browser/contrast-rendered.mjs` writes one JSON per pass; a pass is evidence only when the file is
+finished (`finishedAt` present) **and** the build it measured is the build being discussed. The audit
+keeps the files in `/tmp`, which does not survive a reset — so a claim that matters is copied into the
+register when it is made, with its build stamp.
+
+| artifact | theme | build | quotable |
+|---|---|---|---|
+| `light97g.json` | light | #6 13:17:35Z | yes — 96/96, 6,626 elements, 0 live |
+| `light97h.json` | light | #7 14:02:06Z | yes — 96/96, 6,709 elements, 0 live, 6 animating pinned, wildcard measured=10 |
+| `dark97g.json` | dark | #6 13:17:35Z | yes — and it is the **pre-F-126** pass: `/reliability` + `/system-reliability` live at 4.16 |
+| `dark97h.json` | dark | #7 | **NO — partial, 13 pages** (the walk was stopped when the sweep landed) |
+| `light97i.json` / `dark97i.json` | both | #8 14:35Z | the pair in flight; the dark half carries the F-126 acceptance check |
+
+A census is a *pass over a build*, not a property of the code: build #8 changed ~40 frontend files, so
+no earlier census measures it and none may be quoted as if it did.
