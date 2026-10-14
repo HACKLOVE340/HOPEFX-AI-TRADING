@@ -1,9 +1,10 @@
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { aiCoreApi } from '../hooks/useApi';
+import { useStore } from '../store';
 import type { DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
 
 const data = {
@@ -11,6 +12,26 @@ const data = {
   detectors: [], capabilities: { total: 1, live: 0, staged: 1, planned: 0, verified: 0, checked: 1, discrepancies: [], readiness_measured: 0, readiness_unknown_reachability: 1 },
   agent: { scope: 'defensive', tools: ['inspect_evidence'], external_execution: 'refused', human_approval_required: true, max_steps: 3, timeout_s: 30, limits_status: 'measured' }, decisions: { side_effects: 'none', promotion: 'gated', refusal_boundary: 'no external target execution' }, unmeasured: [{ metric: 'calibration', reason: 'no window' }], proof: { automated: [], static: [], runtime: [], unverified: [] },
 } as DefensiveIntelligenceData;
+
+const SOURCE_REVISION = '2412e62056a82a0048049c63861196cc15131621';
+const catalog = {
+  jobs: [],
+  runtime: { configured: true, available: true },
+  trust_root: { type: 'runner_commit_pinned_digest_allowlist', version: 1, allowlist_sha256: 'a'.repeat(64) },
+  execution_kits: [
+    { job_type: 'report', kit_id: 'report:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '243adda9d14c65ba2073a0ddff2ab42605de7179dbf71009be610472c1976dde', contract_sha256: '43bb78b59f4a11bc29d3953d21fab18141a8640094a47e6b85c85a53664c63bd', artifact_name: 'report-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { periods: 12 } },
+    { job_type: 'backtest', kit_id: 'backtest:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45', contract_sha256: '477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9', artifact_name: 'backtest-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { lookback: 3, fee_rate: 0.001 } },
+    { job_type: 'walk_forward', kit_id: 'walk_forward:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '918d147bdf24290e62658ad9c15d6ecfc06b75b2d0b816cae99ff295f0bcd6bc', contract_sha256: '01f78856d76aea589fd80ff7a93b8bf07d4ea9b563457feeb3021d951c1eae2b', artifact_name: 'walk-forward-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { train_fraction: 0.6, folds: 3 } },
+    { job_type: 'monte_carlo', kit_id: 'monte_carlo:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: 'a6f0885f0d3945dc4debc83b63d9ce8b889788ddd7062093b11257d8a487078c', contract_sha256: '0a7acac451fd45292b39574a8d4bdb5307ec7818a71221a948d30aca131c784c', artifact_name: 'monte-carlo-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { runs: 200, seed: 42 } },
+  ],
+};
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  useStore.setState({ user: { id: 'operator-7' } as never });
+  vi.spyOn(aiCoreApi, 'jobCatalog').mockResolvedValue({ data: catalog } as never);
+  vi.spyOn(aiCoreApi, 'presenceCapabilities').mockResolvedValue({ data: { avatar: { forms: ['robot', 'human', 'neutral'] }, speech: { cloud_tts: false } } } as never);
+});
 
 describe('governed AI Core action panel', () => {
   it('generates an attributed explanation and creates a review task', async () => {
@@ -32,5 +53,75 @@ describe('governed AI Core action panel', () => {
     expect(screen.getByText(/auto-start off/i)).toBeTruthy();
     expect(screen.getByLabelText(/Speak only when requested/i)).not.toBeChecked();
     expect(screen.getByLabelText(/Haptic cue on completed action/i)).not.toBeChecked();
+  });
+
+  it('shows the selected kit identity, exact preset, synthetic warning, and full digests', async () => {
+    const user = userEvent.setup();
+    render(<GovernedActionPanel data={data} />);
+    await screen.findByText(/Runner configured: Yes/);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Job' }), 'backtest');
+    expect(screen.getByText('Selected kit: backtest:v1.0.0')).toBeTruthy();
+    expect(screen.getByText(`Source revision: ${SOURCE_REVISION}`)).toBeTruthy();
+    expect(screen.getByText('{"lookback":3,"fee_rate":0.001}')).toBeTruthy();
+    expect(screen.getByText(/Fixture: synthetic-demo-v1 · Classification: synthetic/)).toBeTruthy();
+    expect(screen.getByRole('note')).toHaveTextContent(/synthetic-only demo fixture/i);
+    expect(screen.getByRole('note')).toHaveTextContent(/not market evidence/i);
+    await user.click(screen.getByText('Full kit identity and digests'));
+    expect(screen.getByText('98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45')).toBeTruthy();
+    expect(screen.getByText('477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9')).toBeTruthy();
+  });
+
+  it.each([
+    { runtime: { configured: false, available: false }, status: /Runner configured: No · Runner available: No/, reason: /runner is not configured/i },
+    { runtime: { configured: true, available: false }, status: /Runner configured: Yes · Runner available: No/, reason: /runner is configured but unavailable/i },
+  ])('keeps submit disabled when runner state is $runtime', async ({ runtime, status, reason }) => {
+    vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: { ...catalog, runtime } } as never);
+    render(<GovernedActionPanel data={data} />);
+    await screen.findByText(status);
+    await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
+    expect(screen.getByRole('button', { name: 'Submit job' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(reason);
+  });
+
+  it('fails closed when the catalog request fails', async () => {
+    vi.mocked(aiCoreApi.jobCatalog).mockRejectedValue(new Error('offline'));
+    render(<GovernedActionPanel data={data} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/catalog could not be loaded/i);
+    await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
+    expect(screen.getByRole('button', { name: 'Submit job' })).toBeDisabled();
+  });
+
+  it('rejects a mismatched catalog and keeps submission disabled', async () => {
+    const changed = { ...catalog, execution_kits: catalog.execution_kits.map((kit) => kit.job_type === 'report' ? { ...kit, handler_sha256: '0'.repeat(64) } : kit) };
+    vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: changed } as never);
+    render(<GovernedActionPanel data={data} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/does not match the approved fixed-kit identity/i);
+    await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
+    expect(screen.getByRole('button', { name: 'Submit job' })).toBeDisabled();
+  });
+
+  it.each(['test_suite', 'docs_check'] as const)('identifies %s as a legacy non-kit job', async (legacyType) => {
+      const submit = vi.spyOn(aiCoreApi, 'submitJob').mockResolvedValue({ data: { job_id: 'j1', job_type: legacyType, status: 'queued' } } as never);
+      const user = userEvent.setup();
+      render(<GovernedActionPanel data={data} />);
+      await screen.findByText(/Runner configured: Yes/);
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Job' }), legacyType);
+      expect(screen.getByText(legacyType)).toBeTruthy();
+      expect(screen.getByText(/is a legacy non-kit job/)).toBeTruthy();
+      expect(screen.queryByRole('region', { name: 'Selected execution kit' })).toBeNull();
+      expect(screen.queryByRole('note')).toBeNull();
+      await user.type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-legacy');
+      await user.click(screen.getByRole('button', { name: 'Submit job' }));
+      expect(submit).toHaveBeenCalledWith({ job_type: legacyType, approval_ref: 'opaque-ref-legacy', requested_by: 'operator-7' });
+  });
+
+  it('sends only the job type, opaque operator-scoped reference, and current operator', async () => {
+    const user = userEvent.setup();
+    const submit = vi.spyOn(aiCoreApi, 'submitJob').mockResolvedValue({ data: { job_id: 'j1', job_type: 'report', status: 'queued' } } as never);
+    render(<GovernedActionPanel data={data} />);
+    await screen.findByText(/Runner configured: Yes/);
+    await user.type(screen.getByLabelText('Operator-scoped reference'), 'ref-7');
+    await user.click(screen.getByRole('button', { name: 'Submit job' }));
+    expect(submit).toHaveBeenCalledWith({ job_type: 'report', approval_ref: 'ref-7', requested_by: 'operator-7' });
   });
 });
