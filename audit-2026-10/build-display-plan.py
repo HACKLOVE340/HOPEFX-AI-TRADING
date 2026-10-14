@@ -26,6 +26,7 @@ Output: spec/DISPLAY-PLAN.md
 """
 import json
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -529,12 +530,16 @@ def measured_line(route, A, L, S):
     c = a.get("counts_content", {}) or {}
     L.get(route) or {}
     api = a.get("api") or {}
-    return ("**Measured now** — %d content characters; %s in-page controls, %s links, %s tables (%s rows), "
-            "%s canvases, %s inputs, %s declared tabs; %d API calls in the capture; headings: %s.") % (
-        a.get("chars_innerText") or 0, c.get("buttons", "?"), c.get("links", "?"), c.get("tables", "?"),
-        c.get("table_rows", "?"), c.get("canvases", "?"), c.get("inputs", "?"), c.get("tabs_declared", "?"),
-        api.get("calls") if isinstance(api.get("calls"), int) else len(api.get("calls") or []),
-        "; ".join((a.get("headings") or [])[:6]) or "none",
+    chars = a.get("chars_innerText") or 0
+    calls = api.get("calls")
+    calls_n = calls if isinstance(calls, int) else len(calls or [])
+    heads = "; ".join((a.get("headings") or [])[:6]) or "none"
+    return (
+    f"**Measured now** — {chars:d} content characters; {c.get('buttons', '?')} in-page controls, "
+    f"{c.get('links', '?')} links, {c.get('tables', '?')} tables ({c.get('table_rows', '?')} rows), "
+    f"{c.get('canvases', '?')} canvases, {c.get('inputs', '?')} inputs, "
+    f"{c.get('tabs_declared', '?')} declared tabs; {calls_n:d} API calls in the capture; "
+    f"headings: {heads}."
     )
 
 
@@ -642,9 +647,9 @@ def main():
     L_out.append("")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    open(OUT, "w", encoding="utf-8").write("\n".join(L_out) + "\n")
-    print("wrote %s — %d proposals, %d panels, all endpoint citations validated"
-          % (OUT, len(PROPOSALS), sum(len(p["panels"]) for p in PROPOSALS)))
+    Path(OUT).write_text("\n".join(L_out) + "\n", encoding="utf-8")
+    print(f"wrote {OUT} — {len(PROPOSALS):d} proposals, "
+      f"{sum(len(p['panels']) for p in PROPOSALS):d} panels, all endpoint citations validated")
     return 0
 
 

@@ -18,6 +18,7 @@ reported with a line number so it can be checked by hand.
 """
 import json
 import os
+from pathlib import Path
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,7 +68,7 @@ FEATURES = [
 
 def route_map():
     """route -> component name, from App.tsx lazy imports + Route elements."""
-    src = open(APP, encoding="utf-8").read()
+    src = Path(APP).read_text(encoding="utf-8")
     lazy = dict(re.findall(r"const\s+(\w+)\s*=\s*React\.lazy\(\(\)\s*=>\s*import\('([^']+)'\)", src))
     routes = {}
     for m in re.finditer(r"<Route\s+path=\"([^\"]+)\"[^>]*?element=\{(.*?)\}\s*/>", src, re.S):
@@ -89,6 +90,11 @@ def read_component(path_rel):
             return c, open(c, encoding="utf-8").read()
     return None
 
+# Three hits is where this pass stops counting: the question is whether the pattern
+# is present at all and where it first appears, not how often it repeats.
+MAX_HITS_PER_FEATURE = 3
+
+
 def scan(text):
     hits = {}
     for name, rx, row in FEATURES:
@@ -96,7 +102,7 @@ def scan(text):
         for i, ln in enumerate(text.split("\n"), 1):
             if re.search(rx, ln):
                 found.append(i)
-                if len(found) >= 3:
+                if len(found) >= MAX_HITS_PER_FEATURE:
                     break
         hits[name] = {"row": row, "present": bool(found), "lines": found}
     return hits
@@ -119,7 +125,8 @@ def main():
             rec["file_resolved"] = None
             rec["features"] = {}
             rec["present"] = []
-        rows.append(rec); js[path] = rec
+        rows.append(rec)
+        js[path] = rec
 
     cols = ["route", "component", "file_resolved", "loc", "navigate_target"] + [f[0] for f in FEATURES]
     with open(os.path.join(OUT, "page-features.tsv"), "w", encoding="utf-8") as fh:
@@ -130,12 +137,12 @@ def main():
                 v = (r.get("features") or {}).get(f[0])
                 vals.append(("L{}".format(",".join(map(str, v["lines"])))) if v and v["present"] else "")
             fh.write("\t".join(vals) + "\n")
-    json.dump(js, open(os.path.join(OUT, "page-features.json"), "w", encoding="utf-8"), indent=1)
+    Path(os.path.join(OUT, "page-features.json")).write_text(json.dumps(js, indent=1), encoding="utf-8")
 
     resolved = [r for r in rows if r["file_resolved"] and not r["navigate_target"]]
-    print("routes mapped: %d (navigate/alias: %d, unresolved file: %d)"
-          % (len(rows), sum(1 for r in rows if r["navigate_target"]),
-             sum(1 for r in rows if not r["navigate_target"] and not r["file_resolved"])))
+    print(f"routes mapped: {len(rows):d} (navigate/alias: "
+      f"{sum(1 for r in rows if r['navigate_target']):d}, unresolved file: "
+      f"{sum(1 for r in rows if not r['navigate_target'] and not r['file_resolved']):d})")
     print(f'components scanned: {len(resolved):d}')
     for f in FEATURES:
         n = sum(1 for r in resolved if (r.get("features") or {}).get(f[0], {}).get("present"))

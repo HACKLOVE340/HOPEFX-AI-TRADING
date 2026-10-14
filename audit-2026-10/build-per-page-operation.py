@@ -26,6 +26,7 @@ Deliberate limitations, printed in the document as well:
 """
 import json
 import os
+from pathlib import Path
 import sys
 from collections import Counter
 
@@ -99,9 +100,9 @@ def main():
         L_out.append("")
         L_out.append("| Depth (runtime, superadmin) | Value |")
         L_out.append("|---|---|")
-        L_out.append("| Content characters | %d |" % (a.get("chars_innerText") or 0))
-        L_out.append("| Headings | %d — %s |" % (len(a.get("headings") or []),
-                                                 esc("; ".join((a.get("headings") or [])[:6]), 120)))
+        L_out.append(f"| Content characters | {a.get('chars_innerText') or 0:d} |")
+        L_out.append(f"| Headings | {len(a.get('headings') or []):d} — "
+             f"{esc('; '.join((a.get('headings') or [])[:6]), 120)} |")
         L_out.append("| In-page controls / links | {} / {} |".format(c.get("buttons", "?"), c.get("links", "?")))
         L_out.append("| Tables / rows | {} / {} |".format(c.get("tables", "?"), c.get("table_rows", "?")))
         L_out.append("| Canvases (charts) | {} |".format(c.get("canvases", "?")))
@@ -113,7 +114,7 @@ def main():
         calls_n = api.get("calls")
         calls_n = calls_n if isinstance(calls_n, int) else len(calls_n or [])
         failed = api.get("failed") or []
-        L_out.append("| API calls / failed | %d / %d |" % (calls_n, len(failed)))
+        L_out.append(f"| API calls / failed | {calls_n:d} / {len(failed):d} |")
         marks = [k for k, v in (a.get("markers") or {}).items() if v]
         L_out.append("| State markers | %s |" % (", ".join(marks) if marks else "none"))
         L_out.append("")
@@ -121,9 +122,9 @@ def main():
         # Top-clicking links: what the page offers, in the page's own order.
         tl = (l.get("top_level_links") or [])[:18]
         if tl:
-            L_out.append("**Links a user can click from this page** (%d captured%s):" % (
-                l.get("counts", {}).get("top-level-nav", len(tl)),
-                "" if len(tl) == len(l.get("top_level_links") or []) else ", first 18 shown"))
+            L_out.append(f"**Links a user can click from this page** "
+             f"({l.get('counts', {}).get('top-level-nav', len(tl)):d} captured"
+             f"{'' if len(tl) == len(l.get('top_level_links') or []) else ', first 18 shown'}):")
             seen = Counter()
             cells = []
             for link in tl:
@@ -134,7 +135,8 @@ def main():
             dup = [h for h, n in seen.most_common() if n > 1]
             if dup:
                 L_out.append("")
-                L_out.append("_Links that appear more than once on the page: {}._".format(", ".join("`%s` ×%d" % (h, seen[h]) for h in dup[:8])))
+                L_out.append(f"_Links that appear more than once on the page: "
+             f"{', '.join(f'`{h}` ×{seen[h]:d}' for h in dup[:8])}._")
             L_out.append("")
         ext = (l.get("external_links") or [])[:6]
         if ext:
@@ -149,14 +151,14 @@ def main():
             noop = [k for k in clicks if not k.get("left_page") and not k.get("text_changed")]
             tot_clicks.update({"in_place": len(inplace), "away": len(away), "noop": len(noop),
                                "skipped": len(d.get("skipped") or [])})
-            L_out.append("**Click test:** %d controls clicked — **%d in place**, **%d away**, %d no change; "
-                         "%d skipped (%s of %s enumerated controls eligible)." % (
-                             len(clicks), len(inplace), len(away), len(noop),
-                             len(d.get("skipped") or []), d.get("control_count"), d.get("controls_all")))
+            L_out.append(f"**Click test:** {len(clicks):d} controls clicked — **{len(inplace):d} in place**, "
+             f"**{len(away):d} away**, {len(noop):d} no change; "
+             f"{len(d.get('skipped') or []):d} skipped ({d.get('control_count')} of "
+             f"{d.get('controls_all')} enumerated controls eligible).")
             if away:
                 dests = Counter(k.get("to_path") for k in away)
                 L_out.append("")
-                L_out.append("Sent the user to: {}".format(", ".join("`%s` ×%d" % (k, v) for k, v in dests.most_common(8))))
+                L_out.append("Sent the user to: " + ", ".join(f"`{k}` ×{v:d}" for k, v in dests.most_common(8)))
             if inplace:
                 L_out.append("")
                 L_out.append("Produced a result here: {}".format(", ".join(esc(k.get("label"), 40) for k in inplace[:8])))
@@ -202,8 +204,8 @@ def main():
                "",
                "---", ""]
     md = "\n".join(head + summary + body)
-    open(OUT, "w", encoding="utf-8").write(md + "\n")
-    print("wrote %s — %d routes, %d clicks summarised" % (OUT, len(routes), total))
+    Path(OUT).write_text(md + "\n", encoding="utf-8")
+    print(f"wrote {OUT} — {len(routes):d} routes, {total:d} clicks summarised")
     return 0
 
 

@@ -14,6 +14,7 @@ Exit:   0 if no AA failure, 1 if any pair < 4.5:1
 import re
 import sys
 import os
+from pathlib import Path
 
 AA_TEXT = 4.5          # WCAG 2.1 SC 1.4.3 normal text
 # Token names as they actually exist in index.css. Inventing plausible names
@@ -24,16 +25,29 @@ TARGETS = ["--text", "--text-strong", "--text-dim", "--text-muted", "--text-fain
 SURFACES = ["--bg", "--surface", "--raised", "--sunken", "--surface-hover"]
 
 
+# WCAG 2.1 relative-luminance: the sRGB transfer function's linear segment runs to
+# 0.04045 (the specification's own name for the breakpoint is 0.04045).
+SRGB_LINEAR_CUTOFF = 0.04045
+# A hex colour is written as three or six digits; anything else is refused rather
+# than padded or truncated into a colour nobody wrote.
+SHORT_HEX_DIGITS = 3
+FULL_HEX_DIGITS = 6
+# This pass resolves three palettes (dark, light, the AI surface) and refuses to
+# report if the parser returns fewer, because a parser regression returns one
+# palette for every theme and reads as a clean run.
+EXPECTED_THEME_BLOCKS = 3
+
+
 def srgb_to_lin(c):
     c = c / 255.0
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return c / 12.92 if c <= SRGB_LINEAR_CUTOFF else ((c + 0.055) / 1.055) ** 2.4
 
 
 def luminance(hexstr):
     h = hexstr.strip().lstrip("#")
-    if len(h) == 3:
+    if len(h) == SHORT_HEX_DIGITS:
         h = "".join(ch * 2 for ch in h)
-    if len(h) != 6:
+    if len(h) != FULL_HEX_DIGITS:
         raise ValueError(f"not a hex colour: {hexstr!r}")
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
     return 0.2126 * srgb_to_lin(r) + 0.7152 * srgb_to_lin(g) + 0.0722 * srgb_to_lin(b)
@@ -129,7 +143,7 @@ def main():
     if not os.path.exists(path):
         print(f"no theme file at {path} — pass the repository root as the first argument")
         return 2
-    raw = open(path, encoding="utf-8").read()
+    raw = Path(path).read_text(encoding="utf-8")
     # Comments are blanked to spaces (newlines kept) BEFORE any parsing: a
     # comment is not a declaration, but '/* below --bg: wells, inputs, code */'
     # looks like one to a token regex and silently swallows the real --bg that
@@ -146,10 +160,9 @@ def main():
     if missing:
         print(f"EXPECTED palettes missing: {missing} -- refusing to report")
         return 2
-    if len(blocks) < 3:
-        print("EXPECTED 3 theme blocks, found %d -- refusing to report "
-              "(a parser regression silently returns one palette for all themes)"
-              % len(blocks))
+    if len(blocks) < EXPECTED_THEME_BLOCKS:
+        print(f"EXPECTED 3 theme blocks, found {len(blocks):d} -- refusing to report "
+      "(a parser regression silently returns one palette for all themes)")
         return 2
     # a target or surface that exists in no palette means the list drifted from
     # index.css; refuse rather than reporting a quietly shrunken pair set
@@ -175,12 +188,12 @@ def main():
                 r = ratio(pal[tgt], pal[surf])
                 if r < AA_TEXT:
                     failures += 1
-                    print("  FAIL %-16s %-9s on %-10s %-9s = %.2f:1  (AA needs %.1f)"
-                          % (tgt, pal[tgt], surf, pal[surf], r, AA_TEXT))
+                    print(f"  FAIL {tgt:<16} {pal[tgt]:<9} on {surf:<10} {pal[surf]:<9} = {r:.2f}:1  "
+      f"(AA needs {AA_TEXT:.1f})")
         per_theme.append((selector.split("[")[-1].rstrip("], ") or selector, failures - n0))
     print("=" * 78)
-    print("AA failures: %d  (themes=%d, pairs checked=%d)"
-          % (failures, len(blocks), len(TARGETS) * len(SURFACES) * len(blocks)))
+    print(f"AA failures: {failures:d}  (themes={len(blocks):d}, "
+      f"pairs checked={len(TARGETS) * len(SURFACES) * len(blocks):d})")
     print("  per theme: " + ", ".join(f'{n}={c:d}' for n, c in per_theme))
     print(f'  tokens={len(TARGETS):d} surfaces={len(SURFACES):d}')
     return 1 if failures else 0

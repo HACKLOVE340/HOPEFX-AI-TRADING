@@ -28,6 +28,7 @@ verdict is joined in by depth/SUMMARY.md when that pass has run.
 """
 import json
 import os
+from pathlib import Path
 import re
 from collections import Counter
 
@@ -45,14 +46,23 @@ DETAIL_RE = re.compile(r"^/([a-z0-9-]+)/([^/]+)")
 def load_routes():
     meta = {}
     if os.path.exists(ROUTES):
-        for i, ln in enumerate(open(ROUTES, encoding="utf-8")):
+        for i, ln in enumerate(Path(ROUTES).read_text(encoding="utf-8").splitlines()):
             if i == 0 or not ln.strip():
                 continue
             f = ln.rstrip("\n").split("\t")
             meta[f[0]] = {"gated": f[1] if len(f) > 1 else "",
-                          "element": f[2] if len(f) > 2 else "",
-                          "src_line": f[3] if len(f) > 3 else ""}
+                          "element": f[ELEMENT_COLUMN] if len(f) > ELEMENT_COLUMN else "",
+                          "src_line": f[SRC_LINE_COLUMN] if len(f) > SRC_LINE_COLUMN else ""}
     return meta
+
+
+# routes.tsv columns: path, gated_key, element, src_line
+ELEMENT_COLUMN = 2
+SRC_LINE_COLUMN = 3
+# Depth floors for this pass: a page with one heading has no structure to read,
+# and a page with fewer than three controls cannot be operated from itself.
+MIN_HEADINGS_FOR_STRUCTURE = 2
+MIN_CONTROLS_FOR_OPERABILITY = 3
 
 
 def grade(r, links):
@@ -62,15 +72,15 @@ def grade(r, links):
     live = (c.get("tables", 0) or 0) + (c.get("canvases", 0) or 0) + (c.get("charts", 0) or 0)
     controls = (c.get("buttons", 0) or 0) + (c.get("inputs", 0) or 0) + (c.get("forms", 0) or 0)
     f1 = live >= 1
-    f2 = len(heads) >= 2
-    f3 = controls >= 3
+    f2 = len(heads) >= MIN_HEADINGS_FOR_STRUCTURE
+    f3 = controls >= MIN_CONTROLS_FOR_OPERABILITY
     f4 = any(DETAIL_RE.match(h) for h in links)
     f5 = any(markers.get(k) for k in ("loading", "empty_state", "error_state", "access_denied"))
     return [f1, f2, f3, f4, f5], live, controls, len(heads)
 
 
 def main():
-    data = json.load(open(ANAT, encoding="utf-8"))
+    data = json.loads(Path(ANAT).read_text(encoding="utf-8"))
     meta = load_routes()
     os.makedirs(OUTDIR, exist_ok=True)
     rows, agg = [], Counter()
@@ -117,9 +127,9 @@ def main():
     scored.sort(key=lambda r: (r["score"], r["chars"] or 0))
     md = ["# Per-page institutional depth — content-scoped capture",
           "",
-          "Source: `anatomy/superadmin.json` (%d of 97 routes captured at the time of this run),"
+          f"Source: `anatomy/superadmin.json` ({len(data['routes'])} of 97 routes captured at the time of this run),"
           " superadmin session, content area only (`<main>`). Rubric: `analyze-anatomy.py`;"
-          " benchmarks: `RESEARCH-notebook.md`." % len(data["routes"]),
+          " benchmarks: `RESEARCH-notebook.md`.",
           "",
           "| Floor | Meaning | Pages failing |",
           "|---|---|---|"]
@@ -128,23 +138,26 @@ def main():
              3: ">=3 in-page controls",
              5: "explicit loading/empty/error/denied state"}
     for i in (1, 2, 3, 5):
-        md.append(f'| F{i:d} | {names[i]} | {agg["miss_f%d" % i]:d} of {agg["scored"]:d} |')
+        md.append(f'| F{i:d} | {names[i]} | {agg[f"miss_f{i:d}"]:d} of {agg["scored"]:d} |')
     md.append("| F4 | drill-down link to a detail route | pending — measured by the link/drill-down pass |")
-    md += ["", "Scores (of the 4 floors scored in this pass; F4 pending): " + ", ".join(f'{k:d}/4 = {agg["tier_%d" % k]:d} page{"" if agg["tier_%d" % k] == 1 else "s"}'
-                                      for k in sorted(int(k.split("_")[1]) for k in agg if k.startswith("tier_"))),
+    tiers = ", ".join(f'{k:d}/4 = {agg[f"tier_{k:d}"]:d} page{"" if agg[f"tier_{k:d}"] == 1 else "s"}'
+                  for k in sorted(int(k.split("_")[1]) for k in agg if k.startswith("tier_")))
+    md += ["", "Scores (of the 4 floors scored in this pass; F4 pending): " + tiers,
            "", "## Pages, weakest first", "",
            "| Route | Score (/4) | chars | tbl | canv | charts | btn | inp | links | headings | states |",
            "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in scored:
-        md.append("| `%s` | %d/4 | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
-            r["route"], r["score"], r["chars"], r["tbl"], r["canv"], r["charts"],
-            r["btn"], r["inp"], r["lnk"], (r["heads"] or "—")[:60], r["markers"] or "—"))
-    open(os.path.join(OUTDIR, "SUMMARY.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
+        md.append(
+    f'| `{r["route"]}` | {r["score"]}/4 | {r["chars"]} | {r["tbl"]} | {r["canv"]} | '
+    f'{r["charts"]} | {r["btn"]} | {r["inp"]} | {r["lnk"]} | {(r["heads"] or "—")[:60]} | '
+    f'{r["markers"] or "—"} |'
+        )
+    Path(os.path.join(OUTDIR, "SUMMARY.md")).write_text("\n".join(md) + "\n", encoding="utf-8")
 
     print(f'routes scored: {agg["scored"]:d}  failed captures: {agg["capture_failed"]:d}')
-    print("floor misses: " + ", ".join(f'F{i:d}={agg["miss_f%d" % i]:d}' for i in (1, 2, 3, 5)))
-    print("scores: " + ", ".join(f'{k:d}/4={agg["tier_%d" % k]:d}'
-                                 for k in sorted(int(kk.split("_")[1]) for kk in agg if kk.startswith("tier_"))))
+    print("floor misses: " + ", ".join(f'F{i:d}={agg[f"miss_f{i:d}"]:d}' for i in (1, 2, 3, 5)))
+    print("scores: " + ", ".join(f'{k:d}/4={agg[f"tier_{k:d}"]:d}'
+                             for k in sorted(int(kk.split("_")[1]) for kk in agg if kk.startswith("tier_"))))
     print("wrote depth/per-page.tsv and depth/SUMMARY.md")
 
 

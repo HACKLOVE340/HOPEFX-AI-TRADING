@@ -26,6 +26,7 @@ produced numbers that had to be retracted:
 """
 import json
 import os
+from pathlib import Path
 import sys
 from collections import Counter
 
@@ -35,7 +36,7 @@ OUT = os.path.join(HERE, "drilldown", "SUMMARY.md")
 
 
 def pct(n, d):
-    return "%d%%" % (100 * n // d) if d else "—"
+    return f"{100 * n // d}%" if d else "—"
 
 
 def esc(s, n=70):
@@ -46,7 +47,7 @@ def main():
     if not os.path.exists(SRC):
         print("no drilldown.json yet — run browser/drilldown.mjs first")
         return 2
-    d = json.load(open(SRC, encoding="utf-8"))
+    d = json.loads(Path(SRC).read_text(encoding="utf-8"))
     pages = d.get("pages", [])
 
     tot = Counter()
@@ -112,9 +113,9 @@ def main():
     L = []
     L += ["# Operating-page test — does a click produce its result here?",
           "",
-          "Source: `drilldown/drilldown.json` — **%d routes probed, %d clicks recorded** "
+          f"Source: `drilldown/drilldown.json` — **{len(pages):d} routes probed, {total:d} clicks recorded** "
           "(content-scoped, superadmin, destructive labels never clicked, sidebar / footer / "
-          "\"WHERE TO NEXT\" navigation excluded from the click set)." % (len(pages), total),
+          "\"WHERE TO NEXT\" navigation excluded from the click set).",
           "",
           "## Coverage (denominators, so an empty cell is never read as a pass)",
           "",
@@ -198,10 +199,11 @@ def main():
           "| Route | Rendered as | Controls (all / eligible) | Clicked | In place | Away | No change | Skipped | Re-logins |",
           "|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
-        L.append("| `%s` | `%s` | %s / %s | %d | %d | %d | %d | %d | %d%s |" % (
-            r["route"], r["rendered"], r["controls_all"], r["controls_eligible"],
-            r["clicks"], r["in_place"], r["left"], r["noop"], r["skipped"], r["relogins"],
-            " ⚠" if r["logged_out_on_entry"] else ""))
+        L.append(
+    f'| `{r["route"]}` | `{r["rendered"]}` | {r["controls_all"]} / {r["controls_eligible"]} | '
+    f'{r["clicks"]} | {r["in_place"]} | {r["left"]} | {r["noop"]} | {r["skipped"]} | {r["relogins"]}'
+    f'{" ⚠" if r["logged_out_on_entry"] else ""} |'
+        )
     L.append("")
 
     if d.get("routes_logged_out_on_entry"):
@@ -224,7 +226,7 @@ def main():
           ""]
 
     md = "\n".join(L)
-    open(OUT, "w", encoding="utf-8").write(md + "\n")
+    Path(OUT).write_text(md + "\n", encoding="utf-8")
     print(md[:4000])
     print("\n... wrote", OUT)
     return 0

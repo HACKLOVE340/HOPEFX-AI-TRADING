@@ -23,6 +23,7 @@ Classes:
 """
 import json
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -32,13 +33,17 @@ ROUTES = os.path.join(HERE, "routes.tsv")
 OUT = os.path.join(HERE, "links", "link-classification.json")
 
 
+# routes.tsv columns: path, gated_key, element, src_line
+ELEMENT_COLUMN = 2
+
+
 def inventory():
     known, aliases, detail_pat = set(), set(), []
-    for i, ln in enumerate(open(ROUTES, encoding="utf-8")):
+    for i, ln in enumerate(Path(ROUTES).read_text(encoding="utf-8").splitlines()):
         if i == 0 or not ln.strip():
             continue
         f = ln.rstrip("\n").split("\t")
-        path, element = f[0], (f[2] if len(f) > 2 else "")
+        path, element = f[0], (f[ELEMENT_COLUMN] if len(f) > ELEMENT_COLUMN else "")
         if "Navigate" in element:
             aliases.add(path)
         elif ":" in path:
@@ -71,7 +76,7 @@ def classify(href, base_origin, known, aliases, detail_pat):
 
 
 def main():
-    d = json.load(open(LINKS, encoding="utf-8"))
+    d = json.loads(Path(LINKS).read_text(encoding="utf-8"))
     base = d.get("base", "http://127.0.0.1:8000")
     known, aliases, detail_pat = inventory()
     print(f'inventory: {len(known):d} routes, {len(aliases):d} aliases, {len(detail_pat):d} detail patterns')
@@ -93,7 +98,9 @@ def main():
                 unknown.append(l)
         out.append({"route": p["route"], "total": len(links), "counts": counts,
                     "detail_routes": dr, "unknown_routes": unknown})
-    json.dump({"base": base, "pages": out, "totals": totals}, open(OUT, "w"), indent=1)
+    Path(OUT).write_text(
+        json.dumps({"base": base, "pages": out, "totals": totals}, indent=1), encoding="utf-8"
+    )
 
     print("\ntotals across all pages:", json.dumps(totals, indent=1))
     [r["route"] for r in out if "counts" in r and r["counts"].get("detail-route", 0) == 0]

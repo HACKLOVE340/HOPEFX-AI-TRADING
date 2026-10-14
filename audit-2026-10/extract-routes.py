@@ -58,7 +58,7 @@ def main() -> int:
             fh.write(f"{path}\t{gated}\t{element}\t{line_no}\n")
 
     commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True
+        ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=False
     ).stdout.strip()
 
     dynamic = [r[0] for r in rows if ":" in r[0]]
