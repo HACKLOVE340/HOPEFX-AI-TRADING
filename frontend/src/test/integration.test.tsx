@@ -393,6 +393,10 @@ describe('store → Dashboard integration', () => {
     // open — an open socket that has sent nothing is the S9-01 failure, and
     // this test used to require the badge to call it Live (F1-02).
     act(() => {
+      useStore.getState().setPrice({
+        symbol: 'XAU/USD', bid: 2300, ask: 2300.2, mid: 2300.1,
+        spread: 0.2, timestamp: Date.now(), change_pct: 0,
+      });
       useStore.getState().setWsStatus('connected');
       useStore.getState().markDataReceived();
     });
