@@ -726,3 +726,67 @@ actual commands and outcomes. `git commit` runs pre-commit gates: colour
 ratchet, size ratchet, pin sweeps — a decreasing literal count must be banked
 with `scripts/frontend_colour_ratchet.py --adopt` in the SAME commit; stale
 pins must be retired in the SAME commit (both registers).
+
+## Checkpoint 2026-10-15 (night) — Backtest ALL available symbols: DONE, landed `4ecc17fb`
+
+Queue item 2 is complete end-to-end. What the next agent must know:
+
+**What landed (`4ecc17fb`, remote-verified):**
+- Engine `backtesting/multi_symbol_backtest.py`: `UNIVERSE_TICKERS` = all 17
+  catalogue symbols (ticker→display→pip); two latent bugs fixed — the TC log
+  demanded USD keys `cost_summary()` never returns (every COMPLETED symbol was
+  recorded as failed) and the summary log formatted a possibly-None SE (500 on
+  all-fail). Both pinned by regression tests in
+  `tests/unit/test_multi_symbol_universe.py` (12 tests).
+- API `POST /api/backtesting/multi-symbol`: explicit `symbols` list (max 32,
+  beats `extended`), unknown symbol → 400 naming offenders + listing universe,
+  plan gate professional (admin/superadmin bypass), response carries
+  symbols_requested/ok/failed. `/backtesting/run` untouched (F-138 intact).
+- Frontend: `backtestApi.multiSymbol` typed in useApi.ts; Backtest page grew
+  an "All available symbols" section — universe fetched from
+  `GET /api/trading/symbols` (never hardcoded; new instruments auto-appear),
+  all selected by default, category chips with aria-pressed, years + honest
+  smoke toggle, pooled metrics (SE renders "unmeasured" when null per F-47),
+  per-symbol completed/failed chips, structured refusals. Tests:
+  `frontend/src/test/backtest_all_symbols.test.tsx` (6).
+
+**Live-verified against :8000 (owner's "no FIXED without live proof"):**
+ALL-17 smoke → 201 in 43.8s, ok=17, failed=[], pooled N=486, se=0.0728, gate
+honestly False on synthetic. ALL-17 real → 201 in 0.6s, 17/17 failed reported
+per-symbol (sandbox has no market hosts — BY DESIGN, never "fix" with
+synthetic outside smoke), se=null, no 500. FOOUSD → 400. trader@ → 403
+PLAN_LIMIT_EXCEEDED. Bundle served: `assets/Backtest-*.js` → 200 from :8000.
+
+**Drive-by fixes the coverage gate surfaced (both pre-existing on HEAD):**
+- `WalkForwardRequest` never declared `data_frequency` while
+  `_walk_forward_execute` used it (since `9dfaec12`) — every walk-forward run
+  died AttributeError. Field added; 5 walk-forward honesty tests green.
+- `test_se_infinity_on_zero_trades` asserted the OLD dangerous `inf` SE;
+  `_sharpe_se` deliberately returns None for N<2 (inf 500'd
+  /api/broker/stamp-oanda live 2026-10-14). Test now pins None.
+
+**Traps learned this round (add to your armoury):**
+- `git commit … | tail` MASKS the exit code — a failed commit looks green.
+  Redirect to a file; echo $?; grep Failed.
+- The coverage gate runs scoped pytest per changed module and WILL surface
+  pre-existing broken tests adjacent to your change. Fix them in the same
+  commit; never `--no-verify`.
+- api/backtesting.py is DEBT-registered at 66% in docs/COVERAGE_UNMEASURABLE.txt
+  (pre-existing; raise-and-delete is the contract, not permission).
+- A static `aria-label` HIDES a button's useful visible text ("Run 3 symbols")
+  from role queries and screen readers — prefer visible text as the name.
+- `--gain-rgb` chip veils are capped at α 0.06 on page ground
+  (status_palette_tokens.test.ts); `--loss-rgb` tolerates 0.10.
+- ruff-format hook auto-fixes can conflict with the stash; on rollback, run
+  `.venv/bin/ruff format` yourself and re-stage.
+
+**Environment state:** backend `backend-api-server-bcab4447` on :8000 serves
+the FIXED code + rebuilt static/ (static/ is gitignored — rebuild with
+`cd frontend && npm run build`, never commit it). Redis orphan :6379.
+Full frontend suite at commit time: 4441 tests; the only 2 failures were the
+two gate tests above, fixed and re-verified green in isolation (16/16) before
+commit; a fresh full-suite rerun after the α/aria-label edits is the one
+confirmation NOT yet re-run — it only touched literals in Backtest.tsx.
+
+**Next in queue:** item 1 (live page sweep of the 78 components), then item 3
+(Orders / Master Control / Super Admin operate-live).
