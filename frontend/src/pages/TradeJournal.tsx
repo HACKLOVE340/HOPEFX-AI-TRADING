@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { journalApi } from '../hooks/useApi';
 import { useDataFreshness } from '../hooks/useDataFreshness';
 import { StaleDataNotice } from '../components/ui/StaleDataNotice';
@@ -345,7 +345,7 @@ const TradeJournal: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 8 }}>No journal entries yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto', lineHeight: 1.6 }}>
                 Journal entries are created automatically when you close a trade.
-                Head to the <a href="/trade" style={{ color: 'var(--link)' }}>Trading</a> page to make your first trade.
+                Head to the <Link to="/trade" style={{ color: 'var(--link)' }}>Trading</Link> page to make your first trade.
               </div>
             </div>
            ) :
@@ -378,13 +378,13 @@ const TradeJournal: React.FC = () => {
                     </button>
                   )}
                   {entry.trade_id && (
-                  <a
-                    href={`/journal/${encodeURIComponent(entry.trade_id)}`}
+                  <Link
+                    to={`/journal/${encodeURIComponent(entry.trade_id)}`}
                     aria-label={`Inspect journal entry ${entry.trade_id ?? ''}${entry.symbol ? ` for ${entry.symbol}` : ''}`}
                     className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
                   >
                     Inspect
-                  </a>
+                  </Link>
                   )}
                   <button onClick={() => editing === entry.trade_id ? setEditing(null) : startEdit(entry)} style={s.editBtn}>
                     {editing === entry.trade_id ? 'Cancel' : 'Edit'}

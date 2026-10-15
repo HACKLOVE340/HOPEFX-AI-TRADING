@@ -13,6 +13,7 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
+import { Link } from 'react-router-dom';
 
 import { motion, AnimatePresence, useInView, useMotionValue, useSpring } from 'framer-motion';
 import {
@@ -463,14 +464,14 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Logo */}
-        <a href="/" className="flex items-center gap-2 shrink-0">
+        <Link to="/" className="flex items-center gap-2 shrink-0">
           <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
             <Activity size={14} className="text-accent" />
           </div>
           <span className="text-lg font-bold tracking-tight text-strong">
             HOPE<span className="text-accent">FX</span>
           </span>
-        </a>
+        </Link>
 
         {/* Desktop links */}
         <div className="hidden md:flex items-center gap-6">
@@ -488,15 +489,15 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
 
         {/* Desktop CTA */}
         <div className="hidden md:flex items-center gap-3">
-          <a href="/login" className="text-sm font-semibold text-ink hover:text-white transition-colors px-3 py-1.5">
+          <Link to="/login" className="text-sm font-semibold text-ink hover:text-white transition-colors px-3 py-1.5">
             Log in
-          </a>
-          <a
-            href={registerHref()}
+          </Link>
+          <Link
+            to={registerHref()}
             className="inline-flex items-center gap-1.5 text-sm font-semibold bg-accent text-on-accent px-4 py-2 rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-all duration-150 shadow-neon-blue"
           >
             Start free trial <ArrowRight size={14} />
-          </a>
+          </Link>
         </div>
 
         {/* Mobile hamburger — 44×44 touch target */}
@@ -531,18 +532,18 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
                 </a>
               ))}
               <div className="pt-3 pb-1 flex flex-col gap-2">
-                <a
-                  href="/login"
+                <Link
+                  to="/login"
                   className="flex items-center justify-center text-sm font-semibold text-ink min-h-[44px] border border-edge rounded-lg hover:border-edge-strong hover:text-white transition-colors"
                 >
                   Log in
-                </a>
-                <a
-                  href={registerHref()}
+                </Link>
+                <Link
+                  to={registerHref()}
                   className="flex items-center justify-center text-sm font-semibold bg-accent text-on-accent min-h-[44px] rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-colors"
                 >
                   Start free trial
-                </a>
+                </Link>
               </div>
             </div>
           </motion.div>
@@ -610,12 +611,12 @@ function Hero() {
           transition={{ duration: 0.5, delay: 0.48 }}
           className="flex flex-col xs:flex-row flex-wrap items-center justify-center gap-3 mb-16 w-full"
         >
-          <a
-            href={registerHref()}
+          <Link
+            to={registerHref()}
             className="inline-flex items-center justify-center gap-2 bg-accent text-on-accent font-bold text-base px-7 py-3.5 rounded-xl hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-all duration-150 shadow-neon-blue hover:shadow-lg hover:-translate-y-0.5 w-full xs:w-auto min-h-[48px]"
           >
             Start free trial <ArrowRight size={16} />
-          </a>
+          </Link>
           <a
             href="#how-it-works"
             onClick={(e) => {
@@ -834,7 +835,7 @@ function PricingSection() {
         {/* Error state */}
         {error && !loading && plans.length === 0 && (
           <div className="text-center py-12 text-muted text-sm">
-            Unable to load pricing. <a href="/pricing" className="text-accent underline">View full pricing page</a>
+            Unable to load pricing. <Link to="/pricing" className="text-accent underline">View full pricing page</Link>
           </div>
         )}
 
@@ -917,16 +918,26 @@ function PricingSection() {
                       ))}
                     </ul>
 
-                    <a
-                      href={plan.cta_href}
-                      className={`w-full text-center text-sm font-bold py-3 rounded-xl transition-all duration-150 ${
+                    {/* cta_href comes from /api/pricing/plans: internal paths
+                        navigate client-side, anything else stays a real anchor.
+                        The class literal lives ONCE — the size ratchet counts
+                        every copy of a numeric utility. */}
+                    {(() => {
+                      const ctaClass = `w-full text-center text-sm font-bold py-3 rounded-xl transition-all duration-150 ${
                         featured
                           ? 'bg-accent text-on-accent hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] shadow-neon-blue'
                           : 'border border-edge text-ink hover:border-edge-strong hover:text-white'
-                      }`}
-                    >
-                      {plan.cta}
-                    </a>
+                      }`;
+                      return plan.cta_href.startsWith('/') ? (
+                        <Link to={plan.cta_href} className={ctaClass}>
+                          {plan.cta}
+                        </Link>
+                      ) : (
+                        <a href={plan.cta_href} className={ctaClass}>
+                          {plan.cta}
+                        </a>
+                      );
+                    })()}
                   </motion.div>
                 </Reveal>
               );
@@ -1011,18 +1022,18 @@ function CTABand() {
             Paper trading is free forever.
           </p>
           <div className="flex flex-col xs:flex-row flex-wrap items-center justify-center gap-3 w-full">
-            <a
-              href={registerHref()}
+            <Link
+              to={registerHref()}
               className="inline-flex items-center justify-center gap-2 bg-gain text-on-accent font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--gain)_90%,transparent)] transition-all duration-150 shadow-neon-green hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
             >
               Create free account <ArrowRight size={16} />
-            </a>
-            <a
-              href="/register?plan=elite"
+            </Link>
+            <Link
+              to="/register?plan=elite"
               className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
             >
               Unlock Elite <Eye size={16} />
-            </a>
+            </Link>
           </div>
         </div>
       </Reveal>
@@ -1048,14 +1059,14 @@ function Footer() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 mb-12">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
-            <a href="/" className="flex items-center gap-2 mb-3 w-fit">
+            <Link to="/" className="flex items-center gap-2 mb-3 w-fit">
               <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
                 <Activity size={14} className="text-accent" />
               </div>
               <span className="text-lg font-bold text-strong">
                 HOPE<span className="text-accent">FX</span>
               </span>
-            </a>
+            </Link>
             <p className="text-xs text-muted leading-relaxed max-w-[220px]">
               AI-powered gold and forex trading platform. Institutional-grade tools for independent traders.
             </p>
@@ -1075,17 +1086,20 @@ function Footer() {
               ['/geopolitical',  'Geopolitical Risk'],
               ['/nuclear',       'AI Dashboard'],
               ['/signals',       'Market News'],
-            ] as [string, string][]).map(([h, l]) => (
-              <a
-                key={l}
-                href={h}
-                onClick={(e) => handleAnchorScroll(e, h)}
-                className="flex items-center gap-1.5 text-sm text-muted hover:text-ink transition-colors mb-2.5"
-              >
-                {l === 'Market News' && <Newspaper size={11} className="shrink-0" />}
-                {l}
-              </a>
-            ))}
+            ] as [string, string][]).map(([h, l]) => {
+              const itemClass = 'flex items-center gap-1.5 text-sm text-muted hover:text-ink transition-colors mb-2.5';
+              const label = (<>{l === 'Market News' && <Newspaper size={11} className="shrink-0" />}{l}</>);
+              // hash links smooth-scroll; internal routes navigate client-side
+              return h.startsWith('#') ? (
+                <a key={l} href={h} onClick={(e) => handleAnchorScroll(e, h)} className={itemClass}>
+                  {label}
+                </a>
+              ) : (
+                <Link key={l} to={h} className={itemClass}>
+                  {label}
+                </Link>
+              );
+            })}
           </div>
 
           {/* Company */}
@@ -1099,7 +1113,7 @@ function Footer() {
               ['/terms',      'Terms of service'],
               ['/privacy',    'Legal'],
             ] as [string, string][]).map(([h, l]) => (
-              <a key={l} href={h} className="block text-sm text-muted hover:text-ink transition-colors mb-2.5">{l}</a>
+              <Link key={l} to={h} className="block text-sm text-muted hover:text-ink transition-colors mb-2.5">{l}</Link>
             ))}
           </div>
 
@@ -1112,11 +1126,18 @@ function Footer() {
               ['/journal',                 'Trade journal'],
               ['/risk-calc',               'Risk calculator'],
               ['/onboarding',              'Getting started'],
-            ] as [string, string][]).map(([h, l]) => (
-              <a key={l} href={h} className="flex items-center gap-1 text-sm text-muted hover:text-ink transition-colors mb-2.5">
-                {l} {h.startsWith('mailto:') && <ExternalLink size={10} />}
-              </a>
-            ))}
+            ] as [string, string][]).map(([h, l]) => {
+              const itemClass = 'flex items-center gap-1 text-sm text-muted hover:text-ink transition-colors mb-2.5';
+              return h.startsWith('/') ? (
+                <Link key={l} to={h} className={itemClass}>
+                  {l}
+                </Link>
+              ) : (
+                <a key={l} href={h} className={itemClass}>
+                  {l} <ExternalLink size={10} />
+                </a>
+              );
+            })}
           </div>
         </div>
 
@@ -1132,7 +1153,7 @@ function Footer() {
               ['/docs',    'Docs'],
               ['/status',  'Status'],
             ] as [string, string][]).map(([h, l]) => (
-              <a key={l} href={h} className="text-xs text-faint hover:text-dim transition-colors">{l}</a>
+              <Link key={l} to={h} className="text-xs text-faint hover:text-dim transition-colors">{l}</Link>
             ))}
           </div>
         </div>

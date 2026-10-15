@@ -13,6 +13,7 @@
  */
 
 import React, { useState, useCallback, useMemo, useEffect, useRef, useId } from 'react';
+import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
@@ -512,13 +513,13 @@ function PositionRow({
       </td>
       <td className="px-cell-x py-cell-y">
         <div className="flex items-center gap-s2">
-          <a
-            href={`/positions/${encodeURIComponent(pos.id)}`}
+          <Link
+            to={`/positions/${encodeURIComponent(pos.id)}`}
             aria-label={`Inspect position ${pos.symbol} ${pos.id}`}
             className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-s2 py-s1 text-label font-semibold text-slate-300 hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             Inspect
-          </a>
+          </Link>
           <CloseBtn
             label="Close 50%"
             onClick={onPartialClose}

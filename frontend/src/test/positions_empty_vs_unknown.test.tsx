@@ -21,6 +21,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 
 import { useStore } from '../store';
@@ -30,7 +31,10 @@ function renderPanel() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <PositionsTable />
+      {/* Inspect is a router <Link> — the panel needs router context. */}
+      <MemoryRouter>
+        <PositionsTable />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

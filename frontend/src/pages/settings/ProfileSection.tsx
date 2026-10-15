@@ -1,6 +1,6 @@
 // settings/ProfileSection.tsx — Profile & account identity settings
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import type { ProfileSettings } from './types';
@@ -244,8 +244,8 @@ const ProfileSection: React.FC = () => {
             >
               <Rocket size="1em" aria-hidden /> Restart Onboarding
             </button>
-            <a
-              href="/docs"
+            <Link
+              to="/docs"
               style={{
                 padding: '8px 16px', borderRadius: 8,
                 background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.1)',
@@ -254,7 +254,7 @@ const ProfileSection: React.FC = () => {
               }}
             >
               <Library size="1em" aria-hidden /> Documentation
-            </a>
+            </Link>
           </div>
         </div>
       </Card>

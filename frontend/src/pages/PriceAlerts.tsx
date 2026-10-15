@@ -14,7 +14,7 @@
 
 import { PageShell } from '../components/system/PageShell';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../hooks/useApi';
 import { useStore, selectTriggeredAlerts, selectFeedLive } from '../store';
 import { LiveFeedNotice } from '../components/ui/LiveFeedNotice';
@@ -315,13 +315,13 @@ const PriceAlerts: React.FC = () => {
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginRight: 12 }}>
               Triggered {alert.trigger_count}×
             </div>
-            <a
-              href={`/alerts/${encodeURIComponent(alert.id)}`}
+            <Link
+              to={`/alerts/${encodeURIComponent(alert.id)}`}
               aria-label={`Inspect alert ${alert.name}`}
               className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
             >
               Inspect
-            </a>
+            </Link>
             <button
               onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(alert.symbol) } } })}
               style={{ background: 'rgb(var(--link-rgb) / 0.12)', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 6 }}

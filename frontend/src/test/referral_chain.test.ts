@@ -42,9 +42,12 @@ describe('referral chain', () => {
 
   it('every LandingPage register CTA carries the code', () => {
     const src = readCode('LandingPage.tsx');
-    // No bare href="/register" left — each must go through the helper.
+    // No bare href="/register" or to="/register" left — each must go through
+    // the helper (the CTAs are router <Link>s since the client-side-navigation
+    // pass, so the attribute is `to`, not `href`).
     expect(src).not.toMatch(/href="\/register"/);
-    expect(src.match(/href=\{registerHref\(\)\}/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(src).not.toMatch(/to="\/register"/);
+    expect(src.match(/(?:href|to)=\{registerHref\(\)\}/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
   });
 
   it('Affiliate shares a URL that attributes without a hop', () => {

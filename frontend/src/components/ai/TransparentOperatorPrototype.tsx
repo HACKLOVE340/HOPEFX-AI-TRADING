@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, Check, CircleAlert, Eye, Hand, Pause, Play, RotateCcw, ShieldCheck, UserRound, X } from 'lucide-react';
 
 type EvidenceState = 'measured' | 'degraded' | 'refused' | 'unmeasured' | 'unavailable';
@@ -40,7 +41,7 @@ export const TransparentOperatorPrototype: React.FC = () => {
     <div style={{ border: '1px solid var(--accent)', background: 'color-mix(in srgb, var(--accent-soft) 65%, transparent)', borderRadius: 10, padding: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <div><strong style={{ color: 'var(--text-strong)' }}>Prototype · transparent operator</strong><div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginTop: 4 }}>Local fixture only. No backend action, mutation, speech provider, or external tool is connected.</div></div>
-        <a href="/ai-core" style={{ color: 'var(--accent)', fontWeight: 800 }}>Exit prototype</a>
+        <Link to="/ai-core" style={{ color: 'var(--accent)', fontWeight: 800 }}>Exit prototype</Link>
       </div>
     </div>
 

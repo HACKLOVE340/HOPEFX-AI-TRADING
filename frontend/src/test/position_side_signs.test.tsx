@@ -45,6 +45,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 
 import { useStore } from '../store';
 import { PositionsTable } from '../components/panels/PositionsTable';
@@ -53,7 +54,11 @@ const renderPanel = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <PositionsTable />
+      {/* PositionsTable's Inspect control is a router <Link> — internal
+          navigation must never be a full page load. */}
+      <MemoryRouter>
+        <PositionsTable />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 };

@@ -229,7 +229,20 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
 
       const finalPath = window.location.pathname;
       const requests = [...requestLog];
-      const failedRequests = requests.filter((r) => (r.status >= 400 || r.status === 0) && !isHonest(r));
+      // A status-0 entry is a client-side abort (React StrictMode-style
+      // duplicate fetch or unmount cancellation). When the SAME url answered
+      // 2xx/3xx within the same visit, the page got its data — the 0 is the
+      // cancelled twin, not wiring rot. Anything else with status 0 is a
+      // genuine network failure and still counts.
+      const succeededPaths = new Set(
+        requests.filter((r) => r.status >= 200 && r.status < 400).map((r) => r.url.split('?')[0]),
+      );
+      const failedRequests = requests.filter(
+        (r) =>
+          (r.status >= 400 || r.status === 0) &&
+          !isHonest(r) &&
+          !(r.status === 0 && succeededPaths.has(r.url.split('?')[0])),
+      );
       const expectedRedirect = route.path in EXPECTED_REDIRECTS;
       const redirected = finalPath !== probePath && !expectedRedirect;
 

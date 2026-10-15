@@ -561,14 +561,14 @@ const PositionsTable: React.FC = () => {
                   The row handler is unchanged; this makes the destination
                   addressable. Same pattern as PositionsTable's "Inspect". */}
               <td style={s.td}>
-                <a
-                  href={`/positions/${encodeURIComponent(p.id)}`}
+                <Link
+                  to={`/positions/${encodeURIComponent(p.id)}`}
                   aria-label={`Inspect position ${p.symbol}`}
                   className="inline-flex items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-body)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   onClick={(e) => e.stopPropagation()}
                 >
                   Inspect
-                </a>
+                </Link>
               </td>
             </tr>
           ))}
