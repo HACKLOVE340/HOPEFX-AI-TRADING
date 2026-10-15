@@ -12,6 +12,249 @@ committed artefact. The click-sweep (`browser/drilldown.mjs` → `drilldown/dril
 `analyze-drilldown.py` → `drilldown/SUMMARY.md`) is the open measurement: it is **resumable per route**
 and checkpoints after every page.
 
+> **SUPERSEDED 2026-10-15 — read §0 first.** Everything above this line describes the 2026-10-12
+> position (branch name, register scope, tip SHA, open measurement). §0 below is the verified
+> current state, measured 2026-10-15 at `a1e4036` in a fresh Arena sandbox. Sections 1–6b are
+> kept as history, with their original dates.
+
+---
+
+## 0. Current state — 2026-10-15 checkpoint (session handover)
+
+Measured 2026-10-15 (UTC) in a fresh Arena sandbox. Every figure in this section was re-verified
+on that date against the working tree, the remote, or a live instrument — commands and results in
+§0.7. Nothing here is copied forward from the 2026-10-12/13 sections without re-checking.
+
+### 0.1 Instructions, approved scope, restrictions
+
+- **Programme instruction (owner, 2026-10-13, still standing):** findings are FIXED, not only
+  reported (§6 below). Fixes land on the session branch with report and fix kept distinguishable;
+  no fix is claimed without an injected defect that proves the control can fail, or a measurement.
+  Audit output lives under `audit-2026-10/` and is committed and pushed every checkpoint so a
+  sandbox reset cannot destroy it (owner instruction of 2026-10-12, §1 below).
+- **This checkpoint's instruction (owner, 2026-10-15):** preserve the work before the chat's
+  context limit — inspect tree/untracked/unpushed state, fetch the remote branch without
+  overwriting local work, add this dated current-state section, reconcile it with recent commits,
+  `FINDINGS.md` and `IMPLEMENTATION-BACKLOG.md`, regenerate `REMAINING.md` **through its script**
+  (never by hand), stage intended files explicitly, run required checks, commit and push to the
+  session's Arena branch, verify the checkpoint on the remote. Preserve unfinished work without
+  pretending it is complete.
+- **Restrictions (unchanged, enforced today):** no merge to main, no deploy, no live/real-money
+  trading, no model retrain or promotion, no weakening of safety controls, no redesign of approved
+  UI, no bypassing gates (`--no-verify` never used), no force-push, no discarding changes, no
+  overwriting newer remote work.
+
+### 0.2 Branch and remote topology — changed since §1; read before any git operation
+
+- **The session branch changed name.** The prior branch `arena/ba94b376-hopefx-ai-trading` still
+  exists on origin at `a1e4036` (fetched explicitly 2026-10-15; tip verified identical to local
+  HEAD). The current Arena session works on **`arena/340fc2bc-hopefx-ai-trading`**, created at the
+  same commit `a1e4036`; this checkpoint is committed and pushed **there**, and the session pushes
+  to no other branch. Successor: continue on `arena/340fc2bc-hopefx-ai-trading`.
+- **No unpushed or unfinished work existed before this checkpoint.** Working tree clean at
+  `a1e4036`, no untracked files, no ignored-but-important local artifacts (fresh clone), local
+  HEAD == remote `ba94b376` tip. Everything from prior sessions is on the remote.
+- **The clone is shallow.** Both tips were shallow boundaries at clone time; `git merge-base`
+  reports "no common ancestor" until you deepen. `git fetch --deepen 120 origin` (safe, run today)
+  restored the arena-side history: **135 commits** from the fork, oldest `445f5a8` (2026-10-12
+  15:35) to newest `a1e4036` (2026-10-15 04:36). Merge-base with `origin/main` is `801245b` — the
+  audited commit named in the header.
+- **`origin/main` = `83e76bb`, 2 commits ahead of the fork** (`941e967` unify canonical quotes /
+  provider fallbacks; `83e76bb` document guarded ML retraining). The arena branch has **not**
+  merged or rebased onto them; reconciling with main is an owner decision, not done here.
+- **SHA hygiene:** the chain `8f39c4d → d82b93e → … → 034c6db` cited in §1 does **not** exist on
+  any reachable ref — those SHAs were superseded by the §5b rebase recovery. The authoritative
+  list is `git log --oneline origin/main..HEAD` after deepening. Verify any historical SHA with
+  `git cat-file -e` before citing it. The chain that **is** reachable starts
+  `801245b → 445f5a8 → 7fbb709 → e743063 → 7eee903 → b166dc9` as §1's header said.
+- The repo's only open PR is **#385** (`codex/scale-concurrency-20261013`) — not this
+  programme's; leave it alone.
+
+### 0.3 Completed work and commit references (reconciled with the registers)
+
+Register state today (live `GET /review/summary.json`, read at 08:26 UTC): **92 index rows · 83
+done · 7 confirmed · 2 open · 0 awaiting**; the register carries **F-31…F-148** and **MC-1…MC-20**.
+`REMAINING.md` (regenerated today, byte-identical to the committed file) lists the 9 unclosed rows
+and the 21 backlog sections with no FIXED marker — that file, not this section, is the live list.
+
+Most recent commits (newest first; full detail in each message and in
+`IMPLEMENTATION-BACKLOG.md` §"2026-10-15 continuation" / §"2026-10-15 verified continuation"):
+
+| commit | what it closed | evidence |
+|---|---|---|
+| `a1e4036` (2026-10-15 04:36) | vendored private braces runtime (`frontend/vendor/braces/lib/**`) tracked despite the global `lib/` gitignore; regression added | `tests/unit/test_private_dependency_survives_checkout.py` — re-run today, 1 passed |
+| `ddf2a15` (04:34) | F-144 (selector-parser 7.1.6, private braces `3.0.3-hopefx.1` patch with hashes + upstream tests, dashboard brace-expansion 5.0.12), F-45 (pool-owner-loop reads, uncapped public aggregates), F-145 (stale chat context), F-146 (audit-error false greens), F-147 (multidict/oauthlib/werkzeug security pins), F-148 (staged-secret/worktree bypass) | `audit-2026-10/evidence/f144-*.json`, `f146-audit-error-control.json`, `f147-python-security-refresh.json`, `f148-secret-index-control.json`, `f45-public-{before,after}-owner-fix.json`; verification counts in the commit message (frontend 271 files / 4 410 tests; 787 + 109 + 77 focused backend/dependency/review cases — run in the prior sandbox, **not** re-run today) |
+| `b98d95b` (02:06) | F-41/F-143 trade blotter operable without broadening close scope | `evidence/f143-controls.json`, `f41-trade-*.json`, `trade-blotter-{light,dark}.json` |
+| `587c0d1` | F-141/F-142 real pre-trade limits, breach listening restored, dashboard drill-through proven | `evidence/trade-preflight-{light,dark}.json`, `f187-drill-through-injections.json` |
+| `13453e7` | F-140 build stamp on screen; dashboard visual pass finished | commit message + prior evidence frames |
+| `b2e01d8`, `f55e256`, `9dfaec1` | F-139 landing command strip + sortable blotter; landing draws; refusal is not a zero | evidence frames in `b2e01d8`/`f55e256` |
+| `1297c45` | F-137 + MC-19/MC-20 leaderboard ranks from the durable store; route inventory stopped inventing a defect | register rows + `routes.tsv` regeneration notes |
+| `67f1ca3` | F-131…F-136 (page reading fields its API never sent, flag with two defaults, refusal reported as fault, fill path) | register rows |
+
+Earlier waves — the colour campaign (F-103…F-127, censuses in `evidence/README.md`), WP-01…WP-13,
+F-46/F-33 closures — are all in `git log origin/main..HEAD` and reconciled in the backlog's
+evidence manifest (§5) and plain-spoken unfinished list (§6).
+
+### 0.4 The exact task at this checkpoint
+
+- **The checkpoint itself was the only task underway.** At the start of this session the working
+  tree was clean at `a1e4036`: no unfinished edits, no unpushed commits, no partial merge, no
+  in-flight instrument runs. The prior engineering task (dependency-chain remediation + private
+  runtime tracking) was **completed and pushed** as `ddf2a15` + `a1e4036`.
+- Files affected by this checkpoint: `audit-2026-10/HANDOVER.md` (this §0) and
+  `audit-2026-10/REMAINING.md` (regenerated through `build_remaining.py`; output was
+  **byte-identical** to the committed file, so it carries no diff — the regeneration is recorded
+  as a check in §0.7, not as a change).
+- There is **no half-finished code anywhere**. Do not go looking for one; the open work is the
+  backlog in §0.5, not an interrupted edit.
+
+### 0.5 Outstanding defects, blockers, pending decisions
+
+1. **9 register rows not closed** — F-111 (PARTLY FIXED; blocked on the owner's dark-subtree
+   decision), F-79 (open workstream: the unreferenced write routes are measured, not yet
+   behaviour-audited), and seven `confirmed` rows awaiting fix scheduling: F-34, F-35, F-36, F-37,
+   F-40, F-41, F-50. Details and Class cells: `REMAINING.md` fix-list.
+2. **21 backlog sections with no FIXED marker** (`REMAINING.md` lists them) — each is
+   built-and-unverdicted, approved-and-unbuilt, or an owed reconciliation.
+3. **Owner decisions outstanding** (never take these unilaterally): F-111 dark subtrees (declared
+   palette vs follow theme); WP-10 saved views verdict; biometric authorization — four scoping
+   questions asked and skipped, design committed and unbuilt until answered.
+4. **Six upstream-unfixed advisory pairs** (chromadb / ecdsa / nltk lineage) remain explicit
+   implementation work — carried in F-147 and the backlog's 2026-10-15 section; no policy pass or
+   local npm patch clears them.
+5. **NEW today — repo-wide ruff gate does not hold at HEAD.** `ruff check .` reports **113 errors
+   across 44 files**: 69 in `audit-2026-10/` instrument scripts, 43 in `tests/`, 1 in
+   `deployments/`. Identical under the hook-pinned ruff **0.16.0** and the venv's **0.17.0**
+   (`requirements-ci.txt` pins only `ruff>=0.9.0`), so this is pre-existing at `a1e4036`, not
+   version drift and not introduced by this checkpoint. The pre-commit ruff hook is file-scoped,
+   which is why prior commits passed. 46 of the 113 are auto-fixable, but **do not run `--fix`
+   blindly across `audit-2026-10/inject_*` harnesses** — there the "wrong-looking" code is the
+   deliberate defect. Triage (fix vs scoped gate vs noqa-with-reason) is an open decision for the
+   next session; reproduce with `.venv/bin/ruff check . --statistics`.
+6. **NEW today (minor) — unbanked ratchet progress.** `scripts/frontend_colour_ratchet.py --check`
+   passes but reports **567 literals vs the banked 568**: one literal of progress is unbanked.
+   Banking (`--adopt`) changes `docs/FRONTEND_COLOUR_DEBT.json` and would move `REMAINING.md`'s
+   quoted figure — deliberately left for the next frontend fix session, not done inside a
+   docs-only checkpoint.
+7. **Old §4 items:** F-46 and F-33 references there are closed (`36fe30d`, `6f4655d`); items tied
+   to the dead 2026-10-12 sandbox environment are moot. Still standing: the **unit-suite
+   denominator** (a complete full-suite pytest run has never finished in any session — timed out
+   at 42 % on 2026-10-12; not run today either), the never-covered areas (physical devices,
+   endpoint-level authz beyond UI paths, load, i18n, a11y beyond contrast, credentialed pages),
+   and the standing rule: **no claim of "all bugs found" is made**.
+
+### 0.6 Important decisions, failed approaches, traps (additions to §3b/§6b, which still apply)
+
+- **`build_remaining.py --check` requires the backend up on :8000.** The "running app's own
+  counts" row is read live; with the app down it renders "not read" and `--check` reports *stale*
+  even when the file matches every other source — observed today (first `--check` failed while the
+  app was mid-startup; after startup the regeneration was byte-identical and `--check` passed).
+  Boot first (§0.8), then check/regenerate.
+- **Fresh-sandbox venv trap: `ed25519-blake2b` cannot build.** No `Python.h` (python3-dev absent,
+  no apt egress in the Arena sandbox). It is only a transitive dependency of `hdwallet` (a pure
+  wheel). Workaround used today: install `requirements-ci.txt` with the `hdwallet` line filtered
+  out, then `pip install --no-deps "hdwallet>=3.6.1,<4.0.0"`. Anything needing real ed25519 key
+  operations will skip or fail — nothing today needed it; `tests/unit/test_crypto_deposit_addresses_are_real.py`
+  imports hdwallet and may now exercise paths that need the missing C extension.
+- **`APP_ENV=development` boot auto-runs `scripts/bootstrap_dev.py`**: writes `.env` (gitignored),
+  seeds superadmin/admin/trader into SQLite `hopefx.db`, **installs the git hooks** (pre-commit +
+  commit-msg), and builds the frontend into `static/` (vite 8.1.0, green today). All artifacts are
+  gitignored; the tree stayed clean. Know this happens — the commit gate in this sandbox is live
+  because bootstrap installed it.
+- **Shallow-clone trap:** ancestry claims (`merge-base`, "commit missing") are wrong until
+  `git fetch --deepen`. See §0.2.
+- **The global `lib/` gitignore rule silently ate a vendored runtime** (`frontend/vendor/braces/lib/`
+  left out of `ddf2a15`); caught by a tracked-file check and fixed in `a1e4036` with the narrow
+  `!frontend/vendor/braces/lib/**` exception plus a git-archive regression. Lesson now encoded in
+  that test: "committed" means **in the index of a fresh checkout**, validated through
+  `git archive`, never a warm working copy.
+- **Commit-message gate:** `deployment/change_records.py` has no tier entry for `audit-2026-10/`,
+  so commits touching it are `unknown`-tier and **must carry an `Expected-Effect:` trailer**
+  (advisory-WARN by default, but include it always — every recent commit does).
+- Failed approaches already recorded and still true: the digit-stripping drill-down detector
+  (§3, F-29), the one-palette-for-three-themes parser and whole-document counters (§3b), the
+  22-page/64-click superseded run, census files quoted across builds (§6b), `/tmp` as an evidence
+  store (§1).
+
+### 0.7 Checks actually run for this checkpoint (2026-10-15) — and checks NOT run
+
+Run today, in the sandbox, venv `python` on PATH, `PYTHONPATH=.`:
+
+| check | command | result |
+|---|---|---|
+| live register counts | `curl -s http://127.0.0.1:8000/review/summary.json` | `findings 92 · done 83 · confirmed 7 · open 2 · awaiting 0` — agrees with `REMAINING.md` |
+| REMAINING.md regeneration | `python audit-2026-10/build_remaining.py` then `--check` | wrote 81 lines, **byte-identical** to the committed file; `--check` → "matches its sources" |
+| doc figures | `python scripts/doc_metrics.py --check` | 13 living documents · 40 stated figures · **0 drifted** |
+| colour ratchet | `python scripts/frontend_colour_ratchet.py --check` | pass — 567 literals / 87 files vs baseline 568 (unbanked progress, §0.5.6) |
+| gate evidence | `python scripts/gate_evidence.py --check` | **43 gates · 43 proven able to fail · 0 unproven** |
+| backlog report | `python scripts/backlog_report.py` | 233/233 spec capabilities live, evidence resolves; 24 flagged no-caller rows (a screen, not a verdict); 343 docs registered / 196 without owner / 0 stale refs |
+| private-runtime regression | `python -m pytest tests/unit/test_private_dependency_survives_checkout.py -q` | **1 passed** (1.13 s) |
+| repo-wide lint | `ruff check .` (0.17.0 and 0.16.0) | **113 pre-existing errors** — §0.5.5; none in files this checkpoint touches |
+| changed-file hooks | `pre-commit run --files audit-2026-10/HANDOVER.md` | see the checkpoint commit's own record; detect-secrets excludes `.md` by config |
+| commit gate | `git commit` with installed hooks, **no `--no-verify`** | ran at commit time (pre-commit + commit-msg/change-record) |
+
+**Explicitly NOT run today** (state this honestly in any report): the full pytest suite (the
+prior full-verification figures — frontend 271 files / 4 410 tests, 787 + 109 + 77 focused backend
+cases — are `ddf2a15`'s, executed in the prior sandbox); frontend `vitest`/`tsc`/`eslint` (the
+vite production build ran green via bootstrap, tests did not); `pre-commit run --all-files` (its
+coverage gate would pytest every production module — hours; the file-scoped hooks plus the
+installed commit gate ran instead); every browser instrument (dark census, click sweep, pixel
+pass, narrow viewports — all still open per `REMAINING.md`; the headless-Chromium harness
+`/tmp/al2023` libs and `browser/node_modules` do not exist in this sandbox); Redis-backed suites
+(no `redis-server` installed — fallbacks only, kill-switch latch check logged non-fatal).
+
+### 0.8 Environment as rebuilt today (local-only artifacts; no secrets committed)
+
+```bash
+cd /home/user/HOPEFX-AI-TRADING
+# 1. venv (the ed25519-blake2b workaround from §0.6 — no Python.h in this image)
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip setuptools wheel
+grep -v -i "^hdwallet" requirements-ci.txt > /tmp/requirements-ci-nohdwallet.txt
+.venv/bin/python -m pip install -r /tmp/requirements-ci-nohdwallet.txt
+.venv/bin/python -m pip install --no-deps "hdwallet>=3.6.1,<4.0.0"
+.venv/bin/python -m pip install "pre-commit>=4.1.0,<5.0.0"
+# 2. deepen the shallow clone BEFORE any ancestry claim (§0.2)
+git fetch --deepen 120 origin
+git fetch origin arena/ba94b376-hopefx-ai-trading   # prior branch tip check
+# 3. backend — bootstrap runs automatically, seeds users, installs git hooks, builds static/
+export PATH="$PWD/.venv/bin:$PATH" PYTHONPATH="$PWD"
+export SECURITY_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"  # ephemeral, never tracked
+APP_ENV=development RATE_LIMIT_DEFAULT_ENABLED=false \
+  .venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000
+# 4. only with the app up: regenerate/check REMAINING.md (§0.6 trap)
+python audit-2026-10/build_remaining.py --check
+```
+
+Local-only artifacts now on disk, **all gitignored, none to be committed**: `.env` (dev seed
+credentials — never copy into tracked files or chat), `hopefx.db`, `logs/`, `static/` (today's
+vite build), `frontend/node_modules/`, `.venv/`, `.git/hooks/{pre-commit,commit-msg}` (installed
+by bootstrap — keep them; committing without them would bypass the mandated gate). No Redis in
+this sandbox. Kill switch: env override `0` — not armed; no trading path was exercised. The
+generated `SECURITY_JWT_SECRET` lived only in the server process environment.
+
+### 0.9 The precise next action for the successor
+
+1. **Verify this checkpoint landed:** `git ls-remote origin arena/340fc2bc-hopefx-ai-trading` must
+   show the checkpoint commit whose parent is `a1e4036` (the SHA is in the push record / Arena
+   session; it is deliberately not written inside its own commit). Continue on that branch; do not
+   push to `arena/ba94b376-hopefx-ai-trading` or `main`.
+2. **Rebuild the environment** exactly as §0.8 (including the deepen and the hdwallet workaround),
+   then re-run the §0.7 check battery as the baseline — each is minutes, not hours.
+3. **Pick the next fix from `REMAINING.md`**, not from memory: the seven `confirmed` rows
+   (F-34/35/36/37/40/41/50) each map to backlog work packages; F-79 needs the per-route behaviour
+   audit of the unreferenced write routes; **F-111, WP-10 and biometric scoping are owner
+   decisions — ask, do not choose.**
+4. **Triage the ruff state (§0.5.5)** before relying on the repo-wide lint gate, and bank the
+   colour-ratchet progress (§0.5.6) at the next frontend fix.
+5. If a sandbox reset happens mid-session, §5b's recovery recipe still applies — with the branch
+   name updated to `arena/340fc2bc-hopefx-ai-trading` and the shallow-clone note from §0.2.
+6. Standing exclusions: no merge, no deploy, no retrain/promote, no live trading, no weakened
+   safety controls, no approved-UI redesign; `origin/main`'s 2 newer commits stay unreconciled
+   until the owner decides.
+
+---
+
 ### Where the work stands (end of the 2026-10-12 session)
 
 | Area | State |
