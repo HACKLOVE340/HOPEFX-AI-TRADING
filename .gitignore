@@ -36,6 +36,9 @@ lib/
 lib64/
 # Source lib directories inside frontend packages are not Python venvs
 !frontend/src/lib/
+# Private, attested dependency runtime source is not a Python build directory.
+!frontend/vendor/braces/lib/
+!frontend/vendor/braces/lib/**
 !dashboard/src/lib/
 parts/
 sdist/

@@ -6263,7 +6263,10 @@ repository-wide alert set · **Status at first measurement:** OPEN; remediation 
   `npm run security:patches`; source/exploit/corpus controls remain mandatory. The package is a
   maintained private patch, not an assertion of universal input safety or an upstream 3.0.4.
 - **Clean install:** isolated `npm ci --ignore-scripts` plus all four security/compatibility files
-  passes **787** cases. No postinstall edit of node_modules or hidden local patch is required.
+  passes **787** cases. A final tracked-file check then caught the old global `lib/`
+  ignore rule excluding the vendored runtime from Git. The initial warm-copy install was not
+  sufficient checkout proof. A narrow ignore exception plus a regression requiring **every
+  attested runtime/fixture file to be tracked** fixes it; final verification uses a Git archive. No postinstall edit of node_modules or hidden local patch is required.
 - **Second npm workspace:** dashboard had a 5.0.9 brace-expansion override, affected by three
   advisory IDs. It is now **5.0.12**; audit **1 affected entry → 0**, and the dashboard builds in
   an isolated copy. Its legacy bundle was not deployed over the primary app.

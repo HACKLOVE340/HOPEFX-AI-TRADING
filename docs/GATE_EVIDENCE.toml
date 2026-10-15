@@ -941,7 +941,7 @@ injected = "Inject error objects, absent reports/metadata, a failed producer, a 
 id = "private_braces_depth_budget"
 kind = "runtime_guard"
 runs = "frontend/vendor/braces/lib/depth-guard.js:assertParserDepth; assertAstDepth; frontend/package.json:security:patches"
-evidence = "frontend/src/test/braces_depth_security.test.ts; frontend/src/test/braces_upstream_compatibility.test.ts; audit-2026-10/prove-braces-patch.cjs"
+evidence = "frontend/src/test/braces_depth_security.test.ts; frontend/src/test/braces_upstream_compatibility.test.ts; audit-2026-10/prove-braces-patch.cjs; tests/unit/test_private_dependency_survives_checkout.py"
 injected = "The unpatched package exhausts the default JS stack on a 9603-character pattern under its 10000-character cap; 12 of the initial 14 cases fail before repair. The maintained patch passes 16 depth/consumer/integrity cases and 765 unmodified upstream compatibility cases. Five source-copy mutations expose missing parser/AST checks or an ineffective budget, source hashes remain unchanged. CI runs the actual tests as npm does not assess local file dependency contents. This is a private version, not a claimed upstream patched release."
 
 [[gate]]

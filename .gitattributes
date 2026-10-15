@@ -4,3 +4,6 @@ frontend/vendor/braces/** text eol=lf
 # These two upstream fixture files include an attested final empty line.
 frontend/vendor/braces/upstream-test/bash-compiled-ranges.js whitespace=-blank-at-eof
 frontend/vendor/braces/upstream-test/bash-compiled-sets.js whitespace=-blank-at-eof
+
+# Retain the same attested upstream EOF in the minimally patched runtime.
+frontend/vendor/braces/lib/stringify.js whitespace=-blank-at-eof
