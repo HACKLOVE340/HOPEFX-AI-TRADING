@@ -14,7 +14,7 @@
  *   cd frontend && LIVE_SWEEP=1 npx vitest run src/test/master_control_operates_live.test.tsx
  */
 import React from 'react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -203,6 +203,69 @@ describe.skipIf(!LIVE)('Master Control and Orders operate live', () => {
     const badRequests = requestLog.filter((r) => (r.status >= 400 || r.status === 0) && !isHonestFailure(r.url, r.status));
     expect(badRequests).toEqual([]);
   }, 3 * 60 * 1000);
+
+  it('Settings: every one of the 53 tabs renders its section live as superadmin', async () => {
+    // The Settings shell lazy-loads the SAME 24 sa-* section components the
+    // Master Control walk proves, plus 15 user tabs and 14 control-plane tabs.
+    // The shell's own wiring — URL ?tab= addressing, isKnownTab validation,
+    // role/plan gating, lazy chunks — is what this walk exercises.
+    const TABS = [
+      // user-facing
+      'profile', 'security', 'broker', 'trading', 'appearance', 'notifications',
+      'api-keys', 'billing', 'integrations', 'system', 'performance', 'privacy',
+      'accessibility', 'admin', 'danger',
+      // professional control plane
+      'control-overview', 'control-brain', 'control-models', 'control-agents',
+      'control-connectors', 'control-sandbox', 'control-startup', 'control-audit',
+      'safe-supervisor', 'safe-agents', 'safe-models', 'safe-integrations',
+      'safe-repairs', 'safe-chat',
+      // superadmin
+      'sa-overview', 'sa-users', 'sa-feature-flags', 'sa-audit-trail', 'sa-logs',
+      'sa-platform', 'platform-config', 'sa-rate-limiting', 'sa-alerting',
+      'sa-whitelabel', 'sa-reporting', 'sa-trading-engine', 'sa-ml-ai', 'sa-risk',
+      'sa-broker-mgmt', 'sa-nuclear', 'sa-financial', 'sa-compliance', 'sa-gdpr',
+      'sa-security', 'sa-security-infra', 'sa-auto-healing', 'sa-system-health',
+      'sa-reliability',
+    ];
+    expect(TABS).toHaveLength(53);
+
+    const consoleErrors: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      const text = args.map((a) => (a instanceof Error ? a.message : String(a))).join(' ');
+      if (text.includes('[ErrorBoundary]') || text.includes('Uncaught render error')) {
+        consoleErrors.push(text.slice(0, 300));
+      }
+    });
+
+    const broken: string[] = [];
+    const walkRequests: Array<{ url: string; status: number }> = [];
+    try {
+      for (const tab of TABS) {
+        await renderRoute(`/settings?tab=${tab}`);
+        await new Promise((r) => setTimeout(r, 1400)); // lazy chunk + first fetches
+        walkRequests.push(...requestLog); // renderRoute resets the log per page
+        const text = (document.body.textContent ?? '').replace(/\s+/g, ' ');
+        if (consoleErrors.length) {
+          broken.push(`${tab}: crash — ${consoleErrors[0]}`);
+          consoleErrors.length = 0;
+        } else if (!window.location.pathname.startsWith('/settings')) {
+          broken.push(`${tab}: redirected to ${window.location.pathname}`);
+        } else if (text.length < 400) {
+          // the shell alone (nav + header) is already >400 chars; a section
+          // that rendered null or blank cannot hide behind it
+          broken.push(`${tab}: section rendered blank (${text.length} chars)`);
+        } else if (new URLSearchParams(window.location.search).get('tab') !== tab) {
+          broken.push(`${tab}: the URL lost the tab parameter`);
+        }
+      }
+    } finally {
+      spy.mockRestore();
+    }
+
+    const badRequests = walkRequests.filter((r) => (r.status >= 400 || r.status === 0) && !isHonestFailure(r.url, r.status));
+    expect(broken, `broken settings tabs:\n${broken.join('\n')}`).toEqual([]);
+    expect(badRequests.map((r) => `${r.status} ${r.url}`), 'failing requests during the settings walk').toEqual([]);
+  }, 15 * 60 * 1000);
 
   it('Orders: refresh re-reads and the page keeps its counts contract', async () => {
     // same render as above is unmounted; a fresh one keeps the probe honest

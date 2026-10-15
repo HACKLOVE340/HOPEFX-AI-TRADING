@@ -165,8 +165,11 @@ export const Select: React.FC<SelectProps> = ({ options, style, ...props }) => (
       ...style,
     }}
   >
-    {options.map((o) => (
-      <option key={o.value} value={o.value}>{o.label}</option>
+    {/* index-suffixed key: callers build options from live data, where two
+        entries can share a value — a bare value key then collides. Option
+        lists never reorder mid-session. */}
+    {options.map((o, i) => (
+      <option key={`${o.value}-${i}`} value={o.value}>{o.label}</option>
     ))}
   </select>
 );
