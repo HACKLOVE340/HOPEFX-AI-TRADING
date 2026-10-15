@@ -115,12 +115,46 @@ class TestTheTwoReadersAgree:
             "read is silently neither fixed nor open"
         )
 
-    def test_rows_inside_the_provenance_comment_are_not_counted(self) -> None:
-        """The stray copies of rows 54–58 are a record, not register rows."""
-        register = (REPO / "audit-2026-10" / "FINDINGS.md").read_text(encoding="utf-8")
-        assert "<!--" in register, "the provenance comment is gone; this guard is now moot"
-        ranks = [r["rank"] for r in _findings_rows(REPO)]
-        assert len(ranks) == len(set(ranks)), f"duplicate ranks read: {sorted(ranks)[:5]}…"
+    def test_rows_inside_the_provenance_comment_are_not_counted(self, tmp_path) -> None:
+        """Test comments themselves, not uniqueness of unrelated live rank/IDs.
+
+        The live register has distinct findings with colliding ranks/IDs. An
+        assertion that all ranks are unique is not a comment-exclusion control.
+        """
+        register = tmp_path / "audit-2026-10" / "FINDINGS.md"
+        register.parent.mkdir()
+        register.write_text(
+            "| 1 | **F-43** current finding | **FIXED** | measured |\n"
+            "<!-- provenance only\n"
+            "| 1 | **F-43** current finding | **FIXED** | measured |\n"
+            "-->\n"
+        )
+        rows = _findings_rows(tmp_path)
+        assert len(rows) == 1
+        assert rows[0]["title"] == "current finding"
+
+    def test_different_findings_with_colliding_ids_are_not_discarded(self, tmp_path, monkeypatch) -> None:
+        import build_remaining as br
+
+        register = tmp_path / "audit-2026-10" / "FINDINGS.md"
+        register.parent.mkdir()
+        register.write_text(
+            "| 81 | **F-139** missing page operation | **FIXED** | measured |\n"
+            "| 81 | **F-139** empty equity curve | **FIXED** | different defect |\n"
+        )
+        monkeypatch.setattr(br, "REGISTER", register)
+        rows = br.register_rows()
+        assert len(rows) == 2, "a colliding label is not a duplicate finding"
+        assert [r.ident for r in rows] == ["F-139", "F-139"]
+        assert "missing page operation" in rows[0].title
+        assert "empty equity curve" in rows[1].title
+
+    def test_an_absent_register_is_not_a_clean_empty_list(self, tmp_path, monkeypatch) -> None:
+        import build_remaining as br
+
+        monkeypatch.setattr(br, "REGISTER", tmp_path / "audit-2026-10" / "FINDINGS.md")
+        with pytest.raises(br.Unreadable):
+            br.register_rows()
 
 
 class TestTheServedDocumentIsCurrent:

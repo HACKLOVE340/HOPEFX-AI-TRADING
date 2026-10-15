@@ -922,3 +922,10 @@ kind = "runtime_guard"
 runs = "api/trading.py:get_risk_limits"
 evidence = "tests/unit/test_risk_limits_route_states_the_limits.py"
 injected = "Inject a failed, missing or malformed positions read; a failed account read; absent, zero, boolean, NaN and infinite equity; an unmarked position; dict-shaped broker positions; and overflowing notionals. Sixteen assertions failed before repair. Unknown positions remain null, independent successful reads survive, a partial sum is not called the whole book or its largest position, balance cannot be relabelled equity, and a confirmed empty list alone produces zero exposure. Display-only: the endpoint does not replace the order gate."
+
+[[gate]]
+id = "filtered_position_close_scope"
+kind = "runtime_guard"
+runs = "frontend/src/lib/positions.ts:positionBatchUnchanged; frontend/src/components/panels/PositionsTable.tsx:handleCloseDisplayed"
+evidence = "frontend/src/test/trade_positions_are_operable.test.tsx; tests/unit/test_filtered_position_close_probe.py"
+injected = "The old symbol-scoped confirmation demonstrably calls closeAllPositions and fails the dedicated regression. Inject a size change, stale feed before confirmation and mid-batch, later-position size change, a newly arrived position, a partial failure, and a malformed recovery list. The implementation must bind the reviewed IDs, recheck before every send, stop instead of retrying an unknown outcome, and keep failed/unattempted rows. Two mid-batch assertions failed before the per-send guard. Four source-copy mutations also force the register probe off FIXED; absent sources remain UNVERIFIED. Financial effects are mocked in tests; the live walkthrough reviews and cancels, never confirms a close."

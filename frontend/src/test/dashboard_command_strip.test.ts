@@ -98,6 +98,13 @@ describe('totals that must carry their denominator', () => {
     expect(partial.complete).toBe(false);
   });
 
+  it('does not guess long exposure when direction was not reported', () => {
+    const total = netExposure([pos({ size: 1, current_price: 100, side: undefined, direction: undefined })]);
+    expect(total.sum).toBeNull();
+    expect(total.measured).toBe(0);
+    expect(total.complete).toBe(false);
+  });
+
   it('sizes exposure from the marks it has, and says how many positions that is', () => {
     const positions = [
       pos({ id: 'a', size: 2, current_price: 100, unrealized_pnl: 5 }),

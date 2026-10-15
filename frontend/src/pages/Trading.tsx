@@ -137,6 +137,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
 
       {/* Symbol selector */}
       <select
+        aria-label="Trading instrument"
         value={symbol}
         onChange={(e) => setSymbol(e.target.value)}
         className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-slate-200 focus:outline-none focus:border-accent cursor-pointer"

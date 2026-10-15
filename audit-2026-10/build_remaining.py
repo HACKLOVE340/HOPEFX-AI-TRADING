@@ -42,15 +42,13 @@ BACKLOG: Final = AUDIT / "IMPLEMENTATION-BACKLOG.md"
 STATUS_RE: Final = re.compile(
     r"\*\*(FIXED[^*]*|PART[ -]FIXED[^*]*|PARTLY FIXED[^*]*|MEASURED[^*]*|OPEN[^*]*|LANDED[^*]*|AWAITING[^*]*)\*\*"
 )
-ROW_RE: Final = re.compile(r"^\| (\d+) \|")
-ID_RE: Final = re.compile(r"\*\*((?:F|WP|MC|DEV|GEO|EXT)-\d+)\*\*")
 
 #: The classifier the platform itself uses, imported rather than re-implemented.
 #: Two rules for "is this row closed" is how a document ends up disagreeing with
 #: the app that renders it — the first draft of this script counted 39 closed
 #: where `/review/summary.json` counted 43, and both were "right" about different
 #: questions. One implementation, or the number is not a number.
-from core.review_surfaces import _status_kind, class_cell  # noqa: E402  (path set below)
+from core.review_surfaces import _findings_rows, _status_kind  # noqa: E402  (path set below)
 
 
 class Unreadable(RuntimeError):
@@ -59,7 +57,8 @@ class Unreadable(RuntimeError):
 
 def read(path: Path) -> str:
     if not path.exists():
-        raise Unreadable(f"{path.relative_to(REPO)} is missing")
+        shown = path.relative_to(REPO) if path.is_relative_to(REPO) else path
+        raise Unreadable(f"{shown} is missing")
     return path.read_text(errors="ignore")
 
 
@@ -91,40 +90,15 @@ class Row:
 
 
 def register_rows() -> list[Row]:
-    rows: list[Row] = []
-    seen: set[tuple[str, str]] = set()
-    in_comment = False
-    for line in read(REGISTER).split("\n"):
-        # The stray copies of rows 54–58 are preserved at the end of the file
-        # inside an HTML provenance comment. They are a record, not register
-        # rows: counting them doubled the open list.
-        if "<!--" in line:
-            in_comment = True
-        if in_comment:
-            if "-->" in line:
-                in_comment = False
-            continue
-        if not ROW_RE.match(line):
-            continue
-        # Content cells only, exactly as the platform parses the table: the
-        # leading and trailing pipes are the table's, not a row's. Splitting on
-        # the raw line shifted every index by one and made the two readers
-        # disagree again — the same class of bug the shared helper exists to stop.
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 4:
-            continue
-        finding = cells[1]
-        m = ID_RE.search(finding)
-        ident = m.group(1) if m else "(unnumbered)"
-        # The same cell the platform reads — one implementation, or the two
-        # numbers drift (they did: 39 vs 43, while both were "right").
-        status = class_cell(cells)
-        title = re.sub(r"\*\*", "", finding)
-        key = (cells[0], ident)
-        if key in seen:
-            continue  # the stray duplicated block preserved at the end of the file
-        seen.add(key)
-        rows.append(Row(cells[0], ident, title, status))
+    # One parser, not just one status helper. The old generator deduplicated by
+    # (rank, id), while the page did not. Distinct F-139/F-140 findings reuse those
+    # identifiers; hiding the later subjects made the list two rows shorter and
+    # its fixed count two smaller than the app. ID reconciliation is separate
+    # work, never permission to discard a finding. Provenance comments are already
+    # excluded by the shared parser.
+    read(REGISTER)  # preserve this tool's explicit unreadable-source refusal
+    parsed = _findings_rows(REGISTER.parent.parent)
+    rows = [Row(r["rank"], r["id"], f'{r["id"]} {r["title"]}', r["status"]) for r in parsed]
     if not rows:
         raise Unreadable("no register rows parsed — the table shape changed")
     return rows

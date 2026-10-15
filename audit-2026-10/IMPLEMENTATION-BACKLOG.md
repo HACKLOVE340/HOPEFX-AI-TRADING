@@ -1494,3 +1494,27 @@ isolated, and it is recorded as an observation rather than explained.
    disk and passed.
 3. The root `Dockerfile` was already correct and was left alone apart from being *checked* — it is covered
    by the same resolver, so it can no longer drift silently either.
+
+
+## 2026-10-15 continuation — trade-table slice and dependency follow-up
+
+- **Landed implementation, not a new requirement count:** F-41's `/trade` positions panels now
+  sort nine columns, filter instrument/side/position state, recover from empty filters, and open
+  real position records. Global F-41 remains open. The read-only flow and its remaining limits
+  are in `FINDINGS.md` §F-41 (2026-10-15 progress).
+- **F-143 fixed:** a filtered confirmation no longer invokes the account-wide close endpoint.
+  Reviewed IDs/sizes are bound and revalidated before every send; partial/unknown outcomes
+  cannot clear the whole book. The separate page-level account-wide action is retained.
+  Register key `AUDIT-2026-10-F143`; 23 workflow cases and the final 267-file / 3,623-test frontend
+  run pass. Both-theme live verification reviews/cancels only; it does not claim venue execution.
+- **F-144 remains OPEN:** two npm advisory chains affect seven build-toolchain package entries.
+  Production-only npm audit is zero; backend/repository-wide security is not thereby cleared.
+  A forced Tailwind major upgrade was not applied. Validate the selector-parser fix and a
+  braces-chain replacement/patch, then re-audit. GitHub alert-detail reading returns an app
+  permission 403; git push itself works. This finding is visible on the live fix-list.
+- **MC-21 corrected:** the remaining-list now uses the app's parser and keeps distinct findings
+  even when rank/ID labels collide. No finding was deleted or renumbered. The list and app agree
+  at 88 records / 77 fixed / 11 not closed. Those counts are not the number of unbuilt contracts.
+
+Existing DEV/GEO/EXT acceptance rows, WP-07 step 3, WP-10 and owner decisions are not retired by
+this slice. `REMAINING.md` continues to enumerate the larger build and unaudited work.

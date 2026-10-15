@@ -13,6 +13,9 @@
  * covers.
  */
 import type { EquityPoint, Position } from '../../types';
+import { measuredTotal, type MeasuredTotal } from '../../lib/positions';
+import { positionSide } from '../../lib/utils';
+export { measuredTotal, sortPositions, type MeasuredTotal, type SortKey } from '../../lib/positions';
 
 /**
  * A window is a number of milliseconds, or `null` for everything the store holds.
@@ -111,35 +114,6 @@ export function periodStats(window: readonly EquityPoint[]): PeriodStats | null 
   };
 }
 
-export interface MeasuredTotal {
-  /** Sum of the measured values. `null` when nothing was measured. */
-  readonly sum: number | null;
-  /** How many entries carried a finite value. */
-  readonly measured: number;
-  /** How many entries exist. */
-  readonly total: number;
-  /** True when every entry was measured, so the sum is the whole truth. */
-  readonly complete: boolean;
-}
-
-/**
- * Sum, plus the count it covers.
- *
- * The owner defect recorded on 2026-10-13 is exactly this shape: an unknown cost became a
- * numeric zero and a mixed total was labelled "estimated". A total built from three of five
- * positions is not the account's unrealised P&L, so it travels with its denominator and the
- * label says "partial".
- */
-export function measuredTotal(values: readonly (number | undefined | null)[]): MeasuredTotal {
-  const finite = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  return {
-    sum: finite.length === 0 ? null : finite.reduce((a, b) => a + b, 0),
-    measured: finite.length,
-    total: values.length,
-    complete: finite.length === values.length && values.length > 0,
-  };
-}
-
 /** Gross notional across open positions: |size × mark| summed. */
 export function grossExposure(positions: readonly Position[]): MeasuredTotal {
   return measuredTotal(
@@ -159,8 +133,9 @@ export function netExposure(positions: readonly Position[]): MeasuredTotal {
       const mark = p.current_price;
       const size = p.size;
       if (!Number.isFinite(mark) || !Number.isFinite(size)) return null;
-      const side = (p.side ?? p.direction ?? '').toString().toLowerCase();
-      const sign = side.startsWith('s') ? -1 : 1;
+      const side = positionSide(p);
+      if (side === null) return null;
+      const sign = side === 'short' ? -1 : 1;
       return sign * Math.abs(size * mark);
     }),
   );
@@ -233,40 +208,3 @@ export const STRIP_DESTINATIONS: Readonly<Record<string, FigureDestination>> = {
   netExposure: { href: '/portfolio', answers: 'how the book is positioned' },
   unrealised: { href: '/portfolio', answers: 'each position marked to market' },
 };
-
-export type SortKey = 'symbol' | 'size' | 'entry' | 'mark' | 'pnl' | 'opened';
-
-/** Sort a copy of the blotter. `dir` 1 ascending, −1 descending. Nulls always sink. */
-export function sortPositions(
-  positions: readonly Position[],
-  key: SortKey,
-  dir: 1 | -1,
-): Position[] {
-  const value = (p: Position): number | string | null => {
-    switch (key) {
-      case 'symbol':
-        return p.symbol ?? null;
-      case 'size':
-        return Number.isFinite(p.size) ? p.size : null;
-      case 'entry':
-        return Number.isFinite(p.entry_price) ? p.entry_price : null;
-      case 'mark':
-        return Number.isFinite(p.current_price) ? p.current_price : null;
-      case 'pnl':
-        return Number.isFinite(p.unrealized_pnl) ? p.unrealized_pnl : null;
-      case 'opened':
-        return pointTime({ timestamp: p.opened_at } as EquityPoint);
-      default:
-        return null;
-    }
-  };
-  return [...positions].sort((a, b) => {
-    const av = value(a);
-    const bv = value(b);
-    if (av === null && bv === null) return 0;
-    if (av === null) return 1;   // unmeasured sinks in both directions
-    if (bv === null) return -1;
-    if (typeof av === 'string' && typeof bv === 'string') return dir * av.localeCompare(bv);
-    return dir * (Number(av) - Number(bv));
-  });
-}

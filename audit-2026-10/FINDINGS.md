@@ -121,8 +121,10 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 82 | **F-140** nothing on screen said **which build was running**, so a browser holding an earlier bundle and a browser running the new one look identical | found 2026-10-14: the reader reported the design unchanged through two rebuilds; the served shell named `assets/index-NnvXbMAv.js` and the built shell named `Dashboard-6DCYLsla.js` with the new strip inside it, and there was no way to settle the question from the screen | A UI whose version is invisible cannot be verified by the person looking at it — every "it changed / it did not" exchange rests on the author's word. `vite-plugin-pwa` runs `registerType: "autoUpdate"` (skipWaiting + clientsClaim), so a rebuild normally does reach an open tab, which made the invisibility the *only* obstacle to settling it. | **FIXED 2026-10-14** — `vite.config.ts` bakes `__BUILD_COMMIT__` (git short SHA) and `__BUILD_TIME__` into every bundle; `components/system/BuildStamp.tsx` renders them in the sidebar footer as **`build <sha> · <age>`**, with a tooltip carrying the build time, the server version read from `/api/health`, and the hard-reload instruction. Verified in the built artifact: `static/assets/index-*.js` contains `xt=`b2e01d8`` and the build timestamp. |
 | 81 | **F-139** the landing page's equity curve **drew nothing**, and its top strip told the reader nothing either | found 2026-10-14 by rendering `/dashboard` signed in as superadmin (1440×900, light theme) and reading the DOM: 1058×240 chart container, every canvas at its **300×150 default bitmap**, **0 ink pixels** | Four defects in one panel. ① The chart's time key was `timestamp.slice(0,10)` — the calendar date — and the dedupe kept one point per key, so every sample of a day collapsed onto one: the two samples `GET /api/performance/equity-curve` actually answers (`17:40:45.657645` and `17:40:46.657645`) both became `2026-10-14` and the series had **one point**, which draws nothing. ② `scrollToRealTime()` then scrolled the axis hours past the last sample, so even a drawable series would have shown an empty window. ③ The market strip carried six three-line cells holding `—` with nothing saying the feed was offline, and ④ the P&L tile printed **`+-$0.00`** because `unrealized_pnl` arrives as negative zero and `-0 >= 0` prefixes a `+` onto `-$0.00`. | **FIXED 2026-10-14** — the key is the **second** (`timeKey`, zone-less stamps read as UTC, ascending sort, last sample per second wins); `fitContent()` only, with the logical range pinned when the series is tiny; the panel says what it has below two points instead of mounting an empty chart (`data-testid="equity-not-yet"`); the strip collapses an unquoted symbol to one line and a **MARKET FEED offline** line states that no tick reached the deployment and that nothing is synthesised; `fmtUSD` normalises `-0` to `$0.00`. The panel gained its first real control — a **1D/7D/30D/ALL** window. 9 controls (`frontend/src/test/equity_curve_points.test.tsx`), injections 5R (date key restored) and 1R (locale reverted). |
 | 82 | **F-140** a malformed `navigator.language` **silently aborted every chart paint** — the empty panel was the symptom, not the cause | found 2026-10-14 while tracing F-139: the only trace on the page was `RangeError: Invalid language tag: en-US@posix` | The headless Chromium this audit measures with reports `navigator.language === 'en-US@posix'`, which is not a well-formed BCP-47 tag, so `new Intl.NumberFormat(navigator.language)` throws. `lightweight-charts` defaults `localization.locale` to that same value and formats every axis label through `Intl`, so the throw landed inside the library's own animation frame: the paint pass aborted, no error surfaced on the page, and the chart stayed an empty canvas. Measured directly: with the tag stubbed, the library's canvases never leave 300×150 and `getImageData` returns **0 non-white pixels**; a `--locale` pin makes the same page draw the curve, both axes and the last-value badge. Not sandbox-only — any browser reporting a tag with a `@modifier` (`sr_RS@latin`, `ca_ES@valencia`) loses every canvas surface the same way. | **FIXED 2026-10-14** — `frontend/src/lib/locale.ts` resolves the app's locale to the first tag the platform's `Intl` actually accepts (`en-US` here) and exports throwing-proof `formatNumber`/`formatDate`; the chart passes `localization: { locale: APP_LOCALE }`. The same file's docstring is deliberately silent on the charting package's name, because `status_palette_tokens.test.ts` counts canvas-rendering files as a **ratchet (16)** and naming it there pushed the count to 17 — the control was right, so the comment moved to the call site. 3 controls, injection 1R (locale reverted to `navigator.language`). |
-| 83 | **F-141** the order ticket stated what an order costs **only by refusing it** — and the panel built to fix that priced an unpriced order at **$0.00** | found 2026-10-15 over HTTP: `GET /api/risk/limits`, `/api/trading/limits`, `/api/risk/config`, `/api/risk/status` all **404**, and the first statement of the per-position ceiling this account had ever produced was a refusal — `403 Risk check failed: Size 4250.00 exceeds maximum 2000.00`, i.e. **2%** of a 100k balance, a number no surface published | A limit a trader can only discover by tripping it is not a limit they can trade against: every oversized order costs a round trip, and "what is my headroom" has no answer that does not spend money to obtain. The same defect then reappeared inside the fix, which is why it is one row: the new panel rendered `Notional $0.00 · Of equity 0.00% · Risk (no stop set) $0.00` for an order with no tick, one line above its own warning that the full notional is what the gate checks. | **FIXED 2026-10-15** — `GET /api/trading/risk-limits` reads the objects the gate reads (`app_state.risk_manager._config`, the isolated-account `_personal_risk_manager`, `pre_trade_gate._MAX_RISK_PCT_PER_TRADE`) plus current use, and prints **2.0% / 3 positions / 5% / 10% / 1.0%** with `measured:false, value:null` for anything unreadable; `components/panels/PreTradeRisk.tsx` renders notional, % of equity, margin, risk-at-stop and three utilisation bars **above the submit button**; the gate now publishes `GATE_CHECKS` and raises `RiskManagerError` if the sequence it ran is not that tuple. Live, light and dark: 6 strip figures + 3 meters, `risk_at_stop` present, no `$0.00`. |
+| 83 | **F-141** the order ticket stated what an order costs **only by refusing it** — and the panel built to fix that priced an unpriced order at **$0.00** | found 2026-10-15 over HTTP: `GET /api/risk/limits`, `/api/trading/limits`, `/api/risk/config`, `/api/risk/status` all **404**, and the first statement of the per-position ceiling this account had ever produced was a refusal — `403 Risk check failed: Size 4250.00 exceeds maximum 2000.00`, i.e. **2%** of a 100k balance, a number no surface published | A limit a trader can only discover by tripping it is not a limit they can trade against: every oversized order costs a round trip, and "what is my headroom" has no answer that does not spend money to obtain. The same defect then reappeared inside the fix, which is why it is one row: the new panel rendered `Notional $0.00 · Of equity 0.00% · Risk (no stop set) $0.00` for an order with no tick, one line above its own warning that the full notional is what the gate checks. | **FIXED 2026-10-15** — `GET /api/trading/risk-limits` reads the objects the gate reads (`app_state.risk_manager._config`, the isolated-account `_personal_risk_manager`, `pre_trade_gate._MAX_RISK_PCT_PER_TRADE`) plus current use, and prints **2.0% / 3 positions / 5% / 10% / 1.0%** with `measured:false, value:null` for anything unreadable; `components/panels/PreTradeRisk.tsx` renders notional, % of equity, margin, risk-at-stop and three utilisation bars **above the submit button**; the gate now publishes `GATE_CHECKS` and raises `RiskManagerError` if the sequence it ran is not that tuple. Live, light and dark: 6 strip figures + 3 utilisation rows; the 1 measured position-count bar renders while 2 unpriced-order bars stay absent, `risk_at_stop` is present, no `$0.00`. |
 | 84 | **F-142** the kill switch's **cross-pod listener could never start**: it imported a symbol that has never existed in `core/event_bus.py` | found 2026-10-15 by `scripts/ci/gate_broken_imports.py` (the gate was red) and confirmed on every boot: `Kill switch: could not import Redis EventBus — cross-pod propagation disabled` | Activating the kill switch on one pod is supposed to stop trading on the others. `_redis_breach_listener` imported `resilient_subscribe` from `core.event_bus`; the module defines `subscribe()`/`run_subscriber()` and never defined that name, so the `ImportError` branch returned immediately, every time, and the only remaining cross-pod path was the K8s ConfigMap fallback. A safety mechanism whose absence is a single WARNING line in a 1000-line boot log is absent. | **FIXED 2026-10-15** — the listener subscribes through the real API (`bus.subscribe(CH_BREACH)`, which already reconnects and degrades to the local bus) inside a supervised loop with bounded backoff, so a subscription that ends reopens instead of disabling propagation for the life of the process. Verified live: the warning is gone and the boot log now carries `Kill switch: listening for breach events on Redis CH_BREACH`. Same push: the CI **lint** and **format** gates were red on this tree (5 ruff errors in 5 files neither this session nor the last one touched, 14 files unformatted) — both now pass. |
+| 85 | **F-143** a symbol-scoped close confirmation called the account-wide close endpoint | found 2026-10-15 before repair: the panel described `filtered` but called `closeAllPositions()` | The selected-symbol panel could describe one XAUUSD position and liquidate EURUSD too. | **FIXED 2026-10-15** — Close displayed sends only the reviewed IDs; the current book is revalidated before every send; failed/unattempted rows remain. 23 workflow tests, four source-copy regressions caught, both-theme live review/cancel/detail proof, full frontend 267 files / 3,623 tests passed. The separate account-wide action is retained. |
+| 86 | **F-144** the frontend build toolchain has two advisory chains affecting seven installed packages | **confirmed** · `npm audit --json`, 2026-10-15, lockfile-bound evidence | 5 high / 2 moderate package entries; production-only npm audit is 0. These are not seven distinct CVEs and not a measurement of the backend. | **OPEN** — fix/validate the selector-parser override and replace or patch the unpatched braces chain without blindly migrating the design system. Repository-wide alert details require an additional app permission (403). |
 
 Methodology corrections `MC-1`…`MC-20` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -6107,6 +6109,135 @@ are both screenshots of the same page · **Blocked by:** nothing
   remains pending; the historical four-floor denominator is not changed. Four regression tests
   passed, including the positive case the old instrument could never report. This is instrument
   preparation, not a new 96-page sweep or a claim that the remaining pages are fixed.
+
+---
+
+
+## F-41 — Trade-terminal progress, 2026-10-15
+
+This is a local repair of the shared positions panel, **not closure of the 96-page finding**.
+The actor stays on `/trade` to sort/filter the received book, then inspects a real position;
+trade entry and the page-level account-wide close remain separate workflows.
+
+| State / trigger | Result / recovery | Proof |
+|---|---|---|
+| Received book; choose one of 9 column headers | Sorts a copy; P&L opens worst first; missing values sink in both directions; `aria-sort` changes | DOM/caller suite + live P&L ascending→descending |
+| Instrument / side / position-state filters | Native labelled controls; canonical symbol and side vocabulary; “showing N of M” keeps the scope denominator | Live short-only 1 of 2; slash-form search in tests |
+| Filter hides every row | “No matching positions”, not “No open positions”; Clear filters restores the same book | Live no-match search → zero rows → two restored |
+| Truly empty received scope | Journal / signals exits; an empty selected-symbol scope does not claim the whole account is flat | Empty-state regression tests |
+| Stale/unknown feed | Last received rows remain; empty unknown state offers System status / connection settings; batch close cannot start | Injected stale states, before and during review |
+| Review / Cancel / Escape | Same inline confirmation, snapshot magnitude; focus enters Cancel and returns to Close displayed | Both live themes; Confirm deliberately never pressed |
+| Inspect | Real anchor to `/positions/<id>`; record heading must match the clicked symbol, not only the URL | Both themes: EURUSD record resolves and renders |
+
+- Shared arithmetic now lives in `frontend/src/lib/positions.ts`, re-exported from the dashboard
+  model for existing callers. Missing P&L is not added as zero; partial sums carry their count.
+  An unreported direction no longer defaults to long net exposure (one regression failed first).
+- `/trade` selected-symbol **and** all-positions instances use unique control IDs. The right-hand
+  grid track is `minmax(0,1fr)` so the table scrolls inside its panel instead of widening the page.
+- Live walkthrough: **2** received positions, **3** record links (2 distinct IDs; one appears in both
+  panels), **0** unknown links, **0** page errors, **0** attempted trading mutations. Filters are
+  **44px** high and the page does not overflow at **390/768/1280/1600px**, in either theme.
+- Measurement is kept honest in two artifacts: the same happy-path rubric is still **3/4**, F4
+  now **True** from actual classified record links. The separate empty-state/recovery flow probe
+  satisfies F5 and grades **4/4**. It is explicitly a flow probe, not a static-capture improvement
+  or a new platform-wide sweep. Historical `anatomy/superadmin.json` was not overwritten.
+- Evidence: `evidence/trade-blotter-{light,dark}.json`, `evidence/f41-trade-depth/`,
+  `evidence/f41-trade-flow-depth/`, `evidence/f41-trade-link-classification.json`.
+- Automated proof: `trade_positions_are_operable.test.tsx` **23 passed**; adjacent pages, side-sign
+  and empty-state run **111 passed**; failure-matrix / a11y / dashboard affected run **118 passed**.
+  The legacy terminal's instrument selector now has a real accessible name; its tests identify
+  that control rather than assuming it is the page's only combobox.
+- Review is **self-reviewed, lower assurance**: no independent agent or real-venue test was run.
+  Live-venue completion, screen-reader speech and physical touch/haptics remain unverified.
+
+---
+
+## F-143 — A symbol-scoped close confirmation called the account-wide close endpoint
+
+**Class:** confirmed defect · **Confidence:** high · **Blocked by:** nothing
+
+- Actor/goal: an authorised trader reviews the selected instrument on `/trade` and closes the
+  positions described by that table. The full account has a separate Close All action.
+- Root cause: `PositionsTable` computed `filtered` by symbol and passed it to
+  `describeCloseAll(filtered)`, then confirmed with `tradingApi.closeAllPositions()`. That DELETE
+  has no symbol/ID argument: it closes all caller-owned positions. Client confirmation and server
+  effect did not describe the same set, even before the new state/side/search filters.
+- Failure/repair contract: retain the established inline confirmation and the actual per-position
+  endpoint. Snapshot the displayed IDs and sizes on review; refuse stale/changed state before
+  sending; do not add newly arrived positions; serialize sends and stop on an unknown outcome.
+  Successful rows can be removed, failed/unattempted rows cannot be cleared optimistically.
+- Local UI extension, not a new major journey: sortable headers, labelled in-place filters and
+  linked empty/unknown states reuse the current table, panel and confirmation. No external effect
+  is exercised by the UI tests. The runtime walkthrough will remain read-only.
+- Regression map: `/trade` selected-symbol and all-positions panels, `/portfolio` shared panel,
+  position detail links, per-row full/half close, stale-feed and partial-payload states. Existing
+  server auth/ownership and the top-level account-wide close are not widened or bypassed.
+- **FIXED 2026-10-15.** `Close displayed` sends per-position requests for the reviewed IDs,
+  revalidates the current book before **every** send, and stops on an uncertain outcome without
+  clearing failed/unattempted rows. Filter changes cancel an unsubmitted review; a newly arrived
+  position cannot join it. A malformed recovery payload is not an empty book.
+- **Proof:** 23 rendered/caller tests pass; the old account-wide call failed the dedicated regression
+  before repair, and both mid-batch negative cases failed before per-send validation. The register
+  probe is namespaced **AUDIT-2026-10-F143** to avoid legacy ID collisions; four source-copy defects
+  return OPEN, missing source returns UNVERIFIED. The probe/anatomy/register battery passes **14**.
+  `evidence/f143-controls.json` names the tests and binds the source hashes.
+- **Final frontend confirmation:** **267 files / 3,623 tests passed** in **523.69 seconds**. The run
+  includes all adjacent terminals, dashboard, failure-state and accessibility suites. Typecheck,
+  production build and focused eslint pass. Live cancellation/detail walks pass in both themes
+  without attempting a trading mutation. This does not attest live-venue execution.
+- F-41 remains open across the platform; this one table does not close it.
+
+---
+
+## F-144 — Two dependency advisory chains remain in the frontend build toolchain
+
+**Class:** confirmed · **Confidence:** high for the current npm lockfile; unverified for the
+repository-wide alert set · **Status:** OPEN, not waived or dismissed
+
+- `npm audit --json` returned **7 affected package entries**: **5 high / 2 moderate**. Two actual
+  advisory chains account for them: braces stack exhaustion (GHSA-vfj7-8cjw-p6xm, `<=3.0.3`), and
+  selector-parser CPU exhaustion (GHSA-rj75-hqrm-r3gf, `<7.1.6`). The other entries propagate those
+  advisories through Tailwind's build/dev dependency graph; seven packages is **not seven CVEs**.
+- `npm audit --omit=dev --json` returned **0**. This bounds the local npm result to build/development
+  dependencies; it does not establish that the Python backend or repository is vulnerability-free.
+- Registry checks: braces `latest` is **3.0.3**, so no published patched version was found. The
+  automated fix suggestion moves Tailwind 3.4.19 to 4.3.3 (a major toolchain migration), not a safe
+  blind `audit fix --force`. Selector-parser 7.1.6 is published but crosses the pinned 6.x API and
+  requires a build/style regression check before adoption. Neither is falsely marked fixed here.
+- GitHub's push notice reports **37 default-branch alerts** (4 critical / 17 high / 16 moderate).
+  Their details were requested with `gh api .../dependabot/alerts` and returned **403 Resource not
+  accessible by integration**. This is missing security-alert permission, not failed git push
+  authentication. Do not add 37 to the npm count or call the default-branch notice a working-branch
+  scan. Reading those details needs the GitHub app's security-alert read permission.
+- Work remains: validate a patched selector-parser override, replace or demonstrably patch the
+  unpatched braces chain while preserving the real design/build, and re-audit all reachable
+  manifests. Nothing was dismissed and no forced dependency migration was applied.
+- Evidence: `evidence/frontend-dependency-audit.json` records the commands, both actual results,
+  the lockfile hash and the permission failure. The finding is on the live fix-list immediately.
+
+---
+
+## MC-21 — The remaining-list discarded two different findings because their labels collided
+
+`build_remaining.py` deduplicated `(rank, id)`, while the live page retained each finding row.
+The current register deliberately preserves two different F-139 subjects at rank 81 and two
+F-140 subjects at rank 82. Choosing canonical identifiers is still separate reconciliation;
+those collisions do not mean either subject can be hidden.
+
+Live `/review/summary.json` therefore counted **88 findings / 77 done**, while the generated
+remaining-list counted **86 / 75**, and the generated prose claimed the two were identical.
+The existing two-reader control failed immediately when run. Its provenance-comment test also
+failed for the wrong reason: it asserted uniqueness of every live rank rather than testing
+comment exclusion.
+
+**Corrected 2026-10-15:** the generator delegates to the same `_findings_rows` parser the app uses,
+not just the same status helper. No finding was deleted or renumbered. Comment exclusion is
+asserted on a disposable register with a literal commented duplicate; a separate collision
+fixture asserts that two differently titled findings with the same rank/ID both survive.
+A missing source remains an explicit unreadable-source error, including in a copied checkout.
+**11 tests pass**, and the four-file review/remaining/anatomy/scope battery passes **46**.
+`REMAINING.md` now agrees with the live app: **88 findings / 77 fixed / 11 not closed**.
+These are audit records, not new completed capabilities or additions to the 233/120 baselines.
 
 ---
 

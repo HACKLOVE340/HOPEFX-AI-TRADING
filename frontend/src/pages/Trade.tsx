@@ -620,7 +620,7 @@ const Trade: React.FC = () => {
       </div>
 
       {/* Order entry + symbol positions + AI signals */}
-      <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-4 items-start">
         <OrderEntryForm
           symbol={selectedSymbol}
           defaultSide={
@@ -638,7 +638,7 @@ const Trade: React.FC = () => {
             void qc.invalidateQueries({ queryKey: ['performance'] });
           }}
         />
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <PositionsTable symbol={selectedSymbol} />
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2">

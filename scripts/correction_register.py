@@ -2639,6 +2639,36 @@ def _p_f187() -> tuple[str, str]:
     )
 
 
+def _p_filtered_position_close_scope() -> tuple[str, str]:
+    """F-143: structural contract, backed by the rendered/caller regression suite.
+
+    This is not a venue execution attestation. A source-only probe cannot establish
+    broker completion; the UI tests prove its request set and uncertainty handling.
+    """
+    table = _code("frontend/src/components/panels/PositionsTable.tsx")
+    model = _code("frontend/src/lib/positions.ts")
+    if not table or not model:
+        return UNVERIFIED, "position table or shared view model not measured"
+    contracts = {
+        "no_account_wide_call": not re.search(r"tradingApi\.closeAllPositions\s*\(", table),
+        "reviewed_ids_sent": bool(re.search(r"await\s+tradingApi\.closePosition\(pos\.id\)", table)),
+        "snapshot_bound": bool(re.search(r"setCloseSnapshot\(filtered\.map", table)),
+        "review_guard": "positionBatchUnchanged(reviewed, current.positions)" in table,
+        "per_send_guard": "positionBatchUnchanged([pos], beforeSend.positions)" in table,
+        "keeps_unconfirmed_rows": not re.search(r"setPositions\(\s*\[\]\s*\)", table),
+        "positive_size_required": "p.size > 0" in model,
+        "caller_tests": _exists("frontend/src/test/trade_positions_are_operable.test.tsx"),
+    }
+    missing = [name for name, passed in contracts.items() if not passed]
+    if missing:
+        return OPEN, "filtered close contract missing: " + ", ".join(missing)
+    return FIXED, (
+        "review binds displayed IDs/sizes; each send uses closePosition(id), rechecks the current book, "
+        "and retains failed/unattempted rows; structural probe plus rendered/caller tests, "
+        "not an attestation of live broker completion"
+    )
+
+
 def _p_f172() -> tuple[str, str]:
     """Icon-only buttons without an accessible name.
 
@@ -3571,6 +3601,22 @@ def _p_field_has_no_label() -> tuple[str, str]:
 
 
 FINDINGS: list[Finding] = [
+    Finding(
+        "AUDIT-2026-10-F143",
+        "A symbol-scoped close confirmation called the account-wide endpoint",
+        "P1",
+        "Trading",
+        "audit-2026-10/FINDINGS.md — F-143 (namespaced to avoid legacy finding-ID collisions)",
+        "Close only a reviewed ID/size snapshot; refuse a changed or stale book before every send, "
+        "stop on the first uncertain outcome, and retain failed/unattempted positions. "
+        "The separate page-level account-wide action remains available.",
+        "Reproduce the old account-wide call from a symbol-scoped confirmation, then inject "
+        "changed size, stale feed (including mid-batch), new positions and partial outcomes. "
+        "A failed recovery read must not turn the book into an empty list.",
+        "cd frontend && npx vitest run src/test/trade_positions_are_operable.test.tsx",
+        _p_filtered_position_close_scope,
+        [S_UI],
+    ),
     Finding(
         "BALANCE-ZERO-RAISES",
         "A broker balance of exactly zero crashed the balance lookup, silently",
