@@ -802,6 +802,281 @@ async def _validate_order(order: "OrderRequest", user_id: str) -> None:
         ) from pf_exc
 
 
+@router.get("/risk-limits", summary="The limits the pre-trade gate actually enforces")
+async def get_risk_limits(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    """Report this account's risk limits **as the server enforces them**, with current use.
+
+    Why this endpoint exists: the order ticket could tell a trader what an order costs
+    only *after* submitting it — the refusal came back as `403 Risk check failed: Size
+    4250.00 exceeds maximum 2000.00`, i.e. the limits were visible only by tripping them.
+    An institutional ticket shows the headroom before the button (B2.2 "limit utilisation"
+    in this audit's baseline; measured 0 of 82 components at the time of writing). The
+    figures here are read from the same objects the checks read — ``risk.manager.RiskConfig``
+    and ``PreTradeGate`` — so the panel and the refusal cannot disagree.
+
+    Honesty rules this route follows:
+
+    * a limit that cannot be read is reported with ``"measured": false`` and ``"value": null``,
+      never as a number that looks like a policy;
+    * ``used`` is ``null`` when the quantity behind it is unknown (an unreadable position,
+      a missing mark), never ``0``;
+    * the *sources* are named, so a reader can see whether a limit came from the environment
+      or from the dataclass default.
+
+    The check list is ``PreTradeGate.check``'s own sequence, named in the order the gate
+    runs it, so "what would refuse this order" is answerable before the order is placed.
+    """
+    from copy import deepcopy
+
+    from risk.manager import RiskManager
+    from risk.pre_trade_gate import GATE_CHECKS, _MAX_RISK_PCT_PER_TRADE
+
+    def _limit(key: str, label: str, value: Any, unit: str, source: str, note: str = "") -> dict[str, Any]:
+        return {
+            "key": key,
+            "label": label,
+            "value": value,
+            "unit": unit,
+            "source": source,
+            "measured": value is not None,
+            "note": note,
+        }
+
+    # Paper margin requirement — the same constant the /account handler uses.
+    _MARGIN_RATE = 0.02
+
+    limits: list[dict[str, Any]] = []
+    used: dict[str, Any] = {}
+
+    config = None
+    resolution = None
+    diag: dict[str, Any] = {}
+    try:
+        resolution = await _resolve_account(user.sub)
+        risk_manager = app_state.risk_manager if app_state else None
+        diag["risk_manager"] = type(risk_manager).__name__ if risk_manager is not None else None
+        # Does the object this endpoint read actually implement the size limit the
+        # order will trip?  If not, say so rather than implying the numbers below
+        # are the ones that will refuse the order.
+        diag["enforces_size_limit"] = (
+            callable(getattr(risk_manager, "can_open_position", None)) if risk_manager else False
+        )
+        if risk_manager is not None and isinstance(risk_manager, RiskManager):
+            personal = getattr(resolution.broker, "_personal_risk_manager", None)
+            if resolution.isolated and personal is not None:
+                personal._config = deepcopy(risk_manager._config)
+                risk_manager = personal
+            config = getattr(risk_manager, "_config", None)
+            used["halted"] = bool(getattr(risk_manager, "_halt", False))
+            used["halt_reason"] = getattr(risk_manager, "_halt_reason", None) or None
+            used["streak_halted"] = bool(getattr(risk_manager, "_streak_halted", False))
+        if config is None:
+            diag["note"] = (
+                "The risk manager was not attached to the application state when this was read — "
+                "that window exists in the first seconds after a restart, while components start. "
+                "Its limits are reported as unmeasured rather than guessed."
+            )
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        diag["error"] = f"{type(exc).__name__}: {exc}"
+        logger.warning("risk-limits: risk manager unavailable: %s", exc)
+
+    if config is not None:
+        src = "risk.manager.RiskConfig (env or default)"
+        limits.append(
+            _limit(
+                "max_position_size_pct",
+                "Max position size",
+                float(config.max_position_size_pct) * 100.0,
+                "% of balance",
+                src,
+                "Per-position notional ceiling; the gate's position_size check refuses above it.",
+            )
+        )
+        limits.append(
+            _limit(
+                "max_open_positions",
+                "Max open positions",
+                int(config.max_open_positions),
+                "positions",
+                src,
+                "The gate's max_open_positions check refuses a new entry at or above it.",
+            )
+        )
+        limits.append(
+            _limit(
+                "max_daily_loss_pct",
+                "Max daily loss",
+                float(config.max_daily_loss_pct) * 100.0,
+                "% of balance",
+                src,
+                "The gate's daily_loss_limit check refuses new entries once the day's loss reaches it.",
+            )
+        )
+        limits.append(
+            _limit(
+                "max_drawdown_pct",
+                "Max drawdown",
+                float(config.max_drawdown_pct) * 100.0,
+                "% from peak",
+                src,
+                "The gate's max_drawdown check refuses new entries at or beyond it.",
+            )
+        )
+        limits.append(
+            _limit(
+                "min_position_size_pct",
+                "Min position size",
+                float(config.min_position_size_pct) * 100.0,
+                "% of balance",
+                src,
+            )
+        )
+    else:
+        for key, label, unit in (
+            ("max_position_size_pct", "Max position size", "% of balance"),
+            ("max_open_positions", "Max open positions", "positions"),
+            ("max_daily_loss_pct", "Max daily loss", "% of balance"),
+            ("max_drawdown_pct", "Max drawdown", "% from peak"),
+        ):
+            limits.append(
+                _limit(
+                    key,
+                    label,
+                    None,
+                    unit,
+                    "unreadable",
+                    "The risk manager was not reachable, so this limit is not shown.",
+                )
+            )
+
+    limits.append(
+        _limit(
+            "risk_per_trade_cap",
+            "Hard risk per trade",
+            float(_MAX_RISK_PCT_PER_TRADE) * 100.0,
+            "% of equity",
+            "risk.pre_trade_gate._MAX_RISK_PCT_PER_TRADE",
+            "The gate's risk_per_trade_cap check: (entry − stop) × quantity. Without a stop it treats the "
+            "full notional as risk.",
+        )
+    )
+
+    # ── current use ───────────────────────────────────────────────────────────
+    # These are independent reads. A failed account read must not discard a good
+    # positions read, and an unreadable positions list is NOT an empty book.
+    account_info: Any = None
+    positions: list[Any] | None = None
+    try:
+        account_info = await _user_broker_call(user.sub, "get_account_info")
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("risk-limits: account read unavailable: %s", type(exc).__name__)
+        used["equity_note"] = "The broker account read failed — equity is unmeasured."
+    try:
+        raw_positions = await _user_broker_call(user.sub, "get_positions")
+        if isinstance(raw_positions, (list, tuple)):
+            positions = list(raw_positions)
+        else:
+            used["positions_note"] = "The broker did not return a positions list — the book is unmeasured."
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("risk-limits: positions read unavailable: %s", type(exc).__name__)
+        used["positions_note"] = "The broker positions read failed — the book is unmeasured, not flat."
+
+    def _field(obj: Any, name: str) -> Any:
+        return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+
+    def _finite(value: Any) -> float | None:
+        # Booleans are numbers in Python but not financial measurements. NaN,
+        # infinity and overflow must not reach JSON or turn into a healthy bar.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        try:
+            number = float(value)
+        except (ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    equity = _finite(_field(account_info, "equity"))
+    used["equity"] = equity
+    if equity is None:
+        used.setdefault("equity_note", "The broker did not report finite equity — balance is not substituted.")
+    used["positions_known"] = positions is not None
+    used["open_positions"] = len(positions) if positions is not None else None
+
+    notionals: list[float] = []
+    for pos in positions or []:
+        mark = _finite(_field(pos, "current_price"))
+        raw_qty = _field(pos, "quantity")
+        qty = _finite(raw_qty if raw_qty is not None else _field(pos, "size"))
+        if mark is not None and mark > 0 and qty is not None and qty != 0:
+            notional = _finite(abs(qty * mark))
+            if notional is not None:
+                notionals.append(notional)
+
+    measured = len(notionals)
+    unmeasured = len(positions) - measured if positions is not None else None
+    try:
+        partial_gross = _finite(math.fsum(notionals)) if positions is not None else None
+    except OverflowError:
+        partial_gross = None
+    # A partial sum remains addressable, with its denominator, but it is never
+    # published as the book gross or the largest position in the whole book.
+    complete = positions is not None and unmeasured == 0 and partial_gross is not None
+    gross = partial_gross if complete else None
+    used["gross_notional"] = round(gross, 2) if gross is not None else None
+    used["measured_gross_notional"] = (
+        round(partial_gross, 2) if partial_gross is not None and (measured or complete) else None
+    )
+    used["positions_measured"] = measured if positions is not None else None
+    used["positions_unmeasured"] = unmeasured
+    if positions is not None and not complete:
+        used["positions_note"] = (
+            f"{measured} of {len(positions)} positions have usable notionals; "
+            "the whole-book gross, largest position and utilisation are unmeasured."
+        )
+
+    def _equity_pct(value: float | None) -> float | None:
+        if value is None or equity is None or equity <= 0:
+            return None
+        return _finite(value / equity * 100.0)
+
+    largest_pct = _equity_pct(max(notionals, default=0.0)) if complete else None
+    used["largest_position_pct"] = round(largest_pct, 3) if largest_pct is not None else None
+
+    # Display basis, not a new enforcement policy: paper margin here matches
+    # /account. Missing inputs never produce zero; a confirmed empty list does.
+    used["margin_used"] = round(gross * _MARGIN_RATE, 2) if gross is not None else None
+    used["margin_rate"] = _MARGIN_RATE
+    used["margin_basis"] = "2% of open notional — same basis as GET /api/trading/account"
+    risk_pct = _equity_pct(gross)
+    used["open_risk_pct"] = round(risk_pct, 2) if risk_pct is not None else None
+    used["open_risk_basis"] = "gross notional / equity — same basis as GET /api/trading/account"
+
+    # The gate's own published sequence (`risk.pre_trade_gate.GATE_CHECKS`), which
+    # `PreTradeGate.check` verifies it actually ran before it returns.  Reading the
+    # constant instead of copying the names means this endpoint cannot describe a gate
+    # that is not the one running: drift raises inside the gate and blocks the order.
+    checks: list[str] = list(GATE_CHECKS)
+
+    isolated = bool(resolution.isolated) if resolution is not None else None
+    return {
+        "limits": limits,
+        "used": used,
+        "checks": checks,
+        "diagnostics": diag,
+        "account": {
+            "isolated": isolated,
+            "source": (
+                "account scope unavailable"
+                if isolated is None
+                else "per-user paper account"
+                if isolated
+                else "shared broker account"
+            ),
+        },
+        "measured_at": datetime.now(UTC).isoformat(),
+    }
+
+
 def _order_reference_price(symbol: str) -> float:
     """Best-effort current price for pre-trade notional sizing.
 
@@ -1712,9 +1987,7 @@ async def get_orders(
         Query(alias="status", description="Filter by order status (open, filled, cancelled)"),
     ] = None,
     symbol: Annotated[str | None, Query(max_length=20, description="Filter to one symbol")] = None,
-    side: Annotated[
-        str | None, Query(max_length=8, description="Filter by side: buy | sell")
-    ] = None,
+    side: Annotated[str | None, Query(max_length=8, description="Filter by side: buy | sell")] = None,
     view: Annotated[
         str | None,
         Query(

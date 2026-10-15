@@ -164,7 +164,6 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "device_ledger_summary": _VIEW,
     "device_job_submit": _SUPERADMIN,
     "device_job_cancel": _SUPERADMIN,
-
     # ── geospatial: reads are admin, recording and sharing are superadmin + 2FA ──
     "geospatial_surface": _VIEW,
     "geospatial_layers": _VIEW,

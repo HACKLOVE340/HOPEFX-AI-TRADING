@@ -574,9 +574,7 @@ class AdvancedOrderManager:
           * ``none``     — neither. An order filed now would be a number in a
             dictionary that nothing will ever evaluate.
         """
-        monitor_running = bool(
-            self._running and self._monitor_task is not None and not self._monitor_task.done()
-        )
+        monitor_running = bool(self._running and self._monitor_task is not None and not self._monitor_task.done())
         native = {
             "oco": bool(self._adapter and self._adapter.supports_native_oco),
             "trailing_stop": bool(self._adapter and self._adapter.supports_native_trailing_stop),
@@ -1330,8 +1328,10 @@ def get_advanced_order_manager() -> AdvancedOrderManager:
         if isinstance(started, AdvancedOrderManager):
             _manager = started
             return started
-    except Exception:  # pragma: no cover — no application, or an import cycle
-        pass
+    except Exception as exc:  # pragma: no cover — no application, or an import cycle
+        # Falling back to a process-local manager is correct here; say so, because a
+        # silent except left no way to tell "no app yet" from "the app's manager broke".
+        logger.debug("AdvancedOrderManager: no wired manager from app_state (%s) — using process-local", exc)
     if _manager is None:
         _manager = AdvancedOrderManager()
     return _manager

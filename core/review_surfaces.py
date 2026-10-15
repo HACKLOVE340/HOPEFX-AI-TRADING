@@ -45,7 +45,7 @@ import html
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
@@ -181,8 +181,18 @@ def _inline_md(text: Any) -> str:
 
 #: Words that mark a cell as carrying a row's closure state rather than evidence.
 _CLOSURE_WORDS: Final = (
-    "fixed", "landed", "measured", "open", "await", "confirmed", "suspected",
-    "partly", "part-fixed", "part fixed", "blocked", "done",
+    "fixed",
+    "landed",
+    "measured",
+    "open",
+    "await",
+    "confirmed",
+    "suspected",
+    "partly",
+    "part-fixed",
+    "part fixed",
+    "blocked",
+    "done",
 )
 
 
@@ -612,8 +622,16 @@ def _summary(root: Path) -> dict[str, Any]:
         "frames": frames,
         "evidence": evidence,
         "documents": [
-            {"name": "findings", "title": "FINDINGS.md — the register, every finding in full", "href": "/review/doc/findings"},
-            {"name": "backlog", "title": "IMPLEMENTATION-BACKLOG.md — the backlog with its evidence rows", "href": "/review/doc/backlog"},
+            {
+                "name": "findings",
+                "title": "FINDINGS.md — the register, every finding in full",
+                "href": "/review/doc/findings",
+            },
+            {
+                "name": "backlog",
+                "title": "IMPLEMENTATION-BACKLOG.md — the backlog with its evidence rows",
+                "href": "/review/doc/backlog",
+            },
             {
                 "name": "remaining",
                 "title": "REMAINING.md — what is left to fix and what has not been audited (generated)",
@@ -772,9 +790,7 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
     add("</div></section>")
 
     add("<section><h2>Controls, and the defects that prove they work</h2><table>")
-    add(
-        "<tr><th>suite</th><th>harness</th><th>injected</th><th>survived</th><th>verdict</th><th>evidence</th></tr>"
-    )
+    add("<tr><th>suite</th><th>harness</th><th>injected</th><th>survived</th><th>verdict</th><th>evidence</th></tr>")
     for row in harnesses:
         verdict = row.get("verdict", "")
         pill = {"pass": "done", "fail": "open", "mixed": "open", "unstated": "other", "control": "control"}[
@@ -823,14 +839,13 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
             + esc(row["href"])
             + "'>raw</a></td></tr>"
         )
-    add("</table><p class='sub'>A verdict is shown only where the file states one; where it states none, "
-        "the measurement is shown rather than a judgement this page invented.</p></section>")
+    add(
+        "</table><p class='sub'>A verdict is shown only where the file states one; where it states none, "
+        "the measurement is shown rather than a judgement this page invented.</p></section>"
+    )
 
     add("<section><h2>Findings</h2><table>")
-    add(
-        "<tr><th>#</th><th>id</th><th>finding</th><th>the register's class</th>"
-        "<th>why it ranks here</th></tr>"
-    )
+    add("<tr><th>#</th><th>id</th><th>finding</th><th>the register's class</th><th>why it ranks here</th></tr>")
     for row in findings:
         kind = _status_kind(row["status"])
         add(
@@ -927,7 +942,9 @@ def mount(app: Any, root: Path) -> None:
         file = (root / target).resolve()
         if not file.is_file():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="the document is not in this checkout")
-        return FileResponse(str(file), media_type="text/plain; charset=utf-8", headers=_review_headers("text/plain; charset=utf-8"))
+        return FileResponse(
+            str(file), media_type="text/plain; charset=utf-8", headers=_review_headers("text/plain; charset=utf-8")
+        )
 
     app.include_router(router)
     logger.info("Audit review surfaces mounted at /review/ (progress page, prototypes, evidence)")

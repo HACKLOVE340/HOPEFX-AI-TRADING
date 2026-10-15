@@ -7,8 +7,8 @@
  * **F187 — "1 onClick handler, the metrics do not drill through".** They do.
  * `StatCard` renders a react-router `<Link>` when given `to`, with a 44px
  * minimum target, a chevron affordance and an `aria-label` naming the figure
- * and its destination. All eight tiles pass `to`. Counting `onClick` measured
- * the wrong mechanism.
+ * and its destination. The five standing tiles and six command-strip figures
+ * now link out. Counting `onClick` measured the wrong mechanism.
  *
  * **F173 — "renders zero h1-h3".** The page renders exactly one `<h1>`, from
  * the shared `<PageHeader>` component, which a grep of this file cannot see.
@@ -158,5 +158,55 @@ describe('Dashboard metrics drill through — F187', () => {
     // 44px is the rubric minimum; the class is the mechanism, asserted because
     // jsdom does not do layout.
     expect(tile.className).toMatch(/min-h-\[44px\]/);
+  });
+
+  /**
+   * The command strip's figures, second half of F187.
+   *
+   * The tile row drills through; the strip above it — the figures the page calls the
+   * ones the account lives by — rendered six numbers with nowhere to go. That is the
+   * same defect the register had already called fixed, one component over, which is why
+   * this assertion resolves each figure *by accessible name* out of the rendered DOM:
+   * counting `to=` in one file is what missed it.
+   */
+  it('makes each command-strip figure a link to the page that explains it', () => {
+    renderDashboard();
+
+    // Exact product labels, all six destinations. Checking only the three original
+    // links left the other half of the strip untested when its labels changed.
+    for (const [name, href] of [
+      [/^equity:.*open the balance/i, '/wallet'],
+      [/^daily p&l:.*open the trades behind the day/i, '/journal'],
+      [/^max dd.*open the drawdown curve/i, '/performance'],
+      [/^open trades:.*open the open tickets/i, '/trade'],
+      [/^net exposure:.*open how the book is positioned/i, '/portfolio'],
+      [/^unrealised:.*open each position marked to market/i, '/portfolio'],
+    ] as const) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+    }
+  });
+
+  it('renders the lead, money and statistical weights on the actual figures', () => {
+    renderDashboard();
+    const equity = screen.getByRole('link', { name: /^equity:/i });
+    const daily = screen.getByRole('link', { name: /^daily p&l:/i });
+    const count = screen.getByRole('link', { name: /^open trades:/i });
+    expect(equity).toHaveAttribute('data-tier', '1');
+    expect(daily).toHaveAttribute('data-tier', '2');
+    expect(count).toHaveAttribute('data-tier', '3');
+    // A model table is not visual proof: assert the DOM consumes its sizes, too.
+    expect(equity.children[1]).toHaveStyle({ fontSize: 'var(--fs-title)', fontWeight: '700' });
+    expect(daily.children[1]).toHaveStyle({ fontSize: 'var(--fs-value)' });
+    expect(count.children[1]).toHaveStyle({ fontSize: 'var(--fs-value)', color: 'var(--text)' });
+  });
+
+  it('keeps the strip links hittable and keyboard-reachable', () => {
+    renderDashboard();
+    const equity = screen.getByRole('link', { name: /equity:/i });
+    expect(equity.className).toMatch(/min-h-\[44px\]/);
+    // An anchor with an href is focusable without a tabIndex; assert it is an anchor,
+    // because a <div onClick> would pass every other assertion here and be unreachable.
+    expect(equity.tagName).toBe('A');
+    expect(equity).toHaveAttribute('title');
   });
 });

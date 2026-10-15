@@ -79,8 +79,15 @@ export function periodStats(window: readonly EquityPoint[]): PeriodStats | null 
   const readable = window.filter((p) => Number.isFinite(p.equity));
   if (readable.length === 0) return null;
 
-  const open = readable[0]!.equity;
-  const close = readable[readable.length - 1]!.equity;
+  // Bind-then-check rather than `readable[0]!`: the guard above makes these defined, and
+  // `noUncheckedIndexedAccess` is the reason the checker cannot see it. An assertion would
+  // silence the checker here and everywhere the same shape is copied into.
+  const first = readable[0];
+  const last = readable[readable.length - 1];
+  if (first === undefined || last === undefined) return null;
+
+  const open = first.equity;
+  const close = last.equity;
   const pct = open !== 0 ? ((close - open) / Math.abs(open)) * 100 : 0;
 
   let peak = open;
@@ -99,8 +106,8 @@ export function periodStats(window: readonly EquityPoint[]): PeriodStats | null 
     pct,
     maxDrawdownPct,
     points: readable.length,
-    from: readable[0]!.timestamp,
-    to: readable[readable.length - 1]!.timestamp,
+    from: first.timestamp,
+    to: last.timestamp,
   };
 }
 
@@ -158,6 +165,74 @@ export function netExposure(positions: readonly Position[]): MeasuredTotal {
     }),
   );
 }
+
+/**
+ * What kind of number each strip figure is — the same three weights the stat row uses.
+ *
+ * Declared here, not in the component, for the reason the destinations are: a figure that
+ * cannot be rendered without a weight is a hierarchy, and a weight that only exists in the
+ * file a ratchet happens to read is a label. The 2026-10-14 rebuild moved the headline
+ * figures (equity, daily P&L, open trades) out of `.stat-row` and up into this strip, so the
+ * strip is now where tier 1 lives, and the ratchet in
+ * `src/test/dashboard_stat_tiers.test.tsx` reads this table for it.
+ *
+ *   1  the figure the screen exists to show — equity
+ *   2  money the account actually moved — daily P&L, net exposure, unrealised
+ *   3  derived — a drawdown percentage and a count, meaningless without the samples and
+ *      positions they are computed from
+ */
+export const STRIP_FIGURE_TIERS = {
+  equity: 1,
+  dayPnl: 2,
+  netExposure: 2,
+  unrealised: 2,
+  maxDrawdown: 3,
+  openPositions: 3,
+} as const satisfies Record<string, 1 | 2 | 3>;
+
+export type StripFigure = keyof typeof STRIP_FIGURE_TIERS;
+export type FigureTier = (typeof STRIP_FIGURE_TIERS)[StripFigure];
+
+/**
+ * How a tier looks on the strip: size carries the lead, colour carries the recess.
+ *
+ * No tier is set below the value size. A smaller figure was tried in the stat row and
+ * reverted — legibility is a floor, not a hierarchy, and the reference set this audit
+ * measured against asks for 4.5:1 at every size rather than finer type for weaker numbers.
+ */
+export const STRIP_TIER_STYLE: Readonly<
+  Record<FigureTier, { readonly fontSize: string; readonly color: string }>
+> = {
+  1: { fontSize: 'var(--fs-title)', color: 'var(--text-strong)' },
+  2: { fontSize: 'var(--fs-value)', color: 'var(--text-strong)' },
+  3: { fontSize: 'var(--fs-value)', color: 'var(--text)' },
+};
+
+/**
+ * Where each strip figure is explained.
+ *
+ * F187's rule, written down: a headline figure on the dashboard is a door, not a
+ * dead end. The strip therefore carries a destination per figure rather than the
+ * component carrying a link per cell — one list to extend when a figure is added,
+ * and the tests can assert that every figure the strip renders has somewhere to go.
+ *
+ * `answers` is the second half of the link's accessible name ("open …"), phrased as
+ * what opening it will tell the reader. A destination without a phrase like that is a
+ * URL, and "click here" is not an explanation.
+ */
+export interface FigureDestination {
+  readonly href: string;
+  readonly answers: string;
+}
+
+export const STRIP_DESTINATIONS: Readonly<Record<string, FigureDestination>> = {
+  equity: { href: '/wallet', answers: 'the balance and every movement in it' },
+  dayPnl: { href: '/journal', answers: 'the trades behind the day' },
+  maxDrawdown: { href: '/performance', answers: 'the drawdown curve' },
+  openPositions: { href: '/trade', answers: 'the open tickets' },
+  netExposure: { href: '/portfolio', answers: 'how the book is positioned' },
+  unrealised: { href: '/portfolio', answers: 'each position marked to market' },
+};
 
 export type SortKey = 'symbol' | 'size' | 'entry' | 'mark' | 'pnl' | 'opened';
 

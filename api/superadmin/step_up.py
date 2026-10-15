@@ -47,6 +47,7 @@ logger = get_logger(__name__)
 
 router = APIRouter()
 
+
 def intervention_action() -> str:
     """The action name the intervention execute route enforces.
 
@@ -59,6 +60,7 @@ def intervention_action() -> str:
     from api.superadmin.trading_interventions import INTERVENTION_ACTION
 
     return INTERVENTION_ACTION
+
 
 _STORE: StepUpStore | None = None
 _SERVICE: StepUpService | None = None
@@ -164,9 +166,7 @@ def _derived_parameters(intervention_id: str, requester: str) -> dict[str, Any]:
     # for its own check. Anything extra here — or anything missing — would make
     # every proof refuse, which is the correct failure direction but a waste of
     # an operator's time; a test asserts the two derivations agree.
-    return _binding_parameters(
-        account_user_id, position_id, str(requested["actor"]), str(detail.get("reason") or "")
-    )
+    return _binding_parameters(account_user_id, position_id, str(requested["actor"]), str(detail.get("reason") or ""))
 
 
 # ── Routes ───────────────────────────────────────────────────────────────────
@@ -245,9 +245,7 @@ async def create_challenge(
         if body.action != action:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    f"action does not match: an intervention challenge binds {action!r}, not {body.action!r}"
-                ),
+                detail=(f"action does not match: an intervention challenge binds {action!r}, not {body.action!r}"),
             )
     else:
         parameters = body.parameters or {}

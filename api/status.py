@@ -53,8 +53,6 @@ _DB_KEY_PREFIX = "status:uptime:"  # pragma: allowlist secret
 def _get_redis():
     """Return a Redis client or None if unavailable."""
     try:
-        import os as _os
-
         import redis as _redis
 
         # F-33: "or None if unavailable" now includes "not configured" — the page shows an
@@ -559,8 +557,6 @@ async def _run_checks() -> dict[str, Any]:
         return {"status": "healthy", "message": f"Connected ({db_url.split('://')[0]})"}
 
     async def _check_cache() -> dict:
-        import os as _os
-
         try:
             import redis as _redis
 

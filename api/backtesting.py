@@ -335,8 +335,7 @@ _FREQ_HINTS = {
 }
 
 
-
-def _read_ohlcv_csv(csv_path: "pathlib.Path") -> pd.DataFrame:
+def _read_ohlcv_csv(csv_path: pathlib.Path) -> pd.DataFrame:
     """Read one price CSV into a UTC-indexed OHLCV frame, whatever its date column is called.
 
     Split out from `_fetch_ohlcv` so each shipped file can be exercised directly instead of
@@ -355,9 +354,7 @@ def _read_ohlcv_csv(csv_path: "pathlib.Path") -> pd.DataFrame:
         # Absent is not zero: a price-only export has no volume, and a 0 would read as
         # "traded nothing" rather than "not recorded".
         df["volume"] = float("nan")
-    df = df[["time", "open", "high", "low", "close", "volume"]].dropna(
-        subset=["time", "open", "high", "low", "close"]
-    )
+    df = df[["time", "open", "high", "low", "close", "volume"]].dropna(subset=["time", "open", "high", "low", "close"])
     df = df.set_index("time")
     df.index = pd.to_datetime(df.index, utc=True)
     return df
@@ -531,10 +528,7 @@ async def _run_backtest(req: BacktestRequest) -> dict:
 
     errors = [*engine.strategy_errors, *adapter.errors]
     if errors and result.total_trades == 0:
-        raise StrategyRaised(
-            f"'{req.strategy}' raised on every bar and placed no trades. "
-            f"First error: {errors[0]}"
-        )
+        raise StrategyRaised(f"'{req.strategy}' raised on every bar and placed no trades. First error: {errors[0]}")
 
     final_equity = req.initial_capital * (1.0 + result.total_return)
     raw = dict(result.metrics or {})
@@ -679,8 +673,7 @@ async def run_backtest(
                 "end_date": req.end_date,
                 "data_frequency": req.data_frequency,
                 "remedy": [
-                    "Run XAUUSD over a range the local daily CSV covers "
-                    "(data/XAUUSD_40Y.csv begins 2000-08-30).",
+                    "Run XAUUSD over a range the local daily CSV covers (data/XAUUSD_40Y.csv begins 2000-08-30).",
                     "Or attach a market-data feed so the requested symbol has bars.",
                 ],
             },
@@ -861,9 +854,7 @@ def _walk_forward_execute(req: WalkForwardRequest, run_id: str, user_id: str) ->
     }
 
     try:
-        _load_strategy(
-            req.strategy, req.strategy_params, symbol=req.symbol, timeframe=req.data_frequency
-        )
+        _load_strategy(req.strategy, req.strategy_params, symbol=req.symbol, timeframe=req.data_frequency)
     except ValueError as exc:
         _persist_wf_result(run_id, {**pending, "status": "error", "error": str(exc)}, user_id=user_id)
         return

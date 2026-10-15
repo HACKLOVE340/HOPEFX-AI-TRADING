@@ -908,3 +908,17 @@ kind = "runtime_guard"
 runs = "frontend/src/hub/VizMarks.tsx:Media; frontend/src/hub/mediaSource.ts:EXTENSION_KINDS"
 evidence = "frontend/src/test/hub_media_depth.test.tsx::names a refused play() instead of swallowing the rejection; frontend/src/test/hub_media_depth.test.tsx::advertises exactly the extensions the parser accepts"
 injected = "(M5) restoring the hand-written advertised list (mp4, webm, mov) while the parser accepts more is detected by the derivation assertion, tree verified unchanged. A rejected play() is asserted to be displayed by name with a remedy, because an autoplay refusal fires no error event on the element: the promise rejection is the only signal, and the previous implementation swallowed it while a comment claimed the error path covered it — the comment was the defect. jsdom resolves play() on its own, so the refusal is injected through defineProperty; an assertion that only ever sees a resolved promise would have passed against the broken code."
+
+[[gate]]
+id = "pre_trade_published_sequence"
+kind = "runtime_guard"
+runs = "risk/pre_trade_gate.py:PreTradeGate.check"
+evidence = "tests/unit/test_gate_check_sequence_is_published.py"
+injected = "Drop loss_streak, append an unpublished bonus_check, and reorder two checks in separate real gate runs. Each raises RiskManagerError before returning a passing result; the unmodified gate publishes the eleven names it actually ran. This proves name/order drift is refused, not that every check's internal predicate is complete."
+
+[[gate]]
+id = "risk_limits_measurement_integrity"
+kind = "runtime_guard"
+runs = "api/trading.py:get_risk_limits"
+evidence = "tests/unit/test_risk_limits_route_states_the_limits.py"
+injected = "Inject a failed, missing or malformed positions read; a failed account read; absent, zero, boolean, NaN and infinite equity; an unmarked position; dict-shaped broker positions; and overflowing notionals. Sixteen assertions failed before repair. Unknown positions remain null, independent successful reads survive, a partial sum is not called the whole book or its largest position, balance cannot be relabelled equity, and a confirmed empty list alone produces zero exposure. Display-only: the endpoint does not replace the order gate."

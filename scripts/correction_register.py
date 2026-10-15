@@ -2563,29 +2563,80 @@ def _p_f173() -> tuple[str, str]:
     )
 
 
+def _aria_label_line(src: str, marker: str) -> str:
+    """The first `aria-label=` line that also carries *marker*, or "".
+
+    A phrase that has been moved out of `aria-label` and into `title` still reads as a
+    correct accessible name to a source grep — jsdom and every screen reader disagree.
+    """
+    for line in src.splitlines():
+        if "aria-label=" in line and marker in line:
+            return line.strip()
+    return ""
+
+
 def _p_f187() -> tuple[str, str]:
     """Dashboard metrics must drill into the page that explains them.
 
     This probe counted `onClick` in Dashboard.tsx, found one, and reported that
     the metrics do not drill through. They do, and did before this audit
-    touched them: `StatCard` renders a react-router `<Link>` when given `to`,
-    and all eight tiles pass one. Counting the wrong mechanism produced a
-    confident wrong answer on a P2 line.
+    touched them: `StatCard` renders a react-router `<Link>` when given `to`.
+    Counting the wrong mechanism produced a confident wrong answer on a P2 line.
+
+    **Re-measured 2026-10-15, and the second answer was also wrong.**
+    The repair that followed the grep counted links in ONE file: the tile row.
+    The command strip added above that row (F-139/F-141) rendered six more
+    headline figures — equity, day P&L, max drawdown, open positions, net
+    exposure, unrealised — as plain text, and this probe reported FIXED anyway
+    because the tiles still carried their own `to=`. A count that a regression
+    elsewhere on the page cannot move is not a measurement of the page.
+
+    So the probe counts both surfaces, requires the destinations to be distinct
+    routes in the model (six links to one page is not drill-through), and keeps
+    the accessible-name, 44px-target and DOM-test requirements — the DOM test
+    resolves each figure by accessible name, which is what a source grep cannot
+    see.
     """
     page = _code("frontend/src/pages/Dashboard.tsx")
-    if not page:
-        return UNVERIFIED, "Dashboard.tsx not found"
-    linked_tiles = len(re.findall(r"<StatCard[^>]*\bto=", page, re.S))
-    accessible = "aria-label={`${label}: ${value}" in page
-    sized = "min-h-[44px]" in page
+    strip = _code("frontend/src/components/dashboard/CommandStrip.tsx")
+    model = _code("frontend/src/components/dashboard/commandStripModel.ts")
+    if not (page and strip and model):
+        missing = [
+            n
+            for n, f in (("Dashboard.tsx", page), ("CommandStrip.tsx", strip), ("commandStripModel.ts", model))
+            if not f
+        ]
+        return UNVERIFIED, f"dashboard surface incomplete: {', '.join(missing)}"
+    tiles = len(re.findall(r"<StatCard[^>]*\bto=", page, re.S))
+    # Every cell the strip renders must carry a figure key, and every figure key must have a
+    # destination. Counting only the linked ones would let a figure silently revert to text and
+    # still pass on the strength of the tiles — the exact failure this probe just made.
+    cells_total = len(re.findall(r"<Cell\b", strip, re.S))
+    cells_linked = len(re.findall(r"<Cell\b[^>]*\bfigure=", strip, re.S))
+    destinations = len(re.findall(r"href:\s*'", model))
+    routes = set(re.findall(r"href:\s*'([^']+)'", model))
+    # The accessible name must carry the reading AND the destination. Checking only for
+    # "${label}: ${value}" passed a variant that dropped "open <what it answers>", and
+    # checking the phrase anywhere in the file passed a variant that moved it out of
+    # `aria-label` and into `title` — a tooltip is not an accessible name. So the phrase
+    # is required on the `aria-label=` line itself.
+    accessible = bool(_aria_label_line(page, "toHint")) and bool(_aria_label_line(strip, "destination.answers"))
+    sized = "min-h-[44px]" in page and "min-h-[44px]" in strip
     proven = _exists("frontend/src/test/dashboard_heading_outline.test.tsx")
-    if linked_tiles >= 8 and accessible and sized and proven:
+    linked = tiles + cells_linked
+    complete = tiles >= 5 and cells_total >= 6 and cells_linked == cells_total and destinations >= cells_total
+    if linked >= 8 and complete and len(routes) >= 4 and accessible and sized and proven:
         return FIXED, (
-            f"{linked_tiles} headline figures are links to the page that explains them, "
-            "each with a 44px minimum target and an accessible name naming the figure, "
-            "its value and its destination"
+            f"{linked} headline figures are links to the page that explains them "
+            f"({tiles} tiles + {cells_linked}/{cells_total} command-strip figures across "
+            f"{len(routes)} distinct routes from {destinations} destinations), each with a 44px "
+            "minimum target and an accessible name naming the figure, its value and its destination"
         )
-    return OPEN, (f"linked_tiles={linked_tiles} accessible_name={accessible} target_44px={sized} dom_test={proven}")
+    return OPEN, (
+        f"linked_figures={linked} (tiles={tiles}, strip={cells_linked}/{cells_total}) "
+        f"destinations={destinations} distinct_routes={len(routes)} every_cell_linked="
+        f"{cells_linked == cells_total} accessible_name={accessible} target_44px={sized} dom_test={proven}"
+    )
 
 
 def _p_f172() -> tuple[str, str]:

@@ -42,7 +42,7 @@ import { mlApi, tradingApi } from '../hooks/useApi';
 import { CommandStrip } from '../components/dashboard/CommandStrip';
 import { measuredTotal, sortPositions, type SortKey } from '../components/dashboard/commandStripModel';
 import { extractApiError, fmtDateTime, fmtSpread } from '../lib/utils';
-import { APP_LOCALE, formatDate, formatNumber } from '../lib/locale';
+import { APP_LOCALE, formatNumber } from '../lib/locale';
 import type { EquityPoint } from '../types';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -595,7 +595,6 @@ const PositionsTable: React.FC = () => {
             >
               {totals.sum === null ? '—' : fmtUSD(totals.sum)}
             </td>
-            <td style={s.td} colSpan={2} />
           </tr>
         </tfoot>
       </table>

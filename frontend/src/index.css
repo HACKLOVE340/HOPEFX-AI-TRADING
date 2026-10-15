@@ -1639,18 +1639,20 @@
   margin-bottom: 12px;
 }
 
-/* The thresholds are the widest value this row can be handed, not round
-   numbers. `-$1,234,567.89` needs 204px at the tier-1 size, 153px at tier 2
-   and 128px at tier 3; a tile spends 26px on padding and border. So a tile has
-   to reach 230px before a column count is safe: 480px of container for two,
-   960px for four. Below that a tier-1 figure is cut off mid-digit, which is
-   how `$100,000.00` shipped. */
+/* Five standing figures remain after the command strip took the headlines.
+   Packing them into the old four-column row stranded Account DD as [4, 1].
+   Group by meaning instead: two money figures, then three derived statistics.
+   At 720px each money tile is >=355px and each statistical tile >=233px;
+   below that, keep the safe one/two-column layout. No figure is shrunk to fit. */
 @container (min-width: 480px) {
   .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-row > .stat-tile:last-child { grid-column: 1 / -1; }
 }
 
-@container (min-width: 960px) {
-  .stat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container (min-width: 720px) {
+  .stat-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stat-row > .stat-tile[data-tier="2"] { grid-column: span 3; }
+  .stat-row > .stat-tile[data-tier="3"] { grid-column: span 2; }
 }
 
 .stat-tile[data-tier="1"] {
@@ -1703,6 +1705,33 @@
 
 a.stat-tile:hover { background: var(--surface-hover); }
 a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
+
+/* The command strip's figures are doors (F187): "a headline figure on the dashboard is a
+   door, not a dead end". The glyph is always drawn — it is the affordance, and a hover-only
+   affordance does not exist for a keyboard or touch reader — and it strengthens on hover and
+   focus. The focus ring is stated explicitly because a link whose only change on focus is a
+   slightly brighter arrow is not focusable in practice. */
+.strip-cell-link { position: relative; cursor: pointer; }
+.strip-cell-link .strip-cell-door {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  color: var(--text-faint);
+  opacity: 0.55;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+.strip-cell-link:hover { background: var(--surface-hover); }
+.strip-cell-link:hover .strip-cell-door,
+.strip-cell-link:focus-visible .strip-cell-door { opacity: 1; color: var(--accent); }
+.strip-cell-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .strip-cell-link .strip-cell-door { transition: none; }
+}
 
 /* Throwaway review surface: retained only while the transparent-operator prototype is under review. */
 .transparent-operator-grid { min-width: 0; }

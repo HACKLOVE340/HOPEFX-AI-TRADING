@@ -560,7 +560,9 @@ async def geospatial_evidence(
     payload = export_map_evidence(
         fixes=fixes, layers=[layer.as_dict() for layer in _layers()], redact_fixes=True, now=_now()
     )
-    payload["devices_covered"] = sorted({key for key, recorded in runtime.fixes.items() if recorded and (not device_id or key == device_id)})
+    payload["devices_covered"] = sorted(
+        {key for key, recorded in runtime.fixes.items() if recorded and (not device_id or key == device_id)}
+    )
     payload["scope"] = {"device_id": device_id or "every device with a recorded fix"}
     return payload
 

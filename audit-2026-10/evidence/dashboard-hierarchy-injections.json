@@ -1,0 +1,43 @@
+{
+  "measured_at": "2026-10-15T01:28:30.451979+00:00",
+  "source_sha256": {
+    "src/components/dashboard/CommandStrip.tsx": "03642a6adadd5028c29b249a1e169595a8525989f72a92c0ca53baba2d0ff0b2",
+    "src/components/dashboard/commandStripModel.ts": "435163fa4bdb035e9664cbda5f99538827f6bb0e7220322a73e681310d548e91",
+    "src/index.css": "e86b75767cdaa37e8b1a28f9beae195c0590629c8c8209ffb77d2fdfbac9f467"
+  },
+  "working_sources_unchanged": true,
+  "trials": [
+    {
+      "defect": "baseline",
+      "exit_code": 0,
+      "caught": true
+    },
+    {
+      "defect": "standing figures return to four-column packing",
+      "exit_code": 1,
+      "caught": true
+    },
+    {
+      "defect": "uniform strip figure sizes",
+      "exit_code": 1,
+      "caught": true
+    },
+    {
+      "defect": "declared weights never reach the DOM",
+      "exit_code": 1,
+      "caught": true
+    },
+    {
+      "defect": "equity loses the only lead weight",
+      "exit_code": 1,
+      "caught": true
+    },
+    {
+      "defect": "statistical tiles lose their recessed fill",
+      "exit_code": 1,
+      "caught": true
+    }
+  ],
+  "caught": 5,
+  "trials_total": 5
+}

@@ -19,29 +19,21 @@ Floors (each page scores 0-5):
   F3 operability         >=3 in-page controls (buttons/inputs/forms in content)
   F5 state handling      explicit loading/empty/error/denied marker captured
 
-F4 (drill-down) is NOT scored from this file: anatomy.mjs records link COUNTS in
-the content area, not their hrefs, and the probe is not patched mid-sweep because
-a dataset captured by two instrument versions cannot be compared page to page.
-Drill-down is measured by the dedicated pass (browser/links.mjs + drilldown.mjs),
-so this pass scores 4 floors and prints F4 as "pending". The per-page drill-down
-verdict is joined in by depth/SUMMARY.md when that pass has run.
+F4 is supplemental, not part of the historical four-floor denominator. Pass
+--links-classification from the same measurement run to join actual record links
+from link-classify.py. An absent or failed capture stays pending, not false.
+The default never silently combines the standing anatomy with a newer link run.
 """
+import argparse
 import json
 import os
 from pathlib import Path
-import re
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ANAT = os.path.join(HERE, "anatomy", "superadmin.json")
 ROUTES = os.path.join(HERE, "routes.tsv")
 OUTDIR = os.path.join(HERE, "depth")
-
-# A link "drills down" if it stays inside the app and points at something more
-# specific than a top-level section: /x/<id> or /x?<query>. Bare top-level hrefs
-# (/dashboard, /orders) are navigation, not drill-down, and are counted apart.
-DETAIL_RE = re.compile(r"^/([a-z0-9-]+)/([^/]+)")
-
 
 def load_routes():
     meta = {}
@@ -65,7 +57,7 @@ MIN_HEADINGS_FOR_STRUCTURE = 2
 MIN_CONTROLS_FOR_OPERABILITY = 3
 
 
-def grade(r, links):
+def grade(r):
     c = r.get("counts_content") or {}
     heads = r.get("headings") or []
     markers = r.get("markers") or {}
@@ -74,15 +66,38 @@ def grade(r, links):
     f1 = live >= 1
     f2 = len(heads) >= MIN_HEADINGS_FOR_STRUCTURE
     f3 = controls >= MIN_CONTROLS_FOR_OPERABILITY
-    f4 = any(DETAIL_RE.match(h) for h in links)
     f5 = any(markers.get(k) for k in ("loading", "empty_state", "error_state", "access_denied"))
-    return [f1, f2, f3, f4, f5], live, controls, len(heads)
+    return [f1, f2, f3, f5], live, controls, len(heads)
 
 
-def main():
-    data = json.loads(Path(ANAT).read_text(encoding="utf-8"))
+def drilldown_verdict(page):
+    """True/False for a classified page; absent or inconsistent evidence is pending."""
+    if not isinstance(page, dict) or "counts" not in page or "error" in page:
+        return "pending"
+    counts = page["counts"]
+    details = page.get("detail_routes")
+    if not isinstance(counts, dict) or not isinstance(details, list):
+        return "pending"
+    count = counts.get("detail-route", 0)
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0 or count != len(details):
+        return "pending"
+    return count > 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--anatomy", default=ANAT)
+    parser.add_argument("--links-classification", help="link-classify.py output from this same capture; F4 only")
+    parser.add_argument("--out-dir", default=OUTDIR)
+    args = parser.parse_args(argv)
+    anatomy_path, outdir = args.anatomy, args.out_dir
+    drilldowns = {}
+    if args.links_classification:
+        classified = json.loads(Path(args.links_classification).read_text(encoding="utf-8"))
+        drilldowns = {p["route"]: p for p in classified.get("pages", []) if "route" in p}
+    data = json.loads(Path(anatomy_path).read_text(encoding="utf-8"))
     meta = load_routes()
-    os.makedirs(OUTDIR, exist_ok=True)
+    os.makedirs(outdir, exist_ok=True)
     rows, agg = [], Counter()
 
     for r in data["routes"]:
@@ -92,8 +107,7 @@ def main():
             agg["capture_failed"] += 1
             continue
         c = r.get("counts_content") or {}
-        all_flags, live, controls, nheads = grade(r, c.get("_links", []))
-        flags = [all_flags[0], all_flags[1], all_flags[2], all_flags[4]]   # F4 pending
+        flags, live, controls, nheads = grade(r)
         FLOOR_NUM = {0: 1, 1: 2, 2: 3, 3: 5}          # position -> floor number
         m = meta.get(route, {})
         score = sum(1 for f in flags if f)
@@ -114,10 +128,10 @@ def main():
             "api": (r.get("api") or {}).get("calls"), "api_fail": len((r.get("api") or {}).get("failed") or []),
             "gated": m.get("gated", ""), "element": m.get("element", ""),
             "F1_live": flags[0], "F2_sections": flags[1], "F3_operable": flags[2],
-            "F5_states": flags[3], "F4_drilldown": "pending",
+            "F5_states": flags[3], "F4_drilldown": drilldown_verdict(drilldowns.get(route)),
         })
 
-    with open(os.path.join(OUTDIR, "per-page.tsv"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(outdir, "per-page.tsv"), "w", encoding="utf-8") as fh:
         cols = list(rows[0].keys())
         fh.write("\t".join(cols) + "\n")
         for row in rows:
@@ -127,7 +141,7 @@ def main():
     scored.sort(key=lambda r: (r["score"], r["chars"] or 0))
     md = ["# Per-page institutional depth — content-scoped capture",
           "",
-          f"Source: `anatomy/superadmin.json` ({len(data['routes'])} of 97 routes captured at the time of this run),"
+          f"Source: `{Path(anatomy_path).name}` ({len(data['routes'])} captured route entries in this run),"
           " superadmin session, content area only (`<main>`). Rubric: `analyze-anatomy.py`;"
           " benchmarks: `RESEARCH-notebook.md`.",
           "",
@@ -139,26 +153,33 @@ def main():
              5: "explicit loading/empty/error/denied state"}
     for i in (1, 2, 3, 5):
         md.append(f'| F{i:d} | {names[i]} | {agg[f"miss_f{i:d}"]:d} of {agg["scored"]:d} |')
-    md.append("| F4 | drill-down link to a detail route | pending — measured by the link/drill-down pass |")
+    f4_measured = [r for r in scored if isinstance(r["F4_drilldown"], bool)]
+    f4_misses = sum(not r["F4_drilldown"] for r in f4_measured)
+    md.append(
+        f"| F4 | drill-down link to a detail route (supplemental) | "
+        f"{f4_misses} failing of {len(f4_measured)} measured; "
+        f"{len(scored) - len(f4_measured)} pending |"
+    )
     tiers = ", ".join(f'{k:d}/4 = {agg[f"tier_{k:d}"]:d} page{"" if agg[f"tier_{k:d}"] == 1 else "s"}'
                   for k in sorted(int(k.split("_")[1]) for k in agg if k.startswith("tier_")))
-    md += ["", "Scores (of the 4 floors scored in this pass; F4 pending): " + tiers,
+    md += ["", "Scores (of the 4 historical floors; F4 supplemental, not added to the denominator): " + tiers,
            "", "## Pages, weakest first", "",
-           "| Route | Score (/4) | chars | tbl | canv | charts | btn | inp | links | headings | states |",
-           "|---|---|---|---|---|---|---|---|---|---|---|"]
+           "| Route | Score (/4) | chars | tbl | canv | charts | btn | inp | links | headings | states | F4 (supplemental) |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in scored:
         md.append(
     f'| `{r["route"]}` | {r["score"]}/4 | {r["chars"]} | {r["tbl"]} | {r["canv"]} | '
     f'{r["charts"]} | {r["btn"]} | {r["inp"]} | {r["lnk"]} | {(r["heads"] or "—")[:60]} | '
-    f'{r["markers"] or "—"} |'
+    f'{r["markers"] or "—"} | {r["F4_drilldown"]} |'
         )
-    Path(os.path.join(OUTDIR, "SUMMARY.md")).write_text("\n".join(md) + "\n", encoding="utf-8")
+    Path(os.path.join(outdir, "SUMMARY.md")).write_text("\n".join(md) + "\n", encoding="utf-8")
 
     print(f'routes scored: {agg["scored"]:d}  failed captures: {agg["capture_failed"]:d}')
     print("floor misses: " + ", ".join(f'F{i:d}={agg[f"miss_f{i:d}"]:d}' for i in (1, 2, 3, 5)))
     print("scores: " + ", ".join(f'{k:d}/4={agg[f"tier_{k:d}"]:d}'
                              for k in sorted(int(kk.split("_")[1]) for kk in agg if kk.startswith("tier_"))))
-    print("wrote depth/per-page.tsv and depth/SUMMARY.md")
+    print(f"wrote {outdir}/per-page.tsv and SUMMARY.md")
+    return 0
 
 
 if __name__ == "__main__":

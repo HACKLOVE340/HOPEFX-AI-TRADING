@@ -17,6 +17,7 @@ import { tradingApi } from '../../hooks/useApi';
 import { Panel } from '../ui/Panel';
 import { withPanelGuard } from '../ui/withPanelGuard';
 import { fmtPrice, cn, extractApiError, describeOrderAcknowledgement, describeSubmitFailure } from '../../lib/utils';
+import { PreTradeRisk } from './PreTradeRisk';
 import { useConfirm } from '../ConfirmDialog';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { AlertTriangle } from 'lucide-react';
@@ -570,6 +571,18 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
 
         {/* Risk preview */}
         <RiskPreview side={side} entry={entryPrice} sl={sl} tp={tp} qty={qty} />
+
+        {/* What the server will check, and how much room is left — before the button.
+            The ticket used to communicate the limits only by tripping them: the refusal
+            arrived as `403 Risk check failed: Size 4250.00 exceeds maximum 2000.00`. This
+            reads the same config the gate reads (GET /api/trading/risk-limits). */}
+        <PreTradeRisk
+          symbol={symbol}
+          side={side}
+          quantity={parseFloat(qty) || 0}
+          entryPrice={entryPrice}
+          stopLoss={parseFloat(sl) > 0 ? parseFloat(sl) : undefined}
+        />
 
         {/* Submit — also disabled during macro blackout windows */}
         <button

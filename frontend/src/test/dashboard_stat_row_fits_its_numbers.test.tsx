@@ -1,28 +1,21 @@
 /**
- * The stat row has to hold the numbers it is given.
+ * The standing figures must fit and must not strand one statistic on a row.
  *
- * Measured in Chromium at 1440x1000 and at 1280x1000, after the tier change
- * shipped: the BALANCE tile's value needed 126px and had 112px of content box,
- * so `$100,000.00` was cut off mid-digit. Every funded account is six figures,
- * so this was not an edge case, it was the default. A prop account at
- * $1,000,000.00 needs ~149px.
+ * The first repair divided eight identical tiles into four columns. The command
+ * strip then took three figures, leaving five standing tiles: the same four-column
+ * layout produced [4, 1]. The old `8 % columnCount` assertion passed because it still
+ * tested a design nobody rendered. The row now groups its two money figures and
+ * three derived statistics, instead of packing by a stale total.
  *
- * The same measurement showed the row breaking to [7, 1] at 1440 and [6, 2] at
- * 1280 — the eighth tile alone on a row with five empty columns beside it.
- * Both come from one cause: `repeat(auto-fill, minmax(130px, 1fr))` picks
- * however many 130px columns happen to fit, and the tier-1 tile's
- * `grid-column: span 2` made nine cells out of eight tiles, so the count never
- * divided evenly.
- *
- * jsdom has no layout engine, so it cannot measure a clip. What it can hold is
- * the decision: the row is a class with declared column counts, not an inline
- * style that no media query can reach.
+ * jsdom cannot measure clipping. These assertions hold the layout contract; the
+ * live browser instrument records the actual row groups and value bounds.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const CSS = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf8');
+const DASHBOARD = fs.readFileSync(path.resolve(__dirname, '../pages/Dashboard.tsx'), 'utf8');
 
 function block(selector: string): string {
   const at = CSS.indexOf(selector + ' {');
@@ -30,27 +23,23 @@ function block(selector: string): string {
   return CSS.slice(at, CSS.indexOf('}', at));
 }
 
-describe('the stat row is laid out by the stylesheet', () => {
-  it('declares a column count rather than auto-filling one', () => {
-    const rule = block('.stat-row');
-    expect(rule).not.toBe('');
-    expect(rule).toMatch(/grid-template-columns:\s*repeat\(\s*\d+/);
-    expect(rule).not.toMatch(/auto-fill|auto-fit/);
+describe('the standing figures are laid out by meaning, not a stale count', () => {
+  it('uses declared container-sized columns, never an auto-fill guess', () => {
+    expect(block('.stat-row')).toMatch(/grid-template-columns:\s*repeat\(\s*\d+/);
+    expect(block('.stat-row')).not.toMatch(/auto-fill|auto-fit/);
+    expect(CSS).toContain('@container (min-width: 720px)');
   });
 
-  it('divides the eight tiles evenly at every width it declares', () => {
-    const counts = [...CSS.matchAll(/\.stat-row\s*\{[^}]*grid-template-columns:\s*repeat\((\d+)/g)].map((m) =>
-      Number(m[1]),
-    );
-    const media = [...CSS.matchAll(/\.stat-row\s*\{\s*grid-template-columns:\s*repeat\((\d+)/g)].map((m) =>
-      Number(m[1]),
-    );
-    const all = [...new Set([...counts, ...media])];
-    expect(all.length).toBeGreaterThan(1);
-    for (const n of all) expect(8 % n).toBe(0);
+  it('gives the two money figures one row and the three statistics another', () => {
+    const row = DASHBOARD.slice(DASHBOARD.indexOf('<div className="stat-row">'), DASHBOARD.indexOf('Live Equity Curve'));
+    expect(row.match(/tier=\{2\}/g)).toHaveLength(2);
+    expect(row.match(/tier=\{3\}/g)).toHaveLength(3);
+    expect(CSS).toMatch(/@container \(min-width: 720px\)[\s\S]{0,150}\.stat-row \{ grid-template-columns: repeat\(6,/);
+    expect(CSS).toMatch(/\.stat-row > \.stat-tile\[data-tier="2"\] \{ grid-column: span 3;/);
+    expect(CSS).toMatch(/\.stat-row > \.stat-tile\[data-tier="3"\] \{ grid-column: span 2;/);
   });
 
-  it('gives no tile a column span, so eight tiles are eight cells', () => {
+  it('does not bring back the lead tile span that broke the original packing', () => {
     expect(block('.stat-tile[data-tier="1"]')).not.toMatch(/grid-column/);
   });
 });

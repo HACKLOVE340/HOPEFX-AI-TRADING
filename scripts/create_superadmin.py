@@ -272,7 +272,9 @@ def _clear_second_factor(email: str, username: str, reason: str) -> dict:
         # this entry's fields. A second factor being removed must be as visible as
         # a login is.
         actor = f"console:{os.environ.get('USER', 'operator')}"
-        detail = json.dumps({"email": user.email, "user_id": str(user.id), "reason": reason, "was_enrolled": was_enrolled})
+        detail = json.dumps(
+            {"email": user.email, "user_id": str(user.id), "reason": reason, "was_enrolled": was_enrolled}
+        )
         last = session.query(AuditLogEntry).order_by(AuditLogEntry.sequence_number.desc()).first()
         seq = (last.sequence_number + 1) if last else 1
         prev_hash = last.hash_chain if last else "0" * 64
@@ -340,7 +342,9 @@ def main():
         action="store_true",
         help="Required by --clear-2fa outside development: without it a stray run against a real deployment is refused",
     )
-    parser.add_argument("--reason", default="", help="Why the second factor is being cleared; recorded in the audit chain")
+    parser.add_argument(
+        "--reason", default="", help="Why the second factor is being cleared; recorded in the audit chain"
+    )
     args = parser.parse_args()
 
     if args.clear_2fa:
@@ -364,20 +368,14 @@ def main():
             sys.stdout.write(f"\n[INFO] {outcome['email']} has no enrolled second factor — nothing to clear.\n\n")
             return
         sys.stdout.write(
-            "\n"
-            + "=" * 60
-            + f"\n  SECOND FACTOR CLEARED — {outcome['email']}\n"
-            + "=" * 60
-            + "\n"
+            "\n" + "=" * 60 + f"\n  SECOND FACTOR CLEARED — {outcome['email']}\n" + "=" * 60 + "\n"
             f"  Secret removed : {outcome['had_secret']}\n"
             f"  Environment    : {env}\n"
             f"  Audit sequence : {outcome['audit_sequence']}\n"
             "\n"
             "  The account can log in with its password alone until it enrols again.\n"
             "  Enrol the replacement through POST /api/v1/auth/2fa/setup then /confirm,\n"
-            "  signed in as this account — the new factor is proved the normal way.\n"
-            + "=" * 60
-            + "\n\n"
+            "  signed in as this account — the new factor is proved the normal way.\n" + "=" * 60 + "\n\n"
         )
         return
 

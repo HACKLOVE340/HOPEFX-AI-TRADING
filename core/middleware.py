@@ -664,11 +664,7 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if (
-            request.method == "OPTIONS"
-            or path.startswith(_RL_EXEMPT_PREFIXES)
-            or _is_static_asset(path)
-        ):
+        if request.method == "OPTIONS" or path.startswith(_RL_EXEMPT_PREFIXES) or _is_static_asset(path):
             return await call_next(request)
 
         try:

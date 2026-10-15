@@ -121,6 +121,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 82 | **F-140** nothing on screen said **which build was running**, so a browser holding an earlier bundle and a browser running the new one look identical | found 2026-10-14: the reader reported the design unchanged through two rebuilds; the served shell named `assets/index-NnvXbMAv.js` and the built shell named `Dashboard-6DCYLsla.js` with the new strip inside it, and there was no way to settle the question from the screen | A UI whose version is invisible cannot be verified by the person looking at it — every "it changed / it did not" exchange rests on the author's word. `vite-plugin-pwa` runs `registerType: "autoUpdate"` (skipWaiting + clientsClaim), so a rebuild normally does reach an open tab, which made the invisibility the *only* obstacle to settling it. | **FIXED 2026-10-14** — `vite.config.ts` bakes `__BUILD_COMMIT__` (git short SHA) and `__BUILD_TIME__` into every bundle; `components/system/BuildStamp.tsx` renders them in the sidebar footer as **`build <sha> · <age>`**, with a tooltip carrying the build time, the server version read from `/api/health`, and the hard-reload instruction. Verified in the built artifact: `static/assets/index-*.js` contains `xt=`b2e01d8`` and the build timestamp. |
 | 81 | **F-139** the landing page's equity curve **drew nothing**, and its top strip told the reader nothing either | found 2026-10-14 by rendering `/dashboard` signed in as superadmin (1440×900, light theme) and reading the DOM: 1058×240 chart container, every canvas at its **300×150 default bitmap**, **0 ink pixels** | Four defects in one panel. ① The chart's time key was `timestamp.slice(0,10)` — the calendar date — and the dedupe kept one point per key, so every sample of a day collapsed onto one: the two samples `GET /api/performance/equity-curve` actually answers (`17:40:45.657645` and `17:40:46.657645`) both became `2026-10-14` and the series had **one point**, which draws nothing. ② `scrollToRealTime()` then scrolled the axis hours past the last sample, so even a drawable series would have shown an empty window. ③ The market strip carried six three-line cells holding `—` with nothing saying the feed was offline, and ④ the P&L tile printed **`+-$0.00`** because `unrealized_pnl` arrives as negative zero and `-0 >= 0` prefixes a `+` onto `-$0.00`. | **FIXED 2026-10-14** — the key is the **second** (`timeKey`, zone-less stamps read as UTC, ascending sort, last sample per second wins); `fitContent()` only, with the logical range pinned when the series is tiny; the panel says what it has below two points instead of mounting an empty chart (`data-testid="equity-not-yet"`); the strip collapses an unquoted symbol to one line and a **MARKET FEED offline** line states that no tick reached the deployment and that nothing is synthesised; `fmtUSD` normalises `-0` to `$0.00`. The panel gained its first real control — a **1D/7D/30D/ALL** window. 9 controls (`frontend/src/test/equity_curve_points.test.tsx`), injections 5R (date key restored) and 1R (locale reverted). |
 | 82 | **F-140** a malformed `navigator.language` **silently aborted every chart paint** — the empty panel was the symptom, not the cause | found 2026-10-14 while tracing F-139: the only trace on the page was `RangeError: Invalid language tag: en-US@posix` | The headless Chromium this audit measures with reports `navigator.language === 'en-US@posix'`, which is not a well-formed BCP-47 tag, so `new Intl.NumberFormat(navigator.language)` throws. `lightweight-charts` defaults `localization.locale` to that same value and formats every axis label through `Intl`, so the throw landed inside the library's own animation frame: the paint pass aborted, no error surfaced on the page, and the chart stayed an empty canvas. Measured directly: with the tag stubbed, the library's canvases never leave 300×150 and `getImageData` returns **0 non-white pixels**; a `--locale` pin makes the same page draw the curve, both axes and the last-value badge. Not sandbox-only — any browser reporting a tag with a `@modifier` (`sr_RS@latin`, `ca_ES@valencia`) loses every canvas surface the same way. | **FIXED 2026-10-14** — `frontend/src/lib/locale.ts` resolves the app's locale to the first tag the platform's `Intl` actually accepts (`en-US` here) and exports throwing-proof `formatNumber`/`formatDate`; the chart passes `localization: { locale: APP_LOCALE }`. The same file's docstring is deliberately silent on the charting package's name, because `status_palette_tokens.test.ts` counts canvas-rendering files as a **ratchet (16)** and naming it there pushed the count to 17 — the control was right, so the comment moved to the call site. 3 controls, injection 1R (locale reverted to `navigator.language`). |
+| 83 | **F-141** the order ticket stated what an order costs **only by refusing it** — and the panel built to fix that priced an unpriced order at **$0.00** | found 2026-10-15 over HTTP: `GET /api/risk/limits`, `/api/trading/limits`, `/api/risk/config`, `/api/risk/status` all **404**, and the first statement of the per-position ceiling this account had ever produced was a refusal — `403 Risk check failed: Size 4250.00 exceeds maximum 2000.00`, i.e. **2%** of a 100k balance, a number no surface published | A limit a trader can only discover by tripping it is not a limit they can trade against: every oversized order costs a round trip, and "what is my headroom" has no answer that does not spend money to obtain. The same defect then reappeared inside the fix, which is why it is one row: the new panel rendered `Notional $0.00 · Of equity 0.00% · Risk (no stop set) $0.00` for an order with no tick, one line above its own warning that the full notional is what the gate checks. | **FIXED 2026-10-15** — `GET /api/trading/risk-limits` reads the objects the gate reads (`app_state.risk_manager._config`, the isolated-account `_personal_risk_manager`, `pre_trade_gate._MAX_RISK_PCT_PER_TRADE`) plus current use, and prints **2.0% / 3 positions / 5% / 10% / 1.0%** with `measured:false, value:null` for anything unreadable; `components/panels/PreTradeRisk.tsx` renders notional, % of equity, margin, risk-at-stop and three utilisation bars **above the submit button**; the gate now publishes `GATE_CHECKS` and raises `RiskManagerError` if the sequence it ran is not that tuple. Live, light and dark: 6 strip figures + 3 meters, `risk_at_stop` present, no `$0.00`. |
+| 84 | **F-142** the kill switch's **cross-pod listener could never start**: it imported a symbol that has never existed in `core/event_bus.py` | found 2026-10-15 by `scripts/ci/gate_broken_imports.py` (the gate was red) and confirmed on every boot: `Kill switch: could not import Redis EventBus — cross-pod propagation disabled` | Activating the kill switch on one pod is supposed to stop trading on the others. `_redis_breach_listener` imported `resilient_subscribe` from `core.event_bus`; the module defines `subscribe()`/`run_subscriber()` and never defined that name, so the `ImportError` branch returned immediately, every time, and the only remaining cross-pod path was the K8s ConfigMap fallback. A safety mechanism whose absence is a single WARNING line in a 1000-line boot log is absent. | **FIXED 2026-10-15** — the listener subscribes through the real API (`bus.subscribe(CH_BREACH)`, which already reconnects and degrades to the local bus) inside a supervised loop with bounded backoff, so a subscription that ends reopens instead of disabling propagation for the life of the process. Verified live: the warning is gone and the boot log now carries `Kill switch: listening for breach events on Redis CH_BREACH`. Same push: the CI **lint** and **format** gates were red on this tree (5 ruff errors in 5 files neither this session nor the last one touched, 14 files unformatted) — both now pass. |
 
 Methodology corrections `MC-1`…`MC-20` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -5946,6 +5948,165 @@ are both screenshots of the same page · **Blocked by:** nothing
   runs and it cannot be faked by a hot reload.
 - **How to use it:** if the footer does not say the newest commit after a rebuild, the browser is holding
   an earlier bundle — hard-reload. That sentence is in the tooltip.
+
+---
+
+## F-141 — The order ticket stated the cost of an order only by refusing it
+
+**Class:** confirmed (measured over HTTP on the running platform) · **Confidence:** high
+· **Blocked by:** nothing
+
+- **Reported:** not reported — found while working the Trade-terminal item of the fix list.
+- **Measured first, on `13453e7`:** `GET /api/risk/limits`, `GET /api/trading/limits`,
+  `GET /api/risk/config` and `GET /api/risk/status` each answered **404**. The only surface that
+  had ever named a limit was the refusal itself: placing BTCUSD 0.05 returned
+  `403 Risk check failed: Size 4250.00 exceeds maximum 2000.00`. 2000 is **2%** of the 100k paper
+  balance — the *module* default is `0.05` (`risk/manager.py:64`), so the running deployment's
+  config differed from the default and nothing in the app said so.
+- **Why it matters:** a trader cannot size a position against a limit they can only discover by
+  tripping it. Every oversized order costs a round trip, and the answer to "what is my headroom"
+  was a failed request.
+- **Built:** `GET /api/trading/risk-limits` reads the same objects the gate reads —
+  `app_state.risk_manager._config`, the isolated-account `broker._personal_risk_manager`, and
+  `risk.pre_trade_gate._MAX_RISK_PCT_PER_TRADE` — and reports current use alongside it. A limit
+  that cannot be read is `{"value": null, "measured": false, "source": "unreadable"}`, never a
+  number that looks like policy; `used.equity`, `gross_notional`, `margin_used` and
+  `open_risk_pct` are `null` rather than `0` when the reading behind them is missing, and
+  `margin_used`/`open_risk_pct` are computed on the same basis `GET /api/trading/account` uses so
+  the two surfaces cannot disagree (both read **34.08** and **1.70** live).
+- **The gate now proves its own contract:** `risk/pre_trade_gate.py` publishes `GATE_CHECKS` —
+  the eleven checks in the order `check()` runs them — and `check()` raises `RiskManagerError`
+  (blocking the order) if the sequence it ran is not that tuple. `GET /api/trading/risk-limits`
+  reports the constant, so the list cannot describe a gate that is not running. The source's own
+  section comments number **1–10** because `position_state` was inserted unnumbered; eleven run.
+- **The fix had the same defect in it, and the live capture caught it:** with XAU/USD selected and
+  no tick, the ticket passes `entryPrice = 0`; the panel accepted it as a finite price and rendered
+  `Notional $0.00 · Of equity 0.00% · Margin at 1:100 $0.00 · Risk (no stop set) $0.00` — an order
+  that costs nothing, one line above its own warning that the full notional is what the gate
+  charges. Captured on 2026-10-15, light and dark.
+- **Also in the panel, both found on the same capture:** `Row` takes `testId`, so
+  `data-testid="risk-at-stop"` was dropped and the live probe read `risk_at_stop: null` from a row
+  that was rendering; and the utilisation rows printed *"not reported by the server"* for a limit
+  the server had just reported, because one sentence covered two different missing halves.
+- **After:** Notional `—` + *no live XAU/USD price yet*, Of equity `—` + *no notional to compare*,
+  Risk `—`, no `$0.00` anywhere in the panel, and the utilisation rows say which half is missing
+  (*"this order's size is not known yet"* vs *"the server did not report the per-position limit"*).
+- **Controls:** `tests/unit/test_gate_check_sequence_is_published.py` (5 — a real gate run reports
+  `GATE_CHECKS`; a check that stops running, one that is added, and a reordered pair are each
+  caught); `tests/unit/test_risk_limits_route_states_the_limits.py` (25 — the ceiling the route
+  reports is the one that refused the order; an unreadable limit is never a number; an unmarked
+  position is counted, not zeroed); `frontend/src/test/pre_trade_risk_reads_or_says_why.test.tsx`
+  (10 — the `$0.00` defect and the partial-payload render crash are asserted directly). Injection: reverting `priced` to
+  `Number.isFinite(entryPrice)` turns the live `$0.00` text back on and fails 1 of 9.
+- **Fault review, 2026-10-15:** the first endpoint repair still turned a failed/missing positions
+  read into an empty list, could relabel balance as equity, and published a partial notional as
+  the whole book. Sixteen assertions failed first. Reads are now independent; unknown count is
+  `null` with `positions_known: false` and a reason; only a confirmed empty list gives zero.
+  A partial sum is separately named `measured_gross_notional`, with its denominator, and cannot
+  become whole-book gross, largest position or utilisation. Boolean/non-finite/overflowing
+  measurements stay absent, and dict-shaped broker records are read as well as objects.
+  The endpoint suite now passes **25** tests; the sequence suite passes **5**. Both controls are
+  registered in `docs/GATE_EVIDENCE.toml`. This is display integrity, not a substitute for execution
+  checks.
+- **Visible where the reader looks:** the panel sits directly above the submit button on `/trade`
+  (`panel_above_submit: true` measured), in both themes.
+
+---
+
+## F-142 — The kill switch's cross-pod listener could never start
+
+**Class:** confirmed (CI gate red; reproduced on every boot) · **Confidence:** high · **Blocked by:** nothing
+
+- **Found by:** `scripts/ci/gate_broken_imports.py`, while running the repository's own gates after
+  F-141: `kill_switch.py:1021 imports 'resilient_subscribe' from 'core.event_bus' — not defined
+  there`. The boot log had been saying so on every start, one WARNING among a thousand lines:
+  `Kill switch: could not import Redis EventBus — cross-pod propagation disabled`.
+- **Why it matters:** the kill switch is the mechanism that stops trading everywhere when something
+  is wrong. `_redis_breach_listener` is the path that carries an activation from the pod that raised
+  it to the other pods; it imported a name `core/event_bus.py` has never defined (`subscribe()`,
+  `subscribe_local()` and `run_subscriber()` are the real API), so the `except ImportError` branch
+  returned before subscribing — on every boot, for every deployment. The K8s ConfigMap watcher was
+  the only remaining cross-pod path.
+- **Fixed:** the listener uses the real API — `bus.subscribe(CH_BREACH)`, which already reconnects a
+  dropped Redis connection and degrades to the local bus — inside a supervised loop with bounded
+  backoff (1 s doubling to 30 s), so a subscription that *ends* reopens rather than disabling
+  propagation for the life of the process. The `label` the old call passed is kept in the log lines:
+  one switch, several transports, and the log must say which one spoke.
+- **Verified live:** the boot log no longer carries the warning, and now carries
+  `Kill switch: listening for breach events on Redis CH_BREACH`. `scripts/ci/gate_broken_imports.py`
+  passes ("no new broken local imports").
+- **Same push, two more CI gates that were red on this tree:** `ruff check` reported 5 errors in 5
+  files none of this session's work touched (`api/backtesting.py` UP037, `api/status.py` ×2 F401,
+  `cache/redis_manager.py` F401, `core/review_surfaces.py` F821 `Final` — a name used in an
+  annotation and never imported), and `ruff format --check` found 14 unformatted files. Both gates
+  now pass: `ruff check` "All checks passed", `ruff format --check` "764 files already formatted".
+  `tests/unit/test_gate_broken_imports_baseline.py` and
+  `tests/unit/test_the_lint_scope_covers_the_operative_packages.py` are green (10 passed).
+
+---
+
+## F-187 re-measured — the drill-through the register called fixed had stopped being true
+
+**Class:** confirmed (the register's own probe, re-run against the tree) · **Confidence:** high
+
+- **What happened:** `docs/audit/CORRECTION_REGISTER.md` reported F-187 **FIXED** on the strength of
+  a probe that counted `<StatCard … to=` in `frontend/src/pages/Dashboard.tsx`. The dashboard pass
+  of 2026-10-14 (F-139) rebuilt that page around a new command strip and reduced the tile row to
+  **5** tiles; the strip rendered six more headline figures — equity, day P&L, max drawdown, open
+  positions, net exposure, unrealised — as **plain text with no destination**. The probe kept saying
+  FIXED, because the tiles still carried their own `to=`. `scripts/correction_register.py --check`
+  is what made it visible: the register's headline said `OPEN 2 · FIXED 91` and the code measured
+  `OPEN 3 · FIXED 90`.
+- **Fixed, in the register's own terms** ("a headline figure on the dashboard is a door, not a dead
+  end"): `components/dashboard/commandStripModel.ts` carries `STRIP_DESTINATIONS` — one href and one
+  *"open …"* phrase per figure; `CommandStrip.tsx` renders each figure as a `<Link>` with a 44px
+  minimum target, a `.strip-cell-door` glyph that is always drawn (a hover-only affordance does not
+  exist for a keyboard or touch reader) and an `aria-label` naming the figure, its value and its
+  destination.
+- **Measured now:** **11** linked headline figures — 5 tiles + 6/6 strip figures across 5 distinct
+  routes (from 6 destinations) — with the DOM test resolving each figure by accessible name.
+- **The probe was wrong twice, and now measures both halves:** it requires every strip cell to carry
+  a destination, every destination to exist in the model, ≥4 distinct routes, the destination phrase
+  to be on the `aria-label` line itself (a tooltip is not an accessible name), the 44px class in both
+  files, and the DOM test to exist. Six injected defects, six caught —
+  `audit-2026-10/evidence/f187-drill-through-injections.json`, including the two that the earlier
+  probe passed: the phrase moved into `title`, and a figure reverting to text.
+- **Register regenerated** (`python scripts/correction_register.py --write`): `104 findings ·
+  OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91`, `--check` agrees.
+
+---
+
+
+## 2026-10-15 checkpoint — dashboard regression and live proof
+
+- Full frontend run: **266 files / 3,599 tests passed** (01:19 UTC). It caught the partial-payload
+  ticket crash, five unchecked indexed reads, an empty table cell rejected by the accessibility
+  ratchet, and stale dashboard-label / hierarchy assertions. The assertions now cover all six
+  command-strip links and verify their weights in the rendered DOM, not only the model table.
+- `prove-dashboard-hierarchy.py` runs against a copied frontend, never the working source:
+  **5/5** injected regressions caught; baseline green; source hashes unchanged.
+  Evidence: `evidence/dashboard-hierarchy-injections.json`.
+- The live screenshot also exposed the old four-column packing stranded the fifth standing tile
+  as `[4,1]`. The row now groups two money figures, then three statistics. The revised layout
+  control failed twice before the CSS repair; the three affected dashboard files then passed
+  **28** tests. The live captures measure `[2,3]` at 1600/1280px and no clipped values at
+  390/768/1280/1600px in either theme. The full-suite figure above predates this final CSS-only repair, not a claim that
+  it was rerun afterwards.
+- Backend battery: 47 passed and the nested register immutability test hit its 120-second timeout
+  under concurrent frontend load. The unchanged test passes on its own (**97.40 seconds**).
+  The expanded risk endpoint / gate sequence run separately passes **30** tests. A final
+  targeted backend run (limits, sequence, imports, lint scope, anatomy join) passes **44** tests.
+- Live rebuild + API restart checked by actual login and HTTP: two per-user paper positions,
+  equity **99,999.79**, book gross **1,704.10**, eleven published checks; Redis breach subscription
+  starts. The two paper positions survived this graceful restart. No live order was placed.
+- Both light/dark captures find **6** strip links across **5** routes, all targets >=44px, and the
+  pre-trade panel before the submit button. Without a live tick, only the measured positions
+  utilisation draws a bar; the two order-cost bars remain absent with their reasons.
+- F-41 remains open across the platform. The analyzer can now accept a same-run classified link
+  capture (`--links-classification`) instead of leaving F4 permanently pending. Missing evidence
+  remains pending; the historical four-floor denominator is not changed. Four regression tests
+  passed, including the positive case the old instrument could never report. This is instrument
+  preparation, not a new 96-page sweep or a claim that the remaining pages are fixed.
 
 ---
 

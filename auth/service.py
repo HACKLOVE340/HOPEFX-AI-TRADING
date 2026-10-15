@@ -244,7 +244,6 @@ class _TokenBlacklist:
             return True
         raise TokenRevocationUnavailable("Token revocation store is unavailable; refusing the request")
 
-
     def status(self) -> tuple[bool, str]:
         """Whether the shared store can answer a revocation check right now.
 

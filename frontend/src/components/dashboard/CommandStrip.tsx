@@ -1,5 +1,5 @@
 /**
- * The dashboard's command strip: the five figures this account lives by, pinned to the top of
+ * The dashboard's command strip: the six figures this account lives by, pinned to the top of
  * the page, and the one control that decides the window they are measured over.
  *
  * Why it exists — measured, not asserted. `audit-2026-10/depth/per-page.tsv` scored `/dashboard`
@@ -17,10 +17,15 @@
  *   - a window with no history says so, and says how much history the deployment does hold.
  */
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Activity, ArrowDownRight, ArrowUpRight, Clock, Gauge } from 'lucide-react';
 import type { EquityPoint, Position } from '../../types';
 import { useStore, selectAccount } from '../../store';
 import {
+  STRIP_DESTINATIONS,
+  STRIP_FIGURE_TIERS,
+  STRIP_TIER_STYLE,
+  type StripFigure,
   type PeriodStats,
   grossExposure,
   measuredTotal,
@@ -36,29 +41,29 @@ const pct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 
 const dash = '—';
 
-/** A dated figure: value, unit, and where it came from. */
+/** A dated figure: value, unit, where it came from, its tier, and — F187 — where it is explained. */
 const Cell: React.FC<{
+  /**
+   * The figure's key in `STRIP_FIGURE_TIERS`. Typed as that key rather than `string` so a
+   * figure with no declared weight cannot be rendered: the table is the enforcement point,
+   * and `src/test/dashboard_stat_tiers.test.tsx` reads it back.
+   */
+  figure: StripFigure;
   label: string;
   value: string;
   unit?: string;
   tone?: 'gain' | 'loss' | 'neutral';
   note?: string;
   title?: string;
-}> = ({ label, value, unit, tone, note, title }) => {
+}> = ({ figure, label, value, unit, tone, note, title }) => {
+  const tier = STRIP_FIGURE_TIERS[figure];
+  const tierStyle = STRIP_TIER_STYLE[tier];
   const color =
-    tone === 'gain' ? 'var(--gain)' : tone === 'loss' ? 'var(--loss)' : 'var(--text-strong)';
-  return (
-    <div
-      title={title ?? `${label}: ${value}${unit ? ' ' + unit : ''}${note ? ` (${note})` : ''}`}
-      style={{
-        borderLeft: '1px solid var(--border)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-        minWidth: 0,
-        padding: '6px 14px',
-      }}
-    >
+    tone === 'gain' ? 'var(--gain)' : tone === 'loss' ? 'var(--loss)' : tierStyle.color;
+  const destination = STRIP_DESTINATIONS[figure];
+  const reading = `${label}: ${value}${unit ? ' ' + unit : ''}${note ? ` (${note})` : ''}`;
+  const body = (
+    <>
       <span
         style={{
           color: 'var(--text-dim)',
@@ -74,9 +79,9 @@ const Cell: React.FC<{
         style={{
           color,
           fontFamily: 'var(--font-mono)',
-          fontSize: 'var(--fs-value)',
+          fontSize: tierStyle.fontSize,
           fontVariantNumeric: 'tabular-nums',
-          fontWeight: 650,
+          fontWeight: tier === 1 ? 700 : 650,
           lineHeight: 1.15,
           whiteSpace: 'nowrap',
         }}
@@ -99,7 +104,44 @@ const Cell: React.FC<{
           {note}
         </span>
       ) : null}
-    </div>
+    </>
+  );
+
+  const shell = {
+    borderLeft: '1px solid var(--border)',
+    display: 'flex',
+    flexDirection: 'column' as const,
+    gap: 1,
+    minWidth: 0,
+    padding: '6px 14px',
+  };
+
+  if (!destination) {
+    // No destination is a decision, not an oversight: a figure nothing explains stays
+    // readable and unclickable rather than opening a page that does not answer it.
+    return (
+      <div title={reading} data-tier={tier} style={shell}>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <Link
+      to={destination.href}
+      // The accessible name carries the label, the reading and what opening it answers,
+      // so a screen-reader user knows the question the link settles before following it.
+      aria-label={`${label}: ${value}${unit ? ' ' + unit : ''} — open ${destination.answers}`}
+      title={`${reading} — open ${destination.answers}`}
+      data-tier={tier}
+      className="strip-cell-link min-h-[44px]"
+      style={{ ...shell, color: 'inherit', textDecoration: 'none' }}
+    >
+      {body}
+      <span className="strip-cell-door" aria-hidden>
+        <ArrowUpRight size={11} strokeWidth={2.5} />
+      </span>
+    </Link>
   );
 };
 
@@ -140,20 +182,29 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
   positions,
 }) => {
   const account = useStore(selectAccount);
-  const curve = windowed;
   const stats: PeriodStats | null = periodStats(windowed);
 
   const unrealised = measuredTotal(positions.map((p) => p.unrealized_pnl));
   const gross = grossExposure(positions);
   const net = netExposure(positions);
 
-  const equity = Number.isFinite(account?.equity) ? usd(account!.equity!) : dash;
+  const equityValue = account?.equity;
+  const equity =
+    typeof equityValue === 'number' && Number.isFinite(equityValue) ? usd(equityValue) : dash;
 
-  // The newest readable sample in the whole series, not in the window: "how fresh is this
-  // page" is a question about the feed, and must not change because the reader picked 1D.
+  // The newest readable sample in the series: "how fresh is this page" is a question about
+  // the feed, and must not change because the reader picked 1D. Bound then checked rather
+  // than asserted — an unreadable sample leaves the strip saying it has no sample, which is
+  // what it knows.
   const readable = windowed.filter((p) => Number.isFinite(p.equity) && Number.isFinite(Date.parse(p.timestamp)));
-  const latest = readable.length > 0 ? readable[readable.length - 1]!.timestamp : null;
-  const dayPnl = Number.isFinite(account?.daily_pnl) ? account!.daily_pnl! : null;
+  const lastReadableIndex = readable.length - 1;
+  const latestSample = lastReadableIndex >= 0 ? readable[lastReadableIndex] : undefined;
+  const latest = latestSample === undefined ? null : latestSample.timestamp;
+
+  const dailyPnlValue = account?.daily_pnl;
+  const dayPnl =
+    typeof dailyPnlValue === 'number' && Number.isFinite(dailyPnlValue) ? dailyPnlValue : null;
+  const dailyPnlPctValue = account?.daily_pnl_pct;
 
   const partial = (t: { measured: number; total: number }) =>
     t.total > 0 && t.measured < t.total ? `${t.measured} of ${t.total} positions measured` : undefined;
@@ -186,6 +237,7 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
       }}
     >
       <Cell
+        figure="equity"
         label="Equity"
         value={equity}
         note={stats ? `${pct(stats.pct)} over ${activeLabel}` : 'window has no history'}
@@ -193,16 +245,18 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
         title="Account equity now, and its change across the selected window"
       />
       <Cell
-        label="Day P&L"
+        figure="dayPnl"
+        label="Daily P&L"
         value={dayPnl === null ? dash : usd(dayPnl, true)}
         tone={dayPnl === null ? 'neutral' : dayPnl >= 0 ? 'gain' : 'loss'}
         note={
-          Number.isFinite(account?.daily_pnl_pct)
-            ? `${pct(account!.daily_pnl_pct!)} of balance`
+          typeof dailyPnlPctValue === 'number' && Number.isFinite(dailyPnlPctValue)
+            ? `${pct(dailyPnlPctValue)} of balance`
             : 'not measured yet'
         }
       />
       <Cell
+        figure="maxDrawdown"
         label={`Max DD · ${activeRange}`}
         value={stats ? stats.maxDrawdownPct.toFixed(2) : dash}
         unit="%"
@@ -211,7 +265,8 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
         title="Deepest peak-to-trough fall of equity inside the selected window"
       />
       <Cell
-        label="Open positions"
+        figure="openPositions"
+        label="Open Trades"
         value={String(positions.length)}
         note={
           gross.sum === null
@@ -220,12 +275,14 @@ export const CommandStrip: React.FC<CommandStripProps> = ({
         }
       />
       <Cell
+        figure="netExposure"
         label="Net exposure"
         value={net.sum === null ? dash : usd(net.sum, true)}
         tone={net.sum === null ? 'neutral' : net.sum >= 0 ? 'gain' : 'loss'}
         note={net.sum === null ? 'no marked positions' : 'long minus short notional'}
       />
       <Cell
+        figure="unrealised"
         label="Unrealised"
         value={unrealised.sum === null ? dash : usd(unrealised.sum, true)}
         tone={unrealised.sum === null ? 'neutral' : unrealised.sum >= 0 ? 'gain' : 'loss'}

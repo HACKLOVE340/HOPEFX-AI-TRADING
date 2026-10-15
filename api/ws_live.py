@@ -1871,11 +1871,7 @@ async def stop_broadcasters(timeout: float | None = None) -> list[str]:
 
     # Only tasks on this loop: a task from another loop cannot be cancelled from
     # here, and `app.py`'s task sweep carries the same guard for the same reason.
-    pending = [
-        t
-        for t in _broadcaster_tasks
-        if not t.done() and getattr(t, "get_loop", lambda: loop)() is loop
-    ]
+    pending = [t for t in _broadcaster_tasks if not t.done() and getattr(t, "get_loop", lambda: loop)() is loop]
     for task in pending:
         task.cancel()
 

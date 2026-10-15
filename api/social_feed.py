@@ -497,8 +497,6 @@ async def get_leaderboard_profile(trader_id: str):
     }
 
 
-
-
 # ── Copy-trading router ───────────────────────────────────────────────────────
 # Mounted at /api/social so the frontend can call:
 #   POST   /api/social/copy/{trader_id}  — start copying a trader

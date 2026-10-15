@@ -11,6 +11,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  STRIP_DESTINATIONS,
   filterCurve,
   grossExposure,
   measuredTotal,
@@ -141,5 +142,42 @@ describe('the blotter sorts in the page', () => {
     const before = rows.map((p) => p.id);
     sortPositions(rows, 'symbol', 1);
     expect(rows.map((p) => p.id)).toEqual(before);
+  });
+});
+
+describe('every figure is a door — F187', () => {
+  /**
+   * The cells CommandStrip renders, named here so a figure cannot be added to the strip
+   * without a destination. Deleting a `figure=` prop on the component leaves this list
+   * intact and the probe in `scripts/correction_register.py` counts links in both files,
+   * so the defect surfaces as a missing link rather than as a stale allowance.
+   */
+  const RENDERED_FIGURES = [
+    'equity',
+    'dayPnl',
+    'maxDrawdown',
+    'openPositions',
+    'netExposure',
+    'unrealised',
+  ] as const;
+
+  it('has a destination for every figure the strip renders', () => {
+    for (const figure of RENDERED_FIGURES) {
+      const destination = STRIP_DESTINATIONS[figure];
+      expect(destination, `no destination for ${figure}`).toBeDefined();
+      expect(destination!.href.startsWith('/')).toBe(true);
+      // The second half of the accessible name. A URL alone is not an explanation.
+      expect(destination!.answers.length).toBeGreaterThan(8);
+    }
+  });
+
+  it('sends different questions to different pages', () => {
+    const routes = new Set(RENDERED_FIGURES.map((f) => STRIP_DESTINATIONS[f]!.href));
+    // Exposure and unrealised belong together on /portfolio; the rest are distinct.
+    expect(routes.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('does not invent a destination for a figure nothing explains', () => {
+    expect(STRIP_DESTINATIONS['someFutureFigure']).toBeUndefined();
   });
 });

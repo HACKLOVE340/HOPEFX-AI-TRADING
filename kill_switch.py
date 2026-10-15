@@ -1018,7 +1018,6 @@ class KillSwitch:
         try:
             from core.event_bus import CH_BREACH
             from core.event_bus import bus as _redis_bus
-            from core.event_bus import resilient_subscribe
         except ImportError:
             logger.warning("Kill switch: could not import Redis EventBus — cross-pod propagation disabled")
             return
@@ -1034,32 +1033,57 @@ class KillSwitch:
             return
 
         logger.info("Kill switch: listening for breach events on Redis CH_BREACH")
-        try:
-            async for message in resilient_subscribe(_redis_bus, CH_BREACH, label="kill_switch.redis_breach"):
-                if not self._running:
-                    break
-                try:
-                    msg_type = message.get("type", "")
-                    if msg_type != "kill_switch":
-                        continue
-                    reason = message.get("reason", "remote kill switch activation")
-                    if not self._active:
-                        logger.warning(
-                            "Kill switch: received remote activation via Redis CH_BREACH — reason: %s",
-                            reason,
-                        )
-                        # activate() is idempotent; it will not re-publish since
-                        # we are already in the activated state from the remote pod.
-                        await self.activate_async(f"[remote] {reason}")
-                except Exception as exc:
-                    logger.warning("Kill switch: error processing breach message: %s", exc)
-        except asyncio.CancelledError:
-            # RE-RAISE. Swallowing this made the cross-pod kill-switch listener
-            # uncancellable: a cancelled task that keeps running is a shutdown
-            # that cannot finish (F-57 class).
-            raise
-        except Exception as exc:
-            logger.error("Kill switch: Redis breach listener exited unexpectedly: %s", exc)
+
+        async def _handle(message: dict) -> None:
+            msg_type = message.get("type", "")
+            if msg_type != "kill_switch":
+                return
+            reason = message.get("reason", "remote kill switch activation")
+            if not self._active:
+                logger.warning(
+                    "Kill switch: received remote activation via Redis CH_BREACH — reason: %s",
+                    reason,
+                )
+                # activate() is idempotent; it will not re-publish since
+                # we are already in the activated state from the remote pod.
+                await self.activate_async(f"[remote] {reason}")
+
+        # The listener supervises its own subscription. `EventBus.subscribe` already
+        # reconnects a dropped Redis connection and degrades to the local bus, but a
+        # subscription can still *end* (breaker give-up, degraded-mode queue closed,
+        # transport change). Returning there would disable cross-pod propagation for
+        # the life of the process with nothing but one log line — so the loop reopens
+        # the subscription with a bounded backoff until the task is cancelled or the
+        # kill switch stops. `label` is kept in the log lines for the same reason the
+        # old call passed it: one switch, several transports, and the log must say
+        # which one spoke.
+        backoff = 1.0
+        while self._running:
+            try:
+                async for message in _redis_bus.subscribe(CH_BREACH):
+                    if not self._running:
+                        break
+                    try:
+                        await _handle(message)
+                    except Exception as exc:
+                        logger.warning("Kill switch: error processing breach message: %s", exc)
+                backoff = 1.0  # a subscription that delivered is not a failing one
+            except asyncio.CancelledError:
+                # RE-RAISE. Swallowing this made the cross-pod kill-switch listener
+                # uncancellable: a cancelled task that keeps running is a shutdown
+                # that cannot finish (F-57 class).
+                raise
+            except Exception as exc:
+                logger.error(
+                    "Kill switch: Redis breach listener (label=kill_switch.redis_breach) dropped: %s — "
+                    "reopening in %.1fs",
+                    exc,
+                    backoff,
+                )
+            if not self._running:
+                break
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2.0, 30.0)
 
     # ── K8s ConfigMap fallback ────────────────────────────────────────────────
 

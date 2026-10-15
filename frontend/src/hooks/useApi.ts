@@ -504,6 +504,8 @@ export const tradingApi = {
   symbols:        ()              => api.get<SymbolSpec[]>('/trading/symbols'),
   signals:        ()              => api.get('/trading/signals'),
   account:        ()              => api.get('/trading/account'),
+  /** The limits the pre-trade gate enforces, and this account's current use of them. */
+  riskLimits:     ()              => api.get('/trading/risk-limits'),
   prices:         ()              => api.get<Record<string, { bid: number; ask: number; last: number; timestamp: number }>>('/trading/prices'),
   // OHLCV may fetch from yfinance — allow up to 30s before giving up
   ohlcv:          (symbol: string, timeframe = '1h', limit = 200) =>

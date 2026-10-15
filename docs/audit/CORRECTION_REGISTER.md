@@ -126,7 +126,7 @@ and every step of it has caught something here at least once.
 #### DENSITY-CANNOT-REACH · The density control is stamped on every route and can reach almost nothing
 
 - **Priority** P2 · **Area** Frontend
-- **Measured now** 105 token-reading utilities against 199 inline fontSize and 1076 numeric spacing utilities — 1275 sizes the density control cannot reach
+- **Measured now** 105 token-reading utilities against 199 inline fontSize and 1080 numeric spacing utilities — 1279 sizes the density control cannot reach
 - **Fix** `PageSurface` stamps `data-density` on every route, `index.css` fully specifies three tiers across eleven tokens each, and CLAUDE.md documents it as "one table, stamped on every route". Every part of that is true and none of it reaches a pixel on most pages: the tokens the tiers redefine are consumed by 29 class usages in the whole application, against 2,871 inline `fontSize: <number>` and 1,089 numeric Tailwind spacing utilities. A literal pixel is not in the cascade, so no tier can change it. That is why the interface does not feel dense at any setting, and it is the dead-control shape: a control that exists, is documented accurately, and never runs. It is the same defect as the 3,555 colour literals, in the size dimension — and the colour side already has a codemod and a ratchet, which is the precedent for closing this one. NOT fixed by making density a user preference: that made the control settable, which is a different thing from making it effective, and shipping the control without recording this would have been shipping a second dead control on top of the first. The band ABOVE the scale is now closed. 44 sizes sat at or above 28px, beyond `--fs-hero` (26px at `ultra`), and the obvious move — a `--fs-display` tier the codemod could bulk-convert — was wrong for most of them: 31 were sizing an EMOJI, where `fontSize` is the only lever a glyph has, and each disappears when `frontend_emoji_ratchet.py` turns it into an SVG sized by `width`/`height`. 13 sized type; two of those were dead style entries left behind by the `PageShell` migration and were deleted, and the remaining 11 were converted BY HAND to `--fs-display-sm` / `--fs-display` / `--fs-display-lg`, each assigned by role. The ultra values are byte-identical to the literals they replaced, so nothing moved at the tier `densityPref` gives a person by default. Those three sizes are deliberately ABSENT from the codemod's substitution tables — a bulk rewrite sees `fontSize: 32` and cannot tell a price from an emoji — and `tests/unit/test_size_codemod_only_touches_css.py` fails if one is ever added. `python scripts/frontend_size_ratchet.py --check` prints the split on every run, so it is measured rather than remembered from this sentence; it now reads 31 glyph, 0 type.
 - **Write this test first** frontend/src/test/density_is_not_a_dead_control.test.ts proves the three tiers are specified, monotonic and separated by a real margin rather than a rounding one — parsed from index.css, because the tiers live inside `@layer base`, which jsdom's CSSOM drops entirely, so a `getComputedStyle` assertion here would have been a test of jsdom's coverage rather than of the cascade. The live cascade is proved in a browser. This entry stays OPEN until the literal sizes reach the token layer; the probe counts both sides from the tree, so it closes itself and cannot be closed by assertion.
 - **Verify** `python scripts/correction_register.py --id DENSITY-CANNOT-REACH`
@@ -233,7 +233,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### MODEL-166-DAYS-OLD · The model the platform ships is months past its own freshness limit
 
 - **Priority** OWNER · **Area** ML
-- **Measured now** the shipped model is 108 days old against a 30-day limit
+- **Measured now** the shipped model is 110 days old against a 30-day limit
 - **Fix** The active model's age is measured at runtime from sha-bound `trained_at` provenance, not file mtime or non-authoritative historical registry rows. The current artifact exceeds the 30-day policy; the probe prints the current age rather than freezing a number in this explanation. `STALE_MODEL_BLOCK` defaults to true, so inference is refused until the owner resolves the finding. Lowering the check or raising `MODEL_MAX_AGE_DAYS` to make the platform trade again would restore the behaviour the fix removed. The owner may retrain and register a model, deliberately change the limit with its rationale recorded, or use `MODEL_MAX_AGE_DAYS=0` only in a non-trading deployment. This entry remains OWNER while the measured age exceeds the limit and cannot be closed by editing a document.
 - **Write this test first** No test — a test asserting the model is fresh would fail for a true reason and be deleted. The probe measures the shipped artifact directly, so it closes itself when a current model is registered.
 - **Verify** `python scripts/correction_register.py --id MODEL-166-DAYS-OLD`
@@ -604,7 +604,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### AI-GATE · Two acceptance tests the AI layer must not ship without
 
 - **Priority** P1 · **Area** AI authority
-- **Measured now** scope: tests/unit/test_agent_actions_are_enforced_not_prompted.py · approval: tests/unit/test_agent_actions_are_enforced_not_prompted.py · enforced through the bus: tests/unit/test_ai_tool_bus.py
+- **Measured now** scope: tests/unit/test_agent_actions_are_enforced_not_prompted.py · approval: tests/unit/test_agent_actions_are_enforced_not_prompted.py · enforced through the bus: tests/unit/test_ai_hub_tool_surface_is_honest.py
 - **Fix** Adopt both before writing more agent code: an agent calling an action outside its scope must FAIL THE BUILD, and a proposal executing without an approval record must fail the build. `enforce_agent_action` and `ToolBus.invoke` already run outside tests, so this is about keeping them enforced as the layer grows — without these, the spec's approval queue is the same shape as F176: a control described accurately and enforced by convention. Note the inherited prerequisites, each tracked here: the AI kill switch depends on F139 (now fixed), and the agent sandbox on F130 (open — unsigned patches) and F184 (fixed).
 - **Write this test first** The two tests are the deliverable. Write them red: grant an agent a narrow scope, call outside it, assert refusal; submit a proposal with no approval record, assert it does not execute.
 - **Verify** `python scripts/correction_register.py --id AI-GATE`
@@ -994,7 +994,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F108 · Test files that define tests and assert nothing
 
 - **Priority** P2 · **Area** Tests
-- **Measured now** all 1237 unit-test files that define a test also assert
+- **Measured now** all 1271 unit-test files that define a test also assert
 - **Fix** Two files remain. A test that cannot fail is a measurement that cannot fail — the defining defect of this codebase, in the suite that is supposed to catch it. Give each an assertion or delete it.
 - **Write this test first** The probe is the test: assert no unit-test file defines a test without asserting.
 - **Verify** `python scripts/correction_register.py --id F108`
@@ -1024,7 +1024,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F187 · Dashboard metrics do not drill through
 
 - **Priority** P2 · **Area** Frontend
-- **Measured now** 8 headline figures are links to the page that explains them, each with a 44px minimum target and an accessible name naming the figure, its value and its destination
+- **Measured now** 11 headline figures are links to the page that explains them (5 tiles + 6/6 command-strip figures across 5 distinct routes from 6 destinations), each with a 44px minimum target and an accessible name naming the figure, its value and its destination
 - **Fix** Not a defect, and this register said it was until 2026-09-13. The probe counted `onClick` in Dashboard.tsx, found one, and concluded the metrics do not drill through. They do, and did before this audit began: `StatCard` renders a react-router `<Link>` when given `to`, and all eight headline figures pass one — Balance to /wallet, Win Rate to /journal, Sharpe and Account DD to /performance, and so on. Each carries a 44px minimum target, a chevron affordance, and an `aria-label` naming the figure, its value and what the destination answers. The component's own docstring cites F187. Counting the wrong mechanism produced a confident wrong answer on a page this register called the product's front door.
 - **Write this test first** Now covered by frontend/src/test/dashboard_heading_outline.test.tsx, which resolves the tiles by accessible name and asserts both the href and the target size.
 - **Verify** `cd frontend && npx vitest run src/test/dashboard_heading_outline.test.tsx`
@@ -1144,7 +1144,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F210 · Duplicate route aliases rendering identical pages
 
 - **Priority** P3 · **Area** Frontend
-- **Measured now** 101 distinct paths, none declared twice
+- **Measured now** 105 distinct paths, none declared twice
 - **Fix** Done: 88 distinct paths, none declared twice, so breadcrumbs and active-nav agree.
 - **Write this test first** n/a
 - **Verify** `python scripts/correction_register.py --id F210`

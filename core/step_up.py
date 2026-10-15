@@ -460,9 +460,7 @@ class StepUpService:
         # from both minting a proof for one challenge.
         if not self.store.mark_challenge_consumed(challenge_id, now=self._now()):
             self._record(challenge_id, user_ref, action, "challenge", "fail", "challenge_already_used")
-            raise StepUpRefusal(
-                ["challenge_already_used: this challenge has already been spent; request a new one"]
-            )
+            raise StepUpRefusal(["challenge_already_used: this challenge has already been spent; request a new one"])
 
         liveness = evaluate_liveness(frames)
         step_failures: list[str] = []
@@ -520,9 +518,7 @@ class StepUpService:
                 step_failures.append(_named("face", result.reason))
 
         second_ok, second_reason = self.second_factor(user_ref, totp_code)
-        self._record(
-            challenge_id, user_ref, action, "second_factor", "pass" if second_ok else "fail", second_reason
-        )
+        self._record(challenge_id, user_ref, action, "second_factor", "pass" if second_ok else "fail", second_reason)
         if not second_ok:
             # The verifier is pluggable, so its wording is not trusted to name the
             # check: a factor that fails always produces a failure entry that

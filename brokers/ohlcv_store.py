@@ -51,6 +51,8 @@ logger = logging.getLogger(__name__)
 
 _TIMEFRAME = os.getenv("OHLCV_STORE_TIMEFRAME", "H1")
 _MAX_BARS = int(os.getenv("OHLCV_STORE_MAX_BARS", "500"))
+
+
 def _redis_url() -> str:
     """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
     from cache.redis_client import redis_url_for_clients
