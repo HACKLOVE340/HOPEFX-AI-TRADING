@@ -131,6 +131,17 @@ describe('<AIChat> attachments', () => {
     });
   });
 
+  it('uses the latest Hub context after a mounted conversation changes page or focus', async () => {
+    const first = { page: { label: 'Trade', area: 'Trading', known: true, inspected: true, reason: '' } };
+    const second = { page: { label: 'Portfolio', area: 'Account', known: true, inspected: true, reason: '' } };
+    const view = render(<AIChat sessionId="same-session" hubContext={first} />);
+    view.rerender(<AIChat sessionId="same-session" hubContext={second} />);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Explain this page' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send).toHaveBeenLastCalledWith('Explain this page', 'same-session', undefined, undefined, expect.any(AbortSignal), second);
+  });
+
   it('has an accessible attach control', () => {
     render(<AIChat sessionId="assistant" />);
     expect(screen.getByRole('button', { name: /attach image/i })).toBeTruthy();

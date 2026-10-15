@@ -316,7 +316,7 @@ id = "check-secrets"
 kind = "precommit_hook"
 runs = "scripts/check_secrets.sh"
 evidence = "tests/unit/test_check_secrets_injections.py"
-injected = "Real credentials staged into a throwaway repo across yaml/env/ini/cfg are blocked; every documented skip still skips; and the bypass found here — a real credential containing xxx, none, null or tbd as a substring — is now blocked where it previously passed"
+injected = "Real credentials staged into a throwaway repo across yaml/env/ini/cfg are blocked; every documented skip still skips; and the bypass found here — a real credential containing xxx, none, null or tbd as a substring — is now blocked where it previously passed; a staged secret whose worktree copy is removed is also blocked (the old guard passed), values are redacted, and a 2001st-line candidate keeps its correct coordinate. Node source extensions are delegated to the separately verified entropy hook."
 
 [[gate]]
 id = "coverage-gate"
@@ -929,3 +929,31 @@ kind = "runtime_guard"
 runs = "frontend/src/lib/positions.ts:positionBatchUnchanged; frontend/src/components/panels/PositionsTable.tsx:handleCloseDisplayed"
 evidence = "frontend/src/test/trade_positions_are_operable.test.tsx; tests/unit/test_filtered_position_close_probe.py"
 injected = "The old symbol-scoped confirmation demonstrably calls closeAllPositions and fails the dedicated regression. Inject a size change, stale feed before confirmation and mid-batch, later-position size change, a newly arrived position, a partial failure, and a malformed recovery list. The implementation must bind the reviewed IDs, recheck before every send, stop instead of retrying an unknown outcome, and keep failed/unattempted rows. Two mid-batch assertions failed before the per-send guard. Four source-copy mutations also force the register probe off FIXED; absent sources remain UNVERIFIED. Financial effects are mocked in tests; the live walkthrough reviews and cancels, never confirms a close."
+
+[[gate]]
+id = "gate_dependency_audit_report"
+kind = "ci_gate"
+runs = "scripts/ci/gate_dependency_audit_report.py; .github/workflows/security-scan.yml"
+evidence = "tests/unit/test_dependency_audit_report_gate.py"
+injected = "Inject error objects, absent reports/metadata, a failed producer, a zero-sized tree, boolean/inconsistent counts, skipped Python dependencies and known fixable advisories. The CLI returns 2 for unmeasured evidence instead of treating an error as an empty vulnerability list; an explicitly measured clean tree passes. Repeated Python advisory IDs are merged without losing a published fix. CI must invoke the report gate and the actual frontend source/exploit patch tests."
+
+[[gate]]
+id = "private_braces_depth_budget"
+kind = "runtime_guard"
+runs = "frontend/vendor/braces/lib/depth-guard.js:assertParserDepth; assertAstDepth; frontend/package.json:security:patches"
+evidence = "frontend/src/test/braces_depth_security.test.ts; frontend/src/test/braces_upstream_compatibility.test.ts; audit-2026-10/prove-braces-patch.cjs"
+injected = "The unpatched package exhausts the default JS stack on a 9603-character pattern under its 10000-character cap; 12 of the initial 14 cases fail before repair. The maintained patch passes 16 depth/consumer/integrity cases and 765 unmodified upstream compatibility cases. Five source-copy mutations expose missing parser/AST checks or an ineffective budget, source hashes remain unchanged. CI runs the actual tests as npm does not assess local file dependency contents. This is a private version, not a claimed upstream patched release."
+
+[[gate]]
+id = "default_db_pool_loop_ownership"
+kind = "runtime_guard"
+runs = "api/performance.py:_on_default_pool_loop; database/async_connection.py:AsyncConnectionPool.owner_loop"
+evidence = "tests/unit/test_public_performance_uses_pool_owner_loop.py"
+injected = "Use a pool that rejects a foreign event loop, an actual store outage, an empty store and a synchronous call from the owner loop. Positive public/curve reads must work on the owner; owner-loop blocking is refused and an outage remains null, never zero. Real SQL separates closed rows, finite outcomes and winners; a 90000-row aggregate is not truncated by a recent-page limit. Native pool lifecycle records and clears ownership."
+
+[[gate]]
+id = "resolved_security_lock_delta"
+kind = "runtime_guard"
+runs = "scripts/refresh_security_lock.py:merge_resolved_delta"
+evidence = "tests/unit/test_security_lock_delta.py"
+injected = "Inject an unrelated numerical downgrade, an approved-package downgrade, a missing/added/duplicate package and a non-exact pin. Every unsafe delta refuses before writing. A resolved approved upgrade preserves every unrelated version, source comment and OS marker; the CLI replaces the file atomically."

@@ -62,6 +62,7 @@ const Cell: React.FC<{
     tone === 'gain' ? 'var(--gain)' : tone === 'loss' ? 'var(--loss)' : tierStyle.color;
   const destination = STRIP_DESTINATIONS[figure];
   const reading = `${label}: ${value}${unit ? ' ' + unit : ''}${note ? ` (${note})` : ''}`;
+  const tooltip = title ? `${title}. ${reading}` : reading;
   const body = (
     <>
       <span
@@ -120,7 +121,7 @@ const Cell: React.FC<{
     // No destination is a decision, not an oversight: a figure nothing explains stays
     // readable and unclickable rather than opening a page that does not answer it.
     return (
-      <div title={reading} data-tier={tier} style={shell}>
+      <div title={tooltip} data-tier={tier} style={shell}>
         {body}
       </div>
     );
@@ -132,7 +133,7 @@ const Cell: React.FC<{
       // The accessible name carries the label, the reading and what opening it answers,
       // so a screen-reader user knows the question the link settles before following it.
       aria-label={`${label}: ${value}${unit ? ' ' + unit : ''} — open ${destination.answers}`}
-      title={`${reading} — open ${destination.answers}`}
+      title={`${tooltip} — open ${destination.answers}`}
       data-tier={tier}
       className="strip-cell-link min-h-[44px]"
       style={{ ...shell, color: 'inherit', textDecoration: 'none' }}
@@ -146,7 +147,8 @@ const Cell: React.FC<{
 };
 
 /** Direction is carried by a glyph and the sign, not by colour alone. */
-const Delta: React.FC<{ value: number | null; children: React.ReactNode }> = ({
+// Retained direction renderer for comparative notes; not mounted or counted as a delivered surface.
+const _Delta: React.FC<{ value: number | null; children: React.ReactNode }> = ({
   value,
   children,
 }) => {

@@ -1,0 +1,16 @@
+{
+  "public": {
+    "total_trades": null,
+    "equity_samples": 210,
+    "win_rate": null,
+    "avg_return_pct": 0.0,
+    "sharpe": null,
+    "max_drawdown_pct": 0.0,
+    "start_date": "2026-10-14",
+    "note": "The closed-trade store could not be read, so the record is not measured. Equity curve contributes 210 measured intervals (equity_samples), which are not trades. start_date is the first equity measurement, not the first trade. Sharpe shown only after 50+ data points."
+  },
+  "db_trade_status_counts": [],
+  "observed_at": "2026-10-15T02:50:57Z",
+  "diagnostic": "DB closed-trade read failed: asyncio Lock is bound to a different event loop",
+  "mode": "isolated paper preview; read-only HTTP and SQLite queries"
+}

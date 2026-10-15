@@ -191,7 +191,7 @@ repos:
         name: Block plaintext credentials
         language: script
         entry: scripts/check_secrets.sh
-        types: [yaml]
+        files: '\.(ya?ml|env|ini|cfg|conf)$'
         pass_filenames: false
         stages: [pre-commit]
 

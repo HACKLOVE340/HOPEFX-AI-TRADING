@@ -1,0 +1,106 @@
+{
+  "measured_at": "2026-10-15T02:47:24.680Z",
+  "node": "v22.22.3",
+  "child_stack_kb": 512,
+  "advisory": "GHSA-vfj7-8cjw-p6xm",
+  "note": "The injected children use a deterministic bounded stack. The original 9603-character PoC also exhausted the default stack before repair.",
+  "installed_source_sha256": {
+    "index.js": "332ea07c7b006361aad12aa994ca75dc1db8e8382b884909e2f38f10b85c88a4",
+    "package.json": "4447d455e0bcf0b9d8699fca545933391df329089d758f7edda1cfaab8927384",
+    "lib/compile.js": "8f05cec7d14f085e63b4ffa2cb4693ef004828ffbce05bd879130332a364e5eb",
+    "lib/constants.js": "c18ac5adb57308f1ce42a28552da3a31f5d83709743ebd9a636336813a744d4b",
+    "lib/depth-guard.js": "9fb7a03cca62ecb6c4d5c4608160d4b1f23bb3694aee950005789d0c1744532b",
+    "lib/expand.js": "e8ed4c74c8e8ce46c151606a7b13446770653dca0e3cb83f24e6708c6448893f",
+    "lib/parse.js": "11ac190c5b04c6421189008fec674468e44334b2e8f59c11e14b4c2d105d4c49",
+    "lib/stringify.js": "f87ddcbf95485e657298f484effa2b9dfbb01e507a45d2e498bcc61872685081",
+    "lib/utils.js": "b5a7596aa67730412b3c029ef09e84e6b67b8e445cffd35d1d295549c89066c7"
+  },
+  "working_sources_unchanged": true,
+  "results": [
+    {
+      "label": "baseline parse",
+      "mutation_applied": false,
+      "method": "parse",
+      "input_kind": "string",
+      "outcome": {
+        "code": "ERR_BRACES_DEPTH",
+        "name": "SyntaxError",
+        "message": "braces AST depth exceeds the hard limit of 64"
+      },
+      "caught": true
+    },
+    {
+      "label": "baseline AST",
+      "mutation_applied": false,
+      "method": "compile",
+      "input_kind": "ast",
+      "outcome": {
+        "code": "ERR_BRACES_DEPTH",
+        "name": "SyntaxError",
+        "message": "braces AST depth exceeds the hard limit of 64"
+      },
+      "caught": true
+    },
+    {
+      "label": "parser check removed",
+      "mutation_applied": true,
+      "method": "parse",
+      "input_kind": "string",
+      "outcome": {
+        "code": null,
+        "name": null
+      },
+      "caught": true
+    },
+    {
+      "label": "compile AST check removed",
+      "mutation_applied": true,
+      "method": "compile",
+      "input_kind": "ast",
+      "outcome": {
+        "code": null,
+        "name": "RangeError",
+        "message": "Maximum call stack size exceeded"
+      },
+      "caught": true
+    },
+    {
+      "label": "expand AST check removed",
+      "mutation_applied": true,
+      "method": "expand",
+      "input_kind": "ast",
+      "outcome": {
+        "code": null,
+        "name": "RangeError",
+        "message": "Maximum call stack size exceeded"
+      },
+      "caught": true
+    },
+    {
+      "label": "stringify AST check removed",
+      "mutation_applied": true,
+      "method": "stringify",
+      "input_kind": "ast",
+      "outcome": {
+        "code": null,
+        "name": "RangeError",
+        "message": "Maximum call stack size exceeded"
+      },
+      "caught": true
+    },
+    {
+      "label": "depth budget made ineffective",
+      "mutation_applied": true,
+      "method": "compile",
+      "input_kind": "string",
+      "outcome": {
+        "code": null,
+        "name": "RangeError",
+        "message": "Maximum call stack size exceeded"
+      },
+      "caught": true
+    }
+  ],
+  "mutations_caught": 5,
+  "mutations_total": 5
+}

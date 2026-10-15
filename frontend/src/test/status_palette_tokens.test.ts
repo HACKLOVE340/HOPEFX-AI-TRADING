@@ -21,7 +21,7 @@
  *    that condemns it -- so rewriting them would delete the evidence.
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { contrastRatio, TEXT_FLOOR } from '../hub/a11yContrast';
 
@@ -44,7 +44,8 @@ function palette(selector: string): Record<string, string> {
   const css = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
   const at = css.indexOf(selector);
   if (at < 0) throw new Error(`no ${selector} block in index.css`);
-  let depth = 0, i = css.indexOf('{', at), j = i;
+  const i = css.indexOf('{', at);
+  let depth = 0, j = i;
   for (; j < css.length; j++) {
     if (css[j] === '{') depth++;
     else if (css[j] === '}') { depth--; if (!depth) break; }
@@ -141,7 +142,7 @@ export function statusLiteralsIn(text: string): string[] {
 }
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of require('node:fs').readdirSync(dir, { withFileTypes: true })) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const p = resolve(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name === 'node_modules') continue;

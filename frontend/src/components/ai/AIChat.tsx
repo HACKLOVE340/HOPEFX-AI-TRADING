@@ -415,7 +415,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
       releaseOperation();
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
-  }, [attachments, sessionId, generationId, releaseOperation]);
+  }, [attachments, sessionId, generationId, hubContext, releaseOperation]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
     const files = imageFilesFrom(e.clipboardData).filter(f => (f.type || '').startsWith('image/'));

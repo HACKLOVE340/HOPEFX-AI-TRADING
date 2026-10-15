@@ -1507,14 +1507,54 @@ isolated, and it is recorded as an observation rather than explained.
   cannot clear the whole book. The separate page-level account-wide action is retained.
   Register key `AUDIT-2026-10-F143`; 23 workflow cases and the final 267-file / 3,623-test frontend
   run pass. Both-theme live verification reviews/cancels only; it does not claim venue execution.
-- **F-144 remains OPEN:** two npm advisory chains affect seven build-toolchain package entries.
-  Production-only npm audit is zero; backend/repository-wide security is not thereby cleared.
-  A forced Tailwind major upgrade was not applied. Validate the selector-parser fix and a
-  braces-chain replacement/patch, then re-audit. GitHub alert-detail reading returns an app
-  permission 403; git push itself works. This finding is visible on the live fix-list.
+- **F-144 was OPEN at b98d95b; now remediated for the measured npm chains.** The selected
+  private braces patch is source-attested and tested; the primary CSS is unchanged and the
+  Tailwind major trial was not adopted. Registry-only zero is not proof of a file dependency.
+  Root Python security refresh and six still-unfixed pairs are recorded in the continuation
+  below. GitHub alert-detail reading still requires an app permission; git push works.
 - **MC-21 corrected:** the remaining-list now uses the app's parser and keeps distinct findings
   even when rank/ID labels collide. No finding was deleted or renumbered. The list and app agree
   at 88 records / 77 fixed / 11 not closed. Those counts are not the number of unbuilt contracts.
 
 Existing DEV/GEO/EXT acceptance rows, WP-07 step 3, WP-10 and owner decisions are not retired by
 this slice. `REMAINING.md` continues to enumerate the larger build and unaudited work.
+
+
+## 2026-10-15 verified continuation — security and record integrity
+
+- **F-144:** frontend and dashboard registry audits now report zero. Frontend selector-parser is
+  7.1.6; the unpatched braces release is replaced by the explicit private 3.0.3-hopefx.1 source
+  patch, with original/patched hashes, 16 depth/consumer/integrity cases, 765 unmodified upstream
+  cases and five copied-source negative controls. CI runs the actual local-patch tests; registry
+  audit does not certify file dependencies. Compiled application CSS is byte-identical. A
+  Tailwind 4 trial changed the design and was rejected. Dashboard's brace-expansion override is
+  5.0.12; its bundle builds in isolation, not over the primary app.
+- **F-145:** a rendered rerender/send case proved chat retained old Hub context; fixed without
+  making client context authoritative. Full frontend lint is clear and sanitization equivalence
+  covers all UTF-16 code units. Reference renderers are retained but not claimed operative.
+- **F-45:** existing count arithmetic tests passed while the actual reader failed across async
+  event loops. The owner-loop bridge repairs all three sync readers; public SQL aggregates are
+  not a recent-page count, and incomplete outcomes cannot publish a win rate. Native/caller/
+  performance/DSN cases and repeated live read-only requests verify the repair.
+- **F-146:** audit service errors no longer pass as clean reports. The exact old npm policy
+  passed an injected error; the new gate refuses it. 43 discovered gates / 43 with refusal
+  evidence / 0 unproven; the Python job audits the actual production lock.
+- **F-147:** multidict 6.9.1, oauthlib 4.0.0 and werkzeug 3.1.9 are resolved security updates.
+  Only these three lock pins change; all numerical versions and OS markers are preserved.
+  Actual PKCE, peer-client, C-extension leak and simulated Windows-predicate checks pass. Six
+  existing upstream-unfixed chromadb/ecdsa/nltk advisory pairs remain explicit implementation
+  work; neither a policy pass nor a local npm patch clears them.
+
+Final frontend confirmation: **271 files / 4,410 tests passed**. Combined backend, dependency,
+lock-delta and report controls: **109 passed**. The wider institutional/display/device/geo build
+and owner decisions remain listed; these are defect closures, not additions to the 233 baseline
+or retirements of DEV/GEO/EXT/120-proposal acceptance rows. No live trade, production deployment,
+merge or model retraining was performed. See `FINDINGS.md` and the named JSON evidence.
+
+
+- **F-148, final security check:** the config guard's staged-index/worktree bypass is repaired,
+  values are redacted and candidate filtering avoids an evidence-size subprocess storm. 29
+  injection cases pass; the actual entropy hook catches copied mjs/cjs credentials. Only
+  individually audited public source/build hashes were added as baseline false positives.
+  The live audit list is now 92 records / 83 fixed / 9 not closed; broader contracts and the six
+  upstream-unfixed Python pairs are not thereby retired or declared safe.

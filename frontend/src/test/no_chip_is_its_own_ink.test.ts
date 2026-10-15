@@ -126,7 +126,8 @@ function valueExpr(body: string, key: RegExp): string | null {
 }
 const FILL = /(?:background|backgroundColor|bg)\s*:/;
 const INK = /(?<![a-zA-Z])color\s*:/;
-const tokensIn = (expr: string): Set<string> =>
+// Retained reference extractor; the operative control compares full expressions, not shared tokens.
+const _tokensIn = (expr: string): Set<string> =>
   new Set([...expr.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1] as string));
 
 describe('F-105 — no element paints its text in the colour of its own background', () => {

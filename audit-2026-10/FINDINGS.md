@@ -37,7 +37,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 3 | **F-46** the session is killed mid-use by a refresh-token race | **FIXED 2026-10-14** — both halves in the code and both verified on the running platform: the rotation is idempotent for a 30 s grace window (replaying the same pair) and a stale body token is healed from a still-valid cookie; the client's two refresh paths share one single-flight (`restoreSession`) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
 | 4 | **F-42** profile fields + unvalidated follow | **FIXED 2026-10-14** — the page reads the names the API sends (`trader_id`, `total_followers`, `total_following`, `joined_at` with a `created_at` fallback); follow is a row in a `follows` table, idempotent, 404 for an unknown id, and the counter moves only when a row is written | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
 | 5 | **F-44** drill-down links existed in code and reached no rendered page — re-measured on the same 96 pages, same role: **1 of 96 → 5 of 96** (7 links) once a record existed, **6 of 96** as the trader who placed the fills, and **0 pages now point at a route that does not exist** (`unknown-route` 4 → 0, MC-20) | **FIXED 2026-10-14** | The platform had a detail page and lists that could not reach it. Row-level links are now in the list surfaces (`/positions/:id`, `/orders/:id`, `/alerts/:id`, `/journal/:id`, `/profile/:id`), and two of them were dead on arrival for reasons that are their own findings — F-42 (`/profile/undefined`) and F-131 (the leaderboard read a field the API never sent). What moved the number from 1 to 6 was not code: it was **one closed paper trade and three fills**, which F-134, F-133 and F-132 had to be fixed before the platform would accept. |
-| 6 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
+| 6 | **F-45** public endpoint reports equity intervals as trades | **FIXED 2026-10-15** — closed rows and finite outcomes are counted independently; the public/curve readers now use the DB pool owner loop | Existing arithmetic tests passed while the live reader failed across event loops. The repaired caller returns 0 closed trades on an empty DB, never 230 snapshot intervals as trades; outage remains null. 49 pool/performance tests and live concurrent reads pass. |
 | 7 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
 | 8 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
 | 9 | **F-36** 43 % of the API has no caller | confirmed | 472 of 1 100 paths (460 excluding `/mobile` duplicates) are unreachable from the UI: capability that exists and cannot be used. See MC-12 for the corrected denominator. |
@@ -124,7 +124,11 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 83 | **F-141** the order ticket stated what an order costs **only by refusing it** — and the panel built to fix that priced an unpriced order at **$0.00** | found 2026-10-15 over HTTP: `GET /api/risk/limits`, `/api/trading/limits`, `/api/risk/config`, `/api/risk/status` all **404**, and the first statement of the per-position ceiling this account had ever produced was a refusal — `403 Risk check failed: Size 4250.00 exceeds maximum 2000.00`, i.e. **2%** of a 100k balance, a number no surface published | A limit a trader can only discover by tripping it is not a limit they can trade against: every oversized order costs a round trip, and "what is my headroom" has no answer that does not spend money to obtain. The same defect then reappeared inside the fix, which is why it is one row: the new panel rendered `Notional $0.00 · Of equity 0.00% · Risk (no stop set) $0.00` for an order with no tick, one line above its own warning that the full notional is what the gate checks. | **FIXED 2026-10-15** — `GET /api/trading/risk-limits` reads the objects the gate reads (`app_state.risk_manager._config`, the isolated-account `_personal_risk_manager`, `pre_trade_gate._MAX_RISK_PCT_PER_TRADE`) plus current use, and prints **2.0% / 3 positions / 5% / 10% / 1.0%** with `measured:false, value:null` for anything unreadable; `components/panels/PreTradeRisk.tsx` renders notional, % of equity, margin, risk-at-stop and three utilisation bars **above the submit button**; the gate now publishes `GATE_CHECKS` and raises `RiskManagerError` if the sequence it ran is not that tuple. Live, light and dark: 6 strip figures + 3 utilisation rows; the 1 measured position-count bar renders while 2 unpriced-order bars stay absent, `risk_at_stop` is present, no `$0.00`. |
 | 84 | **F-142** the kill switch's **cross-pod listener could never start**: it imported a symbol that has never existed in `core/event_bus.py` | found 2026-10-15 by `scripts/ci/gate_broken_imports.py` (the gate was red) and confirmed on every boot: `Kill switch: could not import Redis EventBus — cross-pod propagation disabled` | Activating the kill switch on one pod is supposed to stop trading on the others. `_redis_breach_listener` imported `resilient_subscribe` from `core.event_bus`; the module defines `subscribe()`/`run_subscriber()` and never defined that name, so the `ImportError` branch returned immediately, every time, and the only remaining cross-pod path was the K8s ConfigMap fallback. A safety mechanism whose absence is a single WARNING line in a 1000-line boot log is absent. | **FIXED 2026-10-15** — the listener subscribes through the real API (`bus.subscribe(CH_BREACH)`, which already reconnects and degrades to the local bus) inside a supervised loop with bounded backoff, so a subscription that ends reopens instead of disabling propagation for the life of the process. Verified live: the warning is gone and the boot log now carries `Kill switch: listening for breach events on Redis CH_BREACH`. Same push: the CI **lint** and **format** gates were red on this tree (5 ruff errors in 5 files neither this session nor the last one touched, 14 files unformatted) — both now pass. |
 | 85 | **F-143** a symbol-scoped close confirmation called the account-wide close endpoint | found 2026-10-15 before repair: the panel described `filtered` but called `closeAllPositions()` | The selected-symbol panel could describe one XAUUSD position and liquidate EURUSD too. | **FIXED 2026-10-15** — Close displayed sends only the reviewed IDs; the current book is revalidated before every send; failed/unattempted rows remain. 23 workflow tests, four source-copy regressions caught, both-theme live review/cancel/detail proof, full frontend 267 files / 3,623 tests passed. The separate account-wide action is retained. |
-| 86 | **F-144** the frontend build toolchain has two advisory chains affecting seven installed packages | **confirmed** · `npm audit --json`, 2026-10-15, lockfile-bound evidence | 5 high / 2 moderate package entries; production-only npm audit is 0. These are not seven distinct CVEs and not a measurement of the backend. | **OPEN** — fix/validate the selector-parser override and replace or patch the unpatched braces chain without blindly migrating the design system. Repository-wide alert details require an additional app permission (403). |
+| 86 | **F-144** the frontend build toolchain has two advisory chains affecting seven installed packages | measured before repair: 5 high / 2 moderate frontend package entries, plus one affected dashboard override | Registry audit alone does not assess the local private patch. | **FIXED 2026-10-15 for these known npm chains** — selector-parser 7.1.6, private hash-attested braces 3.0.3-hopefx.1, dashboard brace-expansion 5.0.12. Both registry reports are zero; mandatory exploit/source/765-case compatibility controls cover the local patch. No forced Tailwind major or visual redesign. |
+| 87 | **F-145** a mounted chat kept the previous Hub context when the page/focus changed | confirmed by a failing rendered rerender/send regression | Display-only context was omitted from send callback dependencies. Server authorization was not bypassed, but the assistant was told about the wrong page. | **FIXED 2026-10-15** — callback binds the current context, both send transports preserve cancellation, and C0/DEL sanitization is equivalent across all UTF-16 code units. Full lint is clear; all existing renderers are retained. |
+| 88 | **F-146** dependency-audit service errors could pass as clean reports | exact old CI npm policy returned 0 for an injected error object | The producer exit was masked, absent vulnerability dictionaries defaulted to empty, and local dependency contents were not assessed. | **FIXED 2026-10-15** — fail-closed report/exit/schema/count checks, explicit remaining-advisory output, pinned-lock Python audit, and actual private-patch CI tests; 20 gate cases pass. |
+| 89 | **F-147** three production Python security pins lagged published fixes | measured from all 298 lock entries with the PyPI service | Broad host-3.11 regeneration would downgrade the numerical stack, while an unrestricted universal trial conflicts on other Python/OS combinations. Neither was applied. | **FIXED 2026-10-15 for the three published fixes** — constrained production-3.12 resolution updates only multidict 6.9.1, oauthlib 4.0.0 and werkzeug 3.1.9, retaining every other version and OS marker. API/exploit, lock-delta and marker checks pass. Six pre-existing upstream-unfixed advisory pairs remain explicit, not cleared. |
+| 90 | **F-148** the config secret guard skipped a staged secret if its worktree file was removed | confirmed in a throwaway Git index: the old guard returned 0 | Commit content is the index blob, not the current worktree. The guard also printed blocked values and scanned large evidence files line-by-line with subprocesses. | **FIXED 2026-10-15** — inspect the index regardless of worktree presence, include renames/NUL-safe paths, refuse unreadable blobs, redact values and filter candidate lines once. All 29 guard cases pass; source module coverage remains with the verified entropy hook. |
 
 Methodology corrections `MC-1`…`MC-20` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1390,6 +1394,27 @@ have no single record to open, and inventing one would be the mockup this audit 
 ---
 
 ## F-45 — The public performance endpoint reports `total_trades: 138` while the database holds zero trades, because the field counts equity samples
+
+**Repair verified 2026-10-15.** The earlier WP-04 arithmetic repair was already present: the
+19 count/interval tests passed. The live path was still broken: `total_trades: null` on a healthy
+empty DB, with `Lock ... bound to a different event loop` in the log. Three sync readers moved
+the shared async pool into new `asyncio.run()` loops; the public stats call also blocked the
+owner while waiting on a worker.
+
+The pool now records/clears its owner loop. Worker reads schedule there with
+`run_coroutine_threadsafe`; an owner-thread sync call is refused rather than deadlocked.
+The public reader offloads I/O and uses one uncapped SQL aggregate for closed rows, finite
+realised outcomes and winners. A recent-page cap cannot become the total record; missing or
+non-finite outcomes cannot become losses or a measured win rate. The curve sample count remains
+separate. Store outage remains null. Native pool/SQL, caller, DSN and count tests: **49 passed**.
+A 90,000-row aggregate counterexample and missing/infinite outcomes are included.
+
+Live cold plus five concurrent warm reads agree with the read-only SQLite count (**0**), while
+`equity_samples` is independently nonzero. Evidence: `evidence/f45-public-before-owner-fix.json`,
+`evidence/f45-public-after-owner-fix.json`. The API was restarted to load the repair. This closes
+the count/win-rate finding, not every performance-model/statistical assumption in the platform.
+
+*Original observations follow as provenance, not current behaviour:*
 
 **Class:** confirmed defect (metric integrity on a public surface) · **Confidence:** high — source line
 plus live response plus DB count · **Blocked by:** nothing
@@ -6192,7 +6217,7 @@ trade entry and the page-level account-wide close remain separate workflows.
 ## F-144 — Two dependency advisory chains remain in the frontend build toolchain
 
 **Class:** confirmed · **Confidence:** high for the current npm lockfile; unverified for the
-repository-wide alert set · **Status:** OPEN, not waived or dismissed
+repository-wide alert set · **Status at first measurement:** OPEN; remediation and its private-patch coverage caveat are recorded below
 
 - `npm audit --json` returned **7 affected package entries**: **5 high / 2 moderate**. Two actual
   advisory chains account for them: braces stack exhaustion (GHSA-vfj7-8cjw-p6xm, `<=3.0.3`), and
@@ -6209,11 +6234,125 @@ repository-wide alert set · **Status:** OPEN, not waived or dismissed
   accessible by integration**. This is missing security-alert permission, not failed git push
   authentication. Do not add 37 to the npm count or call the default-branch notice a working-branch
   scan. Reading those details needs the GitHub app's security-alert read permission.
-- Work remains: validate a patched selector-parser override, replace or demonstrably patch the
+- Original work order (now implemented for these known npm chains): validate a patched selector-parser override, replace or demonstrably patch the
   unpatched braces chain while preserving the real design/build, and re-audit all reachable
   manifests. Nothing was dismissed and no forced dependency migration was applied.
 - Evidence: `evidence/frontend-dependency-audit.json` records the commands, both actual results,
   the lockfile hash and the permission failure. The finding is on the live fix-list immediately.
+
+---
+
+## F-144 — Dependency remediation, verified 2026-10-15
+
+- **Frontend:** registry entries **7 → 0**. Selector-parser is pinned to **7.1.6**; the original
+  100,000-class flat-selector probe timed out at 8 seconds and the patched parser completes it.
+- **No blind major upgrade:** an isolated Tailwind 4.3.3 trial compiled but changed spacing/colour
+  on **516/516** measured Trade elements. It was not adopted. The selected fix keeps the current
+  compiler; the compiled stylesheet is **byte-identical** (SHA recorded in
+  `evidence/f144-remediation.json`). No primary application design or route was removed.
+- **No fictitious upstream release:** braces latest is still 3.0.3. The private
+  `frontend/vendor/braces` copy is versioned **3.0.3-hopefx.1**, retains upstream copyright/licence
+  and records original/patched hashes. A structural depth budget rejects bad patterns before
+  recursive walkers; escaped/quoted text is not nesting. Source integrity and actual consumers
+  are tested. A 9,603-character pattern exhausted the old default JS stack despite being under
+  its 10,000-character length cap. Initial negative run: **12 failed / 2 passed**; repaired depth,
+  boundary, integrity and consumer suite: **16 passed**. Unmodified upstream corpus: **765 passed**.
+  Five copied-source mutations are caught, working sources unchanged.
+- **Coverage caveat is binding:** npm does **not** assess local/file dependency contents. A zero
+  registry report alone is not the closure proof. CI explicitly installs and runs
+  `npm run security:patches`; source/exploit/corpus controls remain mandatory. The package is a
+  maintained private patch, not an assertion of universal input safety or an upstream 3.0.4.
+- **Clean install:** isolated `npm ci --ignore-scripts` plus all four security/compatibility files
+  passes **787** cases. No postinstall edit of node_modules or hidden local patch is required.
+- **Second npm workspace:** dashboard had a 5.0.9 brace-expansion override, affected by three
+  advisory IDs. It is now **5.0.12**; audit **1 affected entry → 0**, and the dashboard builds in
+  an isolated copy. Its legacy bundle was not deployed over the primary app.
+- **Full frontend after adjacent repairs:** **271 files / 4,410 tests passed**; full lint has no
+  errors/warnings and typecheck/build pass. Proof: `evidence/f144-remediation.json`,
+  `evidence/f144-braces-injections.json`. Self-reviewed, lower assurance; not an independent
+  security certification or a production release.
+
+## F-145 — Chat context and lint repair
+
+A rerender of the same chat session with a new Hub page left the old `hubContext` captured by
+`send`. The new rendered regression failed before the dependency fix and now passes. This is a
+reference-context correction, not a new authorization channel: the server still sanitizes context
+independently. The send/abort contract remains intact.
+
+The broader lint run also found three errors/five warnings. C0/DEL replacement now avoids a
+literal control-character regex and is tested across **all 65,536 UTF-16 code units**, Unicode,
+trim and length bounds. The palette test uses a const index and ES-module filesystem import.
+Metric tooltips consume their existing explanation; unused reference renderers/extractor are
+explicitly named as retained, unmounted references, never counted as delivered features. No
+feature was deleted or lint rule weakened to hide production errors. Six affected files pass
+**40** tests; the full 4,410-test run includes the repair.
+
+## F-146 — An audit error is not an empty vulnerability list
+
+The exact old CI npm policy was executed against an error report in a disposable directory:
+**exit 0**, `severity counts: {}`, `no fixable high/critical advisories`. It never established
+that an audit ran. The new `gate_dependency_audit_report.py` returns **2 / UNMEASURED** for that
+same error, missing/inconsistent metadata, skipped Python entries or a failed producer. An
+explicitly measured clean tree passes. **20** tests cover the policy and real CI caller wiring.
+
+The existing published-fix threshold is retained, not used to waive other findings. Unfixed
+advisories are printed explicitly; repeated Python IDs are combined without losing a fix.
+The Python fallback scans the **actual production lock**, not a freshly resolved range manifest.
+The npm job runs the private-patch tests as well as the registry audit. There are now **43**
+discovered gates / **43** with negative-result evidence / **0** unproven. Evidence:
+`evidence/f146-audit-error-control.json`; the corrected figure is propagated through living docs.
+
+## F-147 — Python security pins without an unrelated numerical downgrade
+
+A PyPI-service audit of **298** pinned entries found **12 raw advisory records**, **9 distinct
+package/advisory-ID pairs**. Three pairs have published fixes: multidict reference leak,
+oauthlib PKCE timing comparisons, and werkzeug's Windows empty-ADS device-name bypass.
+
+The host-3.11 full re-lock would downgrade numpy/scipy/xgboost/shap/contourpy and was rejected.
+A production-3.12 constrained metadata resolution preserves every other version; the mechanical
+`refresh_security_lock.py` applies **only the three approved pins**, atomically, retaining all
+original platform markers/comments. Its **8** counterexample tests refuse downgrades, unrelated,
+missing, new, duplicate or non-exact pins. Root and CI manifests now enforce the safe floors.
+The generator is not a substitute for resolving the complete graph first. No model was retrained
+or re-promoted, and no numerical/runtime pin was silently downgraded.
+
+The actual patched SDK tests cover HMAC comparison calls in both PKCE methods, requests-oauthlib
+peer request preparation without a network call, both leaking C-extension items-view operations,
+and the Windows predicate using a module-local platform view (**not native NTFS proof**).
+SDK, delta, Gate K and Windows-marker run: **40 passed**. Combined backend/control run: **109**.
+Post-refresh scan: **0 published-fix pairs** remain; **6 upstream-unfixed pairs** remain in
+chromadb/ecdsa/nltk, explicitly retained in the existing security backlog. Raw records include
+duplicates; they are not six new capabilities or a claim that all Python security is cleared.
+Evidence: `evidence/f147-python-security-refresh.json`.
+
+GitHub's default-branch notice still reports 37 alerts; reading their details returns app-permission
+403. That is not a current working-branch audit, and these local results do not close those alerts
+or claim a merge/deployment. The broader dependency/security work remains an implementation
+obligation, not a documented-only waiver.
+
+---
+
+## F-148 — The final credential check found an index/worktree bypass
+
+The exact staged-blob fixture failed first: stage a credential in a disposable repository, remove
+only its worktree file, then run the old guard. It returned **0** although that secret would still
+be committed. The repair reads the index blob independently of worktree existence, handles
+rename/NUL-safe paths and refuses an unreadable staged object. Block messages now redact values.
+Candidate lines are selected once with original line numbers, rather than spawning pipelines for
+every line of a large evidence file. **29** config-guard cases pass, including a 2,001st-line case.
+
+The config-format specialist now includes env/ini/cfg/conf hook triggers and correctly delegates
+mjs/cjs source files to the existing entropy hook, as it already delegates js/ts/py. The real
+entropy hook was exercised against copied mjs/cjs credentials and caught both. No file-wide
+secret exemption was introduced for the dependency source or evidence. The 72 entropy false
+positives newly recorded in the baseline are explicitly public source/build hashes in four
+attestation JSON files; each was checked against named hash fields. RFC 7636 public vectors are
+annotated in their fixture. Staged config and entropy checks pass without logging credential
+values. Original upstream fixture bytes remain attested; LF attributes preserve them on checkout.
+
+This is an additional security-control correction, not permission to commit source credentials.
+The private patch/corpus is retained unchanged, no route or acceptance row was removed, and the
+six upstream-unfixed Python advisory pairs remain open in the security backlog.
 
 ---
 
