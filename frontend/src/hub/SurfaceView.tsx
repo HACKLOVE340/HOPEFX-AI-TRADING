@@ -61,12 +61,13 @@ const STANDARD = surfacePalette('standard');
  *
  * The fallback is the standard palette, so a module-level style object
  * evaluated before any panel has mounted still resolves to a measured colour.
- * `hull` and `edge` stay literal: they are surfaces, not text, and different
- * contrast floors govern them.
+ * `hull` and `edge` follow the theme like every other surface (F-111 owner
+ * ruling: the dark-subtree exception is retired); the contrast floors still
+ * govern the text roles above.
  */
 const C = {
-  hull: 'linear-gradient(155deg, rgba(16,26,44,.92), rgba(11,19,34,.92))',
-  edge: '#1e2d47',
+  hull: 'linear-gradient(155deg, rgb(var(--surface-rgb) / .92), rgb(var(--bg-rgb) / .92))',
+  edge: 'var(--border)',
   text: `var(--panel-text, ${STANDARD.text})`,
   dim: `var(--panel-dim, ${STANDARD.dim})`,
   quiet: `var(--panel-quiet, ${STANDARD.quiet})`,
@@ -93,7 +94,7 @@ const iconBtn: React.CSSProperties = {
   height: 26,
   borderRadius: 6,
   border: `1px solid ${C.edge}`,
-  background: 'rgba(10,17,30,.8)',
+  background: 'rgb(var(--bg-rgb) / .8)',
   color: C.quiet,
   cursor: 'pointer',
   padding: 0,
@@ -328,9 +329,9 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
         background: C.hull,
         border: `1px solid ${spokenAbout ? C.speak : focused ? C.core : C.edge}`,
         boxShadow: spokenAbout
-          ? `0 0 0 1px ${C.speak}, 0 0 22px rgba(66,211,146,.22)`
+          ? `0 0 0 1px ${C.speak}, 0 0 22px rgb(var(--gain-rgb) / .22)`
           : focused
-            ? '0 0 0 1px rgba(115,167,255,.25)'
+            ? '0 0 0 1px rgb(var(--link-rgb) / .25)'
             : 'none',
         // 150-300ms: fast enough to track a sentence, slow enough not to flicker
         // through a list of short ones.

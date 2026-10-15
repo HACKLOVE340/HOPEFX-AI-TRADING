@@ -27,17 +27,17 @@ import { onColour } from '../../../lib/tokenColor';
 
 const SEVERITY_COLORS: Record<string, string> = {
   critical: 'var(--loss)',
-  high:     '#ff6600',
-  medium:   '#ffcc00',
-  low:      '#00cc66',
-  info:     '#3399ff',
+  high:     'var(--failed)',
+  medium:   'var(--warn)',
+  low:      'var(--ok)',
+  info:     'var(--info)',
 };
 
 const OUTLOOK_COLORS: Record<string, string> = {
   strongly_bullish: 'var(--gain)',
-  bullish:          '#00cc66',
+  bullish:          'var(--bull)',
   neutral:          'var(--text-dim)',
-  bearish:          '#ff6600',
+  bearish:          'var(--bear)',
   strongly_bearish: 'var(--loss)',
 };
 
@@ -45,9 +45,9 @@ const OUTLOOK_COLORS: Record<string, string> = {
 
 const RiskGauge = memo(({ score }: { score: number }) => {
   const color =
-    score >= 70 ? '#ff0033' :
-    score >= 50 ? '#ff6600' :
-    score >= 30 ? '#ffcc00' : '#00cc66';
+    score >= 70 ? 'var(--loss)' :
+    score >= 50 ? 'var(--failed)' :
+    score >= 30 ? 'var(--warn)' : 'var(--ok)';
 
   return (
     <div style={s.gaugeWrap}>
@@ -60,7 +60,7 @@ const RiskGauge = memo(({ score }: { score: number }) => {
           style={{
             ...s.gaugeFill,
             width: `${score}%`,
-            background: `linear-gradient(90deg, #00ff88 0%, ${color} 100%)`,
+            background: `linear-gradient(90deg, var(--gain) 0%, ${color} 100%)`,
             boxShadow: score >= 70 ? `0 0 8px ${color}` : 'none',
           }}
         />
@@ -231,7 +231,7 @@ const s: Record<string, React.CSSProperties> = {
   panel: {
     display: 'flex', flexDirection: 'column', gap: 10,
     padding: '12px 14px',
-    background: 'rgba(6,13,24,0.97)',
+    background: 'rgb(var(--bg-rgb) / .97)',
     border: '1px solid var(--raised)',
     borderRadius: 8,
     color: 'var(--text)',

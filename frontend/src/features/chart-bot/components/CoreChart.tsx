@@ -31,6 +31,8 @@ import { useOHLCV } from '../hooks/useChartData';
 import { ohlcvLimitFor } from '../services/chart-api';
 import { ema, bollinger, rsi } from '../utils/indicators';
 import { COLORS, CHART_DIMS } from '../utils/design-tokens';
+import { resolvePaint } from '../../../lib/tokenColor';
+import { useTheme } from '../../../components/ThemeContext';
 import { fmtSpread } from '../../../lib/utils';
 import { formatPrice, formatTime } from '../utils/formatters';
 import type { OHLCVBar, MLSignal, SupportResistanceLevel, ChartPattern, ChartClickContext } from '../types';
@@ -159,6 +161,12 @@ const CoreChart: React.FC<CoreChartProps> = ({
   patterns = [],
   height = CHART_DIMS.mainHeight,
 }) => {
+  // The chart is a canvas: palette values must be RESOLVED at paint time and
+  // the chart recreated when the theme flips (F-111 — a var() string in a
+  // series option paints transparent black, and a chart created under one
+  // theme would otherwise keep the other theme's values). Same contract as
+  // components/CandleChart.tsx and the Nuclear charts.
+  const { theme } = useTheme();
   const wrapperRef       = useRef<HTMLDivElement>(null);
   const containerRef     = useRef<HTMLDivElement>(null);
   const chartRef         = useRef<IChartApi | null>(null);
@@ -252,28 +260,28 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { color: COLORS.bg.void },
-        textColor:  COLORS.text.secondary,
+        background: { color: resolvePaint(COLORS.bg.void) },
+        textColor:  resolvePaint(COLORS.text.secondary),
         fontFamily: '"JetBrains Mono", "Fira Code", monospace',
         fontSize:   11,
       },
       grid: {
-        vertLines: { color: COLORS.bg.surface, style: 1 },
-        horzLines: { color: COLORS.bg.surface, style: 1 },
+        vertLines: { color: resolvePaint(COLORS.bg.surface), style: 1 },
+        horzLines: { color: resolvePaint(COLORS.bg.surface), style: 1 },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: COLORS.bg.divider, width: 1, style: 1, labelBackgroundColor: COLORS.bg.elevated },
-        horzLine: { color: COLORS.bg.divider, width: 1, style: 1, labelBackgroundColor: COLORS.bg.elevated },
+        vertLine: { color: resolvePaint(COLORS.bg.divider), width: 1, style: 1, labelBackgroundColor: resolvePaint(COLORS.bg.elevated) },
+        horzLine: { color: resolvePaint(COLORS.bg.divider), width: 1, style: 1, labelBackgroundColor: resolvePaint(COLORS.bg.elevated) },
       },
       rightPriceScale: {
-        borderColor:  COLORS.bg.border,
-        textColor:    COLORS.text.secondary,
+        borderColor:  resolvePaint(COLORS.bg.border),
+        textColor:    resolvePaint(COLORS.text.secondary),
         mode:         PriceScaleMode.Normal,
         scaleMargins: { top: 0.08, bottom: 0.28 },
       },
       timeScale: {
-        borderColor:       COLORS.bg.border,
+        borderColor:       resolvePaint(COLORS.bg.border),
         timeVisible:       true,
         secondsVisible:    false,
         rightOffset:       8,
@@ -287,17 +295,17 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     // Candlestick series
     const candle = chart.addSeries(CandlestickSeries, {
-      upColor:        COLORS.chart.candleUp,
-      downColor:      COLORS.chart.candleDown,
-      borderUpColor:  COLORS.chart.candleUp,
-      borderDownColor:COLORS.chart.candleDown,
-      wickUpColor:    COLORS.chart.wickUp,
-      wickDownColor:  COLORS.chart.wickDown,
+      upColor:        resolvePaint(COLORS.chart.candleUp),
+      downColor:      resolvePaint(COLORS.chart.candleDown),
+      borderUpColor:  resolvePaint(COLORS.chart.candleUp),
+      borderDownColor:resolvePaint(COLORS.chart.candleDown),
+      wickUpColor:    resolvePaint(COLORS.chart.wickUp),
+      wickDownColor:  resolvePaint(COLORS.chart.wickDown),
     });
 
     // Volume histogram (overlaid on separate price scale)
     const vol = chart.addSeries(HistogramSeries, {
-      color:      COLORS.chart.volume,
+      color:      resolvePaint(COLORS.chart.volume),
       priceFormat:{ type: 'volume' },
       priceScaleId: 'vol',
     });
@@ -307,7 +315,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     // Bid line
     const bid = chart.addSeries(LineSeries, {
-      color:     COLORS.chart.bidLine,
+      color:     resolvePaint(COLORS.chart.bidLine),
       lineWidth: 1,
       lineStyle: 2, // dashed
       priceLineVisible: false,
@@ -317,7 +325,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     // Ask line
     const ask = chart.addSeries(LineSeries, {
-      color:     COLORS.chart.askLine,
+      color:     resolvePaint(COLORS.chart.askLine),
       lineWidth: 1,
       lineStyle: 2,
       priceLineVisible: false,
@@ -407,7 +415,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
       markersRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [height]);
+  }, [height, theme]);
 
   // ── Load historical bars ──────────────────────────────────────────────────
 
@@ -432,14 +440,17 @@ const CoreChart: React.FC<CoreChartProps> = ({
     const volumes: HistogramData[]   = bars.map((b) => ({
       time:  toUTC(b.time),
       value: b.volume,
-      color: b.close >= b.open ? COLORS.chart.volumeBuy : COLORS.chart.volumeSell,
+      color: resolvePaint(b.close >= b.open ? COLORS.chart.volumeBuy : COLORS.chart.volumeSell),
     }));
 
     candleRef.current.setData(candles);
     volRef.current.setData(volumes);
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [bars, symbol]);
+    // `theme` is a painting dependency, not a data one: when the theme flips,
+    // the creation effect rebuilds the chart and this effect must repaint the
+    // bars into the new series (F-111).
+  }, [bars, symbol, theme]);
 
   // ── Live tick updates ─────────────────────────────────────────────────────
 
@@ -479,13 +490,13 @@ const CoreChart: React.FC<CoreChartProps> = ({
       .map((s) => ({
         time:     toUTC(new Date(s.generated_at).getTime() / 1000),
         position: s.direction === 'long' ? 'belowBar' as const : 'aboveBar' as const,
-        color:    s.direction === 'long' ? COLORS.profit.base : COLORS.loss.base,
+        color:    resolvePaint(s.direction === 'long' ? COLORS.profit.base : COLORS.loss.base),
         shape:    s.direction === 'long' ? 'arrowUp' as const : 'arrowDown' as const,
         text:     `${s.direction.toUpperCase()} ${(s.confidence * 100).toFixed(0)}%`,
         size:     2,
       }));
     markersRef.current.setMarkers(markers);
-  }, [signals]);
+  }, [signals, theme]);
 
   // ── S/R level price lines ─────────────────────────────────────────────────
 
@@ -496,16 +507,16 @@ const CoreChart: React.FC<CoreChartProps> = ({
     levels.forEach((lvl) => {
       candleRef.current?.createPriceLine({
         price:       lvl.price,
-        color:       lvl.type === 'support' ? COLORS.chart.support
+        color:       resolvePaint(lvl.type === 'support' ? COLORS.chart.support
                    : lvl.type === 'resistance' ? COLORS.chart.resistance
-                   : COLORS.chart.pivot,
+                   : COLORS.chart.pivot),
         lineWidth:   1,
         lineStyle:   lvl.aiGenerated ? 0 : 2,
         axisLabelVisible: true,
         title:       `${lvl.type.toUpperCase()} (${(lvl.strength * 100).toFixed(0)}%)`,
       });
     });
-  }, [levels]);
+  }, [levels, theme]);
 
   // ── Technical indicators (EMA / Bollinger / RSI) ──────────────────────────
   // Recreate active overlay series whenever toggles or bars change; the cleanup
@@ -521,7 +532,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
       const series = chart.addSeries(
         LineSeries,
         {
-          color,
+          color: resolvePaint(color),
           lineWidth: opts?.lineWidth ?? 2,
           priceLineVisible: false,
           lastValueVisible: false,
@@ -545,8 +556,8 @@ const CoreChart: React.FC<CoreChartProps> = ({
     if (indicators.rsi) {
       // RSI lives in its own pane (index 1) on a 0–100 scale.
       const rsiSeries = addLine(COLORS.neon.purple, rsi(bars, 14), { lineWidth: 1, pane: 1 });
-      rsiSeries.createPriceLine({ price: 70, color: COLORS.loss.base, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '70' });
-      rsiSeries.createPriceLine({ price: 30, color: COLORS.profit.base, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '30' });
+      rsiSeries.createPriceLine({ price: 70, color: resolvePaint(COLORS.loss.base), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '70' });
+      rsiSeries.createPriceLine({ price: 30, color: resolvePaint(COLORS.profit.base), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '30' });
     }
 
     return () => {
@@ -554,7 +565,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
         try { chart.removeSeries(s); } catch { /* chart already disposed */ }
       });
     };
-  }, [indicators, bars]);
+  }, [indicators, bars, theme]);
 
   // ── Fullscreen ────────────────────────────────────────────────────────────
 
@@ -768,7 +779,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    background: 'rgba(2,4,8,0.7)',
+    background: 'rgb(var(--bg-rgb) / .7)',
     zIndex: 10,
   },
   loadingDot: {

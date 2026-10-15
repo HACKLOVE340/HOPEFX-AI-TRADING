@@ -8,97 +8,110 @@
 // ─── Color Palette ────────────────────────────────────────────────────────────
 
 export const COLORS = {
-  // Backgrounds — deep institutional blacks
+  // Backgrounds — themed surface roles. F-111: these were the "deep
+  // institutional blacks" (surface/overlay/border/divider were literals), so
+  // the panels stayed dark under the light theme's ink: the register measured
+  // 2.86:1 on /ai-chart and 1.1:1 on /nuclear. Owner decision 2026-10-15:
+  // the palette follows the theme — a dark-in-both-themes look belongs to a
+  // declared [data-surface="ai"] scope, never to a literal. Canvas call sites
+  // resolve these through lib/tokenColor's resolvePaint (a canvas cannot read
+  // var()); DOM/SVG call sites use them as-is.
   bg: {
     void:    'var(--sunken)',   // absolute darkest — chart canvas
     base:    'var(--sunken)',   // primary app background
-    surface: '#0a1628',   // card surfaces
+    surface: 'var(--surface)',   // card surfaces
     elevated:'var(--raised)',   // elevated panels
-    overlay: '#162540',   // hover/active states
-    border:  '#1a2e4a',   // subtle borders
-    divider: '#1e3550',   // dividers
+    overlay: 'var(--surface-hover)',   // hover/active states
+    border:  'var(--border)',   // subtle borders
+    divider: 'var(--border-strong)',   // dividers
   },
 
-  // Neon signal accents — razor-sharp, high-contrast
+  // Neon signal accents — themed signal roles (F-111: the neon literals were
+  // the palette's identity; the theme's signal roles carry it in both themes)
   neon: {
-    cyan:    'var(--info)',     // primary accent / buy signals (F-111: was the QUEUE token --q-mine, whose light value #1063d0 measured 2.93–3.21:1 on this palette's own dark grounds)
+    cyan:    'var(--info)',     // primary accent / buy signals (F-111: was the QUEUE token --q-mine, whose light value measured 2.93–3.21:1 on this palette's own dark grounds)
     blue:    'var(--link)',   // secondary accent
     purple:  'var(--accent)',   // AI/ML indicators
-    gold:    '#f59e0b',   // XAUUSD gold accent
-    amber:   '#fbbf24',   // warnings
-    lime:    '#84cc16',   // strong bullish
+    gold:    'var(--accent)',   // XAUUSD gold accent — the theme's brand gold
+    amber:   'var(--warn)',   // warnings
+    lime:    'var(--bull)',   // strong bullish
   },
 
-  // P&L — crystal clear
+  // P&L — crystal clear (F-111: themed; the light theme's gain/loss are the
+  // dark readable greens/reds, the dark theme's the bright ones)
   profit: {
     strong:  'var(--gain)',   // strong profit
-    base:    '#22c55e',   // standard profit
-    muted:   '#16a34a',   // muted profit
-    bg:      '#052e16',   // profit background
-    border:  '#14532d',   // profit border
+    base:    'var(--gain)',   // standard profit
+    muted:   'var(--bull)',   // muted profit — the theme's second green
+    bg:      'rgb(var(--gain-rgb) / .10)',   // profit background
+    border:  'rgb(var(--gain-rgb) / .35)',   // profit border
   },
   loss: {
-    strong:  '#ff3366',   // strong loss
-    base:    '#ef4444',   // standard loss
-    muted:   '#dc2626',   // muted loss
+    strong:  'var(--bear)',   // strong loss — the theme's hottest red
+    base:    'var(--loss)',   // standard loss
+    muted:   'var(--loss)',   // muted loss
     bg:      'rgb(var(--loss-rgb) / .10)',   // loss background
-    border:  '#7f1d1d',   // loss border
+    border:  'rgb(var(--loss-rgb) / .35)',   // loss border
   },
 
   // Signal confidence spectrum
   confidence: {
     high:    'var(--gain)',   // ≥80%
-    medium:  '#f59e0b',   // 50–79%
-    low:     '#ef4444',   // <50%
+    medium:  'var(--warn)',   // 50–79%
+    low:     'var(--loss)',   // <50%
   },
 
   // Sentiment spectrum
   sentiment: {
     veryBullish: 'var(--gain)',
-    bullish:     '#22c55e',
-    neutral:     '#64748b',
-    bearish:     '#ef4444',
-    veryBearish: '#ff3366',
+    bullish:     'var(--bull)',
+    neutral:     'var(--text-muted)',
+    bearish:     'var(--loss)',
+    veryBearish: 'var(--bear)',
   },
 
-  // Text hierarchy
+  // Text hierarchy — the theme's four-step ink ramp. F-111: the literals here
+  // (#f0f6ff/#8ba3c7/#7893b9) were light inks that measured 1.1:1 on the light
+  // theme's own panel grounds.
   text: {
-    primary:   '#f0f6ff',   // primary content
-    secondary: '#8ba3c7',   // secondary labels
-    muted:     '#7893b9',   // muted / disabled — F-115: #4a6080 measured 2.39–3.04:1 on this palette's own grounds (#162540/#0f1f35/#0a1628/#060d18)
+    primary:   'var(--text)',   // primary content
+    secondary: 'var(--text-dim)',   // secondary labels
+    muted:     'var(--text-muted)',   // muted / disabled (F-115 measured the old literal ramp failing on this palette's own grounds)
     accent:    'var(--info)',     // accent text (F-111: was --q-mine — see `neon.cyan`)
-    gold:      '#f59e0b',   // gold price text
+    gold:      'var(--link)',   // gold price text — the theme's readable gold ink
   },
 
-  // Chart-specific
+  // Chart-specific — consumed by lightweight-charts through resolvePaint at
+  // the call sites (CoreChart, AIOverlays); the triplet-with-alpha form is the
+  // theme's declared tint mechanism.
   chart: {
     candleUp:      'var(--gain)',
-    candleDown:    '#ff3366',
-    wickUp:        '#00cc6a',
-    wickDown:      '#cc2952',
-    volume:        '#1a3a5c',
-    volumeBuy:     '#0d4a2a',
-    volumeSell:    '#4a0d1a',
-    grid:          '#0d1e30',
-    crosshair:     '#2a4a6a',
-    bidLine:       '#22c55e',
-    askLine:       '#ef4444',
-    spread:        'rgba(251,191,36,0.08)',
+    candleDown:    'var(--loss)',
+    wickUp:        'var(--gain)',
+    wickDown:      'var(--loss)',
+    volume:        'rgb(var(--info-rgb) / .35)',
+    volumeBuy:     'rgb(var(--gain-rgb) / .25)',
+    volumeSell:    'rgb(var(--loss-rgb) / .25)',
+    grid:          'var(--border)',
+    crosshair:     'var(--border-strong)',
+    bidLine:       'var(--bull)',
+    askLine:       'var(--bear)',
+    spread:        'rgb(var(--warn-rgb) / .08)',
     trendlineUp:   'var(--info)',   // F-111: was --q-mine
     trendlineDown: 'var(--accent)',
-    support:       '#22c55e',
-    resistance:    '#ef4444',
-    pivot:         '#f59e0b',
-    pattern:       'rgba(168,85,247,0.15)',
+    support:       'var(--bull)',
+    resistance:    'var(--bear)',
+    pivot:         'var(--warn)',
+    pattern:       'var(--accent-soft)',
   },
 
   // Risk heatmap
   risk: {
-    low:      '#22c55e',
-    moderate: '#f59e0b',
-    high:     '#ef4444',
-    critical: '#ff3366',
-    bg:       'rgba(239,68,68,0.08)',
+    low:      'var(--gain)',
+    moderate: 'var(--warn)',
+    high:     'var(--loss)',
+    critical: 'var(--bear)',
+    bg:       'rgb(var(--loss-rgb) / .08)',
   },
 } as const;
 
@@ -177,14 +190,18 @@ export const RADIUS = {
 // ─── Shadows / Glows ──────────────────────────────────────────────────────────
 
 export const SHADOWS = {
-  card:       '0 1px 3px rgba(0,0,0,0.6), 0 0 0 1px rgba(26,46,74,0.8)',
-  elevated:   '0 4px 16px rgba(0,0,0,0.8), 0 0 0 1px rgba(26,46,74,0.6)',
+  // F-111: the drop shadows and rings were navy literals from the old dark
+  // palette; they now read the theme's ground/border triplets, and the glows
+  // read the signal roles' triplets (accent has no triplet — color-mix is the
+  // cascade-side equivalent).
+  card:       '0 1px 3px rgb(var(--bg-rgb) / .6), 0 0 0 1px var(--border)',
+  elevated:   '0 4px 16px rgb(var(--bg-rgb) / .8), 0 0 0 1px var(--border)',
   glow: {
-    cyan:   '0 0 20px rgba(0,212,255,0.3), 0 0 40px rgba(0,212,255,0.1)',
-    green:  '0 0 20px rgba(0,255,136,0.3), 0 0 40px rgba(0,255,136,0.1)',
-    red:    '0 0 20px rgba(255,51,102,0.3), 0 0 40px rgba(255,51,102,0.1)',
-    gold:   '0 0 20px rgba(245,158,11,0.3), 0 0 40px rgba(245,158,11,0.1)',
-    purple: '0 0 20px rgba(168,85,247,0.3), 0 0 40px rgba(168,85,247,0.1)',
+    cyan:   '0 0 20px rgb(var(--info-rgb) / .3), 0 0 40px rgb(var(--info-rgb) / .1)',
+    green:  '0 0 20px rgb(var(--gain-rgb) / .3), 0 0 40px rgb(var(--gain-rgb) / .1)',
+    red:    '0 0 20px rgb(var(--loss-rgb) / .3), 0 0 40px rgb(var(--loss-rgb) / .1)',
+    gold:   '0 0 20px rgb(var(--warn-rgb) / .3), 0 0 40px rgb(var(--warn-rgb) / .1)',
+    purple: '0 0 20px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 40px color-mix(in srgb, var(--accent) 10%, transparent)',
   },
 } as const;
 

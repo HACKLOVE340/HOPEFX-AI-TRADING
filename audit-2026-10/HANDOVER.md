@@ -102,7 +102,13 @@ Post-checkpoint continuation the same day: `d10da016` landed this §0, and the b
 then executed the **F-149** repo-wide lint-gate remediation and, when the installed commit gate
 surfaced a second pre-existing failure, the **F-150** package-register reconciliation — §0.5.5
 and §0.5.8 record both as resolved, and every register number in this §0 is the post-F-149/F-150
-read.
+read. A further continuation session (branch `arena/340fc2bc-hopefx-ai-trading`, on top of
+`9a8626e0`) then received the **F-111 owner ruling** — the dark subtrees follow the theme — and
+executed the full theme-token migration of the chart-bot subtree, the command-centre panel
+family and the hub hull: §0.5.9 records it as resolved, the ratchet banked **568 → 456 literals /
+87 → 76 files** (which also banks the §0.5.6 unbanked literal), and the live register now reads
+**94 rows · 86 done · 7 confirmed · 1 open · 0 awaiting**. Evidence:
+`evidence/f111-theme-token-migration.json`.
 
 ### 0.4 The exact task at this checkpoint
 
@@ -169,6 +175,43 @@ read.
    `tests.yml` to run the gate on `arena/**` (an infra decision that would also light up other
    pre-existing CI failures on the branch), and per-clone hook installation. Evidence:
    `evidence/f150-package-register-drift.json`.
+9. **RESOLVED in a post-checkpoint continuation session — F-111 (FINDINGS row 58), which also
+   banks item 6.** The owner ruled: light theme light throughout, the dark subtrees FOLLOW THE
+   THEME (the declared-dark-palette option was declined), nothing deleted. Executed: the
+   chart-bot palette tables (`design-tokens.ts` COLORS+SHADOWS, `types/nuclear.ts` ladders) now
+   emit theme tokens/alpha triplets; a new `resolvePaint()` in `lib/tokenColor.ts` resolves those
+   to concrete colours at every canvas call site (`CoreChart`, `NuclearCandleChart`,
+   `NuclearEquityPanel` — a chart-library option object paints `var()` as transparent black) with
+   13 new `-rgb` triplet fallbacks, all verified declared in both `index.css` theme blocks; those
+   three canvases repaint on theme flip (`theme` in every painting effect's deps). The nuclear
+   panels, `GeopoliticalPanel`, `AIOverlays`, `SignalFeed`, the command-centre panel family
+   (`AIIntelligence`, `VisualIntelligenceWorkspaces`) and the hub hull (`SurfaceView`) follow the
+   theme. A live regression surfaced en route and was fixed: `SignalFeed`'s buy/sell buttons went
+   green-on-green when their palette roles tokenised — re-inked to the F-109 on-colour pattern.
+   Both bidirectional pin registries were retired in the same change (10 `theme_literals` entries,
+   4 `dark_grounds_map.json` pins — a pin that outlives its literal fails its gate by design).
+   Ratchet adopted **456 literals / 76 files** (from 568/87; 12 files hit zero and left the
+   record; the new resolve_paint test enters with 13 fixture literals, precedent
+   `theme_literals.test.ts` at 35). Closure contrast is COMPUTED from token values, honestly
+   labelled — no headless browser in the sandbox; the computation reproduces the row's recorded
+   browser measurements (1.10:1, 2.85:1 vs 2.86:1). Evidence:
+   `evidence/f111-theme-token-migration.json`; FINDINGS row 58 now `**FIXED 2026-10-15**`; live
+   register 94 · 86 · 7 · 1 · 0. Landing the commit then hit the `frontend-size-ratchet` hook on
+   **pre-existing drift** (reproduced identical on a pristine-HEAD worktree): `PositionsTable`
+   36→54, `Backtest` 0→3, `Dashboard` 26→27 — spacing literals landed ungated by earlier waves
+   (`b98d95b` F-41 blotter, `9dfaec1`, `587c0d1`/`13453e7` dashboard passes), invisible because
+   hooks are opt-in per clone (the F-150 finding); this was the first frontend commit in a clone
+   with hooks installed. The codemod reports 0 convertible sites tree-wide (the ultra pass
+   already ran; spacing is documented as a per-site owner decision, and no spacing token equals
+   10/12px at the default tier). **Owner ruling (2026-10-15): bank the baseline with recorded
+   rationale, and hand-convert Dashboard's provable-DOM sites.** 10 fontSize sites (10/11/12px)
+   became `--fs-micro`/`--fs-label`/`--fs-body` — byte-identical at the default-stamped ultra
+   tier, each key usage-traced to JSX style attributes only (two are declared-but-unconsumed:
+   converted, not deleted); Dashboard 27→17; the 8 Dashboard-rendering test files pass 236/236.
+   `--adopt` banked **1287 sizes / 97 files** (from a 1275 baseline via 1297), `--check` exit 0;
+   the rationale is recorded in the DENSITY-CANNOT-REACH correction-register entry (source-edited
+   in `scripts/correction_register.py`, `--write` regenerated, `--check` agrees) — banking landed
+   debt is not new permission: the spacing-token decision stays OPEN under that entry.
 
 ### 0.6 Important decisions, failed approaches, traps (additions to §3b/§6b, which still apply)
 
@@ -230,6 +273,15 @@ Run today, in the sandbox, venv `python` on PATH, `PYTHONPATH=.`:
 | doc metrics / gate evidence — post-F-149 | `scripts/doc_metrics.py --check`; `scripts/gate_evidence.py --check` | **13 docs · 40 figures · 0 drifted**; **43 gates · 43 proven able to fail · 0 unproven** |
 | REMAINING regeneration — F-149/F-150 | `build_remaining.py` then `--check`, backend live on :8000 | regenerated to **94 rows / 85 fixed / 9 not closed** with the app-count line moved; `--check` then byte-identical |
 | colour ratchet — post-F-149 | `scripts/frontend_colour_ratchet.py --check` | **exit 0** — 567 literals vs baseline 568; banking still deferred (§0.5.6), no frontend change in F-149 |
+| F-111 session — typecheck | `npx tsc --noEmit` (frontend) | **clean** after two `string \| undefined` guards in `resolvePaint` |
+| F-111 session — full frontend suite | `npx vitest run src/test src/features/chart-bot` | first run **4 416 passed / 1 failed** — the failure was `theme_token_sweep`'s stale-pin check naming exactly the 4 `dark_grounds_map.json` pins the migration retired; after the pin removal the targeted re-run of the 9 theme/colour gates passed **67/67**, and the definitive full-suite re-run's counts are recorded in the F-111 commit message |
+| F-111 session — production build | `npx vite build` | **exit 0**, sw precache 112 entries |
+| F-111 session — ratchet banked | `scripts/frontend_colour_ratchet.py --adopt` then `--check` after deleting the 12 zero-literal rows from `docs/FRONTEND_COLOUR_DEBT.json` | **456 literals / 76 files == baseline, exit 0** (banks §0.5.6) |
+| F-111 session — resolvePaint regression test | `npx vitest run` on the new `resolve_paint_resolves_canvas_values.test.ts` + the two token_color suites | **14/14 passed** |
+| F-111 session — live register | `curl -s http://127.0.0.1:8000/review/summary.json` after the FINDINGS row-58 edit | **94 findings · 86 done · 7 confirmed · 1 open · 0 awaiting** (the 1 open is F-79) |
+| F-111 session — triplet declaration control | script over `frontend/src/index.css` theme blocks | all 13 `-rgb` triplets resolvePaint falls back to are declared in BOTH the dark `:root` and the light `:root[data-theme="light"]` blocks |
+| F-111 session — size ratchet (pre-existing drift the commit gate surfaced) | pristine-HEAD worktree `frontend_size_ratchet.py --check`; then owner ruling: hand-conversion of Dashboard's 10 provable-DOM fontSize sites + `--adopt` + `--check` | pristine HEAD fails identically (PositionsTable 36→54, Backtest 0→3, Dashboard 26→27) → pre-existing, ungated landings; after: **1287 sizes / 97 files == baseline, exit 0**; Dashboard tsc clean + 236/236 across the 8 test files that render it |
+| F-111 session — correction register | `correction_register.py --write` then `--check`; `ruff check` + `ruff format --check` on the edited source | **105 findings · document agrees**; lint/format clean |
 
 **Explicitly NOT run today** (state this honestly in any report): the full pytest suite (the
 prior full-verification figures — frontend 271 files / 4 410 tests, 787 + 109 + 77 focused backend
@@ -281,14 +333,14 @@ generated `SECURITY_JWT_SECRET` lived only in the server process environment.
    then re-run the §0.7 check battery as the baseline — each is minutes, not hours.
 3. **Pick the next fix from `REMAINING.md`**, not from memory: the seven `confirmed` rows
    (F-34/35/36/37/40/41/50) each map to backlog work packages; F-79 needs the per-route behaviour
-   audit of the unreferenced write routes; **F-111, WP-10 and biometric scoping are owner
-   decisions — ask, do not choose.**
-4. The ruff state (§0.5.5) was triaged and resolved the same day as **F-149**, and the
-   package-register drift the commit gate then surfaced was resolved the same day as **F-150**
-   (§0.5.8) — the repo-wide lint gate is green under both ruff versions and the ownership gate
-   exits 0; nothing to triage remains. Still outstanding: banking the colour progress (§0.5.6) at
-   the next frontend fix, and the F-150 owner residuals — chiefly whether `tests.yml` should run
-   the ownership gate on `arena/**` branches.
+   audit of the unreferenced write routes. **F-111 is CLOSED** (owner ruling executed — §0.5.9);
+   **WP-10 and biometric scoping remain owner decisions — ask, do not choose.**
+4. The ruff state (§0.5.5) was triaged and resolved the same day as **F-149**, the
+   package-register drift as **F-150** (§0.5.8), and **F-111 plus the ratchet banking (§0.5.6)
+   were resolved in the continuation session (§0.5.9)** — the repo-wide lint gate is green under
+   both ruff versions, the ownership gate exits 0, and the colour debt stands banked at 456/76.
+   Still outstanding: the F-150 owner residuals — chiefly whether `tests.yml` should run the
+   ownership gate on `arena/**` branches.
 5. If a sandbox reset happens mid-session, §5b's recovery recipe still applies — with the branch
    name updated to `arena/340fc2bc-hopefx-ai-trading` and the shallow-clone note from §0.2.
 6. Standing exclusions: no merge, no deploy, no retrain/promote, no live trading, no weakened

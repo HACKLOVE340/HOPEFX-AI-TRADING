@@ -100,11 +100,6 @@
    "reason": "map_chrome: Leaflet controls over an always-dark basemap"
   },
   {
-   "path": "frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx",
-   "marker": "#20304a",
-   "reason": "dark_panel_aesthetic"
-  },
-  {
    "path": "frontend/src/components/ai/GenerationWorkbench.tsx",
    "marker": "#20304a",
    "reason": "dark_panel_aesthetic"
@@ -133,21 +128,6 @@
    "path": "frontend/src/components/charts/EquityCurveChart.tsx",
    "marker": "rgba(255,59,92",
    "reason": "canvas: drawdown series colour"
-  },
-  {
-   "path": "frontend/src/features/chart-bot/components/NuclearCandleChart.tsx",
-   "marker": "rgba(59,130,246",
-   "reason": "canvas: chart series/cone options"
-  },
-  {
-   "path": "frontend/src/features/chart-bot/components/NuclearEquityPanel.tsx",
-   "marker": "rgba(239,68,68",
-   "reason": "canvas: chart data colours"
-  },
-  {
-   "path": "frontend/src/features/chart-bot/utils/design-tokens.ts",
-   "marker": "rgba(251,191,36",
-   "reason": "canvas: chart-bot palette table"
   },
   {
    "path": "frontend/src/pages/Dashboard.tsx",

@@ -203,29 +203,29 @@ export const NUCLEAR_COLORS = {
   severity: {
     0:  'var(--gain)',  // normal
     1:  'var(--gain)',
-    2:  '#84cc16',
-    3:  '#84cc16',
-    4:  '#fbbf24',
-    5:  '#f59e0b',
-    6:  '#f97316',
-    7:  '#ef4444',
-    8:  '#dc2626',
-    9:  '#ff0033',
-    10: '#ff0033',
+    2:  'var(--bull)',      // F-111: the ladder is the theme's status ramp —
+    3:  'var(--bull)',      // gain → bull → degraded → warn → failed → loss →
+    4:  'var(--degraded)',  // bear. Canvas consumers resolve through
+    5:  'var(--warn)',      // lib/tokenColor's resolvePaint at the call site.
+    6:  'var(--failed)',
+    7:  'var(--loss)',
+    8:  'var(--bear)',
+    9:  'var(--bear)',
+    10: 'var(--bear)',
   } as Record<number, string>,
 
   action: {
     normal:            'var(--gain)',
-    pause_new_entries: '#fbbf24',
-    hedge_mode:        '#f97316',
-    nuclear_mode:      '#ff0033',
+    pause_new_entries: 'var(--warn)',
+    hedge_mode:        'var(--failed)',
+    nuclear_mode:      'var(--bear)',
   } as Record<NuclearAction, string>,
 
   rl: {
     NORMAL:  'var(--gain)',
-    PAUSE:   '#fbbf24',
-    HEDGE:   '#f97316',
-    NUCLEAR: '#ff0033',
+    PAUSE:   'var(--warn)',
+    HEDGE:   'var(--failed)',
+    NUCLEAR: 'var(--bear)',
   } as Record<RLActionLabel, string>,
 } as const;
 

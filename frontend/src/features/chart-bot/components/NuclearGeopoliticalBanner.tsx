@@ -18,7 +18,7 @@ const GaugeBar = memo(({ score, color }: { score: number; color: string }) => (
       style={{
         ...s.gaugeFill,
         width: `${score}%`,
-        background: `linear-gradient(90deg, #00ff88 0%, ${color} 100%)`,
+        background: `linear-gradient(90deg, var(--gain) 0%, ${color} 100%)`,
         boxShadow: score >= 70 ? `0 0 12px ${color}` : 'none',
         transition: 'width 0.6s ease, background 0.4s ease',
       }}
@@ -73,8 +73,8 @@ const NuclearGeopoliticalBanner = memo(({ onClickExplain }: Props) => {
     style.id = id;
     style.textContent = `
       @keyframes nuclearFlash {
-        0%, 100% { opacity: 1; box-shadow: 0 0 0 rgba(255,0,51,0); }
-        50%       { opacity: 0.85; box-shadow: 0 0 24px rgba(255,0,51,0.6); }
+        0%, 100% { opacity: 1; box-shadow: 0 0 0 transparent; }
+        50%       { opacity: 0.85; box-shadow: 0 0 24px rgb(var(--loss-rgb) / .6); }
       }
       @keyframes nuclearPulse {
         0%, 100% { transform: scale(1); }
@@ -104,8 +104,8 @@ const NuclearGeopoliticalBanner = memo(({ onClickExplain }: Props) => {
         ...s.banner,
         borderColor: color,
         background: isAlert
-          ? `linear-gradient(135deg, rgba(255,0,51,0.12) 0%, rgba(6,13,24,0.98) 100%)`
-          : `linear-gradient(135deg, rgba(0,255,136,0.04) 0%, rgba(6,13,24,0.98) 100%)`,
+          ? `linear-gradient(135deg, rgb(var(--loss-rgb) / .12) 0%, rgb(var(--bg-rgb) / .98) 100%)`
+          : `linear-gradient(135deg, rgb(var(--gain-rgb) / .04) 0%, rgb(var(--bg-rgb) / .98) 100%)`,
       }}
     >
       {/* Left: severity badge */}
@@ -177,7 +177,7 @@ const s: Record<string, React.CSSProperties> = {
     padding: '10px 20px',
     borderBottom: '2px solid',
     borderTop: '1px solid',
-    background: 'rgba(6,13,24,0.98)',
+    background: 'rgb(var(--bg-rgb) / .98)',
     minHeight: 72,
     flexShrink: 0,
     zIndex: 100,
@@ -235,7 +235,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 4,
     padding: '2px 8px', borderRadius: 10,
     border: '1px solid', fontSize: 'var(--fs-micro)', color: 'var(--text-dim)',
-    background: 'rgba(255,255,255,0.03)',
+    background: 'var(--surface-hover)',
     fontFamily: 'monospace',
   },
   termWeight: {

@@ -1597,3 +1597,44 @@ merge or model retraining was performed. See `FINDINGS.md` and the named JSON ev
   hook installation. Evidence: `audit-2026-10/evidence/f150-package-register-drift.json`.
   The register carries the row (92, F-150); the live counts move with both rows: **94 records
   / 85 fixed / 9 not closed**.
+
+- **F-111, dark subtrees follow the theme (owner ruling executed):** the owner declined the
+  keep-dark-with-declared-palette option — the light theme is light on every page, and nothing
+  was deleted. The chart-bot palette tables (`design-tokens.ts` COLORS+SHADOWS, `types/nuclear.ts`
+  severity/action/rl ladders) now emit theme tokens and alpha triplets; a new `resolvePaint()` in
+  `lib/tokenColor.ts` resolves palette VALUES to concrete colours at every canvas call site
+  (`CoreChart`, `NuclearCandleChart`, `NuclearEquityPanel` — chart-library option objects paint
+  `var()` strings as transparent black), backed by 13 new `-rgb` triplet fallbacks verified
+  declared in both `index.css` theme blocks, and the three canvases repaint on theme flip
+  (`theme` in every painting effect's deps, the `CandleChart.tsx` recreate-on-theme precedent).
+  The nuclear panels, `GeopoliticalPanel`, `AIOverlays`, the command-centre panel family
+  (`AIIntelligence`, `VisualIntelligenceWorkspaces`) and the hub hull (`SurfaceView`) follow the
+  theme; `NewsTicker` was already theme-following when re-checked. A live regression surfaced and
+  was fixed en route: `SignalFeed`'s buy/sell buttons went green-on-green when their palette
+  roles tokenised — re-inked to the F-109 on-colour pattern (`--on-gain`/`--on-danger`). Both
+  bidirectional pin registries were retired in the same change (10 `theme_literals` entries,
+  4 `dark_grounds_map.json` pins). The colour ratchet banked **568 → 456 literals / 87 → 76
+  files** (12 files hit zero and left the record; the new `resolve_paint` regression test enters
+  with 13 fixture literals, precedent `theme_literals.test.ts` at 35), which also banks the
+  unbanked-literal note in HANDOVER §0.5.6. Closure contrast is COMPUTED from token values
+  (honestly labelled — no headless browser in this sandbox); the computation reproduces the
+  row's recorded browser measurements (1.10:1, and 2.85:1 vs 2.86:1 recorded) and gives
+  light-theme `--text` on `--sunken` 13.38:1 where 1.1:1 was measured. New regression test:
+  `frontend/src/test/resolve_paint_resolves_canvas_values.test.ts` (7 tests). Verification: tsc
+  clean; vite build exit 0; the 9 theme/colour gates 67/67; full frontend suite counts in the
+  commit message. Evidence: `audit-2026-10/evidence/f111-theme-token-migration.json`; FINDINGS
+  row 58 is `**FIXED 2026-10-15**`; the live register reads **94 records / 86 fixed / 8 not
+  closed**.
+  Landing it required answering the `frontend-size-ratchet` hook, which fired on PRE-EXISTING
+  drift (reproduced identical on a pristine-HEAD worktree; none of the three files is touched by
+  F-111): `PositionsTable` 36→54, `Backtest` 0→3, `Dashboard` 26→27 — spacing literals landed
+  ungated by `b98d95b` (the F-41 blotter), `9dfaec1` and the dashboard-pass commits, because
+  hooks are opt-in per clone (the F-150 finding). The codemod reports 0 convertible sites
+  tree-wide (`--anchor ultra` already ran; spacing conversion is a documented per-site owner
+  decision). Owner ruling 2026-10-15: bank the baseline with recorded rationale, and
+  hand-convert Dashboard's provable-DOM sites — done: 10 fontSize literals (10/11/12px) →
+  `--fs-micro`/`--fs-label`/`--fs-body`, byte-identical at the default-stamped ultra tier,
+  usage-traced to JSX style attributes only; Dashboard 27→17; 236/236 across the 8 test files
+  that render it; ratchet adopted **1287 / 97** and `--check` exits 0. The rationale lives in the
+  DENSITY-CANNOT-REACH correction-register entry; the spacing-token decision (new ultra-exact
+  role tokens vs a nearest-token mapping that moves pixels) stays OPEN there.

@@ -6,7 +6,8 @@
  */
 
 import React, { useEffect, useRef, memo } from 'react'
-import { tokenColor } from '../../../lib/tokenColor';
+import { tokenColor, resolvePaint } from '../../../lib/tokenColor';
+import { useTheme } from '../../../components/ThemeContext';
 import {
   createChart,
   IChartApi,
@@ -65,6 +66,8 @@ const StatCell = memo(({ label, value, color }: { label: string; value: string; 
 // ─── Main panel ───────────────────────────────────────────────────────────────
 
 const NuclearEquityPanel = memo(() => {
+  // F-111: a canvas — see NuclearCandleChart for the contract.
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const equityRef    = useRef<ISeriesApi<'Area'> | null>(null);
@@ -101,8 +104,8 @@ const NuclearEquityPanel = memo(() => {
     // Equity area series
     const equity = chart.addSeries(AreaSeries, {
       lineColor:   tokenColor('--bull'),
-      topColor:    'rgba(0,255,136,0.15)',
-      bottomColor: 'rgba(0,255,136,0.0)',
+      topColor:    resolvePaint('rgb(var(--gain-rgb) / .15)'),
+      bottomColor: 'transparent',
       lineWidth:   2,
       priceLineVisible: false,
     });
@@ -110,7 +113,7 @@ const NuclearEquityPanel = memo(() => {
 
     // Drawdown histogram
     const dd = chart.addSeries(HistogramSeries, {
-      color:  'rgba(239,68,68,0.4)',
+      color:  resolvePaint('rgb(var(--loss-rgb) / .4)'),
       priceScaleId: 'dd',
       priceLineVisible: false,
       lastValueVisible: false,
@@ -145,7 +148,7 @@ const NuclearEquityPanel = memo(() => {
       equityRef.current = null;
       ddRef.current     = null;
     };
-  }, []);
+  }, [theme]);
 
   // ── Update equity data ──────────────────────────────────────────────────────
 
@@ -162,9 +165,9 @@ const NuclearEquityPanel = memo(() => {
     const ddData: HistogramData[] = sorted.map((p) => ({
       time: toUTC(p.time),
       value: p.drawdown,
-      color: p.drawdown < -3 ? 'rgba(255,0,51,0.5)' :
-             p.drawdown < -1 ? 'rgba(239,68,68,0.4)' :
-             'rgba(239,68,68,0.2)',
+      color: resolvePaint(p.drawdown < -3 ? 'rgb(var(--bear-rgb) / .5)' :
+             p.drawdown < -1 ? 'rgb(var(--loss-rgb) / .4)' :
+             'rgb(var(--loss-rgb) / .2)'),
     }));
 
     equityRef.current.setData(equityData);
@@ -172,7 +175,7 @@ const NuclearEquityPanel = memo(() => {
     // Always show the most recent equity data on load
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [equityCurve]);
+  }, [equityCurve, theme]);
 
   // ── Update event markers ────────────────────────────────────────────────────
 
@@ -199,7 +202,7 @@ const NuclearEquityPanel = memo(() => {
         markers.push({
           time: toUTC(Math.floor(ev.ts / 1000)) as Time,
           position: 'aboveBar' as const,
-          color: severityColor(ev.severity),
+          color: resolvePaint(severityColor(ev.severity)),
           shape: ev.severity >= 9 ? 'arrowDown' as const : 'circle' as const,
           text: `${actionLabel} SEV${ev.severity}`,
           size: ev.severity >= 7 ? 2 : 1,
@@ -222,7 +225,7 @@ const NuclearEquityPanel = memo(() => {
 
     markers.sort((a, b) => (a.time as number) - (b.time as number));
     markersRef.current.setMarkers(markers);
-  }, [nuclearEvents, equityCurve]);
+  }, [nuclearEvents, equityCurve, theme]);
 
   return (
     <div style={s.wrapper}>
@@ -243,13 +246,13 @@ const s: Record<string, React.CSSProperties> = {
   wrapper: {
     height: 200, display: 'flex', flexDirection: 'column',
     background: 'var(--sunken)',
-    borderTop: '1px solid #1a2e4a',
+    borderTop: '1px solid var(--border)',
     flexShrink: 0,
   },
   header: {
     display: 'flex', alignItems: 'center', gap: 16,
     padding: '6px 12px',
-    borderBottom: '1px solid #0a1628',
+    borderBottom: '1px solid var(--surface)',
     flexShrink: 0,
   },
   title: {

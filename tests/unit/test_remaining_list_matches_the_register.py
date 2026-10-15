@@ -66,12 +66,17 @@ class TestTheRegisterHasTwoRowShapes:
         )
         assert class_cell(row).startswith("**PARTLY FIXED**")
 
-    def test_the_row_that_was_mis_read_is_not_closed(self) -> None:
+    def test_the_row_that_was_mis_read_is_closed_by_a_dated_ruling(self) -> None:
         """F-111's own line, as it stands in the register.
 
-        Read as column 2 this said `measured 2026-10-14` — a closed row — and the
-        open list lost the one finding whose decision is the owner's. This is the
-        injection: the exact text, asserted open.
+        This control once asserted the row OPEN: read as column 2 its cell said
+        `measured 2026-10-14` — a closed row — and the open list lost the one
+        finding whose decision was the owner's. On 2026-10-15 the owner ruled
+        (dark subtrees follow the theme) and the migration executed, so the row
+        is now closed ON PURPOSE. The control keeps its job — pinning the live
+        row against a silent classifier flip — by asserting the closure is the
+        dated one the ruling produced; the PARTLY FIXED classifier behaviour it
+        was written for stays proven by the fixture tests around it.
         """
         register = (REPO / "audit-2026-10" / "FINDINGS.md").read_text(encoding="utf-8")
         line = next(
@@ -80,8 +85,12 @@ class TestTheRegisterHasTwoRowShapes:
         )
         assert line is not None, "the register no longer carries an F-111 row"
         cells = _cells(line)
-        kind = _status_kind(class_cell(cells))
-        assert kind == "open", f"F-111 read as {kind!r} — its cell says {class_cell(cells)[:80]!r}"
+        cell = class_cell(cells)
+        kind = _status_kind(cell)
+        assert kind == "done", f"F-111 read as {kind!r} — its cell says {cell[:80]!r}"
+        assert cell.startswith("**FIXED 2026-10-15**"), (
+            f"F-111 closed without the ruling's date — cell says {cell[:80]!r}"
+        )
 
     def test_a_partly_fixed_row_is_never_done(self) -> None:
         for text in (

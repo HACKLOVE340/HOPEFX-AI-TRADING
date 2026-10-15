@@ -1,0 +1,138 @@
+{
+  "finding": "F-111",
+  "date": "2026-10-15",
+  "session": "arena/340fc2bc-hopefx-ai-trading continuation (post-F-149/F-150)",
+  "owner_ruling": "Light theme light throughout every page; the dark subtrees follow the theme (the 'keep dark + declared palette' option was declined); old literal colours replaced; nothing deleted - fix, expand, enhance; pre-existing issues fixed en route.",
+  "mechanism": {
+    "resolvePaint": "new export in frontend/src/lib/tokenColor.ts - resolves a palette VALUE (var(--x) or rgb(var(--x-rgb) / a)) to a concrete colour for canvas/chart-library contexts, which paint var() strings as transparent black; non-matching values pass through untouched; degradation follows tokenColor's contract (no computed style -> historical dark fallback).",
+    "triplet_fallbacks": "13 -rgb triplet entries added to FALLBACKS (bg, surface, raised, border, border-strong, surface-hover, gain, loss, bull, bear, warn, link, info); all 13 verified declared in BOTH theme blocks of frontend/src/index.css, so resolvePaint follows the theme at runtime.",
+    "theme_repaint": "canvas components (CoreChart, NuclearCandleChart, NuclearEquityPanel) now take theme from useTheme() and include it in the creation effect and every data-painting effect, so a recreated chart is repainted with the new theme's concrete values.",
+    "palette_tables": "features/chart-bot/utils/design-tokens.ts COLORS+SHADOWS and features/chart-bot/types/nuclear.ts severity/action/rl ladders emit theme tokens and alpha triplets instead of literals; DOM consumers follow the cascade, canvas consumers resolve via resolvePaint at the call site.",
+    "regression_test": "frontend/src/test/resolve_paint_resolves_canvas_values.test.ts (7 tests: var resolution, triplet resolution, alpha preservation, passthrough, scope, fallback)."
+  },
+  "live_bug_fixed_en_route": {
+    "file": "frontend/src/features/chart-bot/components/SignalFeed.tsx",
+    "defect": "buy/sell buttons used COLORS.profit.muted as the fill with COLORS.profit.strong as the ink; after the palette tokenised, muted and strong resolved to the same family - green-on-green in both themes.",
+    "repair": "solid semantic fill with its own on-colour ink (the F-109 house pattern): buy = var(--gain) on var(--on-gain); sell = var(--loss) on var(--on-danger)."
+  },
+  "census": {
+    "ratchet_before": {
+      "literals": 568,
+      "files": 87
+    },
+    "ratchet_after": {
+      "literals": 456,
+      "files": 76
+    },
+    "removed": 125,
+    "files_to_zero_left_the_record": [
+      "frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx (was 9)",
+      "frontend/src/features/chart-bot/components/GeopoliticalPanel.tsx (was 11)",
+      "frontend/src/features/chart-bot/components/NuclearCandleChart.tsx (was 2)",
+      "frontend/src/features/chart-bot/components/NuclearDashboard.tsx (was 1)",
+      "frontend/src/features/chart-bot/components/NuclearDecisionTrace.tsx (was 1)",
+      "frontend/src/features/chart-bot/components/NuclearEquityPanel.tsx (was 2)",
+      "frontend/src/features/chart-bot/components/NuclearExplainPanel.tsx (was 1)",
+      "frontend/src/features/chart-bot/components/NuclearGeopoliticalBanner.tsx (was 1)",
+      "frontend/src/features/chart-bot/components/NuclearMobileView.tsx (was 1)",
+      "frontend/src/features/chart-bot/types/nuclear.ts (was 15)",
+      "frontend/src/hub/SurfaceView.tsx (was 1)",
+      "frontend/src/pages/AIIntelligence.tsx (was 26)"
+    ],
+    "notes": [
+      "design-tokens.ts 48 -> 3 (three historical measurement hexes in a comment; the ratchet counts comment hexes, they are deliberately kept).",
+      "pages/Dashboard.tsx record corrected 2 -> 1 by the adopt recount - the file was not touched this session.",
+      "the new resolve_paint test file enters the record with 13 fixture literals (a passthrough test needs concrete values); precedent: theme_literals.test.ts carries 35.",
+      "the 567-vs-568 unbanked literal noted in HANDOVER 0.5.6 was subsumed by this adopt."
+    ]
+  },
+  "pins_retired": {
+    "why": "both pin registries are bidirectional - a pin whose literal is gone fails its gate by design ('re-point or re-decide'); the owner decision re-decided them.",
+    "theme_literals_test": [
+      "pages/AIIntelligence.tsx (5 entries)",
+      "components/intelligence/VisualIntelligenceWorkspaces.tsx (1)",
+      "hub/SurfaceView.tsx (2)",
+      "features/chart-bot/utils/design-tokens.ts (1)",
+      "features/chart-bot/types/nuclear.ts (1)"
+    ],
+    "theme_literals_kept": [
+      "components/GlobalAttackMap.tsx (3)",
+      "components/CandleChart.tsx (3)",
+      "hub/a11yContrast.ts (1)"
+    ],
+    "dark_grounds_map_json": [
+      "frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx",
+      "frontend/src/features/chart-bot/components/NuclearCandleChart.tsx",
+      "frontend/src/features/chart-bot/components/NuclearEquityPanel.tsx",
+      "frontend/src/features/chart-bot/utils/design-tokens.ts"
+    ]
+  },
+  "computed_contrast": {
+    "label": "COMPUTED from token values with the WCAG relative-luminance formula - NOT browser-measured; no headless Chromium exists in this sandbox. Control: the same computation reproduces the row's two recorded browser measurements (1.10:1 vs 1.1 recorded; 2.85:1 vs 2.86 recorded).",
+    "control_reproductions": [
+      {
+        "pair": "#f1f5f9 on #eceae5 (the measured /nuclear defect)",
+        "computed": 1.1,
+        "recorded_browser": 1.1
+      },
+      {
+        "pair": "#aa363c on #0a1628 (the measured /ai-chart defect)",
+        "computed": 2.85,
+        "recorded_browser": 2.86
+      }
+    ],
+    "replacement_pairs_light_theme": [
+      {
+        "pair": "--text #23211c on --sunken #eceae5",
+        "ratio": 13.38
+      },
+      {
+        "pair": "--loss #b52f34 on --sunken #eceae5",
+        "ratio": 5.11
+      },
+      {
+        "pair": "--text-muted #646058 on --surface #ffffff",
+        "ratio": 6.26
+      },
+      {
+        "pair": "--text-dim #57534a on --surface #ffffff",
+        "ratio": 7.66
+      },
+      {
+        "pair": "--link #7a5a17 on --surface #ffffff",
+        "ratio": 6.36
+      },
+      {
+        "pair": "--accent #7f642b on --surface #ffffff",
+        "ratio": 5.58
+      }
+    ],
+    "replacement_pairs_dark_theme": [
+      {
+        "pair": "--text #e9eaec on --sunken #0a0c0f",
+        "ratio": 16.27
+      },
+      {
+        "pair": "--loss #e7595d on --bg #0e1013",
+        "ratio": 5.43
+      }
+    ]
+  },
+  "verification": {
+    "tsc": "npx tsc --noEmit - clean (two string|undefined guards added in resolvePaint during the pass)",
+    "vitest_full": "src/test + src/features/chart-bot - see the commit message for the final counts (first full run: 4416 passed / 1 failed, the failure being the dark_grounds_map pin staleness this evidence file's pins_retired section answers; re-run after the pin removal recorded in the commit)",
+    "vite_build": "npx vite build - exit 0, sw precache 112 entries",
+    "ratchet": "scripts/frontend_colour_ratchet.py --adopt then --check - 456/76 == baseline, exit 0",
+    "theme_gates": "theme_token_sweep, theme_literals, ground_literal_ink, status_palette_tokens, module_scope_colors, no_chip_is_its_own_ink, var_references_resolve, alpha_tokens, design_tokens - 9 files / 67 tests passed after the migration and pin retirements",
+    "register": "live GET /review/summary.json after the FINDINGS row edit: 94 findings / 86 done / 7 confirmed / 1 open / 0 awaiting; correction register --check: 105 findings, document agrees"
+  },
+  "size_ratchet_gate": {
+    "what_happened": "The installed commit gate's frontend-size-ratchet blocked this commit on PRE-EXISTING drift, verified byte-identical on a pristine-HEAD worktree: PositionsTable.tsx 36->54, Backtest.tsx 0->3 (no baseline entry), Dashboard.tsx 26->27 (1297 sizes vs the 1275 baseline). None of the three files is touched by F-111.",
+    "provenance": "The debt landed ungated by earlier feature waves - b98d95b (F-41/F-143 blotter), 9dfaec1 (landing draws), 587c0d1/13453e7 (dashboard passes) - because pre-commit hooks are opt-in per clone (the F-150 finding); this was the first frontend-touching commit in a clone with hooks installed.",
+    "why_the_codemod_cannot_fix_it": "All new sites are spacing utilities (px-3 py-2.5 blotter cells, gap-2/3) or DOM fontSizes in chart-importing files. frontend_size_codemod --anchor ultra --check reports 0 convertible sites tree-wide (the ultra pass already ran); spacing is documented as a per-site owner decision, and no spacing token equals 10/12px at the default tier.",
+    "owner_ruling_2026_10_15": "Bank the baseline with recorded rationale (F-150-style: recording is not endorsement, revert to veto) AND hand-convert Dashboard's provable-DOM fontSize sites.",
+    "dashboard_conversion": "10 sites converted to their ultra-exact tokens, byte-identical at the default-stamped ultra tier: fontSize 10 -> --fs-micro at tickerSymbol/statLabel/th/signalBadge/mlKey, 11 -> --fs-label at statSub/cardTitle/signalKey, 12 -> --fs-body at tickerChange/signalVal. Every key was usage-traced to JSX style attributes only (statLabel/statSub are declared-but-unconsumed - converted, not deleted). The td's fontSize 12.5 sits in no substitution table and stays counted. Dashboard 27 -> 17.",
+    "resolution": "frontend_size_ratchet.py --adopt banked 1287 sizes / 97 files (was 1297 pre-conversion, baseline 1275); --check exit 0. Rationale recorded in the DENSITY-CANNOT-REACH correction-register entry (source-edited in scripts/correction_register.py, --write regenerated the doc, --check agrees); the spacing-token decision itself stays OPEN under that entry.",
+    "verification": "tsc clean; the 8 Dashboard-rendering test files 236/236 passed; ruff check + format clean on correction_register.py."
+  }
+}

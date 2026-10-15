@@ -53,8 +53,8 @@ function injectDashboardCSS() {
   style.id = id;
   style.textContent = `
     @keyframes nuclearGlow {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(255,0,51,0); }
-      50%       { box-shadow: 0 0 20px 4px rgba(255,0,51,0.3); }
+      0%, 100% { box-shadow: 0 0 0 0 transparent; }
+      50%       { box-shadow: 0 0 20px 4px rgb(var(--loss-rgb) / .3); }
     }
     @keyframes statusPulse {
       0%, 100% { opacity: 1; }
@@ -72,7 +72,7 @@ const WsStatusBar = memo(({ status }: { status: string }) => {
   const color =
     status === 'connected'     ? 'var(--gain)' :
     status === 'connecting'    ? 'var(--warn)' :
-    status === 'error'         ? '#ff0033' :
+    status === 'error'         ? 'var(--bear)' :
     status === 'unavailable'   ? 'var(--loss)' : 'var(--text-dim)';
   const label =
     status === 'connected'     ? 'LIVE' :
@@ -223,7 +223,7 @@ const s: Record<string, React.CSSProperties> = {
   protectedBanner: {
     display: 'flex', alignItems: 'center', gap: 10,
     padding: '8px 20px',
-    background: 'rgba(255,0,51,0.15)',
+    background: 'rgb(var(--loss-rgb) / .15)',
     borderBottom: '2px solid var(--loss)',
     flexShrink: 0,
   },

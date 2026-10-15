@@ -12,7 +12,8 @@
 import React, {
   useEffect, useRef, useMemo, memo,
 } from 'react'
-import { tokenColor, onColour } from '../../../lib/tokenColor';
+import { tokenColor, onColour, resolvePaint } from '../../../lib/tokenColor';
+import { useTheme } from '../../../components/ThemeContext';
 import {
   createChart,
   IChartApi,
@@ -102,6 +103,10 @@ const PriceHeader = memo(() => {
 // ─── Main chart ───────────────────────────────────────────────────────────────
 
 const NuclearCandleChart = memo(() => {
+  // F-111: a canvas — palette values are resolved through tokenColor/
+  // resolvePaint at paint time and the chart is rebuilt when the theme
+  // flips (a chart created under one theme keeps that theme's values).
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const candleRef    = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -170,9 +175,9 @@ const NuclearCandleChart = memo(() => {
 
     // Prediction cone — upper bound
     const predHigh = chart.addSeries(AreaSeries, {
-      lineColor:    'rgba(59,130,246,0.4)',
-      topColor:     'rgba(59,130,246,0.08)',
-      bottomColor:  'rgba(59,130,246,0.0)',
+      lineColor:    resolvePaint('rgb(var(--info-rgb) / .4)'),
+      topColor:     resolvePaint('rgb(var(--info-rgb) / .08)'),
+      bottomColor:  'transparent',
       lineWidth:    1,
       priceLineVisible: false,
       lastValueVisible: false,
@@ -182,9 +187,9 @@ const NuclearCandleChart = memo(() => {
 
     // Prediction cone — lower bound
     const predLow = chart.addSeries(AreaSeries, {
-      lineColor:    'rgba(59,130,246,0.4)',
-      topColor:     'rgba(59,130,246,0.0)',
-      bottomColor:  'rgba(59,130,246,0.08)',
+      lineColor:    resolvePaint('rgb(var(--info-rgb) / .4)'),
+      topColor:     'transparent',
+      bottomColor:  resolvePaint('rgb(var(--info-rgb) / .08)'),
       lineWidth:    1,
       priceLineVisible: false,
       lastValueVisible: false,
@@ -228,7 +233,7 @@ const NuclearCandleChart = memo(() => {
       candleRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [theme]);
 
   // ── Update candles ──────────────────────────────────────────────────────────
 
@@ -245,7 +250,7 @@ const NuclearCandleChart = memo(() => {
     // Always scroll to the most recent candle after loading historical data
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [bars]);
+  }, [bars, theme]);
 
   // ── Update prediction path ──────────────────────────────────────────────────
 
@@ -262,18 +267,18 @@ const NuclearCandleChart = memo(() => {
     }));
 
     // Widen cone color under nuclear conditions
-    const coneColor = isAlert ? 'rgba(255,0,51,0.3)' : 'rgba(59,130,246,0.08)';
-    const lineColor = isAlert ? 'rgba(255,0,51,0.6)' : 'rgba(59,130,246,0.4)';
+    const coneColor = resolvePaint(isAlert ? 'rgb(var(--loss-rgb) / .3)' : 'rgb(var(--info-rgb) / .08)');
+    const lineColor = resolvePaint(isAlert ? 'rgb(var(--bear-rgb) / .6)' : 'rgb(var(--info-rgb) / .4)');
     const midColor  = isAlert ? tokenColor('--bear') : tokenColor('--link');
 
-    predHighRef.current?.applyOptions({ lineColor, topColor: coneColor, bottomColor: 'rgba(0,0,0,0)' });
-    predLowRef.current?.applyOptions({ lineColor, topColor: 'rgba(0,0,0,0)', bottomColor: coneColor });
+    predHighRef.current?.applyOptions({ lineColor, topColor: coneColor, bottomColor: 'transparent' });
+    predLowRef.current?.applyOptions({ lineColor, topColor: 'transparent', bottomColor: coneColor });
     predMidRef.current?.applyOptions({ color: midColor });
 
     predHighRef.current?.setData(highData);
     predLowRef.current?.setData(lowData);
     predMidRef.current?.setData(midData);
-  }, [predPath, isAlert]);
+  }, [predPath, isAlert, theme]);
 
   // ── Update event markers ────────────────────────────────────────────────────
 
@@ -284,13 +289,13 @@ const NuclearCandleChart = memo(() => {
       .map((ev) => ({
         time: toUTC(Math.floor(ev.ts / 1000)) as Time,
         position: 'aboveBar' as const,
-        color: severityColor(ev.severity),
+        color: resolvePaint(severityColor(ev.severity)),
         shape: ev.severity >= 9 ? 'arrowDown' as const : 'circle' as const,
         text: `SEV${ev.severity}: ${ev.action.replace(/_/g, ' ').toUpperCase()}`,
         size: ev.severity >= 7 ? 2 : 1,
       }));
     markersRef.current.setMarkers(markers);
-  }, [nuclearEvents]);
+  }, [nuclearEvents, theme]);
 
   // ── Nuclear overlay color ───────────────────────────────────────────────────
 
@@ -299,11 +304,11 @@ const NuclearCandleChart = memo(() => {
     chartRef.current.applyOptions({
       layout: {
         background: {
-          color: isAlert ? '#0a0205' : tokenColor('--sunken'),
+          color: isAlert ? resolvePaint('rgb(var(--loss-rgb) / .18)') : tokenColor('--sunken'),
         },
       },
     });
-  }, [isAlert]);
+  }, [isAlert, theme]);
 
   return (
     <div style={s.wrapper}>
@@ -331,7 +336,7 @@ const NuclearCandleChart = memo(() => {
       {isAlert && (
         <div style={{
           ...s.nuclearZone,
-          background: `rgba(255,0,51,${Math.min(0.12, severity * 0.012)})`,
+          background: `rgb(var(--loss-rgb) / ${Math.min(0.12, severity * 0.012)})`,
           borderColor: severityColor(severity),
         }} />
       )}
@@ -364,7 +369,7 @@ const s: Record<string, React.CSSProperties> = {
   headerRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     padding: '8px 12px',
-    borderBottom: '1px solid #1a2e4a',
+    borderBottom: '1px solid var(--border)',
     flexShrink: 0,
   },
   priceHeader: {

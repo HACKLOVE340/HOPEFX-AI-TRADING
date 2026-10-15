@@ -125,9 +125,9 @@ const PatternBox = memo(({ pattern, x, y, width }: { pattern: ChartPattern; x: n
   const color = pattern.direction === 'bullish' ? COLORS.profit.base
               : pattern.direction === 'bearish' ? COLORS.loss.base
               : COLORS.neon.gold;
-  const bgColor = pattern.direction === 'bullish' ? 'rgba(0,255,136,0.04)'
-                : pattern.direction === 'bearish' ? 'rgba(255,51,102,0.04)'
-                : 'rgba(245,158,11,0.04)';
+  const bgColor = pattern.direction === 'bullish' ? 'rgb(var(--gain-rgb) / .04)'
+                : pattern.direction === 'bearish' ? 'rgb(var(--loss-rgb) / .04)'
+                : 'rgb(var(--warn-rgb) / .04)';
 
   return (
     <g>

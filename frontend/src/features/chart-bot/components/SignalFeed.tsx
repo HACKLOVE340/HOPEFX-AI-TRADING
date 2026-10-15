@@ -350,8 +350,11 @@ const sc: Record<string, React.CSSProperties> = {
   featureVal: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, fontWeight: 700, width: 24, textAlign: 'right' },
   tradeRow: { display: 'flex', gap: 6 },
   tradeBtn: { flex: 1, border: 'none', borderRadius: 5, cursor: 'pointer', fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '8px 0', letterSpacing: '0.06em', transition: 'opacity 150ms ease' },
-  buyBtn:  { background: COLORS.profit.muted, color: COLORS.profit.strong },
-  sellBtn: { background: COLORS.loss.muted,   color: COLORS.loss.strong   },
+  // F-111: was muted-fill + strong-ink from the literal palette; once the
+  // roles were tokenised that pairing became green-on-green. The house rule
+  // (F-109) is a solid semantic fill with its own on-colour ink.
+  buyBtn:  { background: 'var(--gain)', color: 'var(--on-gain)' },
+  sellBtn: { background: 'var(--loss)', color: 'var(--on-danger)' },
 };
 
 const sf: Record<string, React.CSSProperties> = {

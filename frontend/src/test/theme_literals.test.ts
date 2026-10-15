@@ -51,20 +51,12 @@ export const PINNED: Record<string, Record<string, string>> = {
     '#334155': 'popup border — same chrome',
     '#f1f5f9': 'popup ink — same chrome',
   },
-  'pages/AIIntelligence.tsx': {
-    '#20304a': 'AI command-centre glass panel — a deliberate dark surface',
-    '#253552': 'same panel family (control chip)',
-    '#21334d': 'same panel family (grid line)',
-    '#2a4164': 'same panel family (workspace frame)',
-    '#1a3157': 'same panel family (nested group)',
-  },
-  'components/intelligence/VisualIntelligenceWorkspaces.tsx': {
-    '#20304a': 'the same command-centre panel, shared with the workspaces',
-  },
-  'hub/SurfaceView.tsx': {
-    'rgba(16,26,44,.92)': 'hub hull — a surface, not text',
-    'rgba(11,19,34,.92)': 'hub hull, second stop of the same gradient',
-  },
+  // F-111 owner ruling: the AI command-centre panel family, the shared
+  // workspaces panel and the hub hull no longer keep dark literals — they
+  // follow the theme like every other surface, so their pins were retired
+  // together with the literals (a pin that outlives its literal fails the
+  // second test by design). The chart-bot palette pins went the same way:
+  // canvas sites now resolve through lib/tokenColor's resolvePaint.
   'components/CandleChart.tsx': {
     '#334155': 'lightweight-charts price for the dark branch — a canvas config cannot '
       + 'read var(); the `isDark ?` picks the theme',
@@ -74,13 +66,6 @@ export const PINNED: Record<string, Record<string, string>> = {
   'hub/a11yContrast.ts': {
     '#475569': 'an evidence registry: the known-bad class value with the contrast it '
       + 'measured. Replacing it would corrupt the audit table',
-  },
-  'features/chart-bot/utils/design-tokens.ts': {
-    '#fbbf24': 'chart-bot canvas palette table (mid-conversion: the roles are tokens, '
-      + 'the panel greys are not) — a canvas cannot read var()',
-  },
-  'features/chart-bot/types/nuclear.ts': {
-    '#fbbf24': 'the chart-bot palette types — same canvas constraint',
   },
 };
 

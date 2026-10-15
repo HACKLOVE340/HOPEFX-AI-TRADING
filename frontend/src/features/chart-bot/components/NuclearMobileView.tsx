@@ -28,7 +28,7 @@ const MobileGaugeStrip = memo(() => {
     <div style={{
       ...ms.gaugeStrip,
       borderColor: color,
-      background: isAlert ? `rgba(255,0,51,0.1)` : `rgba(0,255,136,0.04)`,
+      background: isAlert ? 'rgb(var(--loss-rgb) / .1)' : 'rgb(var(--gain-rgb) / .04)',
     }}>
       <div style={{ ...ms.severityCircle, background: color, color: onColour(color), boxShadow: `0 0 10px ${color}` }}>
         {severity}
@@ -38,7 +38,7 @@ const MobileGaugeStrip = memo(() => {
           <div style={{
             ...ms.gaugeFill,
             width: `${(gauge?.score ?? 0)}%`,
-            background: `linear-gradient(90deg, #00ff88, ${color})`,
+            background: `linear-gradient(90deg, var(--gain), ${color})`,
           }} />
         </div>
         <span style={{ ...ms.gaugeLabel, color }}>
@@ -203,7 +203,7 @@ const ms: Record<string, React.CSSProperties> = {
   statusText: { fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1 },
   statusNote: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginLeft: 'auto' },
   protectedBar: {
-    padding: '6px 12px', background: 'rgba(255,0,51,0.15)',
+    padding: '6px 12px', background: 'rgb(var(--loss-rgb) / .15)',
     borderBottom: '1px solid var(--loss)',
     fontSize: 'var(--fs-label)', color: 'var(--loss)', fontWeight: 700, flexShrink: 0,
   },

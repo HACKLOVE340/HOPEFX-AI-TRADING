@@ -284,7 +284,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 10,
   },
   explainBox: {
-    background: 'rgba(255,255,255,0.03)',
+    background: 'var(--surface-hover)',
     border: '1px solid var(--raised)',
     borderRadius: 6, padding: '10px 12px',
   },
@@ -295,7 +295,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.7,
   },
   card: {
-    background: 'rgba(255,255,255,0.02)',
+    background: 'var(--surface-hover)',
     border: '1px solid var(--raised)',
     borderRadius: 6, padding: '10px 12px',
     transition: 'border-color 0.4s ease',
@@ -350,7 +350,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   termRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    padding: '4px 0', borderBottom: '1px solid #0f1f35',
+    padding: '4px 0', borderBottom: '1px solid var(--border)',
   },
   termLeft: {
     display: 'flex', flexDirection: 'column', gap: 1,

@@ -25,7 +25,7 @@ const ImportanceBar = memo(({ feature }: { feature: FeatureScore }) => {
   const pct   = Math.round(feature.importance * 100);
   const color = feature.direction === 'bearish' ? 'var(--bear)'
               : feature.direction === 'bullish' ? 'var(--gain)'
-              : '#64748b';
+              : 'var(--text-muted)';
   const [hovered, setHovered] = React.useState(false);
 
   return (
@@ -62,7 +62,7 @@ const DecisionTrace = memo(({ steps }: { steps: string[] }) => (
             borderLeftColor: isDecision
               ? (isWarning ? 'var(--loss)' : 'var(--gain)')
               : 'var(--raised)',
-            background: isDecision ? 'rgba(255,255,255,0.03)' : 'transparent',
+            background: isDecision ? 'var(--surface-hover)' : 'transparent',
           }}
         >
           <span style={{
@@ -155,7 +155,7 @@ const NuclearDecisionTrace = memo(() => {
         <div style={{
           ...s.adviceBox,
           borderColor: color,
-          background: severity >= 7 ? 'rgba(255,0,51,0.06)' : 'rgba(0,255,136,0.04)',
+          background: severity >= 7 ? 'rgb(var(--loss-rgb) / .06)' : 'rgb(var(--gain-rgb) / .04)',
         }}>
           <div style={{ ...s.sectionTitle, color }}>OPERATOR ACTION REQUIRED</div>
           <p style={s.adviceText}>{actionAdvice}</p>
@@ -230,7 +230,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   narrativeBox: {
     border: '1px solid', borderRadius: 6, padding: '8px 10px',
-    background: 'rgba(255,255,255,0.02)',
+    background: 'var(--surface-hover)',
     transition: 'border-color 0.4s ease',
   },
   narrativeText: {
