@@ -1,0 +1,106 @@
+{
+  "finding": "F-150",
+  "measured_at": "2026-10-15T09:50:36.663958+00:00",
+  "discovered_by": "the F-149 commit's pre-commit run (package-ownership fires on any tests/**.py); none of the 25 violations is in the F-149 change set",
+  "before": {
+    "command": "python scripts/ci/gate_package_ownership.py  (pristine-HEAD git worktree at d10da016)",
+    "exit_code": 1,
+    "violations": 25,
+    "distinct_edges": [
+      "api -> persistence",
+      "auth -> cache",
+      "backtesting -> cache",
+      "core -> infrastructure",
+      "devices -> infrastructure",
+      "devices -> persistence",
+      "persistence -> infrastructure",
+      "resilience -> cache",
+      "scripts -> utils"
+    ],
+    "files_affected": 16,
+    "introducing_commits_abbrev": {
+      "2fce5203": [
+        "api/superadmin/step_up.py:44",
+        "api/superadmin/trading_interventions.py:63",
+        "core/step_up.py:65",
+        "persistence/step_up_store.py:54"
+      ],
+      "3651156d": [
+        "auth/service.py:127"
+      ],
+      "3a876e27": [
+        "scripts/create_superadmin.py:354"
+      ],
+      "6f4655d4": [
+        "auth/service.py:752",
+        "auth/service.py:909",
+        "backtesting/replay_connector.py:621",
+        "resilience/auto_rollback.py:606",
+        "resilience/auto_rollback.py:636",
+        "resilience/service_circuit_breakers.py:278"
+      ],
+      "7ea95091": [
+        "core/review_surfaces.py:53"
+      ],
+      "979b5b70": [
+        "devices/action_journal.py:40",
+        "devices/action_journal.py:279",
+        "devices/action_journal.py:305"
+      ],
+      "a690cb40": [
+        "api/trading.py:55",
+        "persistence/risk_decision_store.py:60"
+      ],
+      "d3e89449": [
+        "api/superadmin/trading_interventions.py:58",
+        "api/superadmin/trading_interventions.py:59",
+        "persistence/intervention_store.py:46"
+      ],
+      "daf6eb51": [
+        "api/saved_views.py:38",
+        "api/trading.py:2038",
+        "api/trading.py:2064",
+        "persistence/saved_view_store.py:46"
+      ]
+    },
+    "forbidden_importers_walls_violated": 0,
+    "why_invisible": [
+      "hook files-pattern: ^(package_register.toml|scripts/ci/gate_package_ownership.py|[a-z_][a-z0-9_]*/.*.py)$ - docs-only checkpoint commits (d10da016) never trigger it",
+      "pre-commit hooks are opt-in per clone; ddf2a15 changed 10 gated .py files and the core/review_surfaces edge (7ea95091) predates it, so it would have been blocked had the hook run - it landed ungated",
+      ".github/workflows/tests.yml runs the gate but its push branches are [main, develop, copilot/**, claude/**] - arena/** branches never execute it in CI"
+    ]
+  },
+  "after": {
+    "command": "python scripts/ci/gate_package_ownership.py",
+    "exit_code": 0,
+    "stdout": "Package register and import edges match the repository",
+    "register_diff_numstat": {
+      "added": 32,
+      "removed": 8
+    },
+    "forbidden_importers_lines_changed": 0,
+    "edges_recorded": [
+      "api -> persistence",
+      "auth -> cache",
+      "backtesting -> cache",
+      "core -> infrastructure",
+      "devices -> infrastructure",
+      "devices -> persistence",
+      "persistence -> infrastructure",
+      "resilience -> cache",
+      "scripts -> utils"
+    ],
+    "justification_style": "each recorded edge cites its shipped call sites file:line in a register comment, following the register's own ml/cache precedent",
+    "forbidden_importers_note": "diff +/- lines starting with the FIELD name; the two mentions of the phrase in added comment lines are prose, not field changes"
+  },
+  "verification": {
+    "test_package_ownership_gate": "6 passed",
+    "gate_evidence_check": "43 gates, 43 proven able to fail, 0 unproven",
+    "doc_metrics_check": "13 living documents, 40 stated figures, 0 drifted"
+  },
+  "residual_for_owner": [
+    "CI does not execute this gate on arena/** branches (tests.yml trigger list); widening it is an infra decision, recorded not taken",
+    "hook installation stays opt-in per clone; the gate fails closed on any UNRECORDED edge, but drift between py-touching commits is only caught when a py-touching commit happens",
+    "recording an edge is not an architectural endorsement; every recorded edge cites the shipped code it records, and any can be vetoed by reverting its register line"
+  ]
+}

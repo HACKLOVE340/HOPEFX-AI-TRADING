@@ -83,9 +83,19 @@ BORDER_KEYS = ("border", "borderColor")
 #: Canvas-chart option keys. `var()` cannot resolve in these: the value is read
 #: by JavaScript, so the rewrite must go through `tokenColor()` or not at all.
 CANVAS_KEYS = (
-    "upColor", "downColor", "borderUpColor", "borderDownColor",
-    "wickUpColor", "wickDownColor", "textColor", "vertLines", "horzLines",
-    "lineColor", "topColor", "bottomColor", "crosshairColor",
+    "upColor",
+    "downColor",
+    "borderUpColor",
+    "borderDownColor",
+    "wickUpColor",
+    "wickDownColor",
+    "textColor",
+    "vertLines",
+    "horzLines",
+    "lineColor",
+    "topColor",
+    "bottomColor",
+    "crosshairColor",
 )
 
 #: Brand colours. Not palette debt — a Bitcoin logo is orange in both themes,
@@ -131,7 +141,7 @@ def role(hexstr: str) -> str | None:
     # `#dceaff`, all four of which are light text in the AI workspaces -- reports
     # 0.86 and gets filed as a saturated blue. Chroma is the plain question:
     # how far apart are the channels.
-    chroma = (max(r, g, b) - min(r, g, b))
+    chroma = max(r, g, b) - min(r, g, b)
     if chroma < 0.20:
         if l >= 0.80:
             return "--text"
@@ -165,22 +175,28 @@ def is_near_black(hexstr: str) -> bool:
     return l < 0.12
 
 
-
 #: A hue's on-colour, for an ink that sits on a SOLID semantic fill. These are
 #: the only inks that flip with the theme in the opposite direction from the
 #: rest of the ramp, because the fill they sit on is bright in one theme and
 #: dark in the other.
 ON_FILL = {
-    "--loss": "--on-danger", "--failed": "--on-danger", "--bear": "--on-danger",
-    "--gain": "--on-gain", "--ok": "--on-gain", "--bull": "--on-gain",
-    "--warn": "--on-warn", "--degraded": "--on-warn",
+    "--loss": "--on-danger",
+    "--failed": "--on-danger",
+    "--bear": "--on-danger",
+    "--gain": "--on-gain",
+    "--ok": "--on-gain",
+    "--bull": "--on-gain",
+    "--warn": "--on-warn",
+    "--degraded": "--on-warn",
     "--accent": "--accent-ink",
     # NOT `--accent-soft`. A translucent tint is not a solid fill: what is under
     # it decides the ratio, and F-105 measured `--link` as the one ink that
     # clears the floor on it. The first version of this table treated the tint
     # as a fill and put `--accent-ink` (white in the light theme) on it — 1.16:1
     # on /superadmin and 1.29:1 on /observability, caught by the next pass.
-    "--link": "--accent-ink", "--focus": "--accent-ink", "--ai-model": "--accent-ink",
+    "--link": "--accent-ink",
+    "--focus": "--accent-ink",
+    "--ai-model": "--accent-ink",
 }
 
 
@@ -210,7 +226,11 @@ def nearest_key(text: str, at: int) -> str | None:
 def in_canvas_context(text: str, at: int) -> bool:
     """True when the enclosing object is a chart's options rather than a DOM style."""
     back = text[max(0, at - 400) : at]
-    return bool(re.search(r"\b(layout|options|chartOptions|chart|axis|axisOptions|priceScale|timeScale|crosshair|series)\s*:", back))
+    return bool(
+        re.search(
+            r"\b(layout|options|chartOptions|chart|axis|axisOptions|priceScale|timeScale|crosshair|series)\s*:", back
+        )
+    )
 
 
 def style_objects(text: str):
@@ -233,7 +253,6 @@ def classify_object(body: str) -> tuple[bool, bool]:
 
 def plan() -> list[dict]:
     edits: list[dict] = []
-    seen: set[tuple[str, int, str]] = set()
     for path in sorted(SRC.rglob("*")):
         if path.suffix not in (".tsx", ".ts", ".jsx", ".js"):
             continue
@@ -270,9 +289,16 @@ def plan() -> list[dict]:
             # the ink has to flip with it rather than follow the ramp.
             on_fill = on_fill_for(body)
             if on_fill is None and is_near_black(ink.group(2)):
-                edits.append({"file": rel, "kind": "manual-dark-ink", "at": start + 1 + ink.start(2),
-                              "before": ink.group(2), "after": "on-colour of its dynamic fill",
-                              "line": text[:start + 1 + ink.start(2)].count("\n") + 1})
+                edits.append(
+                    {
+                        "file": rel,
+                        "kind": "manual-dark-ink",
+                        "at": start + 1 + ink.start(2),
+                        "before": ink.group(2),
+                        "after": "on-colour of its dynamic fill",
+                        "line": text[: start + 1 + ink.start(2)].count("\n") + 1,
+                    }
+                )
                 continue
             tok = on_fill or role(ink.group(2))
             if tok is None:
@@ -280,23 +306,31 @@ def plan() -> list[dict]:
             # `--raised` for the ground, the hue for the ink and the edge: the
             # rule F-105 landed after measuring the tinted alternative.
             abs_ink = start + 1 + ink.start(2)
-            edits.append({
-                "file": rel, "kind": "chip-ink", "at": abs_ink,
-                "before": ink.group(2), "after": f"var({tok})",
-                "line": text[:abs_ink].count("\n") + 1,
-            })
+            edits.append(
+                {
+                    "file": rel,
+                    "kind": "chip-ink",
+                    "at": abs_ink,
+                    "before": ink.group(2),
+                    "after": f"var({tok})",
+                    "line": text[:abs_ink].count("\n") + 1,
+                }
+            )
             bg = re.search(rf"\b({'|'.join(BG_KEYS)})\s*:\s*['\"]?(?:{HEX}|rgba?\([^)]*\))", body)
             if bg:
-                abs_bg = start + 1 + bg.end() - 1
-                m_hex = re.search(HEX, bg.group(0) or "") or None
                 lit = re.search(rf"\b({'|'.join(BG_KEYS)})\s*:\s*['\"]({HEX})['\"]", body)
                 if lit:
                     at = start + 1 + lit.start(2)
-                    edits.append({
-                        "file": rel, "kind": "chip-fill", "at": at,
-                        "before": lit.group(2), "after": "var(--raised)",
-                        "line": text[:at].count("\n") + 1,
-                    })
+                    edits.append(
+                        {
+                            "file": rel,
+                            "kind": "chip-fill",
+                            "at": at,
+                            "before": lit.group(2),
+                            "after": "var(--raised)",
+                            "line": text[:at].count("\n") + 1,
+                        }
+                    )
                 else:
                     # An `rgba()` tint of the same hue — the tint form. Keep the
                     # alpha vocabulary by tinting `--raised` itself, which is a
@@ -305,11 +339,16 @@ def plan() -> list[dict]:
                     m_rgba = re.search(r"rgba?\([^)]*\)", bg.group(0))
                     if m_rgba:
                         at = start + 1 + bg.start() + m_rgba.start()
-                        edits.append({
-                            "file": rel, "kind": "chip-fill-rgba", "at": at,
-                            "before": m_rgba.group(0), "after": "var(--raised)",
-                            "line": text[:at].count("\n") + 1,
-                        })
+                        edits.append(
+                            {
+                                "file": rel,
+                                "kind": "chip-fill-rgba",
+                                "at": at,
+                                "before": m_rgba.group(0),
+                                "after": "var(--raised)",
+                                "line": text[:at].count("\n") + 1,
+                            }
+                        )
             # The edge follows the chip's INK, not its own hue: `#2c4c7a` is the
             # navy border of a navy panel, and reading it as a saturated blue
             # would repaint every AI panel's hairline `--info` while its text
@@ -319,11 +358,16 @@ def plan() -> list[dict]:
                 bd = re.search(rf"\b{key}\s*:\s*['\"]?(?:1px solid )?({HEX})", body)
                 if bd and role(bd.group(1)) is not None:
                     at = start + 1 + bd.start(1)
-                    edits.append({
-                        "file": rel, "kind": "chip-edge", "at": at,
-                        "before": bd.group(1), "after": f"var({edge})",
-                        "line": text[:at].count("\n") + 1,
-                    })
+                    edits.append(
+                        {
+                            "file": rel,
+                            "kind": "chip-edge",
+                            "at": at,
+                            "before": bd.group(1),
+                            "after": f"var({edge})",
+                            "line": text[:at].count("\n") + 1,
+                        }
+                    )
             chip_spans.add((start, end))
             kept.append((start, end))
 
@@ -333,7 +377,7 @@ def plan() -> list[dict]:
         # it — `background: 'var(--link)', color: 'var(--text)'`, a gold button
         # wearing the page's ink: 2.53:1 in the light theme, on /sub-accounts'
         # "+ Sub-Account".
-        for start, end, body in style_objects(text):
+        for start, _end, body in style_objects(text):
             if len(body) > 600:
                 continue
             on_fill = on_fill_for(body)
@@ -343,9 +387,16 @@ def plan() -> list[dict]:
             if not ink or ink.group(2) == f"var({on_fill})":
                 continue
             at = start + 1 + ink.start(2)
-            edits.append({"file": rel, "kind": "on-fill-ink", "at": at,
-                          "before": ink.group(2), "after": f"var({on_fill})",
-                          "line": text[:at].count("\n") + 1})
+            edits.append(
+                {
+                    "file": rel,
+                    "kind": "on-fill-ink",
+                    "at": at,
+                    "before": ink.group(2),
+                    "after": f"var({on_fill})",
+                    "line": text[:at].count("\n") + 1,
+                }
+            )
 
         # Then every bare ink literal, inside or outside a style object.
         covered = set()
@@ -361,38 +412,76 @@ def plan() -> list[dict]:
             if tok is None:
                 continue
             if is_near_black(lit):
-                edits.append({"file": rel, "kind": "manual-dark-ink", "at": at,
-                              "before": lit, "after": "on-colour of its dynamic fill",
-                              "line": text[:at].count("\n") + 1})
+                edits.append(
+                    {
+                        "file": rel,
+                        "kind": "manual-dark-ink",
+                        "at": at,
+                        "before": lit,
+                        "after": "on-colour of its dynamic fill",
+                        "line": text[:at].count("\n") + 1,
+                    }
+                )
                 continue
             if key in CANVAS_KEYS or in_canvas_context(text, at):
-                edits.append({"file": rel, "kind": "canvas-skip", "at": at, "before": lit,
-                              "after": f"tokenColor('{tok}')", "line": text[:at].count("\n") + 1})
+                edits.append(
+                    {
+                        "file": rel,
+                        "kind": "canvas-skip",
+                        "at": at,
+                        "before": lit,
+                        "after": f"tokenColor('{tok}')",
+                        "line": text[:at].count("\n") + 1,
+                    }
+                )
                 continue
-            edits.append({"file": rel, "kind": "ink", "at": at, "before": lit,
-                          "after": f"var({tok})", "line": text[:at].count("\n") + 1})
+            edits.append(
+                {
+                    "file": rel,
+                    "kind": "ink",
+                    "at": at,
+                    "before": lit,
+                    "after": f"var({tok})",
+                    "line": text[:at].count("\n") + 1,
+                }
+            )
         edits += branch_edits(text, rel)
         for m in PROP_HEX.finditer(text):
             lit = m.group(4).lower()
             if lit in BRAND or BRANCH_SKIP.match(lit) or lit not in BRANCH_ROLE:
                 continue
-            window = text[max(0, m.start() - 200):m.end() + 200]
+            window = text[max(0, m.start() - 200) : m.end() + 200]
             if THEME_BRANCHED.search(window) or BRANCH_PALETTE.search(window):
                 continue
             tok = BRANCH_ROLE[lit]
-            if BORDER_KEY.search(m.group(1)) and tok in ('--text-muted', '--text-faint'):
-                tok = '--border-strong'
-            edits.append({"file": rel, "kind": "prop-ink", "at": m.start(4),
-                          "before": m.group(4), "after": f"var({tok})",
-                          "line": text.count('\n', 0, m.start()) + 1})
+            if BORDER_KEY.search(m.group(1)) and tok in ("--text-muted", "--text-faint"):
+                tok = "--border-strong"
+            edits.append(
+                {
+                    "file": rel,
+                    "kind": "prop-ink",
+                    "at": m.start(4),
+                    "before": m.group(4),
+                    "after": f"var({tok})",
+                    "line": text.count("\n", 0, m.start()) + 1,
+                }
+            )
         for m in re.finditer(rf"text-\[({HEX})\]", text):
             lit = m.group(1)
             tok = role(lit)
             if tok is None:
                 continue
             at = m.start(1)
-            edits.append({"file": rel, "kind": "ink-class", "at": at, "before": lit,
-                          "after": f"var({tok})", "line": text[:at].count("\n") + 1})
+            edits.append(
+                {
+                    "file": rel,
+                    "kind": "ink-class",
+                    "at": at,
+                    "before": lit,
+                    "after": f"var({tok})",
+                    "line": text[:at].count("\n") + 1,
+                }
+            )
     # One rewrite per offset, whichever pass found it first.
     unique: list[dict] = []
     seen_at: set[tuple[str, int]] = set()
@@ -423,9 +512,23 @@ def plan() -> list[dict]:
 #: accessibility library's own `FORBIDDEN_TEXT` table — the hexes it measures —
 #: into `var(--text-muted)`, which its test caught. A palette that exists to be
 #: MEASURED is data.
-PROP_KEYS = ('color', 'fg', 'ink', 'accent', 'accentColor', 'tone', 'stroke', 'fill',
-             'borderColor', 'dotColor', 'barColor', 'iconColor', 'valueColor',
-             'badgeColor', 'trendColor')
+PROP_KEYS = (
+    "color",
+    "fg",
+    "ink",
+    "accent",
+    "accentColor",
+    "tone",
+    "stroke",
+    "fill",
+    "borderColor",
+    "dotColor",
+    "barColor",
+    "iconColor",
+    "valueColor",
+    "badgeColor",
+    "trendColor",
+)
 PROP_HEX = re.compile(rf"\b({'|'.join(PROP_KEYS)})(\s*[:=]\s*)((?:[^'\",\n]*?\?\s*)?)'({HEX})'")
 BORDER_KEY = re.compile(r"border(?:Color|Top|Bottom|Left|Right)$", re.I)
 
@@ -458,7 +561,9 @@ COLOUR_HELPER = re.compile(r"function\s+\w*(?:Color|Colour|Ink|Tone|Hue)\w*\s*\(
 #: out: `bgColor`, `borderColor`, `fillColor` name a ground or a graphic.
 INK_KEY_RE = re.compile(
     r"^(?!.*(?:bg|background|fill|border|shadow|dot|bar|line|area|series|band|stroke|up|down))"
-    r"[A-Za-z_]*?(?:color|colour|ink|fg|foreground|tone|hue)[A-Za-z_]*$", re.I)
+    r"[A-Za-z_]*?(?:color|colour|ink|fg|foreground|tone|hue)[A-Za-z_]*$",
+    re.I,
+)
 #: And an early return inside a colour helper is the same defect in another
 #: shape: `function statusColor(s) { if (s === 'warning') return '#f59e0b'; }`
 RETURN_HEX = re.compile(rf"return\s+'({HEX})'")
@@ -467,15 +572,31 @@ RETURN_HEX = re.compile(rf"return\s+'({HEX})'")
 # in an ink position is the loss ink in every theme the platform ships; a pale
 # tint is not, so pale tints are absent from this table and stay untouched.
 BRANCH_ROLE = {
-    '#f87171': '--loss', '#ef4444': '--loss', '#ff3366': '--loss', '#ff3b5c': '--loss',
-    '#dc2626': '--loss', '#cc3311': '--loss',
-    '#4ade80': '--gain', '#22c55e': '--gain', '#16a34a': '--gain', '#34d399': '--gain',
-    '#fbbf24': '--warn', '#f59e0b': '--warn', '#ffb800': '--warn', '#facc15': '--warn',
-    '#d97706': '--warn', '#ee7733': '--warn',
-    '#64748b': '--text-muted', '#888888': '--text-muted', '#8090a8': '--text-muted',
-    '#9aabc0': '--text-muted',
-    '#475569': '--text-faint', '#53647c': '--text-faint', '#94a3b8': '--text-faint',
-    '#0077bb': '--info', '#60a5fa': '--info',
+    "#f87171": "--loss",
+    "#ef4444": "--loss",
+    "#ff3366": "--loss",
+    "#ff3b5c": "--loss",
+    "#dc2626": "--loss",
+    "#cc3311": "--loss",
+    "#4ade80": "--gain",
+    "#22c55e": "--gain",
+    "#16a34a": "--gain",
+    "#34d399": "--gain",
+    "#fbbf24": "--warn",
+    "#f59e0b": "--warn",
+    "#ffb800": "--warn",
+    "#facc15": "--warn",
+    "#d97706": "--warn",
+    "#ee7733": "--warn",
+    "#64748b": "--text-muted",
+    "#888888": "--text-muted",
+    "#8090a8": "--text-muted",
+    "#9aabc0": "--text-muted",
+    "#475569": "--text-faint",
+    "#53647c": "--text-faint",
+    "#94a3b8": "--text-faint",
+    "#0077bb": "--info",
+    "#60a5fa": "--info",
 }
 # Not in the table, and not to be inferred: a pale or alpha hex in an ink
 # position needs the ground that is actually behind it.  They are handled by
@@ -491,7 +612,7 @@ BRANCH_SKIP = re.compile(r"^#(?:[0-9a-f]{4}|[0-9a-f]{8})$", re.I)
 # definition. Scanning it would rewrite the resolver into a call it cannot make.
 # `color_blind_mode` selects a colour-blind-safe *palette* — an identity, not a
 # role — so its swatches keep their own hues.
-BRANCH_FILE_SKIP = ('frontend/src/lib/tokenColor.ts',)
+BRANCH_FILE_SKIP = ("frontend/src/lib/tokenColor.ts",)
 BRANCH_PALETTE = re.compile(r"color_blind_mode|CVD|deuteranopia|protanopia")
 
 
@@ -508,7 +629,7 @@ def branch_edits(text: str, rel: str) -> list[dict]:
             helper_scope = True
         elif re.match(r"^\s*\}", line):
             helper_scope = False
-        window = "\n".join(lines[max(0, i - 2):i + 3])
+        window = "\n".join(lines[max(0, i - 2) : i + 3])
         if THEME_BRANCHED.search(window) or BRANCH_PALETTE.search(window):
             offset += len(line) + 1
             continue
@@ -516,11 +637,11 @@ def branch_edits(text: str, rel: str) -> list[dict]:
             lit = m.group(2).lower()
             if lit in BRAND or BRANCH_SKIP.match(lit) or lit not in BRANCH_ROLE:
                 continue
-            before = line[:m.start()]
+            before = line[: m.start()]
             keys = re.findall(r"([A-Za-z_]\w*)\s*[:=]", before)
             key = keys[-1] if keys else None
             if key is not None and key in CANVAS_KEYS:
-                continue                      # a bitmap does not resolve var()
+                continue  # a bitmap does not resolve var()
             ink_position = (key is not None and INK_KEY_RE.match(key)) or (key is None and helper_scope)
             early_return = key is None and helper_scope and RETURN_HEX.search(line)
             if not (ink_position or early_return):
@@ -533,12 +654,27 @@ def branch_edits(text: str, rel: str) -> list[dict]:
                 # to take the same route. The replaced span is the QUOTED literal,
                 # not the hex inside it — writing `tokenColor('--warn')` between
                 # the quotes produces `'tokenColor('--warn')'`.
-                edits.append({"file": rel, "kind": "branch-bitmap", "at": offset + m.start(2) - 1,
-                              "before": f"'{m.group(2)}'", "after": f"tokenColor('{BRANCH_ROLE[lit]}')",
-                              "line": i + 1})
+                edits.append(
+                    {
+                        "file": rel,
+                        "kind": "branch-bitmap",
+                        "at": offset + m.start(2) - 1,
+                        "before": f"'{m.group(2)}'",
+                        "after": f"tokenColor('{BRANCH_ROLE[lit]}')",
+                        "line": i + 1,
+                    }
+                )
                 continue
-            edits.append({"file": rel, "kind": "branch-ink", "at": offset + m.start(2),
-                          "before": m.group(2), "after": f"var({BRANCH_ROLE[lit]})", "line": i + 1})
+            edits.append(
+                {
+                    "file": rel,
+                    "kind": "branch-ink",
+                    "at": offset + m.start(2),
+                    "before": m.group(2),
+                    "after": f"var({BRANCH_ROLE[lit]})",
+                    "line": i + 1,
+                }
+            )
         offset += len(line) + 1
     return edits
 
@@ -562,10 +698,11 @@ def apply(edits: list[dict]) -> int:
             at = e["at"]
             before = e["before"]
             if text[at : at + len(before)].lower() != before.lower():
-                raise SystemExit(f"{rel}:{e['line']} moved under us: {text[at:at+12]!r} != {before!r}")
+                raise SystemExit(f"{rel}:{e['line']} moved under us: {text[at : at + 12]!r} != {before!r}")
             replacement = e["after"]
-            if e["kind"] in ("chip-fill", "chip-fill-rgba") and text[at - 1] == "'":
-                replacement = replacement
+            # PLW0127: a chip-fill guard here used to self-assign (`replacement = replacement`)
+            # — a recorded no-op. This instrument is frozen: its edits landed and were measured
+            # during the 2026-10 colour campaign, so the behaviour is preserved, not improved.
             text = text[:at] + replacement + text[at + len(before) :]
             written += 1
         path.write_text(text, encoding="utf-8")

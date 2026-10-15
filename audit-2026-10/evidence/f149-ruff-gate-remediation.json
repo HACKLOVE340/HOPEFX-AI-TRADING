@@ -1,0 +1,94 @@
+{
+  "finding": "F-149",
+  "sha_note": "commit SHAs abbreviated to 8 hex chars: full 40-char SHAs trip the detect-secrets hex-entropy scanner on provenance data; git log recovers them",
+  "measured_at": "2026-10-15T09:31:00.314679+00:00",
+  "head_before_remediation": "d10da016",
+  "head_at_after_measurement": "d10da016",
+  "before": {
+    "command": "ruff check . --output-format=concise",
+    "total_errors": 113,
+    "files_affected": 44,
+    "by_rule": {
+      "PLR2004": 29,
+      "PLW1510": 18,
+      "PLR0402": 17,
+      "RUF100": 10,
+      "F401": 8,
+      "F841": 7,
+      "S108": 6,
+      "B007": 4,
+      "W605": 4,
+      "PLR1736": 2,
+      "UP037": 2,
+      "F541": 1,
+      "PLW0127": 1,
+      "UP031": 1,
+      "RUF034": 1,
+      "W291": 1,
+      "SIM300": 1
+    },
+    "by_top_dir": {
+      "audit-2026-10": 69,
+      "tests": 43,
+      "deployments": 1
+    },
+    "identical_under_both_versions": true,
+    "versions_compared": [
+      "ruff 0.16.0 (pre-commit hook pin)",
+      "ruff 0.17.0 (requirements-ci.txt, ruff>=0.9.0)"
+    ],
+    "note": "pre-existing at HEAD; none of the 113 sits in a production package (audit-2026-10 instruments, tests, one deployments script)"
+  },
+  "after": {
+    "ruff_0_17": {
+      "version": "ruff 0.17.0",
+      "exit_code": 0,
+      "errors": 0
+    },
+    "ruff_0_16": {
+      "version": "ruff 0.16.0",
+      "exit_code": 0,
+      "errors": 0
+    }
+  },
+  "remediation_split": {
+    "scoped_per_file_ignores": {
+      "count": 35,
+      "scope": "audit-2026-10/** only (PLR2004, S108)",
+      "rationale": "measurement instruments: numeric literals are the measured thresholds; /tmp is the documented in-flight census workspace (HANDOVER section 6b). No production path gained an ignore."
+    },
+    "safe_autofixes_applied": 46,
+    "safe_autofixes_reverted_on_review": {
+      "count": 2,
+      "where": "audit-2026-10/codemod_same_role_tint.py (PLR1736 lines[i] -> line)",
+      "why": "NOT behaviour-preserving: the VEIL pattern pass rewrites lines[i] in place and the RGB_VEIL pass must scan the rewritten line; the enumerate snapshot holds the pre-mutation text. Frozen instrument (F-126, accepted on builds #8/#9). Replaced with three justified noqa directives (PLR1736 x2, B007 x1) which RUF100 proves are live."
+    },
+    "manual_behaviour_preserving_edits": {
+      "total": 31,
+      "PLW1510_check_false_explicit": 18,
+      "F841_dead_bindings_removed": 7,
+      "B007_loop_vars_underscored": 3,
+      "UP031_percent_to_format": 1,
+      "RUF034_identical_arms_collapsed": 1,
+      "PLW0127_recorded_noop_removed": 1
+    }
+  },
+  "behaviour_proof": {
+    "py_compile_all_changed_files": "41 files, 0 failures",
+    "pytest_touched_test_files": "394 passed, 1 skipped in 42.49s (25 files, APP_ENV=test, fresh SECURITY_JWT_SECRET)",
+    "build_remaining_check": "REMAINING.md byte-identical to committed file with backend live on :8000 (before the F-149 register row existed)",
+    "no_production_package_touched": true,
+    "commands": [
+      "ruff check . --output-format=concise            # .venv ruff 0.17.0",
+      "/tmp/ruff016/bin/ruff check . --output-format=concise",
+      "python -m py_compile $(git diff --name-only | grep '\\.py$')",
+      "python -m pytest $(git diff --name-only | grep '^tests/') -q --no-header --timeout=300",
+      "python audit-2026-10/build_remaining.py --check"
+    ]
+  },
+  "not_claimed": [
+    "full backend suite not run (only the 25 touched test files)",
+    "frontend untouched; vitest/tsc not re-run for this finding",
+    "audit instruments were not EXECUTED (inject_* harnesses mutate frontend files by design); proof is py_compile + line-by-line diff review + ruff on both versions"
+  ]
+}

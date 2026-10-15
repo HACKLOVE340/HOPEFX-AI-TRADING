@@ -17,7 +17,7 @@ from typing import Any
 if str(Path(__file__).resolve().parents[1]) not in sys.path:  # pragma: no cover — import bootstrap
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.frontend_artifact import check as check_frontend_artifact  # noqa: E402
+from scripts.frontend_artifact import check as check_frontend_artifact
 
 
 # The paths are NOT restated here. This dict used to carry

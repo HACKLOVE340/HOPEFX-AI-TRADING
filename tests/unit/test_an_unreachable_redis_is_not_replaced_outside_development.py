@@ -40,7 +40,7 @@ import types
 import pytest
 from fastapi import HTTPException
 
-import cache.redis_client as redis_client
+from cache import redis_client
 from api.superadmin import alerting
 from cache.redis_client import is_redis_substitute
 
@@ -71,9 +71,7 @@ def _reader_reason() -> str | None:
 
 class TestDevelopmentKeepsTheSubstitute:
     @pytest.mark.parametrize("env", ["development", "dev", "test"])
-    def test_a_development_environment_still_gets_the_substitute(
-        self, monkeypatch, env
-    ):
+    def test_a_development_environment_still_gets_the_substitute(self, monkeypatch, env):
         monkeypatch.setenv("APP_ENV", env)
         monkeypatch.setenv("REDIS_URL", DEAD_REDIS)
         client = redis_client.get_sync_redis()
@@ -87,9 +85,7 @@ class TestDevelopmentKeepsTheSubstitute:
         monkeypatch.setenv("REDIS_URL", DEAD_REDIS)
         assert redis_client._may_substitute_redis() is True
 
-    def test_a_substituted_store_in_development_is_still_named_as_such(
-        self, monkeypatch
-    ):
+    def test_a_substituted_store_in_development_is_still_named_as_such(self, monkeypatch):
         # The inner guard from WP-12 is unchanged: in development the reader still
         # reports *why* rather than a count, it just says "substitute" not
         # "unreachable" because in development there really is a working store.
@@ -130,9 +126,7 @@ class TestEverywhereElseRefusesIt:
     async def test_the_list_says_unavailable_and_measures_nothing(self, monkeypatch):
         monkeypatch.setenv("APP_ENV", "production")
         monkeypatch.setenv("REDIS_URL", DEAD_REDIS)
-        payload = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=100, user=_user()
-        )
+        payload = await alerting.get_alert_history(severity=None, rule_id=None, limit=100, user=_user())
         assert payload["availability"] == "unavailable"
         assert payload["measurement_status"] == "unmeasured"
         assert payload["unavailable_reason"] == "redis_unreachable"
@@ -172,9 +166,7 @@ class TestTheRefusalIsLoadBearing:
         assert client is not None
         assert is_redis_substitute(client) is True
 
-    def test_and_the_reader_still_refuses_to_take_a_count_from_it(
-        self, monkeypatch
-    ):
+    def test_and_the_reader_still_refuses_to_take_a_count_from_it(self, monkeypatch):
         monkeypatch.setenv("APP_ENV", "production")
         monkeypatch.setenv("REDIS_URL", DEAD_REDIS)
         monkeypatch.setattr(redis_client, "_may_substitute_redis", lambda: True)

@@ -72,8 +72,11 @@ on that date against the working tree, the remote, or a live instrument — comm
 
 ### 0.3 Completed work and commit references (reconciled with the registers)
 
-Register state today (live `GET /review/summary.json`, read at 08:26 UTC): **92 index rows · 83
-done · 7 confirmed · 2 open · 0 awaiting**; the register carries **F-31…F-148** and **MC-1…MC-20**.
+Register state (live `GET /review/summary.json`, re-read after the same-day F-149/F-150 landing):
+**94 index rows · 85 done · 7 confirmed · 2 open · 0 awaiting**; the register carries
+**F-31…F-150** and **MC-1…MC-21**. (The `a1e4036`-era read was 92 · 83 · F-…F-148 · MC-…MC-20;
+the deltas are rows 91–92 (F-149, F-150) and the MC-21 entry `ddf2a15` added without touching
+the preamble, which this checkpoint corrected.)
 `REMAINING.md` (regenerated today, byte-identical to the committed file) lists the 9 unclosed rows
 and the 21 backlog sections with no FIXED marker — that file, not this section, is the live list.
 
@@ -94,6 +97,12 @@ Most recent commits (newest first; full detail in each message and in
 Earlier waves — the colour campaign (F-103…F-127, censuses in `evidence/README.md`), WP-01…WP-13,
 F-46/F-33 closures — are all in `git log origin/main..HEAD` and reconciled in the backlog's
 evidence manifest (§5) and plain-spoken unfinished list (§6).
+
+Post-checkpoint continuation the same day: `d10da016` landed this §0, and the branch-tip commit
+then executed the **F-149** repo-wide lint-gate remediation and, when the installed commit gate
+surfaced a second pre-existing failure, the **F-150** package-register reconciliation — §0.5.5
+and §0.5.8 record both as resolved, and every register number in this §0 is the post-F-149/F-150
+read.
 
 ### 0.4 The exact task at this checkpoint
 
@@ -122,15 +131,19 @@ evidence manifest (§5) and plain-spoken unfinished list (§6).
 4. **Six upstream-unfixed advisory pairs** (chromadb / ecdsa / nltk lineage) remain explicit
    implementation work — carried in F-147 and the backlog's 2026-10-15 section; no policy pass or
    local npm patch clears them.
-5. **NEW today — repo-wide ruff gate does not hold at HEAD.** `ruff check .` reports **113 errors
-   across 44 files**: 69 in `audit-2026-10/` instrument scripts, 43 in `tests/`, 1 in
-   `deployments/`. Identical under the hook-pinned ruff **0.16.0** and the venv's **0.17.0**
-   (`requirements-ci.txt` pins only `ruff>=0.9.0`), so this is pre-existing at `a1e4036`, not
-   version drift and not introduced by this checkpoint. The pre-commit ruff hook is file-scoped,
-   which is why prior commits passed. 46 of the 113 are auto-fixable, but **do not run `--fix`
-   blindly across `audit-2026-10/inject_*` harnesses** — there the "wrong-looking" code is the
-   deliberate defect. Triage (fix vs scoped gate vs noqa-with-reason) is an open decision for the
-   next session; reproduce with `.venv/bin/ruff check . --statistics`.
+5. **RESOLVED the same day — F-149 (register row 91).** The 113-error state recorded here at the
+   checkpoint (69 `audit-2026-10/` instruments, 43 `tests/`, 1 `deployments/`, zero production
+   packages, identical under ruff 0.16.0 and 0.17.0) was remediated at the branch tip:
+   `ruff.toml` gained a scoped, rationale-written `"audit-2026-10/**" = ["PLR2004", "S108"]`
+   ignore (instrument literals are the measurements; `/tmp` is the §6b census workspace — no
+   production path gained an ignore); 44 safe autofixes were kept; **2 were reverted after
+   hunk-by-hunk review** — ruff's own "safe" PLR1736 rewrite aliased `lines[i]`, which the first
+   pattern pass rewrites in place inside the frozen F-126 codemod — and replaced with three
+   justified noqas; 31 manual behaviour-preserving edits closed the rest. `ruff check .` →
+   **0 errors under both versions**; py_compile 41/41; the 25 touched test files pass **394 / 1
+   skipped**. Evidence: `evidence/f149-ruff-gate-remediation.json` (counts script-derived). The
+   standing lesson: the file-scoped hook's green never proves the repo-wide gate's green —
+   re-measure `ruff check .` after any bulk landing before trusting it.
 6. **NEW today (minor) — unbanked ratchet progress.** `scripts/frontend_colour_ratchet.py --check`
    passes but reports **567 literals vs the banked 568**: one literal of progress is unbanked.
    Banking (`--adopt`) changes `docs/FRONTEND_COLOUR_DEBT.json` and would move `REMAINING.md`'s
@@ -142,6 +155,20 @@ evidence manifest (§5) and plain-spoken unfinished list (§6).
    at 42 % on 2026-10-12; not run today either), the never-covered areas (physical devices,
    endpoint-level authz beyond UI paths, load, i18n, a11y beyond contrast, credentialed pages),
    and the standing rule: **no claim of "all bugs found" is made**.
+8. **RESOLVED the same day — F-150 (register row 92).** The F-149 commit's hook run triggered
+   `gate_package_ownership.py`, which failed with **25 violations / 9 import edges / 16 files** —
+   all pre-existing (reproduced on a pristine-`d10da016` worktree; blamed to 9 commits across the
+   saved-views, superadmin-store, operative-layer and review-surface waves). It stayed invisible
+   because the hook's file-pattern skips docs-only commits, hooks are opt-in per clone (`ddf2a15`
+   landed 10 gated files ungated), and `tests.yml`'s push branches exclude `arena/**`. No
+   `forbidden_importers` wall was violated. Repair: the nine edges RECORDED in
+   `package_register.toml` with file:line justifications in the register's own comment style
+   (0 forbidden-field lines changed, diff-proven); gate exits 0, its 6-test suite passes,
+   gate-evidence 43/43 and doc-metrics 0-drift hold. Recording is not endorsement — any edge can
+   be vetoed by reverting its register line. **Owner residuals, deliberately not taken:** widening
+   `tests.yml` to run the gate on `arena/**` (an infra decision that would also light up other
+   pre-existing CI failures on the branch), and per-clone hook installation. Evidence:
+   `evidence/f150-package-register-drift.json`.
 
 ### 0.6 Important decisions, failed approaches, traps (additions to §3b/§6b, which still apply)
 
@@ -192,6 +219,17 @@ Run today, in the sandbox, venv `python` on PATH, `PYTHONPATH=.`:
 | repo-wide lint | `ruff check .` (0.17.0 and 0.16.0) | **113 pre-existing errors** — §0.5.5; none in files this checkpoint touches |
 | changed-file hooks | `pre-commit run --files audit-2026-10/HANDOVER.md` | see the checkpoint commit's own record; detect-secrets excludes `.md` by config |
 | commit gate | `git commit` with installed hooks, **no `--no-verify`** | ran at commit time (pre-commit + commit-msg/change-record) |
+| repo-wide lint gate — F-149, run at the tip tree | `ruff check .` under `.venv` 0.17.0 **and** hook-pinned 0.16.0 | **0 errors each** (was 113 across 44 files at `a1e4036`/`d10da016`); evidence JSON counts script-derived |
+| py_compile — F-149 | `python -m py_compile` on all 41 changed `.py` files | 0 failures |
+| touched test files — F-149 | pytest on the 25 touched test files, `APP_ENV=test`, ephemeral secret, `--timeout=300` | **394 passed, 1 skipped in 42.49 s** pre-normalisation |
+| post-format re-verification — F-149 | ruff-format normalised 33 touched files, then: `ruff check .` ×2 versions, py_compile ×41, pytest on the touched tests + the new deploy-verifier suite (27 files) | ruff **0 errors** under 0.16.0 and 0.17.0; py_compile clean; **412 passed, 1 skipped in 64.31 s** (394 + the 18 new) |
+| deploy verifier coverage — F-149 | `tests/unit/test_deploy_frontend_verifier_fails_on_each_surface.py` (new, 18 tests over every failure branch) + the 2 pre-existing suites under `--cov` | `deployments/verify_frontend_surfaces.py`: **67.13 % → 100 %**; 44 passed; coverage gate satisfied by tests, not exclusions |
+| two-reader control — post-F-149/F-150 | pytest `test_remaining_list_matches_the_register.py` + `test_review_surfaces_are_served_in_the_app.py` | **35 passed**; parser and live `/review/summary.json` both read **94 rows · 85 done · 7 confirmed · 2 open · 0 awaiting** |
+| package-ownership gate — F-150 | `scripts/ci/gate_package_ownership.py` before (pristine-HEAD worktree) and after the register reconciliation; pytest `test_package_ownership_gate.py` | before: **exit 1, 25 violations / 9 edges / 16 files**; after: **exit 0** with 0 `forbidden_importers` field lines changed; **6 passed** |
+| backlog reconcilers — post-F-149 | pytest backlog-report ×2 + correction-register-gate; `scripts/backlog_report.py` | **52 passed** (the gate test alone takes ~7 min); report exit 0 — 12/12 constitution names resolve, 304 titles, 0 missing |
+| doc metrics / gate evidence — post-F-149 | `scripts/doc_metrics.py --check`; `scripts/gate_evidence.py --check` | **13 docs · 40 figures · 0 drifted**; **43 gates · 43 proven able to fail · 0 unproven** |
+| REMAINING regeneration — F-149/F-150 | `build_remaining.py` then `--check`, backend live on :8000 | regenerated to **94 rows / 85 fixed / 9 not closed** with the app-count line moved; `--check` then byte-identical |
+| colour ratchet — post-F-149 | `scripts/frontend_colour_ratchet.py --check` | **exit 0** — 567 literals vs baseline 568; banking still deferred (§0.5.6), no frontend change in F-149 |
 
 **Explicitly NOT run today** (state this honestly in any report): the full pytest suite (the
 prior full-verification figures — frontend 271 files / 4 410 tests, 787 + 109 + 77 focused backend
@@ -245,8 +283,12 @@ generated `SECURITY_JWT_SECRET` lived only in the server process environment.
    (F-34/35/36/37/40/41/50) each map to backlog work packages; F-79 needs the per-route behaviour
    audit of the unreferenced write routes; **F-111, WP-10 and biometric scoping are owner
    decisions — ask, do not choose.**
-4. **Triage the ruff state (§0.5.5)** before relying on the repo-wide lint gate, and bank the
-   colour-ratchet progress (§0.5.6) at the next frontend fix.
+4. The ruff state (§0.5.5) was triaged and resolved the same day as **F-149**, and the
+   package-register drift the commit gate then surfaced was resolved the same day as **F-150**
+   (§0.5.8) — the repo-wide lint gate is green under both ruff versions and the ownership gate
+   exits 0; nothing to triage remains. Still outstanding: banking the colour progress (§0.5.6) at
+   the next frontend fix, and the F-150 owner residuals — chiefly whether `tests.yml` should run
+   the ownership gate on `arena/**` branches.
 5. If a sandbox reset happens mid-session, §5b's recovery recipe still applies — with the branch
    name updated to `arena/340fc2bc-hopefx-ai-trading` and the shallow-clone note from §0.2.
 6. Standing exclusions: no merge, no deploy, no retrain/promote, no live trading, no weakened

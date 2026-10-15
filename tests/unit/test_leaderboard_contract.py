@@ -36,7 +36,6 @@ proven to be able to fail rather than merely observed green.
 
 from __future__ import annotations
 
-import ast
 import re
 from pathlib import Path
 
@@ -80,10 +79,10 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(social_feed, "db_set", lambda *_a, **_k: None)
 
     class _EmptyManager:
-        def list_profiles(self, public_only: bool = True):  # noqa: ARG002
+        def list_profiles(self, public_only: bool = True):
             return []
 
-    import social.profiles as profiles
+    from social import profiles
 
     monkeypatch.setattr(profiles, "TraderProfileManager", _EmptyManager)
 
@@ -307,7 +306,7 @@ def test_every_row_is_json_safe(client: TestClient, monkeypatch) -> None:
     from types import SimpleNamespace
 
     from api import social_feed
-    import social.profiles as profiles
+    from social import profiles
 
     class _Manager:
         def list_profiles(self, public_only: bool = True):
@@ -339,10 +338,10 @@ def test_page_reads_the_names_the_api_sends() -> None:
     """The literal read sites, so the assertion is about the file, not a hope."""
     src = _page_source()
     for name in (
-        "trader.id ?",                 # the drill-down guard
+        "trader.id ?",  # the drill-down guard
         "encodeURIComponent(trader.id)",  # both link targets
         "{fmtPctRaw(trader.return_3m, 1)}",  # podium + table return cells
-        "{fInt(trader.trades)}",       # the Trades column
+        "{fInt(trader.trades)}",  # the Trades column
     ):
         assert name in src, f"the page no longer reads {name} — did the interface drift?"
 
@@ -358,9 +357,7 @@ def test_both_drill_downs_use_the_id_field() -> None:
     assert re.search(r"/profile/\$\{[^}]*encodeURIComponent\(trader\.id\)", src) or re.search(
         r"/profile/\$\{encodeURIComponent\(trader\.id\)\}", src
     ), "the profile link does not target trader.id"
-    assert "copy-trading?trader=${encodeURIComponent(trader.id)}" in src, (
-        "the Copy link does not target trader.id"
-    )
+    assert "copy-trading?trader=${encodeURIComponent(trader.id)}" in src, "the Copy link does not target trader.id"
     # And the links are conditional on that same field, so a row without an id
     # renders no link rather than a link to `undefined`.
     assert "profileTo" in src and "trader.id ?" in src

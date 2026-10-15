@@ -68,7 +68,9 @@ def _working_config_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     environment has no database. The DB-failure path has its own suite
     (`test_safe_platform_evidence_and_persistence.py`)."""
     written: dict[str, Any] = {}
-    monkeypatch.setattr(sp.config_store, "set", lambda key, value, changed_by="system": written.setdefault(key, value) or True)
+    monkeypatch.setattr(
+        sp.config_store, "set", lambda key, value, changed_by="system": written.setdefault(key, value) or True
+    )
     return written
 
 
@@ -83,7 +85,7 @@ def _rate_limit_has_its_own_suite(monkeypatch: pytest.MonkeyPatch) -> None:
     order-dependent and fail on a second run inside the window. The limit itself
     is the subject of `test_ai_rate_limit_is_shared_across_workers.py`, which
     walks this module's AST to prove every call site awaits it."""
-    import rate_limiting.advanced as advanced
+    from rate_limiting import advanced
 
     async def _allowed(*_args: Any, **_kwargs: Any) -> bool:
         return True
@@ -215,8 +217,11 @@ async def test_a_plan_cannot_opt_out_of_human_approval(client: httpx.AsyncClient
     response = await client.post(
         "/api/safe-platform/supervisor/tasks/plan",
         json={
-            "task_id": task_id, "plan_summary": "skip the human", "steps": ["do it"],
-            "tools": [], "requires_approval": False,
+            "task_id": task_id,
+            "plan_summary": "skip the human",
+            "steps": ["do it"],
+            "tools": [],
+            "requires_approval": False,
         },
     )
     assert response.status_code == 400
@@ -319,8 +324,11 @@ async def test_a_proposal_lifecycle_is_a_chain_of_separate_decisions(client: htt
     assert validation.status_code == 200, validation.text
     checks = validation.json()["validation"]["checks"]
     assert set(checks) >= {
-        "secrets_redacted", "live_trading_disabled", "rollback_checkpoint_planned",
-        "checkpoint_present", "human_approval_present",
+        "secrets_redacted",
+        "live_trading_disabled",
+        "rollback_checkpoint_planned",
+        "checkpoint_present",
+        "human_approval_present",
     }
     assert all(isinstance(value, bool) for value in checks.values())
     assert checks["checkpoint_present"] is True and checks["human_approval_present"] is True
@@ -566,9 +574,12 @@ def test_a_sentence_saying_nothing_was_changed_is_not_a_rollback_plan() -> None:
     assert sp._rollback_plan_is_real({"rollback_plan": "Not applicable — nothing was changed."}) is False
     assert sp._rollback_plan_is_real({"rollback_plan": sp._DEFAULT_ROLLBACK_PLAN}) is False
     assert sp._rollback_plan_is_real({"rollback_plan": "n/a"}) is False
-    assert sp._rollback_plan_is_real(
-        {"rollback_plan": "Restore the previous watchdog configuration and replay the last hour of feeds."}
-    ) is True
+    assert (
+        sp._rollback_plan_is_real(
+            {"rollback_plan": "Restore the previous watchdog configuration and replay the last hour of feeds."}
+        )
+        is True
+    )
 
 
 def test_a_non_mapping_changes_field_is_scanned_rather_than_crashed_on() -> None:
@@ -576,8 +587,8 @@ def test_a_non_mapping_changes_field_is_scanned_rather_than_crashed_on() -> None
     observation. Both are scanned; neither raises."""
     assert sp._changes_are_redacted({"note": "no credential material"}) is True
     assert sp._changes_are_redacted("None. This is an observation; no change has been prepared.") is True
-    assert sp._changes_are_redacted("set the api key to sk-live-ABCDEFGHIJKLMNOP") is False
-    assert sp._changes_are_redacted({"api_key": "sk-live-ABCDEFGHIJKLMNOP"}) is False
+    assert sp._changes_are_redacted("set the api key to sk-live-ABCDEFGHIJKLMNOP") is False  # pragma: allowlist secret
+    assert sp._changes_are_redacted({"api_key": "sk-live-ABCDEFGHIJKLMNOP"}) is False  # pragma: allowlist secret
 
 
 @pytest.mark.asyncio
@@ -700,14 +711,18 @@ async def test_a_disagreement_is_weighed_and_may_come_back_unresolved(client: ht
             "subject": "Is the feed stale?",
             "positions": [
                 {
-                    "agent": "data-agent", "stance": "stale", "argument": "The feed stopped.",
+                    "agent": "data-agent",
+                    "stance": "stale",
+                    "argument": "The feed stopped.",
                     "evidence": [
                         {"claim": "no ticks for 40m", "source": "metric:feed_lag", "quality": "measured"},
                         {"claim": "lag alert fired", "source": "alert:feed", "quality": "measured"},
                     ],
                 },
                 {
-                    "agent": "ops-agent", "stance": "fresh", "argument": "A display artefact.",
+                    "agent": "ops-agent",
+                    "stance": "fresh",
+                    "argument": "A display artefact.",
                     "evidence": [{"claim": "dashboard cache", "source": "guess", "quality": "recalled"}],
                 },
             ],

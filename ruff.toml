@@ -139,6 +139,17 @@ ignore = [
 # confidence scores, etc.) are self-documenting in trading/ML context.
 "analysis/**"          = ["PLR2004"]
 "analytics/**"         = ["PLR2004"]
+# audit-2026-10/ holds the 2026-10 audit's measurement instruments (codemods,
+# defect-injection harnesses, census analysers). Their numeric literals ARE the
+# measurements — contrast-ratio bounds (0.20/0.80), hue-band edges
+# (175/250/300/345), the sRGB linearisation constant (0.04045), route
+# denominators (97) — self-documenting in context exactly like the domain
+# directories above; a named constant would put the measured threshold one
+# indirection away from the instrument that measures it.
+# S108: /tmp is the audit's documented in-flight census workspace (HANDOVER
+# §6b: a long pass writes /tmp first so an edit cannot lose it; the quotable
+# copy is committed under colour/). These are instruments, not product paths.
+"audit-2026-10/**"     = ["PLR2004", "S108"]
 "backtesting/**"       = ["PLR2004"]
 "backtest/**"          = ["PLR2004"]
 "brain/**"             = ["PLR2004"]

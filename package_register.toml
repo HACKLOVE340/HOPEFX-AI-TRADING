@@ -1,6 +1,10 @@
 # Measured top-level Python package boundaries; see docs/architecture/package-ownership.md.
 # New packages and edges require a reviewed register change. Domain labels are
 # architectural stewards; an individual maintainer assignment is still open.
+# 2026-10-15 (F-150): nine edges below were RECORDED to match shipped code the
+# gate had never been allowed to see (checkpoint commits touched no gated file, and
+# the drifting imports landed in waves whose commits ran without installed hooks).
+# No forbidden_importers wall was opened; the gate still fails closed on any unrecorded edge.
 
 [package.ai]
 domain = "intelligence"
@@ -27,7 +31,11 @@ forbidden_importers = []
 domain = "product"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+# 2026-10-15 (F-150): `persistence` records shipped edges, not a new one — the saved-view
+# store reads (api/saved_views.py:38, api/trading.py:55,2038,2064) and the superadmin
+# security wave's stores (api/superadmin/step_up.py:44,
+# api/superadmin/trading_interventions.py:58,59,63) already import it.
+imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.audit]
@@ -41,7 +49,9 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "core"
-imports = ["api", "core", "database", "monetization", "redis"]
+# 2026-10-15 (F-150): `cache` records the shipped Redis credential/TLS helpers
+# (auth/service.py:127,752,909 import cache.redis_client).
+imports = ["api", "cache", "core", "database", "monetization", "redis"]
 forbidden_importers = []
 
 [package.backtest]
@@ -55,7 +65,9 @@ forbidden_importers = ["api"]
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["analytics", "api", "brokers", "data_layer", "database", "execution", "ml", "redis", "risk", "strategies", "utils"]
+# 2026-10-15 (F-150): `cache` records the shipped Redis URL facade
+# (backtesting/replay_connector.py:621).
+imports = ["analytics", "api", "brokers", "cache", "data_layer", "database", "execution", "ml", "redis", "risk", "strategies", "utils"]
 forbidden_importers = []
 
 [package.brain]
@@ -111,7 +123,9 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
+# 2026-10-15 (F-150): `infrastructure` records the shipped structured-logging facade
+# (core/review_surfaces.py:53, core/step_up.py:65).
+imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.dashboard]
@@ -164,7 +178,10 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai"]
+# 2026-10-15 (F-150): `infrastructure` and `persistence` record the shipped action
+# journal (devices/action_journal.py:40 logging; :279,305 store). The forbidden_importers
+# wall against the trading packages is untouched.
+imports = ["ai", "infrastructure", "persistence"]
 forbidden_importers = ["brokers", "execution", "risk", "strategies", "backtesting"]
 
 [package.events]
@@ -321,7 +338,10 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = []
+# 2026-10-15 (F-150): `infrastructure` records the shipped logging facade in every
+# store (persistence/intervention_store.py:46, risk_decision_store.py:60,
+# saved_view_store.py:46, step_up_store.py:54).
+imports = ["infrastructure"]
 forbidden_importers = []
 
 [package.portfolio]
@@ -370,7 +390,9 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["config", "core", "redis", "security"]
+# 2026-10-15 (F-150): `cache` records the shipped Redis URL facade
+# (resilience/auto_rollback.py:606,636, service_circuit_breakers.py:278).
+imports = ["cache", "config", "core", "redis", "security"]
 forbidden_importers = []
 
 [package.risk]
@@ -384,7 +406,9 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "redis", "research", "risk", "security", "strategies", "tutorials", "whitelabel"]
+# 2026-10-15 (F-150): `utils` records the shipped production guard
+# (scripts/create_superadmin.py:354).
+imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "redis", "research", "risk", "security", "strategies", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.security]

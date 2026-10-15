@@ -192,7 +192,11 @@ def run_vitest() -> tuple[int, list[str]]:
     report.unlink(missing_ok=True)
     proc = subprocess.run(
         ["npx", "vitest", "run", SUITE, "--reporter=json", f"--outputFile={report}"],
-        cwd=FRONTEND, capture_output=True, text=True, timeout=900,
+        cwd=FRONTEND,
+        capture_output=True,
+        text=True,
+        timeout=900,
+        check=False,
     )
     failed: list[str] = []
     if report.exists():
@@ -212,14 +216,21 @@ def run_vitest() -> tuple[int, list[str]]:
 
 
 def rebuild_bundle() -> tuple[int, str]:
-    proc = subprocess.run(["npx", "vite", "build"], cwd=FRONTEND, capture_output=True, text=True, timeout=1800)
+    proc = subprocess.run(
+        ["npx", "vite", "build"], cwd=FRONTEND, capture_output=True, text=True, timeout=1800, check=False
+    )
     return proc.returncode, (proc.stdout + proc.stderr)[-800:]
 
 
 def run_browser() -> tuple[int, list[str]]:
     proc = subprocess.run(
-        ["node", HARNESS.name], cwd=HARNESS.parent, capture_output=True, text=True, timeout=900,
+        ["node", HARNESS.name],
+        cwd=HARNESS.parent,
+        capture_output=True,
+        text=True,
+        timeout=900,
         env={**os.environ, "LD_LIBRARY_PATH": "/tmp/al2023/lib"},
+        check=False,
     )
     output = proc.stdout + proc.stderr
     failed = [line.strip().replace("FAIL  ", "") for line in output.splitlines() if "FAIL" in line]

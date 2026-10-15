@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import api.performance as performance
+from api import performance
 from api.performance import _build_equity_points, _compute_public_stats
 
 STARTING = 100_000.0
@@ -48,16 +48,13 @@ class TestTheFlatBaselinePublishesNoTrade:
     def test_a_fresh_account_has_zero_trades_not_one(self):
         stats = _compute_public_stats(_flat_baseline(), closed_trade_pnls=[])
         assert stats.total_trades == 0, (
-            "A baseline with no trades published a trade again — the count is "
-            "being derived from the curve's length."
+            "A baseline with no trades published a trade again — the count is being derived from the curve's length."
         )
         assert stats.equity_samples == 1, "the two baseline points are one interval"
 
     def test_a_fresh_account_has_no_win_rate(self):
         stats = _compute_public_stats(_flat_baseline(), closed_trade_pnls=[])
-        assert stats.win_rate is None, (
-            "0% win rate on zero trades reads as 'tried and lost' — it must be absent."
-        )
+        assert stats.win_rate is None, "0% win rate on zero trades reads as 'tried and lost' — it must be absent."
 
     def test_the_note_says_the_win_rate_is_not_measured(self):
         stats = _compute_public_stats(_flat_baseline(), closed_trade_pnls=[])

@@ -60,7 +60,7 @@ def _load(name: str, rel: str):
 
 
 ratchet = _load("redis_url_ratchet", "scripts/redis_url_ratchet.py")
-from cache import redis_client  # noqa: E402
+from cache import redis_client
 
 
 @pytest.fixture(autouse=True)
@@ -162,8 +162,9 @@ class TestTheRatchet:
         target = tmp_path / "svc" / "was_bad.py"
         target.write_text('url = os.getenv("REDIS_URL", "redis://localhost:6379/0")\n', encoding="utf-8")
         ratchet.write_baseline(tmp_path, ratchet.count_sites(tmp_path))
-        target.write_text('from cache.redis_client import redis_url_for_clients\n', encoding="utf-8")
+        target.write_text("from cache.redis_client import redis_url_for_clients\n", encoding="utf-8")
         assert ratchet.check(tmp_path) == 1, "an entry that no longer describes anything must be deleted"
+
 
 class TestThePoolRefusesRatherThanGuessing:
     """`cache/redis_pool` builds its own `ConnectionPool`; it must not invent a URL."""
@@ -194,7 +195,7 @@ class TestTheStatusProbeReportsInsteadOfDialling:
     """`/status` must say "not configured" rather than ping whatever answers on loopback."""
 
     def test_get_redis_returns_none_when_unconfigured(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import api.status as status
+        from api import status
 
         monkeypatch.delenv("REDIS_URL", raising=False)
         assert status._get_redis() is None
@@ -204,8 +205,9 @@ class TestTheStatusProbeReportsInsteadOfDialling:
         import inspect
 
         source = inspect.getsource(sys.modules["api.status"])
-        assert 'redis_url_for_clients()' in source
+        assert "redis_url_for_clients()" in source
         assert 'os.getenv("REDIS_URL", "redis://localhost' not in source
+
 
 class TestTheRatchetAtZero:
     """F-33 reached zero on 2026-10-14, and the gate became zero-tolerance.

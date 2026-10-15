@@ -35,7 +35,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -69,9 +68,8 @@ DEFECTS: list[tuple[str, Path, str, str, dict[str, list[str]]]] = [
         "Stop stays enabled on a session that is already finished",
         PAGE,
         "                  disabled={transportMut.isPending || selected.status === 'idle' || selected.status === 'finished'}\n"
-        "                  title=\"Stop and finish the session",
-        "                  disabled={transportMut.isPending}\n"
-        "                  title=\"Stop and finish the session",
+        '                  title="Stop and finish the session',
+        '                  disabled={transportMut.isPending}\n                  title="Stop and finish the session',
         {"vitest": ["will not restart, pause or step a finished session"]},
     ),
     (
@@ -144,7 +142,11 @@ def run_page_suite() -> tuple[int, list[str]]:
     report.unlink(missing_ok=True)
     proc = subprocess.run(
         ["npx", "vitest", "run", PAGE_SUITE, "--reporter=json", f"--outputFile={report}"],
-        cwd=FRONTEND, capture_output=True, text=True, timeout=900,
+        cwd=FRONTEND,
+        capture_output=True,
+        text=True,
+        timeout=900,
+        check=False,
     )
     failed: list[str] = []
     if report.exists():
@@ -170,9 +172,23 @@ def run_page_suite() -> tuple[int, list[str]]:
 
 def run_api_suite() -> tuple[int, list[str]]:
     proc = subprocess.run(
-        [str(ROOT / ".venv" / "bin" / "python"), "-m", "pytest", API_SUITE, "-q", "--no-header",
-         "-p", "no:cacheprovider", "--tb=no", "-rf"],
-        cwd=ROOT, capture_output=True, text=True, timeout=900,
+        [
+            str(ROOT / ".venv" / "bin" / "python"),
+            "-m",
+            "pytest",
+            API_SUITE,
+            "-q",
+            "--no-header",
+            "-p",
+            "no:cacheprovider",
+            "--tb=no",
+            "-rf",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=900,
+        check=False,
     )
     output = proc.stdout + proc.stderr
     failed = [
