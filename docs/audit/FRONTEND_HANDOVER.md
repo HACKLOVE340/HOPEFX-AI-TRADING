@@ -862,3 +862,26 @@ greets user+role. Everything above it in the queue is DONE.
 live probes + pre-existing skips); tsc clean; build green; size 1231/96;
 colour 425/74. Backend :8000 (`backend-api-server-bcab4447`) still serves
 the rebuilt bundle.
+
+### Addendum (`0a1c51b0`) — queue item 3 CLOSED, one sub-item honestly blocked
+
+Operate-live proof now covers: Master Control's 24 sections, the kill-switch
+dialog (opens, confirm pinned disabled until the typed phrase, cancel closes
+— a test NEVER confirms), auto-refresh, Orders' server-scoped filters proven
+on the wire, all five hub routes' distinct card identities, the hub→assistant
+navigation, /ai-operations' four supervisor reads (200s), and ALL 53 Settings
+tabs through the ?tab= URL contract. Both Select components now key options
+with an index suffix (live-data duplicate values made React warn for the
+whole walk — "even the little things").
+
+BLOCKED, not skipped: detail routes (orders/:id, positions/:id, journal/:id…)
+with REAL ids need a fixture the sandbox cannot produce — the account holds
+zero orders (verified live, full scope contract intact) and with no market
+feed no order/position can be created naturally. The detail pages render
+honest not-found UI on probe ids (PARAM_404 class, 6 routes). When a feed
+exists (or a seeded paper fixture is added), extend
+master_control_operates_live.test.tsx with an Inspect→detail→back walk.
+
+Queue position for the next agent: item 4 — AI megapage split (Hub surfaces
+stay; the AI route family gets proper separate surfaces, AI pages
+self-identify as AI, assistant greets user+role). Items 1–3: DONE.
