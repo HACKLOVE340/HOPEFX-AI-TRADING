@@ -66,9 +66,11 @@ The register holds **94 rows**; **86** are marked fixed — the same two numbers
 
 ## Your decisions, not mine
 
-- **F-111** — the deliberately dark subtrees (`NewsTicker`, `NuclearDashboard`, `NuclearExplainPanel`, `NuclearMobileView`, `chart-bot/utils/design-tokens.ts`): a declared palette for the subtree, or follow the theme?
 - **WP-10** — saved views: the backend and the review surface are live and the item is awaiting a verdict.
 - **Biometric authorization** — four scoping questions were asked and skipped; the design is committed and unbuilt until they are answered.
+- **F-150 residuals** — whether `tests.yml` should run the package-ownership gate on `arena/**` branches (an infra decision that would also light up other pre-existing CI failures on the branch), and whether hook installation should be enforced beyond bootstrap.
+- **DENSITY-CANNOT-REACH spacing** — the 2026-10-15 size-ratchet bank (1287/97) holds the blotter/Backtest spacing literals; closing them needs a per-site decision: new ultra-exact role tokens (nothing moves at the default tier) or a nearest-token mapping (pixels move).
+- **origin/main's 2 newer commits** stay unreconciled with this branch until the owner decides.
 
 ## Reproducing any figure above
 
