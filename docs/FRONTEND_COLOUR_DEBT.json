@@ -1,6 +1,6 @@
 {
  "_comment": "Hardcoded colour literals per file in frontend/src. This number may only fall. See scripts/frontend_colour_ratchet.py for why these literals keep three finished features dead, and for the rule that a file reaching zero must be DELETED from this list rather than left at 0 \u2014 an entry describing nothing is how a ratchet stops being one.",
- "_total": 456,
+ "_total": 450,
  "files": {
   "frontend/src/components/AppBackground.tsx": 3,
   "frontend/src/components/CandleChart.tsx": 20,
@@ -52,7 +52,7 @@
   "frontend/src/pages/Trading.tsx": 5,
   "frontend/src/pages/WalkForward.tsx": 2,
   "frontend/src/pages/settings/AccessibilitySection.tsx": 7,
-  "frontend/src/pages/settings/AppearanceSection.tsx": 7,
+  "frontend/src/pages/settings/AppearanceSection.tsx": 1,
   "frontend/src/pages/settings/PlatformConfiguration.tsx": 1,
   "frontend/src/pages/settings/SecuritySection.tsx": 1,
   "frontend/src/pages/settings/ui.tsx": 2,

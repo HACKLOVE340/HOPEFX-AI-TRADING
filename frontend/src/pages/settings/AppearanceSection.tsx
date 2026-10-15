@@ -1,4 +1,10 @@
 // settings/AppearanceSection.tsx — Theme, accent color, chart style, display prefs
+//
+// THEME RULE: this section drives ThemeContext — the app's single theme
+// authority. It must never write `data-theme` or the themed colour tokens
+// itself. It used to run a parallel system (own storage key + inline root
+// styles), which left every chart on the stale theme and reverted the page on
+// reload: the "light mode doesn't change colours" defect.
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { AppearanceSettings } from './types';
@@ -8,6 +14,7 @@ import { extractApiError } from '../../lib/utils';
 import { Laptop, Moon, Palette, Sun } from 'lucide-react';
 import { useDensityPref } from '../../lib/densityPref';
 import type { Density } from '../../components/system/PageSurface';
+import { useTheme, isThemePreference } from '../../components/ThemeContext';
 
 const DEFAULT: AppearanceSettings = {
   theme: 'dark',
@@ -21,14 +28,14 @@ const DEFAULT: AppearanceSettings = {
 
 const STORAGE_KEY = 'hopefx_appearance';
 
-function applyTheme(theme: AppearanceSettings['theme'], accent: string) {
-  const root = document.documentElement;
-  const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  root.style.setProperty('--bg', isDark ? '#0f172a' : '#f8fafc');
-  root.style.setProperty('--surface', isDark ? '#1e293b' : '#ffffff');
-  root.style.setProperty('--text', isDark ? '#f1f5f9' : '#0f172a');
-  root.style.setProperty('--accent', accent);
-  root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+/**
+ * The accent colour is a per-user override layered ON TOP of the themed token
+ * palette, so it is the one appearance value legitimately written as an inline
+ * custom property. Everything else comes from the theme stylesheet via
+ * ThemeContext's `data-theme` attribute.
+ */
+function applyAccent(accent: string) {
+  if (accent) document.documentElement.style.setProperty('--accent', accent);
 }
 
 /**
@@ -46,6 +53,7 @@ const DENSITIES: readonly { value: Density | null; label: string; hint: string }
 
 const AppearanceSection: React.FC = () => {
   const [density, setDensity] = useDensityPref();
+  const { setPreference } = useTheme();
   const [form, setForm] = useState<AppearanceSettings>(() => {
     try {
       const cached = localStorage.getItem(STORAGE_KEY);
@@ -57,16 +65,23 @@ const AppearanceSection: React.FC = () => {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
+  /** Push one appearance payload into the single theme authority. */
+  const apply = useCallback((settings: AppearanceSettings) => {
+    if (isThemePreference(settings.theme)) setPreference(settings.theme);
+    applyAccent(settings.accent_color);
+  }, [setPreference]);
+
   useEffect(() => {
     api.get<AppearanceSettings>('/settings/appearance')
       .then((r) => {
         const merged = { ...DEFAULT, ...r.data };
         setForm(merged);
-        applyTheme(merged.theme, merged.accent_color);
+        apply(merged);
       })
       .catch(() => {
-        // Use cached/default — non-fatal
-        applyTheme(form.theme, form.accent_color);
+        // Server unreachable — fall back to the cached/default preference,
+        // still through ThemeContext so charts and tokens stay in sync.
+        apply(form);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -74,10 +89,10 @@ const AppearanceSection: React.FC = () => {
   const update = useCallback((patch: Partial<AppearanceSettings>) => {
     setForm((prev) => {
       const next = { ...prev, ...patch };
-      applyTheme(next.theme, next.accent_color);
+      apply(next);
       return next;
     });
-  }, []);
+  }, [apply]);
 
   const handleSave = async () => {
     setSaving(true);

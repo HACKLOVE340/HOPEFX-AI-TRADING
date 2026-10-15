@@ -60,11 +60,6 @@
  },
  "pins": [
   {
-   "path": "frontend/src/pages/settings/AppearanceSection.tsx",
-   "marker": "#1e293b",
-   "reason": "theme_switcher: these hexes are the token values"
-  },
-  {
    "path": "frontend/src/components/CandleChart.tsx",
    "marker": "#1e293b",
    "reason": "canvas: lightweight-charts cannot read var()"

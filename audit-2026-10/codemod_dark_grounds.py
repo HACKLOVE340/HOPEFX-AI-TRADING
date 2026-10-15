@@ -101,12 +101,12 @@ ROLE_RGBA: dict[str, str] = {
 RGBA_RE = re.compile(r"rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*([0-9.]+)\s*\)")
 
 # ── pins: (path, marker, reason) ────────────────────────────────────────────────
+# NOTE: the AppearanceSection `theme_switcher` pin was RETIRED on 2026-10-15:
+# the section's private applyTheme() (which wrote #0f172a/#1e293b inline over
+# the themed token block) was deleted when theme control was unified through
+# ThemeContext — the "light mode doesn't change colours" defect fix. The gate
+# caught the stale pin exactly as designed.
 PINS: list[tuple[str, str, str]] = [
-    (
-        "frontend/src/pages/settings/AppearanceSection.tsx",
-        "#1e293b",
-        "theme_switcher: these hexes are the token values",
-    ),
     ("frontend/src/components/CandleChart.tsx", "#1e293b", "canvas: lightweight-charts cannot read var()"),
     ("frontend/src/components/LineChart.tsx", "#ffffff", "canvas: chart background"),
     ("frontend/src/components/charts/AIChart.tsx", "#ffb800", "canvas: chart line colours"),
@@ -118,24 +118,15 @@ PINS: list[tuple[str, str, str]] = [
         "#1e293b",
         "map_chrome: Leaflet controls over an always-dark basemap",
     ),
-    ("frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx", "#20304a", "dark_panel_aesthetic"),
+    # RETIRED 2026-10-15: VisualIntelligenceWorkspaces.tsx no longer contains
+    # #20304a (its panels were tokenised) — the script's own --check demanded
+    # this pin's deletion.
     ("frontend/src/components/ai/GenerationWorkbench.tsx", "#20304a", "dark_panel_aesthetic"),
     ("frontend/src/components/ai/AIChat.tsx", "#1e4a7f", "dark_panel_aesthetic: own-message bubble"),
     ("frontend/src/pages/Trading.tsx", "#00e67630", "canvas: lightweight-charts candle colours"),
     ("frontend/src/pages/TermsAndRiskDisclosure.tsx", "rgba(15,23,42", "page_band: deliberate dark band, inks walked"),
     ("frontend/src/components/GlobalAttackMap.tsx", "rgba(15,23,42", "map_chrome: dark controls over the basemap"),
     ("frontend/src/components/charts/EquityCurveChart.tsx", "rgba(255,59,92", "canvas: drawdown series colour"),
-    (
-        "frontend/src/features/chart-bot/components/NuclearCandleChart.tsx",
-        "rgba(59,130,246",
-        "canvas: chart series/cone options",
-    ),
-    (
-        "frontend/src/features/chart-bot/components/NuclearEquityPanel.tsx",
-        "rgba(239,68,68",
-        "canvas: chart data colours",
-    ),
-    ("frontend/src/features/chart-bot/utils/design-tokens.ts", "rgba(251,191,36", "canvas: chart-bot palette table"),
     ("frontend/src/pages/Dashboard.tsx", "topColor", "canvas: area series options beside DOM styles"),
     ("frontend/src/pages/PnLDashboard.tsx", "topColor", "canvas: area series options beside DOM styles"),
     ("frontend/src/pages/WalkForward.tsx", "#fb923c", "categorical: 8 chart series hues, tokens would collide"),
