@@ -398,20 +398,19 @@ def build() -> str:
     add("")
     add("## Your decisions, not mine")
     add("")
-    add("- **WP-10** — saved views: the backend and the review surface are live and the item is awaiting a verdict.")
     add(
         "- **Biometric authorization** — four scoping questions were asked and skipped; the design is "
         "committed and unbuilt until they are answered."
     )
     add(
-        "- **F-150 residuals** — whether `tests.yml` should run the package-ownership gate on "
-        "`arena/**` branches (an infra decision that would also light up other pre-existing CI "
-        "failures on the branch), and whether hook installation should be enforced beyond bootstrap."
+        "- **F-150 residuals** — ruled 2026-10-15: staged yes — inventory the pre-existing branch CI "
+        "failures and fix or quarantine them BEFORE widening `tests.yml` to `arena/**`. Still "
+        "unanswered: whether hook installation should be enforced beyond bootstrap."
     )
     add(
-        "- **DENSITY-CANNOT-REACH spacing** — the 2026-10-15 size-ratchet bank (1287/97) holds the "
-        "blotter/Backtest spacing literals; closing them needs a per-site decision: new ultra-exact "
-        "role tokens (nothing moves at the default tier) or a nearest-token mapping (pixels move)."
+        "- **DENSITY-CANNOT-REACH spacing** — ruled 2026-10-15: new ultra-exact role tokens (nothing "
+        "moves at the default tier); the owner keeps a veto over individual tier values when the "
+        "tokens are proposed."
     )
     add("- **origin/main's 2 newer commits** stay unreconciled with this branch until the owner decides.")
     add("")

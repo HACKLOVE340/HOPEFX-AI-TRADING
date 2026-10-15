@@ -21,7 +21,7 @@ The register holds **94 rows**; **86** are marked fixed — the same two numbers
 
 ## Workstreams in the backlog with no FIXED marker
 
-**21** sections. Each is either built-and-unverdicted, approved-and-unbuilt, or an owed reconciliation.
+**20** sections. Each is either built-and-unverdicted, approved-and-unbuilt, or an owed reconciliation.
 
 - WP-01 — Make the documented frontend build pass, preserving chat context *and* cancellation
 - WP-02 — An unmeasured performance figure renders as absent, not as zero
@@ -32,7 +32,6 @@ The register holds **94 rows**; **86** are marked fixed — the same two numbers
 - WP-07 — Record-level drill-down: prove the one that exists, add the ones that do not
 - WP-08 — Panels carry their own provenance, so an inspector (or the assistant) can cite a source
 - WP-09 — One declaration of the frontend artifact
-- WP-10 — Selection, filtering and saved views on the tables that hold records
 - WP-11 — A workspace composition that adds panels to the engine that exists
 - WP-12 — Alert → incident → trace, with the context preserved
 - WP-13 — Both spellings of a namespace reach it during warm-up (F-51)
@@ -66,10 +65,9 @@ The register holds **94 rows**; **86** are marked fixed — the same two numbers
 
 ## Your decisions, not mine
 
-- **WP-10** — saved views: the backend and the review surface are live and the item is awaiting a verdict.
 - **Biometric authorization** — four scoping questions were asked and skipped; the design is committed and unbuilt until they are answered.
-- **F-150 residuals** — whether `tests.yml` should run the package-ownership gate on `arena/**` branches (an infra decision that would also light up other pre-existing CI failures on the branch), and whether hook installation should be enforced beyond bootstrap.
-- **DENSITY-CANNOT-REACH spacing** — the 2026-10-15 size-ratchet bank (1287/97) holds the blotter/Backtest spacing literals; closing them needs a per-site decision: new ultra-exact role tokens (nothing moves at the default tier) or a nearest-token mapping (pixels move).
+- **F-150 residuals** — ruled 2026-10-15: staged yes — inventory the pre-existing branch CI failures and fix or quarantine them BEFORE widening `tests.yml` to `arena/**`. Still unanswered: whether hook installation should be enforced beyond bootstrap.
+- **DENSITY-CANNOT-REACH spacing** — ruled 2026-10-15: new ultra-exact role tokens (nothing moves at the default tier); the owner keeps a veto over individual tier values when the tokens are proposed.
 - **origin/main's 2 newer commits** stay unreconciled with this branch until the owner decides.
 
 ## Reproducing any figure above

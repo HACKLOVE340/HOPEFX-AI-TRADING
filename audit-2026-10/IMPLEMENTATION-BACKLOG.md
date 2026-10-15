@@ -665,7 +665,7 @@ turned up.
 
 ---
 
-### WP-10 — Selection, filtering and saved views on the tables that hold records
+### WP-10 — Selection, filtering and saved views on the tables that hold records — FIXED 2026-10-15
 
 **Flow:** operator → filter a blotter, save the view, come back to it · **Group:** 0 ·
 **Evidence:** F-40 (0 of 82 components: column configuration, saved views, filter groups), F-44/X1
@@ -681,10 +681,11 @@ that only exists in the browser cannot be shared or deep-linked), column templat
 "counts match the scope" rule — with the research's explicit warning implemented as a test: the row count
 the user sees must equal the count the server filtered, and the same scope must drive any total.
 
-**Status: BACKEND LANDED 2026-10-13** (commit `daf6eb5`) · **review surface built and traversed
-2026-10-13** · **UI half awaits your verdict** — the owner approved WP-10 on 2026-10-13 on the same terms
-as WP-12, so the flow-prototype artefact and its traversal came next, and no `frontend/src/` file changes
-until the verdict. What is in production now:
+**Status: FIXED 2026-10-15** — backend LANDED 2026-10-13 (commit `daf6eb5`) · review surface built and
+traversed 2026-10-13 · **verdict GO given by the owner 2026-10-15** · UI half LANDED 2026-10-15 (this
+revision; evidence `audit-2026-10/evidence/wp10-saved-views-ui.json`). The owner approved WP-10 on
+2026-10-13 on the same terms as WP-12, so the flow-prototype artefact and its traversal came first, and
+no `frontend/src/` file changed until the verdict lifted the freeze. What is in production:
 
 * `persistence/saved_view_store.py` (new) — per-user views in SQLite (refuses `:memory:`), validation
   on write (resource, filter keys **and values**, columns in canonical order, sort fields), a
@@ -748,8 +749,55 @@ over the frame, a hidden panel claiming to be open, a leaked `undefined`, a styl
 Evidence: `audit-2026-10/design/wp10-prototype-traverse.json` (PASS 61/61), `…-injected.json`
 (15 injections, 0 survived) and three frames. `audit-2026-10/bootstrap.sh` now also extracts the chromium
 shared libraries the harness needs (into `/tmp/al2023`, not tracked) and runs both commands.
-**Open item: your verdict on the flow** — approve, revise or reject. The frontend half (picker, filter
-groups, column configuration on the orders blotter) is not built.
+**The verdict and the UI half (2026-10-15).** The owner's verdict on the traversed flow was **GO**, which
+lifted the freeze on `frontend/src/`. The half that was not built is now built, to the prototype's own
+copy and rules:
+
+* `frontend/src/lib/savedViews.ts` (new) — the `/api/saved-views` client, typed to the store's record,
+  with `classifySavedViewError` mapping the four named refusals (409 `revision_conflict`, 400
+  `invalid_saved_view`, 503 `saved_view_store_unavailable`, 404 not-mine-not-absent) onto kinds the UI
+  renders as distinct sentences.
+* `frontend/src/components/SavedViewsBar.tsx` (new) — the picker ("(no saved view)", defaults marked),
+  the save modal (name, make-default, a summary of the filters and columns being stored; a refused save
+  keeps the modal open and prints the server's message), column configuration (the canonical seven, in
+  canonical order, canonical-filtered on the way out so click order cannot reorder the selection), the
+  manage list (revision shown, make/un-make default through PATCH with the read revision, two-step
+  delete), and the store-down banner: **absence, never an empty picker** — "This is not a claim that you
+  have no views." Escape closes a modal with focus back on its opener. The default view is applied once
+  on first load — that is what "default" means — and the picker always clears it.
+* `frontend/src/pages/Orders.tsx` — symbol and side filters join the status tabs as **query parameters**
+  (server-scoped; an unfiltered read still sends exactly `{limit, offset}`), the applied row renders the
+  server's own echo (`applied_filters`, `scope.view_name`) rather than local input state, the counts
+  line prints the response's own three numbers — `N shown · M match this scope · T in the account` — and
+  while a read is in flight, failed, or carried no scope it prints "count not measured", never a zero.
+  "0 match this scope" (which names the account total and offers the way back) and "the account is
+  empty" are different renderings and cannot be confused. The table renders exactly the selected
+  canonical columns plus a permanent actions cell; the prototype's blotter carries no Type/Filled
+  columns, and those cells live behind Inspect on the order detail page.
+
+**Verified (UI half).** `frontend/src/test/wp10_saved_views_on_the_orders_blotter.test.tsx` (new) — 12
+cases over the real page and bar: the counts rule read back from one response (rows == count), the
+server echo rendered instead of local state, explicit filters travelling alongside the view, 0-match vs
+empty account, no zero while loading, absence-not-empty on store-down, default auto-apply with the
+view's columns, save reads back, refused save keeps its modal, the named 409 with a list re-read, and
+canonical column order enforced into the headers. The pinned `orders_truthful_state.test.tsx` 3/3 stays
+green (the bounded-page contract is untouched), `a11y_debt_is_accurate` passes with the two new files
+carrying **zero** eslint a11y violations (five found during the work were fixed, not ledgered), tsc
+clean, `vite build` clean, size ratchet unchanged at its 1287/97 baseline, colour ratchet unchanged at
+456/76, full frontend suite 4429 tests with the a11y ledger gate green.
+
+**Verified (live, end-to-end).** Against the running backend on :8000 with a **real redis-server** (the
+sandbox had none; redislite's bundled binary served at localhost:6379 with the configured requirepass,
+so the fail-closed revocation path ran for real rather than being bypassed): two fresh accounts, 9/9
+server groups — empty list, create-reads-back, `orders?view=` echoing scope and filters with
+count == own rows ≤ total ≤ book, explicit `side` riding alongside the view, foreign id 404 (not 403) on
+both routes, stale revision a named 409, invalid value a 400, another resource's view refused by the
+blotter, delete then 404 — and with 8 seeded trades under the account's real UUID, 5/5 counts-rule
+groups: `count(2) < total(8) == book(8)` under `limit=2`, a symbol view at `count=3 total=3 < book=8`
+with every rendered row in scope, and the prototype's exact 0-match scene `0 / 0 / 8` against a
+non-empty book. Backend tests re-run in this environment: `test_saved_views_are_scoped_and_counted.py`
++ `test_review_surfaces_are_served_in_the_app.py` **43 passed**. Evidence:
+`audit-2026-10/evidence/wp10-saved-views-ui.json`.
 
 ---
 

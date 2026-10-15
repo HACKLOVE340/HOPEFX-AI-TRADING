@@ -6,15 +6,39 @@
  * trader, with cancel on anything still working. Added 2026-10-09 — the data
  * always existed at /api/trading/orders but no page showed it; operators had
  * to watch the Trade dock to see what they had working.
+ *
+ * WP-10 (UI half, verdict GO 2026-10-15): server-scoped filters, saved views
+ * and column configuration, built to the traversed flow prototype
+ * (docs/audit/prototypes/WP-10-saved-views/saved-views.html). The rule the
+ * whole workstream exists for:
+ *
+ *   THE COUNTS COME FROM ONE SCOPE. The line under the title prints the
+ *   response's own `count`, `total` and `total_unfiltered` — shown rows,
+ *   rows matching the applied scope, and the account's whole book — and a
+ *   browser-side filter cannot make that claim, which is why the filters are
+ *   query parameters and the applied set is echoed by the server
+ *   (`applied_filters`, `scope`) and rendered from that echo, not from local
+ *   state. While a read is in flight the line says "count not measured yet"
+ *   rather than printing a zero: a spinner next to a zero is a claim the read
+ *   already failed. "0 match this scope" and "the account is empty" are
+ *   different sentences and the page never confuses them.
+ *
+ * Column configuration renders exactly the canonical seven the store accepts
+ * (order_id, symbol, side, quantity, price, status, created_at) plus a
+ * permanent actions cell — a stored selection and the rendered table cannot
+ * disagree. The prototype's blotter carries no Type/Filled columns; those
+ * cells live behind Inspect on the order detail page.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardList, RefreshCw, XCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, Filter, RefreshCw, XCircle } from 'lucide-react';
 import { api, tradingApi } from '../hooks/useApi';
 import { extractApiError, fmtDateTime } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
 import { EmptyState } from '../components/EmptyState';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
+import { SavedViewsBar } from '../components/SavedViewsBar';
+import type { SavedView } from '../lib/savedViews';
 
 interface OrderRow {
   id?: string;
@@ -36,8 +60,17 @@ interface OrdersResponse {
   orders?: OrderRow[];
   count?: number;
   total?: number;
+  total_unfiltered?: number;
   offset?: number;
   limit?: number;
+  applied_filters?: Record<string, string>;
+  scope?: {
+    resource?: string;
+    user?: string;
+    view_id?: string | null;
+    view_name?: string | null;
+    counted_from?: string;
+  };
 }
 
 const PAGE_SIZE = 50;
@@ -50,14 +83,45 @@ const TABS: Array<{ id: Status | 'all'; label: string }> = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
+/** The canonical columns, in canonical order — the same seven, in the same
+ *  order, that persistence/saved_view_store.py will store for "orders". */
+const CANONICAL_COLUMNS = ['order_id', 'symbol', 'side', 'quantity', 'price', 'status', 'created_at'] as const;
+type CanonicalColumn = (typeof CANONICAL_COLUMNS)[number];
+
+const COLUMN_LABEL: Record<CanonicalColumn, string> = {
+  order_id: 'Order',
+  symbol: 'Symbol',
+  side: 'Side',
+  quantity: 'Qty',
+  price: 'Price',
+  status: 'Status',
+  created_at: 'Created',
+};
+
 const Orders: React.FC = () => {
   const [tab, setTab] = useState<Status | 'all'>('all');
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<OrderRow[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
+  const [counts, setCounts] = useState<{ count: number; total: number | null; unfiltered: number | null } | null>(null);
+  const [appliedFilters, setAppliedFilters] = useState<Record<string, string>>({});
+  const [scopeView, setScopeView] = useState<{ id: string; name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState('Account-scoped trading orders endpoint');
+
+  // Explicit filter state. The symbol has a draft (typed) and an applied
+  // (sent) value; side and status apply on change, like the prototype's
+  // filter buttons.
+  const [symbolDraft, setSymbolDraft] = useState('');
+  const [symbol, setSymbol] = useState('');
+  const [side, setSide] = useState<'' | 'buy' | 'sell'>('');
+
+  // Saved-view state: the applied view record (its id is the query parameter)
+  // and the rendered column selection (canonical order, enforced on the way
+  // out of the bar).
+  const [appliedView, setAppliedView] = useState<SavedView | null>(null);
+  const [columns, setColumns] = useState<string[]>([...CANONICAL_COLUMNS]);
+
   const confirm = useConfirm();
   const toast = useToast();
 
@@ -65,28 +129,48 @@ const Orders: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await tradingApi.orders(
-        tab === 'all'
-          ? { limit: PAGE_SIZE, offset: page * PAGE_SIZE }
-          : { status: tab, limit: PAGE_SIZE, offset: page * PAGE_SIZE },
-      );
+      // Params are built so an unfiltered read sends exactly {limit, offset} —
+      // the contract the offset test pins, and the shape the API documents.
+      const params: { status?: string; symbol?: string; side?: string; view?: string; limit: number; offset: number } = {
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+      };
+      if (tab !== 'all') params.status = tab;
+      if (symbol) params.symbol = symbol;
+      if (side) params.side = side;
+      if (appliedView) params.view = appliedView.view_id;
+      const res = await tradingApi.orders(params);
       const data = res.data as OrdersResponse | OrderRow[];
       if (Array.isArray(data)) {
         setRows(data);
-        setTotal(null);
+        setCounts(null);
+        setAppliedFilters({});
+        setScopeView(null);
         setSource('Account-scoped trading orders endpoint (response total unavailable)');
       } else {
-        setRows(data.orders ?? []);
-        setTotal(typeof data.total === 'number' ? data.total : null);
+        const nextRows = data.orders ?? [];
+        setRows(nextRows);
+        // The counts line reads the response's own numbers. A missing field is
+        // printed as "not carried", never as a zero.
+        setCounts({
+          count: typeof data.count === 'number' ? data.count : nextRows.length,
+          total: typeof data.total === 'number' ? data.total : null,
+          unfiltered: typeof data.total_unfiltered === 'number' ? data.total_unfiltered : null,
+        });
+        setAppliedFilters(data.applied_filters ?? {});
+        setScopeView(
+          data.scope?.view_id ? { id: data.scope.view_id, name: data.scope.view_name ?? data.scope.view_id } : null,
+        );
         setSource('Account-scoped trading orders endpoint');
       }
     } catch (e) {
       // "could not load" must never render as "no orders" (audit F6 shape).
       setError(extractApiError(e, 'Orders could not be loaded'));
+      setCounts(null);
     } finally {
       setLoading(false);
     }
-  }, [page, tab]);
+  }, [page, tab, symbol, side, appliedView]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -113,6 +197,82 @@ const Orders: React.FC = () => {
   const px = (r: OrderRow) => r.limit_price ?? r.price;
   const when = (r: OrderRow) => r.created_at ?? r.timestamp ?? '';
 
+  const clearFilters = () => {
+    setTab('all');
+    setSymbolDraft('');
+    setSymbol('');
+    setSide('');
+    setAppliedView(null);
+    setPage(0);
+  };
+
+  const applyView = (view: SavedView | null) => {
+    setAppliedView(view);
+    setPage(0);
+    if (view) {
+      // A stored selection arrives canonical-validated; re-filter anyway so a
+      // hand-edited record cannot reorder or smuggle columns into the table.
+      const selection = Array.isArray(view.columns) ? view.columns : [];
+      setColumns(selection.length > 0 ? CANONICAL_COLUMNS.filter((c) => selection.includes(c)) : [...CANONICAL_COLUMNS]);
+    }
+  };
+
+  const zeroMatch = !error && !loading && counts !== null && counts.total === 0 && (counts.unfiltered ?? 0) > 0;
+  const emptyAccount = !error && !loading && counts !== null && (counts.unfiltered ?? 0) === 0 && rows.length === 0;
+
+  const renderCell = (col: string, r: OrderRow, i: number) => {
+    const id = r.id ?? r.order_id ?? String(i);
+    switch (col) {
+      case 'order_id':
+        return (
+          <td key={col} className="px-card py-row font-mono text-dim border-b border-hairline whitespace-nowrap">
+            {r.order_id ?? r.id ?? '—'}
+          </td>
+        );
+      case 'symbol':
+        return (
+          <td key={col} className="px-card py-row font-semibold text-strong border-b border-hairline">{r.symbol ?? '—'}</td>
+        );
+      case 'side': {
+        const buy = (r.side || '').toLowerCase() === 'buy';
+        return (
+          <td key={col} className={`px-card py-row font-bold border-b border-hairline ${buy ? 'text-gain' : 'text-loss'}`}>
+            {(r.side || '—').toUpperCase()}
+          </td>
+        );
+      }
+      case 'quantity':
+        return <td key={col} className="px-card py-row text-right border-b border-hairline">{qty(r) ?? '—'}</td>;
+      case 'price':
+        return <td key={col} className="px-card py-row text-right border-b border-hairline">{px(r) ?? '—'}</td>;
+      case 'status': {
+        const open = (r.status || '').toLowerCase() === 'open';
+        return (
+          <td key={col} className="px-card py-row border-b border-hairline">
+            <span
+              className={`rounded px-s1 text-label font-semibold bg-raised ${
+                open ? 'text-warn' : (r.status || '').toLowerCase() === 'filled' ? 'text-gain' : 'text-muted'
+              }`}
+            >
+              {(r.status || 'unknown').toUpperCase()}
+            </span>
+          </td>
+        );
+      }
+      case 'created_at':
+        return (
+          <td key={col} className="px-card py-row text-dim border-b border-hairline whitespace-nowrap">
+            {/* Was `new Date(when(r)).toLocaleString()`, hand-rolled and
+                unguarded: an unparseable timestamp printed "Invalid Date"
+                while every other surface in the app printed a dash. */}
+            {fmtDateTime(when(r))}
+          </td>
+        );
+      default:
+        return <td key={`${col}-${id}`} className="px-card py-row border-b border-hairline">—</td>;
+    }
+  };
+
   return (
     <PageShell
       width="wide"
@@ -127,13 +287,39 @@ const Orders: React.FC = () => {
         </button>
       }
     >
+      {/* The counts rule: three numbers, one scope, read back from the
+          response. While the read is in flight — or it failed, or the response
+          carried no scope — the line says "not measured"; it never prints a
+          zero it did not receive. */}
+      <p className="mb-grid text-label text-dim" data-testid="orders-counts" aria-live="polite">
+        {loading ? (
+          <>count not measured yet — the read is in flight</>
+        ) : error ? (
+          <>count not measured — the orders read failed</>
+        ) : counts === null ? (
+          <>count not measured — the response carried no scope</>
+        ) : (
+          <>
+            <b className="text-strong tabular-nums">{counts.count}</b> shown ·{' '}
+            {counts.total !== null ? (
+              <><b className="text-strong tabular-nums">{counts.total}</b> match this scope</>
+            ) : (
+              <>scope total not carried in this response</>
+            )}{' '}
+            {counts.unfiltered !== null && (
+              <>· <b className="text-strong tabular-nums">{counts.unfiltered}</b> in the account</>
+            )}
+          </>
+        )}
+      </p>
+
       <div className="flex items-center gap-s1 mb-grid" role="tablist" aria-label="Order status">
         {TABS.map(t => (
           <button
             key={t.id}
             role="tab"
             aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => { setTab(t.id); setPage(0); }}
             className={
               tab === t.id
                 ? 'rounded-md2 px-card py-row text-label font-semibold bg-accent text-on-accent cursor-pointer'
@@ -145,15 +331,99 @@ const Orders: React.FC = () => {
         ))}
       </div>
 
+      {/* Server-scoped filter controls: these become query parameters, and the
+          row beneath prints what the server actually applied. */}
+      <form
+        className="mb-grid flex flex-wrap items-center gap-s2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSymbol(symbolDraft.trim().toUpperCase());
+          setPage(0);
+        }}
+      >
+        <label className="inline-flex items-center gap-s1 text-label text-dim">
+          Symbol
+          <input
+            data-testid="filter-symbol"
+            aria-label="Filter orders by symbol"
+            value={symbolDraft}
+            maxLength={20}
+            placeholder="e.g. BTCUSD"
+            onChange={(e) => setSymbolDraft(e.target.value)}
+            className="min-h-touch w-36 rounded-md2 border border-edge bg-raised px-s2 py-row text-label text-strong"
+          />
+        </label>
+        <label className="inline-flex items-center gap-s1 text-label text-dim">
+          Side
+          <select
+            data-testid="filter-side"
+            value={side}
+            onChange={(e) => { setSide(e.target.value as '' | 'buy' | 'sell'); setPage(0); }}
+            className="min-h-touch rounded-md2 border border-edge bg-raised px-s2 py-row text-label text-strong cursor-pointer"
+          >
+            <option value="">any</option>
+            <option value="buy">buy</option>
+            <option value="sell">sell</option>
+          </select>
+        </label>
+        <button
+          type="submit"
+          data-testid="apply-filters"
+          className="inline-flex min-h-touch items-center gap-s1 rounded-md2 border border-edge px-chip-x py-chip-y text-label font-semibold text-link hover:bg-raised cursor-pointer"
+        >
+          <Filter size={12} aria-hidden /> Apply filters
+        </button>
+        <button
+          type="button"
+          data-testid="clear-filters"
+          onClick={clearFilters}
+          className="inline-flex min-h-touch items-center gap-s1 rounded-md2 px-chip-x py-chip-y text-label font-semibold text-dim hover:text-strong cursor-pointer"
+        >
+          <XCircle size={12} aria-hidden /> Clear filters
+        </button>
+      </form>
+
+      <SavedViewsBar
+        resource="orders"
+        filtersToSave={appliedFilters}
+        columns={columns}
+        onColumnsChange={(next) => setColumns(next.length > 0 ? next : [...CANONICAL_COLUMNS])}
+        appliedViewId={appliedView?.view_id ?? null}
+        onApplyView={applyView}
+      />
+
+      {/* The applied row renders the SERVER'S echo (applied_filters, scope),
+          not the local inputs — what the person sees beside the counts is what
+          the collection was actually filtered by, view included. */}
+      {!loading && !error && (Object.keys(appliedFilters).length > 0 || scopeView) && (
+        <div className="mb-grid flex flex-wrap items-center gap-s1 text-label text-dim" data-testid="orders-applied">
+          <span className="text-muted">applied:</span>
+          {Object.entries(appliedFilters).map(([k, v]) => (
+            <span key={k} className="rounded-pill border border-edge bg-raised px-chip-x py-chip-y text-micro text-strong">
+              {k}={v}
+            </span>
+          ))}
+          {scopeView && (
+            <span
+              className="rounded-pill border border-accent bg-accent-soft px-chip-x py-chip-y text-micro text-strong"
+              data-testid="orders-view-pill"
+            >
+              view: {scopeView.name}
+              {appliedView && appliedView.view_id === scopeView.id ? ` · revision ${appliedView.revision}` : ''}
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="mb-grid flex flex-wrap items-center justify-between gap-s2 text-label text-dim" aria-live="polite">
         <span data-testid="orders-source">
-          Source: {source}. {loading ? 'Loading current page…' : error ? 'The source did not respond.' : total !== null
+          Source: {source}. {loading ? 'Loading current page…' : error ? 'The source did not respond.' : counts?.total != null
             ? rows.length === 0
               ? 'No rows in this page.'
-              : `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + rows.length} of ${total}.`
+              : `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + rows.length} of ${counts.total}.`
             : `Showing ${rows.length} rows from the current response; total unavailable.`}
         </span>
-        {!error && total !== null && total > PAGE_SIZE && (
+        {!error && counts?.total != null && counts.total > PAGE_SIZE && (
           <div className="flex items-center gap-s2" aria-label="Order pages">
             <button
               type="button"
@@ -168,7 +438,7 @@ const Orders: React.FC = () => {
             <button
               type="button"
               onClick={() => setPage((current) => current + 1)}
-              disabled={loading || (total !== null && (page + 1) * PAGE_SIZE >= total)}
+              disabled={loading || (page + 1) * PAGE_SIZE >= counts.total}
               aria-label="Next order page"
               className="inline-flex min-h-touch items-center gap-s1 rounded-md2 border border-edge px-chip-x py-chip-y text-label font-semibold text-link disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -185,7 +455,31 @@ const Orders: React.FC = () => {
         </div>
       )}
 
-      {!error && !loading && rows.length === 0 && (
+      {/* "0 match this scope" and "the account is empty" are different
+          sentences: the first names the account total and offers the way back,
+          the second is the honest empty state. */}
+      {zeroMatch && (
+        <EmptyState
+          icon={Filter}
+          title="No orders match this scope"
+          description={
+            counts?.unfiltered != null
+              ? `The account holds ${counts.unfiltered} order${counts.unfiltered === 1 ? '' : 's'}; none match the filters or view the server applied.`
+              : 'None match the filters or view the server applied.'
+          }
+          action={
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex min-h-touch items-center gap-s1 rounded-md2 border border-edge px-card py-row text-label font-semibold text-link hover:bg-raised cursor-pointer"
+            >
+              <XCircle size={12} aria-hidden /> Clear filters and view
+            </button>
+          }
+        />
+      )}
+
+      {emptyAccount && !zeroMatch && rows.length === 0 && (
         <EmptyState
           icon={ClipboardList}
           title={tab === 'open' ? 'Nothing working right now' : 'No orders here yet'}
@@ -196,20 +490,24 @@ const Orders: React.FC = () => {
       {!error && (loading || rows.length > 0) && (
         <div className="rounded-lg2 overflow-x-auto border border-hairline">
           <table className="w-full text-body" style={{ borderCollapse: 'collapse' }}>
+            <caption className="sr-only">Orders in the current scope</caption>
             <thead>
               <tr className="text-label uppercase tracking-wide text-muted">
-                {['Time', 'Symbol', 'Side', 'Type', 'Qty', 'Limit', 'Filled', 'Status', ''].map(h => (
-                  <th key={h} className="text-left px-card py-row font-semibold border-b border-edge bg-raised">
-                    {h}
+                {columns.map(c => (
+                  <th key={c} scope="col" className="text-left px-card py-row font-semibold border-b border-edge bg-raised">
+                    {COLUMN_LABEL[c as CanonicalColumn] ?? c}
                   </th>
                 ))}
+                <th scope="col" className="text-left px-card py-row font-semibold border-b border-edge bg-raised">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody style={{ fontVariantNumeric: 'tabular-nums' }}>
               {loading
                 ? Array.from({ length: 6 }).map((_, i) => (
                     <tr key={i} className="bg-surface">
-                      {Array.from({ length: 9 }).map((_, j) => (
+                      {Array.from({ length: columns.length + 1 }).map((_, j) => (
                         <td key={j} role="presentation" aria-hidden="true" className="px-card py-row border-b border-hairline">
                           <div className="h-s3 rounded animate-pulse bg-raised" />
                         </td>
@@ -219,32 +517,9 @@ const Orders: React.FC = () => {
                 : rows.map((r, i) => {
                     const id = r.id ?? r.order_id ?? String(i);
                     const open = (r.status || '').toLowerCase() === 'open';
-                    const buy = (r.side || '').toLowerCase() === 'buy';
                     return (
-                      <tr key={id} className="bg-surface hover:bg-raised">
-                        <td className="px-card py-row text-dim border-b border-hairline whitespace-nowrap">
-                          {/* Was `new Date(when(r)).toLocaleString()`, hand-rolled and
-                              unguarded: an unparseable timestamp printed "Invalid Date"
-                              while every other surface in the app printed a dash. */}
-                          {fmtDateTime(when(r))}
-                        </td>
-                        <td className="px-card py-row font-semibold text-strong border-b border-hairline">{r.symbol ?? '—'}</td>
-                        <td className={`px-card py-row font-bold border-b border-hairline ${buy ? 'text-gain' : 'text-loss'}`}>
-                          {(r.side || '—').toUpperCase()}
-                        </td>
-                        <td className="px-card py-row text-dim border-b border-hairline">{(r.type || '—').toUpperCase()}</td>
-                        <td className="px-card py-row text-right border-b border-hairline">{qty(r) ?? '—'}</td>
-                        <td className="px-card py-row text-right border-b border-hairline">{px(r) ?? '—'}</td>
-                        <td className="px-card py-row text-right border-b border-hairline">{r.filled_quantity ?? '—'}</td>
-                        <td className="px-card py-row border-b border-hairline">
-                          <span
-                            className={`rounded px-s1 text-label font-semibold bg-raised ${
-                              open ? 'text-warn' : (r.status || '').toLowerCase() === 'filled' ? 'text-gain' : 'text-muted'
-                            }`}
-                          >
-                            {(r.status || 'unknown').toUpperCase()}
-                          </span>
-                        </td>
+                      <tr key={id} data-testid="order-row" className="bg-surface hover:bg-raised">
+                        {columns.map(c => renderCell(c, r, i))}
                         <td className="px-card py-row text-right border-b border-hairline whitespace-nowrap">
                           {/* An order could be cancelled and amended through
                               /orders/{order_id} but not READ: the path had DELETE and

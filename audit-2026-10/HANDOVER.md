@@ -110,6 +110,20 @@ family and the hub hull: §0.5.9 records it as resolved, the ratchet banked **56
 **94 rows · 86 done · 7 confirmed · 1 open · 0 awaiting**. Evidence:
 `evidence/f111-theme-token-migration.json`.
 
+The same continuation session then received **all four outstanding owner rulings** (2026-10-15,
+second ask): WP-10 saved views **GO**; the DENSITY-CANNOT-REACH spacing resolved by **new
+ultra-exact role tokens** (nothing moves at the default tier; the owner keeps a veto over
+individual tier values); F-150's residual **staged yes** (inventory the pre-existing branch CI
+failures and fix or quarantine them before widening `tests.yml` to `arena/**`); and the fix queue
+**F-34 → F-50 → F-35 → F-37** (then F-79, F-41/F-40, F-36). **WP-10 was executed the same day**:
+the UI half — picker, save modal, column configuration and the counts-rule rendering on the orders
+blotter — landed to the traversed prototype's own copy and rules, verified by 12 new jsdom cases
+plus the pinned bounded-page contract 3/3, and proven live end-to-end against the running backend
+(9/9 server groups; 5/5 counts-rule groups over a seeded 8-trade book, including the prototype's
+exact `0 / 0 / 8` 0-match scene) with a real redis-server standing in for the sandbox's absent one
+so the fail-closed revocation path ran for real. §0.5.10 records it as resolved; the backlog
+section is marked **FIXED 2026-10-15**. Evidence: `evidence/wp10-saved-views-ui.json`.
+
 ### 0.4 The exact task at this checkpoint
 
 - **The checkpoint itself was the only task underway.** At the start of this session the working
@@ -125,15 +139,21 @@ family and the hub hull: §0.5.9 records it as resolved, the ratchet banked **56
 
 ### 0.5 Outstanding defects, blockers, pending decisions
 
-1. **9 register rows not closed** — F-111 (PARTLY FIXED; blocked on the owner's dark-subtree
-   decision), F-79 (open workstream: the unreferenced write routes are measured, not yet
-   behaviour-audited), and seven `confirmed` rows awaiting fix scheduling: F-34, F-35, F-36, F-37,
-   F-40, F-41, F-50. Details and Class cells: `REMAINING.md` fix-list.
-2. **21 backlog sections with no FIXED marker** (`REMAINING.md` lists them) — each is
-   built-and-unverdicted, approved-and-unbuilt, or an owed reconciliation.
-3. **Owner decisions outstanding** (never take these unilaterally): F-111 dark subtrees (declared
-   palette vs follow theme); WP-10 saved views verdict; biometric authorization — four scoping
-   questions asked and skipped, design committed and unbuilt until answered.
+1. **8 register rows not closed** (live register 94 · 86 · 7 · 1 · 0) — F-79 (open workstream: the
+   unreferenced write routes are measured, not yet behaviour-audited) and seven `confirmed` rows
+   with an owner-set queue order: **F-34 → F-50 → F-35 → F-37**, then F-79, F-41/F-40, F-36.
+   Details and Class cells: `REMAINING.md` fix-list. (F-111 closed 2026-10-15 — §0.5.9.)
+2. **20 backlog sections with no FIXED marker** (`REMAINING.md` lists them) — each is
+   built-and-unverdicted, approved-and-unbuilt, or an owed reconciliation. (WP-10 took the marker
+   2026-10-15 — §0.5.10.)
+3. **Owner decisions outstanding** (never take these unilaterally): biometric authorization — four
+   scoping questions asked and skipped, design committed and unbuilt until answered (re-present on
+   request); `origin/main`'s 2 unreconciled commits (a non-destructive review may be prepared; the
+   merge-vs-defer decision is the owner's); individual spacing-token tier values (veto retained —
+   present them with the token proposal). **Ruled 2026-10-15:** WP-10 (GO — executed, §0.5.10);
+   DENSITY spacing approach (new ultra-exact role tokens); F-150 `tests.yml` widening (staged yes —
+   inventory and fix/quarantine pre-existing branch CI failures first; still unanswered: hook
+   enforcement beyond bootstrap).
 4. **Six upstream-unfixed advisory pairs** (chromadb / ecdsa / nltk lineage) remain explicit
    implementation work — carried in F-147 and the backlog's 2026-10-15 section; no policy pass or
    local npm patch clears them.
@@ -211,7 +231,46 @@ family and the hub hull: §0.5.9 records it as resolved, the ratchet banked **56
    `--adopt` banked **1287 sizes / 97 files** (from a 1275 baseline via 1297), `--check` exit 0;
    the rationale is recorded in the DENSITY-CANNOT-REACH correction-register entry (source-edited
    in `scripts/correction_register.py`, `--write` regenerated, `--check` agrees) — banking landed
-   debt is not new permission: the spacing-token decision stays OPEN under that entry.
+   debt is not new permission: the spacing-token decision stays OPEN under that entry. (It has
+   since been RULED — new ultra-exact role tokens, §0.3 preamble; the work is queued, not done.)
+10. **RESOLVED the same day — WP-10 saved views, UI half (backlog workstream; the owner's verdict
+    was the last gate).** Verdict **GO** received 2026-10-15 and executed the same day, to the
+    traversed prototype's own copy and rules. Landed: `frontend/src/lib/savedViews.ts` (typed
+    client; `classifySavedViewError` maps the four named refusals — 409 `revision_conflict`, 400
+    `invalid_saved_view`, 503 `saved_view_store_unavailable`, 404 not-mine-not-absent — onto
+    distinct sentences); `frontend/src/components/SavedViewsBar.tsx` (picker with "(no saved
+    view)" and defaults marked; save modal that keeps a refused save open and prints the server's
+    message; column configuration over the canonical seven, canonical order enforced on emit;
+    manage list with revision shown, default toggles via PATCH with the read revision, two-step
+    delete; store-down prints ABSENCE, never an empty picker; Escape closes modals with focus back
+    on the opener; the default view auto-applies once on first load); `frontend/src/pages/Orders.tsx`
+    (symbol+side filters join the status tabs as query parameters — an unfiltered read still sends
+    exactly `{limit, offset}`; the counts line prints the response's own three numbers, `N shown ·
+    M match this scope · T in the account`, and "count not measured" while in flight, failed or
+    scope-less — never a zero; 0-match names the account total and offers the way back and is not
+    the empty-account sentence; the applied row renders the server's echo, not local state; the
+    table renders exactly the selected canonical columns plus a permanent actions cell — the
+    prototype's blotter carries no Type/Filled columns, those cells live behind Inspect).
+    Verified: new 12-case jsdom suite + pinned `orders_truthful_state` 3/3 + a11y ledger green
+    with the two new files carrying **zero** eslint violations (five found during the work were
+    fixed, not ledgered); full frontend suite **4429/4429** on the re-run; tsc clean; vite build
+    clean; size ratchet **1287/97 == baseline**; colour ratchet **456/76 == baseline**; backend
+    suites re-run here **43 passed**. Live end-to-end against the running backend: the sandbox had
+    no redis-server and the revocation path fails closed by design, so a REAL redis-server
+    (redislite's bundled binary, pip-installed into the local venv only) was started at
+    127.0.0.1:6379 with `requirepass` from `.env` — the live run exercised the real fail-closed
+    path rather than bypassing it. **9/9** server groups (empty list; create-reads-back;
+    `orders?view=` echoing scope+filters with count == own rows ≤ total ≤ book; explicit `side`
+    riding alongside the view; foreign id 404-not-403 on BOTH routes; stale revision a named 409;
+    invalid value a 400; another resource's view refused, not reinterpreted; delete then 404) and
+    **5/5** counts-rule groups over 8 trades seeded under the account's real UUID (`count(2) <
+    total(8) == book(8)` under `limit=2`; symbol view `3/3 < 8` with every rendered row in scope;
+    the prototype's exact `0 / 0 / 8` 0-match scene against a non-empty book). Backlog section
+    marked **FIXED 2026-10-15**; `REMAINING.md` regenerated through `build_remaining.py` (21→20
+    open sections, 82→80 lines, `--check` matches); the WP-10 decisions bullet retired and the
+    F-150/DENSITY bullets rewritten to their ruled state. Evidence:
+    `evidence/wp10-saved-views-ui.json`. Not run: browser instruments over the REAL page (no
+    headless Chromium; the prototype's traversal remains the browser-side evidence).
 
 ### 0.6 Important decisions, failed approaches, traps (additions to §3b/§6b, which still apply)
 
@@ -282,6 +341,13 @@ Run today, in the sandbox, venv `python` on PATH, `PYTHONPATH=.`:
 | F-111 session — triplet declaration control | script over `frontend/src/index.css` theme blocks | all 13 `-rgb` triplets resolvePaint falls back to are declared in BOTH the dark `:root` and the light `:root[data-theme="light"]` blocks |
 | F-111 session — size ratchet (pre-existing drift the commit gate surfaced) | pristine-HEAD worktree `frontend_size_ratchet.py --check`; then owner ruling: hand-conversion of Dashboard's 10 provable-DOM fontSize sites + `--adopt` + `--check` | pristine HEAD fails identically (PositionsTable 36→54, Backtest 0→3, Dashboard 26→27) → pre-existing, ungated landings; after: **1287 sizes / 97 files == baseline, exit 0**; Dashboard tsc clean + 236/236 across the 8 test files that render it |
 | F-111 session — correction register | `correction_register.py --write` then `--check`; `ruff check` + `ruff format --check` on the edited source | **105 findings · document agrees**; lint/format clean |
+| WP-10 session — targeted UI suites | `npx vitest run` on the new `wp10_saved_views_on_the_orders_blotter.test.tsx` + pinned `orders_truthful_state.test.tsx` + `a11y_debt_is_accurate.test.ts` | **19/19 passed** (12 new + 3 pinned + 4 ledger) |
+| WP-10 session — full frontend suite | `npx vitest run` (273 files) | first run **4428/4429** — the a11y ledger gate naming the two new files (5 `control-has-associated-label`); violations fixed (aria-labels; empty actions `th` → sr-only "Actions"), not ledgered; re-run **4429/4429 passed** (548 s) |
+| WP-10 session — typecheck + production build | `npx tsc --noEmit`; `npm run build` | both **clean**; outDir `../static` (backend serves it from disk — the :8000 preview carries the new UI without a restart) |
+| WP-10 session — backend suites re-run | `pytest tests/unit/test_saved_views_are_scoped_and_counted.py tests/unit/test_review_surfaces_are_served_in_the_app.py -q` | **43 passed** in this environment (the AuthenticationError log line is the fail-closed revocation test exercising its own path) |
+| WP-10 session — live end-to-end | two stdlib-python scripts against :8000, two fresh local dev accounts, real redis-server (redislite binary) at 127.0.0.1:6379 with requirepass from `.env`; `scripts/seed_demo_trades.py --user-id <real uuid> --trades 8` for the counts-rule leg | **9/9** server-contract groups + **5/5** counts-rule groups (incl. `count(2)<total(8)==book(8)` and the `0 / 0 / 8` 0-match scene); proof views deleted afterwards; no credential recorded in any artifact |
+| WP-10 session — ratchets and doc gates | `frontend_size_ratchet.py --check`; `frontend_colour_ratchet.py --check`; `frontend_emoji_ratchet.py --check`; `correction_register.py --check`; `doc_metrics.py` | **1287/97 == baseline**; **456/76 == baseline**; exit 0; **document agrees**; **0 drifted** (pre-REMAINING-regeneration read) |
+| WP-10 session — REMAINING | `PYTHONPATH=. python audit-2026-10/build_remaining.py` then `--check`, backend live on :8000 | **80 lines** (was 82); WP-10 out of the open list (**20** sections); decisions bullets at their ruled state; `--check` → "matches its sources"; ruff format/check clean on the edited generator |
 
 **Explicitly NOT run today** (state this honestly in any report): the full pytest suite (the
 prior full-verification figures — frontend 271 files / 4 410 tests, 787 + 109 + 77 focused backend
@@ -291,7 +357,10 @@ coverage gate would pytest every production module — hours; the file-scoped ho
 installed commit gate ran instead); every browser instrument (dark census, click sweep, pixel
 pass, narrow viewports — all still open per `REMAINING.md`; the headless-Chromium harness
 `/tmp/al2023` libs and `browser/node_modules` do not exist in this sandbox); Redis-backed suites
-(no `redis-server` installed — fallbacks only, kill-switch latch check logged non-fatal).
+(at the §0.7 WP-10 rows a real redis-server — redislite's bundled binary — became available and
+the live e2e exercised the fail-closed revocation path through it, but the Redis-backed test
+suites themselves were still not run; earlier today there was no `redis-server` at all —
+fallbacks only, kill-switch latch check logged non-fatal).
 
 ### 0.8 Environment as rebuilt today (local-only artifacts; no secrets committed)
 
@@ -319,9 +388,16 @@ python audit-2026-10/build_remaining.py --check
 Local-only artifacts now on disk, **all gitignored, none to be committed**: `.env` (dev seed
 credentials — never copy into tracked files or chat), `hopefx.db`, `logs/`, `static/` (today's
 vite build), `frontend/node_modules/`, `.venv/`, `.git/hooks/{pre-commit,commit-msg}` (installed
-by bootstrap — keep them; committing without them would bypass the mandated gate). No Redis in
-this sandbox. Kill switch: env override `0` — not armed; no trading path was exercised. The
-generated `SECURITY_JWT_SECRET` lived only in the server process environment.
+by bootstrap — keep them; committing without them would bypass the mandated gate). Redis: none at
+session start; for the WP-10 live e2e a real redis-server (redislite's bundled binary, pip-installed
+into `.venv` only, `redislite` added to NO requirements file) was started at 127.0.0.1:6379 with
+`requirepass` taken from `.env` — its data file is `/tmp/redislite-wp10.db`, untracked, and the
+password was never printed or recorded. Also local-only: two throwaway dev accounts
+(`wp10.e2e.{a,b}@hopefx.local`, `scripts/create_admin.py`) whose credentials live in `/tmp` only,
+and 8 demo trades seeded under account A's UUID by `scripts/seed_demo_trades.py` (the proof views
+created during the e2e were deleted; the seeded trades remain in the local dev DB). Kill switch:
+env override `0` — not armed; no trading path was exercised. The generated `SECURITY_JWT_SECRET`
+lived only in the server process environment.
 
 ### 0.9 The precise next action for the successor
 
@@ -331,16 +407,24 @@ generated `SECURITY_JWT_SECRET` lived only in the server process environment.
    push to `arena/ba94b376-hopefx-ai-trading` or `main`.
 2. **Rebuild the environment** exactly as §0.8 (including the deepen and the hdwallet workaround),
    then re-run the §0.7 check battery as the baseline — each is minutes, not hours.
-3. **Pick the next fix from `REMAINING.md`**, not from memory: the seven `confirmed` rows
-   (F-34/35/36/37/40/41/50) each map to backlog work packages; F-79 needs the per-route behaviour
-   audit of the unreferenced write routes. **F-111 is CLOSED** (owner ruling executed — §0.5.9);
-   **WP-10 and biometric scoping remain owner decisions — ask, do not choose.**
+3. **Pick the next work from `REMAINING.md`**, not from memory. The owner's queue (ruled
+   2026-10-15): first the **DENSITY-CANNOT-REACH spacing tokens** — new ultra-exact role tokens
+   whose ultra-tier values equal the landed literals (nothing moves at the default tier), convert
+   the ~21 blotter/Backtest sites, shrink the size ratchet; present the proposed tier values with
+   the change (the owner retains a per-value veto). Then the **F-150 staged residual** — inventory
+   the pre-existing branch CI failures, fix or quarantine, and only then widen `tests.yml` to
+   `arena/**`. Then the fix queue **F-34 → F-50 → F-35 → F-37** (each: reproduce → regression
+   test → repair → verify the user flow), then F-79, F-41/F-40, F-36. **F-111 is CLOSED**
+   (§0.5.9) and **WP-10 is CLOSED** (verdict GO executed — §0.5.10); **biometric scoping,
+   origin/main reconciliation and the spacing tier-value veto remain owner decisions — ask, do
+   not choose.**
 4. The ruff state (§0.5.5) was triaged and resolved the same day as **F-149**, the
    package-register drift as **F-150** (§0.5.8), and **F-111 plus the ratchet banking (§0.5.6)
    were resolved in the continuation session (§0.5.9)** — the repo-wide lint gate is green under
    both ruff versions, the ownership gate exits 0, and the colour debt stands banked at 456/76.
-   Still outstanding: the F-150 owner residuals — chiefly whether `tests.yml` should run the
-   ownership gate on `arena/**` branches.
+   Still outstanding: the F-150 residual, ruled **staged yes** 2026-10-15 — the inventory and
+   fix/quarantine pass comes before the `tests.yml` widening; hook enforcement beyond bootstrap
+   remains unanswered.
 5. If a sandbox reset happens mid-session, §5b's recovery recipe still applies — with the branch
    name updated to `arena/340fc2bc-hopefx-ai-trading` and the shallow-clone note from §0.2.
 6. Standing exclusions: no merge, no deploy, no retrain/promote, no live trading, no weakened

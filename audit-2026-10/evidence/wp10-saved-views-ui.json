@@ -1,0 +1,88 @@
+{
+  "workstream": "WP-10",
+  "title": "Selection, filtering and saved views on the tables that hold records - UI half",
+  "date": "2026-10-15",
+  "session": "arena/340fc2bc-hopefx-ai-trading continuation (post-F-111)",
+  "owner_ruling": "GO (2026-10-15): verify saved views end-to-end and mark the backlog FIXED with evidence. The freeze on frontend/src/ lifted with the verdict; the UI half is built to the traversed flow prototype's own copy and rules.",
+  "prior_state": {
+    "backend": "LANDED 2026-10-13, commit daf6eb5 - persistence/saved_view_store.py, api/saved_views.py, GET /api/trading/orders scope parameters; tests/unit/test_saved_views_are_scoped_and_counted.py 19/19 with nine injected defects producing nine failures.",
+    "review_surface": "docs/audit/prototypes/WP-10-saved-views/saved-views.html, 12 scenes; audit-2026-10/browser/wp10-traverse.mjs PASS 61/61; wp10-inject-ui-defects.py 15 injections, 0 survived (audit-2026-10/design/wp10-prototype-traverse.json, ...-injected.json)."
+  },
+  "ui_half": {
+    "files_added": [
+      "frontend/src/lib/savedViews.ts - typed /api/saved-views client; classifySavedViewError maps the four named refusals (409 revision_conflict, 400 invalid_saved_view, 503 saved_view_store_unavailable, 404 not-mine-not-absent) onto kinds the UI renders as distinct sentences.",
+      "frontend/src/components/SavedViewsBar.tsx - picker with '(no saved view)' and defaults marked; save modal (name, make-default, filters/columns summary; a refused save keeps the modal open and prints the server's message); column configuration (canonical seven, canonical order, canonical-filtered on emit); manage list (revision shown, default toggles via PATCH with the read revision, two-step delete); store-down banner prints absence ('This is not a claim that you have no views'), never an empty picker; Escape closes modals with focus back on the opener; the default view is applied once on first load and the picker always clears it.",
+      "frontend/src/test/wp10_saved_views_on_the_orders_blotter.test.tsx - 12 cases over the real page and bar."
+    ],
+    "files_changed": [
+      "frontend/src/pages/Orders.tsx - symbol+side filters join the status tabs as query parameters (server-scoped; an unfiltered read still sends exactly {limit, offset}); the applied row renders the server's echo (applied_filters, scope.view_name), not local state; the counts line prints the response's own three numbers ('N shown . M match this scope . T in the account') and prints 'count not measured' while in flight, failed, or scope-less - never a zero; '0 match this scope' (naming the account total, offering the way back) and 'the account is empty' are distinct renderings; the table renders exactly the selected canonical columns plus a permanent actions cell (the prototype's blotter carries no Type/Filled columns; those cells live behind Inspect on the order detail page).",
+      "frontend/src/hooks/useApi.ts - tradingApi.orders parameter type extended with symbol/side/view."
+    ],
+    "rules_carried_from_the_prototype": [
+      "counts paged, totaled and booked from ONE response; rows rendered == count",
+      "loading and store-unavailable print 'not measured', never 0",
+      "0-match names the account total and offers the way back; it is not the empty-account sentence",
+      "explicit filters travel alongside the view; the server merges and the echo is rendered",
+      "a refused save shows invalid_saved_view and keeps the modal open",
+      "a stale write shows the NAMED revision_conflict and re-reads the list",
+      "column configuration emits canonical order whatever the click order",
+      "another account's id is 404, rendered as not-mine, never as does-not-exist"
+    ]
+  },
+  "verification": {
+    "frontend_unit": {
+      "command": "npx vitest run src/test/wp10_saved_views_on_the_orders_blotter.test.tsx src/test/orders_truthful_state.test.tsx src/test/a11y_debt_is_accurate.test.ts",
+      "result": "19/19 passed (12 new WP-10 + 3 pinned bounded-page + 4 a11y ledger). The pinned orders_truthful_state contract is untouched: an unfiltered read still sends exactly {limit: 50, offset: 0}."
+    },
+    "full_frontend_suite": {
+      "command": "npx vitest run",
+      "first_run": "273 files, 4429 tests: 4428 passed. The single failure was the a11y debt ledger gate naming the two new files (5 jsx-a11y control-has-associated-label violations).",
+      "fix": "the violations were FIXED (aria-labels on the name input, the make-default checkbox and the column checkboxes; aria-label on the symbol filter input; the empty actions th became an sr-only 'Actions' header), not ledgered.",
+      "rerun": "4429/4429 passed (273 files, 548 s) - the a11y ledger gate green with the new files carrying zero violations."
+    },
+    "a11y_note": "eslint on both new files: 0 problems after the fix. The a11y ledger did not grow.",
+    "typecheck_and_build": "npx tsc --noEmit clean; npm run build clean (outDir ../static, precache 112 entries) - the backend serves static/ from disk, so the :8000 preview carries the new UI without a restart.",
+    "backend_tests_rerun": {
+      "command": ".venv/bin/python -m pytest tests/unit/test_saved_views_are_scoped_and_counted.py tests/unit/test_review_surfaces_are_served_in_the_app.py -q",
+      "result": "43 passed in this environment (an AuthenticationError log line in the output is the fail-closed revocation test exercising its own path)."
+    },
+    "live_e2e_server_contract": {
+      "how": "Two fresh local dev accounts (scripts/create_admin.py, admin rank >= trader) against the running backend on :8000; tokens obtained via /api/auth/login inside the script; no credential appears in this file.",
+      "redis_note": "The sandbox had no redis-server and the auth blacklist fails closed by design (F-33; no fakeredis fallback for revocation, because shared state would not be shared). A REAL redis-server (redislite's bundled binary, pip-installed into the sandbox venv) was started at 127.0.0.1:6379 with requirepass set from .env (value never printed), so the live run exercised the real revocation path rather than bypassing it.",
+      "groups_passed": "9/9",
+      "groups": [
+        "list empty for a fresh owner (200, views=[])",
+        "create 201, record read back (view_id=sv_..., revision=1)",
+        "orders?view= echoes scope+filters; count == own rows <= total <= total_unfiltered",
+        "explicit side=sell travels alongside the view and is echoed in applied_filters",
+        "foreign id -> 404 (not 403) on /saved-views/{id} AND on orders?view=",
+        "patch bumps revision; the stale write is a named 409 revision_conflict",
+        "invalid filter value refused 400 invalid_saved_view",
+        "positions view applied to orders -> 400 (refused, not reinterpreted)",
+        "delete 200; the deleted id 404s on orders?view= afterwards"
+      ]
+    },
+    "live_e2e_counts_rule_nonzero_book": {
+      "how": "scripts/seed_demo_trades.py --user-id <the account's real UUID> --trades 8, then scoped reads; proof views deleted afterwards.",
+      "groups_passed": "5/5",
+      "groups": [
+        "unscoped read: count=8 total=8 book=8; applied_filters={}",
+        "limit=2: count(2) < total(8) == book(8) - the page is a slice, the total is the scope",
+        "view filters symbol=ETH_USD: count=3 total=3 < book=8; every rendered row in scope",
+        "0-match with a non-empty book: count=0 total=0 book=8 - the prototype's exact '0 / 0 / 8' scene",
+        "cleanup: proof views deleted (200)"
+      ]
+    },
+    "gates": {
+      "frontend_size_ratchet": "1287 sizes / 97 files == baseline; exit 0 (the new files add zero size literals)",
+      "frontend_colour_ratchet": "456 literals / 76 files == baseline; exit 0",
+      "frontend_emoji_ratchet": "exit 0",
+      "correction_register": "105 findings, document agrees",
+      "doc_metrics": "13 living documents, 40 stated figures, 0 drifted (before this evidence file and the backlog/REMAINING updates)"
+    },
+    "not_run": [
+      "browser instruments (no headless Chromium census of the REAL page in this session; the prototype's own traversal remains the browser-side evidence, and the real page is covered by the 12 jsdom cases + the live server contract)",
+      "multi-worker revocation semantics (single backend process in the sandbox)"
+    ]
+  }
+}

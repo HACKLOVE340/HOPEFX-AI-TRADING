@@ -517,7 +517,11 @@ export const tradingApi = {
   modifyPosition: (id: string, payload: { stop_loss?: number; take_profit?: number; trailing_stop?: number }) =>
     api.patch(`/trading/positions/${id}`, payload),
   closeAllPositions: ()           => api.delete('/trading/positions'),
-  orders:         (params?: { status?: string; limit?: number; offset?: number }) =>
+  /** The scoped blotter read (WP-10): one scope drives the page, the count and
+   *  the total. `view` applies a saved view by id; explicit filters beat the
+   *  view's on the server. The response echoes `applied_filters`,
+   *  `total_unfiltered` and `scope` — render those, never local state. */
+  orders:         (params?: { status?: string; symbol?: string; side?: string; view?: string; limit?: number; offset?: number }) =>
     api.get('/trading/orders', { params }),
   /** One order record. 404 covers both "does not exist" and "not yours". */
   order:          (orderId: string)   => api.get(`/trading/orders/${encodeURIComponent(orderId)}`),
