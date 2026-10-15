@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { AdminSettings } from './types';
+import { mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Input, Select, Toggle, Button, StatusBadge, Divider, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -41,7 +42,7 @@ const AdminSettingsSection: React.FC = () => {
     setLoading(true);
     setLoadFailed(false);
     api.get<AdminSettings>('/admin/settings')
-      .then((r) => setForm({ ...DEFAULT, ...r.data }))
+      .then((r) => setForm(mergeOverDefaults(DEFAULT, r.data)))
       .catch((err: unknown) => {
         console.warn('[Settings/Admin] load:', err);
         // Never leave DEFAULT on screen looking like saved configuration. This

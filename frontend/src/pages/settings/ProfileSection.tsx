@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import type { ProfileSettings } from './types';
+import { mergeOverDefaults } from './types';
 import { TIMEZONES, LANGUAGES } from './types';
 import { Field, Input, Select, Toggle, Card, SectionHeader, SaveBar, Button } from './ui';
 import { extractApiError } from '../../lib/utils';
@@ -33,7 +34,7 @@ const ProfileSection: React.FC = () => {
     setLoadFailed(false);
     api.get<ProfileSettings>('/profiles/me')
       .then((r) => {
-        const data = { ...DEFAULT, ...r.data };
+        const data = mergeOverDefaults(DEFAULT, r.data);
         setForm(data);
         setAvatarPreview(data.avatar_url || '');
       })

@@ -12,17 +12,63 @@ configure({ asyncUtilTimeout: 3000 });
 
 // Mock lightweight-charts (canvas not available in jsdom)
 vi.mock('lightweight-charts', () => ({
-  createChart: vi.fn(() => ({
-    addSeries: vi.fn(() => ({ setData: vi.fn(), update: vi.fn() })),
-    timeScale: vi.fn(() => ({ fitContent: vi.fn(), scrollToRealTime: vi.fn() })),
-    applyOptions: vi.fn(),
-    remove: vi.fn(),
-    resize: vi.fn(),
-  })),
+  createChart: vi.fn(() => {
+    const series = () => ({
+      setData: vi.fn(),
+      update: vi.fn(),
+      applyOptions: vi.fn(),
+      createPriceLine: vi.fn(() => ({ applyOptions: vi.fn() })),
+      removePriceLine: vi.fn(),
+      priceScale: vi.fn(() => ({ applyOptions: vi.fn() })),
+      markers: vi.fn(),
+      setMarkers: vi.fn(),
+      dataByIndex: vi.fn(),
+    });
+    const chart = {
+      addSeries: vi.fn(series),
+      // legacy v4 API surface still used by some pages
+      addHistogramSeries: vi.fn(series),
+      addLineSeries: vi.fn(series),
+      addAreaSeries: vi.fn(series),
+      addCandlestickSeries: vi.fn(series),
+      addBarSeries: vi.fn(series),
+      addBaselineSeries: vi.fn(series),
+      removeSeries: vi.fn(),
+      timeScale: vi.fn(() => ({
+        fitContent: vi.fn(),
+        scrollToRealTime: vi.fn(),
+        setVisibleRange: vi.fn(),
+        getVisibleRange: vi.fn(() => null),
+        subscribeVisibleTimeRangeChange: vi.fn(),
+        unsubscribeVisibleTimeRangeChange: vi.fn(),
+        applyOptions: vi.fn(),
+      })),
+      priceScale: vi.fn(() => ({ applyOptions: vi.fn() })),
+      subscribeCrosshairMove: vi.fn(),
+      unsubscribeCrosshairMove: vi.fn(),
+      subscribeClick: vi.fn(),
+      unsubscribeClick: vi.fn(),
+      applyOptions: vi.fn(),
+      remove: vi.fn(),
+      resize: vi.fn(),
+      chartOptions: vi.fn(() => ({})),
+      series: vi.fn(() => []),
+    };
+    return chart;
+  }),
   AreaSeries:        { type: 'Area' },
   LineSeries:        { type: 'Line' },
   CandlestickSeries: { type: 'Candlestick' },
+  HistogramSeries:   { type: 'Histogram' },
+  BarSeries:         { type: 'Bar' },
+  BaselineSeries:    { type: 'Baseline' },
   ColorType: { Solid: 'solid', VerticalGradient: 'gradient' },
+  LineStyle: { Solid: 0, Dotted: 1, Dashed: 2, LargeDashed: 3, SparseDotted: 4 },
+  CrosshairMode: { Normal: 0, Magnet: 1, Hidden: 2 },
+  PriceScaleMode: { Normal: 0, Logarithmic: 1, Percentage: 2, IndexedTo100: 3 },
+  isBusinessDay: vi.fn(() => false),
+  isUTCTimestamp: vi.fn(() => true),
+  createSeriesMarkers: vi.fn(() => ({ setMarkers: vi.fn(), setData: vi.fn(), detach: vi.fn() })),
 }));
 
 // Mock ResizeObserver
@@ -31,6 +77,47 @@ vi.mock('lightweight-charts', () => ({
   unobserve()  { /* noop */ }
   disconnect() { /* noop */ }
 };
+
+// Mock matchMedia — jsdom does not implement it, and AppShell's
+// useMediaQuery('(max-width: 767px)') crashes the whole shell without it
+// (the live page sweep renders the real <App/>, so this must exist).
+if (typeof window !== 'undefined' && !window.matchMedia) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => { /* noop — deprecated API some libs still call */ },
+      removeListener: () => { /* noop */ },
+      addEventListener: () => { /* noop */ },
+      removeEventListener: () => { /* noop */ },
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+// jsdom has no scrollIntoView — the AI chat surfaces call it on every
+// message list change, which crashed the whole page under the live sweep.
+if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = function scrollIntoView() { /* noop */ };
+}
+
+// jsdom has no IntersectionObserver — LandingPage's reveal-on-scroll motion
+// uses it. A never-firing observer is the honest jsdom equivalent: content
+// stays in its pre-reveal state, which is still rendered and measurable.
+if (typeof globalThis.IntersectionObserver === 'undefined') {
+  (globalThis as typeof globalThis & { IntersectionObserver: unknown }).IntersectionObserver = class IntersectionObserver {
+    root = null;
+    rootMargin = '';
+    thresholds: readonly number[] = [];
+    constructor(_cb: IntersectionObserverCallback, _opts?: IntersectionObserverInit) { /* noop */ }
+    observe()    { /* noop */ }
+    unobserve()  { /* noop */ }
+    disconnect() { /* noop */ }
+    takeRecords(): IntersectionObserverEntry[] { return []; }
+  };
+}
 
 // Mock WebSocket
 // After open, immediately delivers a 'connected' message (no auth_required)

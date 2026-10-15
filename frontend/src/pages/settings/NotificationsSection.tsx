@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { NotificationSettings } from './types';
+import { mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Input, Toggle, Button, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -44,7 +45,7 @@ type TestState = 'idle' | 'sending' | 'ok' | 'fail';
 
 const NotificationsSection: React.FC = () => {
   const [settings, setSettings] = useState<NotificationSettings>(() => ({
-    ...DEFAULT, ...loadLocalPrefs(),
+    ...mergeOverDefaults(DEFAULT, loadLocalPrefs()),
   }));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -60,7 +61,7 @@ const NotificationsSection: React.FC = () => {
     setLoadFailed(false);
     api.get<NotificationSettings>('/settings/notifications')
       .then((r) => {
-        const merged = { ...DEFAULT, ...r.data };
+        const merged = mergeOverDefaults(DEFAULT, r.data);
         setSettings(merged);
         cacheLocalPrefs(merged);
       })

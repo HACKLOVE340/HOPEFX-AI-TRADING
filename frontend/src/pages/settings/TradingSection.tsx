@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import type { TradingPreferences } from './types';
+import { mergeOverDefaults } from './types';
 import { SYMBOLS, TIMEFRAMES } from './types';
 import { Card, SectionHeader, Field, Input, Select, Toggle, Button, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
@@ -35,7 +36,7 @@ const TradingSection: React.FC = () => {
     setLoading(true);
     setLoadFailed(false);
     api.get<TradingPreferences>('/settings/trading')
-      .then((r) => setForm({ ...DEFAULT, ...r.data }))
+      .then((r) => setForm(mergeOverDefaults(DEFAULT, r.data)))
       .catch((err: unknown) => {
         console.warn('[Settings/Trading] load:', err);
         // Never render DEFAULT as though it were saved configuration. These are

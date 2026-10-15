@@ -1,5 +1,24 @@
 // settings/types.ts — shared types for all Settings sections
 
+/**
+ * Merge a server (or localStorage) payload over a section's DEFAULT without
+ * letting explicit nulls poison it. /profiles/me answers bio:null,
+ * avatar_url:null, website:null for every account that never set them, and
+ * `{ ...DEFAULT, ...r.data }` overwrote the string defaults with those nulls —
+ * the first `.length` (the bio counter) then crashed the WHOLE Settings page
+ * for every such user. Found by the live page sweep, 2026-10-15. Only
+ * non-null values that exist in the defaults may override.
+ */
+export function mergeOverDefaults<T extends object>(defaults: T, data: unknown): T {
+  const out = { ...defaults } as Record<string, unknown>;
+  if (data && typeof data === 'object') {
+    for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
+      if (v !== null && v !== undefined && k in out) out[k] = v;
+    }
+  }
+  return out as T;
+}
+
 export type SettingsTab =
   // User-facing
   | 'profile'

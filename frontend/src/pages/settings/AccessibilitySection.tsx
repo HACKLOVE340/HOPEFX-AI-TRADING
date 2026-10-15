@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { AccessibilitySettings } from './types';
+import { mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Select, Toggle, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { Accessibility } from 'lucide-react';
@@ -32,7 +33,7 @@ const AccessibilitySection: React.FC = () => {
   const [form, setForm] = useState<AccessibilitySettings>(() => {
     try {
       const cached = localStorage.getItem(STORAGE_KEY);
-      if (cached) return { ...DEFAULT, ...JSON.parse(cached) as AccessibilitySettings };
+      if (cached) return mergeOverDefaults(DEFAULT, JSON.parse(cached) as AccessibilitySettings);
     } catch { /* ignore */ }
     return DEFAULT;
   });

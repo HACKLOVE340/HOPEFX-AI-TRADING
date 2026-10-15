@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { SystemSettings } from './types';
+import { mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Input, Select, Toggle, Button, Divider, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -37,7 +38,7 @@ const SystemSection: React.FC = () => {
     setLoading(true);
     setLoadFailed(false);
     api.get<SystemSettings>('/admin/settings/system')
-      .then((r) => setForm({ ...DEFAULT, ...r.data }))
+      .then((r) => setForm(mergeOverDefaults(DEFAULT, r.data)))
       .catch((err: unknown) => {
         console.warn('[Settings/System] load:', err);
         // Platform-wide settings, saved wholesale. DEFAULT carries

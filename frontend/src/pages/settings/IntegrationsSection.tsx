@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { IntegrationSettings } from './types';
+import { mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Input, Toggle, Button, StatusBadge, Divider, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -32,7 +33,7 @@ const IntegrationsSection: React.FC = () => {
     setLoading(true);
     setLoadFailed(false);
     api.get<IntegrationSettings>('/settings/integrations')
-      .then((r) => setForm({ ...DEFAULT, ...r.data }))
+      .then((r) => setForm(mergeOverDefaults(DEFAULT, r.data)))
       .catch((err: unknown) => {
         console.warn('[Settings/Integrations] load:', err);
         // DEFAULT blanks every credential on this form — MT4/MT5 passwords,

@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { PrivacySettings } from './types';
+import { mergeOverDefaults } from './types';
 import { Card, SectionHeader, Field, Input, Toggle, Button, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -31,7 +32,7 @@ const PrivacySection: React.FC = () => {
     setLoading(true);
     setLoadFailed(false);
     api.get<PrivacySettings>('/settings/privacy')
-      .then((r) => setForm({ ...DEFAULT, ...r.data }))
+      .then((r) => setForm(mergeOverDefaults(DEFAULT, r.data)))
       .catch((err: unknown) => {
         console.warn('[Settings/Privacy] load:', err);
         // These are consent and data-sharing choices. Rendering DEFAULT after a
