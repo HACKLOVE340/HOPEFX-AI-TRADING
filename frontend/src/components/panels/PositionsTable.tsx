@@ -41,21 +41,21 @@ function ConfirmDialog({
   return (
     <div role="group" aria-label="Confirm closing displayed positions"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } }}
-      className="mx-4 mt-3 px-s4 py-2.5 rounded bg-[var(--raised)] border border-[var(--loss)] flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+      className="mx-4 mt-3 px-s4 py-card rounded bg-[var(--raised)] border border-[var(--loss)] flex flex-col items-start justify-between gap-s5 sm:flex-row sm:items-center">
       <span className="text-[12px] text-slate-300">{message}</span>
-      <div className="flex gap-2 shrink-0">
+      <div className="flex gap-s3 shrink-0">
         <button
           ref={cancel}
           type="button"
           onClick={onCancel}
-          className="min-h-touch px-2.5 py-1 rounded text-[11px] font-semibold border border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors"
+          className="min-h-touch px-control-x py-control-y rounded text-[11px] font-semibold border border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={onConfirm}
-          className="min-h-touch px-2.5 py-1 rounded text-[11px] font-semibold bg-[var(--raised)] border border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)] transition-colors"
+          className="min-h-touch px-control-x py-control-y rounded text-[11px] font-semibold bg-[var(--raised)] border border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)] transition-colors"
         >
           Confirm
         </button>
@@ -72,7 +72,7 @@ function PnlBadge({ value }: { value: number }) {
   return (
     <span
       className={cn(
-        'inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold tabular-nums',
+        'inline-block px-chip-x py-chip-y rounded text-[11px] font-semibold tabular-nums',
         positive
           ? 'bg-[var(--raised)] text-[var(--bull)]'
           : 'bg-[var(--raised)] text-[var(--bear)]',
@@ -90,7 +90,7 @@ function SideBadge({ side }: { side: 'long' | 'short' | null }) {
     // Not reported by the API. Defaulting to Short would state the opposite of
     // the truth half the time (audit #37).
     return (
-      <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-500/10 text-slate-400">
+      <span className="inline-block px-chip-x py-chip-y rounded text-[10px] font-bold uppercase tracking-wider bg-slate-500/10 text-slate-400">
         —
       </span>
     );
@@ -99,7 +99,7 @@ function SideBadge({ side }: { side: 'long' | 'short' | null }) {
   return (
     <span
       className={cn(
-        'inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
+        'inline-block px-chip-x py-chip-y rounded text-[10px] font-bold uppercase tracking-wider',
         isLong
           ? 'bg-[var(--raised)] text-[var(--bull)]'
           : 'bg-[var(--raised)] text-[var(--bear)]',
@@ -134,7 +134,7 @@ function CloseBtn({
       onClick={onClick}
       disabled={loading || disabled}
       className={cn(
-        'min-h-touch px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors motion-reduce:transition-none',
+        'min-h-touch px-control-x py-control-y rounded text-[11px] font-semibold border transition-colors motion-reduce:transition-none',
         'disabled:opacity-40 disabled:cursor-not-allowed',
         danger
           ? 'border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)]'
@@ -180,10 +180,10 @@ function EmptyPositions({ brokerReady, positionsKnown = true, filteredOut, onRes
             ? `The received ${symbol} snapshot is empty. Other instruments may still be open in All Positions below.`
             : 'Filled orders appear here. Review your trade journal or browse signals for the next setup.'}
     action={filteredOut && positionsKnown && brokerReady !== false ? (
-      <button type="button" onClick={onReset} className="min-h-touch rounded border border-[var(--border-strong)] px-4 text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Clear filters</button>
-    ) : <div className="flex flex-wrap justify-center gap-2">
+      <button type="button" onClick={onReset} className="min-h-touch rounded border border-[var(--border-strong)] px-bar-x text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Clear filters</button>
+    ) : <div className="flex flex-wrap justify-center gap-s3">
       {routes.map((link) => <a key={link.href} href={link.href}
-        className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-3 text-[var(--text-dim)] hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">{link.label}</a>)}
+        className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-cell-x text-[var(--text-dim)] hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">{link.label}</a>)}
     </div>}
   />;
 }
@@ -365,8 +365,8 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
       data-state={!positionsKnown ? 'stale' : filtered.length > 0 ? 'ready' : scoped.length > 0 ? 'no-matches' : 'empty'}
       aria-label={`${symbol ?? 'All instruments'} positions`} className="min-w-0">
     <Panel title={`Open Positions${filtered.length > 0 ? ` (${filtered.length})` : ''}`} headerRight={headerRight} noPad>
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-[var(--border)] bg-[var(--sunken)] px-4 py-3">
-        <label htmlFor={`${controlId}-search`} className="flex min-w-0 flex-1 flex-col gap-1 text-[11px] text-[var(--text-dim)]">
+      <div className="flex flex-wrap items-end gap-x-s5 gap-y-s3 border-b border-[var(--border)] bg-[var(--sunken)] px-bar-x py-bar-y">
+        <label htmlFor={`${controlId}-search`} className="flex min-w-0 flex-1 flex-col gap-tight text-[11px] text-[var(--text-dim)]">
           <span id={`${controlId}-search-label`}>Filter instrument</span>
           <span className="relative min-w-[130px]">
             <Search size={13} aria-hidden className="pointer-events-none absolute left-2.5 top-3.5" />
@@ -375,23 +375,23 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
               className="min-h-touch w-full rounded border border-[var(--border-strong)] bg-[var(--surface)] pl-8 pr-2 text-[12px] text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" />
           </span>
         </label>
-        <label htmlFor={`${controlId}-state`} className="flex flex-col gap-1 text-[11px] text-[var(--text-dim)]">
+        <label htmlFor={`${controlId}-state`} className="flex flex-col gap-tight text-[11px] text-[var(--text-dim)]">
           Position state
           <select id={`${controlId}-state`} value={stateFilter} onChange={(e) => setStateFilter(e.target.value as PositionStateFilter)}
-            className="min-h-touch rounded border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[12px] text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+            className="min-h-touch rounded border border-[var(--border-strong)] bg-[var(--surface)] px-s3 text-[12px] text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
             <option value="all">All open</option><option value="gaining">Gaining</option><option value="losing">Losing</option>
             <option value="flat">Flat P&L</option><option value="no-stop">No reported stop</option><option value="unmeasured">P&L unmeasured</option>
           </select>
         </label>
-        <label htmlFor={`${controlId}-side`} className="flex flex-col gap-1 text-[11px] text-[var(--text-dim)]">
+        <label htmlFor={`${controlId}-side`} className="flex flex-col gap-tight text-[11px] text-[var(--text-dim)]">
           Position side
           <select id={`${controlId}-side`} value={sideFilter} onChange={(e) => setSideFilter(e.target.value as PositionSideFilter)}
-            className="min-h-touch rounded border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[12px] text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+            className="min-h-touch rounded border border-[var(--border-strong)] bg-[var(--surface)] px-s3 text-[12px] text-[var(--text)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
             <option value="all">Both sides</option><option value="long">Long / buy</option><option value="short">Short / sell</option><option value="unknown">Not reported</option>
           </select>
         </label>
         <button type="button" disabled={!hasFilters} onClick={resetFilters}
-          className="min-h-touch rounded px-2 text-[11px] font-semibold text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Reset filters</button>
+          className="min-h-touch rounded px-s3 text-[11px] font-semibold text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Reset filters</button>
         {filtered.length > 0 && <CloseBtn label={`Close displayed (${filtered.length})`} buttonRef={closeButton}
           onClick={() => { setError(null); setCloseSnapshot(filtered.map((p) => ({ ...p }))); }} loading={closingAll} disabled={busy || !positionsKnown} danger />}
         <span role="status" aria-live="polite" className="basis-full text-[11px] text-[var(--text-dim)]">
@@ -401,8 +401,8 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
       </div>
       {closeSnapshot && <ConfirmDialog message={describeCloseAll(closeSnapshot)} onConfirm={() => void handleCloseDisplayed()}
         onCancel={() => { setCloseSnapshot(null); closeButton.current?.focus(); }} />}
-      {error && <div role="alert" className="mx-4 mt-3 rounded border border-[var(--loss)] px-4 py-3 text-[12px] text-[var(--loss)]">{error}</div>}
-      {!positionsKnown && filtered.length > 0 && <div role="alert" className="mx-4 mt-3 rounded border border-[var(--border-strong)] px-4 py-3 text-[12px] text-[var(--warn)]">
+      {error && <div role="alert" className="mx-4 mt-3 rounded border border-[var(--loss)] px-bar-x py-bar-y text-[12px] text-[var(--loss)]">{error}</div>}
+      {!positionsKnown && filtered.length > 0 && <div role="alert" className="mx-4 mt-3 rounded border border-[var(--border-strong)] px-bar-x py-bar-y text-[12px] text-[var(--warn)]">
         Last received positions — the live feed is not up to date. Check the broker directly before acting. Batch close is unavailable until the book can be confirmed.
       </div>}
       {filtered.length === 0 ? <EmptyPositions brokerReady={brokerReady} positionsKnown={positionsKnown} filteredOut={scoped.length > 0} onReset={resetFilters} symbol={symbol} /> : (
@@ -414,10 +414,10 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
                 const active = col.key !== null && sort.key === col.key;
                 const Glyph = active ? sort.dir === 1 ? ChevronUp : ChevronDown : ArrowUpDown;
                 return <th key={col.label} scope="col" aria-label={col.label} aria-sort={active ? sort.dir === 1 ? 'ascending' : 'descending' : undefined}
-                  className={cn("whitespace-nowrap px-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]", col.numeric ? "text-right" : "text-left")}>
+                  className={cn("whitespace-nowrap px-cell-x text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]", col.numeric ? "text-right" : "text-left")}>
                   {col.key === null ? col.label : <button type="button"
                     onClick={() => { const key = col.key; if (key !== null) setSort((cur) => ({ key, dir: cur.key === key ? cur.dir === 1 ? -1 : 1 : key === 'symbol' || key === 'side' ? 1 : -1 })); }}
-                    title={`Sort by ${col.label}`} className="inline-flex min-h-touch items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+                    title={`Sort by ${col.label}`} className="inline-flex min-h-touch items-center gap-tight rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
                     {col.label}<Glyph size={11} aria-hidden className={active ? 'text-[var(--link)]' : 'opacity-50'} />
                   </button>}
                 </th>;
@@ -467,28 +467,28 @@ function PositionRow({
 
   return (
     <tr className="border-b border-[var(--border)] hover:bg-[var(--surface-hover)] transition-colors motion-reduce:transition-none">
-      <td className="px-3 py-2.5 font-semibold text-slate-200 whitespace-nowrap">
+      <td className="px-cell-x py-cell-y font-semibold text-slate-200 whitespace-nowrap">
         {pos.symbol}
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-cell-x py-cell-y">
         <SideBadge side={positionSide(pos)} />
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">
+      <td className="px-cell-x py-cell-y text-right tabular-nums text-slate-300">
         {finiteNumber(pos.size) ?? '—'}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">
+      <td className="px-cell-x py-cell-y text-right tabular-nums text-slate-300">
         {fmtPrice(pos.entry_price)}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-200 font-medium">
+      <td className="px-cell-x py-cell-y text-right tabular-nums text-slate-200 font-medium">
         {fmtPrice(pos.current_price)}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
+      <td className="px-cell-x py-cell-y text-right tabular-nums text-slate-500">
         {finiteNumber(pos.stop_loss) !== null && Number(pos.stop_loss) > 0 ? fmtPrice(pos.stop_loss) : '—'}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
+      <td className="px-cell-x py-cell-y text-right tabular-nums text-slate-500">
         {finiteNumber(pos.take_profit) !== null && Number(pos.take_profit) > 0 ? fmtPrice(pos.take_profit) : '—'}
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-cell-x py-cell-y">
         <div className="flex flex-col items-end gap-0.5">
           <PnlBadge value={pos.unrealized_pnl} />
           {pnlPct === null ? (
@@ -507,11 +507,11 @@ function PositionRow({
           )}
         </div>
       </td>
-      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+      <td className="px-cell-x py-cell-y text-slate-500 whitespace-nowrap">
         {fmtDateTime(pos.opened_at)}
       </td>
-      <td className="px-3 py-2.5">
-        <div className="flex items-center gap-1.5">
+      <td className="px-cell-x py-cell-y">
+        <div className="flex items-center gap-s2">
           <a
             href={`/positions/${encodeURIComponent(pos.id)}`}
             aria-label={`Inspect position ${pos.symbol} ${pos.id}`}

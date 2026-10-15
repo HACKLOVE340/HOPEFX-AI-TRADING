@@ -359,6 +359,20 @@
        token the density control can reach (owner decision, 2026-10-09). */
     --pad-chip-y: 2px;
     --pad-chip-x: 6px;
+    /* Record-table roles (owner ruling 2026-10-15, DENSITY-CANNOT-REACH): the
+       blotter's landed literals became these tokens with their ULTRA values
+       equal to the literals, so the default tier does not move one pixel and
+       the other tiers finally reach the blotter. Cells and bars scale (they
+       are the air of the table); controls and the tight gap stay identical at
+       every tier, the pill precedent above — a button or an icon-label pair
+       keeps its look while the air around it moves. */
+    --pad-cell-y: 14px;  /* data-cell vertical padding   (was py-2.5, 10px)  */
+    --pad-cell-x: 16px;  /* data-cell horizontal padding (was px-3,   12px)  */
+    --pad-bar-y:  16px;  /* chrome bar vertical padding  (was py-3,   12px)  */
+    --pad-bar-x:  20px;  /* chrome bar horizontal padding (was px-4,  16px)  */
+    --pad-control-y: 4px;  /* action-chip vertical       (was py-1,    4px)  */
+    --pad-control-x: 10px; /* action-chip horizontal     (was px-2.5, 10px)  */
+    --gap-tight:   4px;  /* icon-to-label, label-to-field (was gap-1,  4px)  */
 
     /* Radii and elevation. Border, fill, radius and shadow each say
        "separate object" — spend them by role rather than stamping one of
@@ -784,6 +798,13 @@
     --gap-grid:   10px;
     --pad-chip-y:  2px;
     --pad-chip-x:  6px;
+    --pad-cell-y: 14px;
+    --pad-cell-x: 16px;
+    --pad-bar-y:  16px;
+    --pad-bar-x:  20px;
+    --pad-control-y: 4px;
+    --pad-control-x: 10px;
+    --gap-tight:   4px;
     --lh-body:    1.5;
   }
 
@@ -803,6 +824,13 @@
     --gap-grid:    7px;
     --pad-chip-y:  2px;
     --pad-chip-x:  6px;
+    --pad-cell-y: 10px;
+    --pad-cell-x: 12px;
+    --pad-bar-y:  12px;
+    --pad-bar-x:  16px;
+    --pad-control-y: 4px;
+    --pad-control-x: 10px;
+    --gap-tight:   4px;
     --sp-4:        9px;
     --sp-5:       12px;
     --sp-6:       16px;
@@ -825,6 +853,13 @@
     --gap-grid:   16px;
     --pad-chip-y:  2px;
     --pad-chip-x:  6px;
+    --pad-cell-y: 20px;
+    --pad-cell-x: 20px;
+    --pad-bar-y:  20px;
+    --pad-bar-x:  26px;
+    --pad-control-y: 4px;
+    --pad-control-x: 10px;
+    --gap-tight:   4px;
     --sp-4:       14px;
     --sp-5:       20px;
     --sp-6:       26px;

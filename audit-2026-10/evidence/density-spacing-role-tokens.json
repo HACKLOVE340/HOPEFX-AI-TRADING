@@ -1,0 +1,72 @@
+{
+  "workstream": "DENSITY-CANNOT-REACH — the banked blotter/Backtest spacing literals",
+  "date": "2026-10-15",
+  "session": "arena/340fc2bc-hopefx-ai-trading continuation (post-WP-10)",
+  "owner_ruling": "New ultra-exact role tokens: add tokens whose ULTRA values equal the landed literals, convert the blotter/Backtest sites, shrink the ratchet. Nothing moves at the default tier. The nearest-token mapping that moves pixels was REJECTED. The owner retains a veto over individual tier values.",
+  "default_tier_note": "ultra is the app-wide default (PageSurface.densityFor, owner decision 2026-09-15), so 'nothing moves at the default tier' means the ultra values must equal the literals exactly. promax/comfortable movement is the point of the tokens, not a side effect.",
+  "tokens_added": {
+    "declared_in": "frontend/src/index.css :root + all three [data-density] blocks; frontend/tailwind.config.ts spacing keys cell-x, cell-y, bar-x, bar-y, control-x, control-y, tight",
+    "ladders_promax_ultra_comfortable": {
+      "--pad-cell-y": [14, 10, 20],
+      "--pad-cell-x": [16, 12, 20],
+      "--pad-bar-y": [16, 12, 20],
+      "--pad-bar-x": [20, 16, 26],
+      "--pad-control-y": [4, 4, 4],
+      "--pad-control-x": [10, 10, 10],
+      "--gap-tight": [4, 4, 4]
+    },
+    "ladder_rationale": "cell-y follows the pad-card ladder (the blotter's cells landed at exactly ultra's card padding); cell-x and bar-y follow sp-5's ladder; bar-x follows sp-6's; controls and the tight gap are IDENTICAL at every tier by the pill precedent (--pad-chip-x/y constant, owner decision 2026-10-09) — a button or an icon-label pair keeps its look while the air around it moves. Individual values are owner-vetoable."
+  },
+  "conversions": {
+    "frontend/src/components/panels/PositionsTable.tsx": {
+      "counted_literals_before": 54,
+      "converted": 53,
+      "declared_remainder": "gap-0.5 x1 — the 2px two-line cell stack gap; no honest token role equals 2px as a gap (chip-y is a padding role), and re-pointing it at a 4px token would move the default tier. It stays a counted literal and keeps the file in the record at 1.",
+      "map": {
+        "px-3 x12 (td x10, th, pagination button)": "px-cell-x (ultra 12 == literal)",
+        "py-2.5 x10 (td cells)": "py-cell-y (ultra 10)",
+        "py-2.5 x1 (close-all banner)": "py-card — existing token, ultra 10 exact; a banner is a card strip",
+        "px-4 x4 (toolbar, 2 alert strips, reset button)": "px-bar-x (ultra 16)",
+        "py-3 x3 (toolbar, 2 alert strips)": "py-bar-y (ultra 12)",
+        "px-2.5 py-1 x3 (action chips)": "px-control-x py-control-y (ultra 10/4)",
+        "px-1.5 py-0.5 x3 (badges)": "px-chip-x py-chip-y — existing pill tokens, 6/2 identical at EVERY tier",
+        "px-2 x3 (selects)": "px-s3 — sp-3 is 8px identical at every tier",
+        "gap-1 x4 (label stacks, sort-button icon)": "gap-tight (ultra 4)",
+        "gap-1.5 x1 (icon-to-text)": "gap-s2 — sp-2 is 6px identical at every tier",
+        "gap-2 x2 (button gaps)": "gap-s3 (8px, every tier)",
+        "gap-3 x1 (banner layout)": "gap-s5 (ultra 12 exact; 16/20 at the other tiers)",
+        "gap-x-3 gap-y-2 (toolbar grid gaps; NOT ratchet-counted — the regex only matches numeric p/px/py/gap)": "gap-x-s5 gap-y-s3 — same ultra values, now density-following"
+      }
+    },
+    "frontend/src/pages/Backtest.tsx": {
+      "counted_literals_before": 3,
+      "converted": 3,
+      "map": {
+        "grid gap-3 x2 (panel grids)": "grid gap-s5 (ultra 12 exact)",
+        "grid gap-2 x1 (stat grid)": "grid gap-s3 (8px, every tier)"
+      }
+    }
+  },
+  "ultra_exactness_check": {
+    "method": "a script parsed frontend/src/index.css itself (root + ultra blocks, falling back to root where ultra does not override) and compared every token that received a conversion against the literal's px value",
+    "result": "13/13 EXACT, 0 moving — pad-cell-y 10, pad-cell-x 12, pad-bar-y 12, pad-bar-x 16, pad-control-x 10, pad-control-y 4, pad-chip-x 6, pad-chip-y 2, gap-tight 4, sp-2 6, sp-3 8, sp-5 12, pad-card 10"
+  },
+  "ratchet": {
+    "script_change": "scripts/frontend_size_ratchet.py _TOKEN_RE extended to the full token-utility vocabulary (any padding/margin/gap prefix over every spacing key of tailwind.config.ts + the type-scale text utilities). The old list named seven classes and missed even px-card, so the report undercounted the direction the DENSITY-CANNOT-REACH entry measures. Report-only: the baseline never counted token utilities. The measured line in the register now reads 460 token-reading utilities (was undercounted before).",
+    "before": "1287 sizes / 97 files (PositionsTable 54, Backtest 3)",
+    "after": "1231 sizes / 96 files (PositionsTable 1, Backtest left the record at zero)",
+    "commands": "python scripts/frontend_size_ratchet.py --check (correctly refused first: a zeroed file must LEAVE the record) then --adopt then --check exit 0",
+    "ruff": "format unchanged, check clean on the edited script"
+  },
+  "verification": {
+    "typecheck": "npx tsc --noEmit clean",
+    "targeted_tests": "npx vitest run on the 12 test files that render PositionsTable or Backtest: 213/213 passed",
+    "full_suite": "npx vitest run: 4429/4429 passed (273 files, 503 s) — includes the a11y ledger, theme sweeps and the WP-10 suite landed earlier the same day",
+    "production_build": "npm run build clean; the shipped CSS (static/assets/index-dJJsKLM9.css) contains px-cell-x, py-cell-y, px-bar-x, px-control-x, gap-tight — Tailwind generates the new utilities from the config keys, and the backend serves static/ from disk so the :8000 preview carries the converted blotter",
+    "colour_ratchet": "untouched (no colour changed); 456/76 == baseline"
+  },
+  "not_run": [
+    "browser pixel pass across the three tiers (no headless Chromium in this sandbox): ultra-exactness is computed from the CSS source and the utilities are proven present in the shipped CSS, but the promax/comfortable tier movement — which is by design — has not been measured in a browser",
+    "conversion of numeric spacing literals in OTHER files: the ruling scoped this work to the blotter/Backtest bank; the remaining 1231 literals stay frozen by the ratchet"
+  ]
+}

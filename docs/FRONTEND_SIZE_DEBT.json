@@ -1,7 +1,7 @@
 {
  "_comment": "Inline `fontSize: <n>` and numeric Tailwind spacing utilities per file in frontend/src \u2014 the sizes the density control cannot reach, because a literal pixel is not in the cascade. This number may only FALL. A file that reaches zero must have its line DELETED rather than left at 0: an entry describing nothing is how a ratchet stops being one. See scripts/frontend_size_ratchet.py and, for how to retire a size safely, scripts/frontend_size_codemod.py --check.",
- "_reachable": "105 token-reading utilities against 189 inline fontSize and 1098 numeric spacing utilities. The first number is the one that should rise; it is recorded here as context and is NOT ratcheted.",
- "_total": 1287,
+ "_reachable": "460 token-reading utilities against 189 inline fontSize and 1042 numeric spacing utilities. The first number is the one that should rise; it is recorded here as context and is NOT ratcheted.",
+ "_total": 1231,
  "files": {
   "frontend/src/components/DataTable.tsx": 20,
   "frontend/src/components/EmptyState.tsx": 1,
@@ -24,7 +24,7 @@
   "frontend/src/components/panels/OrchestratorHealthGrid.tsx": 30,
   "frontend/src/components/panels/OrderBookDepth.tsx": 17,
   "frontend/src/components/panels/OrderEntryForm.tsx": 30,
-  "frontend/src/components/panels/PositionsTable.tsx": 54,
+  "frontend/src/components/panels/PositionsTable.tsx": 1,
   "frontend/src/components/panels/RiskDashboard.tsx": 23,
   "frontend/src/components/panels/SentimentGauge.tsx": 9,
   "frontend/src/components/terminal/AccountBar.tsx": 10,
@@ -56,7 +56,6 @@
   "frontend/src/pages/AIChartDashboard.tsx": 32,
   "frontend/src/pages/AdminPanel.tsx": 3,
   "frontend/src/pages/AutoHealDashboard.tsx": 3,
-  "frontend/src/pages/Backtest.tsx": 3,
   "frontend/src/pages/CopyTrading.tsx": 1,
   "frontend/src/pages/CorrelationDashboard.tsx": 5,
   "frontend/src/pages/CryptoCheckout.tsx": 4,

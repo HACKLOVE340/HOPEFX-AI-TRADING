@@ -350,6 +350,17 @@ const config: Config = {
         grid: 'var(--gap-grid)',
         'chip-x': 'var(--pad-chip-x)',
         'chip-y': 'var(--pad-chip-y)',
+        // Record-table roles (owner ruling 2026-10-15): cells and bars scale
+        // with the tier; controls and the tight gap keep their look at every
+        // tier, the pill precedent. Ultra values equal the literals the
+        // blotter landed with, so the default tier did not move.
+        'cell-x': 'var(--pad-cell-x)',
+        'cell-y': 'var(--pad-cell-y)',
+        'bar-x':  'var(--pad-bar-x)',
+        'bar-y':  'var(--pad-bar-y)',
+        'control-x': 'var(--pad-control-x)',
+        'control-y': 'var(--pad-control-y)',
+        'tight':  'var(--gap-tight)',
         // Safe-area aware spacing tokens
         'safe-top':    'env(safe-area-inset-top,    0px)',
         'safe-right':  'env(safe-area-inset-right,  0px)',

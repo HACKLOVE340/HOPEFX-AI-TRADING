@@ -84,8 +84,17 @@ _SIZE_RE = re.compile(r"fontSize:\s*[0-9]")
 _SPACE_RE = re.compile(r"\b(?:p|px|py|gap)-[0-9]+\b")
 
 # The utilities that DO read the token layer. Counted for the report, never
-# against the baseline: this is the number that should rise.
-_TOKEN_RE = re.compile(r"\b(p-card|p-row|gap-grid|text-body|text-value|text-title|text-label|text-micro)\b")
+# against the baseline: this is the number that should rise. The vocabulary is
+# every spacing key of tailwind.config.ts (the scale steps, the pad roles, the
+# record-table roles of the 2026-10-15 ruling) under any padding/margin/gap
+# prefix, plus the type-scale text utilities — the old list named seven
+# classes and missed even `px-card`, so the report undercounted the very
+# direction it exists to measure.
+_TOKEN_RE = re.compile(
+    r"\b(?:[pm][xytrbl]?|gap)-"
+    r"(?:s[1-8]|card|row|grid|chip-x|chip-y|cell-x|cell-y|bar-x|bar-y|control-x|control-y|tight)"
+    r"\b|\btext-(?:micro|label|body|value|title|head|hero)\b"
+)
 
 SCANNED_SUFFIXES = (".tsx",)
 

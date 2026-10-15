@@ -165,7 +165,7 @@ export default function Backtest() {
       subtitle="Run one strategy over a date range on this deployment's own price history. A run that cannot happen is refused with the reason, never returned as a zero-filled result."
       width="wide"
     >
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'minmax(280px, 1fr) 2fr' }}>
+      <div className="grid gap-s5" style={{ gridTemplateColumns: 'minmax(280px, 1fr) 2fr' }}>
         {/* ── the run form ─────────────────────────────────────────────── */}
         <section style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 14 }}>
           <h2 style={{ color: 'var(--text)', fontSize: 'var(--fs-title)', margin: '0 0 10px' }}>Run</h2>
@@ -194,7 +194,7 @@ export default function Backtest() {
 
           <div style={{ height: 10 }} />
           <label style={labelStyle} htmlFor="bt-start">Range</label>
-          <div className="grid gap-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          <div className="grid gap-s3" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <input id="bt-start" type="date" aria-label="Range start" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
             <input type="date" aria-label="Range end" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
           </div>
@@ -266,7 +266,7 @@ export default function Backtest() {
               <h2 style={{ color: 'var(--text)', fontSize: 'var(--fs-title)', margin: '0 0 8px' }}>
                 {shown.strategy} · {shown.symbol} · {shown.start_date} → {shown.end_date}
               </h2>
-              <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+              <div className="grid gap-s5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
                 <Metric
                   label="Total return"
                   value={`${shown.total_return_pct >= 0 ? '+' : ''}${shown.total_return_pct.toFixed(2)}`}
