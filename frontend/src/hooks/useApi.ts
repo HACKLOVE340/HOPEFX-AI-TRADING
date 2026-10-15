@@ -622,7 +622,13 @@ export const supportApi = {
 };
 
 export type AiCoreJobType = 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check';
-
+export type AiCoreRuntime = { configured: boolean; available: boolean };
+export type AiCoreTrustRoot = {
+  type: 'runner_commit_pinned_digest_allowlist';
+  version: 1;
+  allowlist_sha256: string;
+  runner_commit: string | null;
+};
 export type AiCoreExecutionKit = {
   job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo';
   kit_id: string;
@@ -637,8 +643,8 @@ export type AiCoreExecutionKit = {
 
 export type AiCoreJobCatalog = {
   jobs: unknown[];
-  runtime: { configured: boolean; available: boolean };
-  trust_root: { type: string; version: number; allowlist_sha256: string };
+  runtime: AiCoreRuntime;
+  trust_root: AiCoreTrustRoot;
   execution_kits: AiCoreExecutionKit[];
 };
 

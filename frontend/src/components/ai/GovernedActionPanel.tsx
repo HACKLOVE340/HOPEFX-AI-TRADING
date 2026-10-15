@@ -28,6 +28,8 @@ const EXPECTED_KITS = {
   monte_carlo: { kit_id: 'monte_carlo:v1.0.0', handler_sha256: 'a6f0885f0d3945dc4debc83b63d9ce8b889788ddd7062093b11257d8a487078c', contract_sha256: '0a7acac451fd45292b39574a8d4bdb5307ec7818a71221a948d30aca131c784c', artifact_name: 'monte-carlo-result.json', parameters: { runs: 200, seed: 42 } },
 } as const;
 const KIT_SOURCE_REVISION = '2412e62056a82a0048049c63861196cc15131621';
+const EXPECTED_ALLOWLIST_SHA256 = 'bf0a45c36617448341065c4361bfc39ff46ec393f6579ae7da22786fb4afb827';
+const RUNNER_COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const KIT_JOB_TYPES = Object.keys(EXPECTED_KITS) as Array<keyof typeof EXPECTED_KITS>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,7 +46,9 @@ function isMatchingCatalog(value: unknown): value is AiCoreJobCatalog {
   if (!isRecord(value) || !Array.isArray(value.jobs) || !Array.isArray(value.execution_kits)) return false;
   if (!isRecord(value.runtime) || typeof value.runtime.configured !== 'boolean' || typeof value.runtime.available !== 'boolean') return false;
   if (value.runtime.available && !value.runtime.configured) return false;
-  if (!isRecord(value.trust_root) || value.trust_root.type !== 'runner_commit_pinned_digest_allowlist' || value.trust_root.version !== 1 || typeof value.trust_root.allowlist_sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(value.trust_root.allowlist_sha256)) return false;
+  if (!isRecord(value.trust_root) || value.trust_root.type !== 'runner_commit_pinned_digest_allowlist' || value.trust_root.version !== 1 || value.trust_root.allowlist_sha256 !== EXPECTED_ALLOWLIST_SHA256) return false;
+  const runnerCommit = value.trust_root.runner_commit;
+  if (value.runtime.configured === false ? runnerCommit !== null : typeof runnerCommit !== 'string' || !RUNNER_COMMIT_PATTERN.test(runnerCommit)) return false;
   if (value.execution_kits.length !== KIT_JOB_TYPES.length) return false;
   const seen = new Set<string>();
   return value.execution_kits.every((candidate) => {
@@ -122,6 +126,7 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
   const selectedKit = catalogMatches && isKitJob
     ? catalog.execution_kits.find((kit) => kit.job_type === jobType)
     : undefined;
+  const selectedTrustRoot = catalogMatches ? catalog.trust_root : undefined;
   const runnerReady = runtime?.configured === true && runtime.available === true;
   const submitDisabled = !approvalRef.trim() || !operatorId || busy !== null || typeof aiCoreApi.submitJob !== 'function' ||
     !catalogLoaded || Boolean(catalogError) || !catalogMatches || !runnerReady;
@@ -155,6 +160,7 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
       <p role="status" style={{ margin: '0 0 10px', color: 'var(--text-dim)' }}>
         Runner configured: {runtime ? (runtime.configured ? 'Yes' : 'No') : 'Unknown'} · Runner available: {runtime ? (runtime.available ? 'Yes' : 'No') : 'Unknown'}
       </p>
+      {catalogMatches && selectedTrustRoot && <p style={{ margin: '0 0 10px', color: 'var(--text-dim)', overflowWrap: 'anywhere' }}>Verified runner commit: {selectedTrustRoot.runner_commit ?? 'Not configured'} · Allowlist SHA-256: {selectedTrustRoot.allowlist_sha256}</p>}
       {catalogError && <p role="alert" style={{ color: 'var(--failed)', margin: '0 0 10px' }}>{catalogError}</p>}
       {!catalogError && catalogLoaded && !catalogMatches && <p role="alert" style={{ color: 'var(--failed)', margin: '0 0 10px' }}>The job catalog is unavailable or does not match the approved fixed-kit identity; submissions are disabled.</p>}
       {!catalogError && catalogLoaded && catalogMatches && !runnerReady && <p role="alert" style={{ color: 'var(--failed)', margin: '0 0 10px' }}>{unavailableReason}</p>}
@@ -170,6 +176,8 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
           <dl style={{ margin: '8px 0 0', display: 'grid', gridTemplateColumns: 'max-content minmax(0,1fr)', gap: '4px 10px', color: 'var(--text-dim)' }}>
             <dt>Kit ID</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{selectedKit.kit_id}</dd>
             <dt>Source revision</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{selectedKit.source_revision}</dd>
+            <dt>Runner commit</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{selectedTrustRoot?.runner_commit ?? 'Not configured'}</dd>
+            <dt>Allowlist SHA-256</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{selectedTrustRoot?.allowlist_sha256}</dd>
             <dt>Handler SHA-256</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{selectedKit.handler_sha256}</dd>
             <dt>Contract SHA-256</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{selectedKit.contract_sha256}</dd>
             <dt>Artifact</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{selectedKit.artifact_name}</dd>

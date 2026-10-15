@@ -14,10 +14,12 @@ const data = {
 } as DefensiveIntelligenceData;
 
 const SOURCE_REVISION = '2412e62056a82a0048049c63861196cc15131621';
+const RUNNER_COMMIT = '0123456789abcdef0123456789abcdef01234567';
+const ALLOWLIST_SHA256 = 'bf0a45c36617448341065c4361bfc39ff46ec393f6579ae7da22786fb4afb827';
 const catalog = {
   jobs: [],
   runtime: { configured: true, available: true },
-  trust_root: { type: 'runner_commit_pinned_digest_allowlist', version: 1, allowlist_sha256: 'a'.repeat(64) },
+  trust_root: { type: 'runner_commit_pinned_digest_allowlist', version: 1, allowlist_sha256: ALLOWLIST_SHA256, runner_commit: RUNNER_COMMIT },
   execution_kits: [
     { job_type: 'report', kit_id: 'report:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '243adda9d14c65ba2073a0ddff2ab42605de7179dbf71009be610472c1976dde', contract_sha256: '43bb78b59f4a11bc29d3953d21fab18141a8640094a47e6b85c85a53664c63bd', artifact_name: 'report-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { periods: 12 } },
     { job_type: 'backtest', kit_id: 'backtest:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45', contract_sha256: '477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9', artifact_name: 'backtest-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { lookback: 3, fee_rate: 0.001 } },
@@ -67,6 +69,8 @@ describe('governed AI Core action panel', () => {
     expect(screen.getByRole('note')).toHaveTextContent(/synthetic-only demo fixture/i);
     expect(screen.getByRole('note')).toHaveTextContent(/not market evidence/i);
     await user.click(screen.getByText('Full kit identity and digests'));
+    expect(screen.getByText(RUNNER_COMMIT)).toBeTruthy();
+    expect(screen.getByText(ALLOWLIST_SHA256)).toBeTruthy();
     expect(screen.getByText('98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45')).toBeTruthy();
     expect(screen.getByText('477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9')).toBeTruthy();
   });
@@ -75,7 +79,7 @@ describe('governed AI Core action panel', () => {
     { runtime: { configured: false, available: false }, status: /Runner configured: No · Runner available: No/, reason: /runner is not configured/i },
     { runtime: { configured: true, available: false }, status: /Runner configured: Yes · Runner available: No/, reason: /runner is configured but unavailable/i },
   ])('keeps submit disabled when runner state is $runtime', async ({ runtime, status, reason }) => {
-    vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: { ...catalog, runtime } } as never);
+    vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: { ...catalog, runtime, trust_root: { ...catalog.trust_root, runner_commit: runtime.configured ? RUNNER_COMMIT : null } } } as never);
     render(<GovernedActionPanel data={data} />);
     await screen.findByText(status);
     await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
@@ -94,6 +98,28 @@ describe('governed AI Core action panel', () => {
   it('rejects a mismatched catalog and keeps submission disabled', async () => {
     const changed = { ...catalog, execution_kits: catalog.execution_kits.map((kit) => kit.job_type === 'report' ? { ...kit, handler_sha256: '0'.repeat(64) } : kit) };
     vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: changed } as never);
+    render(<GovernedActionPanel data={data} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/does not match the approved fixed-kit identity/i);
+    await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
+    expect(screen.getByRole('button', { name: 'Submit job' })).toBeDisabled();
+  });
+
+  it.each([
+    { label: 'missing', trust_root: { ...catalog.trust_root, allowlist_sha256: undefined } },
+    { label: 'mismatched', trust_root: { ...catalog.trust_root, allowlist_sha256: 'a'.repeat(64) } },
+  ])('rejects a $label allowlist digest and keeps submission disabled', async ({ trust_root }) => {
+    vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: { ...catalog, trust_root } } as never);
+    render(<GovernedActionPanel data={data} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/does not match the approved fixed-kit identity/i);
+    await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
+    expect(screen.getByRole('button', { name: 'Submit job' })).toBeDisabled();
+  });
+
+  it.each([
+    { label: 'missing', runner_commit: null },
+    { label: 'malformed', runner_commit: '0123456789ABCDEF0123456789abcdef01234567' },
+  ])('rejects a $label runner commit when the runner claims availability', async ({ runner_commit }) => {
+    vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: { ...catalog, trust_root: { ...catalog.trust_root, runner_commit } } } as never);
     render(<GovernedActionPanel data={data} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/does not match the approved fixed-kit identity/i);
     await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
