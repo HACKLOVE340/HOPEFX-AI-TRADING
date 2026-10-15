@@ -533,7 +533,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
               <div style={{
                 maxWidth: '78%',
                 background: own ? 'var(--accent-soft)' : 'var(--raised)',
-                border: `1px solid ${own ? '#1e4a7f' : t.failed ? 'var(--warn)' : '#243b5a'}`,
+                border: `1px solid ${own ? 'rgb(var(--link-rgb) / 0.5)' : t.failed ? 'var(--warn)' : 'var(--border-strong)'}`,
                 borderRadius: own ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
                 padding: pad, fontSize: fs, color: 'var(--text)', lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
               }}>

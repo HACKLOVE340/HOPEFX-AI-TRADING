@@ -1643,6 +1643,14 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/audit/ELITE_WORKSPACE_STANDARDS.md"
+tier = "T2"
+subject = "elite_workspace_standards"
+owner = "hacklove340"
+state = "active"
+note = "Design research corpus distilled into per-page-family standards (owner directive C, 2026-10-15). Grows toward 100+ sources."
+
+[[document]]
 path = "docs/audit/FIX_PHASES.md"
 tier = "T2"
 subject = "fix_phases"
@@ -1715,6 +1723,14 @@ tier = "T3"
 subject = "slice2_manifest"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/audit/STEP_UP_AUTHORIZATION.md"
+tier = "T2"
+subject = "step_up_authorization_runbook"
+owner = "hacklove340"
+state = "active"
+note = "Operator runbook for stepped-up authorization (F-78): the HOPEFX_STEP_UP policy table, the challenge/verify/execute round trips, every named refusal and what it means, the explicit non-claims of the emulated matcher, and where the ledger records live. A test asserts this document exists and still describes the mechanism, so it cannot drift from the code silently."
 
 [[document]]
 path = "docs/audit/TODO.md"
@@ -1869,14 +1885,6 @@ subject = "wp12_alert_to_incident_prototype_brief"
 owner = "hacklove340"
 state = "active"
 note = "Review brief for the WP-12 alert-to-incident flow prototype beside it (the throwaway traversable artefact awaiting the owner's approval): the screens, the fixture provenance, and the frames the traversal harness checks. Restored with the prototype at b0f51ac after the directory was deleted against the do-not-delete rule; registered here because a document on disk with no registry entry is a blocking finding, which is how the omission was found."
-
-[[document]]
-path = "docs/audit/STEP_UP_AUTHORIZATION.md"
-tier = "T2"
-subject = "step_up_authorization_runbook"
-owner = "hacklove340"
-state = "active"
-note = "Operator runbook for stepped-up authorization (F-78): the HOPEFX_STEP_UP policy table, the challenge/verify/execute round trips, every named refusal and what it means, the explicit non-claims of the emulated matcher, and where the ledger records live. A test asserts this document exists and still describes the mechanism, so it cannot drift from the code silently."
 
 [[document]]
 path = "docs/ci_cd_pipeline.md"

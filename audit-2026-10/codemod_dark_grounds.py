@@ -109,23 +109,13 @@ RGBA_RE = re.compile(r"rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*
 PINS: list[tuple[str, str, str]] = [
     ("frontend/src/components/CandleChart.tsx", "#1e293b", "canvas: lightweight-charts cannot read var()"),
     ("frontend/src/components/LineChart.tsx", "#ffffff", "canvas: chart background"),
-    ("frontend/src/components/charts/AIChart.tsx", "#ffb800", "canvas: chart line colours"),
     ("frontend/src/components/charts/EquityCurveChart.tsx", "rgba(0,212,255", "canvas: area gradient"),
     ("frontend/src/components/QRCode.tsx", "#1e293b", "canvas: QR renderer defaults (inverted QR still scans)"),
     ("frontend/src/pages/settings/AccessibilitySection.tsx", "#0077bb", "colour_blind_palette: Okabe-Ito values"),
-    (
-        "frontend/src/components/GlobalAttackMap.tsx",
-        "#1e293b",
-        "map_chrome: Leaflet controls over an always-dark basemap",
-    ),
     # RETIRED 2026-10-15: VisualIntelligenceWorkspaces.tsx no longer contains
     # #20304a (its panels were tokenised) — the script's own --check demanded
     # this pin's deletion.
-    ("frontend/src/components/ai/GenerationWorkbench.tsx", "#20304a", "dark_panel_aesthetic"),
-    ("frontend/src/components/ai/AIChat.tsx", "#1e4a7f", "dark_panel_aesthetic: own-message bubble"),
     ("frontend/src/pages/Trading.tsx", "#00e67630", "canvas: lightweight-charts candle colours"),
-    ("frontend/src/pages/TermsAndRiskDisclosure.tsx", "rgba(15,23,42", "page_band: deliberate dark band, inks walked"),
-    ("frontend/src/components/GlobalAttackMap.tsx", "rgba(15,23,42", "map_chrome: dark controls over the basemap"),
     ("frontend/src/components/charts/EquityCurveChart.tsx", "rgba(255,59,92", "canvas: drawdown series colour"),
     ("frontend/src/pages/Dashboard.tsx", "topColor", "canvas: area series options beside DOM styles"),
     ("frontend/src/pages/PnLDashboard.tsx", "topColor", "canvas: area series options beside DOM styles"),

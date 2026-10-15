@@ -46,11 +46,11 @@ const LITERALS: Record<string, string> = {
 
 /** relative path -> literal -> why it stays. */
 export const PINNED: Record<string, Record<string, string>> = {
-  'components/GlobalAttackMap.tsx': {
-    '#1e293b': 'Leaflet popup chrome over the dark basemap; the tiles are the ground',
-    '#334155': 'popup border — same chrome',
-    '#f1f5f9': 'popup ink — same chrome',
-  },
+  // 2026-10-15 owner ruling ("when light is on, no dark-theme colour should be
+  // present"): the Leaflet chrome pins for GlobalAttackMap were retired with
+  // the literals — popups, zoom controls and attribution now read the token
+  // layer, and only the TILE FILTER differs per theme (night-glass in dark,
+  // unfiltered in light). The map is no longer an always-dark hole.
   // F-111 owner ruling: the AI command-centre panel family, the shared
   // workspaces panel and the hub hull no longer keep dark literals — they
   // follow the theme like every other surface, so their pins were retired

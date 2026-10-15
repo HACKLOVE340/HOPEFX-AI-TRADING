@@ -18,6 +18,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import type { Map as LeafletMap, Marker as LeafletMarker, Icon as LeafletIconType } from 'leaflet';
+import { useTheme } from './ThemeContext';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -89,6 +90,7 @@ export const GlobalAttackMap: React.FC<GlobalAttackMapProps> = ({
   loading = false,
   height = 420,
 }) => {
+  const { theme } = useTheme();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markersRef = useRef<Map<string, LeafletMarker>>(new Map());
@@ -196,7 +198,7 @@ export const GlobalAttackMap: React.FC<GlobalAttackMapProps> = ({
 
       <div data-surface="ai" style={{ position: 'relative', height }}>
         {/* Leaflet CSS injected inline so no separate import is needed */}
-        <style>{LEAFLET_CSS}</style>
+        <style>{leafletCss(theme === 'dark')}</style>
 
         <div ref={mapContainerRef} style={{ width: '100%', height: '100%', borderRadius: 8 }} />
 
@@ -279,7 +281,7 @@ const overlayStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  background: 'rgba(15,23,42,0.6)',
+  background: 'rgb(var(--bg-rgb) / 0.6)',
   borderRadius: 8,
   zIndex: 1000,
 };
@@ -309,15 +311,23 @@ const dotStyle: React.CSSProperties = {
 };
 
 // ── Minimal Leaflet CSS (inlined to avoid separate import) ────────────────────
+//
+// Themed: the chrome used to be fixed dark-navy over a filter-darkened
+// basemap, so the map stayed a dark hole under the light theme. Everything
+// now reads the token layer; only the TILE FILTER differs per theme — dark
+// mode keeps the desaturated night-glass look, light mode shows the map
+// unfiltered so the page is genuinely light.
 
-const LEAFLET_CSS = `
-.leaflet-container{height:100%;width:100%;background:#0f172a}
-.leaflet-tile{filter:brightness(0.7) saturate(0.5)}
-.leaflet-popup-content-wrapper{background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,0.5)}
-.leaflet-popup-tip{background:#1e293b}
+function leafletCss(dark: boolean): string {
+  return `
+.leaflet-container{height:100%;width:100%;background:var(--bg)}
+.leaflet-tile{filter:${dark ? 'brightness(0.7) saturate(0.5)' : 'none'}}
+.leaflet-popup-content-wrapper{background:var(--raised);color:var(--text);border:1px solid var(--border-strong);border-radius:8px;box-shadow:0 4px 20px ${dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.18)'}}
+.leaflet-popup-tip{background:var(--raised)}
 .leaflet-popup-close-button{color:var(--text-muted)!important}
-.leaflet-control-zoom a{background:#1e293b;color:#f1f5f9;border-color:#334155}
-.leaflet-control-zoom a:hover{background:#334155}
-.leaflet-control-attribution{background:rgba(15,23,42,0.7)!important;color:var(--text-muted)!important;font-size:9px}
+.leaflet-control-zoom a{background:var(--raised);color:var(--text);border-color:var(--border-strong)}
+.leaflet-control-zoom a:hover{background:var(--surface-hover)}
+.leaflet-control-attribution{background:rgb(var(--bg-rgb) / 0.7)!important;color:var(--text-muted)!important;font-size:9px}
 .leaflet-control-attribution a{color:var(--text-muted)}
 `;
+}

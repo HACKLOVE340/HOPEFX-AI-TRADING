@@ -36,14 +36,18 @@ const COLOR = {
   warn: 'var(--degraded)',
   bad: 'var(--failed)',
   info: 'var(--link)',
-  muted: '#70809a',
+  muted: 'var(--text-muted)',
   text: 'var(--text)',
-  dim: '#a7b5c9',
+  dim: 'var(--text-dim)',
 } as const;
 
+// Themed panel: the gradient used to be a fixed dark-navy ground and border,
+// which stayed dark under the light theme — the "light mode but colours
+// don't change" class of defect. Raised→surface in the theme's own rgb
+// triplets keeps the depth cue and follows the theme.
 const panel: React.CSSProperties = {
-  background: 'linear-gradient(145deg, rgba(16,25,42,.96), rgba(10,16,28,.96))',
-  border: '1px solid #20304a',
+  background: 'linear-gradient(145deg, rgb(var(--raised-rgb) / .96), rgb(var(--surface-rgb) / .96))',
+  border: '1px solid var(--border-strong)',
   borderRadius: 12,
   padding: 16,
 };
@@ -357,7 +361,7 @@ export const GenerationWorkbench: React.FC = () => {
             // overflow by 20px and scroll the page sideways on a narrow screen.
             width: '100%', boxSizing: 'border-box',
             resize: 'vertical', background: 'var(--surface)',
-            border: '1px solid #1e2d44', borderRadius: 8, padding: 10,
+            border: '1px solid var(--border-strong)', borderRadius: 8, padding: 10,
             color: COLOR.text, fontSize: 'var(--fs-body)', lineHeight: 1.5, fontFamily: 'inherit',
           }}
         />

@@ -18,7 +18,8 @@
 import React, {
   useEffect, useRef, useState, useCallback, useMemo,
 } from 'react'
-import { tokenColor } from '../../lib/tokenColor';
+import { tokenColor, resolvePaint } from '../../lib/tokenColor';
+import { useTheme } from '../ThemeContext';
 import {
   createChart, IChartApi, ISeriesApi,
   CandlestickSeries, LineSeries, HistogramSeries, LineStyle,
@@ -74,7 +75,7 @@ function regimeColor(r?: string): string {
   const l = r.toLowerCase();
   if (l.includes('bull') || l.includes('trend_up'))   return tokenColor('--bull');
   if (l.includes('bear') || l.includes('trend_down')) return tokenColor('--bear');
-  if (l.includes('range') || l.includes('chop'))      return '#ffb800';
+  if (l.includes('range') || l.includes('chop'))      return tokenColor('--warn');
   return tokenColor('--accent');
 }
 
@@ -86,8 +87,8 @@ function dirColor(d?: string): string {
 
 function confColor(c: number): string {
   if (c >= 0.75) return tokenColor('--bull');
-  if (c >= 0.55) return '#ffb800';
-  return '#ff6b35';
+  if (c >= 0.55) return tokenColor('--warn');
+  return tokenColor('--loss');
 }
 
 function computeMA(candles: OHLCVCandle[], period: number): { time: UTCTimestamp; value: number }[] {
@@ -139,6 +140,10 @@ export function AIChart({
   showBranding = false,
   className,
 }: AIChartProps) {
+  // Theme-aware: price lines and canvas colours are painted once per effect
+  // run, so a theme switch must re-run them (tokenColor's cache is already
+  // invalidated by ThemeContext — this dep makes the chart actually repaint).
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const candleRef    = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -236,7 +241,11 @@ export function AIChart({
       volRef.current    = null;
       maRef.current     = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // theme in deps: the canvas is painted once at init — a theme switch
+    // rebuilds the chart so background/grid/candles follow the palette
+    // (same pattern as CandleChart). The data effect below re-runs too and
+    // repopulates the fresh series.
+  }, [theme]);
 
   // ── Load OHLCV on symbol/timeframe change + periodic refresh ──────────────
 
@@ -280,10 +289,12 @@ export function AIChart({
           open: c.open, high: c.high, low: c.low, close: c.close,
         })));
 
+        const volUp = resolvePaint('rgb(var(--bull-rgb) / 0.3)');
+        const volDn = resolvePaint('rgb(var(--bear-rgb) / 0.3)');
         volRef.current?.setData(sorted.map((c) => ({
           time:  toUTC(c.timestamp),
           value: c.volume ?? 0,
-          color: c.close >= c.open ? '#00e67630' : '#ff174430',
+          color: c.close >= c.open ? volUp : volDn,
         })));
 
         maRef.current?.setData(computeMA(sorted, 20));
@@ -299,7 +310,9 @@ export function AIChart({
         setBarNotice(null);
       })
       .finally(() => { if (initial) setLoading(false); });
-  }, [symbol, timeframe, hydrated, isAuth]);
+    // theme in deps: after a theme rebuild the fresh series must be repainted,
+    // and the volume colours are resolved per-run from the live palette.
+  }, [symbol, timeframe, hydrated, isAuth, theme]);
 
   useEffect(() => {
     loadOhlcv(true);
@@ -375,14 +388,14 @@ export function AIChart({
     if (aiResult.take_profit) addLine(aiResult.take_profit, tokenColor('--bull'), 'TP');
 
     if (aiResult.entry_zone) {
-      addLine(aiResult.entry_zone[0], '#ffb800', 'Entry Lo', LineStyle.Dotted);
-      addLine(aiResult.entry_zone[1], '#ffb800', 'Entry Hi', LineStyle.Dotted);
+      addLine(aiResult.entry_zone[0], tokenColor('--warn'), 'Entry Lo', LineStyle.Dotted);
+      addLine(aiResult.entry_zone[1], tokenColor('--warn'), 'Entry Hi', LineStyle.Dotted);
     }
 
     aiResult.key_levels?.forEach((lvl, i) => {
       addLine(lvl, tokenColor('--text-muted'), `L${i + 1}`, LineStyle.Dotted);
     });
-  }, [aiResult]);
+  }, [aiResult, theme]);
 
   // ── Run AI analysis ────────────────────────────────────────────────────────
 

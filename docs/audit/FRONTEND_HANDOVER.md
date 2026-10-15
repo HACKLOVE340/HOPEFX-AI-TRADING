@@ -602,3 +602,127 @@ Recorded because each cost real time and each is easy to repeat.
 | The size codemod | `scripts/frontend_size_codemod.py` |
 | The colour codemod | `scripts/frontend_token_codemod.py` |
 | The plan this came from | `docs/audit/plans/2026-09-15-frontend-ultra.md` |
+
+---
+
+## Checkpoint 2026-10-15 (evening) — theme unified, light-mode sweep begun, elite-standard directive in force
+
+**Read this first if you are picking up mid-flight.** Everything above still
+stands; this section is the newest truth.
+
+### Owner directives now in force (verbatim intent, condensed)
+
+- **A (product work, not docs):** every page must work like a production page;
+  named pages (Settings, light mode, AI megapage, Backtest all-symbols, Master
+  Control, Orders, Super Admin) are EXAMPLES — the standard applies to ALL 106
+  routes. Nothing is "FIXED" without live, real-time confirmation in the
+  running app. Brutal debugging, frontend AND backend.
+- **B (bops-parity blueprint):** the AI hub must grow into the three-repo trust
+  model (control plane / bounded job runner / execution kits), one action
+  lifecycle (drafted→normalized→policy_checked→approval→executing→…→reconciled),
+  a capability registry, and TRUTHFUL status labels (measured / configured /
+  available / not available — never imply a feature from an import). First
+  vertical slice: the AI Hub job console. Live trading ALWAYS additionally
+  passes safety kernel + gate + reconciliation. No general shell, no
+  model-written executable code as a default capability.
+- **C (elite standard, 2026-10-15 latest):** after every page, ask: is this how
+  it should work — a professional, comprehensive, institutional-grade workspace
+  with top-tier depth? Research broadly (TradingView, Bloomberg Terminal,
+  IBKR, OpenBB, Kraken Pro, Binance, Linear/Datadog-class admin design, 100+
+  sources) and combine into one elite surface per page. Light mode must be
+  FULLY light — no dark-theme colour may remain when light is on (and vice
+  versa: dark surfaces stay coherent in dark). Every page OPERATIONAL — a page
+  that merely redirects is not doing its job. Add tasteful motion/animation.
+  AI pages must announce themselves as AI; the AI assistant must recognise each
+  user and their role. DELETE NOTHING — every existing feature has a purpose;
+  redesigns reorganise and preserve.
+
+### What landed this session (all pushed to the Arena branch, remote-verified)
+
+- `1707e3a3` — **Light mode: one theme authority.** The Settings Appearance
+  section ran a parallel theme system (own storage key, inline `--bg/--surface/
+  --text` root styles outranking the whole `[data-theme="light"]` block, no
+  ThemeContext sync, no canvas-cache invalidation). ThemeContext now stores the
+  PREFERENCE (dark|light|system) under `hopefx-theme`, resolves 'system' via
+  live matchMedia subscription, applies `data-theme` synchronously, and
+  invalidates the token cache. AppearanceSection drives it via `setPreference`.
+  Backend GET/POST `/api/settings/appearance` verified live (round-trips
+  dark→light→system→dark). Regression suite:
+  `src/test/appearance_section_one_theme_authority.test.tsx` (6 tests).
+- Light-mode literal sweep (same working tree as this checkpoint): the six
+  remaining "deliberately dark" surfaces now follow the theme —
+  `GenerationWorkbench` panel ground/border/inks, `AIChat` message-bubble
+  borders, `AIChart` (warn/loss colours tokenised; chart + data effects now
+  take `theme` in deps so canvas repaints on switch; volume bars use
+  `resolvePaint('rgb(var(--bull-rgb)/0.3)')`), `TermsAndRiskDisclosure` sticky
+  header band, `GlobalAttackMap` (all Leaflet chrome tokenised; the tile filter
+  is the only per-theme branch: night-glass in dark, unfiltered in light).
+  Their pins were retired in BOTH registers (`audit-2026-10/codemod_dark_
+  grounds.py` PINS + `dark_grounds_map.json`, and the PINNED dict in
+  `src/test/theme_literals.test.ts`). Colour ratchet: **456→425 literals,
+  77→74 files** this session; baseline adopted, `--check` clean.
+
+### Platform census results (harness scripts in /tmp — recreate from this recipe)
+
+- **Routes:** App.tsx = 106 `<Route path>` entries → 78 components; element form
+  is `wrap(gated('perm', <Component />))`. Parse with a multi-line regex over
+  `<Route\b([^>]*?)/?>`, last capitalised JSX tag = component.
+- **Links:** every `to=`/`href=`/`navigate(` target in frontend/src resolves
+  against the route table — **0 dead links** (segment-wise match; `:param`
+  matches any segment, splat matches all).
+- **Endpoints:** 743 endpoint literals across all named API surfaces
+  (`api`, `tradingApi`, `mlApi`, `superadminApi`, … in `hooks/useApi.ts`) all
+  map to live backend routes in `/openapi.json` — **0 structural 404s**.
+  Matching rules that matter: axios baseURL adds `/api`; template literals
+  (`${id}`) and string concatenation append path params at runtime (a frontend
+  literal may legitimately match a deeper backend path); FastAPI trailing-slash
+  routes 307-redirect.
+
+### Environment (sandbox re-provisions between turns — ALWAYS re-verify first)
+
+- Backend: uvicorn `app:app` on 0.0.0.0:8000 (PATH=.venv/bin, PYTHONPATH=repo
+  root, APP_ENV=development, RATE_LIMIT_DEFAULT_ENABLED=false, ephemeral
+  SECURITY_JWT_SECRET). Redis on 127.0.0.1:6379 with requirepass from `.env`
+  (redislite orphan pattern: launcher exits with AuthenticationError but the
+  server survives — verify with redis-py + the .env password; do NOT relaunch).
+- `.venv` = requirements-ci minus hdwallet, plus hdwallet --no-deps,
+  pre-commit, redislite, ib_insync 0.9.86, torch 2.14.1+cu130. Frontend
+  node_modules complete; `static/` built by vite (gitignored — rebuild after
+  frontend changes: `cd frontend && npm run build`).
+- Logins (passwords in `.env`, read programmatically, NEVER print):
+  superadmin@hopefx.io (BOOTSTRAP_SUPERADMIN_PASSWORD), admin@hopefx.io,
+  trader@hopefx.io. Login: POST `/api/auth/login` `{email,password}` →
+  `{access_token}`. Authenticated endpoints 503 fail-closed without Redis.
+- yfinance circuits are OPEN by design (no external market hosts in the
+  sandbox) — pages must degrade honestly; that degradation is itself auditable.
+
+### The queue (owner-standard, in order)
+
+1. **Live page sweep:** for each of the 78 components — jsdom render-smoke
+   (crash/blank detection), live GET of its endpoints with a real token,
+   essay-page heuristic (prose where a working control belongs). Fix what fails.
+2. **Backtest ALL available symbols** (owner-named; enumerate the backend
+   symbol universe, not a hardcoded list).
+3. **Orders, Master Control, Super Admin** — operate each control live; no
+   dead clicks, no wrong redirects.
+4. **AI megapage split** — the AI route crams 6–9 pages into one; split into
+   proper surfaces WITHOUT deleting any capability (owner: everything serves a
+   purpose). AI pages must self-identify as AI; assistant greets the user by
+   name and role (identity is in the token/user record — wire it).
+5. **Elite redesign pass** per directive C, page family by page family, with
+   the research corpus (see docs/audit/ELITE_WORKSPACE_STANDARDS.md when it
+   exists — being built from the TradingView/Bloomberg/OpenBB/IBKR study).
+6. **Motion pass:** tasteful animation on state transitions, page enters,
+   alert pulses — never on repeated-action tools (TradingView lesson: muscle
+   memory beats visual tidiness in hot paths).
+7. **AI-hub bops-parity Phase 0 + job-console slice** per directive B.
+
+### Verification protocol (non-negotiable)
+
+Reproduce → fix → test → **confirm live** (real HTTP against :8000, real jsdom
+render, owner's browser preview for visual claims) → commit with gates →
+verify the remote tip moved. Never claim a historical test was rerun. Report
+actual commands and outcomes. `git commit` runs pre-commit gates: colour
+ratchet, size ratchet, pin sweeps — a decreasing literal count must be banked
+with `scripts/frontend_colour_ratchet.py --adopt` in the SAME commit; stale
+pins must be retired in the SAME commit (both registers).

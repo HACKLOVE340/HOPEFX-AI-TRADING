@@ -87,12 +87,13 @@ const AppearanceSection: React.FC = () => {
   }, []);
 
   const update = useCallback((patch: Partial<AppearanceSettings>) => {
-    setForm((prev) => {
-      const next = { ...prev, ...patch };
-      apply(next);
-      return next;
-    });
-  }, [apply]);
+    // Computed OUTSIDE the setForm updater: apply() drives ThemeContext, and a
+    // setState of another component inside a render-phase updater is a React
+    // error ("Cannot update a component while rendering a different one").
+    const next = { ...form, ...patch };
+    setForm(next);
+    apply(next);
+  }, [form, apply]);
 
   const handleSave = async () => {
     setSaving(true);

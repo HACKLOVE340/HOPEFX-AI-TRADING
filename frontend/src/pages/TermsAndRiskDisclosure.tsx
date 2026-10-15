@@ -296,7 +296,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   header: {
     borderBottom: '1px solid var(--border)',
-    background: 'rgba(15,23,42,0.95)',
+    background: 'rgb(var(--bg-rgb) / 0.95)',
     position: 'sticky',
     top: 0,
     zIndex: 100,

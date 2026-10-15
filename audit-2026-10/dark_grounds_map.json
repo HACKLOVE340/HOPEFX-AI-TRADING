@@ -70,11 +70,6 @@
    "reason": "canvas: chart background"
   },
   {
-   "path": "frontend/src/components/charts/AIChart.tsx",
-   "marker": "#ffb800",
-   "reason": "canvas: chart line colours"
-  },
-  {
    "path": "frontend/src/components/charts/EquityCurveChart.tsx",
    "marker": "rgba(0,212,255",
    "reason": "canvas: area gradient"
@@ -90,34 +85,9 @@
    "reason": "colour_blind_palette: Okabe-Ito values"
   },
   {
-   "path": "frontend/src/components/GlobalAttackMap.tsx",
-   "marker": "#1e293b",
-   "reason": "map_chrome: Leaflet controls over an always-dark basemap"
-  },
-  {
-   "path": "frontend/src/components/ai/GenerationWorkbench.tsx",
-   "marker": "#20304a",
-   "reason": "dark_panel_aesthetic"
-  },
-  {
-   "path": "frontend/src/components/ai/AIChat.tsx",
-   "marker": "#1e4a7f",
-   "reason": "dark_panel_aesthetic: own-message bubble"
-  },
-  {
    "path": "frontend/src/pages/Trading.tsx",
    "marker": "#00e67630",
    "reason": "canvas: lightweight-charts candle colours"
-  },
-  {
-   "path": "frontend/src/pages/TermsAndRiskDisclosure.tsx",
-   "marker": "rgba(15,23,42",
-   "reason": "page_band: deliberate dark band, inks walked"
-  },
-  {
-   "path": "frontend/src/components/GlobalAttackMap.tsx",
-   "marker": "rgba(15,23,42",
-   "reason": "map_chrome: dark controls over the basemap"
   },
   {
    "path": "frontend/src/components/charts/EquityCurveChart.tsx",
