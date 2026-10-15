@@ -790,3 +790,75 @@ confirmation NOT yet re-run — it only touched literals in Backtest.tsx.
 
 **Next in queue:** item 1 (live page sweep of the 78 components), then item 3
 (Orders / Master Control / Super Admin operate-live).
+
+## Checkpoint 2026-10-15 (late night) — page sweep instrument landed, Master Control + Orders operate-live PROVEN
+
+Landed since the night checkpoint: `a77b3739` (sweep instrument + Settings
+null crash) and `74b1d5a1` (operate probes + client-side navigation).
+Remote tip verified. Queue items 1 and 3 are now substantially DONE.
+
+**The instruments (both gated behind LIVE_SWEEP=1, never run in CI):**
+- `frontend/src/test/page_sweep_live.test.tsx` — renders the REAL <App/> at
+  all 106 routes against live :8000 with a real superadmin session
+  (`api.defaults.adapter = 'http'` — jsdom XHR would CORS-block). Classifies
+  CRASH/BLANK/REDIRECT/HTTP_FAIL/PARAM_404, writes
+  logs/page_sweep_report.json (gitignored). HONEST_FAILURES allowlist is
+  documented inline (walk-forward/latest 404 empty-state, step-up+nuclear
+  403 without TOTP, ohlcv/live-price 503 without a market feed). Status-0
+  requests whose URL also succeeded in the same visit are aborted duplicate
+  fetches, not rot. Run: `cd frontend && LIVE_SWEEP=1 npx vitest run
+  src/test/page_sweep_live.test.tsx` (LIVE_SWEEP_FILTER=substr to narrow,
+  LIVE_SWEEP_LIMIT=N to cap). **Final state: 100/106 OK + 6 honest PARAM_404
+  (detail routes probed with placeholder ids), 0 crashes, 0 blanks,
+  0 wrong redirects.**
+- `frontend/src/test/master_control_operates_live.test.tsx` — clicks all 24
+  Master Control section tabs live (zero SectionErrorBoundary fires), opens
+  the kill-switch dialog and CANCELS (confirm pinned disabled until the typed
+  phrase; a test never confirms), toggles auto-refresh, and drives Orders
+  tabs/filters proving server-scoped query params on the wire
+  (status=open, symbol=BTCUSD&side=buy). 4/4 green.
+
+**Real defects fixed this round:**
+- Settings crashed for EVERY user without a bio: /profiles/me answers
+  bio:null and all ten sections merged `{ ...DEFAULT, ...r.data }` — nulls
+  poisoned the string defaults, `form.bio.length` threw, ErrorBoundary took
+  the whole page down. Fixed with mergeOverDefaults() in settings/types.ts;
+  gate: settings_null_fields_do_not_poison_forms.test.tsx (static pattern
+  guard + unit + render against the exact live payload).
+- 16 raw `<a href="/route">` hard-navigation anchors across 9 files →
+  router <Link> (LandingPage keeps conditional branches for hash
+  smooth-scrolls, mailto:, and API-driven cta_href). Gate:
+  internal_links_navigate_client_side.test.ts.
+- setup.ts jsdom gaps closed for everyone: matchMedia, scrollIntoView,
+  IntersectionObserver, full lightweight-charts mock (legacy add*Series,
+  Histogram/Bar/Baseline series, createSeriesMarkers with setMarkers).
+
+**Traps learned this round:**
+- axios logs query params in `config.params`, NOT `config.url` — a probe
+  that only logs url sees every server-scoped filter as absent.
+- Conditional JSX branches that each carry a size-bearing className literal
+  DOUBLE-COUNT in the size ratchet; hoist the class into one const.
+- `<a` followed by a NEWLINE defeats `'<a '` string matching — regex
+  `<a(?=[\s>])` or nothing.
+- JS arrow bodies `=> ( {cond ? ... : ...} )` are syntax errors — the `{}`
+  expression container only exists inside JSX. Drop the braces.
+- `cmd | head -1; echo $?` reports head's status. AGAIN. Ratchet checks go
+  through `> file; echo $?` or nowhere.
+- Tests that render PositionsTable/TransparentOperatorPrototype need
+  MemoryRouter now (their Inspect/Exit controls are Links).
+
+**What item 3 still owes (next agent, in order):**
+1. `/operations` + `/ai-operations` (Hub surfaces) operate-live probes —
+   render is proven, tab/button operation is not yet.
+2. The 22 superadmin/* sections inside Settings — same tab-walk treatment as
+   Master Control's 24 (they render; their controls are unprobed).
+3. Detail routes (orders/:id, positions/:id, alerts/:id, journal/:id,
+   profile/:id) with REAL ids — create a paper fixture through the API,
+   then probe Inspect→detail→back.
+Then queue item 4: AI megapage split, AI pages self-identify, assistant
+greets user+role. Everything above it in the queue is DONE.
+
+**Full-suite state at commit:** 4445 passed / 0 failed / 5 skipped (the two
+live probes + pre-existing skips); tsc clean; build green; size 1231/96;
+colour 425/74. Backend :8000 (`backend-api-server-bcab4447`) still serves
+the rebuilt bundle.
