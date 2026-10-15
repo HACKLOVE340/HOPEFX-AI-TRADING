@@ -22,9 +22,10 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { FlaskConical, Play, RefreshCw } from 'lucide-react'
+import { Check, FlaskConical, Layers, Play, RefreshCw, X } from 'lucide-react'
 import { PageShell } from '../components/system/PageShell'
-import { backtestApi } from '../hooks/useApi'
+import { backtestApi, tradingApi } from '../hooks/useApi'
+import type { MultiSymbolBacktestResponse, SymbolSpec } from '../hooks/useApi'
 import { extractApiError } from '../lib/utils'
 import { formatDate, formatNumber } from '../lib/locale'
 
@@ -95,6 +96,20 @@ export default function Backtest() {
   const [runs, setRuns] = useState<BacktestMetrics[]>([])
   const [runsNote, setRunsNote] = useState<string>('')
 
+  // ── All-symbols (multi-symbol pooled run) ─────────────────────────────
+  // Owner directive 2026-10-15: "Backtest must backtest ALL available
+  // symbols." The universe comes from the backend (GET /trading/symbols) —
+  // never a hardcoded list, so a new instrument the platform lists becomes
+  // backtestable here without a frontend change.
+  const [universe, setUniverse] = useState<SymbolSpec[]>([])
+  const [universeNote, setUniverseNote] = useState<string>('')
+  const [selected, setSelected] = useState<string[]>([])
+  const [msYears, setMsYears] = useState(10)
+  const [msSmoke, setMsSmoke] = useState(false)
+  const [msRunning, setMsRunning] = useState(false)
+  const [msResult, setMsResult] = useState<MultiSymbolBacktestResponse | null>(null)
+  const [msRefusal, setMsRefusal] = useState<Refusal | null>(null)
+
   const loadRuns = useCallback(async () => {
     try {
       const res = await backtestApi.list()
@@ -119,12 +134,59 @@ export default function Backtest() {
         if (first !== undefined && !list.includes(strategy)) setStrategy(first)
       })
       .catch((err) => alive && setStrategiesError(extractApiError(err, 'The strategy list could not be read.')))
+    tradingApi
+      .symbols()
+      .then((res) => {
+        if (!alive) return
+        const list = Array.isArray(res.data) ? res.data : []
+        setUniverse(list)
+        setSelected(list.map((s) => s.symbol)) // all selected by default — the directive is ALL
+        if (list.length === 0) setUniverseNote('This deployment advertises no traded symbols yet.')
+      })
+      .catch((err) =>
+        alive && setUniverseNote(extractApiError(err, 'The symbol universe could not be read.')),
+      )
     void loadRuns()
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadRuns])
+
+  const toggleSymbol = (sym: string) =>
+    setSelected((prev) => (prev.includes(sym) ? prev.filter((s) => s !== sym) : [...prev, sym]))
+
+  const runMulti = async () => {
+    setMsRunning(true)
+    setMsResult(null)
+    setMsRefusal(null)
+    try {
+      const res = await backtestApi.multiSymbol({
+        symbols: selected,
+        years: msYears,
+        smoke: msSmoke,
+      })
+      setMsResult(res.data as MultiSymbolBacktestResponse)
+    } catch (err) {
+      // The plan gate (403) and the unknown-symbol refusal (400) both arrive
+      // as a structured detail — show it whole, the same way the single run
+      // shows its refusals. A refused run is not a flat result.
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+      const d = (detail ?? {}) as Record<string, unknown>
+      setMsRefusal({
+        message:
+          typeof detail === 'string'
+            ? detail
+            : typeof d.message === 'string'
+              ? d.message
+              : extractApiError(err, 'The multi-symbol backtest could not be run.'),
+        remedy: Array.isArray(d.remedy) ? (d.remedy.filter((r): r is string => typeof r === 'string')) : [],
+        code: typeof d.error === 'string' ? d.error : '',
+      })
+    } finally {
+      setMsRunning(false)
+    }
+  }
 
   const run = async () => {
     setRunning(true)
@@ -162,7 +224,7 @@ export default function Backtest() {
     <PageShell
       title="Backtest"
       icon={FlaskConical}
-      subtitle="Run one strategy over a date range on this deployment's own price history. A run that cannot happen is refused with the reason, never returned as a zero-filled result."
+      subtitle="Run one strategy over a date range on this deployment's own price history — on any symbol the platform trades, one at a time or all of them pooled. A run that cannot happen is refused with the reason, never returned as a zero-filled result."
       width="wide"
     >
       <div className="grid gap-s5" style={{ gridTemplateColumns: 'minmax(280px, 1fr) 2fr' }}>
@@ -186,10 +248,30 @@ export default function Backtest() {
 
           <div style={{ height: 10 }} />
           <label style={labelStyle} htmlFor="bt-symbol">Symbol</label>
-          <input id="bt-symbol" aria-label="Symbol" value={symbol} onChange={(e) => setSymbol(e.target.value)} style={inputStyle} />
+          <input
+            id="bt-symbol"
+            aria-label="Symbol"
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value)}
+            style={inputStyle}
+            list="bt-universe"
+            autoComplete="off"
+          />
+          {/* The whole traded universe, offered — free typing still works for
+              anything this deployment adds later. */}
+          <datalist id="bt-universe">
+            {universe.map((s) => (
+              <option key={s.symbol} value={s.symbol}>
+                {s.description} · {s.category}
+              </option>
+            ))}
+          </datalist>
           <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', margin: '4px 0 0' }}>
-            Daily history ships for XAUUSD. Any other symbol needs a market-data feed, and the run
-            says so rather than substituting another instrument&rsquo;s bars.
+            Every symbol the platform trades is backtestable — pick one from the list
+            ({universe.length > 0 ? `${universe.length} available` : 'universe loading…'}) or use
+            All-symbols below. Daily history ships for XAUUSD; any other symbol needs a
+            market-data feed, and a run without bars says so rather than substituting
+            another instrument&rsquo;s history.
           </p>
 
           <div style={{ height: 10 }} />
@@ -371,6 +453,257 @@ export default function Backtest() {
           </section>
         </section>
       </div>
+
+      {/* ── All available symbols — pooled multi-symbol run ───────────────
+          Owner directive 2026-10-15: "Backtest must backtest ALL available
+          symbols." Every symbol the platform trades, selectable individually
+          or all at once; the engine fetches each symbol's OWN history and
+          pools the out-of-sample trades. Symbols without fetchable bars are
+          reported as failed — never substituted, never zero-filled. */}
+      <section
+        data-testid="backtest-multi-symbol"
+        style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginTop: 18 }}
+      >
+        <div style={{ alignItems: 'center', display: 'flex', gap: 8, marginBottom: 6 }}>
+          <Layers size={16} style={{ color: 'var(--link)' }} aria-hidden />
+          <h2 style={{ color: 'var(--text)', fontSize: 'var(--fs-title)', margin: 0 }}>
+            All available symbols
+          </h2>
+          {universe.length > 0 ? (
+            <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
+              {selected.length}/{universe.length} selected
+            </span>
+          ) : null}
+        </div>
+        <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', margin: '0 0 10px' }}>
+          One pooled out-of-sample backtest across the symbols you select — by default, all of
+          them. Each symbol runs on its own history; the pooled Sharpe carries a standard error
+          and a credibility gate, and an unmeasured statistic is reported as unmeasured.
+          Requires the Professional plan; a free account is told so rather than shown zeros.
+        </p>
+
+        {universeNote ? (
+          <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)' }}>{universeNote}</p>
+        ) : null}
+
+        {universe.length > 0 ? (
+          <>
+            {Array.from(new Set(universe.map((s) => s.category))).map((category) => (
+              <div key={category} style={{ marginBottom: 8 }}>
+                <h3
+                  id={`bt-ms-${category}`}
+                  style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: '.06em', margin: '0 0 4px', textTransform: 'uppercase' }}
+                >
+                  {category}
+                </h3>
+                <div role="group" aria-labelledby={`bt-ms-${category}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {universe
+                    .filter((s) => s.category === category)
+                    .map((s) => {
+                      const on = selected.includes(s.symbol)
+                      return (
+                        <button
+                          key={s.symbol}
+                          type="button"
+                          aria-pressed={on}
+                          title={s.description}
+                          onClick={() => toggleSymbol(s.symbol)}
+                          style={{
+                            background: on ? 'rgb(var(--link-rgb) / 0.14)' : 'var(--raised)',
+                            border: `1px solid ${on ? 'var(--link)' : 'var(--border-strong)'}`,
+                            borderRadius: 999,
+                            color: on ? 'var(--link)' : 'var(--text-muted)',
+                            cursor: 'pointer',
+                            fontSize: 'var(--fs-label)',
+                            fontWeight: 600,
+                            padding: '4px 10px',
+                          }}
+                        >
+                          {s.symbol}
+                        </button>
+                      )
+                    })}
+                </div>
+              </div>
+            ))}
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', margin: '10px 0' }}>
+              <button
+                type="button"
+                onClick={() => setSelected(universe.map((s) => s.symbol))}
+                style={{ background: 'transparent', border: 'none', color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-label)' }}
+              >
+                Select all
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelected([])}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-label)' }}
+              >
+                Clear
+              </button>
+              <label style={{ ...labelStyle, marginBottom: 0 }} htmlFor="bt-ms-years">Years of history</label>
+              <select
+                id="bt-ms-years"
+                aria-label="Years of history per symbol"
+                value={msYears}
+                onChange={(e) => setMsYears(Number(e.target.value))}
+                style={{ ...inputStyle, width: 'auto' }}
+              >
+                {[3, 5, 10, 20, 30].map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+              <label style={{ alignItems: 'center', color: 'var(--text-dim)', display: 'inline-flex', fontSize: 'var(--fs-label)', gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={msSmoke}
+                  aria-label="Smoke run (synthetic bars when a feed is unreachable — pipeline check, NOT a strategy evaluation)"
+                  onChange={(e) => setMsSmoke(e.target.checked)}
+                />
+                Smoke run (synthetic bars when a feed is unreachable — pipeline check, NOT a strategy evaluation)
+              </label>
+              <button
+                type="button"
+                onClick={() => void runMulti()}
+                disabled={msRunning || selected.length === 0}
+                style={{
+                  alignItems: 'center',
+                  background: msRunning || selected.length === 0 ? 'var(--raised)' : 'var(--accent)',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 6,
+                  color: msRunning || selected.length === 0 ? 'var(--text-dim)' : 'var(--accent-ink)',
+                  cursor: msRunning ? 'wait' : selected.length === 0 ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  fontSize: 'var(--fs-body)',
+                  gap: 8,
+                  padding: '8px 16px',
+                }}
+              >
+                <Play size={14} aria-hidden /> {msRunning ? 'Running all symbols…' : `Run ${selected.length} symbol${selected.length === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          </>
+        ) : null}
+
+        {msRefusal ? (
+          <div
+            data-testid="backtest-multi-refusal"
+            style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderLeft: '3px solid var(--warn)', borderRadius: 10, padding: 14 }}
+          >
+            <h3 style={{ color: 'var(--warn)', fontSize: 'var(--fs-title)', margin: '0 0 6px' }}>
+              Refused{msRefusal.code ? ` (${msRefusal.code})` : ''}
+            </h3>
+            <p style={{ color: 'var(--text)', fontSize: 'var(--fs-body)', margin: '0 0 8px' }}>{msRefusal.message}</p>
+            {msRefusal.remedy.length > 0 ? (
+              <ul style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', margin: 0, paddingLeft: 18 }}>
+                {msRefusal.remedy.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+
+        {msResult ? (
+          <div data-testid="backtest-multi-result">
+            {msSmoke ? (
+              <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)', margin: '0 0 8px' }}>
+                Smoke run: symbols without a reachable feed ran on synthetic bars. The pipeline
+                is proven; the numbers are NOT a strategy evaluation.
+              </p>
+            ) : null}
+            <div className="grid gap-s5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+              <Metric label="Symbols completed" value={`${msResult.n_symbols}`} unit={`of ${msResult.symbols_requested.length} requested`} />
+              <Metric label="Pooled OOS trades" value={formatNumber(msResult.pooled_n_trades)} unit="across completed symbols" />
+              <Metric
+                label="Pooled Sharpe"
+                value={msResult.n_symbols > 0 ? msResult.pooled_sharpe.toFixed(3) : '—'}
+                unit={msResult.n_symbols > 0 ? 'out-of-sample' : 'nothing completed'}
+                tone={msResult.pooled_sharpe >= 0 ? 'var(--gain)' : 'var(--loss)'}
+              />
+              <Metric
+                label="Sharpe std. error"
+                value={msResult.pooled_sharpe_se === null ? 'unmeasured' : msResult.pooled_sharpe_se.toFixed(3)}
+                unit={msResult.pooled_sharpe_se === null ? 'no trades — never shown as 0' : msResult.sharpe_credible ? 'credible (SE ≤ 0.10 gate)' : 'too wide to trust'}
+              />
+              <div
+                style={{
+                  background: msResult.sharpe_gate_passed ? 'rgb(var(--gain-rgb) / 0.06)' : 'rgb(var(--loss-rgb) / 0.10)',
+                  border: `1px solid ${msResult.sharpe_gate_passed ? 'var(--gain)' : 'var(--loss)'}`,
+                  borderRadius: 8,
+                  padding: '10px 12px',
+                }}
+              >
+                <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Sharpe gate</div>
+                <div style={{ color: msResult.sharpe_gate_passed ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-title)', fontWeight: 700 }}>
+                  {msResult.sharpe_gate_passed ? 'PASSED' : 'BLOCKED'}
+                </div>
+                <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
+                  N ≥ {msSmoke ? 'smoke target' : 'target'} · {msResult.message || 'no message from the engine'}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-s5" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 12 }}>
+              <div>
+                <h3 style={{ color: 'var(--text)', fontSize: 'var(--fs-value)', margin: '0 0 6px' }}>
+                  Completed ({msResult.symbols_ok.length})
+                </h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {msResult.symbols_ok.map((s) => (
+                    <span
+                      key={s}
+                      style={{ alignItems: 'center', background: 'rgb(var(--gain-rgb) / 0.06)', border: '1px solid var(--gain)', borderRadius: 999, color: 'var(--gain)', display: 'inline-flex', fontSize: 'var(--fs-label)', gap: 4, padding: '2px 8px' }}
+                    >
+                      <Check size={11} aria-hidden /> {s}
+                    </span>
+                  ))}
+                  {msResult.symbols_ok.length === 0 ? (
+                    <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>None — no symbol had fetchable history for this run.</span>
+                  ) : null}
+                </div>
+              </div>
+              <div>
+                <h3 style={{ color: 'var(--text)', fontSize: 'var(--fs-value)', margin: '0 0 6px' }}>
+                  Failed — reported, never substituted ({msResult.symbols_failed.length})
+                </h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {msResult.symbols_failed.map((s) => (
+                    <span
+                      key={s}
+                      style={{ alignItems: 'center', background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 999, color: 'var(--loss)', display: 'inline-flex', fontSize: 'var(--fs-label)', gap: 4, padding: '2px 8px' }}
+                    >
+                      <X size={11} aria-hidden /> {s}
+                    </span>
+                  ))}
+                  {msResult.symbols_failed.length === 0 ? (
+                    <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>None — every requested symbol produced trades.</span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', margin: '10px 0 0' }}>
+              Run {msResult.run_at ? formatDate(msResult.run_at) : ''} · {msResult.years} years of
+              history per symbol · OOS fraction {msResult.oos_frac} · full report saved server-side
+              at {msResult.report_path}.
+            </p>
+          </div>
+        ) : null}
+
+        {!msRunning && !msRefusal && !msResult && universe.length > 0 ? (
+          <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', margin: '8px 0 0' }}>
+            Nothing pooled has been run in this session. The selection above starts with every
+            symbol the platform trades.
+          </p>
+        ) : null}
+        {msRunning ? (
+          <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>
+            Running {selected.length} symbol{selected.length === 1 ? '' : 's'} × {msYears} years —
+            each symbol fetches its own history; this takes as long as honesty takes.
+          </p>
+        ) : null}
+      </section>
     </PageShell>
   )
 }

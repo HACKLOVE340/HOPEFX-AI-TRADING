@@ -92,6 +92,44 @@ SYMBOLS_EXTENDED = [
 # SE≤0.10 requires N≥919 at SR=1.52
 TARGET_N_SE010 = 919
 
+# ─────────────────────────────────────────────────────────────────────────────
+# The HOPEFX universe → feed tickers
+#
+# Owner directive (2026-10-15): "Backtest must backtest ALL available
+# symbols." The trading universe lives in api/trading.py's _SYMBOL_CATALOGUE
+# (the product's vocabulary — XAUUSD, EURUSD, US30…); yfinance speaks its own
+# ticker vocabulary (GC=F, EURUSD=X, YM=F…). This map is the single bridge.
+# The drift guard in tests/unit/test_multi_symbol_universe.py fails if the
+# catalogue grows a symbol this map does not know.
+#
+# run_backtest(symbols=…) takes (ticker, display, pip_size) tuples — the API
+# layer builds them from this map plus the catalogue's pip sizes, so the
+# engine never imports the API.
+UNIVERSE_TICKERS: dict[str, str] = {
+    # metals
+    "XAUUSD": "GC=F",
+    "XAGUSD": "SI=F",
+    "XPTUSD": "PL=F",
+    # forex (yfinance convention: USD pairs quote as CCY=X)
+    "EURUSD": "EURUSD=X",
+    "GBPUSD": "GBPUSD=X",
+    "USDJPY": "JPY=X",
+    "USDCHF": "CHF=X",
+    "AUDUSD": "AUDUSD=X",
+    "NZDUSD": "NZDUSD=X",
+    "USDCAD": "CAD=X",
+    # crypto
+    "BTCUSD": "BTC-USD",
+    "ETHUSD": "ETH-USD",
+    # indices (front-month futures)
+    "US30": "YM=F",
+    "US500": "ES=F",
+    "NAS100": "NQ=F",
+    # commodities
+    "USOIL": "CL=F",
+    "UKOIL": "BZ=F",
+}
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Data fetching
@@ -375,16 +413,22 @@ def backtest_symbol(
         mean_tc * 100,
     )
 
-    # Log TC summary at INFO so operators can see the cost drag
-    _tc_summary = get_tc_model().cost_summary(
-        entry_price=float(oos_close.dropna().iloc[-1]) if len(oos_close.dropna()) > 0 else 1.0,
-        ticker=ticker,
-    )
+    # Log TC summary at INFO so operators can see the cost drag.
+    # cost_summary reports BASIS POINTS (round_trip_spread_bps, commission_bps)
+    # — the USD figures are derived here from the entry price. The old code
+    # asked the summary for "round_trip_spread_usd"/"commission_usd" keys that
+    # have NEVER existed, so every symbol that finished its backtest
+    # successfully then died with a KeyError and was recorded as a failure
+    # (found live 2026-10-15 while wiring the all-symbols universe).
+    _tc_entry_px = float(oos_close.dropna().iloc[-1]) if len(oos_close.dropna()) > 0 else 1.0
+    _tc_summary = get_tc_model().cost_summary(entry_price=_tc_entry_px, ticker=ticker)
+    _rt_spread_usd = _tc_entry_px * _tc_summary["round_trip_spread_bps"] / 10_000.0
+    _commission_usd = _tc_entry_px * _tc_summary["commission_bps"] / 10_000.0
     logger.info(
         "%s: TC breakdown — spread=$%.2f RT, commission=$%.2f RT, total=%.4f%%",
         display_name,
-        _tc_summary["round_trip_spread_usd"],
-        _tc_summary["commission_usd"],
+        _rt_spread_usd,
+        _commission_usd,
         _tc_summary["total_cost_pct"],
     )
 
@@ -734,9 +778,21 @@ def run_backtest(
     logger.info("")
     p = pooled
     gate = "PASSED ✓" if p["sharpe_gate_passed"] else "BLOCKED ✗"
+    # None-safe formatting: an unmeasured Sharpe/SE is None (F-47 ruling —
+    # never 0.0, never inf). The old f-string `:.3f` on None raised TypeError
+    # and turned an honest all-symbols-failed report into a handler 500
+    # (found live 2026-10-15).
+    _sharpe = p.get("pooled_sharpe")
+    _se = p.get("pooled_sharpe_se")
     logger.info(f"  Pooled N trades : {p['n_total_trades']}")
-    logger.info(f"  Pooled Sharpe   : {p['pooled_sharpe']:.3f}")
-    logger.info(f"  Sharpe SE       : {p['pooled_sharpe_se']:.3f}")
+    logger.info(
+        "  Pooled Sharpe   : %s",
+        "n/a (no completed symbols)" if _sharpe is None else f"{_sharpe:.3f}",
+    )
+    logger.info(
+        "  Sharpe SE       : %s",
+        "n/a (no trades — SE unmeasured)" if _se is None else f"{_se:.3f}",
+    )
     logger.info(f"  Sharpe gate     : {gate}")
     logger.info(f"  {p['message']}")
     logger.info("=" * 65)

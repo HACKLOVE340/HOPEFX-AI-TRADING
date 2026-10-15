@@ -139,11 +139,17 @@ class TestSharpeGate:
         # SE decreases with more trades
         assert _sharpe_se(600, 1.52) < _sharpe_se(48, 1.52)
 
-    def test_se_infinity_on_zero_trades(self):
+    def test_se_unmeasured_on_zero_trades(self):
+        # With N < 2 the SE does not exist. It must be None — "unmeasured" —
+        # not float("inf"): inf is not JSON-serialisable (it 500'd
+        # POST /api/broker/stamp-oanda live on 2026-10-14 and wrote
+        # `Infinity` into multi_symbol_report.json), and every consumer reads
+        # a missing SE as unmeasured and blocks, which is the safe direction.
         from ml.train_advanced import _sharpe_se
 
-        assert _sharpe_se(0) == float("inf")
-        assert _sharpe_se(1) == float("inf")
+        assert _sharpe_se(0) is None
+        assert _sharpe_se(1) is None
+        assert _sharpe_se(2) is not None
 
 
 # ─────────────────────────────────────────────────────────────────────────────

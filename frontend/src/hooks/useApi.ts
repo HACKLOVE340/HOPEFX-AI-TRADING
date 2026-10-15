@@ -570,7 +570,41 @@ export const backtestApi = {
   // The strategies this deployment can actually build. Backed by the same registry that
   // POST /run constructs from, so the list cannot advertise a name the run then refuses.
   strategies: ()               => api.get('/backtesting/strategies'),
+  // Multi-symbol pooled backtest. `symbols` takes any of the platform's traded
+  // symbols (tradingApi.symbols()); omit for the engine's default 3-symbol set.
+  // The response tells per-symbol truth: symbols_ok vs symbols_failed — a
+  // symbol without fetchable history is reported, never silently substituted.
+  multiSymbol: (params: {
+    symbols?: string[];
+    years?: number;
+    oos_frac?: number;
+    target_n?: number;
+    extended?: boolean;
+    smoke?: boolean;
+  })                             => api.post<MultiSymbolBacktestResponse>('/backtesting/multi-symbol', params),
+  multiSymbolLatest: (extended = false) =>
+    api.get('/backtesting/multi-symbol/latest', { params: extended ? { extended } : undefined }),
 };
+
+export interface MultiSymbolBacktestResponse {
+  run_id: string;
+  status: string;
+  run_at: string;
+  years: number;
+  oos_frac: number;
+  extended: boolean;
+  n_symbols: number;
+  pooled_n_trades: number;
+  pooled_sharpe: number;
+  pooled_sharpe_se: number | null;
+  sharpe_gate_passed: boolean;
+  sharpe_credible: boolean;
+  message: string;
+  report_path: string;
+  symbols_requested: string[];
+  symbols_ok: string[];
+  symbols_failed: string[];
+}
 
 // ── ML ────────────────────────────────────────────────────────────────────────
 

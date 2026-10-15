@@ -769,6 +769,10 @@ class WalkForwardRequest(BaseModel):
     strategy: str = Field(..., description="Strategy name to walk-forward test")
     symbol: str = Field(..., min_length=1, max_length=20)
     initial_capital: float = Field(10000.0, gt=0)
+    # `_walk_forward_execute` loads the strategy with `timeframe=req.data_frequency`
+    # (9dfaec12) — without this field every walk-forward run died with an
+    # AttributeError. Same vocabulary as BacktestRangeRequest above.
+    data_frequency: str = Field("1d", description="'1d', '1h', '15m'")
     n_splits: int = Field(5, ge=2, le=20, description="Number of train/test folds")
     train_ratio: float = Field(0.7, gt=0.0, lt=1.0, description="Fraction of each fold used for training")
     purge_days: int = Field(
@@ -1051,7 +1055,19 @@ class MultiSymbolBacktestRequest(BaseModel):
         False,
         description=(
             "Use 7-symbol set (XAU+BTC+ETH+EUR/USD+GBP/USD+Silver+Oil) "
-            "targeting N>919 for SE≤0.10. Default uses 3-symbol set."
+            "targeting N>919 for SE≤0.10. Default uses 3-symbol set. "
+            "Ignored when `symbols` is given — an explicit universe wins."
+        ),
+    )
+    symbols: list[str] | None = Field(
+        None,
+        max_length=32,
+        description=(
+            "Explicit HOPEFX universe symbols to backtest (e.g. ['XAUUSD', "
+            "'EURUSD', 'BTCUSD']). Every symbol the platform trades is valid "
+            "(GET /api/trading/symbols). Omit for the default 3-symbol set. "
+            "Symbols without fetchable history are reported per-symbol in the "
+            "response — never silently substituted."
         ),
     )
     smoke: bool = Field(False, description="Fast smoke run (3 years, for CI/testing)")
@@ -1074,6 +1090,11 @@ class MultiSymbolBacktestResponse(BaseModel):
     sharpe_credible: bool
     message: str
     report_path: str
+    # Per-symbol truthfulness (owner directive: backtest ALL available
+    # symbols — and say exactly which ones had bars and which did not).
+    symbols_requested: list[str] = Field(default_factory=list)
+    symbols_ok: list[str] = Field(default_factory=list)
+    symbols_failed: list[str] = Field(default_factory=list)
 
 
 @router.post(
@@ -1094,6 +1115,11 @@ async def run_multi_symbol_backtest(
 
     - Default (extended=false): XAU/USD + BTC/USD + ETH/USD, target N≥600
     - Extended (extended=true): 7 symbols, target N>919, SE≤0.10 gate
+    - Explicit universe (symbols=[...]): any symbols the platform trades
+      (GET /api/trading/symbols) — owner directive 2026-10-15: "Backtest must
+      backtest ALL available symbols." Unknown names 400 with the valid
+      universe; symbols whose history cannot be fetched are reported in
+      `symbols_failed`, never silently substituted.
     - Smoke (smoke=true): 3-year fast run for CI/testing
 
     Results are saved to `backtest/results/multi_symbol_report[_extended].json`.
@@ -1102,6 +1128,7 @@ async def run_multi_symbol_backtest(
     import functools
 
     try:
+        from backtesting.multi_symbol_backtest import UNIVERSE_TICKERS
         from backtesting.multi_symbol_backtest import run_backtest as _run_backtest
     except ImportError as exc:
         logger.error("multi_symbol_backtest module unavailable: %s", exc)
@@ -1109,6 +1136,43 @@ async def run_multi_symbol_backtest(
             status_code=503,
             detail="multi_symbol_backtest module unavailable — check server logs",
         ) from None
+
+    # Explicit universe → (ticker, display, pip) tuples for the engine.
+    # Validated against the trading catalogue HERE so a typo is a fast 400,
+    # not a failure twenty minutes into a long run.
+    sym_tuples: list[tuple[str, str, float]] | None = None
+    requested: list[str] = []
+    if req.symbols is not None:
+        from api.trading import _SYMBOL_CATALOGUE
+
+        unknown: list[str] = []
+        seen: set[str] = set()
+        for raw in req.symbols:
+            sym = str(raw).strip().upper().replace("/", "").replace("-", "")
+            if not sym:
+                continue
+            if sym not in _SYMBOL_CATALOGUE or sym not in UNIVERSE_TICKERS:
+                unknown.append(str(raw))
+                continue
+            if sym not in seen:
+                seen.add(sym)
+                requested.append(sym)
+        if unknown:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Unknown symbol(s): {', '.join(unknown)}. The backtestable "
+                    f"universe is: {', '.join(sorted(_SYMBOL_CATALOGUE))} "
+                    "(live copy: GET /api/trading/symbols)."
+                ),
+            )
+        if not requested:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="`symbols` contained no usable symbol — send at least one "
+                "from the trading universe, or omit the field for the default set.",
+            )
+        sym_tuples = [(UNIVERSE_TICKERS[s], s, float(_SYMBOL_CATALOGUE[s].get("pip_size", 0.01))) for s in requested]
 
     loop = asyncio.get_running_loop()
     try:
@@ -1120,6 +1184,7 @@ async def run_multi_symbol_backtest(
                 oos_frac=req.oos_frac,
                 target_n=req.target_n,
                 smoke=req.smoke,
+                symbols=sym_tuples,
                 extended=req.extended,
             ),
         )
@@ -1130,6 +1195,12 @@ async def run_multi_symbol_backtest(
     pooled = report.get("pooled", {})
     report_filename = "multi_symbol_report_extended.json" if req.extended else "multi_symbol_report.json"
 
+    # Per-symbol truth: which symbols produced trades and which could not be
+    # fetched/backtested. The engine records an "error" key per failed symbol.
+    per_symbol = [r for r in (report.get("symbols") or []) if isinstance(r, dict)]
+    symbols_ok = [str(r.get("symbol")) for r in per_symbol if "error" not in r]
+    symbols_failed = [str(r.get("symbol")) for r in per_symbol if "error" in r]
+
     return MultiSymbolBacktestResponse(
         run_id=str(uuid.uuid4()),
         status="completed",
@@ -1137,7 +1208,7 @@ async def run_multi_symbol_backtest(
         years=report.get("years", req.years),
         oos_frac=report.get("oos_frac", req.oos_frac),
         extended=report.get("extended", req.extended),
-        n_symbols=report.get("n_symbols", len(report.get("symbols", []))),
+        n_symbols=report.get("n_symbols", len(per_symbol)),
         pooled_n_trades=pooled.get("n_total_trades", 0),
         pooled_sharpe=pooled.get("pooled_sharpe", 0.0),
         pooled_sharpe_se=pooled.get("pooled_sharpe_se"),
@@ -1145,6 +1216,9 @@ async def run_multi_symbol_backtest(
         sharpe_credible=pooled.get("sharpe_credible", False),
         message=pooled.get("message", ""),
         report_path=f"backtest/results/{report_filename}",
+        symbols_requested=requested or [str(r.get("symbol")) for r in per_symbol],
+        symbols_ok=symbols_ok,
+        symbols_failed=symbols_failed,
     )
 
 
