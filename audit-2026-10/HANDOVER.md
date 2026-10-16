@@ -795,15 +795,24 @@ task into every field.
   tests/unit/test_frontend_drilldown_ratchet.py` → 96 passed, 9 skipped (doc_metrics was
   5 failed before the ledger row and the refresh, and that failure was the gate doing
   its job: the gate count had changed).
+- `LIVE_SWEEP=1 npx vitest run src/test/ai_command_center_operates_live.test.tsx` →
+  **14 passed** against the running backend (`/ready` 200), including *"renders every
+  console workspace on its own route"* (11.7 s), which visits `/intelligence/agents`,
+  `/intelligence/markets`, `/intelligence/capabilities`, `/intelligence/tools`,
+  `/intelligence/usage` and `/intelligence/evals` and asserts each prints its own
+  workspace. So the seven pages converted in this round were re-rendered with LIVE data,
+  not only under the seeded fixture the click test uses.
 - Sibling frontend gates unmoved: size 1231/96, colour 425/74, emoji 0/0, page-shell
   73 of 74, light palette 135 in 33, data reachability unchanged.
 - `pre_commit run --files <the 14 changed paths>` → **RC=0**, every hook, including the
   new one; `gate_evidence.py --check`, `doc_metrics.py --check` and `build_remaining.py`
   all clean afterwards, tree clean.
-- Not run to completion: the **full** pytest suite. Two attempts in this session died
-  with the sandbox (79% and 0%); this checkpoint's evidence is the batteries above, and
-  the last completed full run remains the one recorded in §0.11. Say so rather than
-  implying otherwise.
+- Not run to completion: the **full** pytest suite. Three attempts now — the first two
+  died with the sandbox (79% and 0%), and the third was started for this checkpoint and
+  was still running at 4% with no failures when §0.12 was written
+  (`-q -p no:randomly`, log `/tmp/pytest-full2.txt`). This checkpoint's evidence is the
+  batteries above, and the last COMPLETED full run remains the one recorded in §0.11.
+  Say so rather than implying otherwise.
 
 **Two traps found while doing it**
 
