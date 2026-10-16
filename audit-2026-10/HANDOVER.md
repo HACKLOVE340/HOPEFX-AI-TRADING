@@ -1869,11 +1869,18 @@ this ("observed failing 1 run in 3") and its guard catches only `503 Database un
 reproducing order returns. Recorded rather than repaired: the fix belongs in the suite's cross-test state hygiene, and
 narrowing the gate is the one repair that would be wrong.
 
+**Frontend state, since the next pass starts there.** No frontend file was touched by this pass, and
+`frontend/node_modules` finished reinstalling after the sandbox re-provision (`NPM-RC=0`), so the tree was
+re-verified rather than assumed: `npm run build` → **tsc clean + vite built in 4.59 s**, PWA 113 precache
+entries; and the six files §0.19 repaired/added (`ported-pages`, `data_age_visible`, `watchlist_live_row_tdz`,
+`pattern_detector_uses_servable_timeframe`, `instrument_specs_from_server`, `symbol_universe_on_every_page`) →
+**6 files, 68 tests passed in 15.5 s**. The **full** vitest suite has still not been re-run since §0.19 (it was
+~9 minutes then); run it before quoting any suite-wide frontend number.
+
 **Not done / still open.** Directive E items 3–6 are untouched by this pass (AI-hub intelligence grounded in
 the bops repo; the animated 3D background; narrative → computed display surfaces; every page to
-operating-system grade). F-201 waits on the owner. The frontend suite has **not** been re-run this pass —
-`frontend/node_modules` was being reinstalled after the sandbox re-provision, and no frontend file was
-touched: this checkpoint contains no frontend claim. §5's rebuild recipe still applies, `.env` is still
+operating-system grade). F-201 waits on the owner; F-202 and F-203 are pre-existing gate defects with the
+evidence above and are the natural first items of the next pass if the owner wants the gate itself clean. §5's rebuild recipe still applies, `.env` is still
 absent, and the next pass should re-run the pytest *instrument* files (`correction_register.py --check`,
 `doc_metrics.py --check`, `gate_evidence.py --check`, `build_remaining.py`) before quoting any count from
 this section — they are the authority, not this table.
