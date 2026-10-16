@@ -2087,3 +2087,65 @@ restated and none selected), **OPEN 2** (`BALANCE-SOURCE-SPLIT` P1 first, `DENSI
 `F-35/F-36/F-37/F-40/F-41`, `F-79`, the OWNER set, then **Directive E items 3–6** (the largest unstarted work:
 AI-hub intelligence grounded in the bops repo, the animated 3D background, narrative → computed display surfaces,
 every page to operating-system grade), the channel gateway and the connected-data assistant.
+
+---
+
+### 0.23 2026-10-16 checkpoint (fourteenth) — everything is pushed, the gates are green over the whole changed set, and the live stack proves the safety chain
+
+**State at entry.** Branch `arena/340fc2bc-hopefx-ai-trading`, HEAD `894df5667` (the rebuilt fold), gates red on
+one file. The owner pushed again during the pass — the pause/merge/push cycle below is the standing procedure and it
+worked twice in one session.
+
+**What this pass did, in order.**
+
+1. Repaired the last red and pushed `fe62e1dc5`: PR #386's `governed_action_panel.test.tsx` carries the same
+   published identity digests the component does, and detect-secrets flags every one of them. Each now carries the
+   repository's `pragma: allowlist secret` with its reason — **nothing deleted, no constant replaced, no hook
+   skipped** — and the file's **18 tests still pass**.
+2. Wrote `ca0771ac4`, §0.22: the fold, the recycle, and the recovery recipe that replaces the narrower §5b.
+3. **Re-ran the complete changed-file sweep and it is GREEN: `pre-commit run --files $(git diff --name-only 504f567)`
+   → RC=0, 29 hooks Passed** over all 82 files. Coverage rows from that run: `data_layer/quotes.py` 92 % ·
+   `api/ws_live.py` 80 % · `ai/media/scene.py` 100 % · `data_feed/multi_source_feed.py` 84 % · `ai/jobs/runner.py`
+   86 % · `ai/jobs/store.py` 82 % · `support/tickets.py` 99 % · `data/real_time_price_engine.py` 84 % ·
+   `data_layer/types.py` 85 % · `brokers/paper_trading.py` 88 % · `data_layer/feeds/gold/yahoo.py` 100 %; recorded
+   DEBT rows unchanged (`data_layer/orchestrator.py` 23 %, `api/safe_agent_platform.py` 76 %,
+   `data_layer/feeds/gold/manager.py` 32 %); `ai/media/__init__.py` **N/A documentation-only** — the new verdict
+   working as designed. Instruments after the merge: `docs_registry --check` **0 blocking / 1 baselined**,
+   `doc_metrics --check` **13 / 40 / 0 drifted**, `gate_evidence --check` **47/47**, `correction_register --check`
+   **105 / OPEN 2 / PARTIAL 6 / OWNER 5 / FIXED 92 · document agrees**.
+4. The owner pushed **11 more commits** (a whole-application repair directive, the 50-product dashboard research and
+   its registry rows). Fetched, merged clean (`9e30db099`), **pushed**: `3c5b3314b..9e30db099`, remote tip == local
+   HEAD. Nothing was force-pushed and nothing was discarded in any of the three pushes this pass.
+5. Rebuilt the environment the recycle destroyed (`.venv`, `frontend/node_modules`, all of `/tmp`) and brought the
+   stack up, because the standard this programme is held to is a working product, not a green hook: bootstrap →
+   redislite Redis (with the app's own `REDIS_PASSWORD`) → uvicorn :8000 → logins.
+6. **Live evidence, including one unplanned safety-chain proof.** The dev paper account sat 11.00 % below its
+   $100,000 peak, so `risk_manager` published `auto_halt:drawdown=11.00%>=10.0%` over Redis, the kill switch latched
+   `ACTIVE`, `/api/health/ready` answered 503 with `failed_critical: ["kill_switch"]` and protected routes 503'd —
+   then the sanctioned operator path `POST /api/admin/resume` (admin role + `HOPEFX_KILL_SWITCH_TOKEN`) returned
+   `{"status":"resumed"}` and readiness returned to `ready: true, failed_critical: []`. No gate was weakened and no
+   bypass used: this is the control working on state earlier seeded paper trades left behind, and it is the correct
+   behaviour for a 10 % drawdown cap.
+7. Authenticated reads answer truthfully rather than attractively: `positions []`; `orders {count: 0}`; `account
+   balance 100000.0`; `journal []`; `performance {total_trades: 0, win_rate: null}`; `feed-status {state: "outage",
+   is_live: false, sources_up: 0/6}`; `provider-configuration` unconfigured; `ml/health {status: "degraded", …}`
+   with F-201's staleness fields surfacing; `regime {regime: "ranging"}`; `/api/evidence/panels` **64 panels**.
+   Role boundaries hold live: `trader` → `/api/ai-core/jobs/kits` **403 `Role 'admin' required`**; `admin` → 200
+   with the control-plane catalogue, `/verify` 200 `{"allowed": true, "runnable": false, "runnable_detail":
+   "handler_release_absent; security_review_pending…"}` — a truthful refusal, not a promise — and `/catalog` 503
+   with an actionable detail (`set AI_JOB_RUNNER_URL … Nothing was dispatched.`) instead of an invented catalogue.
+8. Linked the owner's standing directive into the backlog — **A–H mapped to existing IDs with one authoritative
+   status each, plus item I (whole-platform maintenance department) as genuinely uncovered scope** — in
+   `IMPLEMENTATION-BACKLOG.md`, and registered the four documents the owner's arc added.
+
+**Open, and truthfully listed.** **F-201** is unchanged and still the owner's: the shipped `advanced_oos.pkl` is
+past the 30-day staleness gate, the engine refuses it, and the running stack shows exactly that
+(`ml/health status degraded`). The directive explicitly does not authorise training, promotion, live trading or
+deployment, so nothing was retrained or promoted. **Register OPEN 2** (`BALANCE-SOURCE-SPLIT` P1,
+`DENSITY-CANNOT-REACH`), **PARTIAL 6**, **OWNER 5** (`MODEL-166-DAYS-OLD` is F-201), `F-35/F-36/F-37/F-40/F-41`,
+`F-79`. **Directive E items 3–6 remain the largest unstarted work**, now merged with the directive's A–H and the
+maintenance department: the bops reference repository is **not present in this sandbox** (recorded as a dependency,
+per the directive's own rule), the animated head/background still needs the prototype review the owner requires
+before a production UI change, the media workspace's 5/10/20-panel limits have not been measured, and the
+listen→transcribe→respond→playback flow still needs a provider. `frontend/node_modules` exists again but the
+**full vitest suite has still not been re-run** — do not quote a suite-wide frontend number until it has.

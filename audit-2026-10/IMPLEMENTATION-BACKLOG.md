@@ -1686,3 +1686,49 @@ merge or model retraining was performed. See `FINDINGS.md` and the named JSON ev
   that render it; ratchet adopted **1287 / 97** and `--check` exits 0. The rationale lives in the
   DENSITY-CANNOT-REACH correction-register entry; the spacing-token decision (new ultra-exact
   role tokens vs a nearest-token mapping that moves pixels) stays OPEN there.
+
+---
+
+## Owner's whole-application repair directive, 2026-10-16 — A–H mapped onto this backlog
+
+[`docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md`](../../docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md)
+is the owner's standing queue. It is deliberately **not** copied here; this is the mapping the
+directive itself asks for ("map A–H to existing workstream/finding IDs; add new IDs only for
+genuinely uncovered scope"), with one authoritative status per item. Everything below was read
+against the tree and, where it says *verified live*, against the running stack on 2026-10-16 —
+not against a document.
+
+| Track | Where it already lives | Status at `9e30db099` | Next unblocked step |
+|---|---|---|---|
+| **A** AI-hub intelligence grounded in the Bops reference | Directive B slice 1/2 (`ai/hub/`, `ai/jobs/`, capability registry, kit identity), `docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md` | PARTIAL — job console, kit identity, capability registry live; the reference repository is **not available in this sandbox** (the directive's own rule: record the dependency, do not substitute) | connected-data assistant (slice 2) |
+| **B** Reasoning, task execution, agent cooperation | `ai/departments/*`, `ai/tools`, `ai/jobs/runner.py`, memory surface | PARTIAL — registry + tools boundary + memory are live; multi-department handoff, cancellation and recovery evidence still owed | inventory callable vs runtime-proven departments |
+| **C** Natural voice and responsive presence | `frontend/src/hooks/useVoice.ts`, `frontend/src/test/voice_speech_ownership.test.ts` (4 tests), `docs/ai/ACTIVE_PRESENCE_VOICE_HANDOFF.md` | IN PROGRESS — stale-audio cancellation fenced and tested; the real listen→transcribe→respond→playback flow needs a provider | provider wiring + permission-denial evidence |
+| **D** Head and animated 3D background | `frontend/src/assets/ai-core/library-gold-head.png`, `frontend/src/hub/AGENTS.md`, `ai/media/{scene,supervisor}.py` (landed 2026-10-16) | IN PROGRESS — the static-only constraint is superseded by the owner's own scope update; the bounded scene contract and renderer supervisor are staged helpers with **no production caller** and no real worker | prototype review before production UI change |
+| **E** Narrative into computed display surfaces | evidence panels `/api/evidence` (64 panels, live), `frontend/src/pages/intelligence/` workspaces | PARTIAL — panels resolve against served endpoints; the narrative→computed path is the unbuilt half | prove request→compute→display with a fail case |
+| **F** Multi-panel media workspace | `frontend/src/pages/intelligence/workspaces/` | NOT STARTED — no measured 5/10/20-panel limit exists yet | measure supported limits first |
+| **G** Every page becomes an operating surface | FINDINGS rows 1–111, `docs/audit/FRONTEND_HANDOVER.md`, `page_sweep_live`/`symbol_universe_on_every_page` tests | IN PROGRESS — this has been the spine of the programme; the router inventory and per-page probes exist | continue by user impact (trading → positions → orders → journal → performance → AI hub → admin) |
+| **H** Financial truth and release blockers | F-201/F-204, journal contract (§0.21), paper lifecycle proofs | PARTIAL — the brokerless paper lifecycle and the journal contract are proven; **F-201 stays owner-blocked** (no retraining/promotion is authorised by this directive) | keep the stale-model status visible, never disable the age gate |
+| **I** Whole-platform lifecycle maintenance department and workspace | new scope, no existing ID | NOT STARTED — genuinely uncovered; needs its own item before implementation | design + register the item |
+
+**Live evidence taken this checkpoint** (booted stack: `bootstrap_dev.py` → redislite Redis with the
+app's own password → uvicorn :8000 → admin/trader logins):
+
+* `/` 200 · `/health` 200 `{"status":"alive"}` · `/api/health/ready` **`ready: true`, `failed_critical: []`**
+* the safety chain, end to end and unplanned: the dev paper account sat **11.00 % below its
+  $100,000 peak**, so `risk_manager` published `auto_halt:drawdown=11.00%>=10.0%` over Redis, the
+  kill switch latched `ACTIVE`, `/api/health/ready` reported **503 `failed_critical: ["kill_switch"]`**
+  and every protected route answered 503 — then the sanctioned operator path
+  `POST /api/admin/resume` (admin role, `HOPEFX_KILL_SWITCH_TOKEN` from env) returned
+  `{"status":"resumed"}` and readiness returned to `ready: true`. Nothing was weakened and no
+  bypass was used; this is the control doing its job on state a previous session's seeded paper
+  trades left behind.
+* authenticated reads all answer truthfully: `positions []`, `orders {count: 0}`, `account balance
+  100000.0`, `journal []`, `performance {total_trades: 0, win_rate: null}` (nulls, not fabricated
+  zeroes), `feed-status {state: "outage", is_live: false, sources_up: 0/6}`,
+  `provider-configuration` unconfigured, `ml/health {status: "degraded", model_loaded: true}` (F-201's
+  staleness fields surfacing as designed), `regime {regime: "ranging"}`.
+* role boundaries hold live: `trader` → `/api/ai-core/jobs/kits` **403 `Role 'admin' required`**;
+  `admin` → `/api/ai-core/jobs/kits` 200 (control-plane catalogue), `/api/ai-core/jobs/verify` 200
+  `{"allowed": true, "runnable": false, "runnable_detail": "handler_release_absent;
+  security_review_pending…"}`, and `/api/ai-core/jobs/catalog` **503 with an actionable detail**
+  (`set AI_JOB_RUNNER_URL … Nothing was dispatched.`) rather than an invented catalogue.
