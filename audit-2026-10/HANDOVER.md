@@ -2708,7 +2708,24 @@ that open a named `role="region"` panel under the row:
   affordances rather than relaxed to accept one;
 * one panel opens at a time, and the same control closes it.
 
-#### 3. Proof on the running build
+#### 3. Before and after, scored by one rule
+
+`browser/score-drilldown.py` reads a census artifact and separates a click that left the page **through a
+control that declared its destination** (the figures' kept `figure-door-link`, whose accessible name says
+"… — open the balance and every movement in it") from one that left **without saying so** — which is F-35.
+It also names the third and fourth states the test has always seen: stayed-and-answered, and stayed-and-
+nothing-changed ("dead"). Both runs are scored by the same rule, and the raw counts are printed beside it so
+a reader who rejects the distinction can still read the column the audit always published.
+
+| | baseline (28 routes, 151 clicks) | repaired build (first 10 routes, 51 clicks) |
+|---|---|---|
+| away, undeclared | **59 (39.1 %)** | **12 (23.5 %)** |
+| away, declared (the kept doors) | 0 | 6 |
+| stayed and answered | 60 (39.7 %) | 26 (51.0 %) |
+| stayed and nothing changed | 32 (21.2 %) | 7 (13.7 %) |
+| `/dashboard` + `/home` each | undeclared 7 · declared 0 · in place 1 | **undeclared 1 · declared 3 · in place 4** |
+
+#### 4. Proof on the running build
 
 `audit-2026-10/browser/figure-answers-in-place-proof.mjs` signs in through the app's own form, clicks each of
 the six figures, and records the URL, the expanded state, the panel's own lines and its door link:
@@ -2721,7 +2738,7 @@ Evidence: `live-evidence/figure-answers-in-place-2026-10-16.json` and `figure-an
 first version photographed the page *after* closing the panel — a screenshot that proves nothing about a
 panel's contents; the probe was corrected to photograph it open, and the screenshot above is the corrected one.
 
-#### 4. Tests, gates, and what is not claimed
+#### 5. Tests, gates, and what is not claimed
 
 | check | result |
 |---|---|
@@ -2737,7 +2754,7 @@ pass is in flight, its result to be reported from its own log. **Not claimed:** 
 interesting panel; the figures are `—`/`+$0.00` because this deployment has no closed trades, and the panel
 says exactly that.
 
-#### 5. The precise next action for the successor
+#### 6. The precise next action for the successor
 
 1. Read the 96-route pass (`drilldown-full-2026-10-16.json`) when it exits and take the next cluster by weight —
    `/nuclear`, `/geopolitical`, then the pages with 3.
