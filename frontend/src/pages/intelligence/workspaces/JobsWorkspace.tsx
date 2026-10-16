@@ -32,7 +32,7 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, FileCheck2, Fingerprint, Play, RefreshCw, ShieldQuestion } from 'lucide-react';
-import { aiCoreApi, type AiCoreJobCatalog } from '../../../hooks/useApi';
+import { aiCoreApi, type RunnerKitCatalog, type RunnerKitEntry } from '../../../hooks/useApi';
 import { useStore } from '../../../store';
 import { EmptyState } from '../../../components/EmptyState';
 import { MiniSelect, StatusBadge, apiErrorDetail, label, panel, text } from '../console';
@@ -326,7 +326,7 @@ const JobsWorkspace: React.FC = () => {
     staleTime: 60_000,
   });
 
-  const catalog = useQuery<AiCoreJobCatalog>({
+  const catalog = useQuery<RunnerKitCatalog>({
     queryKey: ['ai-core', 'jobs-catalog'],
     queryFn: async () => (await aiCoreApi.jobCatalog()).data,
     retry: 1,
@@ -366,15 +366,35 @@ const JobsWorkspace: React.FC = () => {
    * is the authority for what the live gateway accepts — and when the two differ
    * the difference is shown rather than resolved silently.
    */
-  const runnerKits = catalog.data?.execution_kits ?? [];
-  const runnerTypes: string[] = runnerKits.map((kit) => kit.job_type);
+  // The runner's own catalogue lists kits, not job types: a kit IS the job type here,
+  // which is why the two lists are compared rather than assumed equal.
+  const runnerKits: RunnerKitEntry[] = Array.isArray(catalog.data?.kits) ? catalog.data.kits : [];
+  const runnerTypes: string[] = runnerKits.map((kit) => text(kit.kit)).filter((name) => name !== '');
   const kitTypes = approvedKits.map((kit) => kit.job_type ?? '').filter((name) => name !== '');
   const typeOptions = runnerTypes.length ? runnerTypes : kitTypes;
   /** The three profiles the request contract defines. There is no profile field in
    *  the runner's catalogue, so this is the contract's own list, not a guess. */
   const profileOptions = ['smoke', 'standard', 'extended'];
   const selectedType = jobType || typeOptions[0] || '';
-  const selectedKitEntry = runnerKits.find((kit) => kit.job_type === selectedType);
+  const selectedKitEntry = runnerKits.find((kit) => kit.kit === selectedType);
+
+  /**
+   * What the runner's catalogue says about itself, built only from fields it sent.
+   *
+   * This replaced a template literal that read `execution_kits` and `trust_root`
+   * from a response whose keys are `kits`, `authority`, `count` and `store`. The
+   * first read threw `Cannot read properties of undefined (reading 'length')` and
+   * the error boundary turned it into "Something went wrong" for the whole
+   * workspace, which stayed hidden only because the unconfigured runner made that
+   * branch unreachable. Nothing here may assume a field exists.
+   */
+  const catalogSummary = (() => {
+    if (!catalog.data) return '';
+    const kits = Array.isArray(catalog.data.kits) ? catalog.data.kits : [];
+    const runnable = kits.reduce((total, kit) => total + (kit.runnable_versions?.length ?? 0), 0);
+    const unreviewed = kits.filter((kit) => (kit.runnable_versions?.length ?? 0) === 0).length;
+    return ` The runner lists ${kits.length} kit${kits.length === 1 ? '' : 's'} implementing ${runnable} runnable release${runnable === 1 ? '' : 's'}${unreviewed ? `, and ${unreviewed} with no reviewed release the gateway will run` : ''} — ${text(catalog.data.authority, "the bounded runner's own catalogue")}.`;
+  })();
   const selectedKit = approvedKits.find((kit) => kit.job_type === selectedType) ?? approvedKits[0];
 
   const verify = useMutation({
@@ -441,7 +461,7 @@ const JobsWorkspace: React.FC = () => {
         the approved set: each kit's contract digest, the dataset it would read and the release facts that are <em>not</em>
         verified yet. Job types come from the runner&apos;s own catalogue when it answers, and from the approved kits when it
         does not — never from a list typed into this page.
-        {catalog.data ? ` The runner lists ${catalog.data.execution_kits.length} execution kit${catalog.data.execution_kits.length === 1 ? '' : 's'} against trust root ${catalog.data.trust_root.allowlist_sha256.slice(0, 16)}${catalog.data.trust_root.runner_commit ? ` at commit ${catalog.data.trust_root.runner_commit.slice(0, 12)}` : ''}.` : ''}
+        {catalogSummary}
       </p>
       {runnerUnavailable(catalog.error) && <p role="alert" style={{ marginTop: 10, marginBottom: 0, color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}>
         Runner says: “{runnerUnavailable(catalog.error)}” — the bounded gateway is a separate service. Nothing above is lost:
@@ -522,11 +542,24 @@ const JobsWorkspace: React.FC = () => {
           <RefreshCw size={13} /> Refresh catalog
         </button>
       </div>
-      {selectedKitEntry && <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 10, marginBottom: 0 }}>
-        The runner would run {selectedKitEntry.kit_id}, reading {selectedKitEntry.snapshot_id}, with{' '}
-        {Object.entries(selectedKitEntry.parameters).map(([key, value]) => `${key}=${value}`).join(', ') || 'no fixed parameters'} ·
-        handler {selectedKitEntry.handler_sha256.slice(0, 16)}
-      </p>}
+      {selectedKitEntry && (() => {
+        // The runner's catalogue carries kits and their releases; it has never
+        // carried `kit_id`, `snapshot_id`, `parameters` or `handler_sha256`, all of
+        // which this line used to name. `runnable_versions` is the runner's own
+        // answer to "which release would actually execute", so it is the one read.
+        const release = (selectedKitEntry.runnable_versions ?? [])[0];
+        const version = selectedKitEntry.versions.find((entry) => entry.version === release);
+        return <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 10, marginBottom: 0 }}>
+          The runner would run <strong>{text(selectedKitEntry.kit)}</strong>{release ? ` ${release}` : ''}
+          {version
+            ? <> · handler {shortSha(version.handler_digest)} · the bytes on disk{' '}
+              <span style={{ color: version.handler_digest_agrees ? 'var(--ok)' : 'var(--failed)' }}>
+                {version.handler_digest_agrees ? 'hash to that digest' : 'DO NOT hash to that digest'}
+              </span>{' '}
+              · security review {text(version.security_review, 'not recorded')}</>
+            : <> · no release the gateway would run, so it would refuse this job</>}
+        </p>;
+      })()}
       {!operatorId && <p style={{ color: 'var(--degraded)', fontSize: 'var(--fs-label)', marginBottom: 0 }}>No signed-in operator id is available, and the runner requires <code>requested_by</code> to be the operator who asked. Submission stays disabled rather than borrowing someone else&apos;s identity.</p>}
       {outcome && <p role={outcome.kind === 'refused' ? 'alert' : 'status'} style={{ marginTop: 12, marginBottom: 0, color: outcome.kind === 'refused' ? 'var(--failed)' : 'var(--ok)', fontSize: 'var(--fs-label)' }}>
         {outcome.kind === 'refused' ? 'Refused — printed verbatim: ' : ''}{outcome.text}

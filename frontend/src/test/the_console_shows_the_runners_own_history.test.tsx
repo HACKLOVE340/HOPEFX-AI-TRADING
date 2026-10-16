@@ -20,6 +20,7 @@
  * Recipe:
  *   cd frontend && LIVE_SWEEP=1 npx vitest run src/test/the_console_shows_the_runners_own_history.test.tsx
  */
+import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -98,6 +99,95 @@ describe('the console reads the runner, not the tab (source truth)', () => {
   it('does not print a percentage for a job it cannot measure', () => {
     expect(JOBS_CODE).not.toMatch(/<progress\b|percentComplete|progress:\s*\d/);
     expect(JOBS_SOURCE).toMatch(/there is no percentage/i);
+  });
+});
+
+/**
+ * The catalogue fixture is the REAL response, byte-shaped as the runner sends it.
+ *
+ * This is the test that was missing. The previous fixture described `execution_kits`
+ * and `trust_root`, so it agreed with the page's type instead of with the server, and
+ * the page read `.execution_kits.length` off a response that carries `kits` — which
+ * threw `Cannot read properties of undefined (reading 'length')` and the error
+ * boundary turned into "Something went wrong" for the whole Jobs workspace. It was
+ * unreachable while the runner was unconfigured (the 503 made the branch dead) and
+ * appeared the moment the runner answered. A fixture that cannot disagree with the
+ * page cannot catch this, so this one is copied from a live response.
+ */
+const RUNNER_CATALOG = {
+  authority: "the bounded runner's own catalogue — this is what will actually run",
+  count: 2,
+  kits: [
+    {
+      kit: 'backtest',
+      versions: [
+        {
+          version: 'v0.1.0', handler_digest: 'a'.repeat(64), handler_digest_measured: 'a'.repeat(64),
+          handler_bytes_present: true, handler_digest_agrees: true, security_review: 'reviewed',
+          review_ref: 'REVIEW.md', test_evidence: [], dependencies: [], source_revision: null,
+          released_at: null, revoked: false, revocation_reason: null,
+          limits: { timeout_seconds: 300, max_output_bytes: 500000, max_artifact_bytes: 8000000 },
+          runnable: true,
+        },
+      ],
+      runnable_versions: ['v0.1.0'],
+    },
+    {
+      kit: 'report',
+      versions: [
+        {
+          version: 'v0.1.0', handler_digest: 'b'.repeat(64), handler_digest_measured: 'b'.repeat(64),
+          handler_bytes_present: true, handler_digest_agrees: true, security_review: 'reviewed',
+          review_ref: 'REVIEW.md', test_evidence: [], dependencies: [], source_revision: null,
+          released_at: null, revoked: false, revocation_reason: null,
+          limits: { timeout_seconds: 300, max_output_bytes: 500000, max_artifact_bytes: 8000000 },
+          runnable: true,
+        },
+      ],
+      runnable_versions: ['v0.1.0'],
+    },
+  ],
+  store: { jobs_total: 1, by_state: { succeeded: 1 } },
+};
+
+describe('the console renders the catalogue the runner actually sends (regression)', () => {
+  it('has no field the runner never sends, and no unguarded read of one', () => {
+    // The fixture is the contract: if the page needed `execution_kits` again, this
+    // object would have to grow it, and that is the change this test forbids.
+    expect(RUNNER_CATALOG).not.toHaveProperty('execution_kits');
+    expect(RUNNER_CATALOG).not.toHaveProperty('trust_root');
+    expect(RUNNER_CATALOG).not.toHaveProperty('runtime');
+    expect(JOBS_CODE).not.toMatch(/execution_kits/);
+    expect(JOBS_CODE).not.toMatch(/trust_root/);
+  });
+
+  it('renders the whole workspace with a response that has no execution_kits key', async () => {
+    const { default: JobsWorkspace } = await import('../pages/intelligence/workspaces/JobsWorkspace');
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { render: mount, screen: view, waitFor } = await import('@testing-library/react');
+
+    const calls: string[] = [];
+    const api = {
+      kitCatalog: async () => { calls.push('kits'); return { data: { count: 6, kits: [], snapshots: [], default_dataset_ref: null } }; },
+      jobCatalog: async () => { calls.push('catalog'); return { data: RUNNER_CATALOG }; },
+      listJobs: async () => { calls.push('history'); return { data: { jobs: [], returned: 0, available: 0, scanned: 0, scan_truncated: false, limit: 50, state_counts: {} } }; },
+    };
+    const module = await import('../hooks/useApi');
+    const restore = Object.assign({}, module.aiCoreApi);
+    Object.assign(module.aiCoreApi, api);
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+      const { container } = mount(
+        <QueryClientProvider client={client}><JobsWorkspace /></QueryClientProvider>,
+      );
+      await waitFor(() => expect(view.getByText(/The runner lists 2 kits/)).toBeTruthy());
+      // No error boundary, and the catalogue is described from the fields it sent.
+      expect(container.textContent).toMatch(/2 runnable releases/);
+      expect(container.textContent).not.toMatch(/Something went wrong/);
+      expect(calls).toContain('catalog');
+    } finally {
+      Object.assign(module.aiCoreApi, restore);
+    }
   });
 });
 

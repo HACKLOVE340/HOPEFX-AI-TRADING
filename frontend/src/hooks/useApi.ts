@@ -698,11 +698,65 @@ export type AiCoreExecutionKit = {
   parameters: Record<string, number>;
 };
 
+/**
+ * The identity a job catalog was *expected* to carry by `GovernedActionPanel`.
+ *
+ * Kept as its own type because it describes a different contract from the one the
+ * bounded runner actually serves. That panel validates the live response against
+ * this expected identity at runtime and refuses to submit when it does not match,
+ * which is why it stays correct while never matching today — the runner's own
+ * catalogue has never had `runtime`, `trust_root` or `execution_kits`.
+ */
 export type AiCoreJobCatalog = {
   jobs: unknown[];
   runtime: AiCoreRuntime;
   trust_root: AiCoreTrustRoot;
   execution_kits: AiCoreExecutionKit[];
+};
+
+/** One reviewed release of a kit, exactly as the runner's catalogue reports it. */
+export type RunnerKitVersion = {
+  version: string;
+  handler_digest: string | null;
+  handler_digest_measured: string | null;
+  handler_bytes_present: boolean;
+  handler_digest_agrees: boolean;
+  security_review: string;
+  review_ref?: string | null;
+  test_evidence?: string[];
+  dependencies?: string[];
+  source_revision?: string | null;
+  released_at?: string | null;
+  revoked?: boolean;
+  revocation_reason?: string | null;
+  limits?: { timeout_seconds?: number; max_output_bytes?: number; max_artifact_bytes?: number };
+  runnable: boolean;
+};
+
+export type RunnerKitEntry = {
+  kit: string;
+  versions: RunnerKitVersion[];
+  runnable_versions: string[];
+};
+
+/**
+ * What `GET /ai-core/jobs/catalog` actually returns: the RUNNER's own catalogue.
+ *
+ * This type previously named `jobs`, `runtime`, `trust_root` and `execution_kits` —
+ * four fields the runner has never sent. Two reads were guarded and failed quietly
+ * (the job-type list fell back, and a picker that could never match); one was not,
+ * and reading `.execution_kits.length` on a truthy response threw
+ * `Cannot read properties of undefined`, which the error boundary turned into
+ * "Something went wrong" for the whole Jobs workspace. It stayed hidden because the
+ * branch is only reached when the runner ANSWERS — while the endpoint was an
+ * unconfigured 503 the crash was unreachable. The live page is what found it; the
+ * type is corrected to the contract the runner serves.
+ */
+export type RunnerKitCatalog = {
+  authority?: string;
+  count?: number;
+  kits: RunnerKitEntry[];
+  store?: { jobs_total?: number; by_state?: Record<string, number> };
 };
 
 export const aiCoreApi = {
@@ -734,7 +788,7 @@ export const aiCoreApi = {
   /** The local fixed-kit catalog and runner availability. The identities it names are pinned by
    *  the control plane on submit — never send them from the browser (the kit-identity PR).
    *  Contacting the runner is not part of reading it. */
-  jobCatalog:     ()               => api.get<AiCoreJobCatalog>('/ai-core/jobs/catalog'),
+  jobCatalog:     ()               => api.get<RunnerKitCatalog>('/ai-core/jobs/catalog'),
   /** The CONTROL-PLANE kit catalogue: the approved kits and their digests, no runner contact. */
   kitCatalog:     ()               => api.get('/ai-core/jobs/kits'),
   /** Dry run: verify a request and return the manifest that would be pinned. */
