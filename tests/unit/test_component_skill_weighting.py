@@ -766,3 +766,67 @@ def test_a_non_serving_record_is_reported_with_its_state_not_as_absent():
     assert f"state={entry.get('state')!r}" in reported.reason, reported.reason
     assert "oos_auc_ci_low" in reported.reason, reported.reason
     assert reported.identity == entry.get("sha256")
+
+
+# ── the check that makes the ledger's own rule enforceable ───────────────────
+#
+# The ledger binds each weight to the sha256 of the component's source, so an
+# edit to a strategy VOIDS its weight until `scripts/measure_component_skill.py`
+# runs again — and nothing was running that check. Measured 2026-10-16 on a
+# pristine `d930106` worktree: the committed ledger named
+# `strategies/ma_crossover.py` at `d20e310a…` while the file was `4eeed2ec…`,
+# because `ee01415` ("MA crossover confidence dead-lock fixed") edited it six
+# commits earlier. The drift stayed invisible because no hook, no CI step and no
+# workflow names the script; the only thing that noticed was the test above, and
+# only when the coverage gate happened to map a module to a test list that
+# included this file.
+#
+# The hook is asserted here as well as wired in `.pre-commit-config.yaml`,
+# because a gate that exists only in that file is one rename away from not
+# existing at all.
+
+
+def test_the_ledger_check_is_wired_into_the_commit_path():
+    import yaml
+
+    repo = Path(__file__).resolve().parents[2]
+    config = yaml.safe_load((repo / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    hooks = [hook for entry in config["repos"] for hook in entry.get("hooks", [])]
+    wired = [hook for hook in hooks if "measure_component_skill.py" in str(hook.get("entry", ""))]
+
+    assert wired, "scripts/measure_component_skill.py is wired into no pre-commit hook"
+    hook = wired[0]
+    assert "--check" in hook["entry"], hook["entry"]
+    assert hook.get("pass_filenames") is False, "the check reads the ledger, not the staged subset"
+    assert "pre-commit" in (hook.get("stages") or []), hook.get("stages")
+    files = hook.get("files", "")
+    # The three triggers that can void a weight: the source of a component, the
+    # rule that turns metrics into a weight, and the ledger itself.
+    for scope in ("strategies/", "ml/component_skill_ledger", "ml/oos_skill"):
+        assert scope in files, f"a change under {scope} must run the check: {files}"
+
+
+def test_the_check_refuses_a_ledger_whose_source_moved(tmp_path):
+    """The refusal itself, driven rather than read: it is what the hook runs."""
+    import subprocess
+    import sys
+
+    repo = Path(__file__).resolve().parents[2]
+    ledger = json.loads((repo / "ml" / "component_skill_ledger.json").read_text(encoding="utf-8"))
+    component = ledger["components"]["SMCICTStrategy"]
+    component["identity"] = "0" * 64  # the recorded source digest, moved on purpose
+    tampered = tmp_path / "component_skill_ledger.json"
+    tampered.write_text(json.dumps(ledger, indent=1), encoding="utf-8")
+
+    proc = subprocess.run(
+        [sys.executable, str(repo / "scripts" / "measure_component_skill.py"), "--check", "--out", str(tampered)],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "SMCICTStrategy" in proc.stdout, proc.stdout
+    assert "void until re-measured" in proc.stdout, proc.stdout

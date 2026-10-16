@@ -304,6 +304,30 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # The other half of the same idea, one level up. ml/component_skill.py
+      # gives a component the weight its ledger records, and the ledger binds
+      # each weight to the sha256 of that component's source — so an edit to a
+      # strategy VOIDS its weight until `scripts/measure_component_skill.py`
+      # runs again. Nothing was running that check: on 2026-10-16 the committed
+      # ledger named strategies/ma_crossover.py at d20e310a while the file was
+      # 4eeed2ec, because ee01415 ("MA crossover confidence dead-lock fixed")
+      # edited it six commits earlier. It stayed invisible because no hook, no
+      # CI step and no workflow names measure_component_skill.py -- the only
+      # thing that noticed was tests/unit/test_component_skill_weighting.py, and
+      # only when the coverage gate happened to map a module to a test list
+      # including it. Re-measured: the fixed strategy produces a view now (rate
+      # 0.0 -> 0.0164) and still does not beat the base rate (0.5757 < 0.5792),
+      # so every weight in the file is where it was — the refresh changes the
+      # record, not the platform. `--check` takes about two seconds and reads
+      # the ledger, not the staged subset.
+      - id: component-skill-ledger
+        name: A component's measured weight matches its current source
+        language: system
+        entry: python scripts/measure_component_skill.py --check
+        files: '^(ml/component_skill_ledger\.json|ml/component_skill\.py|ml/oos_skill\.py|scripts/measure_component_skill\.py|strategies/.*\.py$|ml/[^/]*\.py$|tests/unit/test_component_skill_weighting\.py)$'
+        pass_filenames: false
+        stages: [pre-commit]
+
       # The frontend's twelve semantic tokens are declared and almost unused:
       # 8,021 hardcoded colour literals across frontend/src against 58 uses of
       # var(--...). That is why the light/dark toggle changes nothing (no
