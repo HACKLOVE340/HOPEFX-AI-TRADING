@@ -68,6 +68,7 @@ import { EmptyState } from '../components/EmptyState';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import type { EngineSignal, MlHealth, SignalAnalyticsReport } from '../types';
 import { HologramPanel, VisionScanner, VisualizationsPanel } from '../components/intelligence/VisualIntelligenceWorkspaces';
+import AISurfaceBanner from '../components/ai/AISurfaceBanner';
 
 type Workspace = 'Overview' | 'Ask AI' | 'Model Health' | 'Signals' | 'Agents & Teams' | 'Strategy Lab' | 'Futures & Markets' | 'Risk & Governance' | 'Approvals' | 'Replay & Backtest' | 'Operations' | 'AI Hologram' | 'Vision Scanner' | 'Visualizations';
 
@@ -858,6 +859,10 @@ const AIIntelligence: React.FC = () => {
       lastTickAt, requiredControls, now]);
 
   return <PageShell title="Command center" width="standard">
+    <AISurfaceBanner
+      surface="AI Command Center"
+      purpose="One console for measured intelligence: live sources, the model's output, and honest absences — never a fabricated number."
+    />
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border)', backgroundColor: 'var(--raised)', flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text)', fontWeight: 850, fontSize: 'var(--fs-value)', minWidth: 205 }}><div style={{ display: 'grid', placeItems: 'center', width: 25, height: 25, borderRadius: 7, backgroundColor: 'var(--raised)', color: 'var(--link)' }}><Sparkles size={14} /></div> AI Command Center</div>
       <div style={{ height: 27, width: 1, backgroundColor: 'var(--raised)' }} />

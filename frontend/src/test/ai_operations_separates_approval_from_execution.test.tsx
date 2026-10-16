@@ -55,7 +55,16 @@ const safePlatformApi = vi.hoisted(() => ({
   proposeUpgrade: vi.fn(),
 }));
 
-vi.mock('../hooks/useApi', () => ({ safePlatformApi }));
+vi.mock('../hooks/useApi', () => ({
+  safePlatformApi,
+  // The shared AI identity banner mounts ModelRouteBadge, which reads the
+  // assistant route status. Declared so the page's full surface is mocked.
+  aiAssistantApi: {
+    // Rejecting (not ready:false) keeps the badge's rendered form role-less, so
+    // this file's [role='alert'|'status'] selector still finds the page's OWN banner.
+    status: () => Promise.reject(new Error('routing status not mocked here')),
+  },
+}));
 // The page polls every 15 s; a real interval in a test is a flaky test.
 vi.mock('../hooks/usePolling', () => ({ usePolling: () => undefined }));
 

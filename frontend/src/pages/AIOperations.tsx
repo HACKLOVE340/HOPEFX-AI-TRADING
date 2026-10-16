@@ -67,6 +67,7 @@ import { safePlatformApi } from '../hooks/useApi';
 import type { DebateResult, ModelRouteRow, ProposalRow, SupervisorTaskRow } from '../hooks/useApi';
 import { usePolling } from '../hooks/usePolling';
 import { extractApiError } from '../lib/utils';
+import AISurfaceBanner from '../components/ai/AISurfaceBanner';
 
 const TASK_STATE: Record<string, BadgeVariant> = {
   planning: 'warning',
@@ -417,6 +418,10 @@ export const AIOperations: React.FC = () => {
         </button>
       }
     >
+      <AISurfaceBanner
+        surface="AI Operations"
+        purpose="Approval-gated task lifecycle on the safe platform — planning, human review, restricted execution, change proposals."
+      />
       {error && <ErrorBanner message={error} />}
       {banner && <ActionBanner message={banner.message} ok={banner.ok} onDismiss={() => setBanner(null)} />}
 

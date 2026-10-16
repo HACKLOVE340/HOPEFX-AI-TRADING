@@ -38,6 +38,7 @@ import SignalFeed from './SignalFeed';
 import type { ChartClickContext } from '../types';
 import { IChartApi, ISeriesApi, SeriesType } from 'lightweight-charts';
 import { X } from 'lucide-react';
+import AISurfaceBanner from '../../../components/ai/AISurfaceBanner';
 
 // ─── Global CSS injection ─────────────────────────────────────────────────────
 
@@ -414,6 +415,15 @@ const ChartDashboard: React.FC = () => {
 
   return (
     <div style={d.root}>
+      {/* The AI identity: this terminal is the model's chart surface, and the
+          banner carries the measured model route beside its name. */}
+      <div style={{ padding: '8px 8px 0' }}>
+        <AISurfaceBanner
+          surface="AI Chart Bot"
+          purpose="The model annotates the live chart: levels it sees, patterns it names, and what it means — over the platform's real OHLCV."
+        />
+      </div>
+
       {/* WS status bar */}
       <WSStatusBar status={status} />
 

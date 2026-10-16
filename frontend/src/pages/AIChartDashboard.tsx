@@ -23,6 +23,7 @@ import { AIChart } from '../components/charts/AIChart';
 import { cn, extractApiError } from '../lib/utils';
 import { useStore, selectWsStatus, selectIsAuth, useHasHydrated } from '../store';
 import { tradingApi } from '../hooks/useApi';
+import AISurfaceBanner from '../components/ai/AISurfaceBanner';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -233,6 +234,11 @@ export default function AIChartDashboard() {
           { to: '/watchlist', label: 'Watchlist', hint: 'Instruments you follow', icon: Radar },
           { to: '/signals', label: 'Signal feed', hint: 'Model output per symbol', icon: Sparkles },
         ]}>
+
+      <AISurfaceBanner
+        surface="AI Chart Dashboard"
+        purpose="Multi-symbol AI chart grid — each pane requests live OHLCV and the model's analysis for its instrument; failures say so per pane."
+      />
 
       {/* ── Top bar ────────────────────────────────────────────────── */}
       <div className="flex items-center gap-4 px-4 py-2.5 bg-sunken border-b border-[var(--border)] shrink-0">

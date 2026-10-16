@@ -47,6 +47,12 @@ vi.mock('../hooks/useApi', () => ({
     capabilities: () => capabilitiesMock(),
     defensiveIntelligence: () => defensiveIntelligenceMock(),
   },
+  // The AI identity banner mounts ModelRouteBadge, which reads this. The badge
+  // has its own "no model can answer" state — this mock drives it there, so
+  // the banner stays truthful in these tests and asserts no provider claim.
+  aiAssistantApi: {
+    status: () => Promise.resolve({ data: { ready: false, detail: 'No provider credentials on this deployment.' } }),
+  },
 }));
 
 import AICore from '../pages/AICore';

@@ -296,6 +296,26 @@ describe.skipIf(!LIVE)('AI Command Center operates live', () => {
     }, { timeout: 10_000 });
   }, 4 * 60 * 1000);
 
+  it('every AI surface renders its identity banner live', async () => {
+    const routes: Array<[string, string]> = [
+      ['/intelligence', 'AI Command Center'],
+      ['/ai-assistant', 'AI Assistant'],
+      ['/ai-strategy', 'AI Strategy Generator'],
+      ['/ai-chart-dashboard', 'AI Chart Dashboard'],
+      ['/ai-core', 'AI Core'],
+      ['/ai-operations', 'AI Operations'],
+    ];
+    for (const [route, surface] of routes) {
+      await renderRoute(route);
+      await waitFor(() => {
+        const banner = screen.queryByRole('region', { name: `AI surface: ${surface}` });
+        expect(banner, `${route} must mount the AI identity banner for "${surface}"`).toBeTruthy();
+      }, { timeout: 25_000 });
+      // the banner names the surface and says what it does — not just a glyph
+      expect(pageText()).toContain(surface);
+    }
+  }, 8 * 60 * 1000);
+
   it('the AI Assistant greets the signed-in operator by name and role', async () => {
     await renderRoute('/ai-assistant');
     await waitFor(() => {

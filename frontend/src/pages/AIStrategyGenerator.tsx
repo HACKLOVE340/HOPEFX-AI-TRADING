@@ -23,6 +23,7 @@ import {
    Activity,
 } from 'lucide-react';
 import { aiStrategyApi, llmApi } from '../hooks/useApi';
+import AISurfaceBanner from '../components/ai/AISurfaceBanner';
 import { AlertTriangle } from 'lucide-react';
 import { extractApiError } from '../lib/utils';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -246,6 +247,10 @@ const AIStrategyGenerator: React.FC = () => {
         </>
       }
     >
+      <AISurfaceBanner
+        surface="AI Strategy Generator"
+        purpose="Model-assisted strategy drafting — generated code runs a real backtest where the engine has data, and is refused with the reason where it does not."
+      />
       {/* LLM health banner — shown while checking and when unavailable */}
       {llmStatus === 'checking' && (
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '10px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>

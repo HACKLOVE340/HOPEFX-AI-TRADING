@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import AIChat from '../components/ai/AIChat';
 import ModelRouteBadge from '../components/ai/ModelRouteBadge';
+import AISurfaceBanner from '../components/ai/AISurfaceBanner';
 import { useStore } from '../store';
 import type { HubChatContext } from '../hub/chatContext';
 
@@ -65,13 +66,18 @@ const AIAssistant: React.FC = () => {
           { to: '/signals', label: 'Signal feed', hint: 'Live model output', icon: Radar },
           { to: '/docs', label: 'Documentation', hint: 'How the platform works', icon: BookOpen },
         ]}>
+      <AISurfaceBanner
+        surface="AI Assistant"
+        purpose="Conversational AI — answered by the model route shown beside this banner, or told plainly when no model can answer."
+      />
       <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
         <Brain size={20} strokeWidth={1.75} aria-hidden />
         <div>
           <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>AI Assistant</h2>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Conversational AI Hub interface — backed by AI Core with specialist trading intelligence</div>
           {identity && <div role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)', fontWeight: 600, marginTop: 2 }}>{identity}</div>}
-          <ModelRouteBadge />
+          {/* the measured route badge lives in the AI banner above — one
+              authoritative copy, not two adjacent ones saying the same thing */}
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>

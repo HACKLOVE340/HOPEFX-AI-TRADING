@@ -22,6 +22,11 @@ const generate = vi.fn();
 const deploy = vi.fn();
 
 vi.mock('../hooks/useApi', () => ({
+  // The shared AI identity banner mounts ModelRouteBadge, which reads the
+  // assistant route status. Declared here so the page's full surface is mocked.
+  aiAssistantApi: {
+    status: () => Promise.resolve({ data: { ready: false, detail: 'No provider credentials on this deployment.' } }),
+  },
   llmApi: { health: (...a: unknown[]) => health(...a) },
   aiStrategyApi: {
     history: vi.fn().mockResolvedValue({ data: { strategies: [] } }),

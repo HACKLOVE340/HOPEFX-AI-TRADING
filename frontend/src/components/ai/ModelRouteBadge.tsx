@@ -32,9 +32,14 @@ const ModelRouteBadge: React.FC = () => {
 
   useEffect(() => {
     let live = true;
-    aiAssistantApi.status()
-      .then(res => { if (live) setStatus((res.data ?? {}) as RouteStatus); })
-      .catch(() => { if (live) setFailed(true); });
+    // `?.` is load-bearing: this badge is mounted by the shared AI identity
+    // banner on EVERY AI surface, so a caller whose api module is partial (a
+    // test double, or a build where the export is absent) must degrade to the
+    // "unavailable" line — never take the whole page down with a TypeError.
+    aiAssistantApi?.status?.()
+      ?.then(res => { if (live) setStatus((res.data ?? {}) as RouteStatus); })
+      ?.catch(() => { if (live) setFailed(true); });
+    if (!aiAssistantApi?.status) setFailed(true);
     return () => { live = false; };
   }, []);
 

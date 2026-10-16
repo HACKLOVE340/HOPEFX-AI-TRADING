@@ -24,6 +24,11 @@ import React from 'react';
 const health = vi.fn();
 
 vi.mock('../hooks/useApi', () => ({
+  // The shared AI identity banner mounts ModelRouteBadge, which reads the
+  // assistant route status. Declared here so the page's full surface is mocked.
+  aiAssistantApi: {
+    status: () => Promise.resolve({ data: { ready: false, detail: 'No provider credentials on this deployment.' } }),
+  },
   llmApi: { health: (...a: unknown[]) => health(...a) },
   aiStrategyApi: {
     history:        vi.fn().mockResolvedValue({ data: { strategies: [] } }),
@@ -60,7 +65,7 @@ describe('AIStrategyGenerator on the standard shell', () => {
   it('states its title and keeps both tabs', async () => {
     health.mockRejectedValue(new Error('x'));
     wrap();
-    expect(await screen.findByText('AI Strategy Generator')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'AI Strategy Generator' })).toBeTruthy();
     expect(screen.getAllByText('Generate').length).toBeGreaterThan(0);
     expect(screen.getAllByText('History').length).toBeGreaterThan(0);
   });
@@ -68,7 +73,7 @@ describe('AIStrategyGenerator on the standard shell', () => {
   it('keeps its two onward actions', async () => {
     health.mockRejectedValue(new Error('x'));
     wrap();
-    await screen.findByText('AI Strategy Generator');
+    await screen.findByRole('heading', { level: 1, name: 'AI Strategy Generator' });
     expect(screen.getByText('Patterns')).toBeTruthy();
     expect(screen.getByText('A/B Test')).toBeTruthy();
   });
@@ -76,7 +81,7 @@ describe('AIStrategyGenerator on the standard shell', () => {
   it('shows the hand-picked footer exactly once', async () => {
     health.mockRejectedValue(new Error('x'));
     const { container } = wrap();
-    await screen.findByText('AI Strategy Generator');
+    await screen.findByRole('heading', { level: 1, name: 'AI Strategy Generator' });
     // The page rendered its own <RelatedPages> before the migration. Left in
     // place beside the shell's derived footer, the reader gets two.
     expect(container.querySelectorAll('nav[aria-label="Where to next"]').length).toBe(1);

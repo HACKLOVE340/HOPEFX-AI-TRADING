@@ -42,6 +42,7 @@ import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPa
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
+import AISurfaceBanner from '../components/ai/AISurfaceBanner';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
 
@@ -307,6 +308,11 @@ export const AICore: React.FC = () => {
         </button>
       )}
     >
+
+      <AISurfaceBanner
+        surface="AI Core"
+        purpose="The model gateway: which route answers, what it cost, what was refused — read live, with the generation workbench beside it."
+      />
 
       {/* Tabs. Native buttons so keyboard order matches visual order. */}
       <div role="tablist" aria-label="AI Core workspaces" style={{ display: 'flex', gap: 8, margin: '14px 0', ...scrollBox }}>
