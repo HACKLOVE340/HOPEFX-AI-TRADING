@@ -2490,11 +2490,33 @@ pinned, read at that commit, and recorded with the boundary and the limits of th
   violations and the replay/accounting comparison are data-truth repairs, and a picture of a wrong
   number is still wrong.
 
+#### 4d. The nine refused instruments, re-probed on the running process
+
+The three commits are pushed (`657256ed6` verified on the remote with `git ls-remote`), the API was
+restarted on that commit (`uvicorn app:app`, `0.0.0.0:8000`, `/api/health` → `{"ready": true}`), and the
+allowlist repair was re-probed through real authentication — `POST /api/auth/login` as the bootstrap
+superadmin account, credential read from `.env` and never recorded in any file or report. Evidence:
+`/home/user/live-evidence/allowlist-live-2026-10-16.txt`.
+
+* **All nine previously-refused instruments now answer `503 ohlcv_unavailable`** ("No real OHLCV data
+  available for …") instead of `400 "Symbol '…' is not in the permitted instrument list."` — XAGUSD,
+  NZDUSD, USDCAD, US30, US500, NAS100, USOIL, UKOIL, XPTUSD.
+* The three that were always permitted (XAUUSD, EURUSD, BTCUSD) answer the same `503`: this environment
+  has no market-data feed configured, so *accepted but unfeedable* is the correct answer for all twelve,
+  and it is a different answer from *refused*.
+* **Unauthenticated is still `401`** — the change derived the allowlist; it did not loosen authentication.
+* `GET /api/trading/symbols` → **200, 17 instruments**, and none of the nine is missing from the
+  advertised list: the interface and the allowlist now agree in both directions.
+* **What this does not prove, stated so it is not read into the result:** that data exists for those
+  nine instruments. 503 is the honest "no feed" answer, not a fill. Confirming an actual candle for a
+  newly permitted instrument needs a configured provider and is separate work.
+
 #### 5. Next unblocked work
 
-1. **Push the three commits and verify the remote SHA** (`git ls-remote`), then **restart the API and
-   confirm the nine previously-refused symbols answer 503 (no data) instead of 400** — the allowlist
-   repair is verified at test level and in-process, not yet on the running process.
+1. ~~Push and verify the remote~~ **DONE**: `227163a3f → 657256ed6` on
+   `arena/340fc2bc-hopefx-ai-trading`, confirmed with `git ls-remote` (remote tip equals local HEAD).
+   ~~Restart the API and confirm the nine symbols answer 503~~ **DONE and recorded live** — see
+   § 4d below.
 2. **Finish the full `tests/unit` sweep on this tree** (`--continue-on-collection-errors`) and report its
    actual result. The earlier attempt was stopped deliberately when the tree changed under it; its log
    describes a tree that no longer exists and must not be cited.

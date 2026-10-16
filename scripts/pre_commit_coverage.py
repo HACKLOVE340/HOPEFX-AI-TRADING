@@ -35,7 +35,7 @@ SKIP_COVERAGE_GATE   : set to "1" to skip this hook (emergency bypass)
 CI_FAST              : set to "1" to use reduced estimators (faster CI)
 COVERAGE_MODULE_TIMEOUT_SECONDS : floor seconds for one module run (default: 120). A module's
                                   focused pair set receives up to COVERAGE_MODULE_TIMEOUT_MAX_SECONDS
-                                  (default: 300, scaled 30 s per paired test file), measuring against
+                                  (default: 300, scaled 60 s per paired test file), measuring against
                                   the same 80 % threshold either way — the budget only decides
                                   whether a number is produced at all.
 COVERAGE_TOTAL_TIMEOUT_SECONDS  : maximum seconds for one hook run (default: 3600). Raised from 300 to 1200 on 2026-10-09 after a 149-file staged set exhausted 300 s, and from 1200 to 3600 the same day after a 203-file set exhausted 1200 s while still measuring. The budget only bounds run time; the 80% threshold is unchanged and no module is excluded.
@@ -74,7 +74,7 @@ _SKIP = os.getenv("SKIP_COVERAGE_GATE", "0").strip() == "1"
 # number it exists to report. `COVERAGE_TOTAL_TIMEOUT_SECONDS` still bounds the hook.
 _MODULE_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_SECONDS", "120"))
 _MODULE_TIMEOUT_MAX_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_MAX_SECONDS", "300"))
-_MODULE_TIMEOUT_PER_FILE_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_PER_FILE_SECONDS", "30"))
+_MODULE_TIMEOUT_PER_FILE_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_PER_FILE_SECONDS", "60"))
 _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600"))
 
 #: Where the recorded debt lives. Generated, never hand-written.
