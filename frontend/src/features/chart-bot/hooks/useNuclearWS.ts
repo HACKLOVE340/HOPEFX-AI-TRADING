@@ -15,7 +15,8 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { useStore } from '../../../store';
 import { useNuclearStore } from '../store/nuclear-store';
-import type { NuclearWsMessage, NuclearChartState, NuclearAlertMessage } from '../types/nuclear';
+import { readMessage } from '../lib/nuclearProtocol';
+import type { NuclearChartState, NuclearAlertMessage, NuclearState } from '../types/nuclear';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -60,32 +61,47 @@ export function useNuclearWS(enabled = true): UseNuclearWSReturn {
   const {
     setChartState,
     setNuclearAlert,
+    setStatusSnapshot,
+    noteMessage,
     setWsStatus: setStoreStatus,
   } = useNuclearStore();
 
   // ── Message router ──────────────────────────────────────────────────────────
 
+  /**
+   * Every frame is read for **what it carries** (`lib/nuclearProtocol.ts`), never cast to the type this hook
+   * hoped for. The cast is what hid the defect: the endpoint sends `nuclear_chart_update` with a status
+   * payload under `data`, the old guard tested `msg.nuclear` on the outer envelope, and every two seconds the
+   * page threw the message away in silence while its own status pill read LIVE.
+   *
+   * A message that cannot be used is now *counted*, with the reason, and the page says so.
+   */
   const handleMessage = useCallback((raw: string) => {
-    let msg: NuclearWsMessage;
-    try {
-      msg = JSON.parse(raw);
-    } catch {
-      return;
-    }
+    const read = readMessage(raw);
 
-    switch (msg.type) {
-      case 'nuclear_chart_update': {
-        // Guard against null nuclear state — backend may send a partial
-        // update when the nuclear supervisor is initialising.
-        const chartMsg = msg as NuclearChartState;
-        if (chartMsg.nuclear != null) {
-          setChartState(chartMsg);
-        }
+    switch (read.kind) {
+      case 'chart_state': {
+        // `bars`, `price` and `ts` decide this, not the message's own label — a status snapshot that calls
+        // itself a chart update still does not become one.
+        setChartState(read.payload as unknown as NuclearChartState);
+        noteMessage({ applied: true });
         break;
       }
 
-      case 'nuclear_alert': {
-        const alert = msg as NuclearAlertMessage;
+      case 'status_snapshot': {
+        // The supervisor's reading, applied where it belongs. Not a chart, so not dressed up as one.
+        setStatusSnapshot(read.payload as unknown as NuclearState);
+        noteMessage({ applied: true });
+        break;
+      }
+
+      case 'malformed': {
+        noteMessage({ applied: false, diagnosis: read.diagnosis });
+        break;
+      }
+
+      case 'alert': {
+        const alert = read.payload as unknown as NuclearAlertMessage;
         setNuclearAlert(alert);
         setLastAlert(alert);
         // Flash the page title on critical alerts.
@@ -102,24 +118,30 @@ export function useNuclearWS(enabled = true): UseNuclearWSReturn {
         break;
       }
 
-      case 'nuclear_resume':
-        setNuclearAlert(null);
-        setLastAlert(null);
-        break;
-
-      case 'nuclear_unavailable':
-        // Server sent this because the charting engine failed to load at
-        // startup. Stop reconnecting — retrying won't help until the server
-        // is restarted with the charting module available.
-        setStatus('unavailable');
-        setStoreStatus('unavailable');
-        wsRef.current?.close();
-        clearTimeout(reconnectTimer.current!);
-        break;
-
-      case 'heartbeat':
-        // Pong back
-        wsRef.current?.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+      case 'control':
+        switch (read.messageType) {
+          case 'nuclear_resume':
+            setNuclearAlert(null);
+            setLastAlert(null);
+            break;
+          case 'nuclear_unavailable':
+            // Server sent this because the charting engine failed to load at
+            // startup. Stop reconnecting — retrying won't help until the server
+            // is restarted with the charting module available.
+            setStatus('unavailable');
+            setStoreStatus('unavailable');
+            wsRef.current?.close();
+            clearTimeout(reconnectTimer.current!);
+            break;
+          case 'heartbeat':
+            // Pong back
+            wsRef.current?.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+            break;
+          default:
+            // Handshake traffic: `connected`, `auth_ok`, `pong`, an `error` frame. Read, and deliberately
+            // not counted as feed data — a handshake is not a reading.
+            break;
+        }
         break;
 
       default:
@@ -128,7 +150,7 @@ export function useNuclearWS(enabled = true): UseNuclearWSReturn {
     // Zustand actions are created once by the store factory, so listing them
     // costs no extra renders — and omitting one is how a handler ends up
     // calling a setter from a closure the store has since replaced.
-  }, [setChartState, setNuclearAlert, setStoreStatus]);
+  }, [setChartState, setNuclearAlert, setStatusSnapshot, noteMessage, setStoreStatus]);
 
   // ── Connect ─────────────────────────────────────────────────────────────────
 

@@ -2760,3 +2760,138 @@ says exactly that.
    `/nuclear`, `/geopolitical`, then the pages with 3.
 2. Continue the standing directive's workstreams; F-35 stays **open** until the away-clicks stop being measurable
    on the pages that still have them.
+
+### 0.29 2026-10-16 checkpoint (twentieth) — a sixth reference arrives with a page standard attached, and neither is copied
+
+#### 1. What the owner added, in the owner's terms
+
+> *"Most pages in the user interface are write-up. I want them to be operational workspaces. Some parts might
+> be 3-D or any other annotation. I want us to have less write-up in pages — operational working-space pages,
+> elite standard — and I don't want five pages packed up inside one page."*
+>
+> *"Don't copy the hub — see how it works and how it can improve HOPEFX."*
+
+APEX-UI is named as the **AI Hub's visual composition**. Two things were deliberately not done: the reference
+was not vendored or copied, and the page standard was not left in a chat message.
+
+#### 2. Where the instruction now lives (one maintained copy)
+
+| Document | Holds |
+|---|---|
+| `docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md` | The instruction, the layered composition standard in HOPEFX tokens, the typed session/run state contract (`disconnected · ready · listening · processing · tool_execution · awaiting_approval · speaking · interrupted · cancelled · failed`), the three rendering tiers each of which keeps every control, the prototype-first order of work, the acceptance plan, and the explicit **"what is not built"** table |
+| `docs/ai/APEX_UI_REFERENCE_REVIEW_2026-10-16.md` | The evidence: pin/licence/attribution verified through the repository API, the component and dependency inventory at the pin, the React-19 compatibility finding, and a **first-hand** reading of the shader and graph mechanisms — each with *what HOPEFX takes* and *what must not travel* |
+| `docs/ai/REFERENCE_INTEGRATION_POLICY.md` (the one policy) | Now **six** references, with `REF-07` and the binding rules **R-19..R-23**: decoration never carries data; live state is derived, never simulated; port by re-implementation with attribution honoured; the operational-workspace standard applies to every page; prototype before replacing a production surface |
+| `AGENTS.md`, `CLAUDE.md`, the standing directive (§4C) | Point at the two documents above. The standing directive's reference section now says six, and §4C recasts workstream G/F-35 as *this* standard: "left the page without saying so" and "stayed and did nothing at all" are both defects |
+
+#### 3. What was verified about the reference, and what was not
+
+Verified through the GitHub API at `a8732fad1078a809cadfa810cb0d89cf4445dbed`: the commit exists (2026-09-11,
+author `RubenM1990`), its message states the humanoid is not in the repository, its signature is **unverified**,
+the repository is **MIT** and not archived, and `package.json` declares Next 15.3.8 / React ^19 / three ^0.184 /
+`@react-three/fiber` ^9.6.1 / `@react-three/postprocessing` ^3.0.4. `CREDITS.md` names two MIT community
+components and carries **placeholder** upstream URLs.
+
+**Measured here, not assumed:** HOPEFX's own frontend is already on React `19.2.6`, so the reference's
+React-19 R3F generation is the compatible one — the obstacle is not React but that HOPEFX installs no 3D
+library at all, and that the community files' provenance is unresolved upstream. That is why R-21 requires
+re-implementation and why nothing was copied.
+
+**Read first-hand for this checkpoint** (file/line recorded in the review): `ShaderBackground.jsx` is one
+full-screen quad driven by four uniforms (`iResolution`, `iFlow`, `iVoiceIntensity`, `iGold`) with the colour
+passed as a Boolean prop; `ReasoningWeb.jsx` builds its constellation from an **18-row table hardcoded in the
+component**, and the published page passes no trace — so its edges are composition, not communication.
+
+**Not verified, and not claimed:** no local build, no GPU or frame-time measurement, no device test, and no
+implementation. The owner's cloud-browser observations are quoted as the owner's, and WebGL context creation
+failed there, so the shader and particle core are source-confirmed but **not** runtime-verified.
+
+#### 4. Tests and gates for this checkpoint
+
+`tests/unit/test_the_reference_policy_is_wired.py` now asserts six pinned references, the composition
+directive's existence and its three claims (operational surfaces, one page one job, the measured criterion),
+and that the directive is reachable from `AGENTS.md`, `CLAUDE.md` and the standing directive — **21 passed**.
+Docs registry: **0 blocking, 1 baselined**; freshness **0 / 0**; the two new documents carry owners and
+subjects in `docs/REGISTRY.toml`; `REF-07` is recorded in the backlog as *authorized, not built*.
+
+#### 5. The precise next action for the successor
+
+Continue workstream G/F-35 as the same standard: take the next route the census names (`/nuclear` — five
+undeclared departures and two dead timeframe controls; `/geopolitical` — four and two), make the controls act
+where they are or say where they go, and re-measure. The composition prototype waits on R-23 and the owner's
+prototype review; the page repairs do not wait on anything.
+
+---
+
+### 0.30 2026-10-16 checkpoint (twenty-first) — `/nuclear` told the truth about a socket and a lie about its data, and both halves are now measured
+
+The census named `/nuclear` as a cluster (five undeclared departures, two dead timeframe controls). Working
+it found a larger defect than the cluster, and the sequence matters because the first instrument was wrong:
+`page.on('websocket')` reported **no socket at all**, which would have meant the page was fabricated. It is
+not. Re-measured by patching `window.WebSocket` through `page.evaluateOnNewDocument` *before* the app's own
+scripts, the page opens `ws://127.0.0.1:8000/ws/nuclear` and it opens cleanly. The instrument, not the page,
+had been lying.
+
+#### 1. What the page was actually doing
+
+The endpoint sends this every two seconds:
+
+```json
+{"type": "nuclear_chart_update", "data": {"severity": 0, "nuclear_level": 0, "action": "normal",
+ "trading_paused": false, "explanation": "rule-based system triggered NORMAL …", "event_count": 0}}
+```
+
+The hook read it as `const m = msg as NuclearChartState; if (m.nuclear != null) setChartState(m)`. `data` was
+never unwrapped, so `m.nuclear` was always `undefined`, so **every** snapshot was discarded — by an `if` with
+no `else`, no counter and no log. The transport label came from `status === 'connected' ? 'LIVE'`, which is a
+statement about the socket, so the page could be honest about the connection and mute about the emptiness:
+`NUCLEAR WS: LIVE` over a chart that had received nothing since it opened. The endpoint is also not what the
+client's type says it is — `nuclear_chart_update` carries supervisor status, never `ts`, `price` or `bars`.
+
+#### 2. What was built
+
+* `frontend/src/features/chart-bot/lib/nuclearProtocol.ts` — reads a frame for **what it carries**: unwraps
+  `data`, classifies `chart_state` / `status_snapshot` / `alert` / `control` / `malformed`, and names the
+  fields a message did not bring. Lifecycle frames keep their own meaning (`nuclear_alert` carries a
+  `severity`, and letting content decide would read an alert as a chart update); `nuclear_chart_update` does
+  not, because that is the one type measured lying about its shape.
+* The hook routes by that classification — status snapshots reach the store through a new `setStatusSnapshot`
+  path, and a frame it cannot read is counted with its reason (`noteMessage`) rather than swallowed. The store
+  gained `feedReceived / feedApplied / feedDropped / feedLastDiagnosis / feedConnectedSince`.
+* `transportLabel` refuses `LIVE` until data has arrived (`WS UP · NO DATA` while connected and empty), and one
+  `feedLine` states the situation: *"Connected for 4s, and the feed has sent 4 status snapshots (severity,
+  level, action) but no price or candles. The chart stays empty rather than drawing another source's
+  figures."* The desktop bar and the mobile view both read from it.
+* `/api/nuclear/snapshot` — which served this deployment's quote, nuclear level and decision trace to an
+  unauthenticated caller while its doc row called it "aggregate sentiment score, no user data" — now declares
+  `require_role("trader")` like its sibling, and the pin that allowed it open was deleted rather than reworded.
+
+#### 3. Evidence, and what it does not claim
+
+* `audit-2026-10/browser/nuclear-timeframe-proof.mjs` — **8/8 checks** against the running build, including
+  the two that matter: the page no longer says `LIVE` when nothing has arrived, and no disabled timeframe
+  announces itself as pressed. That second check **failed on the first run against my own repair**
+  (`aria-pressed={isActive}` on a disabled button) and is why the component now uses
+  `isActive && !unavailable`. Evidence: `/home/user/live-evidence/nuclear-timeframe-proof.json`.
+* `frontend/src/test/the_nuclear_feed_is_read_not_assumed.test.ts` **15 passed**;
+  `a_timeframe_button_may_not_lie_about_its_data.test.ts` **9 passed**; `npx tsc --noEmit` rc=0 (3m02 on a
+  loaded box); eslint rc=0; `npm run build` rc=0 (113 precache entries).
+* Backend: `tests/unit/test_the_nuclear_snapshot_requires_a_token.py` **4 passed**;
+  `tests/unit/test_api_endpoint_doc_is_generated.py` **9 passed** after regenerating `docs/API_ENDPOINTS.md`
+  (`--check` clean). The regeneration also corrected three routes the committed doc had drifted from.
+* **Not claimed:** the chart still has no candles. The engine is alive (`GET /api/nuclear/snapshot` answers)
+  but its `bars` are empty and its price is `"source": "cached"` — there is no market-data source configured
+  on this deployment, the same condition F-215 records for `/ai-chart`. That is F-218, recorded as PARTIAL:
+  the page can no longer imply a chart it does not have, and the endpoint still streams a status payload under
+  the chart's message name. Renaming a wire message deserves its own regression and its own proof.
+* The census in flight (`operating-page-click-sweep-96-ro-f3369066`, 46/96 at this checkpoint) is a
+  **mixed-build** artifact — the frontend was rebuilt twice while it ran — so its later routes must not be
+  scored as one build. The cluster repairs it found (`/geopolitical`, `/trade`, `/orders`, `/positions/:id`)
+  are the next work, and each gets its own targeted proof rather than a census pass.
+
+#### 4. The precise next action for the successor
+
+Continue workstream G/F-35 with `/geopolitical` — four undeclared departures and a `↗ worldmonitor.app` door
+that leaves the platform — using the same method: measure the route with the control-level probe, repair the
+control where it is or make it say where it goes, then prove it in the browser with a targeted run. The
+`/nuclear` cluster itself is closed: both defects are repaired, both are proven, and F-218/F-215 remain open
+questions about market-data availability rather than about this page.

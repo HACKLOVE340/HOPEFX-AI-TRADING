@@ -21,6 +21,7 @@
 
 import React, { memo, useEffect, useCallback, useState } from 'react';
 import { useNuclearWS } from '../hooks/useNuclearWS';
+import { feedLine, transportLabel, type FeedState } from '../lib/nuclearProtocol';
 import { useNuclearStore } from '../store/nuclear-store';
 import NuclearGeopoliticalBanner from './NuclearGeopoliticalBanner';
 import NuclearCandleChart        from './NuclearCandleChart';
@@ -68,32 +69,43 @@ function injectDashboardCSS() {
 
 // ─── WS status bar ────────────────────────────────────────────────────────────
 
-const WsStatusBar = memo(({ status }: { status: string }) => {
-  const color =
-    status === 'connected'     ? 'var(--gain)' :
-    status === 'connecting'    ? 'var(--warn)' :
-    status === 'error'         ? 'var(--bear)' :
-    status === 'unavailable'   ? 'var(--loss)' : 'var(--text-dim)';
-  const label =
-    status === 'connected'     ? 'LIVE' :
-    status === 'connecting'    ? 'CONNECTING…' :
-    status === 'error'         ? 'ERROR' :
-    status === 'unavailable'   ? 'UNAVAILABLE' : 'OFFLINE';
+const TONE_COLOR: Record<'live' | 'idle' | 'down' | 'warn', string> = {
+  live: 'var(--gain)',
+  idle: 'var(--warn)',
+  warn: 'var(--warn)',
+  down: 'var(--bear)',
+};
 
-  return (
-    <div style={s.wsBar}>
-      <span
-        className={status === 'connecting' ? 'status-pulse' : ''}
-        style={{ ...s.wsDot, background: color, boxShadow: `0 0 6px ${color}` }}
-      />
-      <span style={{ ...s.wsLabel, color }}>NUCLEAR WS: {label}</span>
-      {status === 'unavailable'
-        ? <span style={{ ...s.wsNote, color: 'var(--warn)' }}>Nuclear engine not loaded — restart server</span>
-        : <span style={s.wsNote}>XAU/USD · OANDA · Paper Mode</span>
-      }
-    </div>
-  );
-});
+/**
+ * The transport bar.
+ *
+ * It used to say `LIVE` whenever the socket was up — which it was, while every message was being thrown
+ * away and the chart stayed empty. The label now comes from `transportLabel`, which will not say LIVE until
+ * something has actually arrived to show, and the line underneath says which of the two is missing.
+ */
+const WsStatusBar = memo(
+  ({ feed }: { feed: FeedState }) => {
+    const { label, tone } = transportLabel(feed);
+    const color = TONE_COLOR[tone];
+    const line = feedLine(feed);
+
+    return (
+      <div style={s.wsBar}>
+        <span
+          className={feed.wsStatus === 'connecting' ? 'status-pulse' : ''}
+          style={{ ...s.wsDot, background: color, boxShadow: `0 0 6px ${color}` }}
+        />
+        <span style={{ ...s.wsLabel, color }}>NUCLEAR WS: {label}</span>
+        <span style={s.wsNote}>XAU/USD · OANDA · Paper Mode</span>
+        {line && (
+          <span role="status" style={{ ...s.wsNote, color: tone === 'live' ? 'var(--text-dim)' : 'var(--warn)' }}>
+            {line}
+          </span>
+        )}
+      </div>
+    );
+  },
+);
 
 // ─── Protected view banner ────────────────────────────────────────────────────
 
@@ -117,9 +129,34 @@ const NuclearDashboard = memo(() => {
 
   // All store reads must be unconditional — called before any early return
   const protectedView       = useNuclearStore((s) => s.protectedView);
+  const price               = useNuclearStore((s) => s.price);
+  const feedReceived        = useNuclearStore((s) => s.feedReceived);
+  const feedApplied         = useNuclearStore((s) => s.feedApplied);
+  const feedDropped         = useNuclearStore((s) => s.feedDropped);
+  const feedLastDiagnosis   = useNuclearStore((s) => s.feedLastDiagnosis);
+  const feedConnectedSince  = useNuclearStore((s) => s.feedConnectedSince);
+  const feedLastAt          = useNuclearStore((s) => s.feedLastAt);
+  // Bars arrive through `setChartState`; reading a length from the store is a primitive, so this can never
+  // re-render in a loop (the object-returning selector that broke this page is documented in `lib/timeframeState`).
+  const bars1mCount         = useNuclearStore((s) => s.bars1m.length);
+  const bars5mCount         = useNuclearStore((s) => s.bars5m.length);
+  const bars1hCount         = useNuclearStore((s) => s.bars1h.length);
   const showExplainPanel    = useNuclearStore((s) => s.showExplainPanel);
   const setShowExplainPanel = useNuclearStore((s) => s.setShowExplainPanel);
   const setNuclearAlert     = useNuclearStore((s) => s.setNuclearAlert);
+
+  // The feed's own account of itself: transport, what arrived, and whether anything can be drawn yet.
+  const feed: FeedState = {
+    wsStatus: status,
+    received: feedReceived,
+    applied: feedApplied,
+    dropped: feedDropped,
+    lastDiagnosis: feedLastDiagnosis,
+    chartReady: price !== null || bars1mCount + bars5mCount + bars1hCount > 0,
+    connectedSince: feedConnectedSince,
+    lastMessageAt: feedLastAt,
+    now: Date.now(),
+  };
 
   useEffect(() => { injectDashboardCSS(); }, []);
 
@@ -143,7 +180,7 @@ const NuclearDashboard = memo(() => {
       {protectedView && <ProtectedViewBanner />}
 
       {/* WS status bar */}
-      <WsStatusBar status={status} />
+      <WsStatusBar feed={feed} />
 
       {/* Geopolitical risk banner */}
       <NuclearGeopoliticalBanner onClickExplain={handleExplainToggle} />

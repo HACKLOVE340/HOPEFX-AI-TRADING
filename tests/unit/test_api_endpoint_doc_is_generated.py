@@ -141,8 +141,13 @@ class TestTheAuthColumnDoesNotUnderstate:
         """
         open_paths = {path for _, path, value in _documented_rows() if value == "None"}
 
+        # `/api/nuclear/snapshot` used to sit in `allowed_exact` with the note "aggregate
+        # sentiment score, no user data". One request without a header disproved it: the route
+        # returned this deployment's quote (`bid`/`ask`, `source: "cached"`), its nuclear level
+        # and the decision trace. It is gated now, and the note is deleted rather than reworded
+        # — an under-stated description is what makes an open route look defensible.
+
         allowed_exact = {
-            "/api/nuclear/snapshot",  # aggregate sentiment score, no user data
             "/api/performance/public",  # the published track record
             "/api/copy-trading/masters",  # public master-trader directory
             "/api/billing/plans",

@@ -36,6 +36,12 @@ lib/
 lib64/
 # Source lib directories inside frontend packages are not Python venvs
 !frontend/src/lib/
+# Found the hard way: `lib/` above matches at ANY depth, so a feature's own `lib/` was
+# invisible to git. Two modules the chart-bot feature imports (`lib/timeframeState.ts`,
+# `lib/nuclearProtocol.ts`) would have been pushed as imports with no files behind them, and the
+# frontend would not have built from a clean clone. Guarded by
+# tests/unit/test_no_source_file_is_invisible_to_git.py so the next such directory cannot be silent.
+!frontend/src/features/chart-bot/lib/
 # Private, attested dependency runtime source is not a Python build directory.
 !frontend/vendor/braces/lib/
 !frontend/vendor/braces/lib/**

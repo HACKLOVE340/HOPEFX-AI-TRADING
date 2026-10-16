@@ -114,11 +114,13 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/departments` | JWT | The Cluster A department directory, and what is actually wired. | AI Core |
 | `GET` | `/api/ai-core/evals` | JWT | The latest eval report and what the promotion gate would do with it. | AI Core |
 | `POST` | `/api/ai-core/explanation` | JWT | Generate a bounded explanation through the normal gateway chain. | AI Core governed actions |
+| `GET` | `/api/ai-core/jobs` | JWT | What the runner has actually executed, newest first. | AI Core jobs |
 | `POST` | `/api/ai-core/jobs` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/catalog` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/kits` | JWT | The control-plane kit catalogue. No runner contact, so it works offline. | AI Core jobs |
 | `POST` | `/api/ai-core/jobs/verify` | JWT | Verify a request and return the manifest that would be pinned. Sends nothing. | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/{job_id}` | JWT |  | AI Core jobs |
+| `GET` | `/api/ai-core/jobs/{job_id}/artifacts/{name}` | JWT | The bytes a job produced, so the console's verify step has something to hash. | AI Core jobs |
 | `POST` | `/api/ai-core/jobs/{job_id}/cancel` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/models` | JWT | Which models each vendor currently serves. | AI Core |
 | `GET` | `/api/ai-core/presence-capabilities` | JWT |  | AI Core governed actions |
@@ -329,6 +331,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/macro` | JWT | Current macro features and economic calendar — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/microstructure` | JWT | Current microstructure snapshot — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/ml-features` | JWT | Complete ML feature set from all data layer components — via orchestrator. | Data Layer |
+| `GET` | `/api/data-layer/provider-configuration` | JWT | Read-only diagnostics under existing authentication; no credential values. | Data Layer |
 | `GET` | `/api/data-layer/quality` | JWT | Data quality report — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/sentiment` | JWT | Current news sentiment signal for gold — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/tick` | JWT | Latest validated consensus tick. | Data Layer |
@@ -583,7 +586,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/nuclear/kill_switch/deactivate` | JWT | Deactivate the kill switch |  |
 | `POST` | `/api/nuclear/resume` | JWT | Manually resume trading after nuclear halt |  |
 | `POST` | `/api/nuclear/set_risk` | JWT | Override the global max-risk fraction |  |
-| `GET` | `/api/nuclear/snapshot` | None | Real-time NuclearChartState snapshot (HTTP polling fallback) |  |
+| `GET` | `/api/nuclear/snapshot` | JWT | Real-time NuclearChartState snapshot (HTTP polling fallback) |  |
 | `GET` | `/api/nuclear/status` | JWT | Nuclear supervisor + risk orchestrator status |  |
 | `GET` | `/api/observability/alerts` | JWT | Retrieve active observability alerts (latency spikes, error bursts, etc.). | Observability |
 | `GET` | `/api/observability/latency-histogram` | JWT | Get latency distribution histogram for request processing. | Observability |

@@ -30,12 +30,19 @@ import {
   SeriesMarker,
   Time,
 } from 'lightweight-charts';
-import { useNuclearStore, selectActiveBars } from '../store/nuclear-store';
+import {
+  useNuclearStore,
+  selectActiveBars,
+  selectBarCount1m,
+  selectBarCount5m,
+  selectBarCount1h,
+} from '../store/nuclear-store';
 import { fmtPrice, fmtPctRaw, fmtSpread } from '../../../lib/utils';
 import { severityColor } from '../types/nuclear';
 import type { OHLCVBar } from '../types/nuclear';
 import { toUTCSeconds as toUTC } from '../../../lib/chartTime';
 import { assessBars } from '../../../lib/barQuality';
+import { countsFromLengths, timeframeState, type NuclearTimeframe } from '../lib/timeframeState';
 import { AlertTriangle } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -51,25 +58,52 @@ const TF_OPTIONS = ['1m', '5m', '1h'] as const;
 type TF = typeof TF_OPTIONS[number];
 
 const TimeframeSelector = memo(({
-  active, onChange,
-}: { active: TF; onChange: (tf: TF) => void }) => (
-  <div style={s.tfRow}>
-    {TF_OPTIONS.map((tf) => (
-      <button
-        key={tf}
-        style={{
-          ...s.tfBtn,
-          background: active === tf ? 'var(--accent-edge)' : 'transparent',
-          color: active === tf ? 'var(--link)' : 'var(--text-muted)',
-          borderColor: active === tf ? tokenColor('--link') : 'var(--raised)',
-        }}
-        onClick={() => onChange(tf)}
-      >
-        {tf}
-      </button>
-    ))}
-  </div>
-));
+  active, onChange, options,
+}: {
+  active: TF;
+  onChange: (tf: TF) => void;
+  options: ReturnType<typeof timeframeState>['options'];
+}) => {
+  const availability = new Map(options.map((o) => [o.timeframe as TF, o]));
+  return (
+    <div style={s.tfRow}>
+      {TF_OPTIONS.map((tf) => {
+        const state = availability.get(tf);
+        const unavailable = state ? !state.available : false;
+        const isActive = tf === active;
+        return (
+          <button
+            key={tf}
+            // A timeframe this feed has never delivered cannot be chosen: the button says why instead of
+            // switching the label over candles that belong to another timeframe (the measured defect).
+            disabled={unavailable}
+            aria-disabled={unavailable}
+            // A control that cannot be toggled must not announce itself as pressed: a screen reader would
+            // hear a state the reader has no way to change. Measured by
+            // `audit-2026-10/browser/nuclear-timeframe-proof.mjs`, which caught this on the first run.
+            aria-pressed={isActive && !unavailable}
+            title={state?.reason}
+            style={{
+              ...s.tfBtn,
+              background: isActive ? 'var(--accent-edge)' : 'transparent',
+              color: unavailable
+                ? 'var(--text-faint)'
+                : isActive
+                  ? 'var(--link)'
+                  : 'var(--text-muted)',
+              borderColor: isActive ? tokenColor('--link') : 'var(--raised)',
+              cursor: unavailable ? 'not-allowed' : 'pointer',
+              opacity: unavailable ? 0.55 : 1,
+            }}
+            onClick={() => onChange(tf)}
+          >
+            {tf}
+          </button>
+        );
+      })}
+    </div>
+  );
+});
 
 // ─── Price header ─────────────────────────────────────────────────────────────
 
@@ -117,10 +151,19 @@ const NuclearCandleChart = memo(() => {
   const rafRef       = useRef<number>(0);
 
   const bars          = useNuclearStore(selectActiveBars);
+  // Primitive selections, not the object-returning selector: see `countsFromLengths`.
+  const bars1mCount   = useNuclearStore(selectBarCount1m);
+  const bars5mCount   = useNuclearStore(selectBarCount5m);
+  const bars1hCount   = useNuclearStore(selectBarCount1h);
   const predPath      = useNuclearStore((s) => s.predictionPath);
   const nuclear       = useNuclearStore((s) => s.nuclear);
   const nuclearEvents = useNuclearStore((s) => s.nuclearEvents);
   const activeTimeframe = useNuclearStore((s) => s.activeTimeframe);
+  // What the selector may claim and what the canvas may show, from one pure rule (lib/timeframeState.ts).
+  const tfState = useMemo(
+    () => timeframeState(countsFromLengths(bars1mCount, bars5mCount, bars1hCount), activeTimeframe as NuclearTimeframe),
+    [bars1mCount, bars5mCount, bars1hCount, activeTimeframe],
+  );
   const setActiveTimeframe = useNuclearStore((s) => s.setActiveTimeframe);
 
   const severity = nuclear?.severity ?? 0;
@@ -244,13 +287,20 @@ const NuclearCandleChart = memo(() => {
   const barNotice = useMemo(() => assessBars(bars ?? []).notice, [bars]);
 
   useEffect(() => {
-    if (!candleRef.current || !bars.length) return;
+    if (!candleRef.current) return;
+    // The measured defect lived on this line: it returned early on an empty set, so switching to a timeframe
+    // with no bars left the previous timeframe's candles on the canvas under the new label. Empty means
+    // empty — clear it, and `tfState.chartNotice` says why.
+    if (!bars.length) {
+      if (tfState.clearCandles) candleRef.current.setData([]);
+      return;
+    }
     const sorted = [...bars].sort((a, b) => a.time - b.time);
     candleRef.current.setData(sorted.map(barToCandle));
     // Always scroll to the most recent candle after loading historical data
     chartRef.current?.timeScale().fitContent();
     chartRef.current?.timeScale().scrollToRealTime();
-  }, [bars, theme]);
+  }, [bars, theme, tfState.clearCandles]);
 
   // ── Update prediction path ──────────────────────────────────────────────────
 
@@ -318,6 +368,7 @@ const NuclearCandleChart = memo(() => {
         <TimeframeSelector
           active={activeTimeframe}
           onChange={setActiveTimeframe}
+          options={tfState.options}
         />
       </div>
 
@@ -326,6 +377,12 @@ const NuclearCandleChart = memo(() => {
 
       {/* Beside the chart, not over it. The legend and the alert overlay both
           sit on the canvas already; a third thing over it would bury two. */}
+      {tfState.chartNotice && (
+        <div role="status" style={{ padding: '2px 12px 4px', fontSize: 'var(--fs-micro)', lineHeight: 1.4, color: 'var(--text-dim)' }}>
+          {tfState.chartNotice}
+        </div>
+      )}
+
       {barNotice && (
         <div role="status" style={{ padding: '2px 12px 4px', fontSize: 'var(--fs-micro)', lineHeight: 1.4, color: 'var(--warn)' }}>
           {barNotice}

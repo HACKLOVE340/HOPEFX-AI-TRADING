@@ -120,10 +120,28 @@ def _get_kill_switch():
     summary="Real-time NuclearChartState snapshot (HTTP polling fallback)",
     response_model=dict[str, Any],
 )
-async def get_nuclear_chart_snapshot():
+async def get_nuclear_chart_snapshot(
+    _user: TokenPayload = Depends(require_role("trader")),
+):
     """
     Return the current NuclearChartState from the charting engine.
     Use this as an HTTP fallback when the /ws/nuclear WebSocket is unavailable.
+
+    Gated, and the gate is the repair rather than a precaution. This route was
+    unauthenticated and documented in ``tests/unit/test_api_endpoint_doc_is_generated.py``
+    as "aggregate sentiment score, no user data" — a description that does not survive
+    one request. Measured against the running deployment without any Authorization
+    header::
+
+        {"type": "nuclear_chart_update", "ts": …, "price": {"bid": 2649.85, "ask": 2650.15,
+         "mid": 2650.0, "source": "cached"}, "bars": {...}, "nuclear": {"severity": …,
+         "trading_paused": false, "explanation": …, "decision_trace": [...]}}
+
+    That is this deployment's own quote, its nuclear level and the trading-impact
+    reading — the same state its two gated siblings serve — not a public aggregate.
+    The consumer of this fallback is a signed-in dashboard, so it asks for the same
+    role the sibling `/status` route does. S-31's lesson applies in reverse here: a
+    doc that *under*-states what an open route returns invites removing the gate.
     """
     try:
         from charting.nuclear_ai_chart_engine import get_chart_engine

@@ -7,6 +7,7 @@
 import React, { memo, useState } from 'react';
 import { useNuclearStore } from '../store/nuclear-store';
 import { useNuclearWS } from '../hooks/useNuclearWS';
+import { transportLabel, type FeedState } from '../lib/nuclearProtocol';
 import { useStore } from '../../../store';
 import { fmtPrice, fmtPctRaw, fmtPnl } from '../../../lib/utils';
 import { severityColor, actionColor } from '../types/nuclear';
@@ -146,6 +147,30 @@ const NuclearMobileView = memo(() => {
   const isAuth = useStore((s) => s.token !== null);
   const { status } = useNuclearWS(isAuth);
   const protectedView = useNuclearStore((s) => s.protectedView);
+  const price         = useNuclearStore((s) => s.price);
+  const feedReceived  = useNuclearStore((s) => s.feedReceived);
+  const feedApplied   = useNuclearStore((s) => s.feedApplied);
+  const feedDropped   = useNuclearStore((s) => s.feedDropped);
+  const feedLastAt    = useNuclearStore((s) => s.feedLastAt);
+  const feedDiagnosis = useNuclearStore((s) => s.feedLastDiagnosis);
+  const bars1mCount   = useNuclearStore((s) => s.bars1m.length);
+  const bars5mCount   = useNuclearStore((s) => s.bars5m.length);
+  const bars1hCount   = useNuclearStore((s) => s.bars1h.length);
+  const connectedSince = useNuclearStore((s) => s.feedConnectedSince);
+
+  // Same rule as the desktop bar: a live socket is not a reading (lib/nuclearProtocol.ts).
+  const feed: FeedState = {
+    wsStatus: status,
+    received: feedReceived,
+    applied: feedApplied,
+    dropped: feedDropped,
+    lastDiagnosis: feedDiagnosis,
+    chartReady: price !== null || bars1mCount + bars5mCount + bars1hCount > 0,
+    connectedSince,
+    lastMessageAt: feedLastAt,
+    now: Date.now(),
+  };
+  const transport = transportLabel(feed);
 
   return (
     <div style={ms.root}>
@@ -155,11 +180,9 @@ const NuclearMobileView = memo(() => {
       <div style={ms.statusBar}>
         <span style={{
           ...ms.statusDot,
-          background: status === 'connected' ? 'var(--gain)' : status === 'connecting' ? 'var(--warn)' : 'var(--loss)',
+          background: transport.tone === 'live' ? 'var(--gain)' : transport.tone === 'down' ? 'var(--loss)' : 'var(--warn)',
         }} />
-        <span style={ms.statusText}>
-          {status === 'connected' ? 'LIVE' : status.toUpperCase()}
-        </span>
+        <span style={ms.statusText}>{transport.label}</span>
         <span style={ms.statusNote}>HOPEFX Nuclear · Paper</span>
       </div>
 
