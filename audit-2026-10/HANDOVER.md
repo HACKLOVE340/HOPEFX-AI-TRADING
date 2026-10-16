@@ -431,6 +431,129 @@ lived only in the server process environment.
    safety controls, no approved-UI redesign; `origin/main`'s 2 newer commits stay unreconciled
    until the owner decides.
 
+### 0.10 2026-10-16 checkpoint — the AI hub is routed, and its control plane is real
+
+Owner directive D ("the AI hub face is just a picture — make it real", then "everything *bops* can do,
+the AI must do too") governs this round. The first pass retired the theatre on the hub's face
+(`ee014153`, `018a4e3e`): every figure is now MEASURED with a source and an age, HONESTLY ABSENT with a
+reason, or LOCAL CONFIG labelled as browser-local. This checkpoint makes the hub a **place to work**
+rather than one page.
+
+**What landed (one commit, on `arena/340fc2bc-hopefx-ai-trading`)**
+
+- **The megapage is split** into `frontend/src/pages/intelligence/`: `console.tsx` (shared core — truth
+  helpers, `text()`/`countOf()`, atoms, evidence chips with real predicates, saved views, required
+  controls, the session chart, `ConsoleProvider`), `ConsoleChrome.tsx` (toolbar, grouped rail, source
+  strip, chips, saved views, dialogs), `workspaceRoutes.tsx`, and nineteen workspace modules.
+  `AIIntelligence.tsx` is a ~70-line composition root. **Nothing was deleted**; the workspace bodies
+  moved line for line, and the chip exports the safety tests import are re-exported from the same path.
+- **Nineteen real routes.** Console state — instrument, direction, timeframe, evidence chips — lives in
+  `ConsoleProvider`, is mirrored into the URL, and therefore **every console state is a deep link**:
+  `/intelligence` (Overview, an index route) plus `ask`, `signals`, `model-health`, `agents`,
+  `strategy-lab`, `markets`, `replay`, `visualizations`, `hologram`, `vision`, `risk`, `operations`, and
+  the five new control-plane workspaces below. The rail groups them `Console | Research | Control plane |
+  Governance` and marks exactly one entry `aria-current`.
+- **Five new control-plane workspaces**, built on endpoints that already answer, all five rendered live
+  and read end to end:
+  - **Capabilities** — 233 registered · 233/233 verified · `233 / 0 / 0` live/staged/planned ·
+    **2555 routed capabilities, 1484 read · 1071 write, 135 areas** · catalogue version 1, 49 tools
+    registered · **0 invokable** (read-only for every role) · readiness split honestly: **7 proven
+    reachable, named one by one** (`workspace.nl_commands`, `agents.orchestrator`,
+    `vision.source_selection`, `ui.schema_driven_panels`, `ui.layout_engine`, `ui.accessibility`,
+    `legacy.cognitive_stream`), **226 UNKNOWN** · 0 invalid vectors · quorum kinds `repair`, `upgrade`.
+  - **Tools** — 6 offered with their real descriptions (`assistant.platform_status`,
+    `assistant.recent_incidents`, `data_ops.feed_health`, `platform_engineering.check_broken_imports`,
+    `system_ops.service_health`, `voice_interface.voice_status`), 48 withheld **each with the server's
+    reason**, including `markets_execution.place_order` / `cancel_order` at LIVE_TRADING tier: *"not in
+    the read-only AI Core allowlist; invoking it needs a durable human approval bound to the exact
+    invocation, which this surface does not collect"*.
+  - **Jobs** — the bounded job console. Job types come from the runner's own catalog. With the runner
+    undeployed the page prints its refusal **verbatim** (*"AI job runner is not configured"*) and offers
+    no job type rather than a plausible-looking one; no shell, no model-written code, no client-side job
+    list pretending to be the gateway's.
+  - **Memory** — five tiers with the server's stated limits (50/200/500/500/500) and retention contract
+    (`long term` = "approved facts only; written through an approval, never directly"), long-term writes
+    as proposals behind approve/reject, and **forgetting alone** in its own panel behind id + reason +
+    the typed word `FORGET`.
+  - **Usage** — scope PLATFORM, `$0.00` spent against a `$10.00` per-operator ceiling and `$60.00`
+    global, the call ledger (3 served calls, prompts as SHA-256 digests, latency/cost/tokens,
+    `in_memory_ring_buffer`, `permission_granted`), per-operator spend, and the response cache.
+
+**Defects found while verifying, and fixed in the same commit**
+
+1. `ReferenceError: Cannot access 'chips' before initialization` — `ConsoleProvider`'s chips state
+   initializer referenced the module constant it shadows. The console died into the error boundary on the
+   **one** code path that validated anything: a deep link carrying `?chips=…`. Fixed by splitting
+   `EVIDENCE_CHIPS` from the state binding (`chips` stays exported for render-only callers).
+2. **The console root rendered an empty frame** — the nineteen workspaces had no index route, so
+   `/intelligence` matched chrome and nothing else. It renders the Overview workspace now.
+3. **The live page sweep could not see the console root at all**: its extractor matched only
+   self-closing `<Route … />`, so the layout route that *is* the page was silently unswept. It matches
+   both shapes now, and the sweep auto-picked the five new routes.
+4. `/ai-core/capabilities/readiness` returns `invalid_vectors` as an **empty object**, not `0`; rendering
+   it as a child crashed the whole Capabilities workspace into the error boundary. Fixed with `text()` /
+   `countOf()` in the console core — one defensive helper so the next foreign payload cannot take a page
+   down — and the same class was checked across the other four new workspaces.
+5. `areas` in the app catalogue is a list of **names**; deriving counts by position printed `0` beside
+   all 135 areas. The count is now grouped from the capability rows themselves.
+
+**Checks actually run (2026-10-16, this checkpoint)**
+
+- `npx tsc --noEmit -p tsconfig.json` → **0 errors**.
+- `npx vitest run` (full suite) → **4463 passed | 17 skipped | 0 failed** (283 files, ~10 min).
+- `LIVE_SWEEP=1 npx vitest run src/test/ai_command_center_operates_live.test.tsx` → **12/12 passed**,
+  including the **19-route walk** (each route its own URL, exactly one `aria-current` rail entry, the
+  instrument an operator picked survives navigation) and the **deep-link restore**
+  (`?symbol=GBPUSD&direction=SELL&chips=Direction,Confidence` → that exact console state).
+- `LIVE_SWEEP=1 npx vitest run src/test/page_sweep_live.test.tsx` → **124 routes: 118 OK + 6 PARAM_404,
+  0 CRASH, 0 HTTP_FAIL**, all **19 console routes** included (`logs/page_sweep_report.json`).
+- `pytest` over the six frontend gate suites (`size`, `colour`, `emoji`, `page_shell`,
+  `data_reachability`, `remaining_list_matches_the_register`) → **108 passed**;
+  `scripts/gate_evidence.py --check` → 43 gates, 43 proven able to fail.
+- **Re-run on the exact state that is committed** (after the Operations-workspace icon change): `tsc`
+  clean, full `vitest run` green, and the live console battery (console live + route gates + AI-surface
+  banners) **26/26 passed**, including the 19-route walk.
+- Against a **live backend on :8000** with a superadmin token (honest sandbox state: no model provider
+  is reachable — `providers_reachable: []`, `usable_legs: 0` — so the hub says so instead of answering).
+
+**Two more gates the split set off, fixed at the root rather than by widening a baseline**
+
+- **`scripts/frontend_data_reachability.py` reported AuditProgress.tsx — a page that fetches
+  `/review/summary.json` — as reaching no data at all.** Its string scanner did not know about regex
+  literals, so the backtick inside a one-line `replace` regex opened a template literal that swallowed the
+  remaining 12 KB of the file as string body, hiding the `fetch(` below it. Regex literals are now
+  blanked before the string pass (length-preserving, same-line, character classes honoured, division
+  untouched), two regression tests pin the defect and the non-regression, and the measurement now
+  reports **86 routed · 83 wired · 3 static**, exactly the three pages a human has confirmed are static
+  by design. This was a red gate in the repository before this checkpoint, not a consequence of it.
+- **Emoji-as-icons and the page-shell ratchet.** The Operations workspace had moved three outcome
+  glyphs (✓ ✗ ⏱) into a new file, where the emoji ratchet correctly refused them: an emoji cannot
+  inherit `currentColor`, ignores hover/disabled/theme, and a screen reader reads it aloud. They are
+  Lucide `Check`/`X`/`Timer` with the three outcomes named as text now (baseline back to 0 emoji across
+  the tree). `workspaceRoutes.tsx` — the console's route table, which the router mounts as the element
+  of every `/intelligence/*` child route, inside the PageShell its parent route already renders — is
+  recorded in the gate's EXEMPT set with that reasoning, instead of the baseline being raised (which the
+  ratchet itself forbids).
+
+**Two instrument lessons (both now in the code, not the prose)**
+
+- The sweep exceeded the API's own default rate limit (`GLOBAL_DEFAULT_RATE`, 120/min per caller token)
+  on its 124-route run and reported 75 pages as `HTTP_FAIL` on 429s alone. It now classifies that case
+  as **RATE_LIMITED**, counts it in the report, and names the documented recipe (`RATE_LIMIT_DEFAULT_ENABLED=false`,
+  as `core/middleware.py` already advises for browser-driven checks). The default limiter was disabled
+  **for that run only**; the per-endpoint limiter on auth was verified still refusals-producing (8/8
+  `401`) and a 150-request burst produced **0** 429s.
+- A page whose only failed request is status 0 may simply have been cut off by the sweep's settle window
+  on a cold backend (measured: `/billing/subscription` returns **200 at 1415 ms** warm). The sweep now
+  **re-visits** such a page once with a longer window instead of reporting a phantom wiring failure.
+
+**Not verified / still open:** the AI hub's answer path cannot be exercised end to end in this sandbox
+because **no model provider is reachable** (`/ai-core/chain`: all three reasoning legs `reachable:false`);
+the job console has never run a job because the bounded runner is a separate service that is not deployed
+here; the `ai-usage`/`ai-notifications` surfaces remain unwired to the rail; and owner decisions still
+outstanding are unchanged — biometric scoping, `origin/main`'s two unreconciled commits, and the spacing
+tier-value veto.
+
 ---
 
 ### Where the work stands (end of the 2026-10-12 session)

@@ -1,0 +1,84 @@
+/**
+ * Overview — the console's first screen.
+ *
+ * Every figure is a measurement from a named source or an honest absence; the
+ * required-controls panel prints the platform's measured state annotated with
+ * the operator's own local requirement selections.
+ */
+import React from 'react';
+import { RiskTransparencyStrip } from '../../../components/intelligence/RiskTransparencyStrip';
+import { MlSafetyStrip } from '../../../components/intelligence/MlSafetyStrip';
+import { SignalIntelligenceCard } from '../../../components/intelligence/SignalIntelligenceCard';
+import { EmptyState } from '../../../components/EmptyState';
+import { SlidersHorizontal } from 'lucide-react';
+import {
+  Metric, StatusBadge, label, panel, tone, fmt, isoAge, ageSeconds, SessionChart,
+} from '../console';
+import type { Tone, TickPoint } from '../console';
+import type { EngineSignal, MlHealth, SignalAnalyticsReport } from '../../../types';
+
+// ── Overview: measured metrics + real required controls ─────────────────────
+
+type SourceSnapshot<T> = { data?: T; status: string; updatedAt?: number };
+type BrainState = { margin_used?: number; equity?: number; account_balance?: number; market_regime?: Record<string, string>; system_state?: string };
+type SafeOverview = { paper_mode?: boolean; human_approval_required?: boolean; pending_proposals?: number; capabilities?: Record<string, boolean> };
+
+const OverviewWorkspace: React.FC<{
+  signals: EngineSignal[];
+  analytics?: SignalAnalyticsReport;
+  sourceState?: string;
+  onConfigureControls?: () => void;
+  mlHealth: SourceSnapshot<MlHealth>;
+  brain: SourceSnapshot<BrainState>;
+  safe: SourceSnapshot<SafeOverview>;
+  prices: SourceSnapshot<Record<string, { bid: number; ask: number; last: number; timestamp: number }>>;
+  symbol: string;
+  chartPoints: TickPoint[];
+  lastTickAt?: number;
+  requiredControls: Record<string, boolean>;
+  now: number;
+}> = ({ signals, analytics: _analytics, sourceState = 'authoritative sources loading', onConfigureControls, mlHealth, brain, safe, prices, symbol, chartPoints, lastTickAt, requiredControls, now }) => {
+  const ml = mlHealth.data;
+  const brainData = brain.data;
+  const safeData = safe.data;
+  const tickAge = ageSeconds(lastTickAt ?? (prices.data?.[symbol]?.timestamp), now);
+  const regime = brainData?.market_regime?.[symbol];
+
+  // Required controls: every row is a measured state or an honest absence,
+  // annotated with the operator's own local requirement selection.
+  const controlRows: Array<[string, string, Tone]> = [
+    ['Market data', prices.status === 'ready' && tickAge !== null ? (tickAge < 60 ? `fresh · ${tickAge}s` : `aging · ${tickAge}s`) : `source ${prices.status}`, prices.status === 'ready' && tickAge !== null && tickAge < 60 ? 'green' : prices.status === 'ready' ? 'amber' : 'red'],
+    ['Model evidence', ml ? `${ml.status} · OOS ${ml.oos_accuracy !== null ? `${(ml.oos_accuracy * 100).toFixed(1)}%` : 'unmeasured'}` : 'ml health unavailable', ml?.status === 'ok' ? 'green' : ml ? 'amber' : 'red'],
+    ['Risk policy', safeData?.paper_mode === true ? 'paper-safe (measured)' : safeData?.paper_mode === false ? 'live-capable (measured)' : 'safe platform unavailable', safeData?.paper_mode === true ? 'green' : safeData?.paper_mode === false ? 'red' : 'amber'],
+    ['Human approval', safeData ? `${safeData.pending_proposals ?? 0} pending · ${safeData.human_approval_required ? 'required' : 'not required'}` : 'unavailable', (safeData?.pending_proposals ?? 0) > 0 ? 'amber' : safeData ? 'green' : 'red'],
+    ['Settlement ops', 'reconciliation source not connected', 'muted'],
+    ['Live capital', safeData?.paper_mode === true ? 'locked by paper mode (measured)' : safeData?.paper_mode === false ? 'UNLOCKED — review gates' : 'mode unmeasured', safeData?.paper_mode === true ? 'muted' : safeData?.paper_mode === false ? 'red' : 'amber'],
+  ];
+
+  return <>
+    <div role="status" style={{ ...panel, padding: '8px 12px', marginBottom: 12, color: 'var(--text-muted)', fontSize: 'var(--fs-micro)'}}>Data state: <strong style={{ color: sourceState === 'authoritative sources ready' ? 'var(--ok)' : 'var(--degraded)' }}>{sourceState}</strong>. Unavailable values are not substituted with mock data.</div>
+    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+      <Metric name="Active signals" value={sourceState === 'authoritative sources ready' ? String(signals.length) : 'Unmeasured'} sub="from the active signal source" />
+      <Metric name="Model OOS accuracy" value={ml?.oos_accuracy != null ? `${(ml.oos_accuracy * 100).toFixed(1)}%` : 'Unavailable'} sub={ml ? `${ml.model_id ?? 'unregistered model'} · ${ml.feature_count} features` : 'no verified ml-health measurement'} status={ml ? (ml.status === 'ok' ? 'green' : 'amber') : 'muted'} />
+      <Metric name="Live exposure" value={brainData?.margin_used != null ? `$${fmt(brainData.margin_used)}` : 'Unavailable'} sub={brainData?.equity != null ? `equity $${fmt(brainData.equity)} · brain state` : 'no verified brain-state measurement'} status={brainData ? 'green' : 'muted'} />
+      <Metric name="Model freshness" value={ml?.last_trained_at ? isoAge(ml.last_trained_at, now) : 'Unavailable'} sub={ml?.last_trained_at ? `trained ${ml.last_trained_at.slice(0, 10)} · calibrator ${ml.calibrator_available ? 'available' : 'unavailable'}` : 'no verified training record'} status={ml?.last_trained_at ? (ml.calibrator_available ? 'green' : 'amber') : 'muted'} />
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.55fr) minmax(280px, .8fr)', gap: 12, alignItems: 'stretch' }}>
+      <section style={{ ...panel, padding: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}><div><div style={label}>Market intelligence</div><h2 style={{ margin: '4px 0 0', fontSize: 'var(--fs-title)', color: 'var(--text)' }}>{symbol} session surface</h2></div><div style={{ display: 'flex', gap: 5 }}><StatusBadge status={prices.status === 'ready' ? 'green' : 'amber'}>{prices.status === 'ready' ? 'LIVE TICKS' : `SOURCE ${prices.status.toUpperCase()}`}</StatusBadge><StatusBadge status="muted">SOURCE: /TRADING/PRICES</StatusBadge></div></div>
+        <SessionChart symbol={symbol} points={chartPoints} regime={regime} lastTickAt={lastTickAt} now={now} />
+        <div style={{ display: 'flex', gap: 18, marginTop: 10, color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}><span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 7, backgroundColor: 'var(--link)', marginRight: 5 }} />measured last price</span><span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 7, backgroundColor: 'var(--ok)', marginRight: 5 }} />net direction this session</span><span>every point is a real observation — the window starts empty and fills as ticks arrive</span></div>
+      </section>
+      <section style={{ ...panel, padding: 14 }}><div style={{ ...label, marginBottom: 10 }}>Required controls — measured states</div>
+        {controlRows.map(([name, value, rowTone]) => <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--border)', fontSize: 'var(--fs-label)'}}>
+          <span style={{ color: 'var(--text-muted)' }}>{name}{requiredControls[name] === false && <em style={{ display: 'block', fontSize: 'var(--fs-micro)', fontStyle: 'normal', color: 'var(--text-faint)' }}>not required (your local config)</em>}</span>
+          <strong style={tone(rowTone)}>{value}</strong>
+        </div>)}
+        <button type="button" onClick={onConfigureControls} style={{ marginTop: 12, width: '100%', display: 'flex', justifyContent: 'center', gap: 7, alignItems: 'center', padding: '8px 10px', borderRadius: 7, backgroundColor: 'var(--raised)', border: '1px solid var(--border)', color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 800, cursor: 'pointer' }}><SlidersHorizontal size={14} /> Configure required controls</button>
+      </section>
+    </div>
+    <div style={{ marginTop: 12 }}><RiskTransparencyStrip /></div><div style={{ marginTop: 12 }}><MlSafetyStrip /></div>
+    <div style={{ ...panel, marginTop: 12, padding: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}><div><div style={label}>Active signal queue</div><h2 style={{ margin: '4px 0 0', fontSize: 'var(--fs-value)', color: 'var(--text)' }}>What the brain is considering now</h2></div><StatusBadge status={signals.length ? 'green' : 'muted'}>{sourceState === 'authoritative sources ready' ? `${signals.length} ACTIVE` : 'UNMEASURED'}</StatusBadge></div>{signals.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>{signals.slice(0, 3).map(signal => <SignalIntelligenceCard key={signal.id} signal={signal} />)}</div> : <EmptyState icon="·" title={sourceState === 'authoritative sources ready' ? 'No active signals' : 'Signal source unavailable'} description={sourceState === 'authoritative sources ready' ? 'No current signals were returned.' : 'The signal source has not provided a usable snapshot.'} links={[]} />}</div>
+  </>;
+};
+
+export default OverviewWorkspace;

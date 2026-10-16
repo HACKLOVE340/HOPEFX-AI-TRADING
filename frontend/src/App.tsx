@@ -100,6 +100,10 @@ const TCADashboard         = React.lazy(() => import('./pages/TCADashboard'));
 const PatternDetector      = React.lazy(() => import('./pages/PatternDetector'));
 const BotOperations         = React.lazy(() => import('./pages/BotOperations'));
 const AIIntelligence       = React.lazy(() => import('./pages/AIIntelligence'));
+// One console, one route per workspace: the lazy module renders whichever
+// workspace its route names. Declared as literal routes below so the live page
+// sweep enumerates every one of them.
+const IntelligenceWorkspace = React.lazy(() => import('./pages/intelligence/workspaceRoutes'));
 const AICore               = React.lazy(() => import('./pages/AICore'));
 const SupportConsole       = React.lazy(() => import('./pages/SupportConsole'));
 const Support              = React.lazy(() => import('./pages/Support'));
@@ -647,8 +651,34 @@ const AppShell: React.FC = () => {
             <Route path="/risk-calculator"   element={wrap(gated('risk-calculator', <RiskCalculator />))} />
             <Route path="/risk-calc"         element={<Navigate to="/risk-calculator" replace />} />
 
-            {/* Analytics */}
-            <Route path="/intelligence" element={wrap(gated('ai-strategy',  <AIIntelligence />))} />
+            {/* Analytics — the AI Command Center is ONE console with one route
+                per workspace (owner directive C: stop cramming megapages).
+                Every workspace route renders inside the console chrome, so the
+                instrument, filters, saved views and source strip persist as you
+                move between them, and every one of them is a real deep link. */}
+            <Route path="/intelligence" element={wrap(gated('ai-strategy',  <AIIntelligence />))}>
+              {/* The console root renders the Overview workspace — the route
+                  the operator lands on is the first workspace, not an empty frame. */}
+              <Route index element={<IntelligenceWorkspace workspace="Overview" />} />
+              <Route path="/intelligence/ask"            element={<IntelligenceWorkspace workspace="Ask AI" />} />
+              <Route path="/intelligence/signals"        element={<IntelligenceWorkspace workspace="Signals" />} />
+              <Route path="/intelligence/model-health"   element={<IntelligenceWorkspace workspace="Model Health" />} />
+              <Route path="/intelligence/agents"         element={<IntelligenceWorkspace workspace="Agents & Teams" />} />
+              <Route path="/intelligence/strategy-lab"   element={<IntelligenceWorkspace workspace="Strategy Lab" />} />
+              <Route path="/intelligence/markets"        element={<IntelligenceWorkspace workspace="Futures & Markets" />} />
+              <Route path="/intelligence/replay"         element={<IntelligenceWorkspace workspace="Replay & Backtest" />} />
+              <Route path="/intelligence/visualizations" element={<IntelligenceWorkspace workspace="Visualizations" />} />
+              <Route path="/intelligence/hologram"       element={<IntelligenceWorkspace workspace="AI Hologram" />} />
+              <Route path="/intelligence/vision"         element={<IntelligenceWorkspace workspace="Vision Scanner" />} />
+              <Route path="/intelligence/risk"           element={<IntelligenceWorkspace workspace="Risk & Governance" />} />
+              <Route path="/intelligence/approvals"      element={<IntelligenceWorkspace workspace="Approvals" />} />
+              <Route path="/intelligence/operations"     element={<IntelligenceWorkspace workspace="Operations" />} />
+              <Route path="/intelligence/capabilities"   element={<IntelligenceWorkspace workspace="Capabilities" />} />
+              <Route path="/intelligence/tools"          element={<IntelligenceWorkspace workspace="Tools" />} />
+              <Route path="/intelligence/jobs"           element={<IntelligenceWorkspace workspace="Jobs" />} />
+              <Route path="/intelligence/memory"         element={<IntelligenceWorkspace workspace="Memory" />} />
+              <Route path="/intelligence/usage"          element={<IntelligenceWorkspace workspace="Usage" />} />
+            </Route>
             <Route path="/performance"  element={wrap(gated('performance',  <Performance />))} />
             <Route path="/pnl"          element={wrap(gated('performance',  <PnLDashboard />))} />
             <Route path="/ai-strategy"  element={wrap(gated('ai-strategy',  <AIStrategyGenerator />))} />

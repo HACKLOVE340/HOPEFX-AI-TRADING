@@ -207,6 +207,44 @@ def test_a_double_slash_inside_a_string_does_not_start_a_comment(tmp_path):
     assert _load(root).measure()["static"] == []
 
 
+# ── a quote inside a REGEX is not a string ───────────────────────────────────
+
+BT = chr(96)
+
+
+def test_a_regex_containing_a_quote_does_not_swallow_the_rest_of_the_page(tmp_path):
+    """The real tree's AuditProgress, in miniature.
+
+    `raw.replace(/` + backtick + `/g, '')` puts a quote character inside a regex
+    literal. Scanning for strings without knowing about regexes made that
+    backtick open a template literal that ran to the end of the file, so the
+    `fetch('/review/summary.json')` further down became invisible and the page
+    was reported STATIC — a confidently wrong answer about a page that is wired,
+    produced by the very script written to stop confidently wrong answers.
+    """
+    page = (
+        "const clean = (raw: string) => raw.replace(/" + BT + "/g, '');\n"
+        "export default () => null;\n"
+        "export const load = async () => {\n"
+        "  const res = await fetch('/review/summary.json');\n"
+        "  return res.json();\n"
+        "};\n"
+    )
+    root = _tree(tmp_path, {"pages/Page.tsx": page}, ROUTER)
+    result = _load(root).measure()
+    assert result["static"] == [], "a regex containing a quote hid a real fetch"
+    assert "frontend/src/pages/Page.tsx" in result["wired"]
+
+
+def test_division_and_urls_are_left_alone_by_the_regex_pass(tmp_path):
+    """The regex pass must not eat real code: `/` as division stays, and a URL in
+    a string is still a string (the import walk reads the specifier)."""
+    mod = _load(REPO)
+    assert "c;" in mod._no_comments("const a = b / c;")
+    assert "https://x.example" in mod._no_comments("const u = 'https://x.example';")
+    assert "fetch" in mod._no_comments("const a = b / c; fetch(u);")
+
+
 # ── the helpers, directly ────────────────────────────────────────────────────
 
 

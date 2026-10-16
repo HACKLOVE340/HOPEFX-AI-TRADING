@@ -60,7 +60,7 @@ The register holds **94 rows**; **86** are marked fixed — the same two numbers
 | measure | value | source |
 |---|---|---|
 | injected colour defects | injected 30 · caught 26 · expected green 2 · survived ["F-116: the sign-in page's ground goes back to a fixed near-black under the theme's ink (1.07:1 in the light theme)", 'F-116: the sign-in card goes back to 72% of a fixed navy instead of a theme surface'] | `audit-2026-10/design/colour-token-injected-defects.json` |
-| hardcoded-colour ratchet | 456 literals in 76 files | `docs/FRONTEND_COLOUR_DEBT.json` |
+| hardcoded-colour ratchet | 425 literals in 74 files | `docs/FRONTEND_COLOUR_DEBT.json` |
 | the running app's own counts | 94 findings · 86 done · 7 confirmed · 1 open · 0 awaiting | `/review/summary.json` |
 
 ## Your decisions, not mine

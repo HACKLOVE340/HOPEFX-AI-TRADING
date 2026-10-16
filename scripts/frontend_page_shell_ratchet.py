@@ -129,6 +129,15 @@ def _public_pages() -> set[str]:
 EXEMPT = {
     "NotFound.tsx",  # a bare message; a breadcrumb to nowhere is worse
     "MobilePage.tsx",  # a full-bleed surface with no header by design
+    # The AI Command Center's route table. App.tsx mounts it as the element of
+    # every `/intelligence/*` child route so the page sweep can enumerate them,
+    # which is what makes the router look like it owns a page here — but its
+    # PARENT route (`/intelligence`, AIIntelligence.tsx) is the page, and it
+    # already renders PageShell. This module only maps a route's workspace name
+    # onto the component that renders it inside that shell's console chrome;
+    # giving it a PageShell of its own would put a second page header, a second
+    # width constraint and a second "Where to next" footer inside the first.
+    "workspaceRoutes.tsx",
 }
 
 

@@ -137,6 +137,90 @@ _DATA_MARKERS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+# A `/` starts a REGEX literal, not a division, when it follows one of these.
+# This matters because a regex may CONTAIN a quote — `raw.replace(/`/g, '')` is
+# the shape that broke this measurement in the real tree: the quote scanner saw
+# the backtick inside the regex as a template literal opening, swallowed the
+# remaining 12 KB of the file as "string body", and reported AuditProgress — a
+# page that fetches /review/summary.json — as reaching no data at all. A
+# confidently wrong "static" is exactly the failure mode this script exists to
+# stop, so the regex case is handled rather than assumed away.
+_REGEX_CAN_FOLLOW = frozenset("(,=:[!&|?{};+-*%~^<>\n")
+_REGEX_KEYWORDS = frozenset(
+    {"return", "typeof", "instanceof", "case", "in", "of", "do", "else", "void",
+     "delete", "new", "yield", "await", "default", "throw"}
+)
+
+
+def _regex_ends_at(code: str, start: int) -> int | None:
+    """End index (exclusive) of the regex literal opening at `start`, else None.
+
+    A JS regex cannot contain an unescaped newline, so the search stops at the
+    end of the line: no closing slash on that line means it was a division, not
+    a regex, and the caller leaves the text alone. Character classes are honoured
+    because `/[/]/` is a legal regex whose first `/` does not close it.
+    """
+    i = start + 1
+    n = len(code)
+    in_class = False
+    while i < n:
+        ch = code[i]
+        if ch == "\n":
+            return None
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "[":
+            in_class = True
+        elif ch == "]":
+            in_class = False
+        elif ch == "/" and not in_class:
+            i += 1
+            while i < n and (code[i].isalpha()):
+                i += 1  # flags
+            return i
+        i += 1
+    return None
+
+
+def _blank_regex_literals(code: str) -> str:
+    """Blank regex literal bodies (length preserved) before strings are scanned.
+
+    Only bodies that plausibly START a regex are touched: the char before the
+    slash must be an operator/punctuation or a keyword such as `return`.
+    """
+    out = list(code)
+    i = 0
+    n = len(code)
+    while i < n:
+        if code[i] != "/" or (i + 1 < n and code[i + 1] in "/*"):
+            i += 1
+            continue
+        # walk back over whitespace to the previous significant char
+        j = i - 1
+        while j >= 0 and code[j] in " \t\r\n":
+            j -= 1
+        prev = code[j] if j >= 0 else "\n"
+        keyword = False
+        if prev.isalpha() or prev == "_":
+            k = j
+            while k >= 0 and (code[k].isalnum() or code[k] == "_"):
+                k -= 1
+            keyword = code[k + 1:j + 1] in _REGEX_KEYWORDS
+        if prev not in _REGEX_CAN_FOLLOW and not keyword:
+            i += 1
+            continue
+        end = _regex_ends_at(code, i)
+        if end is None:
+            i += 1
+            continue
+        for k in range(i, end):
+            if out[k] != "\n":
+                out[k] = " "
+        i = end
+    return "".join(out)
+
+
 def _no_comments(text: str) -> str:
     """`text` with comments blanked and string bodies KEPT, lengths preserved.
 
@@ -144,6 +228,7 @@ def _no_comments(text: str) -> str:
     Blanking rather than deleting keeps the shape of the file, so a marker
     cannot be manufactured by splicing two lines together.
     """
+    text = _blank_regex_literals(text)
     out = list(text)
     i = 0
     n = len(text)

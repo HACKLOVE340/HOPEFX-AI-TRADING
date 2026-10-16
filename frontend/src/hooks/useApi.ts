@@ -709,7 +709,62 @@ export const aiCoreApi = {
   generateJobs:   ()               => api.get('/safe-platform/generate/jobs'),
   supervisorTasks: ()              => api.get('/safe-platform/supervisor/tasks'),
   cancelGenerate: (jobId: string)  => api.post(`/safe-platform/generate/${jobId}/cancel`, {}),
+
+  // ── the capability plane (bops-parity: what the AI is allowed to do) ─────────
+  //
+  // These read the server's own answer to "what can this caller do": the
+  // registry totals, the per-area application catalogue, the readiness probe
+  // and the tool boundary. The workspace prints them; nothing here decides a
+  // permission locally.
+  capabilityRegistry:    ()        => api.get('/ai-core/capabilities/registry'),
+  capabilityApp:         ()        => api.get('/ai-core/capabilities/app'),
+  capabilityReadiness:   ()        => api.get('/ai-core/capabilities/readiness'),
+  /** Offered vs withheld tools for this operator, with the disagreements named. */
+  tools:                 ()        => api.get('/ai-core/tools'),
+  departments:           ()        => api.get('/ai-core/departments'),
+  telemetry:             ()        => api.get('/ai-core/telemetry'),
+  /** Which review surfaces are due — the human-review clock, per surface. */
+  reviewStatus:          ()        => api.get('/ai-core/review-status'),
+  /** The reasoning self-report: active context, depth invariants, calibration. */
+  selfContext:           ()        => api.get('/ai-core/self/context'),
+  selfDepths:            ()        => api.get('/ai-core/self/depths'),
+  selfCalibration:       ()        => api.get('/ai-core/self/calibration'),
 };
+
+// ── AI memory (bops-parity: MemoryItem + long-term proposals) ─────────────────
+//
+// Memory is a product surface with tiers, limits and retention — and long-term
+// writes are PROPOSALS until a human approves them. Reads are free; every write
+// here is an explicit approval of a named proposal.
+
+export const aiMemoryApi = {
+  summary:     ()                    => api.get('/ai-memory'),
+  tiers:       ()                    => api.get('/ai-memory/tiers'),
+  pending:     ()                    => api.get('/ai-memory/long-term/pending'),
+  approve:     (proposalId: string)  => api.post(`/ai-memory/long-term/${proposalId}/approve`, {}),
+  reject:      (proposalId: string)  => api.post(`/ai-memory/long-term/${proposalId}/reject`, {}),
+  forget:      (payload: { tier?: string; key?: string; entry_id?: string; reason?: string }) =>
+    api.post('/ai-memory/forget', payload),
+  update:      (entryId: string, payload: Record<string, unknown>) =>
+    api.patch(`/ai-memory/${entryId}`, payload),
+};
+
+// ── AI notifications (bops-parity: Watch + the operator's inbox) ──────────────
+//
+// The AI's own notification policy: quiet hours, rate ceiling, escalation and
+// the dedupe window are MEASURED state, and the inbox is what it actually sent.
+
+export const aiNotificationsApi = {
+  inbox:       ()                    => api.get('/ai-notifications'),
+  policy:      ()                    => api.get('/ai-notifications/policy'),
+  updatePolicy: (payload: Record<string, unknown>) => api.put('/ai-notifications/policy', payload),
+  watches:     ()                    => api.get('/ai-notifications/watches'),
+  createWatch: (payload: Record<string, unknown>) => api.post('/ai-notifications/watches', payload),
+  acknowledge: (key: string)         => api.post(`/ai-notifications/${encodeURIComponent(key)}/acknowledge`, {}),
+  release:     (payload: Record<string, unknown>) => api.post('/ai-notifications/release', payload),
+  reviewed:    (surfaceId: string)   => api.post(`/ai-notifications/reviewed/${encodeURIComponent(surfaceId)}`, {}),
+};
+
 
 // ── Accounts / Teams ──────────────────────────────────────────────────────────
 
@@ -2533,6 +2588,15 @@ export const safePlatformApi = {
   models: () => api.get<{ items: Array<Record<string, unknown>>; status: string; message: string }>(
     '/safe-platform/models/health',
   ),
+  /** What the platform is connected to, whether secrets are set, and whether anything reaches outside. */
+  integrations: () => api.get<{ items: Array<Record<string, unknown>>; secret_values: string; external_access: string }>(
+    '/safe-platform/integrations',
+  ),
+  /** What the assistant is allowed to do here: streaming, voice, delegation, citations, tool trace. */
+  chatCapabilities: () => api.get<{
+    streaming: boolean; voice: boolean; delegation: boolean; citations: boolean;
+    tool_trace: boolean; external_research: boolean; dangerous_actions: string;
+  }>('/safe-platform/chat/capabilities'),
 
   // ── model routing · disagreement · upgrades ────────────────────────────────
   // The last three writes on this router that had no caller anywhere in the

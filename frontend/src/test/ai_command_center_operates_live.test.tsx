@@ -26,8 +26,8 @@
  */
 import React from 'react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const LIVE = process.env.LIVE_SWEEP === '1';
@@ -49,15 +49,36 @@ const THEATRE_LITERALS = [
   'MODEL CONSENSUS 82%', 'data 1.2s ago', 'Illustrative layout only',
 ];
 
+/**
+ * The console's source is a SET now that the megapage was split: the root
+ * composition file plus `pages/intelligence/**`. Reading one file would let
+ * theatre (or an ungraded number) move into a workspace module and pass — the
+ * check follows the console wherever it lives.
+ */
+function readConsoleSource(): string {
+  const root = resolve(repoRoot, 'frontend/src/pages/AIIntelligence.tsx');
+  const dir = resolve(repoRoot, 'frontend/src/pages/intelligence');
+  const parts = [readFileSync(root, 'utf8')];
+  const walk = (path: string) => {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const child = resolve(path, entry.name);
+      if (entry.isDirectory()) walk(child);
+      else if (entry.name.endsWith('.tsx')) parts.push(readFileSync(child, 'utf8'));
+    }
+  };
+  walk(dir);
+  return parts.join('\n');
+}
+
 describe('AI Command Center — source truth (no live backend needed)', () => {
-  const source = readFileSync(resolve(repoRoot, 'frontend/src/pages/AIIntelligence.tsx'), 'utf8');
+  const source = readConsoleSource();
   // The file's header deliberately NAMES the retired theatre so the next agent
   // knows what was removed; the check must look at CODE, not that record.
   const codeOnly = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
   it('carries none of the hardcoded theatre literals in its code', () => {
     const offenders = THEATRE_LITERALS.filter((literal) => codeOnly.includes(literal));
-    expect(offenders, `theatre still in AIIntelligence.tsx code: ${offenders.join(' | ')}`).toEqual([]);
+    expect(offenders, `theatre still in the console's code: ${offenders.join(' | ')}`).toEqual([]);
   });
 
   it('grades every rendered value as measured, absent, or local config', () => {
@@ -141,9 +162,20 @@ describe.skipIf(!LIVE)('AI Command Center operates live', () => {
   }
 
   const pageText = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+
+  /**
+   * Move inside the console the way an operator does: through the rail.
+   *
+   * Before the split the workspaces were tabs on one page, so this helper
+   * clicked a button. They are real routes now, so it clicks the rail LINK —
+   * which also proves the rail is a working navigation surface rather than a
+   * decoration, and that moving between workspaces does not remount the
+   * console (instrument, filters and saved views must survive the trip).
+   */
   const clickTab = async (name: string) => {
-    const tab = await screen.findByRole('button', { name }, { timeout: 25_000 });
-    fireEvent.click(tab);
+    const rail = await screen.findByRole('navigation', { name: 'AI Command Center workspaces' }, { timeout: 25_000 });
+    const link = await within(rail).findByRole('link', { name }, { timeout: 25_000 });
+    fireEvent.click(link);
   };
 
   it('Overview prints measured values that equal the live sources', async () => {
@@ -185,8 +217,7 @@ describe.skipIf(!LIVE)('AI Command Center operates live', () => {
     const gold = prices['XAUUSD'];
     expect(gold, 'the live price payload must carry XAUUSD').toBeTruthy();
 
-    await renderRoute('/intelligence');
-    await clickTab('Futures & Markets');
+    await renderRoute('/intelligence/markets');
     await waitFor(() => {
       expect(pageText()).toContain('Measured prices');
       expect(pageText()).toContain('XAUUSD');
@@ -214,8 +245,8 @@ describe.skipIf(!LIVE)('AI Command Center operates live', () => {
   }, 3 * 60 * 1000);
 
   it('Strategy Lab reads the real registry, runs a live backtest, and prints measured metrics', async () => {
-    await renderRoute('/intelligence');
-    await clickTab('Strategy Lab');
+    // the split gave Strategy Lab its own route — reachable by click AND by URL
+    await renderRoute('/intelligence/strategy-lab');
     await waitFor(() => {
       expect(requestLog.some((r) => r.url.includes('/backtesting/strategies') && r.status === 200), 'strategy registry must be read live').toBe(true);
     }, { timeout: 30_000 });
@@ -295,6 +326,79 @@ describe.skipIf(!LIVE)('AI Command Center operates live', () => {
       expect((screen.getByLabelText('Saved view') as HTMLSelectElement).value).toBe('Live state (unsaved)');
     }, { timeout: 10_000 });
   }, 4 * 60 * 1000);
+
+  it('renders every console workspace on its own route, and keeps console state across the trip', async () => {
+    // The split's contract, exercised against the live backend: each workspace
+    // is a real route, each route renders its own content (not the Overview),
+    // the rail marks exactly that workspace current, and moving between them
+    // does not reset the instrument the operator chose.
+    const routes: Array<[string, string, string]> = [
+      ['/intelligence', 'Required controls — measured states', 'Overview'],
+      ['/intelligence/ask', 'Ask the AI — answers are model output', 'Ask AI'],
+      ['/intelligence/signals', 'ALL DIRECTIONS', 'Signals'],
+      ['/intelligence/model-health', 'Signals generated', 'Model Health'],
+      ['/intelligence/agents', 'Agent control plane', 'Agents & Teams'],
+      ['/intelligence/strategy-lab', 'Experiment builder — real runs', 'Strategy Lab'],
+      ['/intelligence/markets', 'Measured prices', 'Futures & Markets'],
+      ['/intelligence/replay', 'Replay and backtest workspace', 'Replay & Backtest'],
+      ['/intelligence/hologram', 'AI Hologram', 'AI Hologram'],
+      ['/intelligence/vision', 'Camera Scanner', 'Vision Scanner'],
+      ['/intelligence/visualizations', 'System Visualizations', 'Visualizations'],
+      ['/intelligence/risk', 'Risk and governance controls', 'Risk & Governance'],
+      ['/intelligence/approvals', 'Pending proposals', 'Approvals'],
+      ['/intelligence/operations', 'Operations timeline — real lifecycle events', 'Operations'],
+      ['/intelligence/capabilities', 'What this AI may do — as the server states it', 'Capabilities'],
+      ['/intelligence/tools', 'What the assistant can run — and what it will not', 'Tools'],
+      ['/intelligence/jobs', 'Job console — catalog-defined, approval-referenced', 'Jobs'],
+      ['/intelligence/memory', 'What the AI remembers — tier by tier, with the retention contract', 'Memory'],
+      ['/intelligence/usage', 'What the AI spent, and what it served', 'Usage'],
+    ];
+    for (const [route, marker, railName] of routes) {
+      await renderRoute(route);
+      await waitFor(() => {
+        expect(window.location.pathname, `${route} must not redirect`).toBe(route);
+        expect(pageText(), `${route} must render its own workspace`).toContain(marker);
+      }, { timeout: 40_000 });
+      // the chrome is the same console on every route, and the rail says where we are
+      expect(pageText()).toContain('Evidence filters');
+      const rail = screen.getByRole('navigation', { name: 'AI Command Center workspaces' });
+      const current = within(rail).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page');
+      expect(current.length, `${route} must mark exactly one rail entry current`).toBe(1);
+      expect(current[0]?.textContent ?? '', `${route}'s current rail entry`).toContain(railName);
+    }
+
+    // the instrument survives navigation: pick EURUSD on the signals route…
+    await renderRoute('/intelligence/signals');
+    await waitFor(() => expect(pageText()).toContain('ALL DIRECTIONS'), { timeout: 30_000 });
+    for (let i = 0; i < 12; i += 1) {
+      const instrument = screen.getByRole('button', { name: /^Instrument: / });
+      if ((instrument.getAttribute('aria-label') ?? '').includes('EURUSD')) break;
+      fireEvent.click(instrument);
+    }
+    const chosen = screen.getByRole('button', { name: /^Instrument: / }).getAttribute('aria-label') ?? '';
+    expect(chosen).toContain('EURUSD');
+    // …move to another workspace through the rail…
+    await clickTab('Usage');
+    await waitFor(() => expect(pageText()).toContain('What the AI spent, and what it served'), { timeout: 30_000 });
+    // …and it is still there, because the console did not remount.
+    expect(screen.getByRole('button', { name: /^Instrument: / }).getAttribute('aria-label')).toContain('EURUSD');
+    // and it is in the URL, because the console state is a deep link
+    expect(window.location.search).toContain('symbol=EURUSD');
+  }, 15 * 60 * 1000);
+
+  it('a deep link restores the console state it names', async () => {
+    // URL is the source of truth for the console's own selections: a link an
+    // operator pastes into a ticket must open the same instrument, filters and
+    // evidence chips — not a fresh default console.
+    await renderRoute('/intelligence/signals?symbol=GBPUSD&direction=SELL&chips=Direction,Confidence');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Instrument: / }).getAttribute('aria-label')).toContain('GBPUSD');
+      expect(screen.getByRole('button', { name: 'SELL' }).getAttribute('aria-pressed')).toBe('true');
+    }, { timeout: 40_000 });
+    expect(screen.getByRole('button', { name: /^Direction$/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /^Confidence$/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /^Strength$/ }).getAttribute('aria-pressed')).toBe('false');
+  }, 6 * 60 * 1000);
 
   it('every AI surface renders its identity banner live', async () => {
     const routes: Array<[string, string]> = [

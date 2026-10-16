@@ -9,7 +9,20 @@
  *   BLANK     — page produced < 120 characters of visible text
  *   REDIRECT  — landed somewhere other than the requested path (alias routes
  *               are expected and listed in EXPECTED_REDIRECTS)
- *   HTTP_FAIL — the page's own GETs came back 404/500 (wiring rot)
+ *   HTTP_FAIL   — the page's own GETs came back 404/500 (wiring rot)
+ *   RATE_LIMITED — the page renders and its ONLY failed requests are 429s.
+ *               The API meters 120 requests per caller per minute
+ *               (rate_limiting_configuration.GLOBAL_DEFAULT_RATE), keyed on the
+ *               bearer token, and this sweep asks for ~15 per page across 120+
+ *               pages — so a full sweep WILL exceed the caller's budget. That
+ *               is the harness outrunning the product, not the page failing:
+ *               classifying it as HTTP_FAIL trains the next reader to ignore
+ *               the report, which is the one thing a triage instrument must
+ *               never do. The documented recipe for a browser-driven audit
+ *               (see core/middleware.py) is to start the backend with
+ *               RATE_LIMIT_DEFAULT_ENABLED=false; pages that fail with anything
+ *               OTHER than 429 are still HTTP_FAIL, and the report counts the
+ *               rate-limited pages so the number cannot hide.
  *   OK        — rendered, stayed put, no failed requests
  *
  * This test NEVER runs in the normal suite — it needs a live backend and
@@ -70,6 +83,11 @@ const HONEST_FAILURES: Array<{ url: RegExp; status: number; why: string }> = [
     status: 503,
     why: 'same: no market feed in the sandbox',
   },
+  {
+    url: /^\/ai-core\/jobs\/catalog$/,
+    status: 503,
+    why: 'the bounded job runner is a SEPARATE service (hopefx-ai-job-runner) that is not deployed in this sandbox; the console offers no job type and prints the gateway refusal verbatim, which is the truthful behaviour the Jobs workspace is built around',
+  },
 ];
 
 function isHonest(f: { url: string; status: number }): boolean {
@@ -80,7 +98,7 @@ function isHonest(f: { url: string; status: number }): boolean {
 type PageVerdict = {
   route: string;
   component: string;
-  verdict: 'OK' | 'CRASH' | 'BLANK' | 'REDIRECT' | 'HTTP_FAIL' | 'PARAM_404';
+  verdict: 'OK' | 'CRASH' | 'BLANK' | 'REDIRECT' | 'HTTP_FAIL' | 'PARAM_404' | 'RATE_LIMITED';
   paramRoute: boolean;
   chars: number;
   finalPath: string;
@@ -92,21 +110,34 @@ type PageVerdict = {
 function extractRoutes(): Array<{ path: string; component: string; alias: boolean }> {
   const appSrc = readFileSync(resolve(repoRoot, 'frontend/src/App.tsx'), 'utf8');
   const routes: Array<{ path: string; component: string; alias: boolean }> = [];
-  const re = /<Route\s+path="([^"]+)"\s+element=\{(.+?)\}\s*\/>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(appSrc)) !== null) {
-    const path = m[1] ?? '';
-    const element = m[2] ?? '';
-    if (element.includes('<Navigate')) {
-      const to = /to="([^"]+)"/.exec(element)?.[1] ?? '?';
-      EXPECTED_REDIRECTS[path] = to;
-      routes.push({ path, component: `Navigate→${to}`, alias: true });
-    } else {
-      // The rendered component is the LAST capitalized JSX tag in the element
-      // (wrappers like ErrorBoundary/PageSurface/AuthGuard/gated come first).
-      const tags = [...element.matchAll(/<([A-Z][A-Za-z0-9_]*)/g)].map((t) => t[1] ?? '');
-      const component = tags.length ? (tags[tags.length - 1] ?? '?') : '?';
-      routes.push({ path, component, alias: false });
+  // Two shapes are pages an operator loads:
+  //   <Route path="X" element={…} />      a leaf route
+  //   <Route path="X" element={…}>…</Route>  a LAYOUT route whose element renders
+  //                                        at X itself and whose children render
+  //                                        through its <Outlet/> (the console
+  //                                        root is this shape, and skipping it
+  //                                        would leave /intelligence unswept)
+  const patterns = [
+    /<Route\s+path="([^"]+)"\s+element=\{(.+?)\}\s*\/>/g,
+    /<Route\s+path="([^"]+)"\s+element=\{(.+?)\}>\s*$/gm,
+  ];
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(appSrc)) !== null) {
+      const path = m[1] ?? '';
+      if (routes.some((route) => route.path === path && path !== '')) continue;
+      const element = m[2] ?? '';
+      if (element.includes('<Navigate')) {
+        const to = /to="([^"]+)"/.exec(element)?.[1] ?? '?';
+        EXPECTED_REDIRECTS[path] = to;
+        routes.push({ path, component: `Navigate→${to}`, alias: true });
+      } else {
+        // The rendered component is the LAST capitalized JSX tag in the element
+        // (wrappers like ErrorBoundary/PageSurface/AuthGuard/gated come first).
+        const tags = [...element.matchAll(/<([A-Z][A-Za-z0-9_]*)/g)].map((t) => t[1] ?? '');
+        const component = tags.length ? (tags[tags.length - 1] ?? '?') : '?';
+        routes.push({ path, component, alias: false });
+      }
     }
   }
   return routes;
@@ -199,7 +230,17 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
     const routes = LIMIT > 0 ? filtered.slice(0, LIMIT) : filtered;
     if (LIMIT === 0) expect(allRoutes.length).toBeGreaterThan(50); // parser stayed honest
 
-    for (const route of routes) {
+    /**
+     * Visit one route and report what happened.
+     *
+     * `settleMs` is a parameter because the FIRST page of a sweep meets a cold
+     * backend (the plan hook alone took 1.4 s warm on a SQLite dev database) and
+     * a request still in flight when the harness unmounts is recorded as status
+     * 0 — indistinguishable, in one sample, from a page whose fetch is broken.
+     * The caller re-visits those with a longer settle instead of reporting a
+     * phantom failure; both visits stay in the report.
+     */
+    const visit = async (route: { path: string; component: string; alias: boolean }, settleMs: number) => {
       requestLog.length = 0;
       capturedErrors.length = 0;
 
@@ -218,7 +259,7 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
       try {
         const rendered = render(React.createElement(App), { container });
         // let mount effects, lazy chunks and requests settle
-        await new Promise((r) => setTimeout(r, 2600));
+        await new Promise((r) => setTimeout(r, settleMs));
         chars = (rendered.container.textContent ?? '').replace(/\s+/g, ' ').trim().length;
       } catch (e) {
         renderThrew = e instanceof Error ? e.message : String(e);
@@ -255,10 +296,11 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
         // fetch is honest ("not found" UI over a real render) — classify it
         // apart so the sweep stays green without hiding genuine wiring rot.
         const only404 = failedRequests.every((r) => r.status === 404);
-        verdict = paramRoute && only404 ? 'PARAM_404' : 'HTTP_FAIL';
+        const only429 = failedRequests.every((r) => r.status === 429);
+        verdict = paramRoute && only404 ? 'PARAM_404' : only429 ? 'RATE_LIMITED' : 'HTTP_FAIL';
       }
 
-      verdicts.push({
+      return {
         route: route.path,
         component: route.component,
         verdict,
@@ -268,9 +310,32 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
         requests,
         failedRequests,
         errors: [...capturedErrors, ...(renderThrew ? [renderThrew] : [])],
-      });
+      } as PageVerdict;
+    };
+
+    for (const route of routes) {
+      const first = await visit(route, 2600);
+      // A page whose ONLY failed requests are status 0 (client-side aborts) may
+      // simply have been cut off by the settle window on a cold backend. Re-visit
+      // it once with a longer window; if the same page still fails, it is real.
+      const onlyAborts = first.failedRequests.length > 0 && first.failedRequests.every((r) => r.status === 0);
+      if (onlyAborts) {
+        const second = await visit(route, 8000);
+        verdicts.push(second.failedRequests.length ? second : first);
+      } else {
+        verdicts.push(first);
+      }
     }
 
+    const rateLimited = verdicts.filter((v) => v.verdict === 'RATE_LIMITED');
+    if (rateLimited.length) {
+      console.warn(
+        `\n${rateLimited.length} page(s) were RATE_LIMITED (429 only). The sweep exceeds ` +
+        `GLOBAL_DEFAULT_RATE (120/min per caller token) on a full run. Re-run with the ` +
+        `documented audit recipe — restart the backend with RATE_LIMIT_DEFAULT_ENABLED=false — ` +
+        `to get a clean render verdict:\n${rateLimited.map((v) => `  ${v.route}`).join('\n')}`,
+      );
+    }
     const bad = verdicts.filter((v) => v.verdict !== 'OK' && v.verdict !== 'PARAM_404');
     // The sweep is a triage instrument first: it always writes its report, and
     // it fails loudly once any page is classified as broken.
