@@ -16,15 +16,17 @@ const data = {
 const SOURCE_REVISION = '2412e62056a82a0048049c63861196cc15131621';
 const RUNNER_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 const ALLOWLIST_SHA256 = 'bf0a45c36617448341065c4361bfc39ff46ec393f6579ae7da22786fb4afb827';
+const SOURCE_TREE_SHA256 = 'bf916e61c0288b22dbe743955c3f6a816d9e0935130aad255058c8d77257976e';
+const SNAPSHOT_SHA256 = 'ebfc23939cfc3396dc3c02f95541bbe540b778d50afc05a558543bd9420a8578';
 const catalog = {
   jobs: [],
   runtime: { configured: true, available: true },
   trust_root: { type: 'runner_commit_pinned_digest_allowlist', version: 1, allowlist_sha256: ALLOWLIST_SHA256, runner_commit: RUNNER_COMMIT },
   execution_kits: [
-    { job_type: 'report', kit_id: 'report:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '243adda9d14c65ba2073a0ddff2ab42605de7179dbf71009be610472c1976dde', contract_sha256: '43bb78b59f4a11bc29d3953d21fab18141a8640094a47e6b85c85a53664c63bd', artifact_name: 'report-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { periods: 12 } },
-    { job_type: 'backtest', kit_id: 'backtest:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45', contract_sha256: '477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9', artifact_name: 'backtest-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { lookback: 3, fee_rate: 0.001 } },
-    { job_type: 'walk_forward', kit_id: 'walk_forward:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: '918d147bdf24290e62658ad9c15d6ecfc06b75b2d0b816cae99ff295f0bcd6bc', contract_sha256: '01f78856d76aea589fd80ff7a93b8bf07d4ea9b563457feeb3021d951c1eae2b', artifact_name: 'walk-forward-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { train_fraction: 0.6, folds: 3 } },
-    { job_type: 'monte_carlo', kit_id: 'monte_carlo:v1.0.0', source_revision: SOURCE_REVISION, handler_sha256: 'a6f0885f0d3945dc4debc83b63d9ce8b889788ddd7062093b11257d8a487078c', contract_sha256: '0a7acac451fd45292b39574a8d4bdb5307ec7818a71221a948d30aca131c784c', artifact_name: 'monte-carlo-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { runs: 200, seed: 42 } },
+    { job_type: 'report', kit_id: 'report:v1.0.0', source_revision: SOURCE_REVISION, source_tree_sha256: SOURCE_TREE_SHA256, snapshot_sha256: SNAPSHOT_SHA256, handler_sha256: '243adda9d14c65ba2073a0ddff2ab42605de7179dbf71009be610472c1976dde', contract_sha256: '43bb78b59f4a11bc29d3953d21fab18141a8640094a47e6b85c85a53664c63bd', artifact_name: 'report-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { periods: 12 } },
+    { job_type: 'backtest', kit_id: 'backtest:v1.0.0', source_revision: SOURCE_REVISION, source_tree_sha256: SOURCE_TREE_SHA256, snapshot_sha256: SNAPSHOT_SHA256, handler_sha256: '98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45', contract_sha256: '477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9', artifact_name: 'backtest-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { lookback: 3, fee_rate: 0.001 } },
+    { job_type: 'walk_forward', kit_id: 'walk_forward:v1.0.0', source_revision: SOURCE_REVISION, source_tree_sha256: SOURCE_TREE_SHA256, snapshot_sha256: SNAPSHOT_SHA256, handler_sha256: '918d147bdf24290e62658ad9c15d6ecfc06b75b2d0b816cae99ff295f0bcd6bc', contract_sha256: '01f78856d76aea589fd80ff7a93b8bf07d4ea9b563457feeb3021d951c1eae2b', artifact_name: 'walk-forward-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { train_fraction: 0.6, folds: 3 } },
+    { job_type: 'monte_carlo', kit_id: 'monte_carlo:v1.0.0', source_revision: SOURCE_REVISION, source_tree_sha256: SOURCE_TREE_SHA256, snapshot_sha256: SNAPSHOT_SHA256, handler_sha256: 'a6f0885f0d3945dc4debc83b63d9ce8b889788ddd7062093b11257d8a487078c', contract_sha256: '0a7acac451fd45292b39574a8d4bdb5307ec7818a71221a948d30aca131c784c', artifact_name: 'monte-carlo-result.json', snapshot_id: 'synthetic-demo-v1', classification: 'synthetic', parameters: { runs: 200, seed: 42 } },
   ],
 };
 
@@ -64,6 +66,7 @@ describe('governed AI Core action panel', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Job' }), 'backtest');
     expect(screen.getByText('Selected kit: backtest:v1.0.0')).toBeTruthy();
     expect(screen.getByText(`Source revision: ${SOURCE_REVISION}`)).toBeTruthy();
+    expect(screen.getByText(/Verified live runner commit:/)).toBeTruthy();
     expect(screen.getByText('{"lookback":3,"fee_rate":0.001}')).toBeTruthy();
     expect(screen.getByText(/Fixture: synthetic-demo-v1 · Classification: synthetic/)).toBeTruthy();
     expect(screen.getByRole('note')).toHaveTextContent(/synthetic-only demo fixture/i);
@@ -73,6 +76,25 @@ describe('governed AI Core action panel', () => {
     expect(screen.getByText(ALLOWLIST_SHA256)).toBeTruthy();
     expect(screen.getByText('98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45')).toBeTruthy();
     expect(screen.getByText('477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9')).toBeTruthy();
+    expect(screen.getByText(SOURCE_TREE_SHA256)).toBeTruthy();
+    expect(screen.getByText(SNAPSHOT_SHA256)).toBeTruthy();
+  });
+
+  it.each([
+    { label: 'source-tree digest', field: 'source_tree_sha256', value: '0'.repeat(64) },
+    { label: 'snapshot digest', field: 'snapshot_sha256', value: '0'.repeat(64) },
+    { label: 'missing source-tree digest', field: 'source_tree_sha256', value: undefined },
+    { label: 'missing snapshot digest', field: 'snapshot_sha256', value: undefined },
+  ])('fails closed when the $label does not match', async ({ field, value }) => {
+    const changed = {
+      ...catalog,
+      execution_kits: catalog.execution_kits.map((kit) => kit.job_type === 'report' ? { ...kit, [field]: value } : kit),
+    };
+    vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: changed } as never);
+    render(<GovernedActionPanel data={data} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/does not match the approved fixed-kit identity/i);
+    await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
+    expect(screen.getByRole('button', { name: 'Submit job' })).toBeDisabled();
   });
 
   it.each([
@@ -82,6 +104,12 @@ describe('governed AI Core action panel', () => {
     vi.mocked(aiCoreApi.jobCatalog).mockResolvedValue({ data: { ...catalog, runtime, trust_root: { ...catalog.trust_root, runner_commit: runtime.configured ? RUNNER_COMMIT : null } } } as never);
     render(<GovernedActionPanel data={data} />);
     await screen.findByText(status);
+    expect(screen.queryByText(/Verified live runner commit/)).toBeNull();
+    if (runtime.configured) {
+      expect(screen.getByText(/Configured expected runner commit:/)).toBeTruthy();
+    } else {
+      expect(screen.getByText(/Expected runner commit: Not configured/)).toBeTruthy();
+    }
     await userEvent.setup().type(screen.getByLabelText('Operator-scoped reference'), 'opaque-ref-1');
     expect(screen.getByRole('button', { name: 'Submit job' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent(reason);

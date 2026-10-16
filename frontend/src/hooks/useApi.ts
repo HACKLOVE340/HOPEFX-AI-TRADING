@@ -633,10 +633,12 @@ export type AiCoreExecutionKit = {
   job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo';
   kit_id: string;
   source_revision: string;
+  source_tree_sha256: string;
   handler_sha256: string;
   contract_sha256: string;
   artifact_name: string;
   snapshot_id: string;
+  snapshot_sha256: string;
   classification: string;
   parameters: Record<string, number>;
 };
