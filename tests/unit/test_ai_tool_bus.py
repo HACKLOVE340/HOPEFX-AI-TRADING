@@ -34,6 +34,10 @@ def _registry() -> ToolPermissionRegistry:
             ToolPermission("disabled_tool", "v1", ToolRisk.READ_ONLY, enabled=False),
         ],
         version="test-v1",
+        # Two agents, so the two ways the agent axis refuses are both reachable and
+        # cannot be confused with each other: one whose role includes only
+        # `read_positions`, and one nobody provisioned at all.
+        agent_grants={"paper_trader": ("paper_order",)},
     )
 
 
@@ -87,9 +91,24 @@ def test_an_irreversible_tool_without_approval_is_refused() -> None:
 
 
 def test_an_action_outside_the_agents_scope_is_refused() -> None:
-    """The registry would allow this; enforce_agent_action must not."""
-    with pytest.raises(ToolDenied):
-        _bus().invoke("read_positions", operator="op-1", allowed_actions={"something_else"})
+    """The registry would allow this; enforce_agent_action must not.
+
+    CORRECTED 2026-10-16. This test used to reach that refusal by passing
+    `allowed_actions={"something_else"}`, which made the scope a parameter of the
+    call it was authorising. That is the defect, not the test of it: every
+    production call site passed `{the tool it was about to call}`, so
+    `verify_agent_action_authorized(action, allowed_actions)` compared the action
+    against a set containing exactly that action and could not fail. The scope now
+    comes from the agent's provisioned grant, so the test names an agent whose role
+    does not include the tool — which is what "outside its scope" actually means.
+    """
+    with pytest.raises(ToolDenied) as refused:
+        _bus().invoke("read_positions", operator="op-1", agent="paper_trader")
+    assert "tool_not_granted_to_agent" in refused.value.reason_codes
+    # ...and the same agent IS allowed the tool its role does include, so the
+    # refusal above is scoping rather than a blanket denial of the agent.
+    assert _bus().invoke("read_positions", operator="op-1").allowed is True
+    assert _registry().review("paper_order", agent="paper_trader").allowed is True
 
 
 def test_an_agent_that_modified_its_own_permissions_is_refused() -> None:
@@ -128,7 +147,7 @@ def test_the_invariant_layer_is_not_optional() -> None:
 def test_a_refusal_never_runs_the_tool() -> None:
     bus = _bus()
     with pytest.raises(ToolDenied):
-        bus.invoke("read_positions", operator="op-1", allowed_actions={"nope"})
+        bus.invoke("read_positions", operator="op-1", agent="knows_nothing")
     assert bus._calls == [], "the tool ran despite being refused"  # type: ignore[attr-defined]
 
 
@@ -165,7 +184,7 @@ def test_the_bus_refuses_even_in_monitor_mode(monkeypatch: pytest.MonkeyPatch) -
 
     assert current_mode() == "monitor"
     with pytest.raises(ToolDenied):
-        _bus().invoke("read_positions", operator="op-1", allowed_actions={"not_this_one"})
+        _bus().invoke("read_positions", operator="op-1", agent="knows_nothing")
 
 
 def test_a_permitted_but_unimplemented_tool_is_refused() -> None:

@@ -254,6 +254,8 @@ class ToolPermissionRegistry:
         approval_store: DurableApprovalStore | None = None,
         approval_ttl_seconds: float = 300.0,
         clock: Callable[[], float] = time.time,
+        agent_grants: Mapping[str, Iterable[str]] | None = None,
+        department_grants: Mapping[str, Iterable[str]] | None = None,
     ) -> None:
         if not version.strip():
             raise ValueError("permission registry version is required")
@@ -268,6 +270,46 @@ class ToolPermissionRegistry:
         self._clock = clock
         self._approval_ttl_seconds = approval_ttl_seconds
         self._approval_store = approval_store or DurableApprovalStore.from_env(clock=clock)
+
+        # ── the agent axis ────────────────────────────────────────────────────
+        # Which agents may reach which tools. This is a SECOND AXIS on the one
+        # decision this registry already makes, deliberately not a second
+        # registry: two authorities deciding the same invocation is how a
+        # deployment ends up with a rule that is enforced in one path and
+        # forgotten in the other.
+        #
+        # `tool_not_registered` already refuses an unknown tool, and that check
+        # runs before this one, so a grant naming a tool that does not exist is a
+        # configuration error and is rejected here rather than sitting inert.
+        self._agent_grants: dict[str, frozenset[str]] = {}
+        for agent, tools in (agent_grants or {}).items():
+            name = str(agent).strip()
+            if not name:
+                raise ValueError("an agent grant must name the agent")
+            granted = frozenset(str(tool) for tool in tools)
+            unknown = sorted(granted - set(self._permissions))
+            if unknown:
+                raise ValueError(f"agent {name!r} is granted tools that are not registered: {unknown}")
+            self._agent_grants[name] = granted
+
+        # The team axis. A department is the coarser identity: the agent runtime
+        # models work as `Assignment(department=…)`, so the honest attribution for
+        # a path that knows only the department is the department's own scope
+        # rather than one arbitrarily-chosen member. It is deliberately a map and
+        # not a second gate — `review()` makes one decision from whichever
+        # identity it was given, and the department scope is required to be the
+        # union of its members' grants (see `ai.departments.department_capabilities`),
+        # so the coarse and fine answers cannot drift apart.
+        self._department_grants: dict[str, frozenset[str]] = {}
+        for department, tools in (department_grants or {}).items():
+            key = str(department).strip()
+            if not key:
+                raise ValueError("a department grant must name the department")
+            granted = frozenset(str(tool) for tool in tools)
+            unknown = sorted(granted - set(self._permissions))
+            if unknown:
+                raise ValueError(f"department {key!r} is granted tools that are not registered: {unknown}")
+            self._department_grants[key] = granted
 
     @property
     def version(self) -> str:
@@ -402,6 +444,58 @@ class ToolPermissionRegistry:
         except (ApprovalStorageError, TypeError, ValueError):
             return False
 
+    @property
+    def agent_names(self) -> tuple[str, ...]:
+        """Every provisioned agent, sorted. Empty means none were configured."""
+        return tuple(sorted(self._agent_grants))
+
+    def granted_tools(self, agent: str) -> tuple[str, ...]:
+        """What `agent` may reach — empty for an unknown agent, never everything.
+
+        Returning an empty tuple rather than raising is deliberate: the caller
+        here is usually building a catalogue to show the agent what it can do, and
+        an unprovisioned agent should be told "nothing" as a fact rather than
+        crashing the surface that would have told it.
+        """
+        return tuple(sorted(self._agent_grants.get(str(agent).strip(), frozenset())))
+
+    @property
+    def department_names(self) -> tuple[str, ...]:
+        """Every provisioned department, sorted. Mirrors :attr:`agent_names`."""
+        return tuple(sorted(self._department_grants))
+
+    def granted_tools_for_department(self, department: str) -> tuple[str, ...]:
+        """What `department` may reach — empty for an unknown department.
+
+        The same fail-closed reading as :meth:`granted_tools`: a department this
+        registry has never heard of gets nothing, not everything.
+        """
+        return tuple(sorted(self._department_grants.get(str(department).strip(), frozenset())))
+
+    def tools_for_agent(self, agent: str) -> list[dict[str, Any]]:
+        """The discoverable capability catalogue for one agent.
+
+        This is what makes the policy arrive at the agent instead of living in a
+        document: each entry carries the risk tier, whether approval is required,
+        and whether anything implements it — so an agent reading its own catalogue
+        can tell a capability it may call from one that would be refused, and an
+        operator reading it can see the same thing.
+        """
+        catalogue: list[dict[str, Any]] = []
+        for tool_name in self.granted_tools(agent):
+            permission = self._permissions.get(tool_name)
+            if permission is None:  # pragma: no cover - construction rejects these
+                continue
+            catalogue.append(
+                {
+                    "tool": tool_name,
+                    "risk": str(permission.risk),
+                    "requires_approval": self._requires_approval(permission),
+                    "enabled": permission.enabled,
+                }
+            )
+        return catalogue
+
     def approval_required(self, tool_name: str) -> bool:
         """Whether this registered tool needs a durable human approval."""
         permission = self._permissions.get(tool_name)
@@ -420,12 +514,53 @@ class ToolPermissionRegistry:
         parameters: Mapping[str, Any] | None = None,
         requester: str | None = None,
         scope: str | None = None,
+        agent: str | None = None,
+        department: str | None = None,
     ) -> ToolReview:
         permission = self._permissions.get(tool_name)
         if permission is None:
             return ToolReview(False, ("tool_not_registered",), self._version)
         if not permission.enabled:
             return ToolReview(False, ("tool_disabled",), self._version)
+
+        # The agent axis, and it fails closed twice over. An agent this registry
+        # has never heard of gets NO tools rather than the tool it just asked for:
+        # an unprovisioned role is exactly the state a newly created agent is in,
+        # and the safe reading of "not yet decided" is "not yet allowed". An agent
+        # that exists but was not granted THIS tool is refused with a different
+        # reason, because "you are not a role this platform knows" and "that is
+        # not your job" send an operator to two different places.
+        #
+        # `agent=None` means the invocation is not attributed to an agent — a human
+        # or a server path calling a tool directly. That is a real path and is not
+        # silently treated as an agent, so this gate never claims to have decided
+        # something it was not asked.
+        if agent is not None:
+            name = str(agent).strip()
+            if not name:
+                return ToolReview(False, ("agent_not_named",), self._version)
+            granted = self._agent_grants.get(name)
+            if granted is None:
+                return ToolReview(False, ("agent_not_provisioned",), self._version)
+            if tool_name not in granted:
+                return ToolReview(False, ("tool_not_granted_to_agent",), self._version)
+
+        # The team axis, checked with the same fail-closed reading. When BOTH
+        # identities are named the member's grant is not enough: a call that says
+        # "agent X of department Y" while Y does not cover the tool is an
+        # incoherent attribution, and the safe reading of an incoherent claim is
+        # not to believe the half that permits it. In practice the department
+        # scope is the union of its members' grants, so this cannot refuse a
+        # correctly attributed call — which is the point of asserting it.
+        if department is not None:
+            key = str(department).strip()
+            if not key:
+                return ToolReview(False, ("department_not_named",), self._version)
+            granted = self._department_grants.get(key)
+            if granted is None:
+                return ToolReview(False, ("department_not_provisioned",), self._version)
+            if tool_name not in granted:
+                return ToolReview(False, ("tool_not_granted_to_department",), self._version)
 
         requires_approval = self._requires_approval(permission)
         if requires_approval:

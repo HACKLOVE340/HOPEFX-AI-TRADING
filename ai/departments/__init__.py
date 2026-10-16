@@ -681,8 +681,126 @@ def implemented_actions() -> tuple[DepartmentAction, ...]:
     return tuple(a for a in all_actions() if a.handler is not None)
 
 
+def agent_capabilities() -> dict[str, tuple[str, ...]]:
+    """Every agent's granted tools, DERIVED from the department table.
+
+    This is the mechanism behind "existing and future agents inherit the policy",
+    and the direction of the derivation is the whole point: an agent is granted
+    the actions of the department it is declared in, so
+
+    * adding an action to a department grants it to that department's agents with
+      no second edit, and
+    * adding an agent to a department's ``agents`` tuple provisions it with that
+      department's actions, also with no second edit.
+
+    A hand-maintained agent→tool table would be a second source of truth, and the
+    failure mode of the second source of truth is always the same: someone adds a
+    capability and forgets the other file, so the platform's idea of what an agent
+    may do drifts from what agents actually are. Deriving it means the drift is
+    structurally impossible rather than merely discouraged.
+
+    The consequence to be honest about: this grants an agent exactly its
+    department's tools, and no agent currently spans two departments. That is the
+    correct default (least privilege within a declared role), and a genuine
+    cross-department role should be expressed by declaring the department, not by
+    widening this function.
+    """
+    grants: dict[str, tuple[str, ...]] = {}
+    for department in DEPARTMENTS.values():
+        # The department's declared actions AND its `recall_memory` action. That
+        # second half is not decoration: the 13 memory tools are built in
+        # `_MEMORY_ACTIONS` from the keys of DEPARTMENTS rather than declared in
+        # `department.actions`, so a grant derived from `actions` alone left every
+        # one of them reachable by no agent at all — registered, permitted, and
+        # held by nobody, while `Department.memory` advertised it on the surface.
+        # Discovered by printing the derived grants, not by reading the code.
+        declared = [action.name for action in department.actions]
+        memory_action = _MEMORY_ACTIONS.get(department.key)
+        if memory_action is not None:
+            declared.append(memory_action.name)
+        names = tuple(sorted(declared))
+        for agent in department.agents:
+            # Two departments claiming one agent name is a real ambiguity: the
+            # union would silently hand the agent both roles, which is more
+            # authority than either department intended. Refuse instead.
+            if agent in grants:
+                raise ValueError(
+                    f"agent {agent!r} is declared in more than one department "
+                    f"({grants[agent]!r} and {department.key!r}); a cross-department role must be "
+                    "expressed as one department, because the union of two grants is not a review"
+                )
+            grants[agent] = names
+    return grants
+
+
+def department_capabilities() -> dict[str, tuple[str, ...]]:
+    """Every department's granted tools, as the UNION of its agents' grants.
+
+    Computed from :func:`agent_capabilities` rather than from the table a second
+    time, so the coarse identity and the fine identity are the same fact at two
+    resolutions instead of two facts that must be kept in step. That matters
+    because the agent runtime attributes work to a *department*
+    (``Assignment(department=…)``), so without this the runtime path would have to
+    borrow one member's grant and would scope a several-agent department by
+    whichever member it happened to pick.
+
+    The union is taken over the department's declared agents, so a department with
+    no agents has no grant — consistent with the fail-closed reading everywhere
+    else here: nothing declared means nothing allowed.
+    """
+    by_agent = agent_capabilities()
+    grants: dict[str, tuple[str, ...]] = {}
+    for department in DEPARTMENTS.values():
+        tools: set[str] = set()
+        for agent in department.agents:
+            tools.update(by_agent.get(agent, ()))
+        grants[department.key] = tuple(sorted(tools))
+    return grants
+
+
+def agent_capability_matrix() -> list[dict[str, Any]]:
+    """The explicit matrix: agent, capability, permission, risk, approval.
+
+    One row per agent per capability. The instruction that produced this asked for
+    agent/role, capability, permission, read/write scope, environment, approval
+    rule, denial reason and verification result; the fields this platform can
+    actually answer are the ones present, and the ones it cannot are named as
+    unknown rather than filled with a plausible value. `read_write_scope` is
+    "unstated" for every action today because the department table does not declare
+    one — printing "read" there would be a guess that reads like a measurement.
+    """
+    rows: list[dict[str, Any]] = []
+    for department_key, department in DEPARTMENTS.items():
+        for agent in department.agents:
+            for action in department.actions:
+                rows.append(
+                    {
+                        "agent": agent,
+                        "department": department_key,
+                        "capability": action.name,
+                        "risk": str(action.risk),
+                        "requires_approval": action.requires_approval,
+                        "implemented": action.handler is not None,
+                        "read_write_scope": "unstated",
+                        "environment": "paper",
+                        "denial_reason": (
+                            "" if action.handler is not None else "no handler is implemented for this action"
+                        ),
+                        "verification": "declared; see tests/unit/test_every_agent_inherits_the_policy.py",
+                    }
+                )
+    return rows
+
+
 def permission_registry() -> ToolPermissionRegistry:
-    """Built from the same table the bus registers from, so they cannot drift."""
+    """Built from the same table the bus registers from, so they cannot drift.
+
+    The grants come from ``agent_capabilities()`` and
+    ``department_capabilities()``, which read the same departments — so an agent,
+    the department it belongs to, the action either may reach, and the risk tier
+    attached to that action are all one table seen four ways rather than four
+    tables that have to be kept in agreement.
+    """
     return ToolPermissionRegistry(
         (
             ToolPermission(
@@ -695,6 +813,8 @@ def permission_registry() -> ToolPermissionRegistry:
             for action in all_actions()
         ),
         version=PERMISSIONS_VERSION,
+        agent_grants=agent_capabilities(),
+        department_grants=department_capabilities(),
     )
 
 
@@ -725,6 +845,9 @@ __all__ = [
     "Department",
     "DepartmentAction",
     "action_by_name",
+    "agent_capabilities",
+    "agent_capability_matrix",
+    "department_capabilities",
     "all_actions",
     "build_tool_bus",
     "directory",

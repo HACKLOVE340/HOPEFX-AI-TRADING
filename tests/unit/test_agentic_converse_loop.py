@@ -46,8 +46,13 @@ class FakeBus:
         self.values = values or {}
         self.calls: list[dict] = []
 
-    def invoke(self, action, *, operator, allowed_actions, **params):
-        self.calls.append({"action": action, "operator": operator, "allowed": set(allowed_actions), "params": params})
+    def invoke(self, action, *, operator, department=None, **params):
+        # `department`, not `allowed_actions`. The loop used to hand the bus the
+        # action it was about to perform as its own permission — which is exactly the
+        # defect F-210 (FINDINGS row 115) repaired: the scope now comes from the
+        # department's grant in the registry, so a double that demanded the old
+        # keyword was asserting the defect rather than the contract.
+        self.calls.append({"action": action, "operator": operator, "department": department, "params": params})
         return SimpleNamespace(value=self.values.get(action, {"available": True, "equity": 100.0}))
 
 
@@ -82,7 +87,7 @@ async def test_a_permitted_lookup_runs_through_the_bus_and_the_answer_follows():
 
     assert text == "Equity is 100."
     assert [c["action"] for c in bus.calls] == ["assistant.risk_status"]
-    assert bus.calls[0]["allowed"] == {"assistant.risk_status"}
+    assert bus.calls[0]["department"] == "assistant", "the call must be attributed to a department"
     assert bus.calls[0]["operator"] == "alice"
     assert outcomes == [
         {"tool": "assistant.risk_status", "ok": True, "data": {"available": True, "equity": 100.0}, "error": None}

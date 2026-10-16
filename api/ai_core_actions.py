@@ -304,7 +304,11 @@ async def execute_safe_tool(tool_name: str, user: TokenPayload = Depends(_admin)
         )
     bus = build_tool_bus(live_mode=False)
     try:
-        result = bus.invoke(tool_name, operator=user.sub, allowed_actions={tool_name}, approved=False)
+        # No grant is passed. The tool name comes from the request, so a caller
+        # could previously hand the permission gate `{the tool it was asking for}`
+        # and the gate would confirm it. The scope now comes from the tool's own
+        # registration in `build_tool_bus`, which a client cannot reach.
+        result = bus.invoke(tool_name, operator=user.sub, approved=False)
     except ToolDenied as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

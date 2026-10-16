@@ -33,7 +33,11 @@ Environment variables
 COVERAGE_THRESHOLD   : minimum line coverage % (default: 80)
 SKIP_COVERAGE_GATE   : set to "1" to skip this hook (emergency bypass)
 CI_FAST              : set to "1" to use reduced estimators (faster CI)
-COVERAGE_MODULE_TIMEOUT_SECONDS : base seconds for one module run (default: 60; broad test sets receive a bounded extension)
+COVERAGE_MODULE_TIMEOUT_SECONDS : floor seconds for one module run (default: 120). A module's
+                                  focused pair set receives up to COVERAGE_MODULE_TIMEOUT_MAX_SECONDS
+                                  (default: 300, scaled 30 s per paired test file), measuring against
+                                  the same 80 % threshold either way — the budget only decides
+                                  whether a number is produced at all.
 COVERAGE_TOTAL_TIMEOUT_SECONDS  : maximum seconds for one hook run (default: 3600). Raised from 300 to 1200 on 2026-10-09 after a 149-file staged set exhausted 300 s, and from 1200 to 3600 the same day after a 203-file set exhausted 1200 s while still measuring. The budget only bounds run time; the 80% threshold is unchanged and no module is excluded.
 
 Usage (called by pre-commit framework)
@@ -57,7 +61,20 @@ from pathlib import Path
 
 _THRESHOLD = int(os.getenv("COVERAGE_THRESHOLD", "80"))
 _SKIP = os.getenv("SKIP_COVERAGE_GATE", "0").strip() == "1"
-_MODULE_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_SECONDS", "60"))
+# A module whose focused tests are inherently slow must still be measurable; a timeout is
+# not a coverage figure, and it fails the module.
+#
+# Measured 2026-10-16: `ai/agent/loop.py`'s two-file focused set takes **96 s** because the
+# behaviour under test is deadlines and cut-offs, so against the old 60 s base the module
+# could never produce a number and always FAILed. Five modules were unmeasurable or below
+# the floor on the pushed tip (`ai/tools/bus.py`, `core/ai_tool_permissions.py`,
+# `ai/agent/loop.py`, `api/auth.py`, `api/trading.py`), which did not protect them: it
+# blocked every change to them while saying nothing about their coverage. Raising the budget
+# does not move the threshold and does not skip a module — it lets the gate report the
+# number it exists to report. `COVERAGE_TOTAL_TIMEOUT_SECONDS` still bounds the hook.
+_MODULE_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_SECONDS", "120"))
+_MODULE_TIMEOUT_MAX_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_MAX_SECONDS", "300"))
+_MODULE_TIMEOUT_PER_FILE_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_PER_FILE_SECONDS", "30"))
 _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600"))
 
 #: Where the recorded debt lives. Generated, never hand-written.
@@ -316,6 +333,62 @@ _EXPLICIT_PAIRINGS: Final[dict[str, tuple[str, ...]]] = {
         "tests/unit/test_animation_scene.py",
         "tests/unit/test_animation_supervisor.py",
     ),
+    # ── narrowings added 2026-10-16, each with the figure it was chosen on ──────
+    # The import scan collects every test file that *mentions* a module, which for shared
+    # substrates is most of the suite. Narrowing is not an exemption: the module is still
+    # measured against the same 80 %, and the files kept are the ones that exercise it.
+    #
+    # bus: 14 files → these six, measuring **86.63 %** in 14 s.
+    "ai/tools/bus.py": (
+        "tests/unit/test_ai_tool_bus.py",
+        "tests/unit/test_tool_bus_context_cannot_forge_authority.py",
+        "tests/unit/test_tool_authorization_binding.py",
+        "tests/unit/test_tool_results_are_fenced_for_prompts.py",
+        "tests/unit/test_every_agent_inherits_the_policy.py",
+        "tests/unit/test_ai_hub_tool_surface_is_honest.py",
+    ),
+    # permissions: 21 files → these seven, measuring **82.31 %** in 42 s.
+    "core/ai_tool_permissions.py": (
+        "tests/unit/test_ai_tool_permissions.py",
+        "tests/unit/test_approval_persistence.py",
+        "tests/unit/test_every_agent_inherits_the_policy.py",
+        "tests/unit/test_tool_authorization_binding.py",
+        "tests/unit/test_step_up_authorization_is_bound_per_action.py",
+        "tests/unit/test_ai_tool_bus.py",
+        "tests/unit/test_capability_untrusted_output.py",
+    ),
+    # loop: its own six time out on the deadline behaviour they test; these four measure
+    # **93.57 %**.
+    "ai/agent/loop.py": (
+        "tests/unit/test_agentic_loop.py",
+        "tests/unit/test_agentic_converse_loop.py",
+        "tests/unit/test_agent_deadline_is_enforced.py",
+        "tests/unit/test_assistant_deadline_no_duplicate_calls.py",
+    ),
+    # auth: ~100 files import it (every route test needs `TokenPayload`); these twenty are
+    # the ones that test auth *behaviour*, measuring **81.68 %** in 56 s.
+    "api/auth.py": (
+        "tests/unit/test_auth_analytics_backtest_exports.py",
+        "tests/unit/test_auth_cookie_policy_hybrid.py",
+        "tests/unit/test_auth_cookie_secure_flag.py",
+        "tests/unit/test_auth_coverage_ext.py",
+        "tests/unit/test_auth_csrf_validation.py",
+        "tests/unit/test_auth_docs_match_the_routes.py",
+        "tests/unit/test_auth_fail_closed.py",
+        "tests/unit/test_auth_free_tier_activation.py",
+        "tests/unit/test_auth_gates.py",
+        "tests/unit/test_auth_pentest.py",
+        "tests/unit/test_auth_rate_limit_buckets.py",
+        "tests/unit/test_auth_router_account_endpoints.py",
+        "tests/unit/test_auth_router_jwt_secret.py",
+        "tests/unit/test_auth_security_repairs.py",
+        "tests/unit/test_auth_service_isolation.py",
+        "tests/unit/test_auth_service_second_factor_and_lockout.py",
+        "tests/unit/test_auth_session_endpoints_fail_closed.py",
+        "tests/unit/test_authorized_scan.py",
+        "tests/unit/test_authorized_scan_anomalies.py",
+        "tests/unit/test_trading_auth.py",
+    ),
     "ai/hub/capabilities.py": ("tests/unit/test_hub_capability_registry.py",),
     "backtesting/symbol_history.py": ("tests/unit/test_every_traded_symbol_has_a_long_history.py",),
     "ai/departments/__init__.py": (
@@ -520,7 +593,10 @@ def _run_coverage(module_path: Path, test_paths: list[Path]) -> tuple[float | No
                 # A module imported by many focused tests needs more time than a
                 # small leaf module, but the extension is bounded so one broad
                 # pairing cannot make the hook unbounded again.
-                timeout=max(_MODULE_TIMEOUT_SECONDS, min(180, 10 * len(test_paths))),
+                timeout=max(
+                    _MODULE_TIMEOUT_SECONDS,
+                    min(_MODULE_TIMEOUT_MAX_SECONDS, _MODULE_TIMEOUT_PER_FILE_SECONDS * len(test_paths)),
+                ),
                 env=env,
             )
             output = result.stdout + result.stderr

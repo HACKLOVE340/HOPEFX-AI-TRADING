@@ -162,6 +162,8 @@ class ToolBus:
         allowed_actions: set[str] | None = None,
         approved: bool | ApprovalRef = False,
         approval_context: ApprovalInvocationContext | None = None,
+        agent: str | None = None,
+        department: str | None = None,
         **context: Any,
     ) -> ToolResult:
         """Run `tool`, or raise ToolDenied. Both gates precede one-use dispatch.
@@ -169,6 +171,21 @@ class ToolBus:
         `approval_context` is a server-created value: requester and account scope
         must come from authenticated request state, never from model arguments.
         Its canonical parameter digest must equal the actual handler arguments.
+
+        `agent` names the agent making the request, and it reaches the same
+        registry review as everything else rather than a check of its own: an
+        agent the registry does not know is refused (least privilege for a role
+        nobody provisioned), and an agent that is known but was not granted this
+        tool is refused by a different name. Omitting it means the caller is not an
+        agent — a human or a server path — and that is passed through as itself
+        rather than assumed to be one.
+
+        `department` names the team instead of the member. The agent runtime
+        models work as `Assignment(department=…)`, so a path that knows only the
+        department can say so exactly, rather than borrowing an arbitrary member's
+        identity. Both are the same axis of the same decision: whichever identity
+        is named supplies the grant, and naming neither leaves the tool's own
+        registration as the scope.
         """
         reason_codes: list[str] = []
 
@@ -180,7 +197,7 @@ class ToolBus:
             except (TypeError, ValueError):
                 actual_parameters_hash = ""
             if approval_context.requester != operator or approval_context.parameters_hash != actual_parameters_hash:
-                self._record_refusal(tool, operator, ("approval_binding_mismatch",))
+                self._record_refusal(tool, operator, ("approval_binding_mismatch",), agent, department)
                 raise ToolDenied(("approval_binding_mismatch",), f"{tool}: approval context does not match invocation")
             binding = {
                 "parameters": context,
@@ -191,11 +208,13 @@ class ToolBus:
             tool,
             approved=approved,
             live_mode=self._live_mode,
+            agent=agent,
+            department=department,
             **binding,
         )
         if not review.allowed:
             reason_codes.extend(review.reason_codes)
-            self._record_refusal(tool, operator, tuple(reason_codes))
+            self._record_refusal(tool, operator, tuple(reason_codes), agent, department)
             raise ToolDenied(tuple(reason_codes), f"{tool}: {', '.join(review.reason_codes)}")
 
         registered = self._tools.get(tool)
@@ -203,7 +222,7 @@ class ToolBus:
             # The registry permits it but nothing implements it. Refusing is the
             # only safe answer: a permitted-but-absent tool must not read as a
             # successful no-op.
-            self._record_refusal(tool, operator, ("tool_not_implemented",))
+            self._record_refusal(tool, operator, ("tool_not_implemented",), agent, department)
             raise ToolDenied(("tool_not_implemented",), f"{tool} has no handler")
 
         # Gate 2 -- is this agent acting inside the scope it was granted?
@@ -227,16 +246,53 @@ class ToolBus:
             # would hide a caller attempting exactly this, and a tool that
             # genuinely needs a parameter by one of these names needs renaming,
             # not accommodating.
-            self._record_refusal(tool, operator, ("reserved_context_key",))
+            self._record_refusal(tool, operator, ("reserved_context_key",), agent, department)
             raise ValueError(
                 f"{tool}: {sorted(reserved)} are reserved by the permission gate and "
                 f"may not be passed as tool parameters"
             )
 
+        # ── whose grant is this? ──────────────────────────────────────────────
+        # NOT the caller's parameter. `allowed_actions` used to be passed straight
+        # into the constitutional check below, and every production call site
+        # passed `{the tool it was about to call}` — so
+        # `verify_agent_action_authorized(action, allowed_actions)` compared the
+        # requested tool against a set containing exactly that tool, and the one
+        # predicate standing between an agent and an arbitrary action could not
+        # fail. Four call sites did this: api/ai_core_actions.py (the tool name
+        # from the request), ai/agent/loop.py (the action from the plan) and
+        # ai/agent/runtime.py (the assignment). In each case the caller supplied
+        # the grant that authorised the call it was making.
+        #
+        # The grant now comes from server-side state only:
+        #
+        #  * an agent was named  -> that agent's provisioned grant, from the
+        #    department table. An unknown agent has NO grant, so the check below
+        #    refuses it as the constitutional violation it is.
+        #  * a department was named -> that department's grant, from the same
+        #    table. An unknown department likewise has NO grant.
+        #  * neither was named   -> the tool's own registration, which the server
+        #    sets at `register()` time and a caller cannot reach. This is the
+        #    honest scope for a human or server path: the tool is registered in
+        #    this bus, and nothing wider is claimed on its behalf.
+        #
+        # `allowed_actions` is kept as a parameter because callers pass it, but it
+        # is deliberately not authority — the same treatment `approved=True`
+        # already gets in the registry, and for the same reason: a caller's
+        # assertion about its own permissions is not a permission.
+        # Written as one expression because the two branches are the whole rule:
+        # an agent's grant, or the tool's own registration. There is no third source.
+        if agent is not None:
+            grant = set(self._registry.granted_tools(agent))
+        elif department is not None:
+            grant = set(self._registry.granted_tools_for_department(department))
+        else:
+            grant = set(registered.allowed_actions)
+
         request = {
             **context,
             "action": tool,
-            "allowed_actions": set(allowed_actions or ()),
+            "allowed_actions": grant,
             "tool": tool,
             "allowed_tools": set(registered.allowed_actions),
             "approved_by": operator if approved else None,
@@ -255,7 +311,7 @@ class ToolBus:
         if result.blocking or not result.allowed:
             codes = tuple(getattr(v, "rule", str(v)) for v in getattr(result, "violations", ()))
             reason_codes.extend(codes or ("agent_action_refused",))
-            self._record_refusal(tool, operator, tuple(reason_codes))
+            self._record_refusal(tool, operator, tuple(reason_codes), agent, department)
             raise ToolDenied(tuple(reason_codes), f"{tool}: {getattr(result, 'reason', 'refused')}")
 
         approval_consumed = False
@@ -263,7 +319,7 @@ class ToolBus:
             if type(approved) is not ApprovalRef or type(approval_context) is not ApprovalInvocationContext:
                 # Gate 1 should already refuse this shape. Keep the dispatch
                 # boundary independently fail-closed if its contract changes.
-                self._record_refusal(tool, operator, ("approval_binding_required",))
+                self._record_refusal(tool, operator, ("approval_binding_required",), agent, department)
                 raise ToolDenied(("approval_binding_required",), f"{tool}: durable approval context is required")
             approval_consumed = self._registry.consume_approval(
                 tool,
@@ -273,7 +329,7 @@ class ToolBus:
                 approval=approved,
             )
             if not approval_consumed:
-                self._record_refusal(tool, operator, ("approval_consumed_or_unavailable",))
+                self._record_refusal(tool, operator, ("approval_consumed_or_unavailable",), agent, department)
                 raise ToolDenied(
                     ("approval_consumed_or_unavailable",),
                     f"{tool}: approval could not be atomically consumed",
@@ -293,12 +349,25 @@ class ToolBus:
             value = registered.handler(**context)
         return ToolResult(tool=tool, allowed=True, value=value, reason_codes=("permission_granted",))
 
-    def _record(self, tool: str, operator: str, allowed: bool, reason_codes: tuple[str, ...]) -> None:
+    def _record(
+        self,
+        tool: str,
+        operator: str,
+        allowed: bool,
+        reason_codes: tuple[str, ...],
+        agent: str | None = None,
+        department: str | None = None,
+    ) -> None:
         """Every invocation is recorded, refusals included.
 
         A refusal that leaves no trace cannot be told apart from an attempt that
         never happened, which is the repudiation gap the plan's STRIDE notes
         call out.
+
+        `agent` is recorded when the caller named one. With several agents on one
+        operator's behalf, "the operator was refused" is not a sufficient record —
+        the useful question afterwards is *which* agent was refused, and it cannot
+        be answered from an entry that never held the name.
         """
         entry = {
             "at": datetime.now(UTC).isoformat(),
@@ -308,6 +377,10 @@ class ToolBus:
             "reason_codes": list(reason_codes),
             "permission_version": self._registry.version,
         }
+        if agent is not None:
+            entry["agent"] = str(agent)
+        if department is not None:
+            entry["department"] = str(department)
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
         # The classification is the registry's, never the caller's, and it is
@@ -356,10 +429,17 @@ class ToolBus:
                 f"tool {tool!r} was permitted but not dispatched: durable audit unavailable"
             )
 
-    def _record_refusal(self, tool: str, operator: str, reason_codes: tuple[str, ...]) -> None:
+    def _record_refusal(
+        self,
+        tool: str,
+        operator: str,
+        reason_codes: tuple[str, ...],
+        agent: str | None = None,
+        department: str | None = None,
+    ) -> None:
         """Keep the permission refusal visible even if its audit sink is down."""
         try:
-            self._record(tool, operator, False, reason_codes)
+            self._record(tool, operator, False, reason_codes, agent, department)
         except audit.AuditPersistenceUnavailable:
             logger.error("ai.tools: refusal audit was not durably acknowledged for %s", tool)
 

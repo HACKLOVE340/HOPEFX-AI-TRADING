@@ -667,8 +667,12 @@ def test_runtime_executes_ready_graph_tasks_and_blocks_dependents_on_failure():
         def __init__(self):
             self.calls = []
 
-        def invoke(self, tool, *, operator, allowed_actions, **context):
-            self.calls.append((tool, operator, allowed_actions, context))
+        def invoke(self, tool, *, operator, department=None, **context):
+            # `department`, not `allowed_actions`: the runtime attributes a call to
+            # its assignment's department and the scope is looked up from there, so
+            # a double that demanded the old caller-supplied grant would be
+            # asserting the defect rather than the contract.
+            self.calls.append((tool, operator, department, context))
             if tool.endswith(".fetch_headlines"):
                 raise RuntimeError("feed down")
             return ToolResult(tool=tool, allowed=True, value={"ok": tool})
@@ -714,6 +718,8 @@ def test_runtime_executes_ready_graph_tasks_and_blocks_dependents_on_failure():
         "system_ops.service_health",
         "news_intelligence.fetch_headlines",
     }
+    # And every one of them named the department the assignment belonged to.
+    assert {call[2] for call in tool_bus.calls} == {"system_ops", "news_intelligence"}
     assert ("synth", "running", "system") not in agent_bus.messages
 
 

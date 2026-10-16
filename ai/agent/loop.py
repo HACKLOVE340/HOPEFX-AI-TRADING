@@ -247,7 +247,13 @@ def run_loop(
             result = bus.invoke(
                 plan.action,
                 operator=operator,
-                allowed_actions={plan.action},
+                # The department, not the action. `allowed_actions={plan.action}`
+                # used to be passed here, which handed the constitutional gate the
+                # very action it was being asked to authorise — so the check could
+                # not fail. The department's grant comes from the table instead, and
+                # the loop's own `permitted` check above still narrows it further to
+                # read-only implemented actions.
+                department=department,
                 **plan.params,
             )
         except Exception as exc:

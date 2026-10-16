@@ -102,7 +102,9 @@ def execute(
                     tool_bus.invoke,
                     qualified,
                     operator=operator,
-                    allowed_actions={qualified},
+                    # The assignment's own department, from the plan the runtime
+                    # built — never the action under invocation.
+                    department=assignment.department,
                     **dict(step.params),
                 )
             ).result()
@@ -209,7 +211,7 @@ async def execute_read_only(
                 return tool_bus.invoke(
                     qualified,
                     operator=operator,
-                    allowed_actions={qualified},
+                    department=assignment.department,
                     **dict(step.params),
                 )
 
