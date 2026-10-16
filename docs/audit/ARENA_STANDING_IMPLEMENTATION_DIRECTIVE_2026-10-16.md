@@ -160,3 +160,11 @@ Applies to all operational pages and the maintenance workspace: **operations mus
 - Keep legitimate policy, legal and reference-document pages as documents. This instruction transforms operational screens; it does not require turning every document into an interactive control panel.
 
 Required outcome: concise language supporting a deep working interface. A descriptive page, feature inventory or documentation-only implementation cannot close an operational UI work item.
+
+
+### Scope clarification — every page, owner instruction 2026-10-16
+
+The operational-first design review applies to **every routed page across the platform**, not only maintenance or AI Hub. Inventory all routes, including admin, trading, account, onboarding, public and documentation surfaces, and record a per-page disposition with no silent exclusions.
+For each page define its user's purpose, necessary information, meaningful interactions, actual data/actions and proof of completion. Reduce redundant prose and descriptive feature cards; surface the tools required to accomplish that purpose.
+For legal, policy and reference content, preserve required wording and reading access while applying concise surrounding UI, search, navigation and contextual interaction where useful. These pages are included in the review; their purpose does not justify invented financial or maintenance controls.
+Reconcile this requirement into the existing page-by-page backlog and prototype coverage. No global completion claim is valid while pages remain unreviewed or controls remain unverified.
