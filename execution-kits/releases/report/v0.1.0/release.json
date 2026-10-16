@@ -1,0 +1,30 @@
+{
+  "security_review": "reviewed",
+  "reviewed_by": "HOPEFX platform review (self-hosted, single-maintainer repository)",
+  "reviewed_at": "2026-10-16",
+  "dependencies": [],
+  "dependency_note": "The handler imports the Python standard library only. That is a reviewable property, not a convenience: it means there is no lock file to drift, no transitive package that can change behaviour between builds, and no dependency that could reach the network behind the runner's back.",
+  "refused_input_classes_note": "Enforced by omission from the wire rather than by inspection: the runner carries only job_type, profile, years, runs, strategy_ref, dataset_ref and approval_ref, so no shell command, path, URL, SQL, environment variable or credential can be expressed in a dispatch.",
+  "revoked": false,
+  "revocation_reason": null,
+  "kit": "report",
+  "version": "v0.1.0",
+  "handler": "handler.py",
+  "review_ref": "REVIEW.md",
+  "purpose": "Measure one approved snapshot and report what was measured, and what could not be.",
+  "effect_class": "read_only",
+  "test_evidence": [
+    "tests/unit/test_bounded_runner_executes_a_reviewed_kit.py::test_report_handler_measures_the_approved_snapshot",
+    "tests/unit/test_bounded_runner_executes_a_reviewed_kit.py::test_report_handler_marks_the_sections_it_cannot_measure_unavailable",
+    "tests/unit/test_bounded_runner_executes_a_reviewed_kit.py::test_report_handler_rejects_a_profile_it_does_not_implement",
+    "tests/unit/test_bounded_runner_refuses_what_it_cannot_run.py::test_a_handler_whose_bytes_moved_is_refused"
+  ],
+  "limits": {
+    "timeout_seconds": 120,
+    "max_output_bytes": 250000,
+    "max_artifact_bytes": 4000000
+  },
+  "opens": "the pinned dataset only, read-only",
+  "network": "never",
+  "writes": "returns artifact content to the runner; never writes the artifact store itself"
+}

@@ -47,7 +47,14 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
 KITS_DIR = REPO / "execution-kits" / "kits"
+RELEASES_DIR = REPO / "execution-kits" / "releases"
 OUT = REPO / "execution-kits" / "catalog" / "approved-kits.json"
+#: The RUNNER's catalogue, written by the same generator from the same release
+#: records. One generator, two artifacts, two consumers — see the module docstring
+#: below for why sharing a generator does not collapse the boundary.
+RUNNER_OUT = REPO / "execution-kits" / "runner" / "catalog.json"
+#: Only this review state permits execution, on either side of the boundary.
+REVIEWED_STATE = "reviewed"
 
 #: The bounded runner's own fixed catalog. A kit whose `job_type` is not here
 #: cannot be run by the deployed runner, so the control plane must not pretend
@@ -60,6 +67,131 @@ DEFAULT_VERSION = "v0.1.0"
 
 def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _release_dirs(kit: str) -> list[Path]:
+    kit_dir = RELEASES_DIR / kit
+    if not kit_dir.is_dir():
+        return []
+    return sorted(p for p in kit_dir.iterdir() if p.is_dir() and (p / "release.json").is_file())
+
+
+def _versions_for(kit: str, problems: list[str]) -> list[dict[str, Any]]:
+    """The kit's versions: one per handler release, or one unreleased placeholder.
+
+    A kit with no release record still gets an entry, because the control plane must
+    be able to *name* what it is asking for -- and that entry carries
+    ``handler_digest: null`` and ``security_review: "pending"`` so nothing can mistake
+    "proposable" for "runnable". A kit with a release record gets the measured digest
+    of the bytes in the tree, and the review fields the release declares.
+
+    The two are the same shape on purpose. The console reads one schema and shows
+    which kits have bytes behind them; a second shape would be a second thing to get
+    wrong.
+    """
+    released: list[dict[str, Any]] = []
+    for release_dir in _release_dirs(kit):
+        try:
+            record = json.loads((release_dir / "release.json").read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            problems.append(f"{kit}/{release_dir.name}: unreadable release.json ({exc})")
+            continue
+
+        version = str(record.get("version") or release_dir.name)
+        if record.get("kit") != kit:
+            problems.append(f"{kit}/{release_dir.name}: release names kit {record.get('kit')!r}")
+            continue
+
+        handler_name = str(record.get("handler") or "handler.py")
+        handler_path = release_dir / handler_name
+        review_state = str(record.get("security_review") or "")
+        handler_digest = _sha256_file(handler_path) if handler_path.is_file() else None
+
+        # The gate. A release may only claim `reviewed` when the bytes it refers to
+        # exist and every test it cites resolves to a file in this tree. Otherwise a
+        # release record would be a place a capability could be *declared* into
+        # existence, which is what the reviewed-kit rule exists to prevent.
+        if review_state == REVIEWED_STATE:
+            if handler_digest is None:
+                problems.append(
+                    f"{kit}/{version}: security_review is {REVIEWED_STATE!r} but {handler_name} is not in the tree "
+                    "- there are no bytes to review"
+                )
+            evidence = [str(item) for item in (record.get("test_evidence") or [])]
+            if not evidence:
+                problems.append(f"{kit}/{version}: security_review is {REVIEWED_STATE!r} with no test_evidence")
+            for item in evidence:
+                test_file = item.split("::", 1)[0]
+                if not (REPO / test_file).is_file():
+                    problems.append(f"{kit}/{version}: cites test evidence {test_file!r}, which is not in the tree")
+
+        released.append(
+            {
+                "version": version,
+                "control_plane_state": "approved",
+                "control_plane_note": (
+                    "The control plane may propose this kit and pin it into a manifest. This is a statement "
+                    "about what may be ASKED FOR; the runner's own catalogue remains the authority for what runs."
+                ),
+                "handler_digest": handler_digest,
+                "handler_digest_note": (
+                    "MEASURED here: the sha256 of the handler bytes at "
+                    f"execution-kits/releases/{kit}/{version}/{handler_name}, recomputed by this script."
+                    if handler_digest
+                    else (
+                        "No reviewed handler release exists for this kit version. The bounded runner will refuse "
+                        "an unpinned or unreviewed handler, which is the correct outcome: a capability that has "
+                        "not been built cannot be promised."
+                    )
+                ),
+                "security_review": review_state or "pending",
+                "review_ref": (
+                    f"execution-kits/releases/{kit}/{version}/{record.get('review_ref')}"
+                    if record.get("review_ref")
+                    else None
+                ),
+                "source_revision": record.get("source_revision"),
+                "dependency_lock": record.get("dependency_lock"),
+                "input_schema_version": record.get("input_schema_version") or "job-input.schema.json@1",
+                "output_schema_version": record.get("output_schema_version") or "result.schema.json@1",
+                "test_evidence": list(record.get("test_evidence") or []) or None,
+                "released_at": record.get("released_at"),
+                "revoked": bool(record.get("revoked")),
+                "revocation_reason": record.get("revocation_reason"),
+            }
+        )
+
+    if released:
+        return released
+
+    return [
+        {
+            "version": DEFAULT_VERSION,
+            "control_plane_state": "approved",
+            "control_plane_note": (
+                "The control plane may propose this kit and pin it into a manifest. This is a statement "
+                "about what may be ASKED FOR, not about what can run."
+            ),
+            # Not invented. No handler release exists for this kit, so there is
+            # nothing to hash and nothing that has been reviewed.
+            "handler_digest": None,
+            "handler_digest_note": (
+                "No reviewed handler release exists for this kit version. The bounded runner will refuse an "
+                "unpinned or unreviewed handler, which is the correct outcome: a capability that has not been "
+                "built cannot be promised."
+            ),
+            "security_review": "pending",
+            "review_ref": None,
+            "source_revision": None,
+            "dependency_lock": None,
+            "input_schema_version": "job-input.schema.json@1",
+            "output_schema_version": "result.schema.json@1",
+            "test_evidence": None,
+            "released_at": None,
+            "revoked": False,
+            "revocation_reason": None,
+        }
+    ]
 
 
 def build() -> dict[str, Any]:
@@ -98,34 +230,7 @@ def build() -> dict[str, Any]:
                 # MEASURED: the digest of the contract file that is in this tree.
                 "contract_sha256": _sha256_file(contract_path),
                 "requirements": contract.get("requirements"),
-                "versions": [
-                    {
-                        "version": DEFAULT_VERSION,
-                        "control_plane_state": "approved",
-                        "control_plane_note": (
-                            "The control plane may propose this kit and pin it into a manifest. "
-                            "This is a statement about what may be ASKED FOR, not about what can run."
-                        ),
-                        # Not invented. The runner-side release lives in a separate
-                        # repository that does not exist yet, so there is nothing to hash
-                        # and nothing that has been reviewed.
-                        "handler_digest": None,
-                        "handler_digest_note": (
-                            "No reviewed handler release exists: the execution-kits repository and its "
-                            "release pipeline are staged, not built. The runner will refuse an unpinned "
-                            "or unreviewed handler, which is the correct outcome today."
-                        ),
-                        "security_review": "pending",
-                        "source_revision": None,
-                        "dependency_lock": None,
-                        "input_schema_version": "job-input.schema.json@1",
-                        "output_schema_version": "result.schema.json@1",
-                        "test_evidence": None,
-                        "released_at": None,
-                        "revoked": False,
-                        "revocation_reason": None,
-                    }
-                ],
+                "versions": _versions_for(kit, problems),
             }
         )
 
@@ -157,6 +262,56 @@ def build() -> dict[str, Any]:
     }
 
 
+def build_runner_catalog(kits: list[dict[str, Any]]) -> dict[str, Any]:
+    """The runner's own catalogue: only kits that have handler bytes behind them.
+
+    This is the file ``execution-kits/runner/hopefx_runner/release.py`` reads, and it
+    is deliberately *narrower* than the control plane's: a kit appears here only when
+    a release record exists for it. The control plane needs to name kits it cannot
+    run (that is how a job is proposed and refused by name); the runner has no use
+    for a kit it cannot execute, and listing one would invite a reader to think the
+    runner implements it.
+    """
+    runner_kits: list[dict[str, Any]] = []
+    for kit in kits:
+        versions = [
+            {
+                "version": version["version"],
+                "handler": version.get("handler", "handler.py"),
+                "handler_digest": version["handler_digest"],
+                "security_review": version["security_review"],
+                "review_ref": version.get("review_ref"),
+                "test_evidence": version.get("test_evidence") or [],
+                "released_at": version.get("released_at"),
+                "revoked": version["revoked"],
+                "revocation_reason": version.get("revocation_reason"),
+            }
+            for version in kit["versions"]
+            if version["handler_digest"]
+        ]
+        if versions:
+            runner_kits.append({"kit": kit["kit"], "job_type": kit["job_type"], "versions": versions})
+
+    return {
+        "_comment": (
+            "GENERATED by scripts/build_kit_catalog.py from execution-kits/releases/*/*/release.json — do not "
+            "hand-edit. This is the RUNNER's catalogue: the authority for which handler releases the bounded "
+            "runner implements. The control plane's approved-kits.json answers a different question (what may be "
+            "proposed and pinned) and the runner never reads it."
+        ),
+        "schema_version": 1,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "generator": "scripts/build_kit_catalog.py",
+        "boundary": (
+            "Every digest here is the measured sha256 of the handler bytes at generation time. The runner "
+            "re-measures the bytes before loading any handler and refuses a mismatch, so this file records an "
+            "identity rather than granting one."
+        ),
+        "count": len(runner_kits),
+        "kits": runner_kits,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="exit non-zero if the catalogue is stale")
@@ -167,22 +322,36 @@ def main(argv: list[str] | None = None) -> int:
         if not OUT.is_file():
             print(f"build_kit_catalog: {OUT.relative_to(REPO)} is missing — run without --check", file=sys.stderr)
             return 1
-        current = json.loads(OUT.read_text(encoding="utf-8"))
-        before = {k: v for k, v in current.items() if k != "generated_at"}
-        after = {k: v for k, v in built.items() if k != "generated_at"}
-        if before != after:
-            print(
-                "build_kit_catalog: a kit contract changed since the catalogue was generated. "
-                "Re-run without --check and review the digest diff.",
-                file=sys.stderr,
-            )
-            return 1
-        print(f"build_kit_catalog: {built['count']} kit(s) verified against their contracts")
+        runner_catalog = build_runner_catalog(built["kits"])
+        for path, payload in ((OUT, built), (RUNNER_OUT, runner_catalog)):
+            if not path.is_file():
+                print(f"build_kit_catalog: {path.relative_to(REPO)} is missing — run without --check", file=sys.stderr)
+                return 1
+            current = json.loads(path.read_text(encoding="utf-8"))
+            before = {k: v for k, v in current.items() if k != "generated_at"}
+            after = {k: v for k, v in payload.items() if k != "generated_at"}
+            if before != after:
+                print(
+                    f"build_kit_catalog: {path.relative_to(REPO)} is stale — a kit contract, a release record or "
+                    "a handler's bytes changed since it was generated. Re-run without --check and review the "
+                    "digest diff.",
+                    file=sys.stderr,
+                )
+                return 1
+        print(
+            f"build_kit_catalog: {built['count']} kit(s) verified against their contracts; "
+            f"{runner_catalog['count']} kit(s) with a released handler verified against their bytes"
+        )
         return 0
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(built, indent=2) + "\n", encoding="utf-8")
-    print(f"build_kit_catalog: wrote {OUT.relative_to(REPO)} ({built['count']} kits)")
+    runner_catalog = build_runner_catalog(built["kits"])
+    for path, payload in ((OUT, built), (RUNNER_OUT, runner_catalog)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print(f"build_kit_catalog: wrote {path.relative_to(REPO)} ({payload['count']} kits)")
+
+    released = sum(1 for kit in built["kits"] for v in kit["versions"] if v["handler_digest"])
+    print(f"  kits with a released handler: {released} of {built['count']} kit versions")
     if built["uncovered_job_types"]:
         print(f"  runner job types with no kit: {', '.join(built['uncovered_job_types'])}")
     return 0

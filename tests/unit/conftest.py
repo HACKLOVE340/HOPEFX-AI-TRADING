@@ -10,10 +10,20 @@ import sys
 import types
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+
+# The bounded runner is deliberately NOT an installed package and lives outside the
+# application's import roots (``execution-kits/runner/``), because it is a separate
+# trust domain rather than a module of the app. Tests that exercise it therefore put
+# its directory on the path explicitly instead of the runner being importable by
+# name from anywhere — which is the property that keeps the boundary real.
+_RUNNER_ROOT = Path(__file__).resolve().parents[2] / "execution-kits" / "runner"
+if _RUNNER_ROOT.is_dir() and str(_RUNNER_ROOT) not in sys.path:
+    sys.path.insert(0, str(_RUNNER_ROOT))
 
 
 @pytest.fixture(autouse=True)

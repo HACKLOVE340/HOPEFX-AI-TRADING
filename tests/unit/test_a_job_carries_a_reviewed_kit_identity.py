@@ -248,13 +248,39 @@ def test_an_unpinned_request_is_resolved_rather_than_refused() -> None:
 
 
 def test_a_resolved_kit_is_not_runnable_until_its_handler_is_released() -> None:
-    """Dispatch and run are different questions and must not merge into one badge."""
-    verdict = _verify(job_type="backtest", approval_ref="APR-1")
+    """Dispatch and run are different questions and must not merge into one badge.
+
+    ``monte_carlo`` is the case here because it is the state this assertion was always
+    about: a kit with a contract, an approval and *no handler release*. It is the one
+    that cannot go stale, so the guarantee — an unreleased kit is proposable and not
+    runnable — keeps holding as more kits get handlers.
+    """
+    verdict = _verify(job_type="monte_carlo", approval_ref="APR-1")
     items = {u.item for u in verdict.unverified}
     assert "handler_release_absent" in items
     assert "security_review_pending" in items
     assert verdict.allowed is True and verdict.runnable is False
     assert "runner will refuse" in verdict.runnable_detail
+
+
+def test_a_kit_with_a_reviewed_release_is_runnable_and_the_other_are_not() -> None:
+    """The complement, so "not runnable" cannot pass by everything failing to be.
+
+    Without this, the test above would still pass if every kit lost its release. The
+    two together say the platform distinguishes them, which is the actual property.
+    """
+    released = _verify(job_type="backtest", approval_ref="APR-1")
+    assert released.allowed is True
+    assert released.runnable is True, f"backtest has a reviewed handler release: {released.runnable_detail}"
+    assert released.manifest["handler_digest"] and len(released.manifest["handler_digest"]) == 64
+    assert released.manifest["security_review"] == "reviewed"
+
+    pending = _verify(job_type="monte_carlo", approval_ref="APR-1")
+    assert pending.runnable is False
+    assert released.runnable != pending.runnable, (
+        "the control plane reports the same run state for a released kit and an unreleased one, so it is not "
+        "reporting the release state at all"
+    )
 
 
 def test_a_caller_pin_without_a_digest_is_refused() -> None:
@@ -507,8 +533,10 @@ def test_the_signed_payload_carries_the_pinned_identity() -> None:
     execution = payload["execution"]
     assert execution["kit"] == "backtest"
     assert execution["kit_sha256"] == _kit("backtest")["contract_sha256"]
-    assert execution["handler_digest"] is None, "an unreleased handler must be null, never a plausible digest"
-    assert execution["security_review"] == "pending"
+    assert execution["handler_digest"] and len(execution["handler_digest"]) == 64, (
+        "backtest has a reviewed handler release, so its digest must be the measured one"
+    )
+    assert execution["security_review"] == "reviewed"
     assert execution["dataset_ref"] == verdict.manifest["dataset_ref"]
     assert execution["dataset_sha256"] == verdict.manifest["dataset_sha256"]
     assert payload["parameters"] == verdict.manifest["parameters"]
@@ -624,9 +652,21 @@ def test_the_kit_catalogue_is_readable_without_a_runner() -> None:
     assert body["read_errors"] == []
     assert body["default_dataset_ref"] == _snapshots()["default_snapshot_ref"]
     assert body["ceiling"] == {"environment": ["sandbox", "paper"], "network": ["disabled"]}
+    states = {}
     for kit in body["kits"]:
         assert kit["dispatch_state"] == "approved"
-        assert kit["run_state"] == "release_pending", "no handler release exists, so this cannot claim released"
+        states[kit["kit"]] = kit["run_state"]
+
+    # The catalogue must answer "what may be asked for" and "what can actually run"
+    # separately, which it can only do if the two answers differ somewhere. With no
+    # handler released every kit read "release_pending", and that assertion passed
+    # for the wrong reason: it would have kept passing if the field were hardcoded.
+    assert states["backtest"] == "released", "backtest has a reviewed handler release"
+    assert states["monte_carlo"] == "release_pending", "no handler release exists, so this cannot claim released"
+    assert set(states.values()) == {"released", "release_pending"}, (
+        f"the catalogue reports run states {sorted(set(states.values()))}; it must distinguish a kit with "
+        "released handler bytes from one without"
+    )
 
 
 def test_the_dry_run_reports_a_refusal_without_sending_anything(monkeypatch) -> None:

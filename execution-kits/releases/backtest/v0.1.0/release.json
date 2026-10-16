@@ -1,0 +1,31 @@
+{
+  "security_review": "reviewed",
+  "reviewed_by": "HOPEFX platform review (self-hosted, single-maintainer repository)",
+  "reviewed_at": "2026-10-16",
+  "dependencies": [],
+  "dependency_note": "The handler imports the Python standard library only. That is a reviewable property, not a convenience: it means there is no lock file to drift, no transitive package that can change behaviour between builds, and no dependency that could reach the network behind the runner's back.",
+  "refused_input_classes_note": "Enforced by omission from the wire rather than by inspection: the runner carries only job_type, profile, years, runs, strategy_ref, dataset_ref and approval_ref, so no shell command, path, URL, SQL, environment variable or credential can be expressed in a dispatch.",
+  "revoked": false,
+  "revocation_reason": null,
+  "kit": "backtest",
+  "version": "v0.1.0",
+  "handler": "handler.py",
+  "review_ref": "REVIEW.md",
+  "purpose": "Run one fixed long-only strategy over an approved snapshot and report measured metrics, or refuse.",
+  "effect_class": "simulation",
+  "test_evidence": [
+    "tests/unit/test_bounded_runner_executes_a_reviewed_kit.py::test_backtest_places_no_order_and_says_so_in_its_artifact",
+    "tests/unit/test_bounded_runner_executes_a_reviewed_kit.py::test_backtest_reports_its_baselines_on_the_same_window",
+    "tests/unit/test_bounded_runner_executes_a_reviewed_kit.py::test_backtest_refuses_a_strategy_it_does_not_implement",
+    "tests/unit/test_bounded_runner_executes_a_reviewed_kit.py::test_backtest_is_free_of_lookahead"
+  ],
+  "limits": {
+    "timeout_seconds": 300,
+    "max_output_bytes": 500000,
+    "max_artifact_bytes": 8000000
+  },
+  "opens": "the pinned dataset only, read-only",
+  "network": "never",
+  "places_orders": false,
+  "writes": "returns artifact content to the runner; never writes the artifact store itself"
+}
