@@ -2940,3 +2940,42 @@ screenshot: `WS UP · NO DATA` above a bar saying the same.
 measured with the control-level probe and proved with its own targeted browser run; then F-222's three
 locations, one page at a time, each with its source identified and its own browser proof. F-218 and F-215 (no
 market-data source on this deployment) stay open as *availability* questions, not page defects.
+
+### 0.32 2026-10-16 checkpoint (twenty-third) — a money figure stops claiming to be live, and says where its number came from
+
+**1. The claim had no read behind it.** `/pnl` printed a literal `● LIVE $183,220.00` beside the equity
+headline. The figure comes from `GET /api/pnl/summary` polled every 30s, and react-query **keeps the last good
+payload when a poll fails** — so the badge asserted liveness over an arbitrarily old reading: an outage with no
+outage label, on money. The label is now derived (`frontend/src/lib/pnlFreshness.ts`, pure and unit-tested):
+`down` (a failed attempt) outranks `live` (a read inside two poll intervals) and `stale` (older than that), and
+the badge states the age of its own read in every state. The interval is one constant
+(`SUMMARY_POLL_MS = 30_000`), shared by the query and the freshness bound, so the two cannot drift apart.
+
+**2. The proof found a defect in my own copy.** The first run of `browser/pnl-equity-badge-proof.mjs` came back
+4/4 and printed the live title: `Equity read from /api/pnl/summary **just now ago**`. The phrase had been
+concatenated from the age instead of chosen by it; the module now picks `agePhrase` once (there is a test named
+after it), and the proof rejects that wording so it cannot come back through the browser path.
+
+**3. Looking at the page, not the element, found two more.** The same screenshot showed `Open Positions 0`
+carrying its own literal sub-label **`Live`** — the same class as F-222, one tile over — and `Avg Slippage
+0.00 bps / Per fill` and `Avg Latency 0.0 ms / Order → fill` printed as measurements while the summary reported
+`total_fills = 0`. Both are recorded (**F-223 / row 128**) and both are repaired: the position count is settled
+by `ReadingProvenance` (the age of the read that produced it, `last known — the latest read failed` when the
+read fails), and a per-fill average requires at least one fill to average over. The live payload is the
+evidence: `total_fills=0` with `—` and `No fills yet` under both averages.
+
+**Proven, with the deployment running:** `pnl-equity-badge-proof.mjs` **6/6** — the badge states `● LIVE $0.00 ·
+just now` with its provenance in the title, then `NO FEED · last $0.00 · 30s ago` once the browser aborts
+`/api/pnl/summary` (3 aborted reads), keeping the last value that succeeded; the tile moves `updated just now`
+→ `last known — the latest read failed`; the per-fill tiles withhold their averages. Static: the badge test
+family **17 passed**, `cd frontend && npx tsc --noEmit` **rc=0** (0 lines), `npx eslint` on the module and the
+page **rc=0**, `npm run build` **rc=0**. The guard has teeth: the pre-repair revision of `PnLDashboard.tsx`
+contains the literal `● LIVE`, has no `EquityReadingBadge` and passes no `dataUpdatedAt`.
+
+**4. The rule, stated once.** A liveness label must come from something that happened, and a figure that was
+never measured must not be printed as `0.00` — `—` plus the reason. Both are now guarded in one test family per
+page, and the two remaining `● LIVE` sites are named with their file:line in F-222 rather than patched blind.
+
+**Next:** F-222's two remaining locations (`NewsTicker.tsx:69`, `SuperAdminDashboard.tsx:502`), each with its
+source identified first and its own browser proof, and the same question asked of every other page that prints
+`0.00` for a value it never measured.
