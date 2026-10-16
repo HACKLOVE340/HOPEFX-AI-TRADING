@@ -196,6 +196,15 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # become a second way to dispatch.
     "kit_catalog": _VIEW,
     "verify_job_request": _VIEW,
+    # The runner's own history of what it has actually executed. Reading it tells a
+    # reviewer what ran, over which approved bytes, and whether it produced an
+    # artifact; it changes nothing and contacts no runner of its own — the route
+    # forwards to the same configured client, whose absence is a 503, not a job.
+    "list_jobs": _VIEW,
+    # Fetching a job's artifact is how an operator re-hashes what the runner
+    # measured: without it a digest is a claim. It reads one file the runner
+    # already wrote, inside that job's own directory, and it is a read.
+    "artifact": _VIEW,
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
     # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
     # and writes nothing, so it sits at the read tier, not the propose tier.

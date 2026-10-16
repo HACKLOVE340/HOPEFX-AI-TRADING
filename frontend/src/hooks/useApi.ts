@@ -745,6 +745,18 @@ export const aiCoreApi = {
   submitJob:      (payload: { job_type: AiCoreJobType; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
   getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
   cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),
+  /** What the runner has actually executed, newest first. The runner owns this
+   *  record — the console used to show only the ids submitted from the browser it
+   *  was open in, so a job run elsewhere or before a reload was invisible.
+   *  `limit` is forwarded, never defaulted here: the runner owns both the default
+   *  and the ceiling. */
+  listJobs:       (limit?: number) => api.get('/ai-core/jobs', limit === undefined ? undefined : { params: { limit } }),
+  /** One artifact's bytes, with the runner's own digest in the headers. Fetched as
+   *  an ArrayBuffer because the point of fetching it is to hash it here — the console
+   *  compares the digest it computes against the one the runner measured, so the
+   *  verify step is a measurement rather than a restatement of the claim. */
+  getJobArtifact: (jobId: string, name: string) =>
+    api.get(`/ai-core/jobs/${jobId}/artifacts/${name}`, { responseType: 'arraybuffer' }),
   /** Which models each vendor currently serves. `provider` narrows it to one. */
   models:       (provider?: string) =>
     api.get('/ai-core/models', provider ? { params: { provider } } : undefined),

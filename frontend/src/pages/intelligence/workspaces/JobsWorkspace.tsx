@@ -40,8 +40,49 @@ import type { Tone } from '../console';
 
 type RunnerJob = {
   job_id?: string; id?: string; state?: string; status?: string; job_type?: string; profile?: string;
-  created_at?: string; finished_at?: string | null; error?: string | null; result?: unknown; steps?: unknown[];
+  created_at?: string | number; started_at?: number | null; finished_at?: number | null;
+  error?: string | null; result?: unknown; steps?: unknown[];
+  /** The runner's named stages. There is no percentage anywhere: the runner cannot
+   *  know what fraction of a handler's work is done, and a bar that invented one
+   *  would be the only dishonest thing on the page. */
+  progress?: ProgressEvent[];
+  artifacts?: ArtifactRow[];
+  summary?: string | null;
+  warnings?: string[];
+  unavailable?: Array<{ section?: string; reason?: string }>;
+  metric_values?: Record<string, unknown>;
+  metrics?: Record<string, unknown>;
+  kit?: string | null; kit_version?: string | null; handler_digest?: string | null;
+  dataset_ref?: string | null; dataset_sha256?: string | null;
+  requested_by?: string | null; approval_ref?: string | null;
+  terminal?: boolean;
+  cancellation_requested?: boolean;
 };
+
+/** One named stage of a job, as the runner recorded it. */
+type ProgressEvent = { at?: number; stage?: string; message?: string };
+
+/** One file the job produced. `sha256` is the runner's measurement, not the handler's. */
+type ArtifactRow = { name?: string; kind?: string; sha256?: string; bytes?: number; media_type?: string };
+
+/** One row of the runner's history — a summary, never the whole record. */
+type JobSummary = {
+  job_id?: string; job_type?: string; state?: string; state_counts?: never;
+  terminal?: boolean; created_at?: number | string; started_at?: number | null; finished_at?: number | null;
+  kit?: string | null; kit_version?: string | null; handler_digest?: string | null;
+  dataset_ref?: string | null; dataset_sha256?: string | null;
+  requested_by?: string | null; approval_ref?: string | null;
+  summary?: string | null; error?: string | null;
+  artifact_count?: number; progress_count?: number; warning_count?: number;
+  unavailable_count?: number; cancellation_requested?: boolean;
+};
+type JobHistory = {
+  jobs?: JobSummary[]; returned?: number; available?: number; scanned?: number;
+  scan_truncated?: boolean; limit?: number; state_counts?: Record<string, number>;
+};
+
+/** How one artifact's bytes were checked here, in the browser. */
+type Verification = { status: 'checking' | 'match' | 'mismatch' | 'unavailable' | 'refused'; detail: string };
 
 /** One declared input of a kit contract, as the contract file writes it. */
 type KitInput = {
@@ -292,6 +333,24 @@ const JobsWorkspace: React.FC = () => {
     staleTime: 60_000,
   });
 
+  /**
+   * The runner's history — what has actually executed, not what this tab remembers.
+   *
+   * The page used to say "no server-side list endpoint exists, so this list is
+   * local", and that was true and was the defect: a job run from another session,
+   * or from this one before a reload, was invisible in the only surface that claims
+   * to show jobs. The runner keeps one record per job on disk, so the history comes
+   * from the component that ran it. A failure here is reported as unavailable —
+   * never as an empty list, because "nothing has ever run" and "I cannot ask" are
+   * different facts.
+   */
+  const history = useQuery<JobHistory>({
+    queryKey: ['ai-core', 'job-history'],
+    queryFn: async () => (await aiCoreApi.listJobs()).data,
+    retry: 1,
+    refetchInterval: 15_000,
+  });
+
   const approvedKits: ApprovedKit[] = useMemo(
     () => (Array.isArray(kits.data?.kits) ? kits.data?.kits ?? [] : []),
     [kits.data],
@@ -499,52 +558,231 @@ const JobsWorkspace: React.FC = () => {
 
     <section style={{ ...panel, padding: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={label}>Submitted from this browser (this session)</div>
-        <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>{sessionJobs.length} tracked · no server-side list endpoint exists, so this list is local</span>
+        <div style={label}>Executed by this runner — the server&apos;s record, newest first</div>
+        <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {history.data && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>
+            {text(history.data.returned)} of {text(history.data.available)} job{history.data.available === 1 ? '' : 's'}
+            {history.data.scan_truncated ? ' · the store is larger than a single scan, so this is a bounded view' : ''}
+          </span>}
+          <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['ai-core', 'job-history'] })} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, backgroundColor: 'var(--raised)', color: 'var(--text)', fontSize: 'var(--fs-micro)', fontWeight: 800 }}>
+            <RefreshCw size={12} /> Refresh history
+          </button>
+        </span>
       </div>
-      {sessionJobs.length
-        ? <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
-          {sessionJobs.map((jobId) => <JobRow key={jobId} jobId={jobId} onCancel={(id) => cancel.mutate(id)} cancelling={cancel.isPending} />)}
-        </div>
-        : <EmptyState icon="·" title="No jobs submitted from this browser" description="Submit one above once an approval reference exists. Jobs started elsewhere are polled by their own surface." links={[]} />}
+      {/* An unavailable history must not render as an empty one. The runner is a
+          separate service; when it is down this section says so and keeps every
+          control-plane fact above rather than blanking the page. */}
+      {history.isError && <p role="alert" style={{ marginTop: 10, marginBottom: 0, color: 'var(--failed)', fontSize: 'var(--fs-label)' }}>
+        The history is unavailable, not empty — the runner could not be asked: {apiErrorDetail(history.error)}
+      </p>}
+      {history.isLoading && <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginTop: 10, marginBottom: 0 }}>Asking the runner what it has executed…</p>}
+      {history.data && (history.data.jobs ?? []).length > 0 && <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+        {(history.data.jobs ?? []).map((job) => (
+          <JobRow
+            key={text(job.job_id)}
+            jobId={text(job.job_id)}
+            summary={job}
+            submittedHere={sessionJobs.includes(text(job.job_id))}
+            onCancel={(id) => cancel.mutate(id)}
+            cancelling={cancel.isPending}
+          />
+        ))}
+      </div>}
+      {history.data && (history.data.jobs ?? []).length === 0 && <div style={{ marginTop: 12 }}>
+        <EmptyState
+          icon="·"
+          title="This runner has not executed anything yet"
+          description="The runner answered and its store is empty. Its record is one directory per job, so a job appears here the moment it is accepted — from this browser or from any other."
+          links={[]}
+        />
+      </div>}
     </section>
   </div>;
 };
 
-/** One job's live state, straight from the runner. */
-const JobRow: React.FC<{ jobId: string; onCancel: (id: string) => void; cancelling: boolean }> = ({ jobId, onCancel, cancelling }) => {
+/** Unix seconds or an ISO string, printed as one thing. */
+const stamp = (value: unknown): string | null => {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return new Date(value * 1000).toISOString().replace('T', ' ').slice(0, 19) + 'Z';
+  }
+  if (typeof value === 'string' && value.length >= 19) return `${value.slice(0, 19).replace('T', ' ')}Z`;
+  return null;
+};
+
+const elapsed = (from: unknown, to: unknown): string | null => {
+  const start = typeof from === 'number' ? from : null;
+  const end = typeof to === 'number' ? to : null;
+  if (start === null || end === null || end < start) return null;
+  return `${(end - start).toFixed(2)}s`;
+};
+
+/**
+ * Hash bytes in the browser, so verifying an artifact is a measurement.
+ *
+ * `crypto.subtle` requires a secure context. When it is absent the console says it
+ * could not verify rather than reporting a match it did not compute — the whole
+ * value of this control is that it can fail.
+ */
+const sha256Hex = async (bytes: ArrayBuffer): Promise<string | null> => {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return null;
+  const digest = await subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+
+/** One artifact, with the digest the runner measured and a verify that re-hashes it. */
+const ArtifactLine: React.FC<{ jobId: string; artifact: ArtifactRow }> = ({ jobId, artifact }) => {
+  const name = text(artifact.name, 'unnamed');
+  const [verification, setVerification] = useState<Verification | null>(null);
+
+  const verify = useMutation({
+    mutationFn: async (): Promise<Verification> => {
+      const response = await aiCoreApi.getJobArtifact(jobId, name);
+      const sent = String(response.headers['x-artifact-sha256'] ?? '');
+      const measured = await sha256Hex(response.data as ArrayBuffer);
+      if (measured === null) {
+        return {
+          status: 'unavailable',
+          detail: 'This browser has no crypto.subtle (the context is not secure), so the bytes were fetched but not hashed here. The runner’s own digest is shown above; the end-to-end test performs this comparison outside the browser.',
+        };
+      }
+      return measured === sent
+        ? { status: 'match', detail: `Re-hashed here: ${measured.slice(0, 16)}… — identical to the digest the runner measured when it wrote the file.` }
+        : { status: 'mismatch', detail: `MISMATCH — this browser hashed ${measured.slice(0, 16)}… and the runner reported ${sent.slice(0, 16) || '(no digest)'}. Do not treat this artifact as evidence.` };
+    },
+    onSuccess: setVerification,
+    onError: (error: unknown) => setVerification({ status: 'refused', detail: apiErrorDetail(error) }),
+  });
+
+  const status = verification?.status;
+  const tone: Tone = status === 'match' ? 'green' : status === 'mismatch' || status === 'refused' ? 'red' : status === 'unavailable' ? 'amber' : 'blue';
+
+  return <div style={{ borderTop: '1px solid var(--border)', paddingTop: 6, marginTop: 6 }}>
+    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+      <span style={{ color: 'var(--text)', fontSize: 'var(--fs-micro)' }}>
+        <strong>{name}</strong>
+        <span style={{ color: 'var(--text-faint)' }}>{' · '}{text(artifact.kind, 'kind unstated')}{' · '}{text(artifact.bytes, 'size unstated')} bytes</span>
+      </span>
+      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        {status && <StatusBadge status={tone}>{status === 'match' ? 'VERIFIED HERE' : status.toUpperCase()}</StatusBadge>}
+        <button type="button" disabled={verify.isPending} onClick={() => verify.mutate()} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 9px', border: '1px solid var(--border)', borderRadius: 6, backgroundColor: 'var(--raised)', color: 'var(--text)', fontSize: 'var(--fs-micro)', fontWeight: 800 }}>
+          <Fingerprint size={11} /> {verify.isPending ? 'Hashing…' : 'Verify bytes'}
+        </button>
+      </span>
+    </div>
+    <code style={{ display: 'block', marginTop: 4, color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', wordBreak: 'break-all' }}>
+      runner-measured sha256 {text(artifact.sha256, 'unrecorded')}
+    </code>
+    {verification && <p style={{ margin: '5px 0 0', color: tone === 'green' ? 'var(--ok)' : tone === 'red' ? 'var(--failed)' : 'var(--degraded)', fontSize: 'var(--fs-micro)' }}>
+      {verification.detail}
+    </p>}
+  </div>;
+};
+
+/**
+ * One job in the history: identity, the named stages it reported, and what it produced.
+ *
+ * The summary from the listing is enough to draw the row, and the full record is
+ * fetched only when the row is expanded. That is the shape the API has — a bounded
+ * listing and an authoritative detail — and it is what keeps a long history from
+ * being a megabyte of ledgers nobody opened.
+ */
+const JobRow: React.FC<{
+  jobId: string;
+  summary?: JobSummary;
+  submittedHere?: boolean;
+  onCancel: (id: string) => void;
+  cancelling: boolean;
+}> = ({ jobId, summary, submittedHere = false, onCancel, cancelling }) => {
+  const [expanded, setExpanded] = useState(false);
   const query = useQuery<RunnerJob>({
     queryKey: ['ai-core', 'job', jobId],
     queryFn: async () => (await aiCoreApi.getJob(jobId)).data,
+    enabled: expanded,
     refetchInterval: (q) => {
-      const state = String((q.state.data as RunnerJob | undefined)?.state ?? (q.state.data as RunnerJob | undefined)?.status ?? '').toLowerCase();
+      const record = q.state.data as RunnerJob | undefined;
+      if (record?.terminal) return false;
+      const state = String(record?.state ?? record?.status ?? '').toLowerCase();
       return state.includes('succeed') || state.includes('fail') || state.includes('cancel') || state === 'done' ? false : 4_000;
     },
     retry: 1,
   });
   const job = query.data;
-  const state = String(job?.state ?? job?.status ?? (query.isError ? 'unreachable' : 'loading'));
-  const steps = Array.isArray(job?.steps) ? job?.steps?.length ?? 0 : 0;
-  const cancellable = state.toLowerCase().includes('run') || state.toLowerCase().includes('queue') || state.toLowerCase().includes('wait') || state.toLowerCase().includes('pending');
-  return <div style={{ padding: 11, border: '1px solid var(--border)', borderRadius: 8 }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-      <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-label)' }}>{jobId}</strong>
+  const state = String(job?.state ?? summary?.state ?? (query.isError ? 'unreachable' : 'loading'));
+  const live = String(summary?.state ?? job?.state ?? '').toLowerCase();
+  const cancellable = !summary?.terminal && (live.includes('run') || live.includes('queue') || live.includes('wait') || live.includes('pending'));
+  const ledger: ProgressEvent[] = Array.isArray(job?.progress) ? job.progress : [];
+  const artifacts: ArtifactRow[] = Array.isArray(job?.artifacts) ? job.artifacts : [];
+  const artifactCount = summary?.artifact_count ?? artifacts.length;
+  const created = stamp(job?.created_at ?? summary?.created_at);
+  const took = elapsed(job?.started_at ?? summary?.started_at, job?.finished_at ?? summary?.finished_at);
+
+  return <div style={{ padding: 11, border: '1px solid var(--border)', borderRadius: 8, borderLeft: `3px solid ${summary?.terminal ? 'var(--border)' : 'var(--link)'}` }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+      <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)} style={{ padding: '3px 8px', border: '1px solid var(--border)', borderRadius: 6, backgroundColor: 'var(--raised)', color: 'var(--text)', fontSize: 'var(--fs-micro)', fontWeight: 800 }}>
+          {expanded ? 'Hide record' : 'Open record'}
+        </button>
+        <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-label)' }}>{jobId.slice(0, 8)}…</strong>
+        <span style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>{text(summary?.job_type ?? job?.job_type, 'type unrecorded')}</span>
+        {submittedHere && <StatusBadge status="blue">SUBMITTED FROM THIS BROWSER</StatusBadge>}
+      </span>
       <StatusBadge status={stateTone(state)}>{state.replace(/_/g, ' ').toUpperCase()}</StatusBadge>
     </div>
+    {/* The identity tuple, from the listing: which code ran, over which bytes, and
+        whether it produced anything — readable without expanding the row. */}
     <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 6, color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>
-      <span>type {job?.job_type ?? 'unrecorded'}</span>
-      <span>profile {job?.profile ?? 'default'}</span>
-      {steps > 0 && <span>{steps} steps reported</span>}
-      {job?.created_at && <span>created {job.created_at.slice(0, 19).replace('T', ' ')}</span>}
-      {job?.finished_at && <span>finished {job.finished_at.slice(0, 19).replace('T', ' ')}</span>}
+      <span>{(summary?.kit ?? job?.kit) ? `${text(summary?.kit ?? job?.kit)}@${text(summary?.kit_version ?? job?.kit_version, 'unversioned')}` : 'kit unstated'}</span>
+      <span>handler {shortSha(summary?.handler_digest ?? job?.handler_digest)}</span>
+      <span>{artifactCount} artifact{artifactCount === 1 ? '' : 's'}{!expanded && (summary?.progress_count ?? 0) > 0 ? ` · ${summary?.progress_count} stages` : ''}</span>
+      {created && <span>created {created}</span>}
+      {took && <span>took {took}</span>}
+      {summary?.cancellation_requested && <span style={{ color: 'var(--degraded)' }}>cancellation was requested</span>}
     </div>
-    {query.isError && <div style={{ marginTop: 6, color: 'var(--failed)', fontSize: 'var(--fs-micro)' }}>{apiErrorDetail(query.error)}</div>}
-    {job?.error && <div style={{ marginTop: 6, color: 'var(--failed)', fontSize: 'var(--fs-micro)' }}>error: {job.error}</div>}
-    {job?.result != null && <pre style={{ marginTop: 6, marginBottom: 0, padding: 8, overflowX: 'auto', backgroundColor: 'var(--surface)', borderRadius: 6, color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>{JSON.stringify(job.result, null, 2).slice(0, 1200)}</pre>}
+    {summary?.summary && <p style={{ margin: '6px 0 0', color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>{summary.summary}</p>}
+    {(summary?.error ?? job?.error) && <p style={{ margin: '6px 0 0', color: 'var(--failed)', fontSize: 'var(--fs-micro)' }}>{text(summary?.error ?? job?.error)}</p>}
+
+    {expanded && query.isLoading && <p style={{ margin: '8px 0 0', color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>Reading the record…</p>}
+    {expanded && query.isError && <p role="alert" style={{ margin: '8px 0 0', color: 'var(--failed)', fontSize: 'var(--fs-micro)' }}>{apiErrorDetail(query.error)}</p>}
+
+    {expanded && ledger.length > 0 && <div style={{ marginTop: 8 }}>
+      <div style={label}>What it reported, in order</div>
+      <ol style={{ margin: '5px 0 0', paddingLeft: 0, listStyle: 'none', display: 'grid', gap: 2 }}>
+        {ledger.map((event, index) => (
+          <li key={`${event.at}-${index}`} style={{ display: 'flex', gap: 8, fontSize: 'var(--fs-micro)', color: 'var(--text-dim)' }}>
+            <span style={{ color: 'var(--text-faint)', minWidth: 62 }}>{text(event.at ?? '', '')}</span>
+            <code style={{ color: 'var(--text-muted)', minWidth: 76 }}>{text(event.stage)}</code>
+            <span>{text(event.message)}</span>
+          </li>
+        ))}
+      </ol>
+      <p style={{ margin: '5px 0 0', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
+        Stages are named, and there is no percentage — the runner cannot know what fraction of a handler&apos;s work is done.
+      </p>
+    </div>}
+
+    {expanded && artifacts.length > 0 && <div style={{ marginTop: 8 }}>
+      <div style={label}>Artifacts — measured by the runner, verifiable here</div>
+      {artifacts.map((artifact) => <ArtifactLine key={text(artifact.name)} jobId={jobId} artifact={artifact} />)}
+    </div>}
+
+    {expanded && Array.isArray(job?.warnings) && job.warnings.length > 0 && <div style={{ marginTop: 8 }}>
+      <div style={{ ...label, color: 'var(--degraded)' }}>The handler&apos;s own warnings</div>
+      <ul style={{ margin: '5px 0 0', paddingLeft: 18, color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>
+        {job.warnings.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </div>}
+
+    {expanded && Array.isArray(job?.unavailable) && job.unavailable.length > 0 && <div style={{ marginTop: 8 }}>
+      <div style={label}>Measured and not available</div>
+      <ul style={{ margin: '5px 0 0', paddingLeft: 18, color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>
+        {job.unavailable.map((row) => <li key={text(row.section)}>{text(row.section)} — {text(row.reason)}</li>)}
+      </ul>
+    </div>}
+
     {cancellable && <button type="button" onClick={() => onCancel(jobId)} disabled={cancelling} style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, backgroundColor: 'var(--surface)', color: 'var(--text)', fontSize: 'var(--fs-micro)', fontWeight: 800 }}>
       <Ban size={12} /> Cancel job
     </button>}
-    {job?.result == null && !cancellable && !query.isError && <div style={{ marginTop: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>No result artifact returned yet.</div>}
   </div>;
 };
 

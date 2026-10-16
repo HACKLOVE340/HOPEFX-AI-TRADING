@@ -4,8 +4,10 @@
 """The bounded runner's HTTP surface: four routes, and the checks in front of them.
 
     GET  /v1/catalog              — what this runner implements (secret required)
+    GET  /v1/jobs                 — what this runner has actually run (secret required)
     POST /v1/jobs                 — verify, then dispatch (secret + signature)
     GET  /v1/jobs/{job_id}        — the record, including progress
+    GET  /v1/jobs/{job_id}/artifacts/{name} — the evidence itself, re-measured before it is served
     POST /v1/jobs/{job_id}/cancel — ask the running child to stop
     GET  /healthz                 — liveness only, no job data, no secret
 
@@ -49,6 +51,7 @@ import hmac
 import json
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -497,6 +500,24 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_bytes(self, code: int, body: bytes, *, media_type: str, headers: dict[str, str] | None = None) -> None:
+        """A body that is not JSON, sent with the same keep-alive rule as `_send`.
+
+        Artifacts are the one response the runner does not parse, so they do not go
+        through `_send` — but the connection handling is the same decision and is
+        written the same way rather than assumed to be inherited.
+        """
+
+        self.send_response(code)
+        self.send_header("Content-Type", media_type)
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _authenticate(self) -> bool:
         presented = self.headers.get("X-Runner-Secret") or ""
         expected = self.runner.config.secret
@@ -538,6 +559,59 @@ class _Handler(BaseHTTPRequestHandler):
 
         if path == "/v1/catalog":
             self._send(200, {**self.runner.catalog.surface(), "store": self.runner.store.metrics()})
+            return
+
+        if path == "/v1/jobs":
+            # The runner's own history — the only component that can say what has
+            # actually executed here. Bounded twice: ``?limit=`` caps the rows, and
+            # the store's scan bound caps the work, reporting ``scan_truncated``
+            # when the store is larger than either.
+            query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            raw_limit = (query.get("limit") or [None])[0]
+            if raw_limit is None:
+                listing = self.runner.store.list_records()
+            else:
+                try:
+                    listing = self.runner.store.list_records(limit=int(raw_limit))
+                except (TypeError, ValueError):
+                    self._send(
+                        400,
+                        {
+                            "detail": {
+                                "reason": "limit_not_an_integer",
+                                "message": f"limit={raw_limit!r} is not an integer; omit it for the default",
+                            }
+                        },
+                    )
+                    return
+            self._send(200, listing)
+            return
+
+        if path.startswith("/v1/jobs/") and "/artifacts/" in path:
+            # The evidence itself. The console's verify step fetches these bytes and
+            # hashes them, so verification is a thing an operator does rather than a
+            # digest they are asked to trust; the store re-measures before serving,
+            # so a file altered after the fact is refused instead of handed over
+            # under the recorded digest.
+            job_id, _, name = path[len("/v1/jobs/") :].partition("/artifacts/")
+            try:
+                content, entry = self.runner.store.read_artifact(job_id, name)
+            except RequestRefused as exc:
+                self._send(409, {"detail": exc.as_dict()})
+                return
+            self._send_bytes(
+                200,
+                content,
+                media_type=str(entry.get("media_type") or "application/octet-stream"),
+                headers={
+                    # The digest rides with the bytes, so a client comparing them is
+                    # comparing two values the runner produced, not one it produced
+                    # and one it was told.
+                    "X-Artifact-Sha256": str(entry.get("sha256") or ""),
+                    "X-Artifact-Kind": str(entry.get("kind") or ""),
+                    "Content-Disposition": f'attachment; filename="{name}"',
+                },
+            )
             return
 
         if path.startswith("/v1/jobs/"):

@@ -203,6 +203,24 @@ RUNNER_SECRET_ENV: Final = "AI_JOB_RUNNER_SECRET"  # noqa: S105 — an env var N
 _ALLOWED_SCHEMES: Final = ("http://", "https://")
 
 
+class RunnerRefused(Exception):
+    """The runner answered with a named refusal rather than with data.
+
+    Distinct from a connection failure on purpose. "The runner is not answering" is
+    a 503 and invites a retry; "the artifact's bytes no longer match the digest the
+    record carries" is a verdict about evidence and must never be retried into
+    looking like a transient fault. The route maps this to 409 with the reason
+    intact.
+    """
+
+    def __init__(self, status_code: int, body: Any) -> None:
+        self.status_code = int(status_code)
+        self.body = body
+        detail = body.get("detail") if isinstance(body, dict) else None
+        reason = detail.get("reason") if isinstance(detail, dict) else None
+        super().__init__(f"runner refused ({self.status_code}): {reason or detail or body}")
+
+
 class RunnerNotConfigured(RuntimeError):
     """The runner has no endpoint, or no secret, and the message names which.
 
@@ -331,6 +349,53 @@ class RunnerClient:
             response = await client.get(f"{self.base_url}/v1/jobs/{job_id}", headers=self._headers())
             response.raise_for_status()
             return response.json()
+
+    async def list_jobs(self, *, limit: int | None = None) -> dict[str, Any]:
+        """What this runner has actually run — the console's history.
+
+        The runner is the authority for this and the console is not. Until this
+        route existed the job console tracked only the ids submitted from the
+        browser it was open in, and said so in its own copy; a job run from
+        another session, or before a reload, was invisible.
+
+        ``limit`` is passed through rather than defaulted here, because the
+        runner's own default and its hard ceiling are the runner's to decide —
+        the control plane repeating either number would be a second copy of a
+        bound that can then drift from the one being enforced.
+        """
+
+        params = {} if limit is None else {"limit": int(limit)}
+        async with httpx.AsyncClient(timeout=self.timeout_s) as client:
+            response = await client.get(f"{self.base_url}/v1/jobs", headers=self._headers(), params=params)
+            response.raise_for_status()
+            return response.json()
+
+    async def artifact(self, job_id: str, name: str) -> tuple[bytes, dict[str, str]]:
+        """The bytes a job produced, with the digest the runner measured for them.
+
+        Returned as a pair rather than a parsed object because the artifact is
+        deliberately opaque here: the control plane moves it and does not interpret
+        it, so a handler that changes its schema does not require a control-plane
+        change. The headers are the runner's own — in particular
+        ``X-Artifact-Sha256`` — so the console compares the digest it computes
+        against the value the runner produced, not against a value this layer
+        invented.
+        """
+
+        async with httpx.AsyncClient(timeout=self.timeout_s) as client:
+            response = await client.get(f"{self.base_url}/v1/jobs/{job_id}/artifacts/{name}", headers=self._headers())
+            if not response.is_success:
+                # A refusal carries a named reason, and the route below re-raises it
+                # as a refusal. `raise_for_status` would flatten four distinct
+                # faults into one "409 Conflict".
+                detail = response.headers.get("content-type", "").startswith("application/json")
+                raise RunnerRefused(response.status_code, response.json() if detail else {"detail": response.text})
+            forwarded = {
+                key: value
+                for key, value in response.headers.items()
+                if key.lower() in {"content-type", "content-disposition", "x-artifact-sha256", "x-artifact-kind"}
+            }
+            return response.content, forwarded
 
     async def cancel(self, job_id: str) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=self.timeout_s) as client:

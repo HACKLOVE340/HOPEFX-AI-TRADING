@@ -18,6 +18,11 @@ Three things live here, and the split is the point:
   runner: it returns 409 with the named reasons, because "the kit you pinned is
   not the reviewed one" is a conflict with the approved state of the world and
   not a malformed body.
+* ``GET ""`` — the runner's history. The job console used to track only the ids
+  submitted from the browser it was open in, and said so in its own copy, so a
+  job run from another session or before a reload was invisible. The runner keeps
+  one record per job on disk and is the only component that can answer "what has
+  actually executed here", so the console asks it instead of the browser.
 """
 
 from __future__ import annotations
@@ -25,13 +30,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
 from ai.hub import kit_verifier
 from ai.job_runner_client import (
     RunnerClient,
     RunnerJobRequest,
+    RunnerRefused,
     UnverifiedJobManifest,
     runner_client,
     verify_and_pin,
@@ -156,6 +162,38 @@ async def submit(
     return submitted
 
 
+@router.get("")
+async def list_jobs(
+    limit: int | None = None,
+    _: TokenPayload = Depends(_admin),
+    resolve: Callable[[], RunnerClient] = Depends(_runner_resolver),
+) -> dict[str, Any]:
+    """What the runner has actually executed, newest first.
+
+    Declared here, above ``/{job_id}``, so the two cannot be read as the same
+    route by anyone changing either: a listing answers with ``jobs`` and a record
+    answers with ``job_id``, and an operator who confused the two would conclude
+    that a job which ran had never existed.
+
+    ``limit`` is forwarded, not defaulted, because the runner owns both the
+    default and the ceiling. When the runner is unreachable this answers 503 with
+    its own message — the console then says the history is unavailable rather than
+    showing an empty list, because "nothing has ever run here" and "I cannot ask"
+    are different facts and only one of them is true.
+
+    An unauthenticated caller gets the role check's 403 before any of that.
+    """
+
+    try:
+        return await resolve().list_jobs(limit=limit)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner listing failed: {type(exc).__name__}"
+        ) from None
+
+
 @router.get("/catalog")
 async def catalog(
     _: TokenPayload = Depends(_admin), resolve: Callable[[], RunnerClient] = Depends(_runner_resolver)
@@ -182,6 +220,51 @@ async def get_job(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner unavailable: {type(exc).__name__}"
         ) from None
+
+
+@router.get("/{job_id}/artifacts/{name}")
+async def artifact(
+    job_id: str,
+    name: str,
+    _: TokenPayload = Depends(_admin),
+    resolve: Callable[[], RunnerClient] = Depends(_runner_resolver),
+) -> Response:
+    """The bytes a job produced, so the console's verify step has something to hash.
+
+    A digest an operator cannot re-hash is a claim. This forwards the runner's own
+    ``X-Artifact-Sha256`` with the bytes, and the runner re-measures before it
+    serves, so the value the console compares against is one the runner produced
+    twice — once when it wrote the artifact and once when it read it back.
+
+    A refusal keeps its name and its status. ``artifact_bytes_changed_since_
+    measurement`` is a statement about evidence and must not be flattened into a
+    502 that a console would render as "try again" — the one thing that must never
+    happen here is a retry that turns altered evidence into a successful verify.
+    """
+
+    try:
+        content, forwarded = await resolve().artifact(job_id, name)
+    except RunnerRefused as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.body) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner artifact fetch failed: {type(exc).__name__}"
+        ) from None
+    return Response(
+        content=content,
+        media_type=forwarded.get("content-type") or "application/octet-stream",
+        headers={
+            key: value
+            for key, value in (
+                ("X-Artifact-Sha256", forwarded.get("x-artifact-sha256")),
+                ("X-Artifact-Kind", forwarded.get("x-artifact-kind")),
+                ("Content-Disposition", forwarded.get("content-disposition")),
+            )
+            if value
+        },
+    )
 
 
 @router.post("/{job_id}/cancel")

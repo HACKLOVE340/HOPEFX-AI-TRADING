@@ -53,7 +53,13 @@ def main(argv: list[str] | None = None) -> int:
         "--state-dir", default=str(DEFAULT_STATE_DIR), help="where job records and artifacts live"
     )
     serve_parser.add_argument(
-        "--datasets-root", default=str(mine.parents[0] / "data"), help="read-only root holding approved snapshots"
+        # `mine` is execution-kits/runner, so the repository root is two levels up.
+        # The approved snapshots live in <repo>/data, not inside the runner's own
+        # directory; pointing at execution-kits/data would resolve every pin to a
+        # missing file.
+        "--datasets-root",
+        default=str(mine.parents[1] / "data"),
+        help="read-only root holding the approved snapshots (default: <repo>/data)",
     )
     serve_parser.add_argument("--max-concurrent-jobs", type=int, default=2)
     serve_parser.add_argument("--address-space-bytes", type=int, default=2 * 1024**3)

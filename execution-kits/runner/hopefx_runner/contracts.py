@@ -65,6 +65,14 @@ REFUSAL_ENVIRONMENT_NOT_PAPER = "environment_stronger_than_paper"
 REFUSAL_DATASET_UNKNOWN = "dataset_not_resolvable"
 REFUSAL_DATASET_DIGEST_MISMATCH = "dataset_digest_mismatch"
 REFUSAL_DATASET_ABSENT = "dataset_absent"
+#: Reading back what a job produced. These are refusals with distinct names rather
+#: than one 404 because each names a different fault and an operator acting on the
+#: wrong one looks in the wrong place: the job is unknown, the job declares no such
+#: artifact, or the file is there and its bytes are no longer the bytes the record
+#: measured — the last being the only one that means "this evidence was altered".
+REFUSAL_JOB_NOT_FOUND = "job_not_found"
+REFUSAL_ARTIFACT_ABSENT = "artifact_not_in_record"
+REFUSAL_ARTIFACT_CHANGED = "artifact_bytes_changed_since_measurement"
 
 REFUSAL_REASONS = frozenset(
     {
@@ -82,6 +90,9 @@ REFUSAL_REASONS = frozenset(
         REFUSAL_DATASET_UNKNOWN,
         REFUSAL_DATASET_DIGEST_MISMATCH,
         REFUSAL_DATASET_ABSENT,
+        REFUSAL_JOB_NOT_FOUND,
+        REFUSAL_ARTIFACT_ABSENT,
+        REFUSAL_ARTIFACT_CHANGED,
     }
 )
 
