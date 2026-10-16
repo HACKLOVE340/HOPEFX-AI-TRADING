@@ -680,3 +680,8 @@ controls; it does not mark working/session memory writers as complete.
 ## Continue the staged ManimGX work
 
 Read [`docs/ai/MANIMGX_AGENT_HANDOFF.md`](docs/ai/MANIMGX_AGENT_HANDOFF.md). The bounded contract and subprocess supervisor in `ai/media/` are staged helpers with no production caller or real worker. Continue from the current branch HEAD; do not call source presence or synthetic MP4 fixtures a working video integration. Keep the trading runtime at Python 3.12 and the planned renderer in a separate Python 3.13+ environment.
+
+
+## Bops capability comparison and continuation
+
+[`docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md`](docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md) maps Bops product behaviors to inspected HOPEFX code, existing expansion requirements and proposed BP-01 through BP-10 work packages. It distinguishes partial foundations, documented targets and unverified provider workflows; it is not a parity or completion certificate. Recheck current HEAD and preserve the existing ToolBus/jobs/memory/workspace boundaries before implementation.
