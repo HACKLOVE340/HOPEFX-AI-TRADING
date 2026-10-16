@@ -2609,3 +2609,59 @@ superadmin account, credential read from `.env` and never recorded in any file o
 2. Finish the full `tests/unit` sweep on this tree and report its actual result.
 3. `docs/REGISTRY.toml` entries for the three new documents, and the registered-doc checks.
 4. Directive E items 3–6 remain the largest unstarted block; F-35 and F-207 remain OPEN as recorded.
+
+### 0.27 2026-10-16 checkpoint (eighteenth) — the fourth finding on the register is closed by repairing the rule, not by relaxing the tests
+
+#### 1. F-207 is fixed — the default snapshot is no longer the contaminated one
+
+Row 112 measured a real internal contradiction: `approved-snapshots.json::default_snapshot_ref` resolved to
+`data/XAUUSD_50Y.csv` while `ml/train_advanced.py` refuses that same file by name, so every AI-core job that
+did not pin a dataset ran over contaminated bars. The repair is in the **rule**, not in the symptom:
+
+* `scripts/build_approved_snapshots.py` decides the default with a contamination-first rule
+  (`DEFAULT_RULE`, `SUSPICIOUS_FLAT_BAR_SHARE = 0.20`), measuring each candidate into a `quality` block that
+  is now carried per snapshot in the registry itself — so the registry states *why* a file is default;
+* `default_preference()` / `rank_snapshots()` are functions, and `default_reason` names the files that were
+  demoted; the earlier draft was an inline comparison, which is why the RED run reported
+  `AttributeError: default_preference` — that is the expected shape of "the rule was not yet a thing";
+* the new default is `approved_local_snapshot_2026_10_16_3376bc_xauusd-5y` (`data/XAUUSD_5Y.csv`): **0 OHLC
+  coherence violations, 0 flat bars, 1256 rows**, against the demoted `…6d5bfb_xauusd-50y` (**290 violating
+  rows, 7821 flat bars = 51.5 %**, 15197 rows);
+* **nothing was deleted (Directive C)**: every contaminated snapshot stays registered, listed and pinnable,
+  and `ai/hub/kit_verifier.py` now carries `verdict` / `ohlc_violations` / `flat_bars` in the payload so a
+  caller that pins one can see what it chose.
+
+#### 2. The repair did not weaken the two tests that depended on the old default — and that is the point
+
+Two existing tests proved "the contamination check runs" by requiring the **default** to be malformed
+(`coherence.coherent is False`; `warning_count > 0`). Re-contaminating the default or loosening the assertions
+were both refused. Instead the runner's own boundary was respected: a caller *can* pin a dataset
+(`RunnerJobRequest.dataset_ref` is resolved against the registry), and the runner **refuses a dataset it does
+not hold** (`dataset_absent` — found by reading the refusal body, not by guessing). So:
+
+| Test | Before | After |
+|---|---|---|
+| `test_a_report_job_completes_with_a_measured_artifact` | asserted the default reports `coherent is False` | asserts the unpinned default reports **`coherent is True`** *and* that pinning the contaminated history makes the same code path report **`coherent is False` with a warning** — i.e. the check can still fail |
+| `test_a_summary_stays_a_summary` | asserted `warning_count > 0` from the default | pins the contaminated snapshot (chosen from the registry's `quality` block, not hardcoded) so the count has something to count; equality with the record is untouched |
+| both fixtures | staged only the default snapshot | stage **every registered snapshot** — a runner box holds the approved set it was provisioned with, which is what makes an explicit pin resolvable |
+
+#### 3. Evidence actually run for this checkpoint
+
+| Check | Command | Result |
+|---|---|---|
+| F-207's own test | `pytest tests/unit/test_the_default_snapshot_is_not_the_contaminated_one.py` | RED **5 failed** (pre-repair) → GREEN **9 passed** |
+| The two repaired tests | `pytest tests/unit/test_bounded_runner_completes_a_job_end_to_end.py tests/unit/test_runner_lists_what_it_has_run.py` | **14 passed, 0 failed** |
+| The runner/kit/default surface | `pytest` over the 7 files that reference the registry or the verifier | **131 passed, 0 failed** |
+| Behavioural proof of the rule change | rank both rules directly | old rule → `…xauusd-50y`; new rule → `…xauusd-5y` |
+| Register / docs / REMAINING | `correction_register.py --check`, `docs_registry.py --check`, `docs_freshness.py --check`, `build_remaining.py --check` | **document agrees** (105 · OPEN 2 · PARTIAL 6 · OWNER 5 · FIXED 92); docs **0 blocking, 1 baselined**; freshness **0 / 0**; REMAINING matches |
+
+**Not claimed:** these are the files under test, not a re-run of the historical suite; the full `tests/unit`
+sweep on the frozen tree was still running at this checkpoint and is reported in §0.28, not assumed here.
+**Still open:** F-35 (recorded in its own row), and the `compose`/runner deployment note.
+
+#### 4. The precise next action for the successor
+
+1. Read the full `tests/unit` sweep result for the frozen tree (reported separately, from the log — never assumed).
+2. Continue the standing directive's workstreams from `docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md`,
+   taking the next unstarted workstream with the same rule as here: measure first, repair the rule, and prove the
+   control can still refuse.

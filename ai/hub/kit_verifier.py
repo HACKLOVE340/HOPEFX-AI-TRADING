@@ -860,6 +860,11 @@ def control_plane_surface(*, now: int | None = None) -> dict[str, Any]:
                 "last_row": s.get("last_row"),
                 "derived": (s.get("transformation") or {}).get("derived"),
                 "is_default": s.get("dataset_ref") == default_ref,
+                # F-207: the default used to be the contaminated file and nothing on
+                # this surface said so. The verdict travels with the entry now.
+                "verdict": (s.get("quality") or {}).get("verdict"),
+                "ohlc_violations": (s.get("quality") or {}).get("ohlc_violations"),
+                "flat_bars": (s.get("quality") or {}).get("flat_bars"),
             }
             for s in registry.get("snapshots") or []
             if isinstance(s, Mapping)

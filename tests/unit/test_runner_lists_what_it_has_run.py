@@ -51,13 +51,14 @@ def live_runner(tmp_path: Path):
     registry = json.loads(
         (REPO / "execution-kits" / "datasets" / "approved-snapshots.json").read_text(encoding="utf-8")
     )
-    entry = next(e for e in registry["snapshots"] if e["dataset_ref"] == registry["default_snapshot_ref"])
-
     datasets = tmp_path / "datasets"
     datasets.mkdir()
     # The pinned bytes, copied — never an invented CSV. A fabricated input makes a
-    # digest test pass on a file the runner would really have refused.
-    shutil.copyfile(REPO / entry["file"], datasets / Path(entry["file"]).name)
+    # digest test pass on a file the runner would really have refused. Every approved
+    # snapshot is staged: a runner serves only datasets it holds, and the warnings
+    # under test come from the contaminated history, which must therefore be here.
+    for entry in registry["snapshots"]:
+        shutil.copyfile(REPO / entry["file"], datasets / Path(entry["file"]).name)
 
     config = RunnerConfig(
         secret=SECRET,
@@ -268,8 +269,29 @@ def test_an_unreadable_record_is_listed_rather_than_dropped(live_runner) -> None
 
 
 def test_a_summary_stays_a_summary(live_runner) -> None:
-    """The ledger and the artifacts belong to the detail route, and only to it."""
-    accepted = _submit("report", live_runner["base_url"], profile="extended")
+    """The ledger and the artifacts belong to the detail route, and only to it.
+
+    The run deliberately pins the contaminated history: the counts under test are the ones
+    that stand in for warnings that exist, and since F-207 the unpinned default is a clean
+    snapshot that produces none. The count is still asserted by equality with the record —
+    what changed is which data the run reads, not what the listing must prove.
+    """
+    registry = json.loads(
+        (Path(__file__).resolve().parents[2] / "execution-kits" / "datasets" / "approved-snapshots.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    dirty_ref = next(
+        (
+            str(entry["dataset_ref"])
+            for entry in registry.get("snapshots") or []
+            if (entry.get("quality") or {}).get("contaminated")
+            and entry.get("dataset_ref") != registry.get("default_snapshot_ref")
+        ),
+        None,
+    )
+    assert dirty_ref, "no contaminated snapshot is registered to produce the warnings under test"
+    accepted = _submit("report", live_runner["base_url"], profile="extended", dataset_ref=dirty_ref)
     record = _wait_for_terminal(live_runner["base_url"], accepted["job_id"])
 
     listing = asyncio.run(_client(live_runner["base_url"]).list_jobs())

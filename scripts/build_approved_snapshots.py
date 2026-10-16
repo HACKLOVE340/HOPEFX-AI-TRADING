@@ -50,7 +50,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 REPO = Path(__file__).resolve().parents[1]
 DATA_DIR = REPO / "data"
@@ -76,9 +76,117 @@ _OHLC = ("open", "high", "low", "close", "volume")
 #: How the registry's default snapshot is chosen, stated once so the generated
 #: file and the verifier cannot describe it differently.
 DEFAULT_RULE = (
-    "raw history before any derived reconstruction, then the greatest number of rows, "
-    "then the latest last row, then the dataset_ref as a stable tiebreak"
+    "a snapshot with NO measured OHLC coherence violation before one that has any, then raw "
+    "history before any derived reconstruction, then the greatest number of rows, then the "
+    "latest last row, then the dataset_ref as a stable tiebreak"
 )
+
+#: Flat-bar share above which a file is flagged, but not disqualified: a quiet
+#: instrument legitimately has some flat bars, and a verdict that hid which of the
+#: two problems is present would be less useful than the number itself. Coherence
+#: violations are different — a bar whose high is below its own body is not a
+#: property of any real market, so they disqualify (F-207).
+SUSPICIOUS_FLAT_BAR_SHARE = 0.20
+
+
+def _quality(path: Path, columns: list[str]) -> dict[str, Any]:
+    """Measure the bars a job would actually read — coherence and flats.
+
+    F-207 (FINDINGS row 112) measured the registry's default resolving to
+    `data/XAUUSD_50Y.csv`, the same file `ml/train_advanced.py` refuses by name,
+    with 308 OHLC coherence violations and 7821 flat bars (51.5 %) — the
+    manufactured gap-fill signature. The rule that chose it ranked raw over
+    derived and then by size, and had no notion of contamination at all, so the
+    largest contaminated file won by construction. This measures the facts the
+    rule needs.
+
+    Conditions counted separately, and the rows that violate *any* of them also
+    counted, because the two numbers answer different questions: how many bars
+    are wrong, and how many distinct conditions are wrong. Rows that cannot be
+    parsed are counted rather than dropped silently — a file whose columns do not
+    hold numbers is a finding, not a zero.
+    """
+    index: dict[str, int] = {}
+    lowered = [name.strip().lower() for name in columns]
+    for name in ("open", "high", "low", "close"):
+        if name in lowered:
+            index[name] = lowered.index(name)
+    if len(index) < 4:
+        return {
+            "measured": False,
+            "reason": (
+                "not measurable — the file has no "
+                f"{', '.join(sorted({'open', 'high', 'low', 'close'} - set(index)))} column(s)"
+            ),
+        }
+
+    rows = 0
+    high_below_body = 0
+    low_above_body = 0
+    inverted = 0
+    rows_with_violation = 0
+    flat_bars = 0
+    unparsable_rows = 0
+
+    try:
+        with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+            reader = csv.reader(handle)
+            try:
+                next(reader)
+            except StopIteration:
+                return {"measured": False, "reason": "not measurable — the file is empty"}
+            for row in reader:
+                if not row or len(row) <= max(index.values()):
+                    continue
+                try:
+                    open_, high, low, close = (float(row[index[k]].strip()) for k in ("open", "high", "low", "close"))
+                except ValueError:
+                    unparsable_rows += 1
+                    continue
+                rows += 1
+                bad = False
+                if high < max(open_, close):
+                    high_below_body += 1
+                    bad = True
+                if low > min(open_, close):
+                    low_above_body += 1
+                    bad = True
+                if high < low:
+                    inverted += 1
+                    bad = True
+                if bad:
+                    rows_with_violation += 1
+                if open_ == high == low == close:
+                    flat_bars += 1
+    except OSError:
+        return {"measured": False, "reason": "not measurable — the file could not be read"}
+
+    violations = high_below_body + low_above_body + inverted
+    flat_share = (flat_bars / rows) if rows else 0.0
+    return {
+        "measured": True,
+        "rows_measured": rows,
+        "ohlc_violations": violations,
+        "rows_with_violation": rows_with_violation,
+        "violation_breakdown": {
+            "high_below_body": high_below_body,
+            "low_above_body": low_above_body,
+            "inverted_high_below_low": inverted,
+        },
+        "flat_bars": flat_bars,
+        "flat_bar_share": round(flat_share, 4),
+        "flat_bar_share_suspicious": flat_share > SUSPICIOUS_FLAT_BAR_SHARE,
+        "unparsable_rows": unparsable_rows,
+        # The verdict the default rule reads. Only coherence disqualifies.
+        "contaminated": violations > 0,
+        "verdict": "contaminated" if violations > 0 else "clean",
+        "measured_by": "scripts/build_approved_snapshots.py",
+        "why": (
+            "OHLC coherence violations are not a property of any real market: a bar whose high is "
+            "below its own body cannot have been observed. Flat bars are recorded as a share, not a "
+            "verdict — quiet instruments have them."
+        ),
+    }
 
 
 def _sha256(path: Path) -> str:
@@ -182,6 +290,36 @@ def _snapshot_id(stem: str, digest: str) -> str:
     return f"approved_local_snapshot_{stamp}_{digest[:6]}_{stem.lower().replace('_', '-')}"
 
 
+def default_preference(entry: Mapping[str, Any]) -> tuple[bool, bool, int, str, str]:
+    """The preference order, as a value — one place, so the rule and its test agree.
+
+    F-207 (FINDINGS row 112): the rule used to start at "raw history before any derived
+    reconstruction, then the greatest number of rows". That handed every unpinned job the
+    largest raw file — `data/XAUUSD_50Y.csv`, whose 15197 rows carry 290 rows with an OHLC
+    coherence violation and a 51.5 % flat-bar share — while `ml/train_advanced.py` refused
+    that same file by name. Size was the tiebreak that mattered, and contamination was not
+    a field at all.
+
+    Contamination is now the first axis: a snapshot with no measured coherence violation
+    beats one that has any, whatever their sizes. If nothing is clean, the rule still
+    picks one (a default is needed) and `default_reason` says contamination could not be
+    ruled out.
+    """
+    quality = entry.get("quality") or {}
+    return (
+        bool(quality.get("contaminated")),  # 1. measured clean before contaminated
+        bool((entry.get("transformation") or {}).get("derived")),  # 2. raw before reconstructions
+        -int(entry.get("rows") or 0),  # 3. then the greatest number of rows
+        str(entry.get("last_row") or ""),  # 4. then the one ending latest
+        str(entry.get("dataset_ref")),  # 5. then a stable tiebreak, never dict order
+    )
+
+
+def rank_snapshots(snapshots: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`snapshots` in default-preference order; the first is the default."""
+    return sorted(snapshots, key=default_preference)
+
+
 def build() -> dict[str, Any]:
     if not DATA_DIR.is_dir():
         raise SystemExit(f"build_approved_snapshots: {DATA_DIR} does not exist")
@@ -200,6 +338,7 @@ def build() -> dict[str, Any]:
         digest = _sha256(path)
         first, last, rows, time_column = _time_range(path)
         provenance = _provenance(path)
+        quality = _quality(path, columns)
 
         if missing:
             skipped.append({"file": path.name, "reason": f"not OHLC history — missing {', '.join(missing)}"})
@@ -232,6 +371,10 @@ def build() -> dict[str, Any]:
                     "retrieved_at": "unstated",
                     "provenance_file": provenance,
                 },
+                # What the bars themselves are worth (F-207). Measured here rather than
+                # asserted, because the registry's default rule now reads it and a rule
+                # over an unmeasured field is a preference, not a decision.
+                "quality": quality,
                 "missing_data_check": "not run — no expected-calendar is registered for this instrument",
                 "freshness": "not measured — a committed file has no live freshness, only its last row",
                 "licensing_review": "unstated",
@@ -273,26 +416,42 @@ def build() -> dict[str, Any]:
     # MEASURED fields, and the reason string records the facts that selected the
     # winner — so a reviewer can see why this file and object to the rule rather
     # than discover the choice in a log line.
-    ranked = sorted(
-        snapshots,
-        key=lambda s: (
-            bool((s["transformation"] or {}).get("derived")),  # raw history before reconstructions
-            -int(s["rows"] or 0),  # then the greatest number of rows
-            str(s["last_row"] or ""),  # then the one ending latest
-            str(s["dataset_ref"]),  # then a stable tiebreak, never dict order
-        ),
-        reverse=False,
-    )
+    ranked = rank_snapshots(snapshots)
     default_ref = ranked[0]["dataset_ref"] if ranked else None
     default_reason = "no candidate history file was measurable, so no default is declared"
     if ranked:
         chosen = ranked[0]
+        chosen_quality = chosen.get("quality") or {}
         default_reason = (
-            f"{chosen['file']} — chosen from {len(ranked)} approved snapshot(s) by: raw history before any "
-            f"derived reconstruction, then the greatest number of rows, then the latest last row. It measured "
-            f"{chosen['rows']} rows from {chosen['first_row']} to {chosen['last_row']} "
-            f"(sha256 {chosen['sha256'][:16]}…). Change the rule in scripts/build_approved_snapshots.py to "
-            f"choose differently; it is not overridable per request."
+            f"{chosen['file']} — chosen from {len(ranked)} approved snapshot(s) by: a snapshot with no "
+            f"measured OHLC coherence violation before one that has any, then raw history before any "
+            f"derived reconstruction, then the greatest number of rows, then the latest last row. It "
+            f"measured {chosen['rows']} rows from {chosen['first_row']} to {chosen['last_row']} "
+            f"(sha256 {chosen['sha256'][:16]}…), {chosen_quality.get('ohlc_violations', 'unmeasured')} "
+            f"OHLC coherence violation(s), {chosen_quality.get('flat_bars', 'unmeasured')} flat bar(s). "
+        )
+        contaminated = [s for s in ranked if (s.get("quality") or {}).get("contaminated")]
+        if contaminated:
+            default_reason += (
+                "Not the default despite their size: "
+                + "; ".join(
+                    f"{s['file']} ({s['rows']} rows, "
+                    f"{(s.get('quality') or {}).get('rows_with_violation')} row(s) with an OHLC coherence "
+                    f"violation, {s.get('quality', {}).get('flat_bars')} flat bar(s))"
+                    for s in contaminated
+                )
+                + ". Their bytes are unchanged and they remain selectable by pinning their dataset_ref; "
+                "a job that must read one should say why, because ml/train_advanced.py refuses such files "
+                "by name (F-207). "
+            )
+        if not chosen_quality.get("measured"):
+            default_reason += (
+                "No candidate's bars could be measured, so contamination could not be ruled out for any "
+                "of them — treat this default as unverified. "
+            )
+        default_reason += (
+            "Change the rule in scripts/build_approved_snapshots.py to choose differently; it is not "
+            "overridable per request."
         )
         for entry in snapshots:
             entry["default"] = entry["dataset_ref"] == default_ref

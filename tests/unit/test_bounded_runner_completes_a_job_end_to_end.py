@@ -50,12 +50,14 @@ def live_runner(tmp_path: Path):
     registry = json.loads(
         (REPO / "execution-kits" / "datasets" / "approved-snapshots.json").read_text(encoding="utf-8")
     )
-    default_ref = registry["default_snapshot_ref"]
-    entry = next(e for e in registry["snapshots"] if e["dataset_ref"] == default_ref)
-
     datasets = tmp_path / "datasets"
     datasets.mkdir()
-    shutil.copyfile(REPO / entry["file"], datasets / Path(entry["file"]).name)
+    # Every registered snapshot is staged, not just the default. A runner refuses a
+    # dataset it does not hold ("dataset_absent"), so a box provisioned with the
+    # approved set is what lets a test pin one deliberately — which is how the F-207
+    # repair keeps proving that the coherence check can still fail.
+    for entry in registry["snapshots"]:
+        shutil.copyfile(REPO / entry["file"], datasets / Path(entry["file"]).name)
 
     config = RunnerConfig(
         secret=SECRET,
@@ -87,6 +89,26 @@ def _submit(job_type: str, base_url: str, **fields):
     assert verdict.allowed, [r.as_dict() for r in verdict.refusals]
     client = RunnerClient(base_url=base_url, secret=SECRET)
     return verdict, asyncio.run(client.submit(pinned))
+
+
+def _a_contaminated_snapshot_ref() -> str | None:
+    """A registered snapshot the measurement found incoherent — for exercising the check.
+
+    Read from the registry rather than hardcoded, because hardcoding the file is how the
+    previous version of the test ended up asserting the defect: it named `XAUUSD_40Y.csv`
+    as "the" default and would have kept passing only while the default stayed bad.
+    """
+    registry = json.loads(
+        (Path(__file__).resolve().parents[2] / "execution-kits" / "datasets" / "approved-snapshots.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    for entry in registry.get("snapshots") or []:
+        if (entry.get("quality") or {}).get("contaminated") and entry.get("dataset_ref") != registry.get(
+            "default_snapshot_ref"
+        ):
+            return str(entry["dataset_ref"])
+    return None
 
 
 def _wait_for_terminal(base_url: str, job_id: str, timeout: float = 120.0) -> dict:
@@ -156,11 +178,35 @@ def test_a_report_job_completes_with_a_measured_artifact(live_runner) -> None:
     document = json.loads(path.read_text(encoding="utf-8"))
     assert document["sections"]["platform"]["dataset_digest_agrees"] is True
     data = document["sections"]["data"]
-    assert data["rows_used"] > 1000, "the real approved snapshot has thousands of bars"
-    assert data["coherence"]["coherent"] is False, (
-        "the bundled XAUUSD_40Y.csv is known to carry malformed OHLC bars before CLEAN_SINCE; a report that "
-        "found it coherent would mean the check is not running"
+    assert data["rows_used"] > 100, "the default snapshot has hundreds of bars at least"
+    # F-207 changed what the default IS: the registry's rule now prefers a snapshot with no
+    # measured OHLC coherence violation, so an unpinned job reads a clean file and the report
+    # says so. Asserting `coherent is False` here — the previous form of this test — pinned
+    # the defect in place: it passed only while the default was the contaminated
+    # `XAUUSD_50Y.csv` that `ml/train_advanced.py` refuses by name. The check's ability to
+    # FAIL is proven below by running it over that file deliberately, which is what this
+    # assertion was always trying to establish.
+    assert data["coherence"]["coherent"] is True, (
+        "the default snapshot is contaminated again — the registry's default rule should not select a file "
+        "with OHLC coherence violations while a clean one exists (F-207)"
     )
+
+    # …and the check still discriminates: pin the contaminated history explicitly and it
+    # must be reported as incoherent, with a warning, by the same code path.
+    dirty_ref = _a_contaminated_snapshot_ref()
+    assert dirty_ref, "no contaminated snapshot is registered — the measurement or the files changed"
+    _, dirty_accepted = _submit("report", live_runner["base_url"], profile="standard", dataset_ref=dirty_ref)
+    dirty_final = _wait_for_terminal(live_runner["base_url"], dirty_accepted["job_id"])
+    assert dirty_final["state"] == "succeeded", dirty_final.get("error")
+    dirty_artifact = dirty_final["artifacts"][0]
+    dirty_path = live_runner["state_dir"] / "jobs" / dirty_accepted["job_id"] / "artifacts" / dirty_artifact["name"]
+    dirty_document = json.loads(dirty_path.read_text(encoding="utf-8"))
+    dirty_data = dirty_document["sections"]["data"]
+    assert dirty_data["coherence"]["coherent"] is False, (
+        f"the report found the contaminated snapshot {dirty_ref} coherent; either the check stopped running or "
+        "the file changed"
+    )
+    assert dirty_final["warnings"], "an incoherent snapshot must produce a warning the operator can read"
     assert data["flat_bars"]["count"] > 0
 
 
