@@ -1078,6 +1078,44 @@ carries no IP). Also run: the nuclear/feature-flag/compliance families (266 pass
 contracts and router registries (158 passed, 1 pre-existing failure proved pre-existing on a pristine
 worktree at `54a0e92`: `test_audit_fixes.py::TestImpersonateToken::test_impersonate_token_accepted_by_decode_access_token`).
 
+**Live on this machine, not only in tests.** A fresh instance (`uvicorn app:app`, port 8000, the
+repaired tree) answered `/api/health/ready` with **503 `ready=false failed_critical=['startup']`** at
+t+4…12 s and **200 `ready=true failed=[]`** at t+16 s — the F-34 startup component flipping with the gate
+it names. Signed in as the bootstrap superadmin, `POST /api/superadmin/platform/broadcast` answered
+**200 `{"ok": true}`** with the store present, which is the working path the repair must not break.
+
+A second instance was then started with a store that is not there —
+`APP_ENV=staging REDIS_URL=redis://127.0.0.1:6399/0`, nothing listening — and it booted. Its log carries
+**30 `refusing the in-process substitute`** CRITICAL lines, and `/api/health/ready` answered **503
+`ready=false failed_critical=['token_revocation']`** with the component list naming it:
+`redis -> down (Error 111 connecting to 127.0.0.1:6399)`, `token_revocation -> down (token revocation
+store unreachable — authenticated requests are refused while revocation status cannot be verified)`,
+`startup -> healthy (startup complete — the startup gate is open)`. Every authenticated request —
+broadcast, `block-ip`, the antivirus scan — answered **503** with *"Authentication service temporarily
+unavailable: the token-revocation store cannot be reached…"*: the platform refuses at the auth layer
+before the repaired endpoints are reached, so on that path nothing can report a success it did not have.
+That auth-layer refusal is pre-existing (F-33/F-50's revocation doctrine), not part of this repair; the
+repaired refusals themselves are proven by driving each endpoint with the factory patched to `None`.
+Both probe servers were stopped afterwards; the development instance still runs the repaired code.
+
+**One consequence of stopping the probe, recorded rather than tidied away.** SIGTERM to the staging
+instance ran its shutdown handler, which **latched the kill switch** — `kill_switch.flag`, gitignored, is
+shared state, so the development instance on port 8000 now reports it too: `/api/health/ready` answers
+**503 with `failed_critical: ['kill_switch']`** and the component detail `ACTIVE: [file]
+risk_manager:OS_signal:SIGTERM`. That is the platform working: a process that dies by signal leaves a
+latch on purpose, and the next process reads it.
+
+It was **not cleared**, and the reason is worth recording: the sanctioned path,
+`POST /api/superadmin/nuclear/resume`, answered **403 — "Superadmin nuclear operations require 2FA
+verification. Log in again with a valid TOTP code."** Clearing a safety latch is an operator action
+behind a second factor, not something an agent does to make a readiness probe green, and deleting
+`kill_switch.flag` by hand would be the same bypass in a smaller font. So the live development instance on
+:8000 stays in that state until an operator with 2FA resumes it (the test harness's own
+`KillSwitch.reset_for_testing()` is the in-process equivalent for tests). The staging probe on :8011 was
+stopped; nothing else is listening.
+
+
+
 **Remaining, and it is one shape in seven places.** Six readers answer `[]` where the caller hears "none
 exist" — `_load_aml_alerts`, `_load_sanctions`, `_load_remediation_log_from_redis`, `_load_gdpr_requests`,
 `_load_reports`, `_load_tenants` — and `reporting.delete_report` turns the same `[]` into a **404 "Report
