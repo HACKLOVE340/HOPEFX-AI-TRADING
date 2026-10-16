@@ -1,0 +1,4109 @@
+{
+ "call_sites": 109,
+ "modules": [
+  "ai/awareness/reviewed.py",
+  "analysis/chart_analysis.py",
+  "api/ml.py",
+  "api/superadmin/alerting.py",
+  "api/superadmin/auto_healing.py",
+  "api/superadmin/broker_management.py",
+  "api/superadmin/compliance.py",
+  "api/superadmin/diagnostics.py",
+  "api/superadmin/feature_flags.py",
+  "api/superadmin/gdpr.py",
+  "api/superadmin/infrastructure.py",
+  "api/superadmin/logs.py",
+  "api/superadmin/ml_ai.py",
+  "api/superadmin/nuclear_controls.py",
+  "api/superadmin/overview.py",
+  "api/superadmin/platform.py",
+  "api/superadmin/rate_limiting.py",
+  "api/superadmin/reliability.py",
+  "api/superadmin/reporting.py",
+  "api/superadmin/risk_management.py",
+  "api/superadmin/security.py",
+  "api/superadmin/security_infra.py",
+  "api/superadmin/system_health.py",
+  "api/superadmin/whitelabel.py",
+  "execution/tca.py"
+ ],
+ "tally": {
+  "claims-success": 21,
+  "delegates": 56,
+  "fabricates": 6,
+  "refuses": 14,
+  "unguarded": 1,
+  "unresolved": 2,
+  "writes-only": 9
+ },
+ "sites": [
+  {
+   "file": "ai/awareness/reviewed.py",
+   "line": 414,
+   "function": "get_tracker",
+   "var": "client",
+   "guard_line": 415,
+   "guard_test": "client is not None",
+   "guard_body": [
+    "RedisReviewStore(client)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 408,
+     "expr": "_tracker"
+    },
+    {
+     "line": 426,
+     "expr": "_tracker"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 408,
+     "expr": "_tracker"
+    },
+    {
+     "line": 426,
+     "expr": "_tracker"
+    }
+   ]
+  },
+  {
+   "file": "analysis/chart_analysis.py",
+   "line": 920,
+   "function": "cache_read",
+   "var": "client",
+   "guard_line": 921,
+   "guard_test": "not client",
+   "guard_body": [
+    "return None"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 922,
+     "expr": "None"
+    },
+    {
+     "line": 922,
+     "expr": "None"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 922,
+     "expr": "None"
+    },
+    {
+     "line": 924,
+     "expr": "json.loads(raw) if raw else None"
+    },
+    {
+     "line": 927,
+     "expr": "None"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 922,
+     "expr": "None"
+    },
+    {
+     "line": 922,
+     "expr": "None"
+    }
+   ]
+  },
+  {
+   "file": "analysis/chart_analysis.py",
+   "line": 951,
+   "function": "cache_write",
+   "var": "client",
+   "guard_line": 952,
+   "guard_test": "not client",
+   "guard_body": [
+    "return False"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 953,
+     "expr": "False"
+    },
+    {
+     "line": 953,
+     "expr": "False"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 945,
+     "expr": "False"
+    },
+    {
+     "line": 953,
+     "expr": "False"
+    },
+    {
+     "line": 955,
+     "expr": "True"
+    },
+    {
+     "line": 958,
+     "expr": "False"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 953,
+     "expr": "False"
+    },
+    {
+     "line": 953,
+     "expr": "False"
+    }
+   ]
+  },
+  {
+   "file": "api/ml.py",
+   "line": 1526,
+   "function": "rl_status",
+   "var": "rc",
+   "guard_line": 1527,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('rl:agent:status')",
+    "if raw:\n    agent_state = _json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 1541,
+     "expr": "{'status': agent_state.get('status', 'idle' if models else 'no_model'), 'episode': int(agent_state.get('episode', 0)), 'total_reward': float(agent_state.get('total_reward', 0.0)), 'win_rate': float(agent_state.get('win_rate', 0.0)), 'last_updated': last_updated, 'model_version': agent_state.get('model_version', latest_version), 'model_dir': _relative_model_dir(_MODEL_DIR), 'models': models, 'count': len(models)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 1541,
+     "expr": "{'status': agent_state.get('status', 'idle' if models else 'no_model'), 'episode': int(agent_state.get('episode', 0)), 'total_reward': float(agent_state.get('total_reward', 0.0)), 'win_rate': float(agent_state.get('win_rate', 0.0)), 'last_updated': last_updated, 'model_version': agent_state.get('model_version', latest_version), 'model_dir': _relative_model_dir(_MODEL_DIR), 'models': models, 'count': len(models)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/alerting.py",
+   "line": 57,
+   "function": "_load_alert_rules",
+   "var": "rc",
+   "guard_line": 58,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_RULES_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 61,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 61,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 61,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 61,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 65,
+     "expr": "[{'rule_id': 'ar_kill_switch', 'name': 'Kill Switch Activated', 'condition': 'kill_switch.active == true', 'severity': 'critical', 'enabled': True, 'channels': ['telegram', 'email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_drawdown_10', 'name': 'Portfolio Drawdown > 10%', 'condition': 'drawdown_pct > 0.10', 'severity': 'critical', 'enabled': True, 'channels': ['telegram', 'email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_error_rate', 'name': 'API Error Rate > 5%', 'condition': 'error_rate_pct > 5', 'severity': 'warning', 'enabled': True, 'channels': ['email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_redis_down', 'name': 'Redis Unavailable', 'condition': 'redis.status != ok', 'severity': 'critical', 'enabled': True, 'channels': ['telegram', 'email', 'pagerduty'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_ml_drift', 'name': 'ML Model Drift > 0.3', 'condition': 'ml.drift_score > 0.3', 'severity': 'warning', 'enabled': True, 'channels': ['email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 65,
+     "expr": "[{'rule_id': 'ar_kill_switch', 'name': 'Kill Switch Activated', 'condition': 'kill_switch.active == true', 'severity': 'critical', 'enabled': True, 'channels': ['telegram', 'email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_drawdown_10', 'name': 'Portfolio Drawdown > 10%', 'condition': 'drawdown_pct > 0.10', 'severity': 'critical', 'enabled': True, 'channels': ['telegram', 'email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_error_rate', 'name': 'API Error Rate > 5%', 'condition': 'error_rate_pct > 5', 'severity': 'warning', 'enabled': True, 'channels': ['email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_redis_down', 'name': 'Redis Unavailable', 'condition': 'redis.status != ok', 'severity': 'critical', 'enabled': True, 'channels': ['telegram', 'email', 'pagerduty'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}, {'rule_id': 'ar_ml_drift', 'name': 'ML Model Drift > 0.3', 'condition': 'ml.drift_score > 0.3', 'severity': 'warning', 'enabled': True, 'channels': ['email'], 'last_fired': None, 'fire_count': 0, 'created_at': _utcnow().isoformat()}]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/alerting.py",
+   "line": 128,
+   "function": "_save_alert_rules",
+   "var": "rc",
+   "guard_line": 129,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_RULES_KEY, json.dumps(rules), ex=86400 * 90)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/alerting.py",
+   "line": 148,
+   "function": "_append_alert_history",
+   "var": "rc",
+   "guard_line": 149,
+   "guard_test": "not rc",
+   "guard_body": [
+    "logger.warning('Alert history write skipped: no Redis client')",
+    "return False"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 151,
+     "expr": "False"
+    },
+    {
+     "line": 151,
+     "expr": "False"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 151,
+     "expr": "False"
+    },
+    {
+     "line": 157,
+     "expr": "False"
+    },
+    {
+     "line": 172,
+     "expr": "True"
+    },
+    {
+     "line": 175,
+     "expr": "False"
+    },
+    {
+     "line": 176,
+     "expr": "False"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 151,
+     "expr": "False"
+    },
+    {
+     "line": 151,
+     "expr": "False"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/alerting.py",
+   "line": 192,
+   "function": "_read_alert_history",
+   "var": "rc",
+   "guard_line": 193,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "if (os.getenv('REDIS_URL', '') or '').strip():\n    return ([], 'redis_unreachable')",
+    "return ([], 'redis_not_configured')"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 200,
+     "expr": "([], 'redis_unreachable')"
+    },
+    {
+     "line": 200,
+     "expr": "([], 'redis_unreachable')"
+    },
+    {
+     "line": 200,
+     "expr": "([], 'redis_unreachable')"
+    },
+    {
+     "line": 201,
+     "expr": "([], 'redis_not_configured')"
+    },
+    {
+     "line": 201,
+     "expr": "([], 'redis_not_configured')"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 200,
+     "expr": "([], 'redis_unreachable')"
+    },
+    {
+     "line": 201,
+     "expr": "([], 'redis_not_configured')"
+    },
+    {
+     "line": 211,
+     "expr": "([], 'redis_substitute_not_connected')"
+    },
+    {
+     "line": 215,
+     "expr": "([], 'history_store_unreadable')"
+    },
+    {
+     "line": 217,
+     "expr": "([], None)"
+    },
+    {
+     "line": 223,
+     "expr": "([], 'history_corrupt')"
+    },
+    {
+     "line": 225,
+     "expr": "([], 'history_not_a_list')"
+    },
+    {
+     "line": 226,
+     "expr": "([e for e in entries if isinstance(e, dict)], None)"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 200,
+     "expr": "([], 'redis_unreachable')"
+    },
+    {
+     "line": 200,
+     "expr": "([], 'redis_unreachable')"
+    },
+    {
+     "line": 200,
+     "expr": "([], 'redis_unreachable')"
+    },
+    {
+     "line": 201,
+     "expr": "([], 'redis_not_configured')"
+    },
+    {
+     "line": 201,
+     "expr": "([], 'redis_not_configured')"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/alerting.py",
+   "line": 511,
+   "function": "_write_alert_history_entry",
+   "var": "rc",
+   "guard_line": 516,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "if (os.getenv('REDIS_URL', '') or '').strip():\n    return (None, 'redis_unreachable')",
+    "return (None, 'redis_not_configured')"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 518,
+     "expr": "(None, 'redis_unreachable')"
+    },
+    {
+     "line": 518,
+     "expr": "(None, 'redis_unreachable')"
+    },
+    {
+     "line": 518,
+     "expr": "(None, 'redis_unreachable')"
+    },
+    {
+     "line": 519,
+     "expr": "(None, 'redis_not_configured')"
+    },
+    {
+     "line": 519,
+     "expr": "(None, 'redis_not_configured')"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 514,
+     "expr": "(None, 'history_store_unreadable')"
+    },
+    {
+     "line": 518,
+     "expr": "(None, 'redis_unreachable')"
+    },
+    {
+     "line": 519,
+     "expr": "(None, 'redis_not_configured')"
+    },
+    {
+     "line": 525,
+     "expr": "(None, 'redis_substitute_not_connected')"
+    },
+    {
+     "line": 530,
+     "expr": "(None, 'history_store_unreadable')"
+    },
+    {
+     "line": 539,
+     "expr": "(None, 'unknown_incident')"
+    },
+    {
+     "line": 544,
+     "expr": "(None, 'history_corrupt')"
+    },
+    {
+     "line": 547,
+     "expr": "(None, 'history_not_a_list')"
+    },
+    {
+     "line": 562,
+     "expr": "(None, 'unknown_incident')"
+    },
+    {
+     "line": 567,
+     "expr": "(updated, None)"
+    },
+    {
+     "line": 574,
+     "expr": "(None, 'history_write_failed')"
+    },
+    {
+     "line": 576,
+     "expr": "(None, 'history_write_conflict')"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 518,
+     "expr": "(None, 'redis_unreachable')"
+    },
+    {
+     "line": 518,
+     "expr": "(None, 'redis_unreachable')"
+    },
+    {
+     "line": 518,
+     "expr": "(None, 'redis_unreachable')"
+    },
+    {
+     "line": 519,
+     "expr": "(None, 'redis_not_configured')"
+    },
+    {
+     "line": 519,
+     "expr": "(None, 'redis_not_configured')"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 81,
+   "function": "_load_config",
+   "var": "rc",
+   "guard_line": 82,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_REDIS_CONFIG_KEY)",
+    "if raw:\n    return {**_DEFAULT_CONFIG, **json.loads(raw)}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 85,
+     "expr": "{**_DEFAULT_CONFIG, **json.loads(raw)}"
+    },
+    {
+     "line": 85,
+     "expr": "{**_DEFAULT_CONFIG, **json.loads(raw)}"
+    },
+    {
+     "line": 85,
+     "expr": "{**_DEFAULT_CONFIG, **json.loads(raw)}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 85,
+     "expr": "{**_DEFAULT_CONFIG, **json.loads(raw)}"
+    },
+    {
+     "line": 92,
+     "expr": "{**_DEFAULT_CONFIG, **json.loads(_CONFIG_PATH.read_text())}"
+    },
+    {
+     "line": 96,
+     "expr": "dict(_DEFAULT_CONFIG)"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 92,
+     "expr": "{**_DEFAULT_CONFIG, **json.loads(_CONFIG_PATH.read_text())}"
+    },
+    {
+     "line": 96,
+     "expr": "dict(_DEFAULT_CONFIG)"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 111,
+   "function": "_save_config",
+   "var": "rc",
+   "guard_line": 112,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_REDIS_CONFIG_KEY, json.dumps(cfg))"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 185,
+   "function": "get_auto_healing_status",
+   "var": "rc",
+   "guard_line": 186,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('security:self_healer:status')",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 189,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 189,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 189,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 170,
+     "expr": "{'running': h._running, 'baseline_files': len(h._baseline), 'drift_events': len(h._drift_events), 'patches_applied': applied, 'patches_failed': failed, 'last_scan': last_scan}"
+    },
+    {
+     "line": 189,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 193,
+     "expr": "{'running': False, 'baseline_files': 0, 'drift_events': 0, 'patches_applied': 0, 'patches_failed': 0, 'last_scan': None}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 170,
+     "expr": "{'running': h._running, 'baseline_files': len(h._baseline), 'drift_events': len(h._drift_events), 'patches_applied': applied, 'patches_failed': failed, 'last_scan': last_scan}"
+    },
+    {
+     "line": 193,
+     "expr": "{'running': False, 'baseline_files': 0, 'drift_events': 0, 'patches_applied': 0, 'patches_failed': 0, 'last_scan': None}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 316,
+   "function": "get_drift_history",
+   "var": "rc",
+   "guard_line": 317,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('heal:drift_events')",
+    "if raw:\n    events = json.loads(raw)[-limit:]\n    return {'events': events, 'total': len(events)}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 321,
+     "expr": "{'events': events, 'total': len(events)}"
+    },
+    {
+     "line": 321,
+     "expr": "{'events': events, 'total': len(events)}"
+    },
+    {
+     "line": 321,
+     "expr": "{'events': events, 'total': len(events)}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 309,
+     "expr": "{'events': events, 'total': len(get_healer()._drift_events)}"
+    },
+    {
+     "line": 321,
+     "expr": "{'events': events, 'total': len(events)}"
+    },
+    {
+     "line": 324,
+     "expr": "{'events': [], 'total': 0}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 309,
+     "expr": "{'events': events, 'total': len(get_healer()._drift_events)}"
+    },
+    {
+     "line": 324,
+     "expr": "{'events': [], 'total': 0}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 343,
+   "function": "get_patch_history",
+   "var": "rc",
+   "guard_line": 344,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.lrange('heal:patch_history', -limit, -1)",
+    "patches = [json.loads(r) for r in raw]",
+    "return {'patches': patches, 'total': len(patches)}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 347,
+     "expr": "{'patches': patches, 'total': len(patches)}"
+    },
+    {
+     "line": 347,
+     "expr": "{'patches': patches, 'total': len(patches)}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 337,
+     "expr": "{'patches': patches, 'total': len(get_healer()._patch_history)}"
+    },
+    {
+     "line": 347,
+     "expr": "{'patches': patches, 'total': len(patches)}"
+    },
+    {
+     "line": 350,
+     "expr": "{'patches': [], 'total': 0}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 337,
+     "expr": "{'patches': patches, 'total': len(get_healer()._patch_history)}"
+    },
+    {
+     "line": 350,
+     "expr": "{'patches': [], 'total': 0}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 435,
+   "function": "get_pending_approval",
+   "var": "rc",
+   "guard_line": 436,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.lrange('heal:pending_approval', 0, -1)",
+    "return {'patches': [json.loads(r) for r in raw]}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 438,
+     "expr": "{'patches': [json.loads(r) for r in raw]}"
+    },
+    {
+     "line": 438,
+     "expr": "{'patches': [json.loads(r) for r in raw]}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 438,
+     "expr": "{'patches': [json.loads(r) for r in raw]}"
+    },
+    {
+     "line": 441,
+     "expr": "{'patches': []}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 441,
+     "expr": "{'patches': []}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 453,
+   "function": "get_audit_log",
+   "var": "rc",
+   "guard_line": 454,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.lrange('heal:audit_log', -limit, -1)",
+    "return {'entries': [json.loads(r) for r in raw]}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 456,
+     "expr": "{'entries': [json.loads(r) for r in raw]}"
+    },
+    {
+     "line": 456,
+     "expr": "{'entries': [json.loads(r) for r in raw]}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 456,
+     "expr": "{'entries': [json.loads(r) for r in raw]}"
+    },
+    {
+     "line": 459,
+     "expr": "{'entries': []}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 459,
+     "expr": "{'entries': []}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/auto_healing.py",
+   "line": 485,
+   "function": "approve_patch",
+   "var": "rc",
+   "guard_line": 486,
+   "guard_test": "rc",
+   "guard_body": [
+    "entries = rc.lrange('heal:pending_approval', 0, -1)",
+    "if patch_index < 0 or patch_index >= len(entries):\n    return {'ok': False, 'error': 'Invalid patch index'}",
+    "raw = entries[patch_index]",
+    "try:\n    record = json.loads(raw)\nexcept (TypeError, json.JSONDecodeError):\n    return {'ok': False, 'error': 'Pending patch is not valid JSON'}",
+    "if not isinstance(record, dict):\n    return {'ok': False, 'error': 'Pending patch has an invalid shape'}",
+    "subject = str(getattr(user, 'sub', '') or '').strip()",
+    "role = str(getattr(user, 'role', '') or 'superadmin').strip()",
+    "if not subject:\n    return {'ok': False, 'error': 'Authenticated subject is required'}",
+    "record.pop('_sig', None)",
+    "record['signed'] = False",
+    "record['status'] = 'pending'",
+    "record['origin'] = record.get('origin') or 'self_healer'",
+    "record['kind'] = 'repair'",
+    "record['requires_quorum'] = True",
+    "approvals = [a for a in list(record.get('approvals') or []) if isinstance(a, dict) and a.get('approver')]",
+    "if not any((a.get('approver') == subject for a in approvals)):\n    approvals.append({'approver': subject, 'approver_role': role, 'decision': 'approve', 'at': _utcnow().isoformat()})",
+    "record['approvals'] = approvals",
+    "rc.rpush('fixes:queue', json.dumps(record))",
+    "rc.lrem('heal:pending_approval', 1, raw)",
+    "return {'ok': True, 'status': 'awaiting_second_approval', 'approved_at': _utcnow().isoformat(), 'approvals': approvals, 'next': '/api/security/fixes/approve'}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 489,
+     "expr": "{'ok': False, 'error': 'Invalid patch index'}"
+    },
+    {
+     "line": 489,
+     "expr": "{'ok': False, 'error': 'Invalid patch index'}"
+    },
+    {
+     "line": 489,
+     "expr": "{'ok': False, 'error': 'Invalid patch index'}"
+    },
+    {
+     "line": 495,
+     "expr": "{'ok': False, 'error': 'Pending patch is not valid JSON'}"
+    },
+    {
+     "line": 495,
+     "expr": "{'ok': False, 'error': 'Pending patch is not valid JSON'}"
+    },
+    {
+     "line": 495,
+     "expr": "{'ok': False, 'error': 'Pending patch is not valid JSON'}"
+    },
+    {
+     "line": 495,
+     "expr": "{'ok': False, 'error': 'Pending patch is not valid JSON'}"
+    },
+    {
+     "line": 498,
+     "expr": "{'ok': False, 'error': 'Pending patch has an invalid shape'}"
+    },
+    {
+     "line": 498,
+     "expr": "{'ok': False, 'error': 'Pending patch has an invalid shape'}"
+    },
+    {
+     "line": 498,
+     "expr": "{'ok': False, 'error': 'Pending patch has an invalid shape'}"
+    },
+    {
+     "line": 503,
+     "expr": "{'ok': False, 'error': 'Authenticated subject is required'}"
+    },
+    {
+     "line": 503,
+     "expr": "{'ok': False, 'error': 'Authenticated subject is required'}"
+    },
+    {
+     "line": 503,
+     "expr": "{'ok': False, 'error': 'Authenticated subject is required'}"
+    },
+    {
+     "line": 531,
+     "expr": "{'ok': True, 'status': 'awaiting_second_approval', 'approved_at': _utcnow().isoformat(), 'approvals': approvals, 'next': '/api/security/fixes/approve'}"
+    },
+    {
+     "line": 531,
+     "expr": "{'ok': True, 'status': 'awaiting_second_approval', 'approved_at': _utcnow().isoformat(), 'approvals': approvals, 'next': '/api/security/fixes/approve'}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 489,
+     "expr": "{'ok': False, 'error': 'Invalid patch index'}"
+    },
+    {
+     "line": 495,
+     "expr": "{'ok': False, 'error': 'Pending patch is not valid JSON'}"
+    },
+    {
+     "line": 498,
+     "expr": "{'ok': False, 'error': 'Pending patch has an invalid shape'}"
+    },
+    {
+     "line": 503,
+     "expr": "{'ok': False, 'error': 'Authenticated subject is required'}"
+    },
+    {
+     "line": 531,
+     "expr": "{'ok': True, 'status': 'awaiting_second_approval', 'approved_at': _utcnow().isoformat(), 'approvals': approvals, 'next': '/api/security/fixes/approve'}"
+    },
+    {
+     "line": 540,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 541,
+     "expr": "{'ok': False, 'error': 'Redis unavailable'}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 540,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 541,
+     "expr": "{'ok': False, 'error': 'Redis unavailable'}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/broker_management.py",
+   "line": 78,
+   "function": "get_broker_health",
+   "var": "rc",
+   "guard_line": 79,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_BROKER_HEALTH_KEY)",
+    "if raw:\n    brokers = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 129,
+     "expr": "{'brokers': brokers, 'total': len(brokers)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 129,
+     "expr": "{'brokers': brokers, 'total': len(brokers)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/broker_management.py",
+   "line": 237,
+   "function": "get_broker_routing",
+   "var": "rc",
+   "guard_line": 238,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_BROKER_ROUTING_KEY)",
+    "if raw:\n    config = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 255,
+     "expr": "config"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 255,
+     "expr": "config"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/broker_management.py",
+   "line": 266,
+   "function": "update_broker_routing",
+   "var": "rc",
+   "guard_line": 267,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_BROKER_ROUTING_KEY)",
+    "config = json.loads(raw) if raw else {}",
+    "config.update(body)",
+    "rc.set(_BROKER_ROUTING_KEY, json.dumps(config), ex=86400 * 30)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 273,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 275,
+     "expr": "{'ok': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 273,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 275,
+     "expr": "{'ok': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/compliance.py",
+   "line": 157,
+   "function": "_load_aml_alerts",
+   "var": "rc",
+   "guard_line": 158,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_AML_ALERTS_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 161,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 161,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 161,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 161,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 164,
+     "expr": "[]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "fabricates",
+   "absent_path_returns": [
+    {
+     "line": 164,
+     "expr": "[]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/compliance.py",
+   "line": 171,
+   "function": "_save_aml_alerts",
+   "var": "rc",
+   "guard_line": 172,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_AML_ALERTS_KEY, json.dumps(alerts), ex=86400 * 30)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/compliance.py",
+   "line": 274,
+   "function": "_load_sanctions",
+   "var": "rc",
+   "guard_line": 275,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_SANCTIONS_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 278,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 278,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 278,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 278,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 281,
+     "expr": "[]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "fabricates",
+   "absent_path_returns": [
+    {
+     "line": 281,
+     "expr": "[]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/compliance.py",
+   "line": 346,
+   "function": "clear_sanctions_hit",
+   "var": "rc",
+   "guard_line": 347,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_SANCTIONS_KEY, json.dumps(hits), ex=86400 * 30)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 352,
+     "expr": "{'ok': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 352,
+     "expr": "{'ok': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/compliance.py",
+   "line": 368,
+   "function": "get_regulatory_reports",
+   "var": "rc",
+   "guard_line": 369,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_REG_REPORTS_KEY)",
+    "if raw:\n    reports = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 375,
+     "expr": "{'reports': reports}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 375,
+     "expr": "{'reports': reports}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/compliance.py",
+   "line": 400,
+   "function": "trigger_regulatory_report",
+   "var": "rc",
+   "guard_line": 401,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_REG_REPORTS_KEY)",
+    "reports = json.loads(raw) if raw else []",
+    "reports.insert(0, report)",
+    "rc.set(_REG_REPORTS_KEY, json.dumps(reports[:100]), ex=86400 * 90)",
+    "report['status'] = 'completed'",
+    "report['generated_at'] = _utcnow().isoformat()",
+    "report['size_kb'] = 42",
+    "report['download_url'] = f'/api/superadmin/compliance/regulatory/reports/{report_id}/download'",
+    "reports[0] = report",
+    "rc.set(_REG_REPORTS_KEY, json.dumps(reports[:100]), ex=86400 * 90)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 416,
+     "expr": "{'ok': True, 'report_id': report_id, 'report': report}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 416,
+     "expr": "{'ok': True, 'report_id': report_id, 'report': report}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/diagnostics.py",
+   "line": 126,
+   "function": "_load_report_from_redis",
+   "var": "rc",
+   "guard_line": 127,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_REDIS_REPORT_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 130,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 130,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 130,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 130,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 133,
+     "expr": "None"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 133,
+     "expr": "None"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/diagnostics.py",
+   "line": 141,
+   "function": "_load_remediation_log_from_redis",
+   "var": "rc",
+   "guard_line": 142,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_REDIS_REMEDIATION_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 145,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 145,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 145,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 145,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 148,
+     "expr": "[]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "fabricates",
+   "absent_path_returns": [
+    {
+     "line": 148,
+     "expr": "[]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/feature_flags.py",
+   "line": 78,
+   "function": "get_user_flag_overrides",
+   "var": "rc",
+   "guard_line": 79,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.hgetall(f'feature_flags:user:{target_user_id}')",
+    "for flag, val in raw.items():\n    overrides.append({'flag': flag.decode() if isinstance(flag, bytes) else flag, 'enabled': val in (b'1', '1', True)})"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 90,
+     "expr": "{'overrides': overrides}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 90,
+     "expr": "{'overrides': overrides}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/feature_flags.py",
+   "line": 103,
+   "function": "set_user_flag_override",
+   "var": "rc",
+   "guard_line": 104,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.hset(f'feature_flags:user:{target_user_id}', flag_name, '1' if body.enabled else '0')"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 109,
+     "expr": "{'ok': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 109,
+     "expr": "{'ok': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/gdpr.py",
+   "line": 44,
+   "function": "_load_gdpr_requests",
+   "var": "rc",
+   "guard_line": 45,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_GDPR_REQUESTS_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 48,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 48,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 48,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 48,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 51,
+     "expr": "[]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "fabricates",
+   "absent_path_returns": [
+    {
+     "line": 51,
+     "expr": "[]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/gdpr.py",
+   "line": 58,
+   "function": "_save_gdpr_requests",
+   "var": "rc",
+   "guard_line": 59,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_GDPR_REQUESTS_KEY, json.dumps(reqs), ex=86400 * 365)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/gdpr.py",
+   "line": 290,
+   "function": "get_retention_policies",
+   "var": "rc",
+   "guard_line": 291,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_RETENTION_KEY)",
+    "if raw:\n    policies.update(json.loads(raw))"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 297,
+     "expr": "{'policies': policies}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 297,
+     "expr": "{'policies': policies}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/gdpr.py",
+   "line": 308,
+   "function": "update_retention_policies",
+   "var": "rc",
+   "guard_line": 309,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_RETENTION_KEY)",
+    "policies = json.loads(raw) if raw else _DEFAULT_RETENTION.copy()",
+    "policies.update({k: v for k, v in body.items() if isinstance(v, int)})",
+    "rc.set(_RETENTION_KEY, json.dumps(policies), ex=86400 * 365)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 315,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 317,
+     "expr": "{'ok': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 315,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 317,
+     "expr": "{'ok': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/infrastructure.py",
+   "line": 139,
+   "function": "get_infra_health",
+   "var": "rc",
+   "guard_line": 140,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.ping()",
+    "results['redis'] = {'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2)}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 156,
+     "expr": "{'overall': overall, 'components': results, 'checked_at': _utcnow(), 'cpu_pct': _get_cpu_pct(), 'mem_pct': _get_mem_pct()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 156,
+     "expr": "{'overall': overall, 'components': results, 'checked_at': _utcnow(), 'cpu_pct': _get_cpu_pct(), 'mem_pct': _get_mem_pct()}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/infrastructure.py",
+   "line": 170,
+   "function": "get_cache_stats",
+   "var": "rc",
+   "guard_line": 171,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "return {'available': False, 'mode': 'none'}"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 172,
+     "expr": "{'available': False, 'mode': 'none'}"
+    },
+    {
+     "line": 172,
+     "expr": "{'available': False, 'mode': 'none'}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 172,
+     "expr": "{'available': False, 'mode': 'none'}"
+    },
+    {
+     "line": 179,
+     "expr": "{'available': True, 'mode': mode, 'hit_rate_pct': round(info.get('keyspace_hits', 0) / max(info.get('keyspace_hits', 0) + info.get('keyspace_misses', 1), 1) * 100, 2), 'total_keys': sum((v.get('keys', 0) for k, v in info.items() if k.startswith('db') and isinstance(v, dict))), 'memory_used_mb': round(info.get('used_memory', 0) / 1048576, 2), 'evictions': info.get('evicted_keys', 0), 'connected_clients': info.get('connected_clients', 0), 'ops_per_sec': info.get('instantaneous_ops_per_sec', 0), 'uptime_seconds': info.get('uptime_in_seconds', 0), 'redis_version': info.get('redis_version', 'unknown')}"
+    },
+    {
+     "line": 196,
+     "expr": "{'available': False, 'error': safe_error(exc)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 172,
+     "expr": "{'available': False, 'mode': 'none'}"
+    },
+    {
+     "line": 172,
+     "expr": "{'available': False, 'mode': 'none'}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/infrastructure.py",
+   "line": 204,
+   "function": "flush_cache",
+   "var": "rc",
+   "guard_line": 205,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "return {'ok': False, 'detail': 'Redis not available'}"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 206,
+     "expr": "{'ok': False, 'detail': 'Redis not available'}"
+    },
+    {
+     "line": 206,
+     "expr": "{'ok': False, 'detail': 'Redis not available'}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 206,
+     "expr": "{'ok': False, 'detail': 'Redis not available'}"
+    },
+    {
+     "line": 209,
+     "expr": "{'ok': True, 'flushed_at': _utcnow()}"
+    },
+    {
+     "line": 211,
+     "expr": "{'ok': False, 'detail': safe_error(exc)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 206,
+     "expr": "{'ok': False, 'detail': 'Redis not available'}"
+    },
+    {
+     "line": 206,
+     "expr": "{'ok': False, 'detail': 'Redis not available'}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/infrastructure.py",
+   "line": 269,
+   "function": "get_queue_stats",
+   "var": "rc",
+   "guard_line": 270,
+   "guard_test": "rc",
+   "guard_body": [
+    "redis_available = True",
+    "queue_names = ['default', 'trading', 'ml', 'notifications', 'reports']",
+    "for qname in queue_names:\n    pending = rc.llen(f'celery:{qname}') or 0\n    processing = rc.llen(f'celery:{qname}:unacked') or 0\n    failed = rc.llen(f'celery:{qname}:failed') or 0\n    queues.append({'name': qname, 'pending': pending, 'processing': processing, 'failed': failed, 'workers': 0})"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 295,
+     "expr": "{'queues': queues, 'redis_available': redis_available, 'total_pending': sum((q['pending'] for q in queues)), 'total_processing': sum((q['processing'] for q in queues))}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 295,
+     "expr": "{'queues': queues, 'redis_available': redis_available, 'total_pending': sum((q['pending'] for q in queues)), 'total_processing': sum((q['processing'] for q in queues))}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/logs.py",
+   "line": 74,
+   "function": "get_logs",
+   "var": "rc",
+   "guard_line": 75,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.lrange('app:logs', 0, limit - 1)",
+    "for item in raw:\n    try:\n        entry = _normalise_entry(_json.loads(item))\n        if level and entry.get('level') != level:\n            continue\n        if logger_name and logger_name.lower() not in entry.get('logger', '').lower():\n            continue\n        if search and search.lower() not in entry.get('message', '').lower():\n            continue\n        entries.append(entry)\n    except Exception:\n        logger.debug('Suppressed exception (no detail) in %s', __name__)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 125,
+     "expr": "{'logs': entries}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 125,
+     "expr": "{'logs': entries}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/ml_ai.py",
+   "line": 55,
+   "function": "_live_drift_score",
+   "var": "rc",
+   "guard_line": 56,
+   "guard_test": "not rc",
+   "guard_body": [
+    "logger.warning('drift score unmeasured: no Redis client \u2014 the drift monitor cannot be read')",
+    "return None"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 58,
+     "expr": "None"
+    },
+    {
+     "line": 58,
+     "expr": "None"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 58,
+     "expr": "None"
+    },
+    {
+     "line": 62,
+     "expr": "None"
+    },
+    {
+     "line": 66,
+     "expr": "None"
+    },
+    {
+     "line": 69,
+     "expr": "None"
+    },
+    {
+     "line": 73,
+     "expr": "None"
+    },
+    {
+     "line": 74,
+     "expr": "value"
+    },
+    {
+     "line": 80,
+     "expr": "None"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 58,
+     "expr": "None"
+    },
+    {
+     "line": 58,
+     "expr": "None"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 118,
+   "function": "_append_nuclear_log",
+   "var": "rc",
+   "guard_line": 119,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_NUCLEAR_LOG_KEY)",
+    "log = json.loads(raw) if raw else []",
+    "log.insert(0, {'event': event, 'detail': detail, 'actor': actor, 'timestamp': _utcnow().isoformat()})",
+    "rc.set(_NUCLEAR_LOG_KEY, json.dumps(log[:200]), ex=86400 * 90)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 156,
+   "function": "get_nuclear_status",
+   "var": "rc",
+   "guard_line": 157,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_HEDGE_STATE_KEY)",
+    "if raw:\n    hedge_data = json.loads(raw)\n    hedge_active = hedge_data.get('active', False)\n    hedge_params = hedge_data.get('params', {})"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 179,
+     "expr": "{'kill_switch_active': kill_switch_active, 'kill_switch_reason': kill_switch_reason, 'hedge_active': hedge_active, 'hedge_params': hedge_params, 'risk_override_active': bool(risk_override), 'risk_override': risk_override, 'checked_at': _utcnow().isoformat()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 179,
+     "expr": "{'kill_switch_active': kill_switch_active, 'kill_switch_reason': kill_switch_reason, 'hedge_active': hedge_active, 'hedge_params': hedge_params, 'risk_override_active': bool(risk_override), 'risk_override': risk_override, 'checked_at': _utcnow().isoformat()}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 171,
+   "function": "get_nuclear_status",
+   "var": "rc",
+   "guard_line": 172,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('superadmin:nuclear:risk_override')",
+    "if raw:\n    risk_override = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 179,
+     "expr": "{'kill_switch_active': kill_switch_active, 'kill_switch_reason': kill_switch_reason, 'hedge_active': hedge_active, 'hedge_params': hedge_params, 'risk_override_active': bool(risk_override), 'risk_override': risk_override, 'checked_at': _utcnow().isoformat()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 179,
+     "expr": "{'kill_switch_active': kill_switch_active, 'kill_switch_reason': kill_switch_reason, 'hedge_active': hedge_active, 'hedge_params': hedge_params, 'risk_override_active': bool(risk_override), 'risk_override': risk_override, 'checked_at': _utcnow().isoformat()}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 243,
+   "function": "nuclear_halt",
+   "var": "rc",
+   "guard_line": 244,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "legs['propagation'] = 'no_client'",
+    "warnings.append('No Redis client \u2014 the halt did NOT propagate. Other pods are still trading.')",
+    "logger.error('nuclear_halt: no Redis client; halt did NOT propagate to other pods')"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 227,
+     "expr": "raise AttributeError('kill switch exposes neither activate() nor enable()')"
+    },
+    {
+     "line": 282,
+     "expr": "raise HTTPException(status_code=500, detail={'message': 'EMERGENCY HALT FAILED \u2014 nothing was halted. Stop trading manually.', 'legs': legs, 'warnings': warnings})"
+    },
+    {
+     "line": 291,
+     "expr": "{'ok': local_halted and propagated, 'kill_switch_active': anything_halted, 'reason': reason, 'legs': legs, 'warnings': warnings}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "unresolved",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 337,
+   "function": "nuclear_resume",
+   "var": "rc",
+   "guard_line": 338,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "legs['propagation'] = 'no_client'",
+    "warnings.append('No Redis client \u2014 other pods remain halted.')",
+    "logger.error('nuclear_resume: no Redis client; other pods remain halted')"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 325,
+     "expr": "raise AttributeError('kill switch exposes neither deactivate() nor disable()')"
+    },
+    {
+     "line": 369,
+     "expr": "{'ok': local_cleared and propagated, 'kill_switch_active': not (local_cleared and propagated), 'legs': legs, 'warnings': warnings}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "unresolved",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 385,
+   "function": "activate_hedge",
+   "var": "rc",
+   "guard_line": 386,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_HEDGE_STATE_KEY, json.dumps({'active': True, 'params': body, 'activated_at': _utcnow().isoformat(), 'activated_by': user.sub}), ex=86400)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 408,
+     "expr": "{'ok': True, 'hedge_active': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 408,
+     "expr": "{'ok': True, 'hedge_active': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 418,
+   "function": "deactivate_hedge",
+   "var": "rc",
+   "guard_line": 419,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_HEDGE_STATE_KEY, json.dumps({'active': False}), ex=86400)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 434,
+     "expr": "{'ok': True, 'hedge_active': False}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 434,
+     "expr": "{'ok': True, 'hedge_active': False}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 446,
+   "function": "max_risk_override",
+   "var": "rc",
+   "guard_line": 447,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set('superadmin:nuclear:risk_override', json.dumps(override), ex=3600)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 466,
+     "expr": "{'ok': True, 'override': override}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 466,
+     "expr": "{'ok': True, 'override': override}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/nuclear_controls.py",
+   "line": 477,
+   "function": "get_nuclear_log",
+   "var": "rc",
+   "guard_line": 478,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_NUCLEAR_LOG_KEY)",
+    "if raw:\n    log = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 484,
+     "expr": "{'log': log, 'total': len(log)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 484,
+     "expr": "{'log': log, 'total': len(log)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/overview.py",
+   "line": 130,
+   "function": "get_overview",
+   "var": "rc",
+   "guard_line": 131,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('ml:model:accuracy')",
+    "if raw:\n    overview['ml_model_accuracy'] = round(float(_json.loads(raw)), 4)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 105,
+     "expr": "out"
+    },
+    {
+     "line": 226,
+     "expr": "(psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent)"
+    },
+    {
+     "line": 252,
+     "expr": "overview"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 105,
+     "expr": "out"
+    },
+    {
+     "line": 226,
+     "expr": "(psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent)"
+    },
+    {
+     "line": 252,
+     "expr": "overview"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/overview.py",
+   "line": 160,
+   "function": "get_overview",
+   "var": "rc",
+   "guard_line": 161,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('metrics:request_stats')",
+    "if raw:\n    stats = _json.loads(raw)\n    overview['error_rate_pct'] = round(float(stats.get('error_rate_pct', 0.0)), 3)\n    overview['avg_response_ms'] = int(stats.get('avg_response_ms', 0))"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 105,
+     "expr": "out"
+    },
+    {
+     "line": 226,
+     "expr": "(psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent)"
+    },
+    {
+     "line": 252,
+     "expr": "overview"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 105,
+     "expr": "out"
+    },
+    {
+     "line": 226,
+     "expr": "(psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent)"
+    },
+    {
+     "line": 252,
+     "expr": "overview"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/overview.py",
+   "line": 213,
+   "function": "get_overview",
+   "var": "rc",
+   "guard_line": 214,
+   "guard_test": "rc",
+   "guard_body": [
+    "info = rc.info('memory')",
+    "overview['redis_memory_mb'] = round(info.get('used_memory', 0) / 1048576, 1)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 105,
+     "expr": "out"
+    },
+    {
+     "line": 226,
+     "expr": "(psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent)"
+    },
+    {
+     "line": 252,
+     "expr": "overview"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 105,
+     "expr": "out"
+    },
+    {
+     "line": 226,
+     "expr": "(psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent)"
+    },
+    {
+     "line": 252,
+     "expr": "overview"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/platform.py",
+   "line": 591,
+   "function": "broadcast_message",
+   "var": "rc",
+   "guard_line": 592,
+   "guard_test": "rc",
+   "guard_body": [
+    "msg = {'title': body.title, 'body': body.body, 'type': body.type, 'ts': _utcnow().isoformat()}",
+    "rc.lpush('platform:broadcasts', json.dumps(msg))",
+    "rc.ltrim('platform:broadcasts', 0, 49)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 598,
+     "expr": "{'ok': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 598,
+     "expr": "{'ok': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/platform.py",
+   "line": 759,
+   "function": "get_engine_status",
+   "var": "rc",
+   "guard_line": 760,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('engine:last_signal_at')",
+    "if raw:\n    result['last_signal_at'] = raw.decode() if isinstance(raw, bytes) else raw"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 767,
+     "expr": "result"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 767,
+     "expr": "result"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/platform.py",
+   "line": 1084,
+   "function": "get_engine_metrics",
+   "var": "rc",
+   "guard_line": 1085,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('engine:execution_stats')",
+    "if raw:\n    stats = _json.loads(raw)\n    metrics['avg_execution_ms'] = int(stats.get('avg_execution_ms', 0))\n    if 'rejected_orders' in stats:\n        metrics['rejected_orders'] = int(stats['rejected_orders'])"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 1096,
+     "expr": "metrics"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 1096,
+     "expr": "metrics"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/rate_limiting.py",
+   "line": 42,
+   "function": "_load_rules",
+   "var": "rc",
+   "guard_line": 43,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_RULES_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 46,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 46,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 46,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 46,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 50,
+     "expr": "[{'rule_id': 'rl_auth', 'endpoint': '/api/auth/*', 'limit': 10, 'window_seconds': 60, 'scope': 'per_ip', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_trade', 'endpoint': '/api/trading/*', 'limit': 100, 'window_seconds': 60, 'scope': 'per_user', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_global', 'endpoint': '/api/*', 'limit': 1000, 'window_seconds': 60, 'scope': 'global', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_superadmin', 'endpoint': '/api/superadmin/*', 'limit': 200, 'window_seconds': 60, 'scope': 'per_user', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_ws', 'endpoint': '/ws/*', 'limit': 50, 'window_seconds': 60, 'scope': 'per_ip', 'enabled': True, 'current_hits': 0}]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 50,
+     "expr": "[{'rule_id': 'rl_auth', 'endpoint': '/api/auth/*', 'limit': 10, 'window_seconds': 60, 'scope': 'per_ip', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_trade', 'endpoint': '/api/trading/*', 'limit': 100, 'window_seconds': 60, 'scope': 'per_user', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_global', 'endpoint': '/api/*', 'limit': 1000, 'window_seconds': 60, 'scope': 'global', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_superadmin', 'endpoint': '/api/superadmin/*', 'limit': 200, 'window_seconds': 60, 'scope': 'per_user', 'enabled': True, 'current_hits': 0}, {'rule_id': 'rl_ws', 'endpoint': '/ws/*', 'limit': 50, 'window_seconds': 60, 'scope': 'per_ip', 'enabled': True, 'current_hits': 0}]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/rate_limiting.py",
+   "line": 103,
+   "function": "_save_rules",
+   "var": "rc",
+   "guard_line": 104,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_RULES_KEY, json.dumps(rules), ex=86400 * 30)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/rate_limiting.py",
+   "line": 120,
+   "function": "get_rate_limit_rules",
+   "var": "rc",
+   "guard_line": 121,
+   "guard_test": "rc",
+   "guard_body": [
+    "for rule in rules:\n    key = f\"{_HITS_PREFIX}{rule['rule_id']}\"\n    val = rc.get(key)\n    rule['current_hits'] = int(val) if val else 0"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 128,
+     "expr": "{'rules': rules, 'total': len(rules)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 128,
+     "expr": "{'rules': rules, 'total': len(rules)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/rate_limiting.py",
+   "line": 200,
+   "function": "get_rate_limit_stats",
+   "var": "rc",
+   "guard_line": 201,
+   "guard_test": "rc",
+   "guard_body": [
+    "keys = list(rc.scan_iter(f'{_HITS_PREFIX}*'))",
+    "for key in keys[:100]:\n    val = rc.get(key)\n    endpoint = key.replace(_HITS_PREFIX, '')\n    stats.append({'endpoint': endpoint, 'hits': int(val) if val else 0})"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 210,
+     "expr": "{'stats': stats, 'computed_at': _utcnow().isoformat()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 210,
+     "expr": "{'stats': stats, 'computed_at': _utcnow().isoformat()}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/rate_limiting.py",
+   "line": 221,
+   "function": "reset_rate_limit_counter",
+   "var": "rc",
+   "guard_line": 222,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.delete(f'{_HITS_PREFIX}{rule_id}')"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 227,
+     "expr": "{'ok': True, 'rule_id': rule_id}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 227,
+     "expr": "{'ok': True, 'rule_id': rule_id}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 93,
+   "function": "_probe_redis",
+   "var": "rc",
+   "guard_line": 94,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "return {'status': 'error', 'latency_ms': 0, 'client': 'sync', 'detail': 'sync Redis client unavailable \u2014 the redis package is missing or the URL is unset'}"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 102,
+     "expr": "{'status': 'error', 'latency_ms': 0, 'client': 'sync', 'detail': 'sync Redis client unavailable \u2014 the redis package is missing or the URL is unset'}"
+    },
+    {
+     "line": 102,
+     "expr": "{'status': 'error', 'latency_ms': 0, 'client': 'sync', 'detail': 'sync Redis client unavailable \u2014 the redis package is missing or the URL is unset'}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 102,
+     "expr": "{'status': 'error', 'latency_ms': 0, 'client': 'sync', 'detail': 'sync Redis client unavailable \u2014 the redis package is missing or the URL is unset'}"
+    },
+    {
+     "line": 121,
+     "expr": "{'status': 'ok' if pong else 'error', 'latency_ms': latency_ms, 'detail': f'PONG={pong} mode={mode}', 'version': version, 'uptime_seconds': uptime, 'mode': mode}"
+    },
+    {
+     "line": 130,
+     "expr": "{'status': 'error', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': safe_error(exc)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 102,
+     "expr": "{'status': 'error', 'latency_ms': 0, 'client': 'sync', 'detail': 'sync Redis client unavailable \u2014 the redis package is missing or the URL is unset'}"
+    },
+    {
+     "line": 102,
+     "expr": "{'status': 'error', 'latency_ms': 0, 'client': 'sync', 'detail': 'sync Redis client unavailable \u2014 the redis package is missing or the URL is unset'}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 185,
+   "function": "_probe_ml_engine",
+   "var": "rc",
+   "guard_line": 186,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('ml:model:status')",
+    "if raw:\n    import json\n    data = json.loads(raw)\n    return {'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'ML model status from Redis', **data}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 192,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'ML model status from Redis', **data}"
+    },
+    {
+     "line": 192,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'ML model status from Redis', **data}"
+    },
+    {
+     "line": 192,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'ML model status from Redis', **data}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 173,
+     "expr": "{'status': 'ok' if ready else 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'{attr} ready={ready}', 'component': attr}"
+    },
+    {
+     "line": 192,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'ML model status from Redis', **data}"
+    },
+    {
+     "line": 206,
+     "expr": "{'status': 'ok' if ready else 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'predictor ready={ready}'}"
+    },
+    {
+     "line": 212,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': safe_error(exc)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 173,
+     "expr": "{'status': 'ok' if ready else 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'{attr} ready={ready}', 'component': attr}"
+    },
+    {
+     "line": 206,
+     "expr": "{'status': 'ok' if ready else 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'predictor ready={ready}'}"
+    },
+    {
+     "line": 212,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': safe_error(exc)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 284,
+   "function": "_probe_websocket_server",
+   "var": "rc",
+   "guard_line": 285,
+   "guard_test": "rc",
+   "guard_body": [
+    "clients = rc.scard('ws:connected_clients') or 0",
+    "return {'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'connected_clients={clients}', 'connected_clients': clients}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 287,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'connected_clients={clients}', 'connected_clients': clients}"
+    },
+    {
+     "line": 287,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'connected_clients={clients}', 'connected_clients': clients}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 287,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'connected_clients={clients}', 'connected_clients': clients}"
+    },
+    {
+     "line": 295,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'WebSocket server running (no client count available)'}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 295,
+     "expr": "{'status': 'ok', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'WebSocket server running (no client count available)'}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 333,
+   "function": "_probe_data_feed",
+   "var": "rc",
+   "guard_line": 334,
+   "guard_test": "rc",
+   "guard_body": [
+    "tick = rc.get('tick:XAU_USD') or rc.get('price:XAUUSD') or rc.get('tick:XAUUSD')",
+    "if tick:\n    import json\n    from core.account_metrics import tick_age_seconds\n    data = json.loads(tick) if isinstance(tick, str | bytes) else {}\n    age_s = tick_age_seconds(data.get('ts', data.get('timestamp')))\n    if age_s is None:\n        return {'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'Tick found but it carries no usable timestamp'}\n    status = 'ok' if age_s < 60 else 'warning'\n    return {'status': status, 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'last tick age={age_s:.1f}s', 'tick_age_seconds': round(age_s, 1)}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 347,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'Tick found but it carries no usable timestamp'}"
+    },
+    {
+     "line": 347,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'Tick found but it carries no usable timestamp'}"
+    },
+    {
+     "line": 347,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'Tick found but it carries no usable timestamp'}"
+    },
+    {
+     "line": 347,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'Tick found but it carries no usable timestamp'}"
+    },
+    {
+     "line": 353,
+     "expr": "{'status': status, 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'last tick age={age_s:.1f}s', 'tick_age_seconds': round(age_s, 1)}"
+    },
+    {
+     "line": 353,
+     "expr": "{'status': status, 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'last tick age={age_s:.1f}s', 'tick_age_seconds': round(age_s, 1)}"
+    },
+    {
+     "line": 353,
+     "expr": "{'status': status, 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'last tick age={age_s:.1f}s', 'tick_age_seconds': round(age_s, 1)}"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 347,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'Tick found but it carries no usable timestamp'}"
+    },
+    {
+     "line": 353,
+     "expr": "{'status': status, 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': f'last tick age={age_s:.1f}s', 'tick_age_seconds': round(age_s, 1)}"
+    },
+    {
+     "line": 361,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'No live tick data found in Redis'}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 361,
+     "expr": "{'status': 'warning', 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'detail': 'No live tick data found in Redis'}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 751,
+   "function": "get_reliability_status",
+   "var": "rc",
+   "guard_line": 752,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.lpush(_RELIABILITY_HISTORY_KEY, json.dumps(snapshot))",
+    "rc.ltrim(_RELIABILITY_HISTORY_KEY, 0, _RELIABILITY_HISTORY_MAX - 1)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 758,
+     "expr": "snapshot"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 758,
+     "expr": "snapshot"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 891,
+   "function": "validate_setting_persisted",
+   "var": "rc",
+   "guard_line": 892,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('superadmin_platform_config')",
+    "if raw:\n    cfg = json.loads(raw)\n    results['redis'] = {'found': setting_key in cfg, 'value': cfg.get(setting_key)}\nelse:\n    results['redis'] = {'found': False, 'value': None}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 919,
+     "expr": "results"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 919,
+     "expr": "results"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 1101,
+   "function": "validate_toggle_persisted",
+   "var": "rc",
+   "guard_line": 1102,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('superadmin_platform_config')",
+    "if raw:\n    cfg = _json.loads(raw)\n    val = cfg.get(key)\n    results['layers']['redis'] = {'found': key in cfg, 'value': val, 'match': val == expected}\nelse:\n    results['layers']['redis'] = {'found': False, 'value': None, 'match': False}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 1152,
+     "expr": "results"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 1152,
+     "expr": "results"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 1182,
+   "function": "get_reliability_metrics",
+   "var": "rc",
+   "guard_line": 1183,
+   "guard_test": "rc",
+   "guard_body": [
+    "mode = get_connection_mode()",
+    "try:\n    info = rc.info()\n    redis_info = {'connected_clients': info.get('connected_clients', 0), 'used_memory_mb': round(info.get('used_memory', 0) / 1000000.0, 2), 'total_commands_processed': info.get('total_commands_processed', 0), 'keyspace_hits': info.get('keyspace_hits', 0), 'keyspace_misses': info.get('keyspace_misses', 0), 'mode': mode}\nexcept Exception:\n    redis_info = {'connected_clients': 1, 'used_memory_mb': 0, 'total_commands_processed': 0, 'keyspace_hits': 0, 'keyspace_misses': 0, 'mode': mode, 'note': 'INFO command not supported by this Redis variant'}"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 1209,
+     "expr": "{'system': system, 'redis': redis_info, 'collected_at': _utcnow().isoformat()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 1209,
+     "expr": "{'system': system, 'redis': redis_info, 'collected_at': _utcnow().isoformat()}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 1238,
+   "function": "get_reliability_history",
+   "var": "rc",
+   "guard_line": 1239,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw_list = rc.lrange(_RELIABILITY_HISTORY_KEY, 0, limit - 1)",
+    "for raw in raw_list:\n    try:\n        items.append(json.loads(raw))\n    except Exception:\n        logger.debug('Suppressed non-fatal exception', exc_info=True)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 1249,
+     "expr": "{'history': items, 'count': len(items)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 1249,
+     "expr": "{'history': items, 'count': len(items)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reliability.py",
+   "line": 1265,
+   "function": "record_reliability_snapshot",
+   "var": "rc",
+   "guard_line": 1266,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.lpush(_RELIABILITY_HISTORY_KEY, json.dumps(snapshot))",
+    "rc.ltrim(_RELIABILITY_HISTORY_KEY, 0, _RELIABILITY_HISTORY_MAX - 1)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 1271,
+     "expr": "{'ok': True, 'snapshot': snapshot}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 1271,
+     "expr": "{'ok': True, 'snapshot': snapshot}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reporting.py",
+   "line": 54,
+   "function": "_load_reports",
+   "var": "rc",
+   "guard_line": 55,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_REPORTS_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 58,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 58,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 58,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 58,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 61,
+     "expr": "[]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "fabricates",
+   "absent_path_returns": [
+    {
+     "line": 61,
+     "expr": "[]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reporting.py",
+   "line": 68,
+   "function": "_save_reports",
+   "var": "rc",
+   "guard_line": 69,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_REPORTS_KEY, json.dumps(reports[:200]), ex=86400 * 90)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/reporting.py",
+   "line": 244,
+   "function": "generate_report",
+   "var": "rc",
+   "guard_line": 245,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(f'superadmin:report:data:{report_id}', csv_content, ex=3600 * 24)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 259,
+     "expr": "{'ok': True, 'report': report}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 259,
+     "expr": "{'ok': True, 'report': report}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reporting.py",
+   "line": 272,
+   "function": "download_report",
+   "var": "rc",
+   "guard_line": 273,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(f'superadmin:report:data:{report_id}')",
+    "if raw:\n    csv_content = raw if isinstance(raw, str) else raw.decode()"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 285,
+     "expr": "raise HTTPException(status_code=404, detail='Report not found')"
+    },
+    {
+     "line": 293,
+     "expr": "StreamingResponse(iter([csv_content]), media_type='text/csv', headers={'Content-Disposition': f'attachment; filename=report_{report_id}.csv'})"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 285,
+     "expr": "raise HTTPException(status_code=404, detail='Report not found')"
+    },
+    {
+     "line": 293,
+     "expr": "StreamingResponse(iter([csv_content]), media_type='text/csv', headers={'Content-Disposition': f'attachment; filename=report_{report_id}.csv'})"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/reporting.py",
+   "line": 316,
+   "function": "delete_report",
+   "var": "rc",
+   "guard_line": 317,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.delete(f'superadmin:report:data:{report_id}')"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 310,
+     "expr": "raise HTTPException(status_code=404, detail='Report not found')"
+    },
+    {
+     "line": 322,
+     "expr": "{'ok': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 310,
+     "expr": "raise HTTPException(status_code=404, detail='Report not found')"
+    },
+    {
+     "line": 322,
+     "expr": "{'ok': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/risk_management.py",
+   "line": 139,
+   "function": "_load_cb_states",
+   "var": "rc",
+   "guard_line": 140,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_CB_STATE_KEY)",
+    "if raw:\n    cached = json.loads(raw)\n    if isinstance(cached, list) and cached:\n        for row in cached:\n            if isinstance(row, dict):\n                row['live'] = False\n                row.setdefault('note', 'cached snapshot; no breaker is currently registered')\n        return cached"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 151,
+     "expr": "cached"
+    },
+    {
+     "line": 151,
+     "expr": "cached"
+    },
+    {
+     "line": 151,
+     "expr": "cached"
+    },
+    {
+     "line": 151,
+     "expr": "cached"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 133,
+     "expr": "states"
+    },
+    {
+     "line": 151,
+     "expr": "cached"
+    },
+    {
+     "line": 155,
+     "expr": "_placeholder_cb_states()"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 133,
+     "expr": "states"
+    },
+    {
+     "line": 155,
+     "expr": "_placeholder_cb_states()"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/risk_management.py",
+   "line": 162,
+   "function": "_persist_cb_states",
+   "var": "rc",
+   "guard_line": 163,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_CB_STATE_KEY, json.dumps(states), ex=3600)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/risk_management.py",
+   "line": 298,
+   "function": "get_var_metrics",
+   "var": "rc",
+   "guard_line": 299,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('risk:var:latest')",
+    "if raw:\n    cached = json.loads(raw)\n    metrics.update(cached)\n    return metrics"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 304,
+     "expr": "metrics"
+    },
+    {
+     "line": 304,
+     "expr": "metrics"
+    },
+    {
+     "line": 304,
+     "expr": "metrics"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 304,
+     "expr": "metrics"
+    },
+    {
+     "line": 383,
+     "expr": "metrics"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 383,
+     "expr": "metrics"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/risk_management.py",
+   "line": 373,
+   "function": "get_var_metrics",
+   "var": "rc",
+   "guard_line": 374,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set('risk:var:latest', json.dumps(metrics), ex=300)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 304,
+     "expr": "metrics"
+    },
+    {
+     "line": 383,
+     "expr": "metrics"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 304,
+     "expr": "metrics"
+    },
+    {
+     "line": 383,
+     "expr": "metrics"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/risk_management.py",
+   "line": 397,
+   "function": "get_stress_test_results",
+   "var": "rc",
+   "guard_line": 398,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_STRESS_KEY)",
+    "if raw:\n    results = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 404,
+     "expr": "{'results': results, 'total': len(results)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 404,
+     "expr": "{'results': results, 'total': len(results)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/risk_management.py",
+   "line": 458,
+   "function": "run_stress_test",
+   "var": "rc",
+   "guard_line": 459,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_STRESS_KEY, json.dumps(results_list), ex=3600)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 465,
+     "expr": "{'ok': True, 'scenario': scenario, 'results': results_list, 'portfolio_value': portfolio_value, 'run_at': _utcnow().isoformat()}"
+    },
+    {
+     "line": 474,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 465,
+     "expr": "{'ok': True, 'scenario': scenario, 'results': results_list, 'portfolio_value': portfolio_value, 'run_at': _utcnow().isoformat()}"
+    },
+    {
+     "line": 474,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/risk_management.py",
+   "line": 493,
+   "function": "get_prop_breaches",
+   "var": "rc",
+   "guard_line": 494,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_BREACH_KEY)",
+    "if raw:\n    breaches = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 556,
+     "expr": "{'breaches': breaches[:limit], 'total': len(breaches)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 556,
+     "expr": "{'breaches': breaches[:limit], 'total': len(breaches)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security.py",
+   "line": 88,
+   "function": "get_blocked_ips",
+   "var": "rc",
+   "guard_line": 89,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.hgetall(_BLOCKED_IPS_KEY)",
+    "for ip, data in raw.items():\n    try:\n        entry = json.loads(data)\n        blocked.append({'ip': ip.decode() if isinstance(ip, bytes) else ip, 'reason': entry.get('reason', ''), 'blocked_at': entry.get('blocked_at', ''), 'blocked_by': entry.get('blocked_by', '')})\n    except Exception:\n        logger.debug('Suppressed exception (no detail) in %s', __name__)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 106,
+     "expr": "{'blocked_ips': blocked}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 106,
+     "expr": "{'blocked_ips': blocked}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security.py",
+   "line": 115,
+   "function": "block_ip",
+   "var": "rc",
+   "guard_line": 116,
+   "guard_test": "rc",
+   "guard_body": [
+    "entry = {'reason': body.reason, 'blocked_at': _utcnow().isoformat(), 'blocked_by': user.sub}",
+    "rc.hset(_BLOCKED_IPS_KEY, body.ip, json.dumps(entry))"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 126,
+     "expr": "{'ok': True, 'ip': body.ip}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 126,
+     "expr": "{'ok': True, 'ip': body.ip}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security.py",
+   "line": 134,
+   "function": "unblock_ip",
+   "var": "rc",
+   "guard_line": 135,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.hdel(_BLOCKED_IPS_KEY, ip)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 140,
+     "expr": "{'ok': True, 'ip': ip}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 140,
+     "expr": "{'ok': True, 'ip': ip}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 96,
+   "function": "get_self_healer_status",
+   "var": "rc",
+   "guard_line": 97,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('self_healer:status')",
+    "if raw:\n    status.update(json.loads(raw))",
+    "log_raw = rc.get('self_healer:log')",
+    "if log_raw:\n    status['heal_log'] = json.loads(log_raw)[:20]"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 116,
+     "expr": "status"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 116,
+     "expr": "status"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 157,
+   "function": "get_security_infra_status",
+   "var": "rc",
+   "guard_line": 158,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('self_healer:status')",
+    "if raw:\n    status['self_healer'].update(json.loads(raw))",
+    "blocks = rc.get('waf:blocks:today')",
+    "status['waf']['blocks_today'] = int(blocks) if blocks else 0",
+    "av_raw = rc.get(_AV_STATUS_KEY)",
+    "if av_raw:\n    status['antivirus'].update(json.loads(av_raw))"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 202,
+     "expr": "status"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 202,
+     "expr": "status"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 178,
+   "function": "get_security_infra_status",
+   "var": "rc",
+   "guard_line": 179,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_WAF_RULES_KEY)",
+    "rules = json.loads(raw) if raw else []",
+    "status['waf']['rules_count'] = len(rules)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 202,
+     "expr": "status"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 202,
+     "expr": "status"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 195,
+   "function": "get_security_infra_status",
+   "var": "rc",
+   "guard_line": 196,
+   "guard_test": "rc",
+   "guard_body": [
+    "key_count = len(list(rc.scan_iter('hsm:key:*')))",
+    "status['hsm']['keys_managed'] = key_count"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 202,
+     "expr": "status"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 202,
+     "expr": "status"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 233,
+   "function": "get_waf_rules",
+   "var": "rc",
+   "guard_line": 234,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_WAF_RULES_KEY)",
+    "if raw:\n    rules = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 294,
+     "expr": "{'rules': rules, 'total': len(rules)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 294,
+     "expr": "{'rules': rules, 'total': len(rules)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 288,
+   "function": "get_waf_rules",
+   "var": "rc",
+   "guard_line": 289,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_WAF_RULES_KEY, json.dumps(rules), ex=86400 * 30)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 294,
+     "expr": "{'rules': rules, 'total': len(rules)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 294,
+     "expr": "{'rules': rules, 'total': len(rules)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 316,
+   "function": "add_waf_rule",
+   "var": "rc",
+   "guard_line": 317,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_WAF_RULES_KEY)",
+    "rules = json.loads(raw) if raw else []",
+    "rules.append(rule)",
+    "rc.set(_WAF_RULES_KEY, json.dumps(rules), ex=86400 * 30)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 323,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 325,
+     "expr": "{'ok': True, 'rule': rule}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 323,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 325,
+     "expr": "{'ok': True, 'rule': rule}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 336,
+   "function": "get_platform_api_keys",
+   "var": "rc",
+   "guard_line": 337,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_API_KEYS_KEY)",
+    "if raw:\n    keys = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 345,
+     "expr": "{'api_keys': masked, 'total': len(masked)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 345,
+     "expr": "{'api_keys': masked, 'total': len(masked)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 358,
+   "function": "revoke_api_key",
+   "var": "rc",
+   "guard_line": 359,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_API_KEYS_KEY)",
+    "keys = json.loads(raw) if raw else []",
+    "for k in keys:\n    if k.get('key_id') == key_id:\n        k['status'] = 'revoked'\n        k['revoked_at'] = _utcnow().isoformat()\n        k['revoked_by'] = user.sub\n        k['revoke_reason'] = reason",
+    "rc.set(_API_KEYS_KEY, json.dumps(keys), ex=86400 * 90)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 370,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 372,
+     "expr": "{'ok': True}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 370,
+     "expr": "{'ok': False, 'error': safe_error(exc)}"
+    },
+    {
+     "line": 372,
+     "expr": "{'ok': True}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 384,
+   "function": "get_hsm_status",
+   "var": "rc",
+   "guard_line": 385,
+   "guard_test": "rc",
+   "guard_body": [
+    "key_count = len(list(rc.scan_iter('hsm:key:*')))"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 395,
+     "expr": "{'type': hsm_type, 'hsm_type': hsm_type, 'status': 'active' if hsm_type != 'software' else 'software_only', 'initialized': hsm_type != 'software', 'keys_managed': key_count, 'key_count': key_count, 'keys': [], 'fips_compliant': hsm_type in ('pkcs11', 'aws_cloudhsm', 'azure_hsm'), 'provider': os.getenv('HSM_PROVIDER', 'software'), 'checked_at': _utcnow().isoformat()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 395,
+     "expr": "{'type': hsm_type, 'hsm_type': hsm_type, 'status': 'active' if hsm_type != 'software' else 'software_only', 'initialized': hsm_type != 'software', 'keys_managed': key_count, 'key_count': key_count, 'keys': [], 'fips_compliant': hsm_type in ('pkcs11', 'aws_cloudhsm', 'azure_hsm'), 'provider': os.getenv('HSM_PROVIDER', 'software'), 'checked_at': _utcnow().isoformat()}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 450,
+   "function": "get_antivirus_status",
+   "var": "rc",
+   "guard_line": 451,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_AV_STATUS_KEY)",
+    "if raw:\n    status.update(json.loads(raw))"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 457,
+     "expr": "status"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 457,
+     "expr": "status"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 520,
+   "function": "rotate_hsm_key",
+   "var": "rc",
+   "guard_line": 521,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(f'hsm:key:{key_id}:rotated_at', _utcnow().isoformat(), ex=86400 * 365)",
+    "rc.set(f'hsm:key:{key_id}:ref', new_key_ref, ex=86400 * 365)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 527,
+     "expr": "{'ok': True, 'key_id': key_id, 'new_ref': new_key_ref, 'rotated_at': _utcnow().isoformat()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 527,
+     "expr": "{'ok': True, 'key_id': key_id, 'new_ref': new_key_ref, 'rotated_at': _utcnow().isoformat()}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/security_infra.py",
+   "line": 583,
+   "function": "trigger_antivirus_scan",
+   "var": "rc",
+   "guard_line": 584,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_AV_STATUS_KEY, json.dumps(result), ex=3600 * 24)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 590,
+     "expr": "{'ok': True, 'result': result}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "claims-success",
+   "absent_path_returns": [
+    {
+     "line": 590,
+     "expr": "{'ok': True, 'result': result}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 82,
+   "function": "_check_redis",
+   "var": "rc",
+   "guard_line": 83,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "raise RuntimeError('Redis client not initialised')"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 84,
+     "expr": "raise RuntimeError('Redis client not initialised')"
+    },
+    {
+     "line": 84,
+     "expr": "raise RuntimeError('Redis client not initialised')"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 84,
+     "expr": "raise RuntimeError('Redis client not initialised')"
+    },
+    {
+     "line": 86,
+     "expr": "{'detail': 'PONG ok'}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 84,
+     "expr": "raise RuntimeError('Redis client not initialised')"
+    },
+    {
+     "line": 84,
+     "expr": "raise RuntimeError('Redis client not initialised')"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 144,
+   "function": "_ml_engine_service_row",
+   "var": "rc",
+   "guard_line": 145,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('ml:model:status')",
+    "if raw:\n    data = json.loads(raw)\n    status = 'healthy' if data.get('model_available') else 'degraded'\n    detail = f\"model={data.get('model_version', 'unknown')} (from cache)\""
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 166,
+     "expr": "{'name': 'ml_engine', 'status': status, 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'last_check': _utcnow().isoformat(), 'detail': detail}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 166,
+     "expr": "{'name': 'ml_engine', 'status': status, 'latency_ms': round((time.perf_counter() - t0) * 1000, 2), 'last_check': _utcnow().isoformat(), 'detail': detail}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 242,
+   "function": "get_backup_records",
+   "var": "rc",
+   "guard_line": 243,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_BACKUPS_KEY)",
+    "if raw:\n    backups = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 249,
+     "expr": "{'backups': backups, 'total': len(backups)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 249,
+     "expr": "{'backups': backups, 'total': len(backups)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 298,
+   "function": "trigger_backup",
+   "var": "rc",
+   "guard_line": 299,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_BACKUPS_KEY)",
+    "backups = json.loads(raw) if raw else []",
+    "backups.insert(0, record)",
+    "rc.set(_BACKUPS_KEY, json.dumps(backups[:50]), ex=86400 * 90)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 308,
+     "expr": "{'ok': status == 'completed', 'backup': record}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 308,
+     "expr": "{'ok': status == 'completed', 'backup': record}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 320,
+   "function": "get_scheduled_jobs",
+   "var": "rc",
+   "guard_line": 321,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_JOBS_KEY)",
+    "if raw:\n    jobs = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 392,
+     "expr": "{'jobs': jobs, 'total': len(jobs)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 392,
+     "expr": "{'jobs': jobs, 'total': len(jobs)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 516,
+   "function": "get_system_api_keys",
+   "var": "rc",
+   "guard_line": 517,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get('superadmin:security_infra:api_keys')",
+    "if raw:\n    import json\n    keys = json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 526,
+     "expr": "{'api_keys': masked, 'total': len(masked)}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 526,
+     "expr": "{'api_keys': masked, 'total': len(masked)}"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 545,
+   "function": "revoke_system_api_key",
+   "var": "rc",
+   "guard_line": 553,
+   "guard_test": "rc is None",
+   "guard_body": [
+    "logger.error('API key revoke: no key store configured; %s NOT revoked', key_id)",
+    "raise HTTPException(status_code=503, detail=f'No key store configured \u2014 key {key_id!r} was NOT revoked.')"
+   ],
+   "absent_in_body": true,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 555,
+     "expr": "raise HTTPException(status_code=503, detail=f'No key store configured \u2014 key {key_id!r} was NOT revoked.')"
+    },
+    {
+     "line": 555,
+     "expr": "raise HTTPException(status_code=503, detail=f'No key store configured \u2014 key {key_id!r} was NOT revoked.')"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 548,
+     "expr": "raise HTTPException(status_code=503, detail=f'Key store unreachable \u2014 key {key_id!r} was NOT revoked: {safe_error(exc)}')"
+    },
+    {
+     "line": 555,
+     "expr": "raise HTTPException(status_code=503, detail=f'No key store configured \u2014 key {key_id!r} was NOT revoked.')"
+    },
+    {
+     "line": 572,
+     "expr": "raise HTTPException(status_code=404, detail=f'No API key with id {key_id!r}')"
+    },
+    {
+     "line": 575,
+     "expr": "raise "
+    },
+    {
+     "line": 578,
+     "expr": "raise HTTPException(status_code=503, detail=f'Key {key_id!r} was NOT revoked: {safe_error(exc)}')"
+    },
+    {
+     "line": 584,
+     "expr": "{'ok': True, 'key_id': key_id, 'revoked': revoked}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "refuses",
+   "absent_path_returns": [
+    {
+     "line": 555,
+     "expr": "raise HTTPException(status_code=503, detail=f'No key store configured \u2014 key {key_id!r} was NOT revoked.')"
+    },
+    {
+     "line": 555,
+     "expr": "raise HTTPException(status_code=503, detail=f'No key store configured \u2014 key {key_id!r} was NOT revoked.')"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/system_health.py",
+   "line": 638,
+   "function": "get_dependency_graph",
+   "var": "rc",
+   "guard_line": null,
+   "guard_test": null,
+   "guard_body": [],
+   "absent_in_body": null,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 657,
+     "expr": "{'nodes': nodes, 'edges': edges, 'checked_at': _utcnow().isoformat()}"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "unguarded",
+   "absent_path_returns": []
+  },
+  {
+   "file": "api/superadmin/whitelabel.py",
+   "line": 46,
+   "function": "_load_tenants",
+   "var": "rc",
+   "guard_line": 47,
+   "guard_test": "rc",
+   "guard_body": [
+    "raw = rc.get(_TENANTS_KEY)",
+    "if raw:\n    return json.loads(raw)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [
+    {
+     "line": 50,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 50,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 50,
+     "expr": "json.loads(raw)"
+    }
+   ],
+   "all_returns": [
+    {
+     "line": 50,
+     "expr": "json.loads(raw)"
+    },
+    {
+     "line": 53,
+     "expr": "[]"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "fabricates",
+   "absent_path_returns": [
+    {
+     "line": 53,
+     "expr": "[]"
+    }
+   ]
+  },
+  {
+   "file": "api/superadmin/whitelabel.py",
+   "line": 60,
+   "function": "_save_tenants",
+   "var": "rc",
+   "guard_line": 61,
+   "guard_test": "rc",
+   "guard_body": [
+    "rc.set(_TENANTS_KEY, json.dumps(tenants), ex=86400 * 90)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [],
+   "used_before_guard": false,
+   "class": "writes-only",
+   "absent_path_returns": []
+  },
+  {
+   "file": "execution/tca.py",
+   "line": 203,
+   "function": "_get_redis_cache",
+   "var": "r",
+   "guard_line": 204,
+   "guard_test": "r is not None",
+   "guard_body": [
+    "self._redis_cache = MarketDataCache(r)"
+   ],
+   "absent_in_body": false,
+   "else_lines": null,
+   "guard_returns": [],
+   "all_returns": [
+    {
+     "line": 208,
+     "expr": "self._redis_cache"
+    }
+   ],
+   "used_before_guard": false,
+   "class": "delegates",
+   "absent_path_returns": [
+    {
+     "line": 208,
+     "expr": "self._redis_cache"
+    }
+   ]
+  }
+ ]
+}

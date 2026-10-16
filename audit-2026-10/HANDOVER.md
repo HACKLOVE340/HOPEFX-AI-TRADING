@@ -971,6 +971,69 @@ to date. No plaintext, no new finding, nothing removed.
 
 ---
 
+### 0.15 2026-10-16 checkpoint (sixth) — F-50's residue is a number now, and it is bigger than the row said
+
+**The queue.** F-34 landed (`9daa1fd`, its checkpoint is §0.13) and the skill-ledger drift the coverage
+gate exposed landed just before it (`62a0154`, §0.14). Both are pushed and the remote tip is verified.
+This checkpoint is F-50, the second item in the owner's queue.
+
+**What F-50 already had.** The root remedy: outside `development`/`dev`/`test` the in-process
+`fakeredis` substitute is refused and `get_sync_redis()` answers `None`, logged CRITICAL, with
+`redis_unavailable_reason()` recording `connect_failed`. Two layers, both tested
+(`tests/unit/test_an_unreachable_redis_is_not_replaced_outside_development.py`, 9 tests, including one
+that removes the environment check and shows the alert-history reader still refuses to take a count out
+of a substitute). What the row still said, in its own words, was: *"Fixed in the alerting reader only
+(WP-12); the rest is **unmeasured**, not clean."*
+
+**It is measured now**, by `audit-2026-10/probe_redis_substitute_readers.py` — a syntax-tree census, not
+a regex one — over every non-test module: **109 call sites of the two synchronous factories across 25
+modules**, classified by *which path a caller takes when the store is absent*, with the return
+expression it decided from stored per site in `audit-2026-10/f50-superadmin-store-census.json`.
+
+    refuses        14   names the absence, or returns the documented None/False
+    fabricates      6   answers [] where the caller hears "none exist"
+    claims-success 21   answers ok: True where nothing was written
+    delegates      56   verdict belongs to another function; reviewed, not judged here
+    writes-only     9   the effect is the point; False is the documented answer
+    unguarded       1   reviewed: artefact of a truthiness-AND guard (if rc and rc.get(...))
+    unresolved      2   reviewed: nuclear_halt/resume, and they are exemplary — ok is already
+                        local_halted and propagated, and failed propagation raises CRITICAL
+
+**The 21 are not cosmetic.** `block_ip` answers `{"ok": true, "ip": ...}` with no store: the IP is not
+blocked. `revoke_api_key` answers `{"ok": true}`: the key is still live. `max_risk_override`,
+`activate_hedge`, `deactivate_hedge` report the risk posture changed. `set_user_flag_override` reports a
+flag override in force that does not exist. Every one of them is a safety or security control telling
+its operator that it acted.
+
+**The 6 readers are not simply 503s.** Each has a second source (the DB audit log), so refusing the
+whole read would take real data away from an operator. They need WP-12's shape: return what is readable
+and say what is not (`availability: "unavailable"`, `unavailable_reason`, `measurement_status:
+"unmeasured"`). Four of the six are called inside `except Exception` blocks — the swallow is the second
+half of the defect, because it is what turns "the store was unreadable" into "there are none".
+
+**The instrument's own falsification is recorded, because a screener that reports a clean tree is the
+failure mode this whole audit is about.** Its first draft called 106 of 109 sites unguarded (it only
+looked for the guard at the top level of the function); its second called 23 success branches fabricated
+readings (it read `if rc:` backwards, so the *present* path was judged as the absent one). Each
+correction narrowed exactly one class, and the file carries the reasoning next to the code. It exits
+non-zero on `--check`, so it becomes the commit-time gate for this class **once the repairs land** — a
+gate wired while it still fails would just be disabled.
+
+**Next action, in order.**
+
+1. Repair the 21 writers: refuse the claim (`{"ok": false, "error": "redis_unavailable", ...}`) where the
+   effect did not happen; keep the returned data where the endpoint measured something real (the AV scan
+   runs, the WAF rule is built) and say that the record was not stored.
+2. Repair the 6 readers: availability in the payload, never `[]` as "none".
+3. Then wire `--check` into `.pre-commit-config.yaml` with a `docs/GATE_EVIDENCE.toml` row — after the
+   repairs, so the gate is green when it lands.
+4. Then the queue continues: **F-35**, F-37, F-79, F-41/F-40, F-36.
+
+Everything above was measured on this tree, at these commits, with these commands; nothing here is
+inferred from an earlier run.
+
+---
+
 ### Where the work stands (end of the 2026-10-12 session)
 
 | Area | State |
