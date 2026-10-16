@@ -144,3 +144,19 @@ Deliver an evidence-backed architecture map, existing-versus-missing ownership m
 Then implement approved vertical slices, beginning with overview → actual incident → evidence → existing authorized response → verified outcome. Use real sources and label fixtures.
 Acceptance requires meaningful failure injection where relevant, permission tests, interruption/recovery proof, runtime evidence and responsive/accessibility checks. Keep unavailable adapters and physical-device gaps explicit.
 Update the canonical backlog and latest handover, regenerate reports with their scripts and commit/push checkpoints on the current Arena branch. Do not mark this department built merely because this section exists.
+
+
+## Operational screens first — owner design requirement, 2026-10-16
+
+Applies to all operational pages and the maintenance workspace: **operations must outweigh explanatory prose**. The owner explicitly rejects pages that describe capabilities without providing usable on-screen operations.
+
+- Lead with the actual workflow: live or truthfully unavailable data, operable tables, charts, filters, sorting, record inspectors, contextual controls and visible results. Choose controls appropriate to the user's task; do not add buttons merely to increase density.
+- Keep headings, labels, status messages and essential instructions concise. Move extended explanations, methodology and reference material into contextual help or dedicated documentation. Do not remove information needed to act safely, understand financial risk, resolve errors or use assistive technology.
+- Perform applicable operations in the current working context. Use inline detail, inspectors, drawers or dedicated detail routes according to the flow; preserve filters and selection on return. A button that only sends the user to another descriptive page does not satisfy the requested operation.
+- Every action must reach its authorized backend behavior, show pending/success/failure states, handle cancellation or retry where applicable, and update the affected data. Preserve required confirmations and approvals for consequential actions.
+- Never replace explanatory placeholders with fabricated charts, dead controls, sample data presented as live, or unauthorized write actions. An unavailable capability needs a concise honest state and a real next step where possible.
+- Audit operational routes for prose-heavy sections, static capability cards, navigation-only substitutes and dead controls. Reconcile findings with F-35/F-37/F-40/F-41 and existing page standards instead of creating parallel counts.
+- In the prototype and runtime proof, demonstrate what the operator can inspect, change, execute, verify and recover **on screen**. Show representative populated, empty, error, stale and permission-denied states. Owner review must assess actual task completion and information hierarchy, not the amount of text or number of controls alone.
+- Keep legitimate policy, legal and reference-document pages as documents. This instruction transforms operational screens; it does not require turning every document into an interactive control panel.
+
+Required outcome: concise language supporting a deep working interface. A descriptive page, feature inventory or documentation-only implementation cannot close an operational UI work item.
