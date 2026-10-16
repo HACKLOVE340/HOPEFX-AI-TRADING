@@ -9,6 +9,8 @@ import { Link } from 'react-router-dom';
 import { BarChart3, Globe, Microscope, Newspaper, Radiation, Sparkles, Zap } from 'lucide-react';
 import { NuclearDashboard } from '../features/chart-bot';
 import { PageShell } from '../components/system/PageShell';
+import { useNuclearStore } from '../features/chart-bot/store/nuclear-store';
+import { feedLine, transportLabel, type FeedState } from '../features/chart-bot/lib/nuclearProtocol';
 
 const CROSS_LINKS = [
   { label: 'Geopolitical', icon: Globe, to: '/geopolitical', color: 'var(--warn)' },
@@ -32,6 +34,58 @@ const CROSS_LINKS = [
  * `icon={Radiation}` beside it said the same thing, and one of the two was an
  * emoji standing in for an icon.
  */
+/**
+ * The header badge, derived from the same rule as the dashboard's own transport bar.
+ *
+ * It read `● LIVE` as literal text — in a header, on a page whose bar was simultaneously reporting
+ * `WS UP · NO DATA` and whose feed line said the endpoint had sent status snapshots and no candles. Two
+ * statements about one socket, one of them true. `transportLabel` is the single rule
+ * (`features/chart-bot/lib/nuclearProtocol.ts`): `LIVE` requires data, not merely a connection, so the
+ * header and the bar cannot disagree again.
+ */
+const LiveBadge: React.FC = () => {
+  const price         = useNuclearStore((s) => s.price);
+  const received      = useNuclearStore((s) => s.feedReceived);
+  const applied       = useNuclearStore((s) => s.feedApplied);
+  const dropped       = useNuclearStore((s) => s.feedDropped);
+  const lastDiagnosis = useNuclearStore((s) => s.feedLastDiagnosis);
+  const connectedSince = useNuclearStore((s) => s.feedConnectedSince);
+  const lastMessageAt = useNuclearStore((s) => s.feedLastAt);
+  const bars1mCount   = useNuclearStore((s) => s.bars1m.length);
+  const bars5mCount   = useNuclearStore((s) => s.bars5m.length);
+  const bars1hCount   = useNuclearStore((s) => s.bars1h.length);
+  const wsStatus      = useNuclearStore((s) => s.wsStatus);
+
+  const feed: FeedState = {
+    wsStatus,
+    received,
+    applied,
+    dropped,
+    lastDiagnosis,
+    chartReady: price !== null || bars1mCount + bars5mCount + bars1hCount > 0,
+    connectedSince,
+    lastMessageAt,
+    now: Date.now(),
+  };
+  const { label, tone } = transportLabel(feed);
+  const color =
+    tone === 'live' ? 'var(--gain)' : tone === 'down' ? 'var(--loss)' : 'var(--warn)';
+
+  return (
+    <span
+      role="status"
+      title={feedLine(feed) ?? 'The nuclear feed has delivered data.'}
+      style={{
+        fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10,
+        background: `color-mix(in srgb, ${color} 11%, var(--surface))`, color,
+        border: `1px solid color-mix(in srgb, ${color} 35%, transparent)`, letterSpacing: 1,
+      }}
+    >
+      {label}
+    </span>
+  );
+};
+
 const NuclearDashboardPage: React.FC = () => (
   <PageShell
     width="full"
@@ -45,15 +99,7 @@ const NuclearDashboardPage: React.FC = () => (
       { label: 'Geopolitical', href: '/geopolitical' },
       { label: 'Nuclear AI' },
     ]}
-    badge={
-      <span style={{
-        fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10,
-        background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)',
-        border: '1px solid rgb(var(--loss-rgb) / 0.35)', letterSpacing: 1,
-      }}>
-        ● LIVE
-      </span>
-    }
+    badge={<LiveBadge />}
     actions={
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {CROSS_LINKS.map(({ label, to, color }) => (

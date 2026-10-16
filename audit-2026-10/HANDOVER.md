@@ -2927,6 +2927,16 @@ Evidence, all measured against the running build: `audit-2026-10/browser/world-m
 `npx tsc --noEmit` rc=0, eslint rc=0, `npm run build` rc=0. Committed and pushed with the `/nuclear` repair;
 remote HEAD verified equal to local.
 
+**3. The screenshot found what the probe could not.** The proof run checked the bar; the page's own header
+still carried `● LIVE` — the same defect, one element higher. The grep it triggered found five more literal
+liveness badges across the app: three are the same defect (`NewsTicker.tsx:69`, `PnLDashboard.tsx:325`,
+`SuperAdminDashboard.tsx:502`) and are recorded as **F-222 / row 127** with their exact locations, because each
+needs its own data source identified before its label can mean anything; two are already derived
+(`Trading.tsx:226`, `AIChartBot.tsx:135`) and one reads a prop (`Sidebar.tsx:133`). The nuclear header now
+derives from `transportLabel`, so the header and the bar cannot disagree — proved by re-running the
+screenshot: `WS UP · NO DATA` above a bar saying the same.
+
 **Next:** the census's remaining clusters (`/trade` 3, `/orders` 3 no-visible-result, `/positions/:id` 2), each
-measured with the control-level probe and proved with its own targeted browser run. F-218 and F-215 (no
+measured with the control-level probe and proved with its own targeted browser run; then F-222's three
+locations, one page at a time, each with its source identified and its own browser proof. F-218 and F-215 (no
 market-data source on this deployment) stay open as *availability* questions, not page defects.

@@ -196,6 +196,17 @@ describe('the page uses the reader rather than casting the frame', () => {
     expect(dashboard).not.toMatch(/status === 'connected'\s+\? 'LIVE'/);
   });
 
+  it('makes the page header use the same rule as the bar, so the two cannot disagree', () => {
+    // The header badge read `● LIVE` as literal text while the bar under it said `WS UP · NO DATA`.
+    // Two statements about one socket, one of them true.
+    const page = read('pages/NuclearDashboardPage.tsx');
+    const code = page.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toMatch(/● LIVE/);
+    expect(code).toMatch(/badge=\{<LiveBadge \/>\}/);
+    expect(code).toMatch(/transportLabel\(feed\)/);
+    expect(code).toMatch(/feedLine\(feed\)/);
+  });
+
   it('keeps the store able to say what arrived', () => {
     const store = read('features/chart-bot/store/nuclear-store.ts');
     for (const field of ['feedReceived', 'feedApplied', 'feedDropped', 'feedLastDiagnosis', 'feedConnectedSince']) {
