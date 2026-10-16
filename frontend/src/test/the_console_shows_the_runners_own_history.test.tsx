@@ -166,6 +166,7 @@ describe.skipIf(!LIVE)('the console against the live deployment', () => {
     const headers = { Authorization: `Bearer ${token}` };
     const listing = await (await fetch(`${BACKEND}/api/ai-core/jobs`, { headers })).json();
     const job = (listing.jobs as Array<{ job_id: string }>)[0];
+    if (!job) throw new Error('the live store holds no job to ask about');
     const response = await fetch(`${BACKEND}/api/ai-core/jobs/${job.job_id}/artifacts/nothing-like-this.json`, {
       headers,
     });

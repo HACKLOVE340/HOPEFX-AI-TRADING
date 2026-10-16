@@ -37,7 +37,7 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
 import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
@@ -200,7 +200,6 @@ function SessionCard({ session, selected, onClick }: {
 const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
 
 const ReplayPage: React.FC = () => {
-  const navigate = useNavigate();
   const qc = useQueryClient();
   // Sessions can be created for any traded symbol, so the picker is the server
   // catalogue rather than a seven-symbol literal.
@@ -230,7 +229,7 @@ const ReplayPage: React.FC = () => {
   const selectedRef = useRef<ReplaySession | null>(null);
   selectedRef.current = selected;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['replay-sessions'],
     queryFn: () => replayApi.listSessions().then(r => r.data as { sessions: ReplaySession[] }),
   });
@@ -242,32 +241,32 @@ const ReplayPage: React.FC = () => {
       setSelected(res.data as ReplaySession);
       setShowCreate(false);
     },
-    onError: (err: unknown) => {
-      console.error('[ReplayPage] createSession error:', extractApiError(err, 'Failed to create session'));
-    },
   });
 
   const stepMut = useMutation({
     mutationFn: (id: string) => replayApi.stepSession(id),
+    onMutate: () => setBanner(null),
     onSuccess: (res) => setSelected(res.data as ReplaySession),
     onError: (err: unknown) => {
-      console.error('[ReplayPage] stepSession error:', err);
+      setBanner({ message: extractApiError(err, 'Failed to advance replay'), ok: false });
     },
   });
 
   const runMut = useMutation({
     mutationFn: ({ id, bars }: { id: string; bars: number }) => replayApi.runSession(id, bars),
+    onMutate: () => setBanner(null),
     onSuccess: (res) => setSelected(res.data as ReplaySession),
     onError: (err: unknown) => {
-      console.error('[ReplayPage] runSession error:', err);
+      setBanner({ message: extractApiError(err, 'Failed to run replay'), ok: false });
     },
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => replayApi.deleteSession(id),
+    onMutate: () => setBanner(null),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['replay-sessions'] }); setSelected(null); },
     onError: (err: unknown) => {
-      console.error('[ReplayPage] deleteSession error:', err);
+      setBanner({ message: extractApiError(err, 'Failed to delete replay'), ok: false });
     },
   });
 
@@ -448,7 +447,7 @@ const ReplayPage: React.FC = () => {
               style={{ padding: '8px 14px', background: 'var(--surface-hover)', color: 'var(--text-dim)', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}>Cancel</button>
             {createMut.isError && (
-              <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+              <span role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
                 <AlertTriangle size="1em" aria-hidden /> {extractApiError(createMut.error, 'Failed to create session')}
               </span>
             )}
@@ -456,19 +455,31 @@ const ReplayPage: React.FC = () => {
         </div>
       )}
 
+      {banner && <ActionBanner message={banner.message} ok={banner.ok} onDismiss={() => setBanner(null)} />}
+
       <div style={{ display: 'grid', gridTemplateColumns: selected ? '280px 1fr' : '1fr', gap: 20 }}>
         {/* Session list */}
         <div>
           {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 20, textAlign: 'center' }}>Loading…</div>}
-          {!isLoading && sessions.length === 0 && (
+          {isError && (
+            <div>
+              <ActionBanner message={extractApiError(error, 'Failed to load replay sessions')} ok={false} />
+              <button type="button" onClick={() => { void refetch(); }}
+                style={{ padding: '8px 14px', background: 'var(--raised)', color: 'var(--text)',
+                  border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer' }}>
+                Retry loading sessions
+              </button>
+            </div>
+          )}
+          {!isLoading && !isError && sessions.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 32, marginBottom: 12 }}><TrendingUp size="1em" aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No replay sessions</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create a session to replay historical market data</div>
-              <button onClick={() => navigate('/ai-chart')}
+              <button type="button" onClick={() => setShowCreate(true)}
                 style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
-                <BarChart3 size="1em" aria-hidden /> Open AI Chart
+                <Rewind size="1em" aria-hidden /> New replay session
               </button>
             </div>
           )}
@@ -526,8 +537,6 @@ const ReplayPage: React.FC = () => {
             <div style={{ marginBottom: 16 }}>
               <MiniChart bars={selected.bars ?? []} currentBar={selected.current_bar} />
             </div>
-
-            {banner && <ActionBanner message={banner.message} ok={banner.ok} onDismiss={() => setBanner(null)} />}
 
             {/* The engine's own transport */}
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 10,
