@@ -26,7 +26,7 @@ import { Activity, Gauge, Layers3, Mic, ShieldCheck, TriangleAlert } from 'lucid
 import { aiCoreApi } from '../../../hooks/useApi';
 import { EmptyState } from '../../../components/EmptyState';
 import { PanelSkeleton } from '../../../components/ui/Skeleton';
-import { Metric, StatusBadge, label, panel, text, tone } from '../console';
+import { DetailPanel, DetailRow, Metric, StatusBadge, label, panel, text, tone, useSelection } from '../console';
 
 type Evals = {
   report?: unknown;
@@ -60,6 +60,9 @@ const EvalsWorkspace: React.FC = () => {
   const presence = useQuery<Presence>({ queryKey: ['ai-core', 'presence-capabilities'], queryFn: async () => (await aiCoreApi.presenceCapabilities()).data, retry: 1, staleTime: 600_000 });
   const reviews = useQuery<ReviewTasks>({ queryKey: ['ai-core', 'review-tasks'], queryFn: async () => (await aiCoreApi.reviewTasks()).data, retry: 1, staleTime: 60_000 });
 
+  const agent = useSelection<[string, unknown]>();
+  const review = useSelection<Record<string, unknown>>();
+  const depth = useSelection<string>();
   const report = evals.data?.report;
   const hasReport = report !== null && report !== undefined;
   const agents = Object.entries(calibration.data?.agents ?? {});
@@ -130,15 +133,39 @@ const EvalsWorkspace: React.FC = () => {
             {agents.length === 0
               ? <EmptyState icon="·" title="No agent has enough resolved predictions" description={`The server reports a rate only after ${calibration.data.minimum_sample ?? 20} resolved predictions inside a confidence band. Until then no calibration figure is published — for anyone.`} links={[]} />
               : <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                {agents.slice(0, 8).map(([agent, value]) => {
+                {agents.slice(0, 8).map((entry) => {
+                  const [name, value] = entry;
                   const record = (value ?? {}) as Record<string, unknown>;
                   const rate = record.observed_rate ?? record.rate ?? record.calibration;
-                  return <div key={agent} style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                      <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-label)' }}>{agent}</strong>
-                      <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>{rate != null ? `observed ${text(rate)}` : 'no rate reported'}</span>
-                    </div>
-                    <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', marginTop: 4, wordBreak: 'break-word' }}>{text(value, 'no record')}</div>
+                  const samples = record.resolved ?? record.samples ?? record.n ?? record.count;
+                  const open = agent.selected?.[0] === name;
+                  return <div key={name} style={{ display: 'grid', gap: 0 }}>
+                    <DetailRow onClick={() => agent.select(open ? null : entry)} open={open} hint={`Open the calibration record for ${name}`}>
+                      <span style={{ display: 'block', padding: 6 }}>
+                        <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                          <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-label)' }}>{name}</strong>
+                          <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>{rate != null ? `observed ${text(rate)}` : 'no rate reported'}</span>
+                        </span>
+                        <span style={{ display: 'block', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', marginTop: 4, wordBreak: 'break-word' }}>{text(value, 'no record')}</span>
+                      </span>
+                    </DetailRow>
+                    {open && <DetailPanel
+                      title={`Calibration — ${name}`}
+                      onClose={() => agent.select(null)}
+                      facts={[
+                        ['Agent', name],
+                        ['Observed rate', rate != null ? text(rate) : 'no rate reported for this agent'],
+                        ['Resolved predictions', samples != null ? text(samples) : 'the record does not carry a count this page can read'],
+                        ['Minimum sample', String(calibration.data?.minimum_sample ?? 'not stated')],
+                        ['Tolerance', String(calibration.data?.tolerance ?? 'not stated')],
+                      ]}>
+                      <p style={{ margin: '0 0 8px' }}>
+                        The rate is the server's measurement of stated confidence against resolved outcome. It is published only
+                        once this agent has at least the minimum sample above; below that the server reports no rate at all, and
+                        this panel says so instead of printing a figure from three predictions.
+                      </p>
+                      <pre style={{ margin: 0, padding: 10, border: '1px solid var(--border)', borderRadius: 7, background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--fs-micro)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{text(value, 'no record')}</pre>
+                    </DetailPanel>}
                   </div>;
                 })}
               </div>}
@@ -154,8 +181,29 @@ const EvalsWorkspace: React.FC = () => {
             ? <p role="alert" style={{ color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}>The depth endpoint did not answer.</p>
             : <>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                {(depths.data?.depths ?? []).map((depth, index) => <StatusBadge key={depth} status={index === 0 ? 'blue' : 'muted'}>{depth}</StatusBadge>)}
+                {(depths.data?.depths ?? []).map((name, index) => <button
+                  key={name}
+                  type="button"
+                  aria-pressed={depth.selected === name}
+                  onClick={() => depth.select(depth.selected === name ? null : name)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 8px', borderRadius: 5, border: `1px solid ${depth.selected === name ? 'var(--link)' : 'var(--border)'}`, backgroundColor: depth.selected === name ? 'var(--accent-soft)' : 'var(--surface-hover)', color: 'var(--text)', fontSize: 'var(--fs-micro)', fontWeight: index === 0 ? 800 : 600, cursor: 'pointer' }}>
+                  {name}
+                </button>)}
               </div>
+              {depth.selected && <DetailPanel
+                title={`Depth — ${depth.selected}`}
+                onClose={() => depth.select(null)}
+                facts={[
+                  ['Depth', depth.selected],
+                  ['Position in the ladder', `${(depths.data?.depths ?? []).indexOf(depth.selected) + 1} of ${(depths.data?.depths ?? []).length}, shortest first`],
+                  ['Invariant', text(depths.data?.invariant, 'not stated by the server')],
+                ]}>
+                <p style={{ margin: 0 }}>
+                  The same argument is rendered at five lengths. Whatever the depth, three things survive it: the numbers, the
+                  counter-thesis and the falsifier. A shorter version that drops them is a different argument rather than a
+                  simpler one — which is the whole reason the ladder is published with its invariant.
+                </p>
+              </DetailPanel>}
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)', lineHeight: 1.6, marginTop: 10 }}>
                 <strong style={{ color: 'var(--text)' }}>Invariant:</strong> {text(depths.data?.invariant, 'not stated')}
               </p>
@@ -169,9 +217,26 @@ const EvalsWorkspace: React.FC = () => {
                       No review task is open{reviews.data?.durable === false ? ', and the store is process-local — a task does not survive a restart. That is the server’s own flag, not an assumption.' : '.'}
                     </p>
                     : <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
-                      {(reviews.data?.tasks ?? []).slice(0, 6).map((task, index) => <div key={String(task.id ?? index)} style={{ padding: 9, border: '1px solid var(--border)', borderRadius: 7, fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', wordBreak: 'break-word' }}>
-                        <strong style={{ color: 'var(--text)' }}>{text(task.title, 'untitled')}</strong> · {text(task.status, 'no status')} · {text(task.source, 'no source')}
-                      </div>)}
+                      {(reviews.data?.tasks ?? []).slice(0, 6).map((task, index) => {
+                        const open = review.selected === task;
+                        return <div key={String(task.id ?? index)} style={{ display: 'grid', gap: 0 }}>
+                          <DetailRow onClick={() => review.select(open ? null : task)} open={open} hint={`Open review task ${text(task.title, 'untitled')}`}>
+                            <span style={{ display: 'block', padding: 4 }}>
+                              <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-micro)' }}>{text(task.title, 'untitled')}</strong>
+                              <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}> · {text(task.status, 'no status')} · {text(task.source, 'no source')}</span>
+                            </span>
+                          </DetailRow>
+                          {open && <DetailPanel
+                            title={`Review task ${text(task.title, 'untitled')}`}
+                            onClose={() => review.select(null)}
+                            facts={Object.entries(task).map(([name, value]) => [name, text(value, 'not reported')] as [string, string])}>
+                            <p style={{ margin: 0 }}>
+                              A defensive review task is the record of a second pair of eyes being asked for. It carries no authority of
+                              its own{reviews.data?.durable === false ? ', and this store is process-local: a task does not survive a restart, which is the server\'s own flag' : ''}.
+                            </p>
+                          </DetailPanel>}
+                        </div>;
+                      })}
                     </div>}
             </>}
       </section>

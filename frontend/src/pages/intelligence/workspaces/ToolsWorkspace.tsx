@@ -12,13 +12,19 @@
  * this page prints at the bottom is the server's own: a withheld tool is not a
  * missing tool — it is one this surface will not run without an approval
  * nobody here can grant.
+ *
+ * Both columns drill down now. Opening a tool gives its whole declared record —
+ * every field the report carries, not just the three the row had space for — and
+ * for a blocked or withheld tool it names what would have to change. A reason an
+ * operator can only read as a truncated line is the audit's complaint at a
+ * smaller scale.
  */
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ShieldOff, Wrench } from 'lucide-react';
 import { aiCoreApi } from '../../../hooks/useApi';
 import { PanelSkeleton } from '../../../components/ui/Skeleton';
-import { Metric, StatusBadge, label, panel } from '../console';
+import { DetailPanel, DetailRow, Metric, StatusBadge, label, panel, useSelection } from '../console';
 import type { Tone } from '../console';
 
 type ToolRow = {
@@ -38,7 +44,14 @@ const riskTone = (risk: string | undefined): Tone => {
   return 'amber';
 };
 
+/** A tool row and which column it came from — the column is part of the record. */
+type SelectedTool = { row: ToolRow; column: 'offered' | 'withheld' };
+
+const yesNo = (value: boolean | undefined, whenUndefined: string): string =>
+  value === undefined ? whenUndefined : value ? 'yes' : 'no';
+
 const ToolsWorkspace: React.FC = () => {
+  const tool = useSelection<SelectedTool>();
   const report = useQuery<ToolsReport>({ queryKey: ['ai-core', 'tools'], queryFn: async () => (await aiCoreApi.tools()).data, retry: 1, refetchInterval: 60_000 });
   const [riskFilter, setRiskFilter] = useState('All tiers');
   const data = report.data;
@@ -56,6 +69,44 @@ const ToolsWorkspace: React.FC = () => {
   const offeredShown = offered.filter(matchesFilter);
   const withheldShown = withheld.filter(matchesFilter);
   const approvalGated = offered.filter((row) => row.requires_approval).length;
+
+  const isOpen = (row: ToolRow, column: 'offered' | 'withheld') => tool.selected?.column === column && tool.selected.row === row;
+
+  /** The whole declared record, as the report carries it. */
+  const recordOf = (selected: SelectedTool) => {
+    const row = selected.row;
+    const facts: Array<[string, string]> = [
+      ['Tool', row.tool ?? row.name ?? 'unnamed in the report'],
+      ['Risk tier', (row.risk ?? 'unspecified').toUpperCase()],
+      ['Reported under', selected.column === 'offered' ? 'offered — this surface will run it' : 'withheld — this surface will not run it'],
+      ['Declared', yesNo(row.declared, 'not stated in this report')],
+      ['Registered in the tool bus', yesNo(row.registered_in_bus, 'not stated in this report')],
+    ];
+    if (selected.column === 'offered') {
+      facts.push(['Callable now', yesNo(row.callable_now, 'not stated in this report')]);
+      facts.push(['Requires approval', yesNo(row.requires_approval, 'not stated in this report')]);
+    }
+    facts.push(['Reason given', row.reason ?? 'none — the report records no reason for this row']);
+    return facts;
+  };
+
+  const detail = (selected: SelectedTool) => <DetailPanel
+    title={`${selected.row.tool ?? selected.row.name ?? 'Tool'} — ${selected.column}`}
+    onClose={() => tool.select(null)}
+    facts={recordOf(selected)}>
+    {selected.row.summary ? <p style={{ margin: '0 0 8px' }}>{selected.row.summary}</p> : null}
+    {selected.column === 'withheld' ? <p style={{ margin: 0 }}>
+      A withheld tool is not a missing tool. It exists, the platform knows its risk tier, and this surface will not invoke it —{(
+      data?.live_mode ? '' : ' live mode is off; ') }
+      invoking a tool of this tier needs a durable human approval bound to the exact invocation, which this page does not collect.
+    </p> : selected.row.callable_now ? <p style={{ margin: 0 }}>
+      Callable from this surface, at the tier shown. A call is still attributed to the signed-in operator and appears in the
+      usage ledger with its cost.
+    </p> : <p style={{ margin: 0 }}>
+      Offered but not callable right now: {selected.row.reason ?? 'the report records no reason, so treat it as unavailable'}.
+      The tool is listed because this surface can reach it in principle — the row says whether it can today.
+    </p>}
+  </DetailPanel>;
 
   return <div style={{ display: 'grid', gap: 12 }}>
     <section style={{ ...panel, padding: 16 }}>
@@ -93,17 +144,22 @@ const ToolsWorkspace: React.FC = () => {
         {report.isError ? <p role="alert" style={{ color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}>The boundary report did not answer. No tool is claimed to be available.</p>
           : !data ? <div style={{ marginTop: 10 }}><PanelSkeleton rows={4} /></div>
           : offeredShown.length ? <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-            {offeredShown.map((row) => <div key={row.tool ?? row.name} style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-label)' }}>{row.tool ?? row.name}</strong>
-                <span style={{ display: 'flex', gap: 5 }}>
-                  <StatusBadge status={riskTone(row.risk)}>{(row.risk ?? 'unspecified').toUpperCase()}</StatusBadge>
-                  <StatusBadge status={row.callable_now ? 'green' : 'amber'}>{row.callable_now ? 'CALLABLE' : 'BLOCKED'}</StatusBadge>
-                  {row.requires_approval && <StatusBadge status="amber">APPROVAL</StatusBadge>}
+            {offeredShown.map((row) => <div key={row.tool ?? row.name} style={{ display: 'grid', gap: 0 }}>
+              <DetailRow onClick={() => tool.select(isOpen(row, 'offered') ? null : { row, column: 'offered' })} open={isOpen(row, 'offered')} hint={`Open the declared record for ${row.tool ?? row.name}`}>
+                <span style={{ display: 'block', padding: 6 }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-label)' }}>{row.tool ?? row.name}</strong>
+                    <span style={{ display: 'flex', gap: 5 }}>
+                      <StatusBadge status={riskTone(row.risk)}>{(row.risk ?? 'unspecified').toUpperCase()}</StatusBadge>
+                      <StatusBadge status={row.callable_now ? 'green' : 'amber'}>{row.callable_now ? 'CALLABLE' : 'BLOCKED'}</StatusBadge>
+                      {row.requires_approval && <StatusBadge status="amber">APPROVAL</StatusBadge>}
+                    </span>
+                  </span>
+                  {row.summary && <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 5 }}>{row.summary}</span>}
+                  {!row.callable_now && row.reason && <span style={{ display: 'block', color: 'var(--degraded)', fontSize: 'var(--fs-micro)', marginTop: 4 }}>not callable: {row.reason}</span>}
                 </span>
-              </div>
-              {row.summary && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 5 }}>{row.summary}</div>}
-              {!row.callable_now && row.reason && <div style={{ color: 'var(--degraded)', fontSize: 'var(--fs-micro)', marginTop: 4 }}>not callable: {row.reason}</div>}
+              </DetailRow>
+              {isOpen(row, 'offered') && detail({ row, column: 'offered' })}
             </div>)}
           </div>
           : <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>No offered tool matches this tier filter.</p>}
@@ -114,12 +170,17 @@ const ToolsWorkspace: React.FC = () => {
         {report.isError ? <p role="alert" style={{ color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}>The boundary report did not answer, so no withheld list can be printed either.</p>
           : !data ? <div style={{ marginTop: 10 }}><PanelSkeleton rows={4} /></div>
           : withheldShown.length ? <div style={{ marginTop: 10, maxHeight: 460, overflowY: 'auto', display: 'grid', gap: 6 }}>
-            {withheldShown.map((row) => <div key={row.tool ?? row.name} style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 7 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span style={{ color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 700 }}>{row.tool ?? row.name}</span>
-                <StatusBadge status={riskTone(row.risk)}>{(row.risk ?? 'unspecified').toUpperCase()}</StatusBadge>
-              </div>
-              <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 3 }}>{row.reason ?? 'no reason recorded — treat as unavailable'}</div>
+            {withheldShown.map((row) => <div key={row.tool ?? row.name} style={{ display: 'grid', gap: 0 }}>
+              <DetailRow onClick={() => tool.select(isOpen(row, 'withheld') ? null : { row, column: 'withheld' })} open={isOpen(row, 'withheld')} hint={`Why ${row.tool ?? row.name} is withheld`}>
+                <span style={{ display: 'block', padding: '6px 4px' }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 700 }}>{row.tool ?? row.name}</span>
+                    <StatusBadge status={riskTone(row.risk)}>{(row.risk ?? 'unspecified').toUpperCase()}</StatusBadge>
+                  </span>
+                  <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 3 }}>{row.reason ?? 'no reason recorded — treat as unavailable'}</span>
+                </span>
+              </DetailRow>
+              {isOpen(row, 'withheld') && detail({ row, column: 'withheld' })}
             </div>)}
           </div>
           : <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>No withheld tool matches this tier filter.</p>}

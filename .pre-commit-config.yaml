@@ -348,6 +348,23 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # And the one the owner complained about first: data displayed with no way
+      # to extend it -- news with no article view, price rows that do not open
+      # the instrument, tables with no row drill-in (2026-10-09 audit). This
+      # ratchet had neither a hook nor a test, and on 2026-10-16 it was found
+      # reporting new debt against a baseline of `{}` -- one `--adopt` away from
+      # turning a zero contract into a record of debt nobody decided to take. It
+      # reads the whole tree because the "delete the line when the file reaches
+      # zero" rule cannot be evaluated from a staged subset, and `--adopt`
+      # refuses a key the baseline never carried without `--force`.
+      - id: frontend-drilldown-ratchet
+        name: Lists without drill-down may only decrease
+        language: system
+        entry: python scripts/frontend_drilldown_ratchet.py --check
+        files: '^(frontend/src/pages/.*\.tsx$|frontend/src/components/panels/.*\.tsx$|frontend/src/components/intelligence/.*\.tsx$|docs/FRONTEND_DRILLDOWN_DEBT\.json$|scripts/frontend_drilldown_ratchet\.py$|tests/unit/test_frontend_drilldown_ratchet\.py$)'
+        pass_filenames: false
+        stages: [pre-commit]
+
       # Same shape, different debt. navConfig.ts records why emoji cannot be
       # icons -- no currentColor, so they ignore theme, hover and disabled
       # state, and a screen reader announces them literally (F170) -- and the

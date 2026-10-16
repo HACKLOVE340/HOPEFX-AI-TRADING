@@ -18,7 +18,7 @@ import { AlertTriangle, CheckCircle2, LockKeyhole } from 'lucide-react';
 import { aiCoreApi } from '../../../hooks/useApi';
 import { EmptyState } from '../../../components/EmptyState';
 import { PanelSkeleton } from '../../../components/ui/Skeleton';
-import { Metric, StatusBadge, countOf, label, panel, text, tone } from '../console';
+import { DetailPanel, DetailRow, Metric, StatusBadge, countOf, label, panel, text, tone, useSelection } from '../console';
 
 type Registry = {
   total?: number; live?: number; staged?: number; planned?: number; verified?: number; checked?: number;
@@ -75,6 +75,10 @@ const CapabilitiesWorkspace: React.FC = () => {
 
   const reg = registry.data;
   const discrepancies = Array.isArray(reg?.discrepancies) ? reg.discrepancies : [];
+  const discrepancyRows = discrepancies.slice(0, 12).map((entry, index) => {
+    const record = typeof entry === 'string' ? { id: entry } : entry;
+    return { record, key: String(record.id ?? record.capability ?? index) };
+  });
   const areas = areaRows(app.data);
   const quorum = mine.data?.quorum_needs_superadmin_kinds ?? [];
   const unknownReach = readiness.data?.production_reachability_unknown ?? reg?.readiness_unknown_reachability ?? null;
@@ -84,6 +88,15 @@ const CapabilitiesWorkspace: React.FC = () => {
   const reachableNames = readinessEntries.filter(([, entry]) => entry?.production_reachability === 'pass').map(([id]) => id);
   const withSummary = (app.data?.capabilities ?? []).filter((capability) => (capability.summary ?? '').trim() !== '').length;
   const invokable = (app.data?.capabilities ?? []).filter((capability) => capability.invokable === true);
+  /** Selected by a stable key, because a bare-string discrepancy is a new object every render. */
+  const discrepancy = useSelection<string>();
+  const reachable = useSelection<string>();
+  const area = useSelection<string>();
+  const kind = useSelection<string>();
+  const tier = useSelection<string>();
+  /** The rows this page already loaded, grouped the same way the counts are. */
+  const capabilitiesIn = (name: string): AppCapability[] =>
+    (app.data?.capabilities ?? []).filter((capability) => (capability.area ?? 'unnamed') === name);
 
   return <div style={{ display: 'grid', gap: 12 }}>
     <section style={{ ...panel, padding: 16 }}>
@@ -118,12 +131,30 @@ const CapabilitiesWorkspace: React.FC = () => {
         : !reg ? <div style={{ marginTop: 10 }}><PanelSkeleton rows={3} /></div>
         : discrepancies.length
           ? <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-            {discrepancies.slice(0, 12).map((entry, index) => {
-              const record = typeof entry === 'string' ? { id: entry } : entry;
-              return <div key={record.id ?? record.capability ?? index} style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}><AlertTriangle size={13} /> <strong>{record.id ?? record.capability ?? 'unnamed'}</strong></div>
-                {record.detail && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 4 }}>{record.detail}</div>}
-                {record.section && <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', marginTop: 2 }}>section {record.section}</div>}
+            {discrepancyRows.map(({ record, key }) => {
+              const open = discrepancy.selected === key;
+              return <div key={key} style={{ display: 'grid', gap: 0 }}>
+                <DetailRow onClick={() => discrepancy.select(open ? null : key)} open={open} hint="What this disagreement means">
+                  <span style={{ display: 'block', padding: 6 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}><AlertTriangle size={13} /> <strong>{record.id ?? record.capability ?? 'unnamed'}</strong></span>
+                    {record.detail && <span style={{ display: 'block', color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 4 }}>{record.detail}</span>}
+                    {record.section && <span style={{ display: 'block', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', marginTop: 2 }}>section {record.section}</span>}
+                  </span>
+                </DetailRow>
+                {open && <DetailPanel
+                  title={`Discrepancy — ${record.id ?? record.capability ?? 'unnamed'}`}
+                  onClose={() => discrepancy.select(null)}
+                  facts={[
+                    ['Capability', record.id ?? record.capability ?? 'unnamed in the report'],
+                    ['Specification section', record.section ?? 'not attributed to a section'],
+                    ['What the server says', record.detail ?? 'the report carries no detail for this row'],
+                  ]}>
+                  <p style={{ margin: 0 }}>
+                    A discrepancy is one of two things, and the server does not distinguish them for you: a capability this
+                    platform DECLARES and has not registered, or one it REGISTERS and never declared. Either way the declaration
+                    and the implementation disagree, and until they agree neither can be trusted as a description of what runs.
+                  </p>
+                </DetailPanel>}
               </div>;
             })}
           </div>
@@ -144,8 +175,35 @@ const CapabilitiesWorkspace: React.FC = () => {
               capabilities this deployment can currently prove; everything past them is a claim, not a measurement.
             </p>
             {reachableNames.length
-              ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>{reachableNames.map((name) => <StatusBadge key={name} status="green">{name}</StatusBadge>)}</div>
+              ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>{reachableNames.map((name) => {
+                const entry = readiness.data?.capabilities?.[name];
+                const open = reachable.selected === name;
+                return <button
+                  key={name}
+                  type="button"
+                  aria-pressed={open}
+                  onClick={() => reachable.select(open ? null : name)}
+                  title={`What "${name}" declares, implements and reaches`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 8px', borderRadius: 5, border: `1px solid ${open ? 'var(--link)' : 'rgb(var(--gain-rgb) / .3)'}`, backgroundColor: open ? 'var(--accent-soft)' : 'rgb(var(--gain-rgb) / .1)', color: 'var(--ok)', fontSize: 'var(--fs-micro)', fontWeight: 800, cursor: 'pointer' }}>
+                  {name}
+                </button>;
+              })}</div>
               : <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>No capability has a proven production path yet.</p>}
+            {reachable.selected && <DetailPanel
+              title={`Reachability — ${reachable.selected}`}
+              onClose={() => reachable.select(null)}
+              facts={[
+                ['Capability', reachable.selected],
+                ['Declared state', text(readiness.data?.capabilities?.[reachable.selected]?.declared_state, 'not stated')],
+                ['Implementation', text(readiness.data?.capabilities?.[reachable.selected]?.implementation, 'not stated')],
+                ['Production reachability', text(readiness.data?.capabilities?.[reachable.selected]?.production_reachability, 'not stated')],
+              ]}>
+              <p style={{ margin: 0 }}>
+                Three separate verdicts, and only the third is a claim about production. Declared and implemented are
+                statements about the code; production reachability is a statement about a live path somebody exercised. This
+                capability is on the page only because somebody did.
+              </p>
+            </DetailPanel>}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
               <Metric name="Vectors in the probe" value={String(readinessEntries.length)} sub="capability id → three verdicts" status="blue" />
               <Metric name="Invalid vectors" value={text(invalidVectors, 'none reported')} sub="failed declaration validation" status={invalidVectors ? 'red' : 'green'} />
@@ -168,9 +226,42 @@ const CapabilitiesWorkspace: React.FC = () => {
             </div>
             {areas.length > 0 && <>
               <div style={{ marginTop: 12, display: 'grid', gap: 6 }}>
-                {areas.slice(0, 10).map(([area, count]) => <div key={area} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-label)', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>{area}</span><strong style={{ color: 'var(--text)' }}>{count}</strong>
-                </div>)}
+                {areas.slice(0, 10).map((entry) => {
+                  const [areaName, count] = entry;
+                  const open = area.selected === areaName;
+                  const rows = capabilitiesIn(areaName);
+                  return <div key={areaName} style={{ display: 'grid', gap: 0 }}>
+                    <DetailRow onClick={() => area.select(open ? null : areaName)} open={open} hint={`Open the ${areaName} capabilities`}>
+                      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-label)', padding: '6px 0' }}>
+                        <span style={{ color: 'var(--text-muted)' }}>{areaName}</span><strong style={{ color: 'var(--text)' }}>{count}</strong>
+                      </span>
+                    </DetailRow>
+                    {open && <DetailPanel
+                      title={`Area — ${areaName}`}
+                      onClose={() => area.select(null)}
+                      facts={[
+                        ['Capabilities', String(count)],
+                        ['Reads / writes', `${rows.filter((row) => (row.mode ?? '').toLowerCase().includes('read')).length} read · ${rows.filter((row) => (row.mode ?? '').toLowerCase().includes('write')).length} write`],
+                        ['Invokable', String(rows.filter((row) => row.invokable === true).length)],
+                        ['With a written summary', `${rows.filter((row) => (row.summary ?? '').trim() !== '').length} of ${rows.length}`],
+                      ]}>
+                      <p style={{ margin: '0 0 8px' }}>
+                        The rows this count is made of. An empty list beside a non-zero count would mean the catalogue groups by
+                        area names it does not send rows for, which is the kind of gap this page exists to show.
+                      </p>
+                      {rows.length ? <ul style={{ margin: 0, paddingLeft: 18 }}>
+                        {rows.slice(0, 10).map((row, index) => <li key={`${row.method ?? ''}${row.path ?? index}`} style={{ marginBottom: 4 }}>
+                          <strong style={{ color: 'var(--text)' }}>{row.method ?? '·'} {row.path ?? 'unnamed route'}</strong>
+                          {row.mode ? ` · ${row.mode}` : ''}{row.auth ? ` · auth ${row.auth}` : ''}
+                          {row.summary ? <div style={{ color: 'var(--text-muted)' }}>{row.summary}</div> : null}
+                        </li>)}
+                      </ul> : <p style={{ margin: 0 }}>No capability row carries this area name.</p>}
+                      {rows.length > 10 ? <p style={{ margin: '8px 0 0', color: 'var(--text-faint)' }}>
+                        + {rows.length - 10} further rows in this area, not listed here rather than absent.
+                      </p> : null}
+                    </DetailPanel>}
+                  </div>;
+                })}
               </div>
               {areas.length > 10 && <p style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', marginTop: 8, marginBottom: 0 }}>
                 + {areas.length - 10} further areas, {areas.slice(10).reduce((sum, [, count]) => sum + count, 0)} capabilities (the rest are not listed here, not absent).
@@ -189,14 +280,60 @@ const CapabilitiesWorkspace: React.FC = () => {
         </p>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 800, marginTop: 6 }}><LockKeyhole size={13} /> Needs a superadmin as one of its approvers</div>
         {quorum.length
-          ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>{quorum.map((kind) => <StatusBadge key={kind} status="amber">{kind}</StatusBadge>)}</div>
+          ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>{quorum.map((name) => <button
+            key={name}
+            type="button"
+            aria-pressed={kind.selected === name}
+            onClick={() => kind.select(kind.selected === name ? null : name)}
+            title={`What a ${name} approval needs`}
+            style={{ display: 'inline-flex', alignItems: 'center', padding: '4px 8px', borderRadius: 5, border: `1px solid ${kind.selected === name ? 'var(--link)' : 'rgb(var(--warn-rgb) / .3)'}`, backgroundColor: kind.selected === name ? 'var(--accent-soft)' : 'rgb(var(--warn-rgb) / .1)', color: 'var(--degraded)', fontSize: 'var(--fs-micro)', fontWeight: 800, cursor: 'pointer' }}>
+            {name}
+          </button>)}</div>
           : <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>No capability kinds currently require superadmin approval on this deployment.</p>}
+        {kind.selected && <DetailPanel
+          title={`Quorum — ${kind.selected}`}
+          onClose={() => kind.select(null)}
+          facts={[
+            ['Capability kind', kind.selected],
+            ['Approvers required', 'a superadmin must be one of them'],
+            ['This caller', `${mine.data?.role ?? 'unmeasured'} · superadmin ${mine.data?.is_superadmin === true ? 'yes' : mine.data?.is_superadmin === false ? 'no' : 'unmeasured'}`],
+          ]}>
+          <p style={{ margin: 0 }}>
+            Quorum is a property of the capability kind, not of a screen. This page can show you the requirement and cannot
+            satisfy it: the approval is collected on the surface that owns the invocation, bound to that exact invocation, and
+            it is what makes a consequential action attributable to a person.
+          </p>
+        </DetailPanel>}
         {mine.data?.tiers && <div style={{ marginTop: 12 }}>
           <div style={{ ...label, marginBottom: 6 }}>Tiers</div>
-          {Object.entries(mine.data.tiers).slice(0, 8).map(([tier, value]) => <div key={tier} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-label)', padding: '5px 0', borderBottom: '1px solid var(--border)' }}>
-            <span style={{ color: 'var(--text-muted)' }}>{tier}</span>
-            <strong style={{ color: 'var(--text)' }}>{typeof value === 'number' ? value : Array.isArray(value) ? `${value.length} listed` : typeof value === 'object' && value ? `${Object.keys(value).length} entries` : text(value)}</strong>
-          </div>)}
+          {Object.entries(mine.data.tiers).slice(0, 8).map((entry) => {
+            const [tierName, value] = entry;
+            const open = tier.selected === tierName;
+            const summary = typeof value === 'number' ? String(value) : Array.isArray(value) ? `${value.length} listed` : typeof value === 'object' && value ? `${Object.keys(value).length} entries` : text(value);
+            return <div key={tierName} style={{ display: 'grid', gap: 0 }}>
+              <DetailRow onClick={() => tier.select(open ? null : tierName)} open={open} hint={`Open the ${tierName} tier`}>
+                <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-label)', padding: '5px 0' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>{tierName}</span>
+                  <strong style={{ color: 'var(--text)' }}>{summary}</strong>
+                </span>
+              </DetailRow>
+              {open && <DetailPanel
+                title={`Tier — ${tierName}`}
+                onClose={() => tier.select(null)}
+                facts={[
+                  ['Tier', tierName],
+                  ['Size', summary],
+                  ['Shape', Array.isArray(value) ? 'a list' : typeof value === 'object' && value ? 'a keyed map' : typeof value],
+                ]}>
+                <p style={{ margin: '0 0 8px' }}>
+                  A tier is what an action of this kind is allowed to do, and the map is what this caller can reach inside it.
+                  A read tier cannot write however the request is phrased; the tier is checked where the invocation happens,
+                  not where the button is drawn.
+                </p>
+                <pre style={{ margin: 0, padding: 10, border: '1px solid var(--border)', borderRadius: 7, background: 'var(--surface)', color: 'var(--text-dim)', fontSize: 'var(--fs-micro)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{text(value, 'no entry')}</pre>
+              </DetailPanel>}
+            </div>;
+          })}
         </div>}
         {!mine.data && !mine.isError && <div style={{ marginTop: 10 }}><PanelSkeleton rows={3} /></div>}
         {mine.isError && <EmptyState icon="·" title="Capability map unavailable" description="The per-role capability map did not answer, so no tier or quorum claim is made here." links={[]} />}

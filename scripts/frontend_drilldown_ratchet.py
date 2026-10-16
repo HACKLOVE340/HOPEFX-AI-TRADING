@@ -18,6 +18,14 @@ colour literals: it reads code, not prose. A file is
 Companion debt file: docs/FRONTEND_DRILLDOWN_DEBT.json. The number may only
 fall; a file reaching zero must have its line DELETED from the debt file rather
 than left at 0 — an entry describing nothing is how a ratchet stops being one.
+``--adopt`` enforces that: it refuses to bank a key the baseline never agreed
+to, so widening a zero contract takes ``--force`` and a visible decision.
+
+Both counts are taken over CODE, with comments and string literals blanked
+first. This was raw ``text.count(".map(")``, which made the gate injectable:
+one comment line — ``// TODO: add an onClick here`` — cleared a display-only
+page without adding an affordance of any kind. That is F255, the checker
+reading prose as code, and this repository has paid for it four times.
 
 Caveats baked into the output, because a measurement must say what it did not
 probe: interactivity may live in a CHILD component (Hub.tsx delegates to
@@ -27,6 +35,7 @@ audit report carries the hand-verified subset.
 Usage:
     python scripts/frontend_drilldown_ratchet.py --check   # print + compare debt
     python scripts/frontend_drilldown_ratchet.py --adopt   # bank a lower baseline
+    python scripts/frontend_drilldown_ratchet.py --adopt --force  # bank NEW debt
 """
 
 from __future__ import annotations
@@ -46,11 +55,35 @@ SCAN = [
 ]
 
 
+# Same stripper as frontend_page_shell_ratchet.py, which went on to parse TSX
+# with the TypeScript compiler after this regex mis-read a regex literal that
+# contained a backtick. That compiler probe costs a node process per file and
+# this scan runs over 173 files on every commit, so it stays a regex — but it
+# reads code, not prose, which is the half that was missing.
+_PROSE = re.compile(
+    r"""
+      (?P<block>  /\*[\s\S]*?\*/ )
+    | (?P<line>   //[^\n]* )
+    | (?P<single> '(?:\\.|[^'\\\n])*' )
+    | (?P<double> "(?:\\.|[^"\\\n])*" )
+    | (?P<tmpl>   `(?:\\.|[^`\\])*` )
+    """,
+    re.VERBOSE,
+)
+
+
+def _code(text: str) -> str:
+    """Blank out comments and string literals, keeping line structure."""
+    return _PROSE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
 def measure() -> dict[str, dict]:
     out: dict[str, dict] = {}
+    seen = 0
     for root in SCAN:
         for f in sorted(root.rglob("*.tsx")):
-            t = f.read_text(errors="ignore")
+            seen += 1
+            t = _code(f.read_text(errors="ignore"))
             maps = t.count(".map(")
             if not maps:
                 continue
@@ -63,6 +96,16 @@ def measure() -> dict[str, dict]:
                 out[rel] = {"class": "display-only", "lists": maps}
             elif inter <= 1 and maps >= 2:
                 out[rel] = {"class": "thin", "lists": maps, "affordances": inter}
+    if not seen:
+        # A glob that stops matching reports zero findings, and zero findings
+        # from a ratchet is indistinguishable from success. `frontend_colour_
+        # ratchet` learned that the hard way and `scripts/pre_commit_coverage.py`
+        # twice; this is the same floor.
+        raise SystemExit(
+            "frontend_drilldown_ratchet: matched no .tsx files under "
+            + ", ".join(str(r) for r in SCAN)
+            + " — refusing to report a clean tree from a broken measurement."
+        )
     return out
 
 
@@ -70,6 +113,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--adopt", action="store_true")
+    ap.add_argument(
+        "--force",
+        action="store_true",
+        help="with --adopt: bank debt the baseline never agreed to (a deliberate widening)",
+    )
     args = ap.parse_args()
 
     measured = measure()
@@ -77,6 +125,21 @@ def main() -> int:
     thin = {k: v for k, v in measured.items() if v["class"] == "thin"}
 
     if args.adopt:
+        # The number may only fall. Without a baseline there is no number to
+        # fall from, so the first adopt writes one; from then on a key that the
+        # baseline never agreed to is a widening, and widening is a decision
+        # rather than a side effect of running the tool.
+        owed: set[str] = set()
+        if DEBT.exists():
+            prior = json.loads(DEBT.read_text())
+            owed = set(prior.get("display_only", {})) | set(prior.get("thin", {}))
+        grew = sorted(set(measured) - owed)
+        if grew and not args.force:
+            print("REFUSING to adopt: the debt may only fall, and these keys are new:")
+            for key in grew:
+                print(f"  + {key} ({measured[key]['class']}, {measured[key]['lists']} list(s))")
+            print("Fix the file so it drills down, or pass --force to bank the widening deliberately.")
+            return 1
         DEBT.write_text(
             json.dumps(
                 {
@@ -95,6 +158,8 @@ def main() -> int:
             + "\n"
         )
         print(f"adopted: {len(display)} display-only, {len(thin)} thin")
+        if grew:
+            print(f"  FORCED: {len(grew)} key(s) banked that the previous baseline did not carry")
         return 0
 
     print(f"frontend_drilldown_ratchet: {len(display)} display-only, {len(thin)} thin")
@@ -112,6 +177,14 @@ def main() -> int:
             print("DRILLDOWN DEBT GREW since baseline:")
             for k in sorted(grew):
                 print(f"  + {k}")
+            return 1
+        # The other half of "may only fall": an entry whose file no longer has
+        # the debt is a standing permission for work that is already done.
+        stale = sorted(owed - now)
+        if stale:
+            print("DRILLDOWN DEBT FILE CARRIES ENTRIES THAT DESCRIBE NOTHING:")
+            for k in stale:
+                print(f"  - {k} (delete its line)")
             return 1
     return 0
 

@@ -4,6 +4,11 @@
  * Every figure is a measurement from a named source or an honest absence; the
  * required-controls panel prints the platform's measured state annotated with
  * the operator's own local requirement selections.
+ *
+ * A required control is now a row you can open: the value is what was measured,
+ * and the detail behind it names the endpoint the measurement came from, how the
+ * state is derived, and what the operator does when it is not green. A status an
+ * operator cannot interrogate is the shape the 2026-10-09 audit complained about.
  */
 import React from 'react';
 import { RiskTransparencyStrip } from '../../../components/intelligence/RiskTransparencyStrip';
@@ -12,7 +17,7 @@ import { SignalIntelligenceCard } from '../../../components/intelligence/SignalI
 import { EmptyState } from '../../../components/EmptyState';
 import { SlidersHorizontal } from 'lucide-react';
 import {
-  Metric, StatusBadge, label, panel, tone, fmt, isoAge, ageSeconds, SessionChart,
+  DetailPanel, DetailRow, Metric, StatusBadge, label, panel, tone, fmt, isoAge, ageSeconds, SessionChart, useSelection,
 } from '../console';
 import type { Tone, TickPoint } from '../console';
 import type { EngineSignal, MlHealth, SignalAnalyticsReport } from '../../../types';
@@ -22,6 +27,16 @@ import type { EngineSignal, MlHealth, SignalAnalyticsReport } from '../../../typ
 type SourceSnapshot<T> = { data?: T; status: string; updatedAt?: number };
 type BrainState = { margin_used?: number; equity?: number; account_balance?: number; market_regime?: Record<string, string>; system_state?: string };
 type SafeOverview = { paper_mode?: boolean; human_approval_required?: boolean; pending_proposals?: number; capabilities?: Record<string, boolean> };
+
+/** One required control: the measured value, and what stands behind it. */
+type ControlRow = {
+  name: string;
+  value: string;
+  tone: Tone;
+  source: string;
+  measured: string;
+  action: string;
+};
 
 const OverviewWorkspace: React.FC<{
   signals: EngineSignal[];
@@ -38,6 +53,7 @@ const OverviewWorkspace: React.FC<{
   requiredControls: Record<string, boolean>;
   now: number;
 }> = ({ signals, analytics: _analytics, sourceState = 'authoritative sources loading', onConfigureControls, mlHealth, brain, safe, prices, symbol, chartPoints, lastTickAt, requiredControls, now }) => {
+  const control = useSelection<ControlRow>();
   const ml = mlHealth.data;
   const brainData = brain.data;
   const safeData = safe.data;
@@ -45,14 +61,57 @@ const OverviewWorkspace: React.FC<{
   const regime = brainData?.market_regime?.[symbol];
 
   // Required controls: every row is a measured state or an honest absence,
-  // annotated with the operator's own local requirement selection.
-  const controlRows: Array<[string, string, Tone]> = [
-    ['Market data', prices.status === 'ready' && tickAge !== null ? (tickAge < 60 ? `fresh · ${tickAge}s` : `aging · ${tickAge}s`) : `source ${prices.status}`, prices.status === 'ready' && tickAge !== null && tickAge < 60 ? 'green' : prices.status === 'ready' ? 'amber' : 'red'],
-    ['Model evidence', ml ? `${ml.status} · OOS ${ml.oos_accuracy !== null ? `${(ml.oos_accuracy * 100).toFixed(1)}%` : 'unmeasured'}` : 'ml health unavailable', ml?.status === 'ok' ? 'green' : ml ? 'amber' : 'red'],
-    ['Risk policy', safeData?.paper_mode === true ? 'paper-safe (measured)' : safeData?.paper_mode === false ? 'live-capable (measured)' : 'safe platform unavailable', safeData?.paper_mode === true ? 'green' : safeData?.paper_mode === false ? 'red' : 'amber'],
-    ['Human approval', safeData ? `${safeData.pending_proposals ?? 0} pending · ${safeData.human_approval_required ? 'required' : 'not required'}` : 'unavailable', (safeData?.pending_proposals ?? 0) > 0 ? 'amber' : safeData ? 'green' : 'red'],
-    ['Settlement ops', 'reconciliation source not connected', 'muted'],
-    ['Live capital', safeData?.paper_mode === true ? 'locked by paper mode (measured)' : safeData?.paper_mode === false ? 'UNLOCKED — review gates' : 'mode unmeasured', safeData?.paper_mode === true ? 'muted' : safeData?.paper_mode === false ? 'red' : 'amber'],
+  // annotated with the operator's own local requirement selection. Each row
+  // carries its own provenance so the detail panel cannot drift from the value.
+  const controlRows: ControlRow[] = [
+    {
+      name: 'Market data',
+      value: prices.status === 'ready' && tickAge !== null ? (tickAge < 60 ? `fresh · ${tickAge}s` : `aging · ${tickAge}s`) : `source ${prices.status}`,
+      tone: prices.status === 'ready' && tickAge !== null && tickAge < 60 ? 'green' : prices.status === 'ready' ? 'amber' : 'red',
+      source: 'GET /api/trading/prices',
+      measured: 'the age of the newest tick for the selected instrument, against a 60-second freshness bound',
+      action: 'If it is aging, the feed is late rather than wrong: check the data-source strip on the Markets workspace before acting on any figure on this page.',
+    },
+    {
+      name: 'Model evidence',
+      value: ml ? `${ml.status} · OOS ${ml.oos_accuracy !== null ? `${(ml.oos_accuracy * 100).toFixed(1)}%` : 'unmeasured'}` : 'ml health unavailable',
+      tone: ml?.status === 'ok' ? 'green' : ml ? 'amber' : 'red',
+      source: 'GET /api/ml/health',
+      measured: 'the registered model\'s own reported status and its out-of-sample accuracy, or the absence of both',
+      action: 'An unmeasured OOS figure is not a zero and not a pass: with no verified measurement the model cannot be treated as evidence for a trade.',
+    },
+    {
+      name: 'Risk policy',
+      value: safeData?.paper_mode === true ? 'paper-safe (measured)' : safeData?.paper_mode === false ? 'live-capable (measured)' : 'safe platform unavailable',
+      tone: safeData?.paper_mode === true ? 'green' : safeData?.paper_mode === false ? 'red' : 'amber',
+      source: 'GET /api/safe-platform/overview',
+      measured: 'the platform\'s own paper_mode flag, read from the safety surface rather than inferred from settings',
+      action: 'Live-capable is a statement about configuration, not authorisation: placing an order still needs the approval quorum and the pre-trade gate.',
+    },
+    {
+      name: 'Human approval',
+      value: safeData ? `${safeData.pending_proposals ?? 0} pending · ${safeData.human_approval_required ? 'required' : 'not required'}` : 'unavailable',
+      tone: (safeData?.pending_proposals ?? 0) > 0 ? 'amber' : safeData ? 'green' : 'red',
+      source: 'GET /api/safe-platform/overview',
+      measured: 'how many proposals are waiting on a human, and whether this deployment requires one at all',
+      action: 'Work the queue on the Approvals workspace; a pending proposal is a decision outstanding, not a failure.',
+    },
+    {
+      name: 'Settlement ops',
+      value: 'reconciliation source not connected',
+      tone: 'muted',
+      source: 'no connected source',
+      measured: 'nothing — no settlement or reconciliation feed is wired into this deployment, so this row reports that absence rather than a status',
+      action: 'Treat settlement as unverified until a reconciliation source is connected. This row will keep saying so.',
+    },
+    {
+      name: 'Live capital',
+      value: safeData?.paper_mode === true ? 'locked by paper mode (measured)' : safeData?.paper_mode === false ? 'UNLOCKED — review gates' : 'mode unmeasured',
+      tone: safeData?.paper_mode === true ? 'muted' : safeData?.paper_mode === false ? 'red' : 'amber',
+      source: 'GET /api/safe-platform/overview',
+      measured: 'the same paper_mode flag, read for what it means for capital rather than for what it means for a policy',
+      action: 'Unlocked capital is not a defect by itself — it is the state that makes every other gate load-bearing.',
+    },
   ];
 
   return <>
@@ -69,9 +128,19 @@ const OverviewWorkspace: React.FC<{
         <div style={{ display: 'flex', gap: 18, marginTop: 10, color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}><span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 7, backgroundColor: 'var(--link)', marginRight: 5 }} />measured last price</span><span><i style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 7, backgroundColor: 'var(--ok)', marginRight: 5 }} />net direction this session</span><span>every point is a real observation — the window starts empty and fills as ticks arrive</span></div>
       </section>
       <section style={{ ...panel, padding: 14 }}><div style={{ ...label, marginBottom: 10 }}>Required controls — measured states</div>
-        {controlRows.map(([name, value, rowTone]) => <div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--border)', fontSize: 'var(--fs-label)'}}>
-          <span style={{ color: 'var(--text-muted)' }}>{name}{requiredControls[name] === false && <em style={{ display: 'block', fontSize: 'var(--fs-micro)', fontStyle: 'normal', color: 'var(--text-faint)' }}>not required (your local config)</em>}</span>
-          <strong style={tone(rowTone)}>{value}</strong>
+        {controlRows.map(row => <div key={row.name} style={{ borderBottom: '1px solid var(--border)' }}>
+          <DetailRow onClick={() => control.select(control.selected?.name === row.name ? null : row)} open={control.selected?.name === row.name} hint={`What "${row.name}" measures and where it comes from`}>
+            <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-label)', width: '100%' }}>
+              <span style={{ color: 'var(--text-muted)', textAlign: 'left' }}>{row.name}{requiredControls[row.name] === false && <em style={{ display: 'block', fontSize: 'var(--fs-micro)', fontStyle: 'normal', color: 'var(--text-faint)' }}>not required (your local config)</em>}</span>
+              <strong style={tone(row.tone)}>{row.value}</strong>
+            </span>
+          </DetailRow>
+          {control.selected?.name === row.name && <DetailPanel
+            title={row.name}
+            onClose={() => control.select(null)}
+            facts={[['Status', row.value], ['Measurement source', row.source], ['How it is measured', row.measured]]}>
+            <p style={{ margin: 0 }}>{row.action}</p>
+          </DetailPanel>}
         </div>)}
         <button type="button" onClick={onConfigureControls} style={{ marginTop: 12, width: '100%', display: 'flex', justifyContent: 'center', gap: 7, alignItems: 'center', padding: '8px 10px', borderRadius: 7, backgroundColor: 'var(--raised)', border: '1px solid var(--border)', color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 800, cursor: 'pointer' }}><SlidersHorizontal size={14} /> Configure required controls</button>
       </section>

@@ -299,6 +299,59 @@ export const MiniSelect: React.FC<{ label: string; value: string; options?: stri
 
 export const Metric: React.FC<{ name: string; value: string; sub: string; status?: Tone }> = ({ name, value, sub, status = 'muted' }) => <div style={{ ...panel, padding: '12px 14px', flex: 1, minWidth: 130 }}><div style={label}>{name}</div><div style={{ fontSize: 'var(--fs-head)', fontWeight: 850, marginTop: 5, ...tone(status) }}>{value}</div><div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 3 }}>{sub}</div></div>;
 
+// ── drill-down: a row that opens its own detail ─────────────────────────────
+//
+// The 2026-10-09 frontend audit's core complaint was systemic: data is displayed
+// but cannot be extended. `scripts/frontend_drilldown_ratchet.py` measures that
+// shape — a file that maps lists with nothing to open is DEBT — and its debt file
+// is empty, so no page may render a list that cannot be opened.
+//
+// These three atoms are that affordance, shared: the same selection state, the
+// same keyboard behaviour, the same close control and the same aria wiring on
+// every workspace, rather than seven pages each inventing one. A row is a real
+// `<button>`: it takes focus and it answers Enter and Space, which a clickable
+// `<div>` does not.
+
+export function useSelection<T>(): { selected: T | null; select: (value: T | null) => void } {
+  const [selected, setSelected] = useState<T | null>(null);
+  return { selected, select: setSelected };
+}
+
+const caret = (open: boolean): React.CSSProperties => ({
+  transform: open ? 'rotate(180deg)' : 'none',
+  transition: 'transform 140ms ease',
+});
+
+/** One row of a list, whose whole surface opens the detail for that row. */
+export const DetailRow: React.FC<{ onClick: () => void; open: boolean; children: React.ReactNode; hint?: string }> = ({ onClick, open, children, hint = 'Open the detail for this row' }) => (
+  <button type="button" onClick={onClick} aria-expanded={open} title={hint}
+    style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: 10, textAlign: 'left', border: `1px solid ${open ? 'var(--link)' : 'var(--border)'}`, borderRadius: 7, backgroundColor: open ? 'var(--surface-hover)' : 'var(--surface)', color: 'var(--text)', cursor: 'pointer' }}>
+    <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
+    <ChevronDown size={14} color="var(--text-muted)" style={caret(open)} aria-hidden />
+  </button>
+);
+
+/**
+ * The detail a row opens. `facts` is the measured field list — name/value pairs,
+ * rendered as a definition list so a screen reader reads the pairing rather than
+ * a run of loose text — and `children` carries the prose nothing else fits.
+ */
+export const DetailPanel: React.FC<{ title: string; onClose: () => void; facts?: Array<[string, string]>; children?: React.ReactNode }> = ({ title, onClose, facts = [], children }) => (
+  <div role="region" aria-label={title} style={{ border: '1px solid var(--link)', borderRadius: 9, padding: 12, backgroundColor: 'var(--surface)', marginTop: 6 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ ...label, flex: 1 }}>{title}</div>
+      <button type="button" onClick={onClose} aria-label={`Close ${title}`} style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '3px 8px', backgroundColor: 'var(--surface-hover)', color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-micro)' }}>Close</button>
+    </div>
+    {facts.length > 0 && <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, auto) 1fr', gap: '5px 12px', margin: '10px 0 0' }}>
+      {facts.map(([name, value]) => (<React.Fragment key={name}>
+        <dt style={label}>{name}</dt>
+        <dd style={{ margin: 0, color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>{value}</dd>
+      </React.Fragment>))}
+    </dl>}
+    {children && <div style={{ marginTop: 10, color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>{children}</div>}
+  </div>
+);
+
 // ── the real chart: session price history from measured ticks ───────────────
 
 export type TickPoint = { t: number; last: number };
