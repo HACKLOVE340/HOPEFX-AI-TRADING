@@ -47,7 +47,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 13 | **F-32** five declarations disagree about the frontend artifact | **FIXED 2026-10-14** (WP-09) — the declarations now derive from one truth, and the guard that *required* the wrong path is replaced rather than extended | A deployment copies a directory the build never creates. **Re-measured 2026-10-14:** `scripts/ci/gate_frontend_artifact.py` → **PASS** ("build and mount both 'static'; manifest, app.py and both Dockerfiles agree"); `scripts/frontend_artifact.py --require-build-output` → `build output present`, run against today's real build; the two control files **26 passed**. **Limit, stated rather than implied:** the `deployments/docker/Dockerfile` build itself is still unexecuted — there is no Docker in this sandbox, so that file is a source-level correction with a gate behind it, not a container that ran. |
 | 14 | **F-38** theme tokens below AA | **FIXED 2026-10-14** | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
-| 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
+| 16 | **F-34** 15 s post-boot 503 | **FIXED 2026-10-16** — re-measured before repairing, which changed what the finding is: the gate held gated routes 503 for **29 s** on today's instance, and for 16 s of that the readiness **probe disagreed with it** (`200 ready:true` while every gated route was 503). `/api/health/ready` now reports the gate's own `app_state.initialized` flag as its first critical component, so the two cannot disagree; the window and both measured sequences are documented in `DEPLOYMENT.md` | Warm-up only; affects availability windows, not correctness. |
 | 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | **FIXED 2026-10-14** | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
 | 18 | **F-48** any authenticated user can read and delete another user's signal alerts | **FIXED 2026-10-13** | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
 | 19 | **F-49** the trade journal cannot store or return a single entry | **FIXED 2026-10-13** (the ledger half remains) | The table and the API model disagreed about what an entry *is*: `trade_journal` held title/notes/tags/emotion while `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raised `ValidationError` → **500** for every stored row; the write path added a foreign key to `trades`, a table holding **0** rows after two filled orders; and behind the first break sat a second (driver `datetime`s against a model that declares strings). **Repaired:** the snapshot columns are added (migration `a9b8c7d6e5f4`, nullable, mirrored in the model), the model stops requiring what a note cannot supply, the write path stores what the model carries and refuses an unknown `trade_id` with 404 instead of an `IntegrityError`-as-500, PATCH persists the four fields it declared and dropped, statistics answer 503 rather than a measured zero, and the page renders absence as absence. A strict `xfail` became a passing test. **Remaining:** `trades` is still never written by a paper fill, so a named `trade_id` still meets the (now honest) 404. |
@@ -562,10 +562,54 @@ above; consolidating them is not part of F-33's stated mechanism.
   inside the window records failures/empty states that are not defects. **This is the trap that
   produced the earlier "fresh load is empty" observations**, so any fresh-load finding must state
   the boot time of the instance it was measured on.
-- **Correction (proposed, not applied):** document the expected window in `DEPLOYMENT.md`/readiness
-  probe config (`initialDelaySeconds`), and/or make `/api/health/ready` return 503 consistently while
-  the gate is active so probe behaviour and body agree.
-- **Evidence:** measured sequence above; `middleware.py:868` log line.
+- **Correction (proposed 2026-10-12, not applied then):** document the expected window in
+  `DEPLOYMENT.md`/readiness probe config (`initialDelaySeconds`), and/or make `/api/health/ready` return
+  503 consistently while the gate is active so probe behaviour and body agree.
+- **Fixed 2026-10-16 — after re-measuring, which changed what the finding is.** Re-measured first, as
+  standing rule requires, on the 07:33 instance (`t+` from process start, probe and a gated route
+  sampled together every 2 s):
+
+      t+6..11s   /api/health/ready 503 ready=false   /api/portfolio/summary 503
+      t+13..27s  /api/health/ready 200 ready=true    /api/portfolio/summary 503   <- the defect
+      t+29s      /api/health/ready 200 ready=true    /api/portfolio/summary 401
+
+  The 2026-10-12 record measured the window's LENGTH and proposed documenting it. The window is not
+  the defect: **for sixteen seconds the probe told probes, load balancers and first-load browser
+  sessions that the service was ready while the gate refused every gated route.** `/api/health` is
+  deliberately in the gate's always-allow list so a probe can answer during startup — which is
+  exactly why its answer has to be honest. Root cause: `api/health.py::readiness()` consulted twelve
+  components and none of them was the flag the gate enforces.
+
+  Both halves of the proposed correction landed. `_startup_component()` is now the first critical
+  component of every readiness answer, reading `core.app_state.initialized` — the same flag
+  `StartupGateMiddleware` reads, failing closed when it cannot be read, exactly as the gate does when
+  `app.state.app_state` is absent — so `ready:false` with `failed_critical:["startup"]` names the
+  reason instead of leaving the probe green. And `DEPLOYMENT.md` documents the window, the two
+  readiness endpoints' different meanings, and the guidance that a monitor key on the body rather
+  than on the first 200.
+
+  Falsified against the pre-repair code with one probe that drives the real health router and the
+  real gate in one app, every other component stubbed healthy (`audit-2026-10/probe_readiness_vs_startup_gate.py`,
+  both code states — kept beside the other instruments, not in `/tmp`):
+
+      PRE-REPAIR  probe -> 200 ready=True failed_critical=[]   gated -> 503   DISAGREEMENT
+      REPAIRED    probe -> 503 ready=False failed_critical=['startup']   gated -> 503   agreement
+
+  Verified live on a fresh process after the repair (`t+3..24 s`: probe 503 `ready=false`
+  `['startup']` while the gated route is 503; `t+27 s`: probe 200 `ready=true` and the gated route
+  401 for the same reason a first-load session sees it) — the two flip together. One sample at
+  t+43 s failed to connect during a synchronous antivirus process scan and the next recovered; that
+  is load, not this finding, and it is recorded rather than smoothed.
+
+  `tests/unit/test_readiness_agrees_with_the_startup_gate.py` (**7 controls**) drives the same
+  disagreement through the real router, keeps the gate ON regardless of any earlier test's
+  `STARTUP_GATE=false`, and pins the separation that must NOT be collapsed: `_check_ready_sync()`
+  feeds the auto-rollback trigger and stays indifferent to startup state, because rolling feature
+  flags back at every boot is not a degradation response. Its docstring used to claim it was the
+  probe; it now says what it is.
+- **Evidence:** measured sequences above (2026-10-12 and 2026-10-16, before and after);
+  `middleware.py:868` log line; `audit-2026-10/probe_readiness_vs_startup_gate.py` output on both code states;
+  `tests/unit/test_readiness_agrees_with_the_startup_gate.py`.
 
 ---
 

@@ -218,6 +218,42 @@ open http://localhost:8000/admin
 open http://localhost:8000/docs
 ```
 
+##### The startup window, and what a probe sees inside it
+
+Two readiness endpoints answer, and they mean different things:
+
+| endpoint | answers | during startup |
+|---|---|---|
+| `/health/ready` (k8s probe, `core/health.py`) | `app_state.initialized`, DB reachable + schema at head, no lockdown | **503** — correct, and the manifests use `failureThreshold: 3` so the pod is simply not in the Service yet |
+| `/api/health/ready` (the API's own probe) | every critical component, **starting with the startup gate's flag** | **503** with `"ready": false` and `failed_critical: ["startup"]` |
+
+Measured on this instance 2026-10-16, `t+` from process start. Before the repair
+(`api/health.py::_startup_component` exists because of this):
+
+    t+6..11s   /api/health/ready 503 ready=false   /api/portfolio/summary 503
+    t+13..27s  /api/health/ready 200 ready=true    /api/portfolio/summary 503   ← the defect
+    t+29s      /api/health/ready 200 ready=true    /api/portfolio/summary 401
+
+Sixteen seconds in which a probe, a load balancer or a first-load browser session
+was told the service was READY while `StartupGateMiddleware` still refused every
+gated `/api/*` route with 503. After the repair, on a fresh process, the two flip
+together:
+
+    t+3..24s   /api/health/ready 503 ready=false   failed_critical=['startup']   /api/portfolio/summary 503
+    t+27s      /api/health/ready 200 ready=true    failed_critical=[]           /api/portfolio/summary 401
+
+(`db_pool` also appears in `failed_critical` for the first few seconds of some
+starts — a second critical component warming up, and honest for the same reason.)
+
+**Operator guidance:** until `initialized` is set, gated `/api/*` routes answer
+`503` with `Retry-After: 5`; that is the gate working, not an outage. Startup was
+15 s warm on the 2026-10-12 instance, 29 s on the 2026-10-16 one, and the
+middleware's own comment records **50 s cold** when the three FRED retries are
+slow — so a monitor should key on `/api/health/ready`'s body
+(`ready`, `failed_critical`) rather than on the first 200, and a browser session
+opened inside the window will show empty panels that fill in on refresh. Nothing
+in the window is data loss.
+
 ---
 
 ### Option 2: Systemd Service Deployment

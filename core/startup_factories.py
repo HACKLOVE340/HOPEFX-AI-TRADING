@@ -4290,7 +4290,13 @@ async def init_auto_rollback(s: Any) -> Any | None:
         from resilience.auto_rollback import RollbackTrigger, RollbackStrategy
 
         def _health_degraded() -> bool:
-            """Return True when the /api/health/ready probe would return 503."""
+            """True when a critical circuit breaker is open or lockdown is active.
+
+            NOT the `/api/health/ready` probe, and deliberately so (F-34): the
+            probe now reports 503 while the process is still starting, and
+            startup is not a degradation to roll feature flags back over. This
+            trigger is about a system that was serving and then failed.
+            """
             try:
                 from api.health import _check_ready_sync
 

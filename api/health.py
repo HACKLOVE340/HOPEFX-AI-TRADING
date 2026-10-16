@@ -751,6 +751,59 @@ async def _check_db_pool() -> ComponentStatus:
         )
 
 
+def _startup_initialized() -> bool:
+    """Whether the app has finished starting — the flag the startup gate reads.
+
+    `StartupGateMiddleware` refuses every gated `/api/*` route with 503 until
+    `app_state.initialized` is set. Reading the same flag (and failing closed
+    when it cannot be read, exactly as the gate does when `app.state.app_state`
+    is absent) is what makes the readiness probe and the gate agree.
+    """
+    try:
+        from core.app_state import app_state as _app_state  # type: ignore[import]
+
+        return bool(getattr(_app_state, "initialized", False))
+    except Exception:  # nosec B110 — unreadable state is not-ready state, as in the gate
+        return False
+
+
+def _startup_component() -> ComponentStatus:
+    """The process's own startup state, reported as a critical component.
+
+    F-34, measured on this instance 2026-10-16 (`t+` from process start):
+
+        t+6..11s   /api/health/ready 503 ready=false   /api/portfolio/summary 503
+        t+13..27s  /api/health/ready 200 ready=true    /api/portfolio/summary 503
+        t+29s      /api/health/ready 200 ready=true    /api/portfolio/summary 401
+
+    That middle line is the defect: sixteen seconds in which a readiness probe,
+    a load balancer, or a first-load browser session was told the service was
+    READY while `StartupGateMiddleware` was still refusing every gated route with
+    503. The 2026-10-12 record measured the window rather than the disagreement
+    (`t+15s 200`), which is why the correction proposed then was "document it".
+
+    `/api/health` is in the gate's always-allow list — deliberately, so a probe
+    can answer during startup — so this component is what the probe's answer
+    rests on. It is critical: an unstarted process is not a ready process.
+    """
+    if _startup_initialized():
+        return ComponentStatus(
+            name="startup",
+            status="healthy",
+            critical=True,
+            detail="startup complete — the startup gate is open",
+        )
+    return ComponentStatus(
+        name="startup",
+        status="degraded",
+        critical=True,
+        detail=(
+            "startup incomplete — StartupGateMiddleware refuses gated /api/* routes with 503 "
+            "(Retry-After: 5) until app_state.initialized is set"
+        ),
+    )
+
+
 async def _run_all_checks() -> list[ComponentStatus]:
     """Run all component checks concurrently and return results.
 
@@ -772,7 +825,10 @@ async def _run_all_checks() -> list[ComponentStatus]:
         _check_db_pool(),
         return_exceptions=True,
     )
-    statuses: list[ComponentStatus] = []
+    # F-34: first, and therefore never missed by a caller that reads only the
+    # head of the list — the gate's state is the difference between "this
+    # process serves traffic" and "come back in a few seconds".
+    statuses: list[ComponentStatus] = [_startup_component()]
     names = [
         "redis",
         "token_revocation",
@@ -862,6 +918,11 @@ async def readiness() -> Response:
 
     Returns HTTP 200 when all critical components pass, HTTP 503 otherwise.
     Any traffic routed to the pod while not ready will fail probes.
+
+    The first critical component is the startup gate's own flag, so this answer
+    cannot disagree with `StartupGateMiddleware`: while the gate refuses gated
+    `/api/*` routes, `ready` is false and `failed_critical` names `startup`
+    (F-34).
 
     Returns:
         :class:`ReadinessResponse` JSON with component status details.
