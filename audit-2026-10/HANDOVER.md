@@ -700,6 +700,133 @@ two unreconciled commits, and the spacing tier-value veto.
 
 ---
 
+### 0.12 2026-10-16 checkpoint (third) — the seven workspaces drill down, and the gate that says so can refuse
+
+§0.11 item 3 is closed. On the parent commit `d930106` the drill-down ratchet exited
+**1** naming seven workspaces the megapage split had just created, and nothing in the
+repository reached it: no pytest file invoked the script, no pre-commit hook listed it.
+All seven were made genuinely drillable, and the baseline file is **still `{}`** — it was
+empty, so `--adopt` would have converted a zero contract into a record of debt nobody
+decided to take, and the diff would have looked like housekeeping.
+
+**The debt, as measured on `3eb10b4`** (the seven files, before the fix)
+
+    display-only | 6 list(s)             | workspaces/CapabilitiesWorkspace.tsx
+    display-only | 3 list(s)             | workspaces/EvalsWorkspace.tsx
+    display-only | 3 list(s)             | workspaces/UsageWorkspace.tsx
+    thin         | 5 lists, 1 affordance | workspaces/MarketsWorkspace.tsx
+    thin         | 5 lists, 1 affordance | workspaces/ToolsWorkspace.tsx
+    thin         | 2 lists, 1 affordance | workspaces/AgentsWorkspace.tsx
+    thin         | 2 lists, 1 affordance | workspaces/OverviewWorkspace.tsx
+
+**One affordance, shared, so seven pages do not each invent one**
+
+`console.tsx` now exports three atoms beside the existing `Metric`:
+`useSelection` (per-list selection state, so a second row replaces the first while
+different lists stay open at once), `DetailRow` (a real `<button>` carrying
+`aria-expanded` — Enter and Space work because it is a button, not a styled div) and
+`DetailPanel` (a `role="region"` labelled with the record's title, a `<dl>` of measured
+name/value facts, the prose nothing else fits, and a Close control). What each page
+opens: Agents — a roster row into the teammate's full declared record, a run row into
+what it was asked and by whom; Overview — a layer into the routes and readiness it is
+made of, an open question into where it came from; Markets — an instrument into the
+contract facts read from `SymbolSpec` (pip, lot, min/max, margin rate), a position into
+its own address and P&L; Usage — a call into every field including ordered attempt
+digests, an operator into spend against ceiling with headroom; Tools — offered **and**
+withheld rows into the whole declared record, and for a withheld tool what would have to
+change; Capabilities — discrepancy, proven-reachable capability, area (into the rows its
+count is made of), quorum kind and tier; Evals — calibration agent into rate, samples
+and the minimum-sample floor, depth-ladder rung into the invariant it carries, review
+task into every field.
+
+**The gate had three defects, each now a refusal rather than a paragraph**
+
+1. **Prose read as code (F255, fourth occurrence).** Both counts were raw
+   `text.count(".map(")` / `re.findall("onClick")` over the whole file, so a comment
+   cleared a display-only page. Falsified against the pre-repair script: a display-only
+   page plus the single line `// TODO: add an onClick here so the row opens the
+   instrument` — no element, no handler, no behaviour change — measured as **not debt**
+   before, and as display-only after. The pages most likely to carry that TODO are the
+   ones still display-only, so the injection inverted the control exactly where it
+   mattered. Both counts now run over code with comments and string literals blanked;
+   the other direction is pinned too (a comment naming `.map(` no longer invents a list).
+2. **A blind scan read as a clean tree.** A glob that matched nothing printed
+   `0 display-only, 0 thin` and exited 0. It raises now.
+3. **`--adopt` had no "may only fall".** It banked whatever it measured, so the file's
+   own rule was documentation. It now refuses a key the committed baseline never carried
+   (leaving the file byte-identical; `--force` is the deliberate widening), and
+   `--check` refuses an entry whose file no longer has the debt ("delete its line") —
+   an entry describing nothing is how a ratchet stops being one.
+
+**Wiring, and the behaviour a static gate cannot see**
+
+- pre-commit hook `frontend-drilldown-ratchet`, reading the whole tree
+  (`pass_filenames: false`): the delete-the-line rule cannot be evaluated from a staged
+  subset.
+- `tests/unit/test_frontend_drilldown_ratchet.py` — **16 tests**: the three refusals
+  above against throwaway trees, the prose injections, the `--adopt`/`--check` CLI paths
+  (a refused adopt leaves the baseline byte-identical), a real-tree floor (>100 files
+  walked, at least one rendering a list, committed baseline equal to the measurement in
+  both directions), and a test asserting the hook itself — that it exists, runs
+  `--check`, is scoped to the three directories the script scans.
+- `frontend/src/test/drilldown_opens_the_record.test.tsx` — **9 tests** that render
+  Capabilities against a seeded cache and CLICK: each of the five row kinds opens the
+  region carrying its facts, a second row in one list replaces the first, two different
+  lists stay open together, and Close restores `aria-expanded`. This exists because the
+  ratchet counts an `onClick` string and cannot tell a live affordance from a dead one.
+- `docs/GATE_EVIDENCE.toml` gains the row (falsification + refusal list), so
+  `gate_evidence.py` reports **44 gates · 44 proven · 0 unproven** (was 43/43), and
+  `doc_metrics.py --refresh` rewrote the six statements of that count in
+  `docs/ai/MASTER_OUTSTANDING.md` (12 figures, no prose). Nothing hand-edited.
+
+**Checks actually run for this checkpoint** (all on this tree, commit `aaa64a0`, parent
+`d930106`, pushed to `arena/340fc2bc-hopefx-ai-trading`)
+
+- `scripts/frontend_drilldown_ratchet.py --check` → `0 display-only, 0 thin`, RC=0
+  (RC=1 with the seven files before).
+- `npx tsc --noEmit` → RC=0 (the two type errors introduced while writing Markets — a
+  `boolean | null` and a fabricated `SymbolSpec.exchange` — were fixed by reading the
+  interface, not by casting).
+- `pytest tests/unit/test_frontend_drilldown_ratchet.py` → 16 passed.
+- `vitest run` on the console/kit-identity/core files together → 34 passed, 5 skipped
+  (the live-gated ones); the new drill-down file alone → 9 passed.
+- `pytest tests/unit/test_doc_metrics.py tests/unit/test_gate_evidence.py
+  tests/unit/test_gate_evidence_ledger_survives_regeneration.py
+  tests/unit/test_frontend_drilldown_ratchet.py` → 96 passed, 9 skipped (doc_metrics was
+  5 failed before the ledger row and the refresh, and that failure was the gate doing
+  its job: the gate count had changed).
+- Sibling frontend gates unmoved: size 1231/96, colour 425/74, emoji 0/0, page-shell
+  73 of 74, light palette 135 in 33, data reachability unchanged.
+- `pre_commit run --files <the 14 changed paths>` → **RC=0**, every hook, including the
+  new one; `gate_evidence.py --check`, `doc_metrics.py --check` and `build_remaining.py`
+  all clean afterwards, tree clean.
+- Not run to completion: the **full** pytest suite. Two attempts in this session died
+  with the sandbox (79% and 0%); this checkpoint's evidence is the batteries above, and
+  the last completed full run remains the one recorded in §0.11. Say so rather than
+  implying otherwise.
+
+**Two traps found while doing it**
+
+1. `scripts/gate_evidence.py --generate` reorders the ledger and **drops its
+   hand-written header comment** (the `evidence` grammar). The human `note`/`injected`
+   fields DO survive — verified by probing `generate()` against a copy: 130 of 130
+   entries retained, zero `injected` differences, 102,916 → 101,762 bytes, the whole
+   diff being that header plus reordering. Add a row by hand, or restore the header
+   afterwards; do not commit the reorder as if it were the change.
+2. The static gate's boundary is real and worth stating plainly: it counts `onClick`
+   occurrences, so `<DetailRow onClick={() => {}}>` would satisfy it. That is why the
+   pages converted in this round are also clicked in a rendered test, and why the other
+   six are covered by the ratchet and `tsc` only — this round's claim is exactly that
+   wide.
+
+**Next action for the successor.** The kit slice (§0.11) and the drill-down remediation
+are both committed and pushed; the queue in §0.5 is unchanged — spacing tokens → F-150
+staged residual → F-34 → F-50 → F-35 → F-37 → F-79 → F-41/F-40 → F-36 — with the
+blueprint's remaining slices (channel gateway surface, connected-data assistant) and
+`origin/main`'s two unreconciled commits still waiting on the owner.
+
+---
+
 ### Where the work stands (end of the 2026-10-12 session)
 
 | Area | State |
