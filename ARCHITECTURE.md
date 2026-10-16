@@ -367,3 +367,8 @@ controls; it does not mark working/session memory writers as complete.
 ## Staged illustrative animation foundation
 
 `ai/media/scene.py` owns a bounded immutable illustrative scene contract; `ai/media/supervisor.py` supervises one trusted server-configured worker process with timeout cleanup and bounded artifact bytes. These have no production caller, no real renderer entrypoint and no new API. Process separation is not a security sandbox. Python 3.13+ renderer installation, ToolBus/job integration, durable ownership/admission, artifact delivery, narration/3D and actual playback remain unfinished. See `docs/ai/MANIMGX_AGENT_HANDOFF.md` for continuation and evidence limits. Fifteen focused unittest cases passed on the partial local source set; the full application and genuine rendering were not tested.
+
+
+## Planned adaptive inference routing
+
+`ai/gateway/` remains the canonical generative-model boundary. `docs/ai/ADAPTIVE_MODEL_ENGINE_IMPLEMENTATION.md` specifies how to extend it with approved inventory, task-quality eligibility, measured latency/load routing and bounded warm pools across local/private and hosted providers. No new engine or deployment is claimed. The domain trading signal, accounting and risk engines remain distinct and unchanged.

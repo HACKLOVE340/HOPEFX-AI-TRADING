@@ -164,3 +164,8 @@ Studio UI or provide an in-app fine-tuning job. Those require a separate
 resource-limited worker, dataset governance, access control, and runtime proof
 on the target hardware. No training or live-inference result was obtained in
 this offline development workspace.
+
+
+## Planned adaptive routing and warm inference pools
+
+The implementation guide is [`docs/ai/ADAPTIVE_MODEL_ENGINE_IMPLEMENTATION.md`](ai/ADAPTIVE_MODEL_ENGINE_IMPLEMENTATION.md). It covers hosted-only, local-only and hybrid operation, actual server/model discovery, quality-constrained routing, shared admission and warm residency. It is a plan, not an activated feature. Existing settings remain authoritative; do not assume new configuration keys exist until implemented. Antigravity remains separate from an Ollama/GGUF model: current Google documentation describes a managed agent API, which would require its own reviewed adapter/task integration and account/policy controls.

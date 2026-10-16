@@ -690,3 +690,8 @@ Read [`docs/ai/MANIMGX_AGENT_HANDOFF.md`](docs/ai/MANIMGX_AGENT_HANDOFF.md). The
 ## Active gold head, natural voice and cross-page actions
 
 Continue from `docs/ai/ACTIVE_PRESENCE_VOICE_HANDOFF.md`: owner-authorised animated gold identity, measured speech synchronisation, extensible transformations and governed cross-page interactions. Current commit hardens stale audio cancellation only; broader features and real-browser evidence remain open. Review the concrete prototype before major production UI changes.
+
+
+## Hybrid model routing and latency implementation
+
+Read `docs/ai/ADAPTIVE_MODEL_ENGINE_IMPLEMENTATION.md` for research-backed AM-01 through AM-10 contracts, VPS/private GPU/hosted deployment modes, local-only privacy, warm pools, measurement and rollout. Extend the existing gateway; no adaptive engine, residency deployment or latency SLO is implemented by that documentation. Begin with actual timing and installed/accessible inventory; preserve task quality and all authority/egress/budget gates.
