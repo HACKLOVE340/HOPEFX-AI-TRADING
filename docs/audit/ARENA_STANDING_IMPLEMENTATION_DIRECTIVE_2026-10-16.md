@@ -205,3 +205,10 @@ The owner rejected the initial generated dashboard as too simple and explicitly 
 AI/risk assistance opens as a contextual popover, peek, drawer or appropriately sized overlay when requested or when a meaningful measured event requires notice. Keep it dismissible, return focus correctly and restore the working canvas after the interaction. Routine notices may auto-dismiss appropriately; critical alerts and pending approvals remain accessible and must not disappear unread or silently approve themselves.
 Retain essential trading risk limits and mandatory disclosures in the appropriate execution flow; a transient assistant is not permission to hide safety controls.
 Research 50 distinct products using public official sources, synthesize compatible patterns into one coherent HOPEFX dashboard concept, and show the design. Do not copy 50 visual styles together or claim image mockups are runnable interfaces.
+
+
+## Superseding priority — feature freeze and existing repairs, 2026-10-16
+
+The owner's latest direction is to stop adding features and finish existing defects first. This priority supersedes earlier instructions to advance expansion alongside routine repairs. Preserve all proposed designs and capabilities in the backlog; do not delete them or start new departments, redesigns or reference integrations merely because earlier sections describe them.
+Use Bops/REA only where necessary and authorized to resolve an existing defect. Prioritize financial/security correctness, broken existing workflows, state/restart recovery and failing checks. Reconcile current code before reopening previously fixed work.
+F-35/F-37 first inspected slice: ReplayPage.tsx still sends its empty-state CTA to /ai-chart despite an existing create form, hides mutation failures in console output, and places its feedback banner behind selected-session state. The continuation issue titled "F-35 repair handoff: Replay empty-state action leaves page; failures are invisible" records source evidence and behavioral acceptance checks. This is an open repair handoff, not a completed fix.
