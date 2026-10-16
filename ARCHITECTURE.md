@@ -362,3 +362,8 @@ the proposal for retry. Approval attempts serialize within this process.
 Evidence: `tests/unit/test_memory_governance_boundaries.py` and
 `docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
 controls; it does not mark working/session memory writers as complete.
+
+
+## Staged illustrative animation foundation
+
+`ai/media/scene.py` owns a bounded immutable illustrative scene contract; `ai/media/supervisor.py` supervises one trusted server-configured worker process with timeout cleanup and bounded artifact bytes. These have no production caller, no real renderer entrypoint and no new API. Process separation is not a security sandbox. Python 3.13+ renderer installation, ToolBus/job integration, durable ownership/admission, artifact delivery, narration/3D and actual playback remain unfinished. See `docs/ai/MANIMGX_AGENT_HANDOFF.md` for continuation and evidence limits. Fifteen focused unittest cases passed on the partial local source set; the full application and genuine rendering were not tested.

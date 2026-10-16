@@ -675,3 +675,8 @@ the proposal for retry. Approval attempts serialize within this process.
 Evidence: `tests/unit/test_memory_governance_boundaries.py` and
 `docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
 controls; it does not mark working/session memory writers as complete.
+
+
+## Continue the staged ManimGX work
+
+Read [`docs/ai/MANIMGX_AGENT_HANDOFF.md`](docs/ai/MANIMGX_AGENT_HANDOFF.md). The bounded contract and subprocess supervisor in `ai/media/` are staged helpers with no production caller or real worker. Continue from the current branch HEAD; do not call source presence or synthetic MP4 fixtures a working video integration. Keep the trading runtime at Python 3.12 and the planned renderer in a separate Python 3.13+ environment.

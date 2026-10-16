@@ -998,3 +998,18 @@ kind = "pre_commit"
 runs = "scripts/frontend_symbol_source_ratchet.py --check"
 evidence = "tests/unit/test_the_frontend_offers_every_traded_symbol.py::test_the_ratchet_refuses_a_new_list; tests/unit/test_the_frontend_offers_every_traded_symbol.py::test_the_compact_watchlist_shape_is_a_universe; tests/unit/test_the_frontend_offers_every_traded_symbol.py::test_a_four_symbol_array_is_a_universe; tests/unit/test_the_frontend_offers_every_traded_symbol.py::test_a_six_letter_word_is_not_a_symbol; tests/unit/test_the_frontend_offers_every_traded_symbol.py::test_a_pair_of_spellings_is_not_a_universe; tests/unit/test_the_frontend_offers_every_traded_symbol.py::test_both_allowed_files_carry_a_pin_to_a_server_authority"
 injected = "Falsified against the pre-repair tree, in a throwaway worktree of `0c1d664`: the script prints `frontend_symbol_source_ratchet: FAIL — 17 hardcoded symbol list(s), baseline 0` and exits 1, naming every one with its line and count — `Trade.tsx:55 (12)` (whose own comment recorded the exclusion as a workaround for the spelling bug), `Watchlist.tsx:40 (10, compact)`, `ResearchPage.tsx:163 (8)`, `ReplayPage.tsx:199 (7)`, six each in eight files, five each in three, four each in two. Two further refusals are DRIVEN on a real tree rather than read: a four-symbol compact list injected into a copy of `Watchlist.tsx` (named, exit 1) and a five-symbol slash list in a brand-new page (named, exit 1). The scanner's own blind spot was injected too — a compact four-symbol list that the first cut measured as NOT debt, which is why the compact rule exists and why `test_the_compact_watchlist_shape_is_a_universe` is in the evidence list. Negative controls: three spellings of one instrument (`['XAU/USD','XAUUSD','XAU_USD']`) are not a universe, and six-letter English words that end in no currency code (`POSTER`, `DELETE`, `STRICT`, `MODEST`) are not symbols — both asserted. `--selftest` runs the scanner against a throwaway directory and fails loudly if a four-symbol literal goes unseen. Stated limits: the gate cannot tell a curated list from a lazy one (which is why the two allowed files are pinned to a server authority by name), and it reads only `.ts`/`.tsx` — a universe in a JSON fixture or a Python constant is out of its scope, the backend half of that being `test_every_page_symbol_is_broadcastable.py`."
+
+
+[[gate]]
+id = "animation_scene_bounds_staged"
+kind = "runtime_guard"
+runs = "ai/media/scene.py:SceneRequest.__post_init__; SceneRequest.from_json (staged, no production caller)"
+evidence = "tests/unit/test_animation_scene.py"
+injected = "Supply executable/unknown fields, bool/NaN/infinite/oversized values, unsupported templates, invalid duration and non-printable text; construction refuses. Tests failed before the contract existed. Illustrative inputs cannot assert recorded-data provenance. Production reachability remains unverified."
+
+[[gate]]
+id = "animation_process_and_artifact_bounds_staged"
+kind = "runtime_guard"
+runs = "ai/media/supervisor.py:render_scene; _artifact (staged, no production caller)"
+evidence = "tests/unit/test_animation_supervisor.py"
+injected = "Run real child fixtures that sleep past timeout, fail, omit output, write oversized or invalid output, create a symlink, and emit large logs. Timeout prevents a late file write; invalid artifacts refuse; secret environment is not inherited. Cancellation propagation is tested but descendant termination and repeated-cancellation proof remain open. Synthetic MP4 signatures are not actual rendering or decoding proof."
