@@ -165,3 +165,50 @@ For each requirement above, identify the existing owner, production caller, auto
 Deliver a measured task graph and lifecycle trace, source/evidence links, scoped artifacts, final answer and concise user-facing explanation. Required pass cases include: a successful supported mission; an honest partial/unavailable outcome; a preserved research/risk disagreement; an unauthorised action refused before dispatch; no cross-user leakage; and cancellation/restart behavior proven through the actual chosen execution path.
 
 Follow repository TDD, defect-injection evidence and review requirements for new controls. Keep proposed, implemented, reachable, available, authorised and runtime-verified states separate. Commit tests/code/docs to the existing owner-designated branch, preserving newer work. Do not mark “all agents communicate” or “reasoning improved” complete until the corresponding scoped demonstrations and evaluations exist.
+
+
+## Natural conversational voice — owner-requested continuation
+
+Added 16 October 2026. Implementation specification only; this addition changes no runtime code and proves no voice behavior. Extend [the active-presence voice handoff](ACTIVE_PRESENCE_VOICE_HANDOFF.md), which owns the gold identity, audio synchronisation and cross-page interaction requirements. RC-01 through RC-08 above continue to govern reasoning and agent cooperation.
+
+### NV-01 — Inspect and reuse current owners
+
+Re-fetch the existing owner-designated Arena branch and read current HEAD, repository instructions and applicable skills before edits. Trace microphone capture → recognition → turn policy → conversation/task submission → model/tool execution → synthesis → actual playback → captions/presence. Reuse the existing useVoice, speechBus, listening and conversation owners identified in the active-presence handoff, plus canonical jobs/events/ToolBus. Preserve newer speech-epoch cancellation work. Produce a caller map and report implemented, reachable, provider-available and runtime-proven states separately.
+
+### NV-02 — Turn timing and restrained acknowledgments
+
+Handle interim versus final recognition, unfinished sentences, pauses, self-corrections and short responses such as “okay” in the context of the current question/task. Do not submit interim transcripts twice or infer consent to a consequential action from a backchannel, silence or elapsed time. Keep endpointing configurable and evaluate false interruptions alongside response delay. Avoid a fixed pause threshold as the sole signal.
+
+Offer brief acknowledgments only when useful, with bounded frequency and suppression during continued user speech, critical alerts or an imminent substantive answer. They must be interruptible, non-repetitive and optional. Never use looping “mm-hmm” clips to imply reasoning, provider activity or task progress. Preserve the user's speech and offer text when voice is unavailable.
+
+### NV-03 — Barge-in and cancellation semantics
+
+When the user cuts in, stop current playback promptly, invalidate queued/pending audio and stale callbacks, preserve the spoken/unspoken boundary and accept the new turn once. Cover cloud and browser synthesis, fallback publishers, multiple hook instances and page changes with one coherent audio ownership policy.
+
+Distinguish three intents: stop this speech; pause/resume a supported task; cancel the underlying task. Stopping spoken updates alone must not cancel authorised work. An explicit task cancellation must reach the canonical job owner and suppress late final publication; report request received, worker stopped and external effects reconciled separately. Do not claim a provider request was aborted or billed use stopped unless measured. Never replay an ambiguous external effect.
+
+### NV-04 — Real task progress and continuity
+
+Bind spoken updates to authenticated task events and lifecycle revisions. Say what was attempted, confirmed, failed or remains unknown; never announce completion from a plan, enqueue response or filler timer. Deduplicate event delivery and ensure one accountable final answer. If no execution is active, report that honestly rather than “still working.”
+
+Carry task identity, current question, user corrections, scope and known approval outcomes through spoken interruptions, text/voice switches, navigation and supported reconnect/restart. Do not restart work or ask an already answered question. A voice acknowledgment cannot replace the actual approval flow.
+
+### NV-05 — Evidence, privacy and accessible delivery
+
+Use the same evidence-grounded reasoning and risk refusals in speech and text. Give concise explanations of conclusions, assumptions and uncertainty without exposing private chain-of-thought. Natural delivery is not evidence of stronger reasoning.
+
+Preserve microphone consent, local-only/egress policy, account isolation, retention/deletion settings and credentials boundaries. Do not store raw audio by default merely to measure latency. Cover echo/self-recognition, noise, permission withdrawal, unsupported browsers, provider outage, muted audio, captions, keyboard/touch operation and reduced motion. Prepare and obtain review of the concrete prototype required by the active-presence handoff before major production UI changes; the implementation request does not approve an unseen final design.
+
+### NV-06 — Implementation sequence and acceptance
+
+1. Run the existing voice regression commands in ACTIVE_PRESENCE_VOICE_HANDOFF.md in an environment with dependency access. Record actual failures before changing code; existing unexecuted tests remain unverified until executed.
+2. Write failing-first tests for turn identity, duplicate recognition, interruption, stale/late playback, audio ownership and task-versus-speech cancellation. Implement the smallest complete microphone-to-answer slice using existing owners.
+3. Connect real job progress and resume context, then integrate measured presence/audio state through the approved UI design. Keep model/generation work separate from audio playback.
+4. Exercise real browser audio before claiming a working conversation. Include iPad Safari evidence on the actual device or mark that device proof open. Mocks and synthetic events supplement but do not replace playback proof.
+5. Run applicable tests, lint, typecheck, build, pre-commit and documentation checks. Register new safety controls with injected negative evidence per repository rules. Update living backlog/routing documents and commit/push code, tests and accurate verification limits to the same Arena branch.
+
+Required scenarios: an uninterrupted explanation with pauses; a correction mid-sentence; “okay” answering an existing question without duplicate work; barge-in while speaking; interruption while synthesis is pending; rapid new replies with late old callbacks; stop spoken updates while the task continues; explicit cancellation with actual job acknowledgement; reconnect without duplicate submission; permission denial/withdrawal; echo/noise; provider failure; mute/unmount/navigation; wrong-user event isolation; and a research/risk disagreement preserved in the spoken answer.
+
+Measure end-of-user-turn to first audible response, interruption to actual silence, turn cut-off/false-interruption rate, duplicate-submission rate, stale-playback incidents, task completion correctness, source support and actual provider use. Report sample size, device/browser, network conditions, provider/model/configuration and p50/p95 where meaningful. Establish a baseline and agree release thresholds from evidence; unmeasured values stay absent. Compare reasoning against RC-07's comparable single-agent baseline rather than attributing improvement to voice style.
+
+Deliver the caller map, executed command results, reproducible conversation scenarios, measured playback/task traces and remaining gaps. Do not mark natural conversation or the full agent system complete merely because this instruction was committed.
