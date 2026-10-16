@@ -17,6 +17,8 @@ from ._shared import (
     _require_superadmin,
 )
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -97,10 +99,10 @@ async def set_user_flag_override(
     body: SetUserFlagOverrideBody,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("set_user_flag_override")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.hset(f"feature_flags:user:{target_user_id}", flag_name, "1" if body.enabled else "0")
     except Exception as exc:

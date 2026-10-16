@@ -51,7 +51,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 17 | **F-47** the OANDA paper clock's "already running" branch raises `NameError` | **FIXED 2026-10-14** | The guard that preserves a running 30-day paper clock crashes instead of returning "no change": five unit tests fail at the landed commit, and `POST /api/broker/stamp-oanda-clock` answers **500** where it documents a friendly no-op. Fail-closed (the legacy fallback also preserves `started_utc`), so this is a broken control surface rather than a gate that opens early — ranked here, not at the top, for that reason. |
 | 18 | **F-48** any authenticated user can read and delete another user's signal alerts | **FIXED 2026-10-13** | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
 | 19 | **F-49** the trade journal cannot store or return a single entry | **FIXED 2026-10-13** (the ledger half remains) | The table and the API model disagreed about what an entry *is*: `trade_journal` held title/notes/tags/emotion while `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raised `ValidationError` → **500** for every stored row; the write path added a foreign key to `trades`, a table holding **0** rows after two filled orders; and behind the first break sat a second (driver `datetime`s against a model that declares strings). **Repaired:** the snapshot columns are added (migration `a9b8c7d6e5f4`, nullable, mirrored in the model), the model stops requiring what a note cannot supply, the write path stores what the model carries and refuses an unknown `trade_id` with 404 instead of an `IntegrityError`-as-500, PATCH persists the four fields it declared and dropped, statistics answer 503 rather than a measured zero, and the page renders absence as absence. A strict `xfail` became a passing test. **Remaining:** `trades` is still never written by a paper fill, so a named `trade_id` still meets the (now honest) 404. |
-| 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | **PARTLY FIXED 2026-10-16** — the root remedy stands (outside development the substitute is refused and `get_sync_redis()` answers `None`; two layers, both tested) and the residue is now MEASURED instead of described: **109 call sites across 25 modules**, of which 14 refuse the absence, **6 fabricate an empty list** (`_load_aml_alerts`, `_load_sanctions`, `_load_remediation_log_from_redis`, `_load_gdpr_requests`, `_load_reports`, `_load_tenants` — each answers `[]`, which every caller reads as *none exist*), and **21 endpoints return `ok: True` on the path where nothing was written** (`block_ip`, `unblock_ip`, `revoke_api_key`, `rotate_hsm_key`, `add_waf_rule`, `trigger_antivirus_scan`, `set_user_flag_override`, `max_risk_override`, `activate_hedge`, `deactivate_hedge`, `clear_sanctions_hit`, `update_broker_routing`, `trigger_regulatory_report`, `update_retention_policies`, `broadcast_message`, `reset_rate_limit_counter`, `record_reliability_snapshot`, `generate_report`, `delete_report`, `run_stress_test`, `_probe_websocket_server`). Instrument and per-site evidence: `audit-2026-10/probe_redis_substitute_readers.py`, census in `audit-2026-10/f50-superadmin-store-census.json`. | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
+| 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | **PARTLY FIXED 2026-10-16** — root remedy in place, the **writer half repaired**: the 21 controls that answered `ok: True` with nothing written now refuse through `api/superadmin/_store.py` (`sync_store()` / `store_unavailable()`), 19 of them mechanically from the census and 2 by hand (`trigger_antivirus_scan` keeps its real result and says `stored: false`; `_probe_websocket_server` reviewed and cleared, recorded as `reviewed-honest` with its reason). Re-measured: **0 claims-success** where the row previously read 21, because the census now follows `sync_store` — without that it reported 89 call sites instead of 109 and could not see what it had fixed. **Remaining: the 6 readers that answer `[]` as "none exist"** (`_load_aml_alerts`, `_load_sanctions`, `_load_remediation_log_from_redis`, `_load_gdpr_requests`, `_load_reports`, `_load_tenants`, plus `reporting.delete_report`, which turns the same `[]` into a 404 "Report not found"), each needing WP-12's shape — return what is readable and say what is not. Evidence: `audit-2026-10/probe_redis_substitute_readers.py`, `audit-2026-10/f50-superadmin-store-census.json`, `tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py` (58 passed). | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
 | 21 | **F-51** the startup gate serves one spelling of a namespace and gates the other | **FIXED 2026-10-13** | `_STARTUP_GATE_ALWAYS_ALLOW` lists `/api/superadmin`, `/api/billing`, … and the check is `path.startswith(prefix)`, so the `/api/v1/...` alias of each is refused with **503 “Server is starting up”** for the whole warm-up — while the file's own comments say those namespaces are exempt precisely so billing/plans/landing work before startup finishes. Measured live: same second, same token, v0 **200**, v1 **503**. **Fixed here** (derived, not re-listed): with the gate provably active, `/api/v1/superadmin/alerting/rules` → **401** while `/api/v1/trading/positions` and its v0 twin both stay **503**. |
 
 | 22 | **F-52** the operative surface's records died with the process | **FIXED 2026-10-13** | Everything the surface did was in memory; the durable journal now holds it, a send with no acknowledged record is refused, and a restart is recorded as `unknown` rather than completion. |
@@ -2238,6 +2238,65 @@ fabricates, so it becomes the commit-time gate for this class once the repairs l
 refuse the claim — `{"ok": false, "error": "redis_unavailable", ...}` — because the effect did not
 happen. Neither is landed here; this section is the measurement the row was missing, and the two
 sub-classes above are the work.
+
+## F-50 repaired, the writer half — 2026-10-16
+
+The 21 controls that answered `ok: True` on the path where nothing was written now refuse, through one
+place: `api/superadmin/_store.py`. `sync_store()` returns the client or `None` (it acquires through
+`cache.redis_client` at call time, so a test that patches the factory exercises the real path);
+`store_unavailable(control)` returns the refusal in the body shape these endpoints already used for
+failure (`{"ok": false, "error": "redis_unavailable", "control": ..., "detail": ...}`), which is why the
+repair cannot break a caller that already handles a failed control. A control that says `ok: false` is
+not claiming success, which is the whole finding.
+
+Nineteen sites were rewritten mechanically from the census (asserted anchors, not string search), and
+each now reads
+
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("<control>")
+
+before the `try:` that used to acquire the client — `block_ip`, `unblock_ip`, `revoke_api_key`,
+`rotate_hsm_key`, `add_waf_rule`, `set_user_flag_override`, `max_risk_override`, `activate_hedge`,
+`deactivate_hedge`, `clear_sanctions_hit`, `update_broker_routing`, `trigger_regulatory_report`,
+`update_retention_policies`, `broadcast_message`, `reset_rate_limit_counter`,
+`record_reliability_snapshot`, `generate_report`, `run_stress_test`, and `delete_report`'s cached-CSV
+deletion. Two needed judgement rather than the pattern:
+
+* `trigger_antivirus_scan` — the scan is ClamAV's result, not a store's, so it keeps `ok: True` and now
+  answers `result["stored"] = False` with `store_error: redis_unavailable` and a sentence saying the
+  status was NOT recorded. Withholding a real scan result would be the same defect pointing the other
+  way.
+* `_probe_websocket_server` — reviewed and cleared: its subject is the WebSocket server, Redis carries
+  only the client count, and its fallback already says "no client count available". The census now
+  records it as `reviewed-honest` with that reason attached, because a screener's reading is not
+  evidence when the code disagrees.
+
+**The census was blind to its own repair, and that is fixed too.** After the rewrite it reported 89 call
+sites instead of 109 and zero `claims-success`: twenty acquisitions had become `sync_store()` calls the
+census did not look for. `FACTORY` now includes `sync_store`, the sanctioned accessor, so a repaired site
+stays in the population and is classified by the refusal it returns. The re-run reads **109 call sites,
+33 refuses, 0 claims-success, 6 fabricates** — the six are the readers, which are the remaining half.
+
+**One site moved to the reader class rather than being pinned.** `reporting.delete_report` reads the
+report list first, and with no store `_load_reports()` answers `[]`, so it raises **404 "Report not
+found"** and never reaches its write. That is F-50's original shape (the measurement that opened this
+finding was a 404 issued out of an empty store) and it is repaired with the readers, not asserted here as
+if the 404 were correct.
+
+**Falsified by driving every endpoint twice** —
+`tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py`, **58 passed**: once
+with the store absent, where each of the 18 controls must refuse, must name itself, and must not carry a
+truthy value under the key it used to claim; and once with a `fakeredis` store present, where each must
+behave as before — a repair that breaks the working path is not a repair. The antivirus pair is pinned on
+its own. The end-to-end case drives `block_ip` with a store (the block really is written — asserted by
+reading the key back), then with the store gone (the refusal carries no IP). Also run against the
+changes: `test_nuclear_halt_reports_what_happened`, `test_feature_flags`, `test_compliance_all`,
+`test_compliance_full`, `test_compliance_coverage_ext` (266 passed),
+`test_admin_ui_field_contracts`, `test_api_exception_leak_fixes`, `test_core_router_registry`,
+`test_core_compat_router`, `test_critical_alerts_leave_the_log` (158 passed, 1 pre-existing failure
+proved pre-existing in a pristine worktree at `54a0e92`:
+`test_audit_fixes.py::TestImpersonateToken::test_impersonate_token_accepted_by_decode_access_token`).
 
 ## MC-14 — The correction register shipped a status its own code did not measure
 

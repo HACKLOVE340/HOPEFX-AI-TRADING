@@ -39,6 +39,8 @@ from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow
 from api.error_details import safe_error
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -1259,10 +1261,10 @@ async def record_reliability_snapshot(
     so this endpoint is mainly useful for testing the history pipeline.
     """
     snapshot = await get_reliability_status(user=user)
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("record_reliability_snapshot")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.lpush(_RELIABILITY_HISTORY_KEY, json.dumps(snapshot))
             rc.ltrim(_RELIABILITY_HISTORY_KEY, 0, _RELIABILITY_HISTORY_MAX - 1)

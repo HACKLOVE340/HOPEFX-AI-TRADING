@@ -11,6 +11,8 @@ from api.auth import TokenPayload
 
 from ._shared import BlockIPBody, _iso, _log_superadmin_action, _require_superadmin, _utcnow
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -108,11 +110,12 @@ async def get_blocked_ips(user: TokenPayload = Depends(_require_superadmin)) -> 
 
 @router.post("/security/block-ip")
 async def block_ip(body: BlockIPBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("block_ip")
     try:
-        from cache.redis_client import get_sync_redis_client
         import json
 
-        rc = get_sync_redis_client()
         if rc:
             entry = {
                 "reason": body.reason,
@@ -128,10 +131,10 @@ async def block_ip(body: BlockIPBody, user: TokenPayload = Depends(_require_supe
 
 @router.delete("/security/blocked-ips/{ip}")
 async def unblock_ip(ip: str, user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("unblock_ip")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.hdel(_BLOCKED_IPS_KEY, ip)
     except Exception as exc:

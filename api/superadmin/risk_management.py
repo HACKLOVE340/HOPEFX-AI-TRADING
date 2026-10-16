@@ -33,6 +33,8 @@ from ._shared import _audit_payload, _require_superadmin, _utcnow, _log_superadm
 from api.error_details import safe_error
 from analytics.ratios import downside_deviation
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 UTC = timezone.utc
@@ -452,10 +454,10 @@ async def run_stress_test(
         ]
 
         # Cache results
+        rc = sync_store()
+        if rc is None:
+            return store_unavailable("run_stress_test")
         try:
-            from cache.redis_client import get_sync_redis_client
-
-            rc = get_sync_redis_client()
             if rc:
                 rc.set(_STRESS_KEY, json.dumps(results_list), ex=3600)
         except Exception:  # nosec B110  # noqa: S110

@@ -1034,6 +1034,65 @@ inferred from an earlier run.
 
 ---
 
+### 0.16 2026-10-16 checkpoint (seventh) — the 21 controls that lied about acting no longer do
+
+**What landed.** `api/superadmin/_store.py` is now the one place a superadmin control decides what to do
+when there is no store: `sync_store()` returns the client or `None`, `store_unavailable(control)` returns
+the refusal in the shape those endpoints already used for failure (`{"ok": false, "error":
+"redis_unavailable", "control": ..., "detail": ...}`). Nineteen sites were rewritten mechanically from
+the census (asserted anchors, not string search) so each reads
+
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("<control>")
+
+before the `try:` that used to acquire the client: `block_ip`, `unblock_ip`, `revoke_api_key`,
+`rotate_hsm_key`, `add_waf_rule`, `set_user_flag_override`, `max_risk_override`, `activate_hedge`,
+`deactivate_hedge`, `clear_sanctions_hit`, `update_broker_routing`, `trigger_regulatory_report`,
+`update_retention_policies`, `broadcast_message`, `reset_rate_limit_counter`,
+`record_reliability_snapshot`, `generate_report`, `run_stress_test`, and `delete_report`'s cached-CSV
+deletion.
+
+Two took judgement instead of the pattern, and both are recorded in the FINDINGS section:
+
+  - `trigger_antivirus_scan` keeps `ok: True` — the scan is ClamAV's result, not a store's — and now says
+    `result["stored"] = False` with `store_error: redis_unavailable` and a sentence stating the status was
+    NOT recorded. Withholding a real scan result would be the same defect pointing the other way.
+  - `_probe_websocket_server` was reviewed and cleared: its subject is the WebSocket server, Redis only
+    carries the client count, and its fallback already says "no client count available". The census now
+    records it as **`reviewed-honest` with its reason attached**, because a screener's reading is not
+    evidence when the code disagrees.
+
+**The instrument was blind to its own repair, and that is fixed.** After the rewrite the census reported
+89 call sites instead of 109 and zero `claims-success` — twenty acquisitions had become `sync_store()`
+calls it did not look for, so it could not see what it had just fixed. `FACTORY` now includes
+`sync_store`, the sanctioned accessor; the re-run reads **109 call sites · 33 refuses · 0
+claims-success · 6 fabricates · 1 reviewed-honest · 3 unresolved**, and the 6 are the readers.
+
+**Evidence.** `tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py` — **58
+passed** — drives every repaired control twice: with no store, where each must refuse, name itself, and
+carry no truthy value under the key it used to claim; and with a `fakeredis` store present, where each
+must behave as before, because a repair that breaks the working path is not a repair. The end-to-end case
+drives `block_ip` with a store (the block is read back out of Redis) and then without one (the refusal
+carries no IP). Also run: the nuclear/feature-flag/compliance families (266 passed), the admin field
+contracts and router registries (158 passed, 1 pre-existing failure proved pre-existing on a pristine
+worktree at `54a0e92`: `test_audit_fixes.py::TestImpersonateToken::test_impersonate_token_accepted_by_decode_access_token`).
+
+**Remaining, and it is one shape in seven places.** Six readers answer `[]` where the caller hears "none
+exist" — `_load_aml_alerts`, `_load_sanctions`, `_load_remediation_log_from_redis`, `_load_gdpr_requests`,
+`_load_reports`, `_load_tenants` — and `reporting.delete_report` turns the same `[]` into a **404 "Report
+not found"**, which is F-50's original shape exactly. They must NOT become 503s: each has a second source
+(the DB audit log), so the repair is WP-12's — return what is readable and carry
+`availability: "unavailable"` / `unavailable_reason` / `measurement_status: "unmeasured"`. Four of the six
+sit inside `except Exception` blocks, and the swallow is the second half of the defect.
+
+**Then**: wire `probe_redis_substitute_readers.py --check` into `.pre-commit-config.yaml` with a
+`docs/GATE_EVIDENCE.toml` row, once only the 6 readers and their callers remain — a gate wired while it
+still fails would just be disabled. Then the owner's queue continues: **F-35**, F-37, F-79, F-41/F-40,
+F-36.
+
+---
+
 ### Where the work stands (end of the 2026-10-12 session)
 
 | Area | State |

@@ -8,7 +8,7 @@ The register holds **94 rows**; **87** are marked fixed — the same two numbers
 
 | row | id | finding | the register's Class cell |
 |---|---|---|---|
-| 20 | F-50 | F-50 an unavailable Redis is silently replaced by an in-process store | **open** · **PARTLY FIXED 2026-10-16** — the root remedy stands (outside development the substitute is refused and  |
+| 20 | F-50 | F-50 an unavailable Redis is silently replaced by an in-process store | **open** · **PARTLY FIXED 2026-10-16** — root remedy in place, the **writer half repaired**: the 21 controls that a |
 | 7 | F-35 | F-35 pages advertise navigation away instead of acting | **confirmed** · confirmed |
 | 8 | F-41 | F-41 depth floors across 96 pages | **confirmed** · confirmed |
 | 9 | F-36 | F-36 43 % of the API has no caller | **confirmed** · confirmed |

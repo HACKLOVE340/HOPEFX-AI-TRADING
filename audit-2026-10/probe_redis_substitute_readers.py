@@ -55,9 +55,15 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-#: The two public synchronous factories. `get_redis_client` is the ASYNC factory
+#: Every way a module acquires the synchronous store.
+#:
+#: `sync_store` is `api/superadmin/_store.py`, the accessor the repaired sites now use — and it has to be
+#: in this set, or repairing a site would remove it from the census and the gate would be blind exactly
+#: where it had just acted. That is not a hypothetical: the first run after the writer repairs reported
+#: 89 call sites instead of 109 and zero `claims-success`, because twenty acquisitions had been rewritten
+#: into `sync_store()` calls the census did not look for. `get_redis_client` is the ASYNC factory
 #: (`get_redis`), whose absent answer is already `None` and is audited elsewhere.
-FACTORY = frozenset({"get_sync_redis", "get_sync_redis_client"})
+FACTORY = frozenset({"get_sync_redis", "get_sync_redis_client", "sync_store"})
 
 SKIP_PARTS = frozenset(
     {
@@ -85,6 +91,18 @@ REFUSAL = re.compile(
 #: A value a caller reads as a measurement: a zero, an empty collection. `None`
 #: and `False` are NOT here — those are the documented "no answer".
 FABRICATION = re.compile(r"^(\[\s*\]|\{\s*\}|0|0\.0|\"0\"|'0')$")
+
+#: Sites a person has read and cleared. A screener's classification is a reading of
+#: the syntax tree; where the reading and the code disagree, the code wins and the
+#: disagreement is recorded here rather than argued with in the chatter.
+REVIEWED_HONEST: dict[tuple[str, str], str] = {
+    ("api/superadmin/reliability.py", "_probe_websocket_server"): (
+        "the subject of this probe is the WebSocket server, not the store; Redis only carries "
+        "the client count, and the fallback already says 'WebSocket server running (no client "
+        "count available)'. Reviewed 2026-10-16 — no repair needed."
+    ),
+}
+
 
 #: A positive verdict returned on the path where the store is absent: the work
 #: was skipped and the caller is told it succeeded. Narrow on purpose — a
@@ -310,6 +328,12 @@ def census() -> dict:
                 )
                 sites.append(site)
 
+    for site in sites:
+        reviewed = REVIEWED_HONEST.get((site["file"], site["function"]))
+        if reviewed is not None and site["class"] in {"claims-success", "fabricates", "unguarded"}:
+            site["class"] = "reviewed-honest"
+            site["reviewed"] = reviewed
+
     tally: dict[str, int] = {}
     for site in sites:
         tally[site["class"]] = tally.get(site["class"], 0) + 1
@@ -332,7 +356,7 @@ def main() -> int:
     for cls, count in result["tally"].items():
         print(f"  {cls:12} {count}")
 
-    interesting = ("fabricates", "claims-success", "unguarded", "unresolved")
+    interesting = ("fabricates", "claims-success", "unguarded", "unresolved", "reviewed-honest")
     for cls in interesting:
         rows = [s for s in result["sites"] if s["class"] == cls]
         if not rows:
