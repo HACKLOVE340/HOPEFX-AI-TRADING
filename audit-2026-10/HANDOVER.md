@@ -1269,6 +1269,22 @@ same entry for the same reason: it is below the floor and unrecorded, and it had
 pass from the start under a different symptom (its own pairing failed on the two F-188 tests), so
 the debt was there to record either way — 21.90% at HEAD, 29% now.
 
+**Live confirmation, after the commit (a staging instance on `:8011` serving `874d0ad`).** The reader
+repair was confirmed against a running server, not only in tests. `POST /api/auth/login` 200, then two keys
+on the live development store were corrupted on purpose and the same routes were called before and after:
+
+| Call | Store reachable, key absent | Key corrupted — the F-50 case |
+| --- | --- | --- |
+| `GET /api/superadmin/whitelabel/tenants` | 200 · `availability: "measured"`, `total_unfiltered: 0` | 200 · `availability: "unavailable"`, `unavailable_reason: "tenants_store_unreadable"`, `total_unfiltered: null` |
+| `GET /api/superadmin/whitelabel/tenants/does-not-exist` | **404** `Tenant not found` — a measured absence | **503** `{error: redis_unavailable, reason: tenants_store_unreadable, note: "get_tenant: the store could not be read — this is not a claim that the record is absent"}` |
+| `GET /api/superadmin/compliance/sanctions` (a merged read) | 200 `{hits: [], total: 0}` | 200 `{hits: [], total: 0, store_availability: "unavailable", store_unavailable_reason: "sanctions_store_unreadable"}` |
+
+The two keys were then deleted, which restored the store exactly (only the pre-existing
+`superadmin:system_health:backups` key remains), and the first call reads `measured` again. That contrast is
+the whole pass: the 404 is still a 404 when the store answered, and it is a 503 naming the reason when it
+did not. The staging instance was stopped after the check; the dev instance on `:8000` still reports the
+kill-switch latch left by the previous session's shutdown (2FA resume, deliberately untouched).
+
 **Not run, stated:** the full pytest suite (it does not fit in a session; targeted batteries only, as
 §0.7 says), the live browser sweep (nothing in this pass changes a rendered surface except the
 `get_dependency_graph` node status), and the coverage gate per changed module beyond what the commit path
