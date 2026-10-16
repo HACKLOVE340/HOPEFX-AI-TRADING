@@ -77,3 +77,27 @@ Report targeted tests separately from full suites and CI. Never claim this entir
 ## Definition of completion
 
 The owner-requested capabilities have working user entry points, canonical backend integration, correct permissions, truthful visible states, error/cancel/recovery behavior and reproducible runtime evidence. Remaining owner decisions, unavailable providers, physical-device gaps and unrun suites are explicitly listed. Documentation is the instruction and evidence index; working behavior is the deliverable.
+
+## Whole-application repair mandate — owner clarification, 2026-10-16
+
+The owner clarified that this instruction covers **everything already supposed to be fixed inside the application**, not just AI Hub or the eight tracks above. A–H are highlighted workstreams within the full programme; they are not a scope ceiling.
+
+### Rebuild the complete remaining-work inventory without restarting the audit
+Discover the repository's tracked Markdown and specification documents, audit registers, backlog files, plans, handovers, owner decisions, CI failures and prior repair evidence. Read relevant content, including the complete MASTER_OUTSTANDING, HARDENING_BACKLOG, AI Core remaining plans and programme plans; use source ownership and dated evidence to resolve duplicates and stale claims.
+Reconcile each actionable requirement with current branch code, actual callers, migrations, tests and runtime. Classify it as verified complete, partial, disconnected/unreachable, missing, regression, blocked by an owner decision, or unverified. Preserve closed repairs unless new evidence demonstrates a regression.
+Do not infer that every sentence in every document is a new requirement. Distinguish superseded plans, proposals, rejected alternatives and historical findings from standing owner instructions. Record conflicts with their sources.
+
+### Coverage of the repair programme
+Include frontend and navigation; backend APIs and background workers; authentication, roles and tenant isolation; notifications; generated-strategy registration and activation; streaming, timeout and cancellation; brokerless paper trading and account reconciliation; Redis multi-worker consistency and restart recovery; AI providers, memory, tool routing, departments, jobs and runtime controls; ML data integrity and status; broker adapters and execution/risk safeguards; database schema/migrations and financial precision; payments, subscriptions, affiliate and marketplace behavior; security defects; build/install/startup, WebSocket connectivity, configuration and deployment readiness; observability, accessibility, responsive layouts and performance.
+This list routes inspection; it does not claim every named area is defective or authorize live activation. Follow the evidence to additional outstanding work.
+
+### One complete queue, verified in dependency order
+Map every outstanding actionable item to an existing canonical finding/workstream or create a unique linked item where none exists. Record source, impact, affected flow, dependency, acceptance evidence and current status.
+Prioritize security and financial correctness, then broken end-to-end workflows, then partial/disconnected capabilities, then usability and performance. Repair shared root causes before duplicating local fixes.
+Complete each authorized unblocked slice with meaningful regression evidence and real integration/runtime proof where applicable. Continue to the next item; do not stop at an inventory, a plan, a placeholder or a single successful unit suite.
+Do not claim that every mistake has been found. State inspection coverage and remaining blind spots, including external services, physical devices and production-only paths that were not exercised.
+
+### Required checkpoint output
+At each implementation checkpoint reconcile the canonical registers and generated reports, list exactly what changed and was tested, and preserve the complete remaining queue in the handover. Identify blockers with the precise decision or dependency needed and continue independent work.
+The completion claim must account for the whole standing repair programme, not only the selected task, AI Hub list or finding-register denominator.
+No deletion of working features, gate bypass, fabricated test results, model promotion, real-money trading, production deployment or merge to main is authorized by this clarification.
