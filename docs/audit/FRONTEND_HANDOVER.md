@@ -885,3 +885,97 @@ master_control_operates_live.test.tsx with an Inspect→detail→back walk.
 Queue position for the next agent: item 4 — AI megapage split (Hub surfaces
 stay; the AI route family gets proper separate surfaces, AI pages
 self-identify as AI, assistant greets user+role). Items 1–3: DONE.
+
+---
+
+## 2026-10-16 (day) — AI hub made real; MA crossover dead-lock; zero-signal honesty
+
+Owner directive: "the AI hub face is just a picture — make it real." Remote tip
+after this round: **`ee014153`**.
+
+### What the AI hub is now (frontend/src/pages/AIIntelligence.tsx)
+
+Three truth classes, and nothing else on the page: MEASURED (live endpoint +
+source + age), HONESTLY ABSENT ("Unavailable"/"Unmeasured"/"not connected" with
+the reason), LOCAL CONFIG (saved views, required-control selections — labeled
+"this browser"). The retired theatre (futures board, settlement ids, gate
+badges, forecast polyline, "data 1.2s ago") is gone from code and DOM; the
+probe asserts both.
+
+Wired for real: Overview metrics ← /ml/health + /trading/brain-state; the chart
+← session accumulation of live /trading/prices polls; Futures & Markets ← the
+41-symbol price board + /trading/orders; Strategy Lab ← /backtesting/strategies
++ POST /backtesting/run with the engine's scorecard; Approvals/Operations ←
+/safe-platform/overview + /supervisor/tasks. Every control acts: instrument,
+timeframe, session, 8 evidence chips (real predicates on EngineSignal fields),
+search (workspaces/signals/instruments), saved views (localStorage), required
+controls (localStorage, annotate measured rows on Overview).
+
+### Backend defects fixed this round
+
+1. **MA crossover CONFIDENCE DEAD-LOCK.** 696 real XAUUSD bars → 29 crossings
+   → **0 signals**, served as `completed / 0 trades / 0.00%`. generate_signal()
+   only ran ON the crossing bar (MAs equal by construction) while confidence
+   came FROM their gap (0.5+gap×10 vs 0.6 threshold) — unreachable. Fix: the
+   crossing is confirmed for `confirm_bars` (default 5) days; confidence is
+   measured on the current bar; one crossing fires once. Measured after:
+   15/29 crossings signalled; 4y window API run = 5 trades, 10 signals,
+   Sharpe 5.70, maxDD 9.68%, +80.15%.
+2. **Zero signals ≠ zero performance.** BacktestStrategyAdapter counts
+   `signals_emitted`; BacktestResult now carries `signals` + a named `notice`
+   when a run completes with zero signals; Strategy Lab prints the notice
+   instead of a scorecard of zeros. `its8os` and `pullback` still produce none
+   on shipped history — they are LABELLED now, not misread. (Backlog: decide
+   whether those two strategies' entry logic should be fixed or retired.)
+3. **useAICommandCenter handed out AxiosResponse, not payloads.** Every
+   measured panel read `undefined` and printed "Unavailable" while the wire was
+   green. Unwrapped once in `resolve()`; AIIntelligence is the only consumer.
+
+### Instruments (run these; they are the acceptance evidence)
+
+```
+# AI hub live walk (9 tests; includes a page-launched backtest)
+cd frontend && LIVE_SWEEP=1 npx vitest run src/test/ai_command_center_operates_live.test.tsx
+
+# backend regressions for the dead-lock + zero-signal notice
+PYTHONPATH=. .venv/bin/python -m pytest tests/unit/test_ma_crossover_fires_on_real_history.py tests/unit/test_backtest_surface_is_honest.py -q
+```
+
+### Traps learned this round (do not re-discover)
+
+- **Re-provision protocol**: the sandbox can come back at a sibling branch base
+  (`a1e4036`) with the branch overlay in the working tree. The overlay equals
+  the tip's CONTENT (0 unique insertions) — verify with
+  `git diff origin/<branch> --stat` (expect deletions only), then
+  `git reset --hard origin/<branch>`. `/tmp` is wiped; `.venv`, `node_modules`,
+  `static/`, `.env`, `hopefx.db` are gone and must be rebuilt:
+  `.venv` from `requirements.txt` MINUS (torch, stable-baselines3, gymnasium,
+  sentence-transformers, shap, ed25519-blake2b, hdwallet→`--no-deps`,
+  quickfix—needs C++ headers) + `pytest-asyncio redislite pycryptodome` then
+  `scripts/bootstrap_dev.py` → `.env` + db + users.
+- **Redis**: `redislite` is not autostarted; run a helper that binds
+  127.0.0.1:6379. `.env` ships a `REDIS_PASSWORD` — with a passwordless
+  redislite the app logs "AUTH called without any password" and every cache
+  path degrades. Set `REDIS_PASSWORD=` (empty) and `REDIS_URL=redis://localhost:6379/0`.
+- **jsdom clone crash**: getByRole clones nodes; a button with an inline
+  `style="background: var(--x)"` shorthand makes jsdom's shorthand expander
+  crash (`Cannot set properties of undefined`). Use `backgroundColor:` for
+  solid colours and `backgroundImage:` for gradients in inline styles.
+- **type_accuracy_contract**: production code may not use `!` non-null
+  assertions on index access — bind with `?? fallback` first. Also, the TS lib
+  target has no `Array.prototype.at()`; use explicit index + fallback.
+- **Backtest window coverage**: `data/XAUUSD_40Y.csv` covers 2000-08-30 →
+  **2026-03-25**; windows that do not overlap it refuse with 422 + remedy
+  (that refusal is honest and printed verbatim by the page). The 1-year preset
+  ends today, so it overlaps only ~5 months and may produce no confirmations —
+  use the 4-year preset when you want measured trades.
+- The backend gates API routes until startup completes (503
+  "Server is starting up") for ~10-20s after boot — retry, do not diagnose.
+
+### Next for the next agent
+Queue item 4 remainder: AI megapage split (14 workspaces currently render inside
+one route — surface separation is not started), AI pages self-identify (partially
+done: assistant greets; the AI badge work is untouched), then the bops job-console
+slice (/ai-operations already runs the real lifecycle — build the typed-manifest
+console on top of it), motion pass, and the SuperAdminDashboard slate-*/bg-black
+light-mode debt check.
