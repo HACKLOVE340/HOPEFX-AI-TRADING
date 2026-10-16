@@ -693,6 +693,10 @@ export const aiCoreApi = {
   safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
   presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
   jobCatalog:     ()               => api.get('/ai-core/jobs/catalog'),
+  /** The CONTROL-PLANE kit catalogue. Contacts no runner, so it answers offline. */
+  kitCatalog:     ()               => api.get('/ai-core/jobs/kits'),
+  /** Dry run: verify a request and return the manifest that would be pinned. */
+  verifyJob:      (request: Record<string, unknown>) => api.post('/ai-core/jobs/verify', { request }),
   submitJob:      (payload: { job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
   getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
   cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),

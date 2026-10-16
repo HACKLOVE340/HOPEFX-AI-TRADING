@@ -1,0 +1,81 @@
+{
+  "kit": "docs_check",
+  "job_type": "docs_check",
+  "title": "Documentation check",
+  "purpose": "Check that documentation and the code still agree on a named subject, and report the disagreements.",
+  "effect_class": "read_only \u2014 writes a report artifact",
+  "inputs": {
+    "profile": {
+      "type": "enum",
+      "values": [
+        "smoke",
+        "standard",
+        "extended"
+      ],
+      "default": "smoke",
+      "consumed": true,
+      "why": "how much work the handler may do; an enum, not a number, so a caller cannot ask for an unbounded run"
+    },
+    "years": {
+      "type": "enum",
+      "values": [
+        "8",
+        "20",
+        "50"
+      ],
+      "default": "8",
+      "consumed": false,
+      "why": "carried by the runner's fixed parameter block and unused by this kit; declared so the control plane does not refuse a request the wire permits"
+    },
+    "runs": {
+      "type": "enum",
+      "values": [
+        "200",
+        "1000"
+      ],
+      "default": "200",
+      "consumed": false,
+      "why": "carried by the runner's fixed parameter block and unused by this kit; declared so the control plane does not refuse a request the wire permits"
+    },
+    "subject": {
+      "type": "enum",
+      "values": [
+        "routes",
+        "env",
+        "capabilities",
+        "schemas"
+      ],
+      "default": "routes",
+      "why": "the checkable subjects with a source of truth in the tree; free text would make the reported disagreements unverifiable"
+    }
+  },
+  "artifacts": {
+    "kind": "document",
+    "schema": "artifact.schema.json",
+    "checksums": "sha256 per artifact",
+    "content": "the claims checked, and the ones that no longer resolve"
+  },
+  "refused_input_classes": [
+    "shell commands or argv arrays",
+    "executable or interpreter paths",
+    "environment variables",
+    "filesystem paths chosen by the caller (a dataset_ref is resolved by the control plane)",
+    "URLs, hosts or ports",
+    "SQL, Docker, or any other program text",
+    "credentials, tokens or provider keys",
+    "runtime source modification",
+    "a paper-to-live conversion field"
+  ],
+  "refused_for_this_kit": [
+    "free-text documentation generation presented as a fact check"
+  ],
+  "requirements": {
+    "network": "disabled",
+    "credentials": "none",
+    "filesystem": "task-local working directory only; inputs are opened read-only from the approved snapshot path",
+    "timeout_seconds": 900,
+    "max_output_bytes": 1000000,
+    "max_artifact_bytes": 16000000
+  },
+  "notes": "This kit reports disagreements; it does not edit documentation."
+}

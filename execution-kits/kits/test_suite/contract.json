@@ -1,0 +1,80 @@
+{
+  "kit": "test_suite",
+  "job_type": "test_suite",
+  "title": "Bounded test suite",
+  "purpose": "Run the repository's own test suite (or a named subset) inside the runner, producing a pass/fail artifact.",
+  "effect_class": "read_only \u2014 executes tests, writes their output as an artifact",
+  "inputs": {
+    "profile": {
+      "type": "enum",
+      "values": [
+        "smoke",
+        "standard",
+        "extended"
+      ],
+      "default": "smoke",
+      "consumed": true,
+      "why": "how much work the handler may do; an enum, not a number, so a caller cannot ask for an unbounded run"
+    },
+    "years": {
+      "type": "enum",
+      "values": [
+        "8",
+        "20",
+        "50"
+      ],
+      "default": "8",
+      "consumed": false,
+      "why": "carried by the runner's fixed parameter block and unused by this kit; declared so the control plane does not refuse a request the wire permits"
+    },
+    "runs": {
+      "type": "enum",
+      "values": [
+        "200",
+        "1000"
+      ],
+      "default": "200",
+      "consumed": false,
+      "why": "carried by the runner's fixed parameter block and unused by this kit; declared so the control plane does not refuse a request the wire permits"
+    },
+    "subset": {
+      "type": "enum",
+      "values": [
+        "unit",
+        "integration",
+        "smoke"
+      ],
+      "default": "unit",
+      "why": "an enum the runner resolves, so a caller cannot point the suite at an arbitrary path or pass a pytest argument"
+    }
+  },
+  "artifacts": {
+    "kind": "test-report",
+    "schema": "result.schema.json",
+    "checksums": "sha256 per artifact",
+    "content": "counts by outcome, the failing test names, and the duration"
+  },
+  "refused_input_classes": [
+    "shell commands or argv arrays",
+    "executable or interpreter paths",
+    "environment variables",
+    "filesystem paths chosen by the caller (a dataset_ref is resolved by the control plane)",
+    "URLs, hosts or ports",
+    "SQL, Docker, or any other program text",
+    "credentials, tokens or provider keys",
+    "runtime source modification",
+    "a paper-to-live conversion field"
+  ],
+  "refused_for_this_kit": [
+    "choosing an arbitrary test path or a pytest argument \u2014 the subset is an enum the runner resolves"
+  ],
+  "requirements": {
+    "network": "disabled",
+    "credentials": "none",
+    "filesystem": "task-local working directory only; inputs are opened read-only from the approved snapshot path",
+    "timeout_seconds": 900,
+    "max_output_bytes": 1000000,
+    "max_artifact_bytes": 16000000
+  },
+  "notes": "The runner runs the suite it was built with; a caller cannot point it at another tree."
+}

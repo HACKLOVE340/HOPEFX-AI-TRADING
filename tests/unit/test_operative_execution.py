@@ -206,7 +206,13 @@ async def test_what_is_submitted_is_bounded_and_paper() -> None:
     assert payload["environment"] == "paper"
     assert payload["network"] == "disabled"
     assert payload["parameters"]["years"] == "20"
-    assert payload["parameters"]["dataset_ref"] == "approved_local_snapshot"
+    # This assertion used to read `== "approved_local_snapshot"` — the alias, which
+    # names no file on disk. The payload now carries the RESOLVED snapshot and its
+    # measured digest, because a runner that receives a placeholder cannot say
+    # which bytes it read.
+    assert payload["parameters"]["dataset_ref"] != "approved_local_snapshot"
+    assert payload["execution"]["dataset_ref"] == payload["parameters"]["dataset_ref"]
+    assert payload["execution"]["dataset_sha256"]
     assert payload["resources"]["timeout_seconds"] == 900
 
 

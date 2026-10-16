@@ -187,6 +187,15 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "submit": _PROPOSE,
     "get_job": _VIEW,
     "cancel": Capability(APPROVE, "admin"),
+    # ── the execution-kit boundary (api/ai_core_jobs.py, blueprint §11.3) ──────
+    # Reading the approved-kit catalogue tells a reviewer which code may run and
+    # which dataset a job would read, so it sits at the read tier. Verifying a
+    # request is pure evaluation: it writes nothing, contacts no runner, and
+    # exists so an operator can see the refusal before committing to a job.
+    # Submitting the job remains PROPOSE ("submit", above) — verification does not
+    # become a second way to dispatch.
+    "kit_catalog": _VIEW,
+    "verify_job_request": _VIEW,
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
     # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
     # and writes nothing, so it sits at the read tier, not the propose tier.

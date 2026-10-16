@@ -580,6 +580,124 @@ here; the `ai-usage`/`ai-notifications` surfaces remain unwired to the rail; and
 outstanding are unchanged — biometric scoping, `origin/main`'s two unreconciled commits, and the spacing
 tier-value veto.
 
+### 0.11 2026-10-16 checkpoint (second) — a job carries the identity of the code that will run it
+
+The Jobs console printed `kit:unstated`. That was not a rendering bug: the platform
+could accept a backtest request, sign it and hand it to the runner without being able
+to say which kit would run it, which reviewed version of that kit it was, or which
+file it would read. `dataset_ref` was the literal string `"approved_local_snapshot"`
+— one value, matching no file on disk, checkable against nothing. This implements the
+blueprint's §11.3 identity tuple, §11.5 approved snapshots and §11.7 reviewed,
+versioned, testable kits.
+
+**What landed (one commit, on `arena/340fc2bc-hopefx-ai-trading`, parent `3eb10b4`)**
+
+- **Two generated registries.** `scripts/build_approved_snapshots.py` measures the
+  bytes of `data/*.csv` and writes `execution-kits/datasets/approved-snapshots.json`
+  (6 snapshots: sha256, rows, first/last row, derived-or-raw, and for the derived one
+  its parent's digest); `scripts/build_kit_catalog.py` hashes
+  `execution-kits/kits/*/contract.json` and writes
+  `execution-kits/catalog/approved-kits.json` (6 kits × `v0.1.0`, `dispatch=approved`,
+  `run=release_pending`, `handler_digest:null`, `security_review:"pending"`). Both take
+  `--check`, and RC=1 was proven on a mutated contract. No digest is typed by hand:
+  the measurement cross-checks against the repository's own record —
+  `data/XAUUSD_40Y_clamped.provenance.json` names its parent and that parent's sha256,
+  and the registry's independent measurement of the same file agrees.
+- **The registries are declared, not guessed.** The registry names the DEFAULT snapshot
+  and states the rule that chose it (raw history before a derived reconstruction, then
+  the most rows, then the latest last row), so the choice is reviewable instead of
+  hidden in a request handler.
+- **`ai/hub/kit_verifier.py`** — control-plane code that opens no socket, imports no
+  HTTP client and names no runner endpoint, so "verification happens before dispatch"
+  is a property of what the module can do rather than of call order. Fifteen named
+  reasons cover the blueprint's nine refusal classes. Three facts genuinely cannot be
+  checked yet — the reviewed handler digest, the security review state, the pinned
+  source revision — because the `execution-kits` repository and its release pipeline do
+  not exist; they are reported as named UNVERIFIED items and keep `runnable` false while
+  `allowed` stays true. One badge for both would have been the honest-looking lie.
+- **One verify function for both doors.** `verify_and_pin()` is called by the HTTP route
+  and by `devices/execution.py`'s device path. `RunnerClient.submit()` additionally
+  refuses any request carrying no verified manifest, whatever built it — a structural
+  check, and it does not claim to be cryptographic: the runner re-verifies the signed
+  payload against its own catalog.
+- **The wire-block rule, which is load-bearing.** `RunnerJobRequest` is one flat model,
+  so `profile`/`years`/`runs` reach EVERY handler; a kit contract finer than the wire
+  would refuse submissions the wire permits. Every contract now declares the whole
+  block its job type may receive, marking the ones it ignores (`consumed:false`), while
+  `dataset_ref`/`strategy_ref` stay kit-specific — they are the inputs a job READS, and
+  a test-suite manifest naming a gold-price snapshot would be a false record.
+- **The console shows two badges per kit** (`APPROVED` for dispatch and
+  `RUN: RELEASE PENDING` for the run), with the comment that a single green tick would
+  be a claim the deployment cannot support.
+
+**Verified live on this tree** (`:8000`, superadmin token)
+
+- `GET /api/ai-core/jobs/kits` → 200, `count:6`, `read_errors:[]`.
+- A clean dry run pins `backtest@v0.1.0` with the contract digest and the resolved
+  snapshot with its measured digest.
+- A tampered kit digit → **409** with `execution_kit_sha256_mismatch` and the message
+  *"Nothing was sent to the runner"*, plus the four named UNVERIFIED items.
+- `environment:"live"` → **409** `environment_not_permitted`; a `requested_by` that is
+  not the signed-in operator → **403**; a clean submission passes verification and then
+  reports the runner honestly: **503** *"AI job runner is not configured"*.
+- `GET /api/ai-core/jobs/catalog` → 503 while the runner is undeployed, which is the
+  only state this deployment has ever been in.
+
+**Checks actually run for this checkpoint**
+
+- `pytest` on the slice's own battery (kit identity, ai-core jobs, external-runner
+  disabled, operative execution, capability registry, layer rollups, tool surface, doc
+  metrics) → **226 passed, 9 skipped**, of which the new
+  `tests/unit/test_a_job_carries_a_reviewed_kit_identity.py` is 71.
+- `pytest` + coverage for the two modules the gate flagged → `api/ai_core_jobs.py`
+  **65% → 98.61%**, `ai/job_runner_client.py` **75% → 98.04%**; `devices/dispatch.py`
+  88%, `devices/execution.py` 86%, `ai/policy/roles.py` 100% (three earlier readings
+  were TIMEOUTs under CPU contention, not measurements).
+- `npx tsc --noEmit` → 0 errors; full `npx vitest run` → **284 files, 4467 passed,
+  24 skipped, 0 failed**.
+- `pre_commit run --files <the changed files>` → every hook passes except the coverage
+  gate, which the tests above then cleared (see below for the one deliberate miss).
+- Full route sweep against the live backend → **120 OK + 6 PARAM_404** of 126, all 21
+  console routes rendered.
+- Capability registry → **240 rows, 240 resolve, 0 discrepancies**, with the seven
+  `kits.*` rows (section "K") pointing at the new module and its consumers.
+
+**Found while measuring, and not this slice's to fix**
+
+1. `tests/integration/test_auth_flow.py` fails **9/36** in a clean worktree at the
+   parent commit `3eb10b4`, and passes **45/45** in the same tree with `REDIS_URL`
+   exported. The mechanism is the fail-closed token-revocation store: the test process
+   cannot reach Redis, so every authenticated call is refused 503. Environmental, not a
+   regression, and not a pass either.
+2. `tests/system/test_env_consistency.py::test_extended_files_env_vars_declared_in_env_example`
+   — `WS_BROADCASTER_STOP_TIMEOUT_S` is read at `api/ws_live.py:1798` and is absent from
+   `.env.example` at the parent commit too.
+3. **A red gate nobody had run.** `scripts/frontend_drilldown_ratchet.py --check` exits
+   **1** on `3eb10b4`, naming seven workspaces the megapage split created
+   (Capabilities, Evals, Usage display-only; Agents, Markets, Overview, Tools thin). No
+   pytest file invokes the script and no pre-commit hook lists it, while its siblings
+   (colour, size, page-shell, emoji) have both. It has therefore never run in any gate.
+   **This is the next commit**, together with the wiring that stops it recurring.
+4. `pre-commit run --all-files` is **not** clean, and staging-only runs never said so:
+   one pre-existing `F841` at `tests/unit/test_ma_crossover_fires_on_real_history.py:162`,
+   and `ruff-format` would rewrite 102 files (plus ~80 whitespace/line-ending fixes).
+   That run did modify those files; the 181 not part of this change were restored from
+   HEAD before staging. For the F-150 residual inventory: "the gates are green" is true
+   for staged files and false for `--all-files`.
+
+**One line deliberately left uncovered:** `RunnerJobRequest.payload()`'s no-manifest
+fallback. `submit()` refuses a request without a verified manifest, so that branch is
+unreachable in production; it is measured and reported rather than quietly deleted, and
+the module is at 98% regardless.
+
+**Not verified / still open:** the runner is undeployed, so no job has ever run — the
+slice proves the control plane's decision, not the runner's; the sixth kit (an
+orthogonal data-integrity check) is proposed but not written, because a kit is a
+reviewed artefact and inventing one is not the same as reviewing one; channel gateway
+surface and connected-data assistant (blueprint slices 3 and 2's second half) remain
+unbuilt; owner decisions outstanding are unchanged — biometric scoping, `origin/main`'s
+two unreconciled commits, and the spacing tier-value veto.
+
 ---
 
 ### Where the work stands (end of the 2026-10-12 session)

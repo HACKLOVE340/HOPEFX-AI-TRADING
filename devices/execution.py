@@ -225,6 +225,22 @@ def _runner_model() -> Any | None:
         return None
 
 
+def _verify_and_pin(request: Any) -> tuple[Any, Any]:
+    """The shared control-plane verifier, imported lazily and fail-closed.
+
+    Imported inside the function for the same reason `_runner_model` is: this
+    module must import cleanly even if the control plane is unavailable, and a
+    missing verifier must never mean "no verification required". Callers treat
+    a None verdict as a refusal.
+    """
+    try:
+        from ai.job_runner_client import verify_and_pin
+
+        return verify_and_pin(request)
+    except Exception:
+        return None, None
+
+
 def _literal_choices(model: Any, field_name: str) -> tuple[str, ...]:
     field = getattr(model, "model_fields", {}).get(field_name)
     if field is None:
@@ -233,6 +249,46 @@ def _literal_choices(model: Any, field_name: str) -> tuple[str, ...]:
 
 
 RUNNER_JOB_TYPES: tuple[str, ...] = tuple(_literal_choices(_runner_model(), "job_type")) if _runner_model() else ()
+
+
+def _kit_refusal(parameters: Mapping[str, Any], *, owner: str) -> tuple[bool, str]:
+    """Would the approved-kit verifier refuse this job? (refused, why).
+
+    Built as a request model and verified through the same helper the HTTP route
+    uses, so the dry run and the real submission cannot disagree. Returns
+    ``(False, "")`` when the request model itself is unavailable, because that is
+    reported by ``available()`` rather than duplicated here.
+    """
+    model = _runner_model()
+    if model is None:
+        return False, ""
+    kwargs: dict[str, Any] = {
+        "job_type": str(parameters.get("job_type", "")).strip(),
+        "approval_ref": str(parameters.get("approval_ref", "")).strip(),
+        "requested_by": owner,
+    }
+    if parameters.get("profile"):
+        kwargs["profile"] = str(parameters["profile"])
+    if parameters.get("strategy_ref"):
+        kwargs["strategy_ref"] = str(parameters["strategy_ref"])[:128]
+    if parameters.get("years"):
+        kwargs["years"] = str(parameters["years"])
+    if parameters.get("runs"):
+        kwargs["runs"] = str(parameters["runs"])
+    try:
+        request = model(**kwargs)
+    except Exception:
+        # A shape the runner's own model rejects is reported by the model, not here.
+        return False, ""
+    verdict, _pinned = _verify_and_pin(request)
+    if verdict is None:
+        return True, (
+            "the approved-kit verifier is unavailable, so the job's kit identity cannot be checked. "
+            "Unverifiable is not the same as approved, so nothing is sent."
+        )
+    if verdict.allowed:
+        return False, ""
+    return True, "; ".join(f"{r.reason}: {r.detail}" for r in verdict.refusals)
 
 
 @dataclass
@@ -374,6 +430,12 @@ class JobRunnerExecutor:
                 ),
                 Refusal.APPROVAL_REQUIRED,
             )
+        refused, why = _kit_refusal(parameters, owner=owner)
+        if refused:
+            # The kit identity is checked HERE, not only at submission: a gate
+            # that fires after the record says SENT produces a refusal bolted
+            # onto a send that already happened.
+            return False, why, Refusal.KIT_UNVERIFIED
         return True, "", None
 
     # ── Submission ────────────────────────────────────────────────────────────
@@ -398,9 +460,23 @@ class JobRunnerExecutor:
         if action.parameters.get("runs"):
             kwargs["runs"] = str(action.parameters["runs"])
         try:
-            return model(**kwargs), ""
+            request = model(**kwargs)
         except Exception as exc:
             return None, f"the request was rejected by the runner's own model: {type(exc).__name__}: {exc}"
+
+        # The same verification the HTTP route performs, called through the same
+        # function so a rule cannot be enforced on one dispatch path and
+        # forgotten on this one. A refused kit means no request is built at all.
+        verdict, pinned = _verify_and_pin(request)
+        if verdict is None:
+            return None, (
+                "the approved-kit verifier is unavailable, so the job's kit identity cannot be checked and no "
+                "request is built. Unverifiable is not the same as approved."
+            )
+        if not verdict.allowed:
+            reasons = "; ".join(f"{r.reason}: {r.detail}" for r in verdict.refusals)
+            return None, f"the job's kit identity was refused by the approved-kit verifier — {reasons}"
+        return pinned, ""
 
     async def perform(self, *, action: ActionRecord, deadline_ms: int) -> ExecOutcome:
         started = datetime.now(timezone.utc)

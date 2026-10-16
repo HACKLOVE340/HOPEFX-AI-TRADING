@@ -2663,6 +2663,132 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "live region, not two \u2014 a second polite region here announced on every "
         "navigation and spoke over PresenceCore's.",
     ),
+    # ── Section "K", not a number ─────────────────────────────────────────────
+    #
+    # These rows come from the bops-parity blueprint's §11.3/§11.5/§11.7, which is
+    # a DIFFERENT §11 from this file's "11" — that one is the AI Hub
+    # specification's agent roster, and filing a kit boundary under it would claim
+    # the kits are part of the roster. "P" is presence and "S" is improve, so the
+    # three-repo trust boundary gets its own letter. §11.7 is the reason the
+    # section exists at all: capabilities are added through reviewed, versioned,
+    # testable kits, and a capability registry that could not show the kit
+    # boundary would be recording the promise without the mechanism.
+    _c(
+        "kits.approved_catalogue",
+        "K",
+        "C",
+        "Only reviewed, versioned kits may be proposed and pinned",
+        "live",
+        "ai.hub.kit_verifier:load_catalog",
+        "The catalogue is GENERATED from execution-kits/kits/*/contract.json by "
+        "scripts/build_kit_catalog.py, and every kit's contract_sha256 is the sha256 "
+        "of those bytes on disk. A digest typed into a catalogue by hand is a claim "
+        "about a file made by someone who may have been reading a different file, and "
+        "nothing can tell that claim apart from a correct one until a job has already "
+        "run. One kit covers each of the runner's six job types; a job type with no "
+        "kit is refused by name (execution_kit_absent) rather than guessed at.",
+        consumer_evidence="api.ai_core_jobs:kit_catalog",
+    ),
+    _c(
+        "kits.identity_tuple",
+        "K",
+        "C",
+        "A job carries the identity of the code that will run it",
+        "live",
+        "ai.hub.kit_verifier:verify_kit_request",
+        "§11.3's tuple — job_type, execution_kit, execution_kit_sha256, strategy_ref, "
+        "dataset_ref, environment, network, approval_ref, expires_at — is verified "
+        "before dispatch and pinned into the manifest the runner receives. The "
+        "console printed `kit:unstated` before this row existed, because the platform "
+        "genuinely could not say which code would run. The verifier opens no socket "
+        "and names no runner endpoint: it decides, and the runner decides separately, "
+        "from its own catalog, whether an approved manifest may run.",
+        consumer_evidence="api.ai_core_jobs:verify_job_request",
+    ),
+    _c(
+        "kits.refusal_is_named",
+        "K",
+        "C",
+        "A refused job says which rule it broke",
+        "live",
+        "ai.hub.kit_verifier:REFUSAL_REASONS",
+        "Eleven reasons, each a distinct actionable fact: the kit is absent, unknown, "
+        "not an allowed version, revoked, pinned without a digest, pinned with the "
+        "wrong digest, pinned for another job type; the dataset is unapproved or its "
+        "digest moved; the environment or network is above the ceiling; the approval "
+        "reference is missing. 'Invalid request' would be a refusal that cannot be "
+        "acted on. The reasons are a closed set — a reason outside REFUSAL_REASONS "
+        "is a bug — and the HTTP route returns them with the manifest on a 409.",
+        consumer_evidence="frontend/src/pages/intelligence/workspaces/JobsWorkspace.tsx:RefusalList",
+    ),
+    _c(
+        "kits.dispatch_is_not_run",
+        "K",
+        "C",
+        "Allowed to dispatch is reported separately from able to run",
+        "live",
+        "ai.hub.kit_verifier:KitVerdict",
+        "The control plane may approve a kit and pin it while the runner-side release "
+        "does not exist: handler_digest is null and security_review is pending, "
+        "because the execution-kits repository and its release pipeline are staged, "
+        "not built. Those two facts are reported as named UNVERIFIED items and keep "
+        "`runnable` false while `allowed` stays true. One badge for both would have "
+        "been the honest-looking lie: a green tick on a capability nothing can run.",
+        consumer_evidence="frontend/src/pages/intelligence/workspaces/JobsWorkspace.tsx:KitDetail",
+    ),
+    _c(
+        "kits.dataset_is_measured_bytes",
+        "K",
+        "C",
+        "A job references an approved snapshot whose digest was measured",
+        "live",
+        "execution-kits/datasets/approved-snapshots.json",
+        "§11.5: a job references a dataset_ref, never a URL. Every digest in the "
+        "registry is the sha256 of the bytes on disk at generation time, computed by "
+        "scripts/build_approved_snapshots.py, and `--check` fails when a file has "
+        "changed. The placeholder this replaced — the literal string "
+        "`approved_local_snapshot` — matched no file, so it could be checked against "
+        "nothing. The registry declares which snapshot is the DEFAULT and states the "
+        "rule that chose it (raw history before a derived reconstruction, then the "
+        "most rows, then the latest last row), so the choice is reviewable rather "
+        "than hidden in a request handler. A derived file records its parent's name "
+        "AND digest, taken from the provenance file the rest of the repository reads.",
+        consumer_evidence="scripts/build_approved_snapshots.py:main",
+    ),
+    _c(
+        "kits.one_door_to_the_runner",
+        "K",
+        "C",
+        "Every dispatch path verifies through the same function",
+        "live",
+        "ai.job_runner_client:verify_and_pin",
+        "The HTTP route and the device operative layer both call this one function, "
+        "so a rule cannot be enforced on one path and forgotten on the other — and "
+        "RunnerClient.submit refuses a request with no verified manifest whatever "
+        "built it, so a caller added later that forgets to verify does not reach the "
+        "runner. The check is structural, not cryptographic, and is not claimed to "
+        "be: the runner re-verifies the signed payload against its own catalog. What "
+        "it catches is the defect that actually happens.",
+        consumer_evidence="devices.execution:JobRunnerExecutor:build_request",
+    ),
+    _c(
+        "kits.contracts_are_testable",
+        "K",
+        "C",
+        "A kit's inputs are enumerable, so a kit is testable",
+        "live",
+        "execution-kits/kits/backtest/contract.json",
+        "§11.7 asks for reviewed, versioned, TESTABLE kits, and the testability is "
+        "structural rather than asserted: every declared input is an enum, a bounded "
+        "integer or a registry reference, and each one states why it is shaped that "
+        "way. `runs` is an enum of 200/1000 rather than an integer because 100000 "
+        "draws is a denial-of-service on the runner, not a better answer. The wire's "
+        "fixed parameter block (profile, years, runs) is declared by every contract "
+        "so the control plane never refuses what the runner's own model permits, "
+        "while `dataset_ref` and `strategy_ref` stay kit-specific because they are "
+        "the inputs a job READS.",
+        consumer_evidence="tests/unit/test_a_job_carries_a_reviewed_kit_identity.py",
+    ),
     _c(
         "improve.patch_generator",
         "S",

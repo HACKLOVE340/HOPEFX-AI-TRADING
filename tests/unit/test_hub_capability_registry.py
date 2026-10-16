@@ -309,12 +309,24 @@ def test_readiness_keeps_implementation_and_reachability_separate():
 
 @pytest.mark.asyncio
 async def test_readiness_endpoint_exposes_every_capability_without_guessing_unknowns():
+    """EVERY capability, measured against the registry rather than a literal.
+
+    This assertion used to read ``body["total"] == 233``. A number typed here
+    measures how long ago the registry was counted, not whether the endpoint
+    exposes what the registry holds — and it fails on the next legitimate
+    addition, which teaches the next person to edit the number rather than read
+    it. The claim this test makes is "the endpoint exposes every capability", so
+    the expectation is the registry's own length.
+    """
+    from ai.hub.capabilities import REGISTRY
     from api.ai_core import ai_core_capability_readiness
     from api.auth import TokenPayload
 
     body = await ai_core_capability_readiness(TokenPayload(sub="owner", role="superadmin"))
-    assert body["total"] == 233
-    assert len(body["capabilities"]) == 233
+    expected = len(REGISTRY)
+    assert expected > 50, "the registry read as almost empty; this test would pass vacuously"
+    assert body["total"] == expected
+    assert len(body["capabilities"]) == expected
     assert body["production_reachability_measured"] >= 5
     assert body["production_reachability_unknown"] > 0
     assert body["invalid_vectors"] == {}

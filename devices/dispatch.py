@@ -102,6 +102,12 @@ class Refusal(str, Enum):
     # Recording after the fact would document a physical change the platform had
     # no durable account of while it was happening.
     JOURNAL_UNAVAILABLE = "action_journal_unavailable"
+    # Added with the execution-kit boundary (§11.3): a job whose kit identity was
+    # not verified against the approved-kit catalogue is not sent. Kept distinct
+    # from PARAMETERS_INVALID because the actionable fact is different — the
+    # parameters may be perfectly well formed while the kit they name is unknown,
+    # revoked, or pinned with a digest that is not the reviewed one.
+    KIT_UNVERIFIED = "execution_kit_unverified"
 
 
 @dataclass(frozen=True)

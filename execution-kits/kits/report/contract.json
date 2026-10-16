@@ -1,0 +1,91 @@
+{
+  "kit": "report",
+  "job_type": "report",
+  "title": "Deterministic report",
+  "purpose": "Produce a bounded, reproducible report about the platform or a named dataset, from approved local inputs only.",
+  "effect_class": "read_only \u2014 writes one artifact into the runner-owned artifact store and nothing else",
+  "inputs": {
+    "dataset_ref": {
+      "type": "dataset_ref",
+      "required": true,
+      "why": "resolved by the control plane against the approved-snapshot registry, digest included"
+    },
+    "strategy_ref": {
+      "type": "strategy_ref",
+      "required": false,
+      "why": "an identifier from the strategy registry \u2014 never a path to a strategy file. Null is permitted because the wire contract permits it: the bounded runner then selects its own default, and the manifest records the absence instead of a strategy this control plane did not choose."
+    },
+    "profile": {
+      "type": "enum",
+      "values": [
+        "smoke",
+        "standard",
+        "extended"
+      ],
+      "default": "smoke",
+      "consumed": true,
+      "why": "how much work the handler may do; an enum, not a number, so a caller cannot ask for an unbounded run"
+    },
+    "years": {
+      "type": "enum",
+      "values": [
+        "8",
+        "20",
+        "50"
+      ],
+      "default": "8",
+      "consumed": false,
+      "why": "carried by the runner's fixed parameter block and unused by this kit; declared so the control plane does not refuse a request the wire permits"
+    },
+    "runs": {
+      "type": "enum",
+      "values": [
+        "200",
+        "1000"
+      ],
+      "default": "200",
+      "consumed": false,
+      "why": "carried by the runner's fixed parameter block and unused by this kit; declared so the control plane does not refuse a request the wire permits"
+    },
+    "section": {
+      "type": "enum",
+      "values": [
+        "platform",
+        "data",
+        "model",
+        "risk"
+      ],
+      "default": "platform",
+      "why": "which part of the platform the report covers; an enum, so a report is scoped rather than a request for the model to write about anything"
+    }
+  },
+  "artifacts": {
+    "kind": "document",
+    "schema": "artifact.schema.json",
+    "checksums": "sha256 recorded by the runner for every artifact",
+    "content": "the report body plus the identity of every input it read"
+  },
+  "refused_input_classes": [
+    "shell commands or argv arrays",
+    "executable or interpreter paths",
+    "environment variables",
+    "filesystem paths chosen by the caller (a dataset_ref is resolved by the control plane)",
+    "URLs, hosts or ports",
+    "SQL, Docker, or any other program text",
+    "credentials, tokens or provider keys",
+    "runtime source modification",
+    "a paper-to-live conversion field"
+  ],
+  "refused_for_this_kit": [
+    "a report over a live provider feed (network is disabled for this kit)"
+  ],
+  "requirements": {
+    "network": "disabled",
+    "credentials": "none",
+    "filesystem": "task-local working directory only; inputs are opened read-only from the approved snapshot path",
+    "timeout_seconds": 900,
+    "max_output_bytes": 1000000,
+    "max_artifact_bytes": 16000000
+  },
+  "notes": "A report that cannot be reproduced from its recorded inputs is not a report, it is a recollection."
+}

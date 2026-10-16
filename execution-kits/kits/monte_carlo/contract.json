@@ -1,0 +1,87 @@
+{
+  "kit": "monte_carlo",
+  "job_type": "monte_carlo",
+  "title": "Monte Carlo risk analysis",
+  "purpose": "Resample the measured trade sequence to bound the range of outcomes, on an approved snapshot.",
+  "effect_class": "simulation \u2014 no order reaches any broker",
+  "inputs": {
+    "dataset_ref": {
+      "type": "dataset_ref",
+      "required": true,
+      "why": "resolved by the control plane against the approved-snapshot registry, digest included"
+    },
+    "strategy_ref": {
+      "type": "strategy_ref",
+      "required": false,
+      "why": "an identifier from the strategy registry \u2014 never a path to a strategy file. Null is permitted because the wire contract permits it: the bounded runner then selects its own default, and the manifest records the absence instead of a strategy this control plane did not choose."
+    },
+    "profile": {
+      "type": "enum",
+      "values": [
+        "smoke",
+        "standard",
+        "extended"
+      ],
+      "default": "smoke",
+      "consumed": true,
+      "why": "how much work the handler may do; an enum, not a number, so a caller cannot ask for an unbounded run"
+    },
+    "years": {
+      "type": "enum",
+      "values": [
+        "8",
+        "20",
+        "50"
+      ],
+      "default": "8",
+      "consumed": true,
+      "why": "the window the strategy is evaluated over"
+    },
+    "runs": {
+      "type": "enum",
+      "values": [
+        "200",
+        "1000"
+      ],
+      "default": "200",
+      "consumed": true,
+      "why": "how many resamples the analysis takes"
+    },
+    "seed": {
+      "type": "integer",
+      "min": 0,
+      "max": 2147483647,
+      "default": 0,
+      "why": "a fixed seed makes the result reproducible; the seed is echoed into the artifact. Bounded to the range a 32-bit RNG accepts, so a seed cannot be used to smuggle an arbitrary payload into the parameter block"
+    }
+  },
+  "artifacts": {
+    "kind": "distribution",
+    "schema": "result.schema.json",
+    "checksums": "sha256 per artifact",
+    "content": "percentile bands, the resampling method, the seed, and the source trade count"
+  },
+  "refused_input_classes": [
+    "shell commands or argv arrays",
+    "executable or interpreter paths",
+    "environment variables",
+    "filesystem paths chosen by the caller (a dataset_ref is resolved by the control plane)",
+    "URLs, hosts or ports",
+    "SQL, Docker, or any other program text",
+    "credentials, tokens or provider keys",
+    "runtime source modification",
+    "a paper-to-live conversion field"
+  ],
+  "refused_for_this_kit": [
+    "presenting simulated percentiles as measured risk \u2014 the artifact labels them as resampled"
+  ],
+  "requirements": {
+    "network": "disabled",
+    "credentials": "none",
+    "filesystem": "task-local working directory only; inputs are opened read-only from the approved snapshot path",
+    "timeout_seconds": 900,
+    "max_output_bytes": 1000000,
+    "max_artifact_bytes": 16000000
+  },
+  "notes": "Bands are only as honest as the sample they resample; the artifact carries that sample size."
+}
