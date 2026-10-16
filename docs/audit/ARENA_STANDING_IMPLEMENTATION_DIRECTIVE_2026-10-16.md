@@ -198,3 +198,10 @@ Judge the design by task completion, visual hierarchy, information density, iden
 Every visible action must work or truthfully explain its unavailable state. Include real failure and interruption behavior. Keep essential labels, error explanations, risk disclosures and approvals readable.
 Record source paths, prototype locations, approval outcomes, changed routes, tests/build commands and runtime evidence in the existing handover/backlog. Carry all unfinished work forward with the whole-platform queue.
 This brief authorizes preparation and implementation within standing rules; it does not certify prototype approval, live trading, model promotion, deployment or merge to main.
+
+
+## Dashboard correction — transient AI/risk assistance, 2026-10-16
+The owner rejected the initial generated dashboard as too simple and explicitly rejected its stationary AI & Risk panel. This instruction supersedes any earlier concept requiring that fixed panel or decorative AI sculpture in the dashboard.
+AI/risk assistance opens as a contextual popover, peek, drawer or appropriately sized overlay when requested or when a meaningful measured event requires notice. Keep it dismissible, return focus correctly and restore the working canvas after the interaction. Routine notices may auto-dismiss appropriately; critical alerts and pending approvals remain accessible and must not disappear unread or silently approve themselves.
+Retain essential trading risk limits and mandatory disclosures in the appropriate execution flow; a transient assistant is not permission to hide safety controls.
+Research 50 distinct products using public official sources, synthesize compatible patterns into one coherent HOPEFX dashboard concept, and show the design. Do not copy 50 visual styles together or claim image mockups are runnable interfaces.
