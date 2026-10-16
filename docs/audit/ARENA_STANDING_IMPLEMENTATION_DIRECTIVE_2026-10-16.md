@@ -101,3 +101,46 @@ Do not claim that every mistake has been found. State inspection coverage and re
 At each implementation checkpoint reconcile the canonical registers and generated reports, list exactly what changed and was tested, and preserve the complete remaining queue in the handover. Identify blockers with the precise decision or dependency needed and continue independent work.
 The completion claim must account for the whole standing repair programme, not only the selected task, AI Hub list or finding-register denominator.
 No deletion of working features, gate bypass, fabricated test results, model promotion, real-money trading, production deployment or merge to main is authorized by this clarification.
+
+
+## I. Whole-platform lifecycle maintenance department and workspace
+
+### Owner direction — 2026-10-16
+Design a dedicated department and substantial layered workspace responsible for coordinating maintenance across the whole platform, including the AI and trading lifecycles. This is part of the standing repair programme, not a replacement for its existing queue. The requested experience is institutional in depth, operability and clarity.
+
+**Architecture status: unverified.** Earlier conversation inferred that no complete department exists, but no exhaustive architecture inspection established absence. First inspect existing departments, model intelligence, awareness watchers, operations, monitoring, incidents, jobs, audit, agent coordination and frontend surfaces. Document what already owns each responsibility. Extend and compose those systems; create a new department only for a demonstrated ownership gap. Do not duplicate services or infer that draft-only code improvement equals autonomous maintenance.
+
+### Ownership and lifecycle
+Give each incident or maintenance task a durable identity, accountable department/agent, affected services and accounts, severity, evidence, dependencies, current state and next action.
+Cover market data quality and freshness; feature pipelines; model provenance, evaluation and drift; signal generation; pre-trade risk checks; paper execution; broker execution status; orders/fills; positions; balances and reconciliation; AI providers, memory, jobs and tool execution; security, infrastructure, persistence and frontend failures.
+Separate technical health, data quality, model validity and trading performance. A healthy service does not establish a profitable strategy. Unknown and stale measurements must remain visible.
+
+### Layered workspace design
+1. **Overview:** measured service/lifecycle health, critical incidents, affected scope, responsible agents, active repairs, blocked approvals and data age. Allow immediate drill-down from every actionable summary.
+2. **Lifecycle explorer:** trace data → features → model → signal → risk → order → fill → account reconciliation using existing identifiers and source links. Also trace AI request → provider/tool → job/handoff → verified result. Show the first failed boundary and downstream impact without claiming causality unsupported by evidence.
+3. **Incident investigation:** timestamped evidence timeline, logs/traces/metrics with access controls and secret redaction, related changes, reproduction, hypotheses, confirmed cause and affected scope.
+4. **Repair workbench:** proposed repair, scope/diff, authority, regression tests, execution evidence, approval state, rollback/recovery plan and post-repair verification. Drafted, approved, applied and verified are distinct states.
+5. **Agent coordination:** department inventory, capabilities, ownership, assignments, handoffs, dependencies, deadlines, failures, duplicate-task prevention and escalation. Do not display private model reasoning; show concise operational explanations and evidence.
+6. **Model and data operations:** provenance, freshness, evaluation history, drift, missing data, candidate versus serving identity and blocked promotion reasons. Training, promotion and live activation remain separate controlled operations.
+7. **Trading integrity:** brokerless paper lifecycle, order/fill reconciliation, equity and realized/unrealized P&L, restart recovery and risk-gate events. Live state is observational unless a separately authorized canonical action exists.
+8. **History and assurance:** searchable incident/repair history, evidence-backed closure, recurrence, audit trail and measured recovery performance. Display absent measurements as unavailable.
+9. **Configuration and permissions:** scoped maintenance policies, alert thresholds, approved runbooks, role boundaries and approval requirements. No arbitrary shell, unrestricted code execution or generic privileged action endpoint.
+
+### Interaction and visual requirements
+Provide a clear global overview with progressively deeper detail rather than placing every control on one screen. Reuse existing design tokens, density tiers, panel system, inspectors and navigation conventions.
+Keep incident context when moving between lifecycle, evidence and repair views. Support filtering, sorting, record detail, shareable routes and persistence where appropriate.
+Design loading, empty, stale, disconnected, permission-denied, partial failure, retry, cancellation, approval-pending and recovered states. Make critical status understandable without colour alone.
+Cover desktop, tablet and phone priorities; keyboard navigation, focus return, screen-reader labels, touch targets and reduced motion. Measure resource use before choosing expensive visual effects.
+Produce the repository-required read-only flow prototype for owner review before major production UI changes. The owner has authorized design preparation and inclusion in the programme; that is not approval of an unseen prototype.
+
+### Controlled maintenance behavior
+Use existing authenticated routes, canonical jobs, ToolBus, audit and risk boundaries. A monitoring event may open a task; it must not silently authorize a repair.
+Reuse approved safe runbooks for bounded recovery where current policy permits it. Code changes remain draft-only under ADR 0022 unless the owner approves a separate governance change.
+Protect account isolation, secrets, financial records, kill switches and stale/drift gates. Preserve existing approval requirements for production changes, model promotion and live trading.
+Design interrupted repair, worker crash, duplicate delivery, provider outage, lost connection and failed rollback behavior. Never label a repair successful until the relevant workflow is verified after the change.
+
+### First implementation checkpoint
+Deliver an evidence-backed architecture map, existing-versus-missing ownership matrix, linked backlog items and a staged flow prototype. Include one concrete incident journey from detection through verified recovery, with a failure/refusal branch.
+Then implement approved vertical slices, beginning with overview → actual incident → evidence → existing authorized response → verified outcome. Use real sources and label fixtures.
+Acceptance requires meaningful failure injection where relevant, permission tests, interruption/recovery proof, runtime evidence and responsive/accessibility checks. Keep unavailable adapters and physical-device gaps explicit.
+Update the canonical backlog and latest handover, regenerate reports with their scripts and commit/push checkpoints on the current Arena branch. Do not mark this department built merely because this section exists.
