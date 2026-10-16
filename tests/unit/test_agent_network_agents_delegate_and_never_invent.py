@@ -329,14 +329,22 @@ def test_an_operator_scoped_action_is_callable_through_the_bus():
     `ToolBus.invoke`'s own `operator` argument, so the action was permitted,
     registered and uncallable — the "callable and unpermitted, or permitted and
     uncallable" defect the department table exists to prevent. Direct-handler
-    tests could not see it; only going through the bus could."""
+    tests could not see it; only going through the bus could.
+
+    This call used to hand `invoke` its own `allowed_actions={...}` — inert since the
+    F-210 repair (the bus derives the grant from the named identity, and naming none
+    leaves the tool's own registration), but it reads as authority the caller granted
+    itself, which is the pattern that defect was made of. It now names the agent that
+    actually holds the tool, so the permission comes from the registry and the test
+    exercises the path production uses.
+    """
     from ai.departments import build_tool_bus
 
     bus = build_tool_bus()
     result = bus.invoke(
         "notification_ops.evaluate_notification",
         operator="owner",
-        allowed_actions={"notification_ops.evaluate_notification"},
+        agent="Interruption Warden",
         key="drawdown",
         severity="critical",
     )
