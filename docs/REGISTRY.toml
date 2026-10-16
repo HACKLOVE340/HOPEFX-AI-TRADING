@@ -2354,3 +2354,11 @@ subject = "ml-retraining-2026-10-12"
 owner = "hacklove340"
 state = "active"
 note = "Record of the guarded 50-year advanced training run: isolated output directory, the OOS result, and the decision not to promote it."
+
+[[document]]
+path = "docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md"
+tier = "T3"
+subject = "arena-standing-repair-directive-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "Owner instruction to carry the complete application repair programme and unfinished AI Hub work forward alongside other jobs; references canonical registers and requires evidence before closure."
