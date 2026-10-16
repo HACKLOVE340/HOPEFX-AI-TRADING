@@ -2362,3 +2362,11 @@ subject = "arena-standing-repair-directive-2026-10-16"
 owner = "hacklove340"
 state = "active"
 note = "Owner instruction to carry the complete application repair programme and unfinished AI Hub work forward alongside other jobs; references canonical registers and requires evidence before closure."
+
+[[document]]
+path = "docs/audit/DASHBOARD_50_PRODUCT_RESEARCH_2026-10-16.md"
+tier = "T3"
+subject = "dashboard-50-product-research-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "Official-source pattern research across 50 distinct products; synthesis for chart-first dashboard with transient AI/risk assistance. Documentation review, not signed-in testing."
