@@ -53,18 +53,51 @@ def _env_example_allowed() -> frozenset[str]:
     return parse_allowed_symbols(matches[0])
 
 
-def _ui_symbols() -> list[str]:
-    """The instruments the trading terminal puts in its dropdown."""
-    src = (ROOT / "frontend/src/pages/Trading.tsx").read_text(encoding="utf-8")
-    # Strip comments first — prose in this repo has matched source scans five
-    # times now, and the file's comments name symbols.
-    code = re.sub(r"/\*[\s\S]*?\*/", "", src)
-    code = re.sub(r"^\s*//.*$", "", code, flags=re.M)
+#: The terminal's symbol source since the owner's 2026-10-16 directive: it reads
+#: the shared catalogue, which fetches ``GET /api/trading/symbols`` and falls back
+#: to this built-in list.
+TERMINAL = ROOT / "frontend/src/pages/Trading.tsx"
+HOOK = ROOT / "frontend/src/hooks/useTradeableSymbols.ts"
 
-    m = re.search(r"const\s+SYMBOLS\s*=\s*\[([^\]]*)\]", code)
-    assert m, "Could not find the SYMBOLS array in Trading.tsx"
-    symbols = re.findall(r"'([^']+)'", m.group(1))
-    assert symbols, "SYMBOLS array parsed as empty — the regex has gone stale"
+
+def _strip(code: str) -> str:
+    """Source without comments — prose here has matched source scans five times."""
+    code = re.sub(r"/\*[\s\S]*?\*/", "", code)
+    return re.sub(r"^\s*//.*$", "", code, flags=re.M)
+
+
+def _ui_symbols() -> list[str]:
+    """The instruments the trading terminal puts in its dropdown.
+
+    **Corrected 2026-10-16.** This parsed ``const SYMBOLS = [...]`` out of
+    ``Trading.tsx``. The owner's directive that every page offer every traded
+    symbol deleted that array — correctly: the terminal now reads
+    ``useTradeableSymbols``, which serves the server catalogue and falls back to
+    ``BUILTIN_CATALOGUE``. The regex stopped matching, and because this function
+    is called from a ``parametrize`` decorator the AssertionError was raised **at
+    import**, so ``pytest tests/unit`` aborted collection with one error and
+    reported nothing else: the whole suite's signal was replaced by this file's
+    staleness. A test that cannot collect has stopped being a test and become an
+    outage, which is the real reason this is repaired rather than skipped.
+
+    The universe it checks is unchanged and is the point of the file: whatever the
+    terminal offers must be accepted by every gate downstream of it.
+    """
+    page = _strip(TERMINAL.read_text(encoding="utf-8"))
+    assert "useTradeableSymbols" in page, (
+        "Trading.tsx no longer reads the shared symbol catalogue. If the page has grown its own "
+        "list again, this file's check must be pointed at it — see the ETHUSD divergence in the "
+        "module docstring for what a second list costs."
+    )
+
+    hook = _strip(HOOK.read_text(encoding="utf-8"))
+    block = re.search(r"BUILTIN_CATALOGUE[^=]*=\s*\[([\s\S]*?)\n\];", hook)
+    assert block, (
+        "Could not find BUILTIN_CATALOGUE in useTradeableSymbols.ts — the catalogue moved, and "
+        "pointing this at a stale location is what broke collection once already."
+    )
+    symbols = re.findall(r"^\s*\[\s*'([^']+)'", block.group(1), flags=re.M)
+    assert symbols, "BUILTIN_CATALOGUE parsed as empty — the shape has changed"
     return symbols
 
 

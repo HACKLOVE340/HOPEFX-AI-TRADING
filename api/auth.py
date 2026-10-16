@@ -62,15 +62,34 @@ _LOWEST_ROLE: str = min(_ROLE_RANK, key=lambda r: _ROLE_RANK[r])
 # required for FastAPI dependency_overrides to work correctly in tests.
 _ROLE_DEPS: dict = {}
 
-# The one default instrument allowlist. `api/server.py` imports this rather
-# than repeating the literal: it previously carried its own copy that omitted
-# ETHUSD, so with no env var set the order routes and validate_order_symbol()
-# disagreed about whether ETH/USD existed. `.env.example` must also list the
-# same set — a deployment copies that file, and its copy was the one the live
-# site was running, which is why the terminal offered ETH/USD in the symbol
-# dropdown and then answered "Symbol 'ETHUSD' is not in the permitted
-# instrument list." Kept in sync by tests/unit/test_instrument_allowlist_agrees.py.
-DEFAULT_ALLOWED_SYMBOLS = "XAUUSD,EURUSD,GBPUSD,USDJPY,BTCUSD,ETHUSD,AUDUSD,USDCHF"
+# The one default instrument allowlist, DERIVED from the platform's instrument
+# table rather than typed out.
+#
+# `api/server.py` imports this rather than repeating the literal: it previously
+# carried its own copy that omitted ETHUSD, so with no env var set the order
+# routes and validate_order_symbol() disagreed about whether ETH/USD existed.
+# `.env.example` must also list the same set — a deployment copies that file, and
+# its copy was the one the live site was running, which is why the terminal
+# offered ETH/USD in the symbol dropdown and then answered "Symbol 'ETHUSD' is
+# not in the permitted instrument list."
+#
+# Typing the set a second time did not hold either, it just moved the divergence:
+# by 2026-10-16 this literal still held the original **eight** while the platform
+# traded **seventeen**, and the terminal — correctly offering all seventeen after
+# the owner's directive — got
+#
+#     Symbol 'XAGUSD' is not in the permitted instrument list.
+#
+# for nine of them, from `GET /api/trading/ohlcv/{symbol}` (HTTP 400) and from
+# order entry, through the very function below. Measured live, not inferred.
+# So the default is now the catalogue's own keys, and a second list cannot drift
+# because a second list no longer exists. `ALLOWED_SYMBOLS` in the environment
+# still narrows the set for a deployment — that is a real operator control, and
+# it stays. Kept honest by tests/unit/test_instrument_allowlist_agrees.py and
+# tests/unit/test_symbol_catalogue.py.
+from api.symbol_catalogue import SYMBOL_CATALOGUE
+
+DEFAULT_ALLOWED_SYMBOLS = ",".join(SYMBOL_CATALOGUE)
 
 
 def parse_allowed_symbols(raw: str | None) -> frozenset[str]:
