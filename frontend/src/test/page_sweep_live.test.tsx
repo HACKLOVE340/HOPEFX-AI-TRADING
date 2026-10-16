@@ -23,6 +23,18 @@
  *               RATE_LIMIT_DEFAULT_ENABLED=false; pages that fail with anything
  *               OTHER than 429 are still HTTP_FAIL, and the report counts the
  *               rate-limited pages so the number cannot hide.
+ *   BOOTSTRAP_ABORT — the page rendered fully and its ONLY failure is a status-0
+ *               on a GLOBAL bootstrap call (`/auth/me`, `/auth/refresh`,
+ *               `/auth/logout`). Those calls are made once per session by the
+ *               auth layer, not by the page, and a status 0 means the request
+ *               was cut off client-side — a running sweep unmounts a tree every
+ *               few seconds, so this happens when the refresh path happens to
+ *               fire as a visit is torn down (observed: one visit in the 2026-10-16
+ *               runs). The product handles that failure without ending the
+ *               session (`useApi.refreshToken` returns `definite: false` and
+ *               retries), so it is not page wiring rot — but a status-0 on any
+ *               PAGE-owned endpoint stays HTTP_FAIL, and the class is counted
+ *               and printed like the others rather than being folded into OK.
  *   OK        — rendered, stayed put, no failed requests
  *
  * This test NEVER runs in the normal suite — it needs a live backend and
@@ -98,7 +110,7 @@ function isHonest(f: { url: string; status: number }): boolean {
 type PageVerdict = {
   route: string;
   component: string;
-  verdict: 'OK' | 'CRASH' | 'BLANK' | 'REDIRECT' | 'HTTP_FAIL' | 'PARAM_404' | 'RATE_LIMITED';
+  verdict: 'OK' | 'CRASH' | 'BLANK' | 'REDIRECT' | 'HTTP_FAIL' | 'PARAM_404' | 'RATE_LIMITED' | 'BOOTSTRAP_ABORT';
   paramRoute: boolean;
   chars: number;
   finalPath: string;
@@ -284,6 +296,11 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
           !isHonest(r) &&
           !(r.status === 0 && succeededPaths.has(r.url.split('?')[0])),
       );
+      // A global auth call the auth layer makes, not the page: see BOOTSTRAP_ABORT.
+      const BOOTSTRAP_CALLS = ['/auth/me', '/auth/refresh', '/auth/logout'];
+      const onlyBootstrapAbort =
+        failedRequests.length > 0
+        && failedRequests.every((r) => r.status === 0 && BOOTSTRAP_CALLS.includes(r.url.split('?')[0] ?? r.url));
       const expectedRedirect = route.path in EXPECTED_REDIRECTS;
       const redirected = finalPath !== probePath && !expectedRedirect;
 
@@ -297,7 +314,13 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
         // apart so the sweep stays green without hiding genuine wiring rot.
         const only404 = failedRequests.every((r) => r.status === 404);
         const only429 = failedRequests.every((r) => r.status === 429);
-        verdict = paramRoute && only404 ? 'PARAM_404' : only429 ? 'RATE_LIMITED' : 'HTTP_FAIL';
+        verdict = paramRoute && only404
+          ? 'PARAM_404'
+          : only429
+            ? 'RATE_LIMITED'
+            : onlyBootstrapAbort && chars >= 120
+              ? 'BOOTSTRAP_ABORT'
+              : 'HTTP_FAIL';
       }
 
       return {
@@ -327,6 +350,13 @@ describe.skipIf(!LIVE)('live page sweep — every routed page against the live b
       }
     }
 
+    const bootstrapAborts = verdicts.filter((v) => v.verdict === 'BOOTSTRAP_ABORT');
+    if (bootstrapAborts.length) {
+      console.warn(
+        `\n${bootstrapAborts.length} page(s) had a status-0 on a GLOBAL auth bootstrap call and nothing else ` +
+        `(rendered fully, session not ended):\n${bootstrapAborts.map((v) => `  ${v.route} ← ${v.failedRequests.map((r) => r.url).join(', ')}`).join('\n')}`,
+      );
+    }
     const rateLimited = verdicts.filter((v) => v.verdict === 'RATE_LIMITED');
     if (rateLimited.length) {
       console.warn(

@@ -352,6 +352,8 @@ describe.skipIf(!LIVE)('AI Command Center operates live', () => {
       ['/intelligence/jobs', 'Job console — catalog-defined, approval-referenced', 'Jobs'],
       ['/intelligence/memory', 'What the AI remembers — tier by tier, with the retention contract', 'Memory'],
       ['/intelligence/usage', 'What the AI spent, and what it served', 'Usage'],
+      ['/intelligence/actions', 'The action lifecycle — one queue, every stage on the record', 'Action lifecycle'],
+      ['/intelligence/evals', 'Evals, calibration and the promotion gate', 'Evals & trust'],
     ];
     for (const [route, marker, railName] of routes) {
       await renderRoute(route);
@@ -399,6 +401,52 @@ describe.skipIf(!LIVE)('AI Command Center operates live', () => {
     expect(screen.getByRole('button', { name: /^Confidence$/ }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: /^Strength$/ }).getAttribute('aria-pressed')).toBe('false');
   }, 6 * 60 * 1000);
+
+  it('the action lifecycle runs the server\'s validation and never offers execution', async () => {
+    await renderRoute('/intelligence/actions');
+    // The queue is the server's; wait for it to answer before touching a control.
+    await waitFor(() => { expect(pageText()).toContain('The action lifecycle'); }, { timeout: 25_000 });
+    const queue = await liveGet<{ items: Array<{ id: string; kind: string; status: string }> }>('/safe-platform/proposals');
+    if (queue.items.length === 0) {
+      // Nothing to validate — the page must SAY that, not invent a row.
+      await waitFor(() => { expect(pageText()).toMatch(/Nothing is waiting on a human|NO PROPOSALS/); }, { timeout: 15_000 });
+      return;
+    }
+    const validate = await screen.findAllByRole('button', { name: /^Validate for (sandbox|paper|canary)$/ }, { timeout: 25_000 });
+    expect(validate.length, 'one validate control per queued proposal').toBeGreaterThan(0);
+    fireEvent.click(validate[0] as HTMLElement);
+    // The server either returns a verdict with its six checks, or refuses with a
+    // reason (an observation refuses by design). Both are answers; a silent
+    // button is not, and that is what this asserts.
+    await waitFor(() => {
+      expect(pageText(), 'the server\'s answer must appear on the page').toMatch(/Server verdict — (sandbox|paper|canary)|Validation refused:/);
+    }, { timeout: 30_000 });
+    const settled = pageText();
+    if (/Server verdict/.test(settled)) {
+      expect(settled, 'a verdict names at least one of the six checks').toMatch(/No credential appears in the prepared change|Live trading is off|rollback plan is real|checkpoint exists|human approval is already on the record|eval gate/);
+    } else {
+      expect(settled.length, 'a refusal prints the server\'s reason, not an empty box').toBeGreaterThan(120);
+    }
+    // The safety posture this surface promises: it may read and validate, never execute.
+    expect(screen.queryByRole('button', { name: /execute|approve/i }), 'this console must not offer to approve or execute a proposal').toBeNull();
+  }, 3 * 60 * 1000);
+
+  it('the trust surface reports the eval gate, calibration and the depth ladder live', async () => {
+    await renderRoute('/intelligence/evals');
+    const evals = await liveGet<{ report: unknown; promotion_allowed: boolean; promotion_detail: string }>('/ai-core/evals');
+    const calibration = await liveGet<{ minimum_sample: number; agents: Record<string, unknown> }>('/ai-core/self/calibration');
+    const depths = await liveGet<{ depths: string[]; invariant: string }>('/ai-core/self/depths');
+    await waitFor(() => {
+      const text = pageText();
+      expect(text).toContain('Evals, calibration and the promotion gate');
+      // the page states what the SERVER states: the gate's own detail string, and
+      // whether a report exists — never a green light nobody measured
+      expect(text, 'the promotion detail must be the server\'s own words').toContain(evals.promotion_detail);
+      expect(text, 'the minimum sample must be the server\'s own number').toContain(String(calibration.minimum_sample));
+      for (const depth of depths.depths) expect(text, `depth ${depth} must be named`).toContain(depth);
+      expect(text, 'the depth invariant is quoted').toContain(depths.invariant.slice(0, 60));
+    }, { timeout: 30_000 });
+  }, 3 * 60 * 1000);
 
   it('every AI surface renders its identity banner live', async () => {
     const routes: Array<[string, string]> = [

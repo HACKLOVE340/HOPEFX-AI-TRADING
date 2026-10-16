@@ -2495,6 +2495,10 @@ export interface ProposalRow {
   scope: string;
   reason: string;
   status: string;
+  /** The prepared change, or the sentence explaining that there is nothing to
+   *  prepare (an observation carries one). Returned by the server, so it is
+   *  typed here rather than cast at the call site. */
+  changes?: unknown;
   /** A person for a change; `awareness:<department>` for an observation. */
   created_by?: string;
   created_at?: string;

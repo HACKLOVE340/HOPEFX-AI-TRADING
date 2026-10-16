@@ -54,6 +54,8 @@ const EXPECTED_WORKSPACES: Array<[string, string, string]> = [
   ['Jobs', '/jobs', 'JobsWorkspace'],
   ['Memory', '/memory', 'MemoryWorkspace'],
   ['Usage', '/usage', 'UsageWorkspace'],
+  ['Action lifecycle', '/actions', 'ActionsWorkspace'],
+  ['Evals & trust', '/evals', 'EvalsWorkspace'],
 ];
 
 describe('AI Command Center — the split is real', () => {

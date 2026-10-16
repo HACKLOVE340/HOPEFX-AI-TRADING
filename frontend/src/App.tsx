@@ -678,6 +678,8 @@ const AppShell: React.FC = () => {
               <Route path="/intelligence/jobs"           element={<IntelligenceWorkspace workspace="Jobs" />} />
               <Route path="/intelligence/memory"         element={<IntelligenceWorkspace workspace="Memory" />} />
               <Route path="/intelligence/usage"          element={<IntelligenceWorkspace workspace="Usage" />} />
+              <Route path="/intelligence/actions"        element={<IntelligenceWorkspace workspace="Action lifecycle" />} />
+              <Route path="/intelligence/evals"          element={<IntelligenceWorkspace workspace="Evals & trust" />} />
             </Route>
             <Route path="/performance"  element={wrap(gated('performance',  <Performance />))} />
             <Route path="/pnl"          element={wrap(gated('performance',  <PnLDashboard />))} />

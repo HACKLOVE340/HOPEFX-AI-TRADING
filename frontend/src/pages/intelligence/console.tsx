@@ -18,8 +18,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavigateFunction, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Activity, Bot, Boxes, Brain, Camera, CheckCircle2, ChevronDown, Crosshair, Eye, Gauge,
-  GitBranch, Layers3, ListChecks, Receipt, RotateCcw, ShieldCheck, Sparkles, Users, Wrench,
+  Activity, Bot, Boxes, Brain, Camera, CheckCircle2, ChevronDown, Crosshair, Eye, FlaskConical, Gauge,
+  GitBranch, Layers3, ListChecks, Receipt, RotateCcw, ShieldCheck, Sparkles, Users, Workflow, Wrench,
 } from 'lucide-react';
 import { safePlatformApi, signalsApi } from '../../hooks/useApi';
 import { useAICommandCenter } from '../../hooks/useAICommandCenter';
@@ -41,7 +41,8 @@ export type Workspace =
   | 'Visualizations'
   // the bops-parity control plane: what the AI may do, what it will run, what it
   // remembers, what it spent, and what a human still has to approve
-  | 'Capabilities' | 'Tools' | 'Jobs' | 'Memory' | 'Usage';
+  | 'Capabilities' | 'Tools' | 'Jobs' | 'Memory' | 'Usage'
+  | 'Action lifecycle' | 'Evals & trust';
 
 export type WorkspaceGroup = 'Console' | 'Research' | 'Control plane' | 'Governance';
 
@@ -75,6 +76,8 @@ export const WORKSPACES: WorkspaceEntry[] = [
   { name: 'Jobs',              path: '/intelligence/jobs',           icon: ListChecks,  group: 'Control plane', purpose: 'The governed job console: catalog-defined types, approval-referenced submissions.' },
   { name: 'Memory',            path: '/intelligence/memory',         icon: Brain,       group: 'Control plane', purpose: 'Tiered memory with its retention contract; long-term writes wait for a human.' },
   { name: 'Usage',             path: '/intelligence/usage',          icon: Receipt,     group: 'Control plane', purpose: 'Spend against ceilings, calls served, and the response cache — per scope.' },
+  { name: 'Action lifecycle',  path: '/intelligence/actions',        icon: Workflow,    group: 'Control plane', purpose: 'One queue from draft to rollback: reason, prepared change, validation checklist, and who owns the approval.' },
+  { name: 'Evals & trust',     path: '/intelligence/evals',          icon: FlaskConical, group: 'Governance',  purpose: 'The promotion gate, confidence against outcome, the depth ladder, and what the AI may present.' },
 ];
 
 export const WORKSPACE_BY_PATH: Record<string, Workspace> = Object.fromEntries(

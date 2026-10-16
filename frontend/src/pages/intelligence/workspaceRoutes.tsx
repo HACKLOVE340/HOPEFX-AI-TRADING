@@ -31,6 +31,8 @@ import ToolsWorkspace from './workspaces/ToolsWorkspace';
 import JobsWorkspace from './workspaces/JobsWorkspace';
 import MemoryWorkspace from './workspaces/MemoryWorkspace';
 import UsageWorkspace from './workspaces/UsageWorkspace';
+import ActionsWorkspace from './workspaces/ActionsWorkspace';
+import EvalsWorkspace from './workspaces/EvalsWorkspace';
 
 const IntelligenceWorkspace: React.FC<{ workspace: Workspace }> = ({ workspace }) => {
   const c = useConsole();
@@ -104,6 +106,10 @@ const IntelligenceWorkspace: React.FC<{ workspace: Workspace }> = ({ workspace }
       return <MemoryWorkspace />;
     case 'Usage':
       return <UsageWorkspace />;
+    case 'Action lifecycle':
+      return <ActionsWorkspace />;
+    case 'Evals & trust':
+      return <EvalsWorkspace />;
     default:
       return null;
   }

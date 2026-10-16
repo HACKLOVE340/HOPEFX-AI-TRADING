@@ -547,6 +547,32 @@ rather than one page.
   on a cold backend (measured: `/billing/subscription` returns **200 at 1415 ms** warm). The sweep now
   **re-visits** such a page once with a longer window instead of reporting a phantom wiring failure.
 
+**Second slice of the same round — the lifecycle and the trust surface**
+
+Two more workspaces, both built on endpoints that already answer and both read live end to end:
+
+- **Action lifecycle** (`/intelligence/actions`) — the blueprint's ONE path from "the AI noticed
+  something" to "something changed": draft → policy check → approval → execution → reconciliation, with
+  each proposal's reason, prepared change, rollback plan, quorum wait and checkpoints on the record.
+  It runs the server's own **validation** and renders the six named checks as a checklist
+  (`secrets_redacted`, `live_trading_disabled`, `rollback_checkpoint_planned`, `checkpoint_present`,
+  `human_approval_present`, `eval_gate_passed`), and it **does not execute and does not approve** —
+  execution needs an approval bound to the exact invocation and that decision belongs to the approval
+  matrix, not to the console displaying the request. Verified live: the queue's observation row was
+  validated and the server's refusal came back verbatim — *"This is an observation, not a change: there
+  is nothing to validate. Decide it or dismiss it."*
+- **Evals & trust** (`/intelligence/evals`) — the promotion gate (`no_eval_report`, target canary —
+  printed as a refusal, not an empty chart), **calibration** (minimum sample 20; no rate is published
+  below it, for anyone; the process-local store is named as such), the **depth ladder** with the
+  server's invariant quoted, defensive review tasks with their `durable:false` flag, and the
+  **presentation boundary** (browser speech yes, cloud TTS/STT no, autoplay no, haptics opt-in, avatar
+  local-assets-only with no biometric likeness — *"presentation only; no background action"*).
+
+The console is now **21 workspaces on 21 literal routes**, and the live battery grew to **14 tests in
+that file** including two new end-to-end ones: the validate interaction with its "never offers to
+approve or execute" assertion, and the trust surface against `/ai-core/evals`, `/ai-core/self/calibration`
+and `/ai-core/self/depths`.
+
 **Not verified / still open:** the AI hub's answer path cannot be exercised end to end in this sandbox
 because **no model provider is reachable** (`/ai-core/chain`: all three reasoning legs `reachable:false`);
 the job console has never run a job because the bounded runner is a separate service that is not deployed
