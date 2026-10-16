@@ -1013,3 +1013,11 @@ kind = "runtime_guard"
 runs = "ai/media/supervisor.py:render_scene; _artifact (staged, no production caller)"
 evidence = "tests/unit/test_animation_supervisor.py"
 injected = "Run real child fixtures that sleep past timeout, fail, omit output, write oversized or invalid output, create a symlink, and emit large logs. Timeout prevents a late file write; invalid artifacts refuse; secret environment is not inherited. Cancellation propagation is tested but descendant termination and repeated-cancellation proof remain open. Synthetic MP4 signatures are not actual rendering or decoding proof."
+
+
+[[gate]]
+id = "voice_pending_speech_epoch"
+kind = "runtime_guard"
+runs = "frontend/src/hooks/useVoice.ts:cancelSpeak; speak; speakWebSpeech"
+evidence = "frontend/src/test/voice_speech_ownership.test.ts"
+injected = "Delay cloud availability or TTS response, then cancel or unmount; late results must not start audio or fallback. Isolated Node hook harness reproduced delayed-probe playback before the patch and passed after it. React/Vitest cases are included but unexecuted in the authoring workspace because registry dependency download was blocked; full browser and physical audio proof remain open."

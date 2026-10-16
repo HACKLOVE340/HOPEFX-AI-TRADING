@@ -19,3 +19,8 @@ and explicitly selected subject representations retain their existing behavior.
 Recheck image identity, captions, missing-data handling, chat cancellation,
 layout and existing tests after edits. Any design deviation needs an explicit
 owner decision.
+
+
+## Owner scope update — 16 October 2026
+
+The owner now requests an animated, speech-synchronised, transforming gold head and governed cross-page presence. Preserve the original artwork and gold identity as reference/fallback. The earlier static-only constraint describes the former scope; do not use it to reject this newly authorised development. Follow `docs/ai/ACTIVE_PRESENCE_VOICE_HANDOFF.md` and the required concrete flow-prototype review before major production UI changes. Do not claim the current PNG is animated or mouth-synchronised before that implementation and evidence exist.

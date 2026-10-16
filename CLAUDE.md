@@ -685,3 +685,8 @@ Read [`docs/ai/MANIMGX_AGENT_HANDOFF.md`](docs/ai/MANIMGX_AGENT_HANDOFF.md). The
 ## Bops capability comparison and continuation
 
 [`docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md`](docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md) maps Bops product behaviors to inspected HOPEFX code, existing expansion requirements and proposed BP-01 through BP-10 work packages. It distinguishes partial foundations, documented targets and unverified provider workflows; it is not a parity or completion certificate. Recheck current HEAD and preserve the existing ToolBus/jobs/memory/workspace boundaries before implementation.
+
+
+## Active gold head, natural voice and cross-page actions
+
+Continue from `docs/ai/ACTIVE_PRESENCE_VOICE_HANDOFF.md`: owner-authorised animated gold identity, measured speech synchronisation, extensible transformations and governed cross-page interactions. Current commit hardens stale audio cancellation only; broader features and real-browser evidence remain open. Review the concrete prototype before major production UI changes.

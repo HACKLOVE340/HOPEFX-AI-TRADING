@@ -176,6 +176,8 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
   const [speechProgress, setSpeechProgress] = useState<number | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // Invalidates pending probes, requests and callbacks on replace/cancel/unmount.
+  const speechEpoch = useRef(0);
   const microphoneRef = useRef<MediaStream | null>(null);
   const [microphoneStatus, setMicrophoneStatus] = useState<string>();
 
@@ -312,6 +314,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
   }, []);
 
   const cancelSpeak = useCallback(() => {
+    speechEpoch.current += 1;
     stopCloudAudio();
     if (ttsAvailable()) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
     setSpeaking(false);
@@ -321,8 +324,8 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
     setSpeechProgress(null);
   }, [stopCloudAudio]);
 
-  const speakWebSpeech = useCallback((t: string) => {
-    if (!ttsAvailable()) return;
+  const speakWebSpeech = useCallback((t: string, epoch: number) => {
+    if (speechEpoch.current !== epoch || !ttsAvailable()) return;
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(t);
@@ -332,12 +335,13 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
       // progress stays null and the caller falls back to a whole-utterance
       // highlight rather than a drifting one.
       u.onboundary = (e: SpeechSynthesisEvent) => {
+        if (speechEpoch.current !== epoch) return;
         if (t.length > 0 && typeof e.charIndex === 'number') {
           setSpeechProgress(Math.max(0, Math.min(1, e.charIndex / t.length)));
         }
       };
-      u.onend = () => { setSpeaking(false); setSpokenText(''); setSpeechProgress(null); };
-      u.onerror = () => { setSpeaking(false); setSpokenText(''); setSpeechProgress(null); };
+      u.onend = () => { if (speechEpoch.current !== epoch) return; setSpeaking(false); setSpokenText(''); setSpeechProgress(null); };
+      u.onerror = () => { if (speechEpoch.current !== epoch) return; setSpeaking(false); setSpokenText(''); setSpeechProgress(null); };
       window.speechSynthesis.speak(u);
       setSpeaking(true);
       setSpokenText(t);
@@ -354,12 +358,16 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
     // both pronounce Markdown. See `speechText`.
     const t = pronounce(speechText(text ?? '').trim());
     if (!t) return;
+    cancelSpeak();
+    const epoch = speechEpoch.current;
     // Prefer cloud TTS when configured; fall back to Web Speech on any failure.
     void cloudTtsAvailable().then((cloud) => {
-      if (!cloud || typeof Audio === 'undefined') { speakWebSpeech(t); return; }
+      if (speechEpoch.current !== epoch) return;
+      if (!cloud || typeof Audio === 'undefined') { speakWebSpeech(t, epoch); return; }
       voiceApi
         .tts(t)
         .then((res) => {
+          if (speechEpoch.current !== epoch) return;
           try {
             stopCloudAudio();
             if (ttsAvailable()) window.speechSynthesis.cancel();
@@ -367,6 +375,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
             const audio = new Audio(url);
             audioRef.current = audio;
             audio.ontimeupdate = () => {
+              if (speechEpoch.current !== epoch || audioRef.current !== audio) return;
               // `duration` is NaN until metadata loads, and Infinity for a
               // stream. Both are "not measured", not zero.
               const d = audio.duration;
@@ -375,23 +384,24 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
               }
             };
             audio.onended = () => {
+              if (speechEpoch.current !== epoch || audioRef.current !== audio) return;
               setSpeaking(false);
               setSpokenText('');
               setSpeechProgress(null);
               try { URL.revokeObjectURL(url); } catch { /* ignore */ }
             };
-            audio.onerror = () => { setSpeaking(false); speakWebSpeech(t); };
+            audio.onerror = () => { if (speechEpoch.current !== epoch || audioRef.current !== audio) return; stopCloudAudio(); setSpeaking(false); speakWebSpeech(t, epoch); };
             setSpeaking(true);
             setSpokenText(t);
             setSpeechProgress(null);
-            void audio.play().catch(() => { setSpeaking(false); speakWebSpeech(t); });
+            void audio.play().catch(() => { if (speechEpoch.current !== epoch || audioRef.current !== audio) return; stopCloudAudio(); setSpeaking(false); speakWebSpeech(t, epoch); });
           } catch {
-            speakWebSpeech(t);
+            speakWebSpeech(t, epoch);
           }
         })
-        .catch(() => speakWebSpeech(t));
+        .catch(() => speakWebSpeech(t, epoch));
     });
-  }, [speakWebSpeech, stopCloudAudio]);
+  }, [speakWebSpeech, stopCloudAudio, cancelSpeak]);
 
   /**
    * Tell the rest of the app what is being said (§7 lip sync, everywhere).
@@ -422,6 +432,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
 
   // Cancel any in-flight speech/recognition on unmount.
   useEffect(() => () => {
+    speechEpoch.current += 1;
     const recognition = recRef.current;
     recRef.current = null;
     try { recognition?.abort(); } catch { /* ignore */ }
