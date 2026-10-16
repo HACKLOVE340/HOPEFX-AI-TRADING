@@ -94,16 +94,37 @@ def test_every_traded_symbol_resolves_a_long_history_without_a_network():
 
 
 def test_gold_goes_back_beyond_fifty_years_and_is_measured():
-    """The owner's example, asserted against the committed file itself."""
+    """The owner's example, asserted against the committed file itself.
+
+    "maybe 50 years back if some simple way more than that, make it go beyond
+    that" — so a request for **more** than the file holds is served the whole file:
+    58.25 years, 15 197 bars, from 1968.
+    """
     from backtesting.symbol_history import load_history, provenance_is_measured
 
-    history = load_history("XAUUSD", years=50, allow_network=False)
+    history = load_history("XAUUSD", years=100, allow_network=False)
     assert history.provenance.kind == "repo_csv", history.provenance
     assert provenance_is_measured(history.provenance)
-    assert history.frame.index[0].year <= 1968
+    assert history.frame.index[0].year == 1968
     assert history.years >= 55, f"gold history is only {history.years} years"
     assert len(history.frame) >= 15_000
     assert history.provenance.source == "data/XAUUSD_50Y.csv"
+    assert "15197 bars" in history.provenance.detail
+
+
+def test_the_requested_window_is_honoured_on_the_committed_path_too():
+    """`years` is the caller's control on every path — a 25-year request on gold must
+    serve 25 years, not the whole file, and must be a tail of it."""
+    from backtesting.symbol_history import load_history
+
+    short = load_history("XAUUSD", years=25, allow_network=False)
+    full = load_history("XAUUSD", years=100, allow_network=False)
+    assert 24 <= short.years <= 25.5, short.provenance
+    assert len(short.frame) < len(full.frame)
+    assert short.frame.index[0] == full.frame.index[-len(short.frame)]
+    assert short.provenance.start.startswith("2001") or short.provenance.start.startswith("2000")
+    assert short.provenance.kind == "repo_csv"
+    assert short.provenance.synthetic is False
 
 
 # ── the refusal that makes the coverage claim honest ─────────────────────────

@@ -254,7 +254,8 @@ class TestLongHistoryReachesTheEngine:
         from backtesting import symbol_history
 
         monkeypatch.setattr(symbol_history, "_fetch_provider", lambda *a, **k: None)
-        frame, provenance = msb.fetch_symbol_ohlcv("XAUUSD", "GC=F", 50)
+        # 100 years asked for, 58 held: the whole committed file comes back.
+        frame, provenance = msb.fetch_symbol_ohlcv("XAUUSD", "GC=F", 100)
         assert provenance["kind"] == "repo_csv"
         assert provenance["synthetic"] is False
         assert provenance["source"] == "data/XAUUSD_50Y.csv"

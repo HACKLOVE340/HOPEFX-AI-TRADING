@@ -488,8 +488,13 @@ def load_history(
     if committed is not None:
         path, repo_timeframe, _first_year = committed
         if repo_timeframe == timeframe and path.exists():
-            frame = _read_repo_csv(path, symbol, timeframe)
-            if len(frame):
+            whole = _read_repo_csv(path, symbol, timeframe)
+            if len(whole):
+                # `years` is the caller's window on every path, so the committed record is
+                # sliced like the modelled one. The file's full span still reaches the
+                # provenance, because that span is the platform's capability and a run that
+                # served 58 years when 3 were asked for would be mislabelled, not generous.
+                frame = _slice_years(whole, years)
                 return History(
                     symbol=symbol,
                     frame=frame,
@@ -503,7 +508,9 @@ def load_history(
                         end=frame.index[-1].date().isoformat(),
                         synthetic=False,
                         detail=(
-                            f"{len(frame)} committed bars from {path.name} — measured history, the file is the record"
+                            f"{len(frame)} committed bars from {path.name} (the file holds "
+                            f"{len(whole)} bars, {whole.index[0].date()} → {whole.index[-1].date()}) — "
+                            "measured history, the file is the record"
                         ),
                     ),
                 )

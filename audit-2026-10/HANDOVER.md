@@ -1542,9 +1542,13 @@ provenance record that travels with the bars. The three kinds are **not** interc
   same way the universe map is). **33** further instruments live in a separate `EXTENSION_HISTORY`
   (**50 servable**), so the library is usable without pretending the platform trades them.
 * **Span is the calendar, not a bar count.** The modelled path runs from the instrument's inception to
-  today, so a 50-year request is 50 years: **49.99** for EUR/USD from its 1976 float. Gold is served from
-  the committed file (**58.25**). A 200-year request for Bitcoin still starts **2010-01-04** —
-  inception is a refusal boundary, not a detail.
+  today, so a 50-year request is 50 years: **49.99** for EUR/USD from its 1976 float. A 200-year request
+  for Bitcoin still starts **2010-01-04** — inception is a refusal boundary, not a detail.
+* **`years` is the caller's window on every path, including the committed one.** Gold asked for 100 years
+  is served the whole file (**58.25 years, 15 197 bars, 1968 → 2026**); asked for 25, it is served 25
+  (a tail of the same frame). Serving 58 years to a request for 3 would be mislabelled rather than
+  generous, and the two paths would disagree — which is why the window contract is pinned by its own
+  test.
 * **Determinism.** Seeded by `SHA-256(symbol:timeframe)` and not by the requested span, so a 5-year
   request is a *slice* of the 50-year frame: two backtests of one market cannot disagree about the same
   year. OHLC invariants hold by construction (`high >= max(open, close)`, `low <= min(...)`), and a
@@ -1571,7 +1575,7 @@ stubbed down — and its intent is untouched: no crash, `pooled_sharpe_se` is No
 
 | Check | Result |
 | --- | --- |
-| `tests/unit/test_every_traded_symbol_has_a_long_history.py` (new, 20 tests) | **20 passed** — coverage both directions, 17/17 resolve with no network, gold ≥ 55 y *measured*, refusal without generated history, provider driven both ways, reproducibility + slice equality, inception, unknown anchor, unsupported timeframe, and `/api/trading/symbols` carrying history for all 17 |
+| `tests/unit/test_every_traded_symbol_has_a_long_history.py` (new, 21 tests) | **21 passed** — coverage both directions, 17/17 resolve with no network, gold ≥ 55 y *measured* when more than the file holds is asked for, 25 years when 25 are asked for, refusal without generated history, provider driven both ways, reproducibility + slice equality, inception, unknown anchor, unsupported timeframe, and `/api/trading/symbols` carrying history for all 17 |
 | `tests/unit/test_multi_symbol_universe.py` | **19 passed** — was `1 failed, 25 passed` before the test repair (the stub path no longer exists) |
 | the four coverage-gate suites | **117 passed** together with this pass's gate edit |
 | `scripts/pre_commit_coverage.py backtesting/symbol_history.py` | **OK 81% ≥ 80%** |
@@ -1596,3 +1600,26 @@ The gate's verdict for the pass, for the record: `api/trading.py` **DEBT 62%** (
 `api/backtesting.py` and `backtesting/multi_symbol_backtest.py` **DEBT / timed out** (recorded),
 `backtesting/symbol_history.py` **OK 81%** — and, after the two repairs, **no test failures in any
 pairing**.
+
+**Live confirmation — the same code, served by a real API process on the committed tree.** A staging
+instance was started the way this pass always does (`uvicorn app:app` on `127.0.0.1:8012`, cwd the
+repository, `REDIS_URL` exported from `.env`, `APP_ENV=development`,
+`RATE_LIMIT_DEFAULT_ENABLED=false`), logged in as the bootstrap superadmin
+(`POST /api/auth/login` → 200), and driven through the two endpoints this work touches. (A first call hit
+the startup gate — `503 {"detail":"Server is starting up. Please retry in a few seconds."}` — which is the
+gate working, not a fault; the probe waits and retries.)
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/trading/symbols` | **200 — 17 rows, every traded symbol**, each with `history_years` / `history_start_year` / `history_source` / `history_is_measured` / `history_note`: **XAUUSD 58 y from 1968, `committed:XAUUSD_50Y.csv`, measured**; EURUSD/GBPUSD/USDJPY/USDCHF/AUDUSD/NZDUSD/USDCAD 50 y from 1976, US30/US500 50 y from 1976, UKOIL/USOIL 40 y from 1986, NAS100 41 y from 1985, XAGUSD/XPTUSD 58 y from 1968, BTCUSD 16 y from 2010, ETHUSD 11 y from 2015 — all `provider-or-model` and labelled as such |
+| `POST /api/backtesting/multi-symbol {symbols:["EURUSD"], years:3, smoke:true}` | **201** — `symbols_ok: ["EURUSD"]`, `history_modelled_symbols: ["EURUSD"]`, `history_measured_symbols: []`, `history_evidence_eligible: **false**`, caveat *"1 of 1 symbols ran on MODELLED history (EURUSD): this run exercises the pipeline and is not evidence about those markets"* |
+| `POST … {symbols:["XAUUSD"], years:3, smoke:true}` | **201** — `history_measured_symbols: ["XAUUSD"]`, `history_modelled_symbols: []`, `history_evidence_eligible: **true**`, `history_caveat: null`; the saved report's per-symbol record reads `kind=repo_csv, synthetic=False, rows=782, years=3.0, 2023-04-03 → 2026-04-01` — i.e. the **window contract** live: 3 years asked for, 782 bars, not the file's 15 197 |
+| `POST … {symbols:["XAUUSD","EURUSD"], years:3, smoke:true}` | **201** — `measured_symbols: ["XAUUSD"]`, `modelled_symbols: ["EURUSD"]`, `measured_all: false`, `evidence_eligible: **false**`, caveat naming EURUSD; per-symbol provenance `XAUUSD: repo_csv, 782 rows` and `EURUSD: generated, 785 rows`. The engine's own summary logged `HISTORY: 1 of 2 symbols ran on MODELLED history (EURUSD)…` at WARNING beside the gate line |
+
+The staging instance was then stopped. Its SIGTERM shutdown re-latched the shared kill switch, as every
+stop in this session has; the dev instance on `:8000` already carried that latch and was left alone.
+
+**One legacy artefact, stated rather than implied:** `backtest/results/multi_symbol_report_extended.json`
+was written by an older run (its seven rows carry no `data_provenance`), so a reader of that file sees
+`kind=None`. The engine populates it on the next extended run; until then the file is a record of the
+run that produced it, and its `history` key is absent for exactly that reason.
