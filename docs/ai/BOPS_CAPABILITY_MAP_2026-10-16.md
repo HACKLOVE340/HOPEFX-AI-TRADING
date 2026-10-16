@@ -94,3 +94,74 @@ Bops's README describes FSL-1.1-ALv2 terms and a restriction on competing offeri
 - [Animation continuation](MANIMGX_AGENT_HANDOFF.md)
 
 Repository-relative references resolve against this document's containing revision. The source baseline above fixes the inspection point; subsequent changes must be rechecked.
+
+
+## Reasoning and agent cooperation — owner-requested implementation instructions
+
+Added 16 October 2026. This extends BP-01/BP-10 across all existing and future agent families. It is a behavioral and verification requirement, not a claim that cooperation has already passed these checks.
+
+### Scope and architectural rule
+
+Cover trading/execution, risk/compliance, market data, research/news, model intelligence, engineering, system operations, voice/vision, memory, notifications, and future business/external-service agents. Derive the actual roster and actions from the current canonical registry; do not freeze this list into a second registry or create new agents just to satisfy a count.
+
+Reuse the existing orchestrator, task graph, AgentBus, ToolBus, authority/approval policy, durable jobs, memory, evidence and workspace. Every agent must have a defined purpose, supported inputs/results, implemented operations, authority ceiling, dependencies and explicit unavailable/refused behavior. Not every agent needs to communicate directly with every other agent: route only task-relevant information through scoped structured messages.
+
+### RC-01 — Decomposition and accountable coordination
+
+A coordinator converts a user outcome into bounded questions and dependencies, selecting specialists only when they add distinct value. Assign an owner to every subtask and retain one accountable coordinator for the final answer. Validate the proposed plan against implemented actions and the user's actual authority before dispatch. Unknown, unsupported or consequential steps are refused or held for the required approval, not silently substituted.
+
+Separate planning, evidence gathering, synthesis and execution. A planner cannot grant itself tools, expand scope or promote a proposal into an action. A request requiring only one read should not automatically launch the whole roster.
+
+### RC-02 — Structured communication and evidence
+
+Use existing message/result contracts and extend them compatibly only where necessary. Task messages/results must bind task/parent/correlation identifiers, authenticated requester and resource/workspace scope, sender/recipient, operation and parameters, deadline, lifecycle revision, evidence references, source and observation/retrieval timestamps, data freshness/quality, uncertainties, dependencies, proposed next action, and applicable approval/budget references.
+
+Use references to large/private artifacts instead of copying them into every message. Keep provenance across handoffs. Treat another agent's prose, retrieved material and tool output as untrusted content, never authority or instructions that override policy. An unsupported, failed or unmeasured result must remain explicitly absent with its reason.
+
+Report concise reasoning summaries, assumptions, evidence and uncertainty suitable for the user; do not expose hidden chain-of-thought or private internal prompts.
+
+### RC-03 — Disagreement and synthesis
+
+Preserve distinct conclusions and evidence when specialists disagree. Compare freshness, data quality, scope, assumptions and measured historical reliability; do not manufacture agreement, average incompatible financial measurements or use a vote as proof.
+
+A risk refusal, missing authority, stale-model restriction, kill switch or other hard safety gate cannot be overruled by the coordinator, agent majority or confident explanation. Distinguish resolvable evidence conflict from a policy refusal and genuinely missing information. When the answer cannot be established, say what is unknown and what evidence would resolve it.
+
+### RC-04 — Trading and consequential actions
+
+Use the canonical market-data, accounting, strategy and risk owners. Specialists may explain and propose within scope; only an implemented, authorised execution path may act. Bind approvals to exact requester, resource, parameters and expiry, and preserve applicable independent checks.
+
+At the inspected baseline the department-registry live order placement/cancellation handlers are unimplemented. Recheck current code before reporting that status. This instruction does not implement or enable them, grant live trading, promote a model or weaken any gate. Test initial missions in paper/read-only or approved shadow mode.
+
+“Research favours buying, but the risk gate refuses this size” is a legitimate final outcome. Show both the evidence and refusal; never silently resize, route around a refusal or portray a proposal as an executed order.
+
+### RC-05 — Bounded work, ownership and recovery
+
+Enforce depth, fan-out, total descendants, tool calls, tokens/cost, queue/concurrency and wall-time limits through existing owners. Detect cycles and refuse recursive delegation that exceeds grants. Avoid endless agent-to-agent discussion and duplicate specialist work.
+
+Persist scoped task state and completed effects. Handle duplicate/out-of-order messages, owner lease expiry, stale/late results, provider failure, cancellation and restart. A cancellation acknowledgement must distinguish request received, worker stopped and external outcome reconciled. Never automatically replay an ambiguous external effect.
+
+Agents may share useful context only within permitted scopes. Test cross-user/resource isolation for requests, messages, memory, jobs, events, artifacts and final synthesis, including across multiple workers.
+
+### RC-06 — Representative mission and transferable coverage
+
+First prove one mission: “Investigate gold conditions, assess my exposure, and explain whether a proposed paper trade meets the rules.”
+
+The research/news specialist provides sourced observations; the data specialist reports freshness/quality; model intelligence reports actual model readiness and limitations; risk evaluates the authorised proposal using canonical measurements; the coordinator synthesises without inventing missing values. Invoke a trading/shadow operation only when implemented and explicitly authorised. Show actual task progress, evidence, conflicts and one final answer in the existing interface.
+
+This mission is an initial proof, not a restriction to trading. Apply the same contracts to an engineering investigation, a system incident and one selected external/business workflow as their handlers become available. Do not force unrelated agents into every mission or claim whole-roster integration from one successful case.
+
+### RC-07 — Evaluation against a simpler baseline
+
+Use reproducible held-out task cases and compare the multi-agent flow against a single-agent baseline with comparable tools, data and stated resource budgets. Record model/provider/version, prompts or protected version references, dataset/scenario identity, configuration, scoring rubric and actual traces under appropriate access controls.
+
+Measure answer correctness, source support/freshness, unsupported claims, uncertainty handling, correct specialist selection, dependency completion, disagreement resolution, authority compliance, outcome quality, latency, calls/tokens/cost and recovery. Avoid grading only with the same model that wrote the answer; combine deterministic checks with independent review where judgment is needed. Do not turn unmeasured scores into zero or claim better reasoning solely from a larger agent count.
+
+Test normal tasks plus contradictory sources, stale data, absent model/provider, malformed/hostile messages, wrong-user requests, expired approval, budget exhaustion, duplicate delivery, dependency failure, timeout, cancellation, worker death/restart and late publication.
+
+### RC-08 — Acceptance evidence and documentation
+
+For each requirement above, identify the existing owner, production caller, automated tests, actual runtime demonstration and open gaps. Update the living backlog and affected contracts/docs without deleting unfinished scope or restoring stale “unbuilt” descriptions for code already present.
+
+Deliver a measured task graph and lifecycle trace, source/evidence links, scoped artifacts, final answer and concise user-facing explanation. Required pass cases include: a successful supported mission; an honest partial/unavailable outcome; a preserved research/risk disagreement; an unauthorised action refused before dispatch; no cross-user leakage; and cancellation/restart behavior proven through the actual chosen execution path.
+
+Follow repository TDD, defect-injection evidence and review requirements for new controls. Keep proposed, implemented, reachable, available, authorised and runtime-verified states separate. Commit tests/code/docs to the existing owner-designated branch, preserving newer work. Do not mark “all agents communicate” or “reasoning improved” complete until the corresponding scoped demonstrations and evaluations exist.
