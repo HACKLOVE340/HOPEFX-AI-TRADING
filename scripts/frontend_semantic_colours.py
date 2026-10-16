@@ -133,6 +133,14 @@ class Report:
     skipped_surface: int = 0
     skipped_attribute: int = 0
     skipped_tier2: int = 0
+    #: Literals inside comments — prose, not code. Counted so the blindness is
+    #: visible: a scanner that silently ignores them is indistinguishable from
+    #: one whose regex stopped matching.
+    skipped_prose: int = 0
+    #: Quoted colours that are not in a colour declaration — a key, a
+    #: comparison, a returned value, an argument. Refused because the tool
+    #: cannot prove where the string lands.
+    skipped_string: int = 0
     refused_files: list[str] = field(default_factory=list)
     ambiguous: dict[str, list[str]] = field(default_factory=dict)
 
@@ -165,6 +173,33 @@ def token_values(css_path: Path | None = None) -> dict[str, str]:
     return chosen
 
 
+def verdict_for(literal: str, line: str, start: int, tokens: dict[str, str]) -> str:
+    """The single decision for one literal. `scan` counts it, `apply_changes` acts on it.
+
+    Both functions used to carry their own copy of this rule, and they had
+    drifted: the reporter learned to skip comments and to require a colour
+    declaration, the writer did not, so the sweep's own report could say
+    "0 changes" while `apply_changes` on the same file returned 1 and rewrote a
+    lookup key into `var(--bull)`. Two paths that silently disagree about the
+    same input is the shape `F-50` (a reader fabricating an empty answer) and
+    `F-189` (two history paths honouring `years` differently) each cost this
+    repository a repair for; here it is removed by construction — there is one
+    function, and the writer's only power is to act on its "convert".
+    """
+    if _in_comment(line, start):
+        return "prose"
+    role = _literal_role(line, start)
+    if role == "attribute":
+        return "attribute"
+    if role == "declaration" and _in_string(line, start) and not _in_a_colour_declaration(line, start):
+        return "string"
+    if literal in tokens:
+        return "convert"
+    if literal in TIER2:
+        return "tier2"
+    return "none"
+
+
 def _rel(path: Path) -> str:
     """The repo-relative name when there is one, so scratch files still work."""
     try:
@@ -175,6 +210,66 @@ def _rel(path: Path) -> str:
 
 DECLARATION_MARKERS = ("color:", "stroke:", "fill:")
 ATTRIBUTE_MARKERS = ("color=", "stroke=", "fill=")
+
+#: Keyed on the literal's own offset, so the answer is per literal rather than
+#: per line: `style={{ color: '#22c55e' }}  // was #ef4444` holds one of each.
+_COMMENT_START = "//"
+_BLOCK_OPEN = "/*"
+_BLOCK_CLOSE = "*/"
+
+
+def _in_comment(line: str, start: int) -> bool:
+    """True when the literal at `start` sits inside a comment.
+
+    The scanner ran on raw text, so **prose counted as code**. Two of the two
+    remaining "convertible sites" in this repository were comments: the F-122
+    note in `AIChartDashboard.tsx` (`#1063d0 measured 3.44:1 …`) and the same
+    note in `CryptoCheckout.tsx` (`#f7931a measures 1.92:1 as text`). A sweep
+    that trusted this count would rewrite an explanation of why a colour was
+    rejected into a `var()` that no longer resolves there — and report the work
+    as done. It is the same F255 shape the drill-down and size ratchets were
+    each repaired for ("a checker reading prose as code"), and the fifth time
+    this repository has paid for it.
+    """
+    line_comment = line.find(_COMMENT_START)
+    # Inside a string, `//` is a URL: `url('https://x')` is not a comment.
+    if (
+        line_comment != -1
+        and line_comment < start
+        and line.count("'", 0, line_comment) % 2 == 0
+        and line.count('"', 0, line_comment) % 2 == 0
+    ):
+        return True
+    block = line.rfind(_BLOCK_OPEN, 0, start)
+    return block != -1 and line.find(_BLOCK_CLOSE, block, start) == -1
+
+
+def _in_string(line: str, start: int) -> bool:
+    """True when the literal at `start` sits inside a quoted string.
+
+    A colour in a string is either a value a component really paints with, or
+    prose. The distinction this makes is narrower: a token cannot be written
+    where the string is *matched against* rather than assigned — a lookup key, a
+    `switch` case, an equality test. Those are refused because converting them
+    changes behaviour, and the reason is counted rather than the site dropped.
+    """
+    prefix = line[:start]
+    return (prefix.count("'") % 2 == 1) or (prefix.count('"') % 2 == 1)
+
+
+def _in_a_colour_declaration(line: str, start: int) -> bool:
+    """True only when the quoted colour sits in a `color:`/`stroke:`/`fill:` value.
+
+    A quoted hex is convertible when the code is *painting* it. Everything else
+    — an object key (`{ '#22c55e': 'up' }`), an equality test (`k === '#42d392'`),
+    a colour returned from a helper, an argument to a function the tool cannot
+    see into — is refused, because converting it either changes behaviour or
+    guesses at where the string ends up. The direction of the refusal matters:
+    this tool rewrites source, so a site it cannot prove is a site it must not
+    touch, and the count is reported rather than the site dropped.
+    """
+    prefix = line[:start].lower()
+    return any(prefix.rfind(marker) > prefix.rfind("=") or marker in prefix for marker in DECLARATION_MARKERS)
 
 
 def _line_role(line: str) -> str:
@@ -263,7 +358,21 @@ def scan(files: Iterable[Path], tokens: dict[str, str]) -> Report:
         if reason:
             report.refused_files.append(f"{rel} ({reason})")
             continue
+        in_block_comment = False
         for number, line in enumerate(text.split("\n"), 1):
+            stripped = line.lstrip()
+            if in_block_comment:
+                if _BLOCK_CLOSE in line:
+                    in_block_comment = False
+                report.skipped_prose += len(HEX_RE.findall(line))
+                continue
+            if stripped.startswith(_BLOCK_OPEN) and _BLOCK_CLOSE not in line:
+                in_block_comment = True
+                report.skipped_prose += len(HEX_RE.findall(line))
+                continue
+            if stripped.startswith(_COMMENT_START) or stripped.startswith("*"):
+                report.skipped_prose += len(HEX_RE.findall(line))
+                continue
             if "var(--" in line:
                 continue  # already a token
             if _line_role(line) == "surface":
@@ -271,13 +380,17 @@ def scan(files: Iterable[Path], tokens: dict[str, str]) -> Report:
                 continue
             for match in HEX_RE.finditer(line):
                 literal = match.group(0).lower()
-                if _literal_role(line, match.start()) == "attribute":
+                verdict = verdict_for(literal, line, match.start(), tokens)
+                if verdict == "prose":
+                    report.skipped_prose += 1
+                elif verdict == "attribute":
                     report.skipped_attribute += 1
-                    continue
-                if literal in tokens:
+                elif verdict == "string":
+                    report.skipped_string += 1
+                elif verdict == "convert":
                     report.changes.append(Change(rel, number, literal, tokens[literal], line.strip()))
                     seen_ambiguity.setdefault(literal, [])
-                elif literal in TIER2:
+                elif verdict == "tier2":
                     report.skipped_tier2 += 1
     report.ambiguous = {k: v for k, v in seen_ambiguity.items() if len(v) > 1}
     return report
@@ -300,7 +413,21 @@ def apply_changes(files: Iterable[Path], tokens: dict[str, str], only: str | Non
             continue
         out_lines: list[str] = []
         changed = False
+        in_block_comment = False
         for line in text.split("\n"):
+            stripped = line.lstrip()
+            if in_block_comment:
+                if _BLOCK_CLOSE in line:
+                    in_block_comment = False
+                out_lines.append(line)
+                continue
+            if stripped.startswith(_BLOCK_OPEN) and _BLOCK_CLOSE not in line:
+                in_block_comment = True
+                out_lines.append(line)
+                continue
+            if stripped.startswith(_COMMENT_START) or stripped.startswith("*"):
+                out_lines.append(line)
+                continue
             if "var(--" in line or _line_role(line) == "surface":
                 out_lines.append(line)
                 continue
@@ -308,7 +435,9 @@ def apply_changes(files: Iterable[Path], tokens: dict[str, str], only: str | Non
             def _swap(match: re.Match[str]) -> str:
                 nonlocal changed
                 literal = match.group(0).lower()
-                if literal in tokens and _literal_role(line, match.start()) == "declaration":
+                # The same verdict the report counts. A literal the reporter
+                # declined is a literal the writer leaves alone.
+                if verdict_for(literal, line, match.start(), tokens) == "convert":
                     changed = True
                     return f"var({tokens[literal]})"
                 return match.group(0)
@@ -346,6 +475,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"tier 1 (pixel-identical) conversions available: {len(report.changes)}")
     print(f"declined — surface/chrome role: {report.skipped_surface}")
     print(f"declined — SVG attributes (a var() there does not resolve): {report.skipped_attribute}")
+    print(f"ignored — inside a comment (prose, not code): {report.skipped_prose}")
+    print(f"declined — a quoted colour outside a colour declaration: {report.skipped_string}")
     print(f"declined — tier 2 (shade would move): {report.skipped_tier2}")
     print(f"declined — whole files that cannot resolve a CSS var: {len(report.refused_files)}")
     for entry in report.refused_files[:6]:

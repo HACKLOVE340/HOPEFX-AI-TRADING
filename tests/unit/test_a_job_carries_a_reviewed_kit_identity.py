@@ -599,6 +599,22 @@ def _client():
     return TestClient(app)
 
 
+def _runner_seam(monkeypatch, fake_class):
+    """Point the route surface at a stand-in **client factory**.
+
+    The four routes used to build their own client (`RunnerClient()`), so a test
+    could patch the class and intercept them. They now take the client from one
+    server-owned dependency (`api.ai_core_jobs._runner` -> `runner_client()`),
+    because building their own was exactly the defect: every route took the
+    constructor's "no endpoint" default, so the whole surface answered 503 by
+    construction and no operator could tell which setting would unblock it (G01,
+    the expansion plan's one *confirmed blocked path*). The seam moved with the
+    fix, so these tests move with it — the factory is now the thing that must be
+    reached, and the thing a stand-in replaces.
+    """
+    monkeypatch.setattr("api.ai_core_jobs.runner_client", lambda: fake_class())
+
+
 def test_the_kit_catalogue_is_readable_without_a_runner() -> None:
     """It must work when the runner is down, which is the only state this has had."""
     response = _client().get("/api/ai-core/jobs/kits")
@@ -620,7 +636,7 @@ def test_the_dry_run_reports_a_refusal_without_sending_anything(monkeypatch) -> 
         def __init__(self, *_a, **_k):
             raise AssertionError("the dry run must not construct a runner client")
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", ExplodingClient)
+    _runner_seam(monkeypatch, ExplodingClient)
     response = _client().post(
         "/api/ai-core/jobs/verify",
         json={
@@ -657,7 +673,7 @@ def test_a_submission_with_a_tampered_pin_is_refused_before_the_runner_is_called
         def __init__(self, *_a, **_k):
             raise AssertionError("a refused job must not reach the runner client")
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", ExplodingClient)
+    _runner_seam(monkeypatch, ExplodingClient)
     response = _client().post(
         "/api/ai-core/jobs",
         json={
@@ -682,7 +698,7 @@ def test_an_accepted_submission_comes_back_with_its_verified_identity(monkeypatc
             seen["payload"] = body.payload()
             return {"job_id": "job-1", "job_type": body.job_type, "status": "queued"}
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", FakeClient)
+    _runner_seam(monkeypatch, FakeClient)
     response = _client().post(
         "/api/ai-core/jobs", json={"job_type": "backtest", "approval_ref": "APR-1", "requested_by": "op-admin"}
     )
@@ -702,7 +718,7 @@ def test_a_job_still_cannot_be_requested_for_another_operator(monkeypatch) -> No
         async def submit(self, body):  # pragma: no cover - must not be reached
             raise AssertionError("an unbound request must not be submitted")
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", FakeClient)
+    _runner_seam(monkeypatch, FakeClient)
     response = _client().post(
         "/api/ai-core/jobs", json={"job_type": "backtest", "approval_ref": "APR-1", "requested_by": "someone-else"}
     )
@@ -911,7 +927,7 @@ def test_an_unreachable_runner_is_reported_as_unavailable_not_as_a_failure(monke
         async def cancel(self, _job_id: str) -> dict:
             raise OSError("connection refused")
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", Unreachable)
+    _runner_seam(monkeypatch, Unreachable)
     client = _client()
 
     listing = client.get("/api/ai-core/jobs/catalog")
@@ -935,7 +951,7 @@ def test_a_submission_the_runner_breaks_on_is_a_gateway_error(monkeypatch) -> No
         async def submit(self, _request: object) -> dict:
             raise ValueError("bad job id")
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", Broken)
+    _runner_seam(monkeypatch, Broken)
     response = _client().post(
         "/api/ai-core/jobs",
         json={"job_type": "backtest", "approval_ref": "APR-1", "requested_by": "op-admin"},
@@ -980,7 +996,7 @@ def test_every_read_of_the_runner_answers_for_both_kinds_of_trouble(monkeypatch)
         async def cancel(self, _job_id: str) -> dict:
             raise ValueError("not json")
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", Outage)
+    _runner_seam(monkeypatch, Outage)
     client = _client()
     assert client.get("/api/ai-core/jobs/catalog").json()["detail"] == "job runner unavailable: OSError"
     assert client.get("/api/ai-core/jobs/catalog").status_code == 503
@@ -988,7 +1004,7 @@ def test_every_read_of_the_runner_answers_for_both_kinds_of_trouble(monkeypatch)
     assert client.get("/api/ai-core/jobs/job-1").json()["detail"] == "AI job runner is not configured"
     assert client.post("/api/ai-core/jobs/job-1/cancel").status_code == 503
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", BrokenAnswer)
+    _runner_seam(monkeypatch, BrokenAnswer)
     client = _client()
     assert client.get("/api/ai-core/jobs/catalog").status_code == 503
     assert client.get("/api/ai-core/jobs/catalog").json()["detail"] == "job runner unavailable: ValueError"
@@ -1010,7 +1026,7 @@ def test_a_runner_outage_during_a_verified_submission_is_not_a_refusal(monkeypat
         async def submit(self, _request: object) -> dict:
             raise RuntimeError("AI job runner is not configured")
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", Down)
+    _runner_seam(monkeypatch, Down)
     response = _client().post(
         "/api/ai-core/jobs",
         json={"job_type": "backtest", "approval_ref": "APR-1", "requested_by": "op-admin"},
@@ -1032,7 +1048,7 @@ def test_the_structural_gate_reports_a_conflict_not_an_outage(monkeypatch) -> No
                 "This job's kit manifest is not allowed by the control plane. Nothing was sent."
             )
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", Refusing)
+    _runner_seam(monkeypatch, Refusing)
     response = _client().post(
         "/api/ai-core/jobs",
         json={"job_type": "backtest", "approval_ref": "APR-1", "requested_by": "op-admin"},
@@ -1051,7 +1067,7 @@ def test_a_submission_the_runner_accepts_carries_its_verified_identity_back(monk
         async def submit(self, request) -> dict:
             return {"job_id": "job-42", "job_type": request.job_type}
 
-    monkeypatch.setattr("api.ai_core_jobs.RunnerClient", Accepting)
+    _runner_seam(monkeypatch, Accepting)
     response = _client().post(
         "/api/ai-core/jobs",
         json={"job_type": "backtest", "approval_ref": "APR-1", "requested_by": "op-admin"},

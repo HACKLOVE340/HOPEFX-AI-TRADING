@@ -191,18 +191,95 @@ def verify_and_pin(request: RunnerJobRequest) -> tuple[Any, RunnerJobRequest]:
     return verdict, pinned
 
 
+#: The two settings a deployment must provide to reach a runner. Named here so
+#: the refusal can name them back: an operator reading "the runner is not
+#: configured" has to go and find out which knob that is.
+RUNNER_URL_ENV: Final = "AI_JOB_RUNNER_URL"
+RUNNER_SECRET_ENV: Final = "AI_JOB_RUNNER_SECRET"  # noqa: S105 — an env var NAME, not a secret
+
+#: Schemes the endpoint may use. `file://` or a bare host would make `httpx`
+#: interpret something other than an HTTP target, and a credential in the URL is
+#: a secret in a config value that is echoed back in a refusal message.
+_ALLOWED_SCHEMES: Final = ("http://", "https://")
+
+
+class RunnerNotConfigured(RuntimeError):
+    """The runner has no endpoint, or no secret, and the message names which.
+
+    A `RuntimeError` subclass on purpose. `tests/unit/test_external_runner_remains_disabled.py`
+    pins the unset case as ``pytest.raises(RuntimeError, match="not configured")``
+    and the four routes already map `RuntimeError` to 503 — both were written when
+    the only refusal was a bare `RuntimeError`, and both are still right. What
+    changed is that the message now says *which* setting is missing instead of
+    leaving an operator to search the codebase for it.
+
+    A distinct type for the same reason `UnverifiedJobManifest` is one: the
+    routes map several different failures to 503, and an operator debugging a
+    refusal needs to know whether the endpoint is missing, the secret is missing,
+    or the endpoint is malformed. `str(exc)` is the whole diagnosis.
+    """
+
+
+def runner_endpoint() -> str:
+    """The reviewed runner endpoint, or `RunnerNotConfigured` naming the setting.
+
+    Exactly one place reads the environment for this, and it is a *server-owned*
+    dependency rather than something each caller assembles: the four routes in
+    `api/ai_core_jobs.py` each called `RunnerClient()` with no arguments, so the
+    constructor's deliberate "no base_url means no runner" default made every one
+    of them a guaranteed 503 — the external dispatch path was blocked in the only
+    way it has ever been reachable, and nothing said which setting would unblock
+    it. Injecting it here keeps the constructor's safety property (an environment
+    variable still cannot create an integration on its own — a reviewed caller has
+    to ask for one) while making the refusal actionable.
+    """
+    raw = (os.getenv(RUNNER_URL_ENV) or "").strip()
+    if not raw:
+        raise RunnerNotConfigured(
+            f"the AI job runner has no endpoint: set {RUNNER_URL_ENV} to the reviewed runner's "
+            f"base URL (and {RUNNER_SECRET_ENV} to its shared secret). Nothing was dispatched."
+        )
+    endpoint = raw.rstrip("/")
+    if not endpoint.lower().startswith(_ALLOWED_SCHEMES):
+        raise RunnerNotConfigured(
+            f"{RUNNER_URL_ENV} must be an http:// or https:// base URL; got a value that is neither. "
+            "Nothing was dispatched."
+        )
+    if "@" in endpoint.split("//", 1)[-1].split("/", 1)[0]:
+        raise RunnerNotConfigured(
+            f"{RUNNER_URL_ENV} carries credentials in the URL. Use {RUNNER_SECRET_ENV} for the shared "
+            "secret — a credential in a URL is written into logs and into this refusal. Nothing was dispatched."
+        )
+    if not (os.getenv(RUNNER_SECRET_ENV) or "").strip():
+        raise RunnerNotConfigured(
+            f"the AI job runner endpoint is set but {RUNNER_SECRET_ENV} is empty, so nothing could be "
+            "signed. Nothing was dispatched."
+        )
+    return endpoint
+
+
+def runner_client() -> RunnerClient:
+    """The configured client, or `RunnerNotConfigured`. The one door for callers."""
+    return RunnerClient(base_url=runner_endpoint())
+
+
 class RunnerClient:
     def __init__(self, *, base_url: str | None = None, secret: str | None = None, timeout_s: float = 20.0) -> None:
         # The private runner contract is not reviewed or deployed in this app.
         # Require an explicit URL from a reviewed caller rather than turning an
-        # environment variable into an accidental external integration.
+        # environment variable into an accidental external integration. Callers
+        # inside this server get theirs from `runner_client()` above, which is
+        # the single reviewed place that reads the environment.
         self.base_url = (base_url or "").rstrip("/")
-        self.secret = secret or os.getenv("AI_JOB_RUNNER_SECRET", "")
+        self.secret = secret or os.getenv(RUNNER_SECRET_ENV, "")
         self.timeout_s = timeout_s
 
     def _headers(self) -> dict[str, str]:
         if not self.base_url or not self.secret:
-            raise RuntimeError("AI job runner is not configured")
+            raise RunnerNotConfigured(
+                f"the AI job runner is not configured: no endpoint was injected (set {RUNNER_URL_ENV}) "
+                f"or no secret is available (set {RUNNER_SECRET_ENV}). Nothing was dispatched."
+            )
         return {"X-Runner-Secret": self.secret}
 
     def _signed(self, request: RunnerJobRequest) -> dict[str, Any]:

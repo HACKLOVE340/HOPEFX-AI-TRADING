@@ -574,6 +574,177 @@ def _watch_chat_lookups_refused() -> Observation | None:
     )
 
 
+# ── Model Intelligence (2026-10-16) ──────────────────────────────────────────
+#
+# The four conditions below were, until this, invisible to the entire awareness
+# layer: the platform could be serving pure fallbacks, or refusing to serve at
+# all because its model was stale, and nothing said so. The engine knew (it logs
+# STALE MODEL BLOCKED on every prediction) — it just had no route to a human.
+#
+# All four read through `ai/departments/model_intelligence.py`, per this module's
+# rule that a watcher observes through the read actions that already exist. They
+# therefore report exactly what an operator asking the same question would get,
+# and cannot see more than an operator can.
+
+#: The four phase stores, and the key each one happens to use for "ready".
+#:
+#: This mapping is knowledge, not taste: the stores were written independently
+#: and report readiness as `is_ready` (MTF), `fitted` (anomaly), `ready` (online
+#: learner) and `active` (deep ensemble). Recorded here in one place so the
+#: watcher cannot guess wrong, and so the next reader learns it in one look
+#: rather than four.
+_PHASE_READINESS_KEYS = (
+    ("phase1_mtf", "is_ready"),
+    ("phase2_anomaly", "fitted"),
+    ("phase3_online", "ready"),
+    ("phase4_deep", "active"),
+)
+
+
+def _watch_model_not_loaded() -> Observation | None:
+    """No model artifact is loaded, so every signal this platform emits is a fallback.
+
+    `model_available` is the engine's own verdict, not a re-derivation. An
+    unavailable check returns None: no engine at all is "nobody looked", which
+    must not render as "the model is missing".
+    """
+    from ai.departments import model_intelligence
+
+    answer = model_intelligence.model_status()
+    if not answer.get("available"):
+        return None
+    model = answer.get("model") or {}
+    if model.get("model_available"):
+        return None
+    return Observation(
+        department="model_intelligence",
+        trigger="model_not_loaded",
+        severity="critical",
+        summary=(
+            "No production model is loaded: every signal is a fallback, and a fallback answer is "
+            "indistinguishable from a model answer once it reaches a chart."
+        ),
+        detail={
+            "model_version": model.get("model_version"),
+            "fallback_count": model.get("fallback_count"),
+            "fallback_rate": model.get("fallback_rate"),
+        },
+    )
+
+
+def _watch_model_stale() -> Observation | None:
+    """The loaded model is older than its maximum age, so predictions are suspect.
+
+    `critical` when the engine is *blocking* on it (`stale_model_block`): the
+    platform is refusing to serve rather than serving something old, which is the
+    right call and is still an outage. `warning` otherwise — a stale model that is
+    still serving is a degradation, not a stop.
+    """
+    from ai.departments import model_intelligence
+
+    answer = model_intelligence.model_status()
+    if not answer.get("available"):
+        return None
+    model = answer.get("model") or {}
+    if not model.get("stale_model"):
+        return None
+    age = model.get("model_age_days")
+    max_age = model.get("model_max_age_days")
+    blocked = bool(model.get("stale_model_block"))
+    return Observation(
+        department="model_intelligence",
+        trigger="model_stale",
+        severity="critical" if blocked else "warning",
+        summary=(
+            f"The production model is {age} days old (maximum {max_age}); "
+            + ("serving is blocked until it is retrained." if blocked else "predictions are suspect.")
+        ),
+        detail={
+            "model_age_days": age,
+            "model_max_age_days": max_age,
+            "stale_model_block": blocked,
+            "model_version": model.get("model_version"),
+            "active_model_path": model.get("active_model_path"),
+        },
+    )
+
+
+def _watch_signal_phase_unready() -> Observation | None:
+    """Part or all of the signal pipeline's four phase stores is not ready.
+
+    The severity is the interesting part, and it is a measurement rather than a
+    judgement call: **all four dark is `info`** — that is a deployment without the
+    ML stack (no PyTorch, a fresh box), a configuration fact that would otherwise
+    raise a warning every pass on every development machine until operators learn
+    to ignore warnings. **Some dark is `warning`** — a pipeline that was meant to
+    be running and is partly down, which is the condition worth waking someone
+    for. Reporting them at one severity is how the real one gets lost.
+    """
+    from ai.departments import model_intelligence
+
+    answer = model_intelligence.signal_status()
+    if not answer.get("available"):
+        return None
+    status = answer.get("status") or {}
+
+    unready: list[str] = []
+    for phase, readiness_key in _PHASE_READINESS_KEYS:
+        store = status.get(phase)
+        if not isinstance(store, dict):
+            unready.append(phase)
+            continue
+        if not store.get(readiness_key):
+            unready.append(phase)
+    if not unready:
+        return None
+
+    all_dark = len(unready) == len(_PHASE_READINESS_KEYS)
+    return Observation(
+        department="model_intelligence",
+        trigger="signal_phase_unready",
+        severity="info" if all_dark else "warning",
+        summary=(
+            f"{len(unready)} of 4 signal phases are not ready ({', '.join(unready)}); "
+            + (
+                "the whole pipeline is dark, which is the expected state of a deployment with no ML stack."
+                if all_dark
+                else "the pipeline is partly up, so it was meant to be running."
+            )
+        ),
+        detail={"unready": unready, "ml_available": status.get("ml_available"), "symbols": status.get("symbols")},
+    )
+
+
+def _watch_rl_agent_untrained() -> Observation | None:
+    """No RL checkpoint has ever been saved on this box.
+
+    `info`, not a warning. An untrained policy is the honest starting state of
+    every deployment, and the platform runs on its ML and heuristic paths without
+    one. What makes it worth *saying* is that the AI hub presents an RL agent as
+    a capability: a checkpoint inventory of zero is the difference between "the
+    policy is idle" and "there is no policy", and those two look identical on a
+    status card that only shows a version string.
+    """
+    from ai.departments import model_intelligence
+
+    answer = model_intelligence.rl_status()
+    if not answer.get("available"):
+        return None
+    agent = answer.get("agent") or {}
+    if int(agent.get("count") or 0) > 0:
+        return None
+    return Observation(
+        department="model_intelligence",
+        trigger="rl_agent_untrained",
+        severity="info",
+        summary=(
+            "No RL checkpoint exists on this deployment, so the policy contributes nothing; "
+            "signals come from the ML and heuristic paths."
+        ),
+        detail={"model_dir": agent.get("model_dir"), "count": agent.get("count")},
+    )
+
+
 def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
@@ -596,6 +767,12 @@ def install_default_watchers() -> None:
     register("memory_ops", "memory_not_durable", _watch_memory_not_durable)
     # The chat assistant's tools (2026-10-02).
     register("assistant", "chat_lookups_refused", _watch_chat_lookups_refused)
+    # Model Intelligence (2026-10-16). The four conditions the platform could not
+    # previously notice about its own models — see the watchers above.
+    register("model_intelligence", "model_not_loaded", _watch_model_not_loaded)
+    register("model_intelligence", "model_stale", _watch_model_stale)
+    register("model_intelligence", "signal_phase_unready", _watch_signal_phase_unready)
+    register("model_intelligence", "rl_agent_untrained", _watch_rl_agent_untrained)
 
 
 def reset_for_testing() -> None:

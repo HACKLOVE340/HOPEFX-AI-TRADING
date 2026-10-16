@@ -446,6 +446,31 @@ class MLHealthResponse(BaseModel):
     signal_filter: dict[str, Any] = Field(default_factory=dict)
     pipeline: dict[str, Any] = Field(default_factory=dict)
     checked_at: str
+    # ── Why the status above is what it is ───────────────────────────────────
+    #
+    # The engine computes all of these and this schema used to drop every one of
+    # them, so `/ml/health` could answer `status: "degraded"` with nothing on the
+    # page to explain it — while on this very deployment the engine was refusing
+    # to serve at all because the model was 111 days old against a 30-day
+    # maximum. A health endpoint that reports a verdict without its evidence is
+    # a status light, and an operator's next question is always "why".
+    #
+    # `active_model_path` is deliberately NOT included: the engine reports it as
+    # an absolute path under the install root, which names the deployment account
+    # and the directory layout. The same call in `GET /ml/rl/status` was fixed for
+    # that reason; a health response is not a place to reintroduce it.
+    stale_model: bool = False
+    model_age_days: float | None = None
+    model_max_age_days: float | None = None
+    stale_model_block: bool = False
+    model_provenance_at: str | None = None
+    model_provenance_reason: str = ""
+    feature_drift_detected: bool = False
+    feature_drift_z_max: float | None = None
+    feature_drift_threshold: float | None = None
+    feature_drift_blocking: bool = False
+    rollback_count: int = 0
+    train_stats_available: bool = False
 
 
 class MLEngineHealthResponse(BaseModel):
@@ -1155,6 +1180,18 @@ async def ml_health(user: TokenPayload = Depends(get_current_user)):
             signal_filter=engine_health.get("signal_filter", {}),
             pipeline=engine_health.get("pipeline", {}),
             checked_at=engine_health.get("checked_at", checked_at),
+            stale_model=bool(engine_health.get("stale_model", False)),
+            model_age_days=engine_health.get("model_age_days"),
+            model_max_age_days=engine_health.get("model_max_age_days"),
+            stale_model_block=bool(engine_health.get("stale_model_block", False)),
+            model_provenance_at=engine_health.get("model_provenance_at"),
+            model_provenance_reason=str(engine_health.get("model_provenance_reason") or ""),
+            feature_drift_detected=bool(engine_health.get("feature_drift_detected", False)),
+            feature_drift_z_max=engine_health.get("feature_drift_z_max"),
+            feature_drift_threshold=engine_health.get("feature_drift_threshold"),
+            feature_drift_blocking=bool(engine_health.get("feature_drift_blocking", False)),
+            rollback_count=int(engine_health.get("rollback_count", 0) or 0),
+            train_stats_available=bool(engine_health.get("train_stats_available", False)),
         )
         # Enrich with real live trade performance from TradeRepository
         live_trade_stats: dict = {}
@@ -1691,7 +1728,11 @@ async def get_model_card(
             "type": active_meta.get("ensemble", "XGBoost gradient boosted trees"),
             "task": "Binary classification — next-N-bar directional signal (BUY / SELL)",
             "horizon_bars": active_meta.get("horizon", 5),
-            "symbol": active_meta.get("symbol", "GC=F (XAU/USD)"),
+            # Not "GC=F (XAU/USD)". An unrecorded symbol is unrecorded, and
+            # labelling it with a COMEX futures contract put a different
+            # instrument's name on a model card — the same substitution
+            # `config/multi_source_feed.yaml` blanks Yahoo to prevent (F-196).
+            "symbol": active_meta.get("symbol") or "unrecorded — see the model registry",
             "promoted_at": promoted_at,
             "registry_state": active_meta.get("state", "active"),
             "pkl_file": active_meta.get("file", ""),

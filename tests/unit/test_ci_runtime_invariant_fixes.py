@@ -65,5 +65,15 @@ async def test_regime_status_skips_remote_fetch_in_testing(monkeypatch: pytest.M
 
     result = await get_regime_status(user=object())
 
-    assert result["data_source"] == "fallback"
+    # The intent is "no remote fetch in tests", and it is asserted by the
+    # forbidden yfinance module above — any access raises. The source label is
+    # checked separately from the old `== "fallback"`: the default symbol is
+    # XAUUSD, for which the feed config deliberately blanks Yahoo, so since
+    # F-195 this path serves the platform's own committed bars instead of
+    # reaching for a futures contract that is a different instrument. A local,
+    # measured source is still "did not fetch remotely", and now it is also
+    # real data — which `== "fallback"` would have forbidden.
+    assert result["data_source"].startswith("repo_csv:"), result["data_source"]
+    assert result["data_interval"] == "1d"
+    assert "MODELLED" not in result["data_note"]
     assert result["current_regime"] == result["regime"]

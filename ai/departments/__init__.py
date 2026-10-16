@@ -41,6 +41,7 @@ from . import (
     data_ops,
     markets_execution,
     memory_ops,
+    model_intelligence,
     news_intelligence,
     notification_ops,
     platform_engineering,
@@ -57,8 +58,14 @@ from . import (
 #: `memory/`, which had been a tuple of strings.
 #: Bumped again when the chat assistant's read-only tools landed (2026-10-02)
 #: and when bounded internal research was added (2026-10-11).
+#: Bumped again when Model Intelligence landed (2026-10-16): the signal engine,
+#: the production ML model and the RL agent had no action in this table at all,
+#: so the AI core could not answer a single question about the platform's own
+#: models. A permission set that omits whole capabilities is as unauditable as
+#: one that grants too much.
 PERMISSIONS_VERSION: Final = (
     "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
+    "+model-intelligence-2026-10-16"
 )
 ACTION_VERSION: Final = "1.0.0"
 
@@ -254,6 +261,45 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         ),
         memory=("model version history", "OOS accuracy log", "regime history"),
         awareness=("strategy drift vs trained regime", "confidence calibration"),
+    ),
+    "model_intelligence": Department(
+        key="model_intelligence",
+        title="Model Intelligence",
+        status="active: read-only",
+        agents=("Signal Analyst", "Model Keeper", "Policy Trainer"),
+        actions=(
+            # All three READ_ONLY, and not as a label: no handler below trains,
+            # predicts, promotes or writes. `ai/agent/sweep.py` invokes the
+            # read-only actions on a timer, so an action that retrained a model
+            # would retrain it on every sweep — the reason these read state and
+            # stop there.
+            _action(
+                "model_intelligence",
+                "signal_status",
+                ToolRisk.READ_ONLY,
+                "Signal pipeline state: ML availability, symbols, interval, and the four phase stores.",
+                model_intelligence.signal_status,
+            ),
+            _action(
+                "model_intelligence",
+                "model_status",
+                ToolRisk.READ_ONLY,
+                "Production inference engine health: loaded model, OOS accuracy, predict/fallback counts.",
+                model_intelligence.model_status,
+            ),
+            _action(
+                "model_intelligence",
+                "rl_status",
+                ToolRisk.READ_ONLY,
+                "RL agent state and the saved checkpoint inventory.",
+                model_intelligence.rl_status,
+            ),
+        ),
+        memory=("checkpoint inventory", "OOS accuracy log", "signal phase readiness"),
+        # Trigger NAMES, not prose: `ai/awareness/watchers.py` registers a check
+        # for each of these, and `test_every_declared_trigger_has_a_watcher`
+        # fails if a department claims to notice something nothing watches for.
+        awareness=("model_not_loaded", "model_stale", "signal_phase_unready", "rl_agent_untrained"),
     ),
     "platform_engineering": Department(
         key="platform_engineering",

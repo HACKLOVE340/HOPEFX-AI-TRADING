@@ -94,35 +94,55 @@ def _get_learner(symbol: str):
 
 
 def _fetch_bars(symbol: str, lookback: int = 200):
-    """Fetch recent OHLCV bars for symbol via yfinance."""
+    """Fetch recent OHLCV bars for symbol, through the one reviewed ticker map (F-196).
+
+    This function used to carry its own `ticker_map`, keyed on a handful of
+    spellings, defaulting to *itself* for anything it did not recognise:
+
+        "XAU_USD": "GC=F", "XAUUSD": "GC=F", …   ticker = ticker_map.get(symbol.upper(), symbol)
+
+    Every fault in those two lines is the same fault. `XAU_USD`/`XAUUSD` are spot
+    gold and `GC=F` is a COMEX futures contract — a different instrument with a
+    real basis, the mapping `CLAUDE.md` forbids and that `api/data_layer.py`,
+    `api/ws_public.py`, `api/ws_live.py`, `core/position_reconciler.py` and
+    `api/trading.py::_yf_ticker_map` had all already removed. And the default
+    `symbol` meant an unrecognised name was handed to Yahoo as if it were a
+    ticker, which is a request for *something else's* bars under this symbol's
+    name: fitting an online learner on that teaches it another market.
+
+    So the resolution is delegated, not re-implemented: `_yf_ticker_map()` reads
+    `config/multi_source_feed.yaml`, where a blank ticker is a deliberate "Yahoo
+    does not serve this instrument" (the futures and ETF proxies quote a
+    different price), and an absent one means the platform does not trade it.
+    Both are refusals here. An online-learning update on the wrong instrument is
+    worse than no update, because the model keeps its name and its counters while
+    its coefficients come from somewhere else.
+    """
+    from api.trading import _yf_ticker_map
+
+    compact = symbol.replace("/", "").replace("_", "").replace("%2F", "").upper()
+    ticker = _yf_ticker_map().get(compact, "")
+    if not ticker:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                f"No bar source for {symbol}: config/multi_source_feed.yaml configures no Yahoo ticker for "
+                "this instrument, either because the proxies quote a different price (spot metals and oil) "
+                "or because it is not a traded symbol. Online learning reads the instrument it is named "
+                "after, so nothing was fitted. Configure twelve_data or alpha_vantage for it, or run the "
+                "update for a symbol Yahoo serves."
+            ),
+        )
     try:
         import yfinance as yf
 
-        # Map internal symbol names to yfinance tickers
-        ticker_map = {
-            "XAU_USD": "GC=F",
-            "XAUUSD": "GC=F",
-            "BTC_USD": "BTC-USD",
-            "BTCUSD": "BTC-USD",
-            "ETH_USD": "ETH-USD",
-            "ETHUSD": "ETH-USD",
-            "EUR_USD": "EURUSD=X",
-            "EURUSD": "EURUSD=X",
-            "GBP_USD": "GBPUSD=X",
-            "GBPUSD": "GBPUSD=X",
-            "SILVER": "SI=F",
-            "XAGUSD": "SI=F",
-            "OIL": "CL=F",
-            "CRUDE": "CL=F",
-        }
-        ticker = ticker_map.get(symbol.upper(), symbol)
         df = yf.download(ticker, period="60d", interval="1h", progress=False)
         if df is None or df.empty:
             raise ValueError(f"No data returned for {ticker}")
         df.columns = [c.lower() if isinstance(c, str) else c[0].lower() for c in df.columns]
         return df.tail(lookback)
     except Exception as exc:
-        logger.warning("Could not fetch OHLCV for %s: %s", symbol, exc)
+        logger.warning("Could not fetch OHLCV for %s (ticker %s): %s", symbol, ticker, exc)
         raise HTTPException(
             status_code=502,
             detail=f"Could not fetch OHLCV for {symbol} — check server logs",
@@ -304,9 +324,12 @@ async def partial_fit(
 
     symbol = _validate_symbol(req.symbol)
     learner = _get_learner(symbol)
-    bars = _fetch_bars(symbol, lookback=req.lookback)
 
     loop = asyncio.get_running_loop()
+    # The fetch is blocking network I/O and the fit beside it was already
+    # offloaded, so a `yf.download` here held the event loop for its whole
+    # timeout — every other request on this worker waited for it.
+    bars = await loop.run_in_executor(None, functools.partial(_fetch_bars, symbol, req.lookback))
     try:
         success = await loop.run_in_executor(
             None,

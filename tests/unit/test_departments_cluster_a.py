@@ -52,14 +52,23 @@ def test_all_four_cluster_a_departments_are_declared():
     Cluster C (system, vision, memory) closed §11. Adding it here is the cost
     of the rule and the reason the rule works — the set moved, and a human had
     to say so.
+
+    Model Intelligence (2026-10-16) is the same cost paid again. It was added
+    because the measurement said so: no department in this table named a signal,
+    a model, an inference or a policy, so the AI core could backtest a strategy
+    and could not answer whether the production model was loaded. The set moving
+    is the review happening, not a test being loosened.
     """
     cluster_a = {"markets_execution", "risk_compliance", "research_intelligence", "platform_engineering"}
     cluster_b = {"news_intelligence", "voice_interface", "notification_ops", "data_ops"}
     cluster_c = {"system_ops", "vision_ops", "memory_ops"}
     # The chat assistant's read-only tools (owner-approved roadmap, 2026-10-02).
     chat = {"assistant"}
+    # The signal engine, the ML model and the RL agent, made reachable from the
+    # intelligence layer they belong to (2026-10-16).
+    model_intelligence = {"model_intelligence"}
     assert cluster_a <= set(departments.DEPARTMENTS)
-    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c | chat
+    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c | chat | model_intelligence
 
 
 @pytest.mark.parametrize(

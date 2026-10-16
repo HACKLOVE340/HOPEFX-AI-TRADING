@@ -1742,3 +1742,157 @@ that latch since §0.16; clearing it is `POST /api/superadmin/nuclear/resume`, 2
 **What is left of Directive E**: item 3 (extend the AI hub's intelligence, with the bops repo as
 grounding), item 4 (an animated 3D AI-hub background), item 5 (turn written narrative into computed display
 surfaces), item 6 (raise every page to operating-system grade).
+
+### 0.20 2026-10-16 checkpoint (eleventh) — the AI core can now reach the models, and both carried data defects are closed
+
+Continues §0.19. Its three *Recorded, not repaired* bullets are the first three items below, in the same
+order, and all three are now closed with negative evidence.
+
+**The pass in one line:** G01's dispatch path went from *a 503 by construction* to *an end-to-end
+dispatch proven at the transport*, the signal engine / ML model / RL agent stopped being capabilities the
+AI core could not see, `/ml/health` stopped reporting a verdict without its evidence, and the two
+wrong-instrument defects (`GET /api/trading/regime`, `api/online_learner.py::_fetch_bars`) are gone —
+each proven by tests that were run against the pre-fix code in a detached worktree and watched to fail.
+
+**1. G01 — the four AI-core job routes (F-198).** `api/ai_core_jobs.py`'s four routes each called
+`RunnerClient()` with no arguments, so every one of them took the constructor's deliberate no-endpoint
+default: `GET /catalog`, `GET /{job_id}`, `POST ""` and `POST /{job_id}/cancel` could only ever answer 503,
+and the refusal was a bare "the AI job runner is not configured" that never said which setting would unblock
+it. Now one reviewed resolver (`ai/job_runner_client.runner_endpoint()` / `runner_client()`) reads and
+validates the environment and is injected as `Depends(_runner_resolver)` — a **resolver, not a client**,
+because a dependency that builds a client runs before the handler and would construct one on requests the
+verifier refuses before dispatch.
+
+The second defect in the same fix was found by the acceptance test, not by review: the first version of that
+dependency raised `HTTPException(503, detail=<named reason>)` itself, and each route's own `except Exception`
+caught it and rewrapped it into `"job runner unavailable: HTTPException"` — a surface built specifically to
+name the knob answered with the name of an exception class. The resolver now returns the reviewed factory
+unchanged, and the routes' existing `except RuntimeError` maps `RunnerNotConfigured` to 503 with the message
+intact.
+
+`tests/unit/test_external_runner_remains_disabled.py` gained the acceptance half of its own gate: configured
+endpoint + secret with the **transport** faked (not the client), so everything from the environment variable
+to the socket is shipping code — asserting the URL (`https://runner.internal:8443/v1/jobs`), the
+`X-Runner-Secret` header, an HMAC recomputed independently over the sent body, and that the body's
+`parameters` are the verified kit's. Unset ⇒ 503 naming `AI_JOB_RUNNER_URL`; secretless ⇒ 503 naming
+`AI_JOB_RUNNER_SECRET`. Twelve stale monkeypatches across two test files were re-pointed to the new seam —
+never reverted to four `RunnerClient()` calls, which is the defect. **79 passed, 0 failed** (was 10 failed /
+67 passed).
+
+**2. Model Intelligence — the door the models did not have (F-199).** Measured before writing anything: the
+department table declared 12 departments and ~60 actions, and **not one of them named a signal, a model, an
+inference or a policy**, while all three capabilities existed, were tested and were exported over HTTP. The
+AI core could backtest a strategy and could not answer whether the production model was loaded.
+
+New department `model_intelligence` with three READ_ONLY actions: `signal_status`, `model_status`,
+`rl_status`. Their handlers *delegate* — `ml/runtime_status.py` is where the `GET /ml/rl/status` composition
+was **moved** (not copied), so the route and the agent cannot report different numbers, and `GET /ml/health`
+now reads the engine through the same `production_model_status()`. READ_ONLY is structural, not a label: an
+AST assertion fails if the module ever calls a train/promote/predict/write function, which matters because
+`ai/agent/sweep.py` invokes a department's read-only actions **on a timer**.
+
+Four new awareness watchers make the department notice rather than only answer, with severities that are
+measurements: `model_not_loaded` (critical), `model_stale` (critical when the engine is *blocking* on it,
+warning while it still serves), `signal_phase_unready` (**info** when all four phases are dark — a box with no
+ML stack — and **warning** when the pipeline is partly up, because a warning on every pass is how operators
+learn to ignore warnings) and `rl_agent_untrained` (info). Recorded while writing them: the four phase stores
+really do use four different readiness keys — `is_ready`, `fitted`, `ready`, `active` — now in one mapping
+pinned by a test, because a rename would otherwise leave the watcher reporting a permanent phantom outage.
+
+**3. `/ml/health` reported `degraded` and dropped the evidence (F-200).** Live: `{status: "degraded",
+model_loaded: true, stale_model: null}` while the engine's own dict carried `stale_model: true`,
+`model_age_days: 111.54`, `model_max_age_days: 30.0`, `stale_model_block: true` and the drift counters.
+Twelve fields are now declared and mapped, each defaulting to a "not measured" value on the fallback path
+rather than a healthy-looking one. `active_model_path` is deliberately **not** included: it is an absolute
+path under the install root — the leak `_relative_model_dir` was introduced to prevent two routes away.
+
+**4. F-195 — `/api/trading/regime` answered about gold for whatever was asked.** Its inline `_YF_MAP`
+(`XAUUSD → GC=F`, then `.get(symbol_norm, "GC=F")`) meant `US30` (absent from the copy) and *every*
+unrecognised symbol — `GER40`, a typo like `US300` — returned a regime computed from **gold's** bars, while
+the entries it did hold mapped the indices to the `ES=F`/`NQ=F` futures the feed config records as delisted.
+Now one reviewed resolution: `_yf_ticker_map()` (the config is the authority, as it already is for
+`/api/ohlcv`), the config's index tickers (`^DJI`/`^GSPC`/`^NDX`), and — for an instrument the config blanks
+on purpose (spot metals, oil) — the platform's own committed history via
+`backtesting.symbol_history.load_history(..., allow_generated=False)`, labelled in the response
+(`data_source`, `data_interval`, `data_note` with the ATR-band caveat). An unconfigured symbol now returns
+`fallback` with 0 bars instead of another instrument's regime.
+
+**5. F-196 — the online learner fitted on COMEX futures for spot gold.** `_fetch_bars` held its own
+`ticker_map` (`"XAU_USD": "GC=F"`) and defaulted to `ticker_map.get(symbol.upper(), symbol)`, i.e. handed an
+internal name to Yahoo as a ticker. Both paths end with `partial_fit(bars)` training a model that keeps this
+instrument's name, counters and persisted path while its coefficients come from another market. It now
+delegates to `_yf_ticker_map()` and **refuses** with a named 502 for both cases (Yahoo does not serve it; the
+platform does not trade it). The `api/ml.py` model card no longer labels an unrecorded symbol
+`"GC=F (XAU/USD)"`. Found on the way: the handler's `yf.download` was **blocking the event loop** — the
+`partial_fit` beside it was already offloaded — and now goes through `run_in_executor` too.
+
+**6. F-197 — the semantic-colour instrument (closed, third of the §0.19 bullets).** The palette assertion is
+re-derived instead of freezing a retired literal (bear was retuned to `#f54966`/`#c22f2f`), and the decaying
+real-tree assertion is replaced by four planted controls. Found while repairing it: `scan()` and
+`apply_changes()` were **one rule written twice** and had diverged — the report printed *0 changes* while the
+writer rewrote a lookup key into `var(--bull)`. Both now call one `verdict_for(...)`, and the writer only acts
+on `"convert"`. `tests/unit/test_frontend_semantic_colours.py` → **32 passed** (was 2F/25P at `0c1d664`).
+
+**OPENED, for the owner (F-201).** The deployed production model is **111.5 days old against a 30-day
+staleness gate**, so the engine is refusing to serve it — `stale_model_block: true`, provenance
+`2026-06-26T22:30:43+00:00`, and its own log line reads `STALE MODEL: advanced_oos.pkl was trained 111.5 days
+ago (max=30.0 days)`. Every signal on this deployment is a fallback. The gate is a safety control working as
+designed; the artifact it judges is what is old. **Nothing was changed**: retraining or promoting a model is
+outside this agent's authority, and `MODEL_MAX_AGE_DAYS=0` would disarm a real check. The three options are
+retraining (owner-run), accepting the fallback path here and recording why, or setting a reviewed maximum
+age. The new `model_stale` watcher found this on its first real pass — it had been visible only in a log line
+until F-199 gave it a surface.
+
+| Command | Result |
+| --- | --- |
+| `pytest tests/unit/test_external_runner_remains_disabled.py test_a_job_carries_a_reviewed_kit_identity.py test_ai_core_jobs.py` | **79 passed** (was 10 failed / 67 passed after the seam moved) |
+| `pytest tests/unit/test_model_intelligence_department.py` | **19 passed** (delegation by identity, planted failures, watcher severities both ways) |
+| `pytest tests/unit/test_ml_runtime_status.py` | **12 passed** (planted tmp model dirs, Redis present/absent/raising, the relative-path rule) |
+| `python scripts/pre_commit_coverage.py ml/runtime_status.py ai/departments/model_intelligence.py` | **96 % / 85 %**, both ≥ the 80 % gate |
+| `pytest` — dept + awareness + ml + ai-core battery | **427 passed, 1 skipped** |
+| `pytest tests/unit/test_regime_never_substitutes_another_instrument.py` | **9 passed** — and **9 failed at `b3e9ed4`** in `/tmp/wt-f195`, with the failure lines naming `['GC=F']` for `US30` |
+| `pytest tests/unit/test_online_learner_uses_the_reviewed_ticker_map.py` | **4 passed** — and **4 failed at `b3e9ed4`** in `/tmp/wt-f196`; the refusal case shows the fit proceeding on the substitute |
+| `pytest test_ci_runtime_invariant_fixes.py test_regime_*.py test_ml_regime_*.py test_parabolic_regime.py` | **204 passed** |
+| `pytest test_online_learner*.py test_ml_online_learner.py test_ml.py` | **171 passed, 2 skipped** |
+| **Live** `GET /api/ai-core/departments` | 200 · 13 departments · `model_intelligence` with its three actions, memory and awareness · `permissions_version` ends `+model-intelligence-2026-10-16` |
+| **Live** `GET /api/ml/health` | 200 · `stale_model: true`, `model_age_days: 111.54`, `model_max_age_days: 30.0`, `stale_model_block: true`, `active_model_path` **absent** |
+| **Live** `GET /api/ml/rl/status` | 200 · `{status: "idle", count: 1, model_dir: "ml/saved_models/rl"}` — unchanged shape after the composition moved |
+| **Live** a real awareness pass | fires `model_stale` (critical) and `signal_phase_unready` (info); correctly silent on `model_not_loaded` and `rl_agent_untrained` |
+
+**F-202, opened this pass — the coverage gate intermittently blocks `api/trading.py`.** The gate ran as part of the
+pre-commit sweep below and failed on `tests/integration/test_record_routes_resolve.py::test_journal_route_answers_404_for_an_unknown_trade`
+(`1 failed, 1099 passed, 13 skipped`). Re-running the identical gate command **on a pristine `b3e9ed4` worktree
+reproduces the same single failure** (`1 failed, 1089 passed, 14 skipped`); a second in-tree run of the same command
+returned `DEBT api/trading.py: 63% < 80%` and **RC=0**, and that test passes 6 of 6 when its file is run alone. So it is
+pre-existing and order-dependent, roughly one run in two — the test's own comment already records the F-47 shape of
+this ("observed failing 1 run in 3") and its guard catches only `503 Database unavailable`, which is not what the
+reproducing order returns. Recorded rather than repaired: the fix belongs in the suite's cross-test state hygiene, and
+narrowing the gate is the one repair that would be wrong.
+
+**Not done / still open.** Directive E items 3–6 are untouched by this pass (AI-hub intelligence grounded in
+the bops repo; the animated 3D background; narrative → computed display surfaces; every page to
+operating-system grade). F-201 waits on the owner. The frontend suite has **not** been re-run this pass —
+`frontend/node_modules` was being reinstalled after the sandbox re-provision, and no frontend file was
+touched: this checkpoint contains no frontend claim. §5's rebuild recipe still applies, `.env` is still
+absent, and the next pass should re-run the pytest *instrument* files (`correction_register.py --check`,
+`doc_metrics.py --check`, `gate_evidence.py --check`, `build_remaining.py`) before quoting any count from
+this section — they are the authority, not this table.
+
+**The gate sweep, reported exactly.** `pre-commit run --files <23 changed>` with the venv on `PATH` (so the coverage
+hook measures with an interpreter that has pytest): every hook **Passed**, and the only red is the per-module coverage
+gate — on two conditions that are both **pre-existing and proven so**:
+
+* `ai/departments/__init__.py` → `TIMED OUT, no number was produced (27 test files)`; the same command at `b3e9ed4`
+  times out identically (`26 test files`). This is **F-203**, recorded this pass with the gate's own prescribed remedy
+  (narrow the pairing, or measure the module alone). Not attempted here: it is a change *to* a gate, and it needs its
+  own tests and a `GATE_EVIDENCE.toml` row.
+* `tests/integration/test_record_routes_resolve.py::test_journal_route_answers_404_for_an_unknown_trade` → **F-202**,
+  intermittent and order-dependent (1 run in ~2), reproduced at `b3e9ed4` with the identical command.
+
+Everything else measured cleanly: `ml/runtime_status.py` **96 %**, `ai/departments/model_intelligence.py` **85 %**,
+`ai/awareness/watchers.py` **91 %**, `ai/job_runner_client.py` **95 %**, `api/ai_core_jobs.py` **99 %**; `api/ml.py`
+(32 %), `api/online_learner.py` (52 %) and `api/trading.py` (63 %) are recorded DEBT lines the gate does not block on.
+A later run of the same sweep returned the *other* pre-existing red, which is what makes F-202 a coin flip rather than
+a constant. **No gate was bypassed, no `--no-verify`, no `SKIP_COVERAGE_GATE`.** The repo has no `pre-commit` git hook
+installed in this clone (`ls .git/hooks/pre-commit` → not found), so the sweep above was run by hand and is the whole
+evidence for it.

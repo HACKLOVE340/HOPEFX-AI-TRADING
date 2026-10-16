@@ -22,13 +22,20 @@ Three things live here, and the split is the point:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from ai.hub import kit_verifier
-from ai.job_runner_client import RunnerClient, RunnerJobRequest, UnverifiedJobManifest, verify_and_pin
+from ai.job_runner_client import (
+    RunnerClient,
+    RunnerJobRequest,
+    UnverifiedJobManifest,
+    runner_client,
+    verify_and_pin,
+)
 from api.auth import TokenPayload, require_role
 
 router = APIRouter(prefix="/api/ai-core/jobs", tags=["AI Core jobs"])
@@ -36,6 +43,41 @@ router = APIRouter(prefix="/api/ai-core/jobs", tags=["AI Core jobs"])
 
 def _admin(user: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
     return user
+
+
+def _runner_resolver() -> Callable[[], RunnerClient]:
+    """A dependency that hands back a *resolver*, not a client.
+
+    Three properties, and each one is a decision rather than a convenience:
+
+    * **One place builds the client.** The four routes each called
+      ``RunnerClient()`` with no arguments, so every one of them took the
+      constructor's deliberate "no endpoint" default and this whole surface
+      answered 503 by construction. That is G01 — the expansion plan's one
+      requirement with a *confirmed blocked path* — and the reason the refusal
+      never said which setting would unblock it.
+    * **Lazily.** A FastAPI dependency runs before the handler body, so a
+      dependency that returned a built client would construct one on every
+      request — including the ones the verifier refuses before dispatch. A
+      refused job must not reach the runner client in any sense, which is what
+      ``test_a_submission_with_a_tampered_pin_is_refused_before_the_runner_is_called``
+      asserts, so resolution happens at the call site and nowhere else.
+    * **Failures are named, and named by the routes.** An unset endpoint, a
+      malformed one, a URL carrying credentials and a missing secret each raise
+      `RunnerNotConfigured`, whose message says which setting to fix. It is a
+      `RuntimeError`, so each route's existing `except RuntimeError` maps it to
+      503 ("ask again later") with the message intact — the mapping table stays
+      in one place instead of gaining a second copy in a dependency.
+
+      That last point was a defect found by the acceptance test rather than by
+      review: the first version of this dependency raised `HTTPException(503)`
+      itself, and the routes' own `except Exception` then caught that exception
+      and rewrapped it as `"job runner unavailable: HTTPException"` — so the
+      surface built specifically to tell an operator which knob to turn answered
+      with the name of an exception class. Nothing raises `HTTPException` here.
+    """
+
+    return runner_client
 
 
 class JobVerificationRequest(BaseModel):
@@ -83,7 +125,11 @@ async def verify_job_request(body: JobVerificationRequest, _: TokenPayload = Dep
 
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
-async def submit(body: RunnerJobRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+async def submit(
+    body: RunnerJobRequest,
+    user: TokenPayload = Depends(_admin),
+    resolve: Callable[[], RunnerClient] = Depends(_runner_resolver),
+) -> dict[str, Any]:
     if body.requested_by != user.sub:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="requested_by must match the signed-in operator"
@@ -92,7 +138,7 @@ async def submit(body: RunnerJobRequest, user: TokenPayload = Depends(_admin)) -
     if not verdict.allowed:
         raise _refused(verdict)
     try:
-        submitted = await RunnerClient().submit(pinned)
+        submitted = await resolve().submit(pinned)
     except UnverifiedJobManifest as exc:
         # Reached only if a future edit bypassed the check above. Reported as the
         # conflict it is, not as "the runner is unavailable".
@@ -111,9 +157,11 @@ async def submit(body: RunnerJobRequest, user: TokenPayload = Depends(_admin)) -
 
 
 @router.get("/catalog")
-async def catalog(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+async def catalog(
+    _: TokenPayload = Depends(_admin), resolve: Callable[[], RunnerClient] = Depends(_runner_resolver)
+) -> dict[str, Any]:
     try:
-        return await RunnerClient().catalog()
+        return await resolve().catalog()
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
     except Exception as exc:
@@ -123,9 +171,11 @@ async def catalog(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
 
 
 @router.get("/{job_id}")
-async def get_job(job_id: str, _: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+async def get_job(
+    job_id: str, _: TokenPayload = Depends(_admin), resolve: Callable[[], RunnerClient] = Depends(_runner_resolver)
+) -> dict[str, Any]:
     try:
-        return await RunnerClient().get(job_id)
+        return await resolve().get(job_id)
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
     except Exception as exc:
@@ -135,9 +185,11 @@ async def get_job(job_id: str, _: TokenPayload = Depends(_admin)) -> dict[str, A
 
 
 @router.post("/{job_id}/cancel")
-async def cancel(job_id: str, _: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+async def cancel(
+    job_id: str, _: TokenPayload = Depends(_admin), resolve: Callable[[], RunnerClient] = Depends(_runner_resolver)
+) -> dict[str, Any]:
     try:
-        return await RunnerClient().cancel(job_id)
+        return await resolve().cancel(job_id)
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
     except Exception as exc:

@@ -5137,49 +5137,93 @@ async def get_regime_status(
     # Normalise XAU/USD, XAU_USD → XAUUSD
     symbol_norm = symbol.replace("/", "").replace("%2F", "").replace("_", "").upper()
 
-    _YF_MAP = {
-        "XAUUSD": "GC=F",
-        "XAGUSD": "SI=F",
-        "EURUSD": "EURUSD=X",
-        "GBPUSD": "GBPUSD=X",
-        "USDJPY": "JPY=X",
-        "BTCUSD": "BTC-USD",
-        "ETHUSD": "ETH-USD",
-        "US500": "ES=F",
-        "NAS100": "NQ=F",
-    }
-    ticker_sym = _YF_MAP.get(symbol_norm, "GC=F")
+    # ── One reviewed resolution, and no gold default ─────────────────────────
+    #
+    # This handler carried its own copy of the symbol → ticker table with a
+    # `"GC=F"` default. Measured at HEAD: `US30` was absent from that copy, so the
+    # Dow's regime was computed from GOLD's bars — and so was every unrecognised
+    # symbol (`GER40`, a typo like `US300`) — while the entries it did hold mapped
+    # the indices to the `ES=F`/`NQ=F` futures the feed config records as
+    # delisted. `_yf_ticker_map()` reads the same config the rest of the platform
+    # reads and returns `""` for instruments Yahoo does not serve; this handler
+    # honours that value instead of papering over it, because a plausible wrong
+    # price is more dangerous than no price (the rule the config's own comments
+    # state, and the rule `api/ws_live.py` and `api/ohlcv` already follow).
+    ticker_sym = _yf_ticker_map().get(symbol_norm, "")
     app_env = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "")).lower()
     allow_remote_market_fetch = app_env not in {"ci", "test", "testing"}
 
     closes: list[float] = []
     highs: list[float] = []
     lows: list[float] = []
+    # Labelled rather than implied: which bars this regime was computed from and
+    # where they came from. The ATR band below (1.5 % / 0.5 %) was calibrated on
+    # HOURLY bars, so a daily series is reported with its interval instead of
+    # being silently measured against an hourly threshold.
+    data_source = "fallback"
+    data_interval = "1h"
+    data_note = ""
 
-    try:
-        if not allow_remote_market_fetch:
-            raise RuntimeError("remote market-data fetch disabled in CI/test environment")
-        import yfinance as _yf
+    if ticker_sym:
+        try:
+            if not allow_remote_market_fetch:
+                raise RuntimeError("remote market-data fetch disabled in CI/test environment")
+            import yfinance as _yf
 
-        loop = asyncio.get_running_loop()
+            loop = asyncio.get_running_loop()
 
-        def _fetch():
-            t = _yf.Ticker(ticker_sym)
-            df = t.history(period="60d", interval="1h", auto_adjust=True)
-            if df.empty:
-                return [], [], []
-            df = df.tail(100)
-            return (
-                [float(r["Close"]) for _, r in df.iterrows()],
-                [float(r["High"]) for _, r in df.iterrows()],
-                [float(r["Low"]) for _, r in df.iterrows()],
+            def _fetch():
+                t = _yf.Ticker(ticker_sym)
+                df = t.history(period="60d", interval="1h", auto_adjust=True)
+                if df.empty:
+                    return [], [], []
+                df = df.tail(100)
+                return (
+                    [float(r["Close"]) for _, r in df.iterrows()],
+                    [float(r["High"]) for _, r in df.iterrows()],
+                    [float(r["Low"]) for _, r in df.iterrows()],
+                )
+
+            closes, highs, lows = await asyncio.wait_for(loop.run_in_executor(None, _fetch), timeout=25.0)
+            if closes:
+                data_source = f"yfinance:{ticker_sym}"
+        except TimeoutError:
+            logger.warning("regime: yfinance fetch timed out for %s", symbol_norm)
+        except Exception as exc:
+            logger.warning("regime: yfinance fetch failed for %s: %s", symbol_norm, exc)
+    else:
+        # No Yahoo ticker, which for spot metals and oil is the config's decision
+        # rather than an omission. The platform's own committed history is the
+        # measured source for these instruments (gold from 1968), so it is used
+        # and labelled. `allow_generated=False`: a modelled series may exercise
+        # plumbing, and may never be the basis of a regime that selects a
+        # strategy — refusing is the honest answer and is what the caller gets.
+        try:
+            from backtesting.symbol_history import load_history
+
+            history = await asyncio.wait_for(
+                asyncio.get_running_loop().run_in_executor(
+                    None,
+                    lambda: load_history(symbol_norm, years=5, timeframe="1d", allow_generated=False),
+                ),
+                timeout=25.0,
             )
-
-        closes, highs, lows = await asyncio.wait_for(loop.run_in_executor(None, _fetch), timeout=25.0)
-    except TimeoutError:
-        logger.warning("regime: yfinance fetch timed out for %s", symbol_norm)
-    except Exception as exc:
-        logger.warning("regime: yfinance fetch failed for %s: %s", symbol_norm, exc)
+            frame = history.frame.tail(100)
+            closes = [float(v) for v in frame["close"]]
+            highs = [float(v) for v in frame["high"]]
+            lows = [float(v) for v in frame["low"]]
+            if closes:
+                provenance = history.provenance
+                data_source = f"{provenance.kind}:{provenance.source}"
+                data_interval = provenance.timeframe
+                data_note = (
+                    f"{provenance.rows} {provenance.timeframe} bars from {provenance.source}; "
+                    "the ATR volatility band is calibrated for 1h bars"
+                )
+                if provenance.synthetic:
+                    data_note += " — MODELLED series, not measured"
+        except Exception as exc:
+            logger.warning("regime: no committed history for %s: %s", symbol_norm, exc)
 
     # ── Regime detection ──────────────────────────────────────────────────────
     regime = "ranging"
@@ -5255,7 +5299,9 @@ async def get_regime_status(
         "description": description,
         "selected_strategy": "TrendFollowing" if "trending" in regime else "MeanReversion",
         "manifest_entries": {},
-        "data_source": "yfinance" if closes else "fallback",
+        "data_source": data_source,
+        "data_interval": data_interval,
+        "data_note": data_note,
         "bars_analyzed": len(closes),
     }
 

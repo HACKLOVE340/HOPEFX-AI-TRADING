@@ -51,11 +51,36 @@ def _write(tmp_path: Path, name: str, body: str) -> Path:
 
 class TestItReadsTheDesignSystem:
     def test_the_palette_comes_from_the_stylesheet(self, tokens):
-        """The map is derived, so a retuned palette retunes the sweep."""
-        assert tokens["#22c55e"] == "--bull"
-        assert tokens["#42d392"] == "--ok"
-        assert tokens["#f43f5e"] == "--bear"
+        """The map is derived, so a retuned palette retunes the sweep.
+
+        This used to pin three literal values — `#22c55e` is `--bull`, `#42d392`
+        is `--ok`, `#f43f5e` is `--bear`. It was red at `0c1d664` with
+        `KeyError: '#f43f5e'`, because the bear role had since been retuned to
+        `#f54966`/`#c22f2f`: the map had correctly followed the stylesheet and
+        the test had not. A test that freezes a value contradicts the property
+        it claims to measure, so it now asserts the property — every role the
+        sweep converts *to* resolves from the stylesheet, and the map is big
+        enough that "it parsed nothing" cannot pass.
+
+        Measured 2026-10-16: 110 token values, 2 of which are near-miss tier-2
+        shades rather than roles; `--bull`/`--ok` keep the values they had.
+        """
         assert len(tokens) > 50, f"only {len(tokens)} token values found"
+
+        # The roles must be reachable BY VALUE from the stylesheet, whichever
+        # hex the stylesheet currently gives them.
+        owners = token_owners()
+        for role in ("--bull", "--bear", "--ok", "--failed", "--warn"):
+            mine = [lit for lit, names in owners.items() if role in names]
+            assert mine, f"the stylesheet defines no value for {role} — the sweep could never reach it"
+            assert all(lit in tokens for lit in mine if len(set(owners[lit])) == 1), (
+                f"{role}'s own value is not in the derived map, so a site using it is not convertible"
+            )
+
+        # And bull/bear must not be the same colour, or a conversion could not
+        # be told apart from a no-op.
+        assert tokens["#22c55e"] == "--bull"
+        assert set(owners["#22c55e"]) != set(owners[[lit for lit, n in owners.items() if "--bear" in n][0]])
 
     def test_the_positive_control_on_a_tree_it_has_never_seen(self, tmp_path, tokens):
         """A scan that finds nothing looks exactly like a clean tree.
@@ -88,16 +113,135 @@ class TestItReadsTheDesignSystem:
             assert literal not in body
 
     def test_the_real_tree_is_measured_and_its_exclusions_are_not_vacuous(self, tokens):
-        """The refusals must still be exercised by the real repository.
+        """The exclusions must still be exercised by the real repository.
 
         A refusal rule whose counter is always zero is indistinguishable from a
         rule that no longer matches anything, which would mean the tree had
         drifted away from what the sweep was written for.
+
+        This asserted `skipped_attribute > 0` until 2026-10-16, when it failed:
+        the sweep had converted every skippable SVG attribute in the tree, so the
+        counter was legitimately 0 and the assertion had decayed into "the sweep
+        must not succeed". That is the failure mode the sibling positive-control
+        test names in its own docstring — *"a control measured on the real tree
+        reads whatever work is left, so it decays towards zero as the sweep does
+        its job"* — and the remedy is the one that test already uses: prove the
+        refusal on a **planted** tree, and keep only the assertions on the real
+        tree that stay true however much of the palette is converted.
         """
         report = scan(sorted(SRC.rglob("*.tsx")), tokens)
-        assert report.skipped_attribute > 0, "no SVG attributes declined — the role test would be dead"
         assert report.refused_files, "no refused files — the exclusions would be vacuous"
         assert report.skipped_surface > 0, "no surfaces declined — chrome would be at risk"
+
+    def test_the_svg_attribute_refusal_is_alive(self, tmp_path, tokens):
+        """Planted, because the real tree has no skippable attribute left.
+
+        `stroke="var(--failed)"` does not resolve — a presentation attribute is
+        not a CSS declaration — so the refusal has to keep working even though
+        nothing in the repository currently triggers it.
+        """
+        path = _write(tmp_path, "Icon.tsx", 'export const A = () => <path stroke="#f36d78" />;\n')
+        report = scan([path], tokens)
+        assert report.skipped_attribute == 1, "the attribute refusal no longer matches anything"
+        assert apply_changes([path], tokens) == 0
+        assert "#f36d78" in path.read_text(encoding="utf-8")
+
+    def test_prose_is_not_code(self, tmp_path, tokens):
+        """A colour inside a comment is an explanation, not a site to convert.
+
+        Both of the two remaining "convertible sites" this scanner reported on
+        the real tree were comments — the F-122 notes in `AIChartDashboard.tsx`
+        and `CryptoCheckout.tsx`. Applying the sweep's own `apply_changes` to
+        them would have rewritten *why a colour was rejected* into a `var()`
+        that does not resolve in a comment either, and counted it as work done.
+        The counters are asserted as well as the outcome: a scanner that
+        silently ignores prose is indistinguishable from one whose pattern
+        stopped matching.
+        """
+        path = _write(
+            tmp_path,
+            "Noted.tsx",
+            "// #1063d0 measured 3.44:1 on this page's own dark ground (F-122)\n"
+            "/* #f7931a measures 1.92:1 as text on the light card */\n"
+            "export const A = () => <i style={{ color: '#22c55e' }} />;  // was #f36d78\n",
+        )
+        report = scan([path], tokens)
+        assert [c.literal for c in report.changes] == ["#22c55e"], (
+            "a literal inside a comment was offered for conversion"
+        )
+        assert report.skipped_prose == 3, f"prose counter read {report.skipped_prose}, expected 3"
+        assert apply_changes([path], tokens) == 1
+        body = path.read_text(encoding="utf-8")
+        assert "#1063d0 measured 3.44:1" in body, "the explanation was rewritten"
+        assert "#f7931a measures 1.92:1" in body
+        assert "// was #f36d78" in body
+        assert "var(--bull)" in body
+
+    def test_a_string_the_code_matches_against_is_refused(self, tmp_path, tokens):
+        """Converting a lookup key changes behaviour rather than appearance."""
+        path = _write(
+            tmp_path,
+            "Looks.tsx",
+            "const MAP = { '#22c55e': 'up' };\nexport const pick = (k: string) => k === '#42d392' ? 'ok' : MAP[k];\n",
+        )
+        report = scan([path], tokens)
+        assert apply_changes([path], tokens) == 0
+        assert report.skipped_string == 2, f"string counter read {report.skipped_string}, expected 2"
+
+
+class TestTheWriterAgreesWithTheReport:
+    def test_every_file_the_report_declines_is_left_byte_identical(self, tmp_path, tokens):
+        """The sweep's report and its writer may not disagree about a file.
+
+        They did. `scan` had learned to skip comments, to require a colour
+        declaration and to leave strings the code matches against; `apply_changes`
+        still had the older, blunter rule, so the report could print *0 changes*
+        while the writer returned 1 and rewrote a lookup key into `var(--bull)`.
+        This is the property that closes it: for a battery of shapes the report
+        declines, the writer must leave the bytes alone — and for the shapes it
+        accepts, the writer must change exactly the literals reported.
+        """
+        shapes = {
+            "Key.tsx": "const MAP = { '#22c55e': 'up' };\n",
+            "Compared.tsx": "export const same = (k: string) => k === '#42d392';\n",
+            "Comment.tsx": "// #1063d0 was rejected here (F-122)\nexport const A = 1;\n",
+            "InlineComment.tsx": "export const A = () => <i style={{ color: '#22c55e' }} />;  // was #f36d78\n",
+            "BlockComment.tsx": "/*\n #f7931a is 1.92:1 as text\n*/\nexport const A = 2;\n",
+            "Attribute.tsx": 'export const A = () => <path stroke="#f36d78" />;\n',
+            "Surface.tsx": "export const A = () => <div style={{ backgroundColor: '#450a0a' }} />;\n",
+            "Negative.tsx": "export const A = () => <i style={{ color: '#f36d78' }} />;\n",
+        }
+        paths = [_write(tmp_path, name, body) for name, body in shapes.items()]
+        before = {p: p.read_text(encoding="utf-8") for p in paths}
+        report = scan(paths, tokens)
+        changed = apply_changes(paths, tokens)
+
+        accepted = {c.path for c in report.changes}
+        assert changed == len(accepted), (
+            f"the report found {len(accepted)} convertible site(s) in {sorted(accepted)} "
+            f"but the writer changed {changed} file(s)"
+        )
+        for path in paths:
+            # `_rel` gives a repo-relative name inside the tree and an absolute
+            # one outside it; a tmp file is the second case.
+            name = path.as_posix()
+            if name in accepted:
+                assert path.read_text(encoding="utf-8") != before[path], f"{name} was reported but not written"
+            else:
+                assert path.read_text(encoding="utf-8") == before[path], (
+                    f"{name} was declined by the report and rewritten by the writer"
+                )
+
+    def test_the_report_and_the_writer_agree_on_the_real_tree(self, tokens):
+        """The same property, measured on every `.tsx` the sweep would touch."""
+        files = sorted(SRC.rglob("*.tsx"))
+        report = scan(files, tokens)
+        assert report.changes == [], (
+            "the sweep has work left; run `python scripts/frontend_semantic_colours.py --apply` "
+            f"and land it — {[(c.path, c.line, c.literal) for c in report.changes][:5]}"
+        )
+        # Nothing to write means the writer must be a no-op on the whole tree.
+        assert apply_changes(files, tokens) == 0
 
 
 class TestWhatItConverts:
