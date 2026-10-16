@@ -14,6 +14,14 @@ unowned_count = 196
 known_duplicate_subjects = []
 
 [[document]]
+path = "docs/runbooks/shared-state-scale.md"
+tier = "T2"
+subject = "shared_state_scale_acceptance"
+owner = "hacklove340"
+state = "active"
+note = "Support ownership, AI worker liveness/cancellation and Helm prerequisites; bounded local proof and pending production gates."
+
+[[document]]
 path = "AGENTS-IMPROVEMENT-SPEC.md"
 tier = "T2"
 subject = "agents-improvement-spec"

@@ -1,4 +1,25 @@
 # Gate injection evidence — Group 2 Rule 1.
+
+[[gate]]
+id = "shared_support_ticket_ownership"
+kind = "runtime_guard"
+runs = "support/tickets.py:TicketStore.claim; _write_ticket; _holder_refusal"
+evidence = "tests/unit/test_support_concurrent_ownership.py"
+injected = "Synchronize two independent database sessions before their first claim statement: both formerly returned success, now one different operator wins. Wrong-holder replies/resolution and missing identities were accepted before repair; now they refuse without changing the ticket or adding a message. Test both SQLite and an isolated PostgreSQL schema when configured."
+
+[[gate]]
+id = "shared_ai_job_owner_and_cancel"
+kind = "runtime_guard"
+runs = "ai/jobs/runner.py:JobRunner._stored_state; JobRunner.cancel; JobRunner._persist; ai/jobs/store.py:RedisJobStore.write; RedisJobStore.request_cancel"
+evidence = "tests/unit/test_jobs_shared_worker_ownership.py; tests/unit/test_ai_job_shared_state_api.py"
+injected = "Use two actual runners over one store: the reader formerly reported another owner's active job interrupted and could not cancel it. Delete a known owner lease, assert deletion applied, and refuse the late result. Inject cancellation after WATCH and before EXEC, assert the injection ran, and withhold the result. Shared-state outage must return a redacted 503; configured shared admission cannot silently fall back to memory. Exercised with fakeredis and a real local Redis service; production failover is unverified."
+
+[[gate]]
+id = "helm_shared_scale_configuration"
+kind = "runtime_guard"
+runs = "helm/hopefx/templates/_validate-scale.tpl:hopefx.validateScale"
+evidence = "tests/unit/test_chart_shared_scaling.py"
+injected = "Render multiple API replicas or autoscaling with the former local Redis/SQLite/RWO defaults: these configurations formerly rendered successfully and now refuse. Refuse loopback external Redis, disabled shared-job admission, unconfirmed readiness, and multiple trading writers. Render a correctly configured synthetic shared profile as the positive control. This checks declared configuration, not deployed capacity or approval."
 #
 # How an `evidence` value is read — one grammar, used by the checker and by
 # tests/unit/test_gate_evidence.py:

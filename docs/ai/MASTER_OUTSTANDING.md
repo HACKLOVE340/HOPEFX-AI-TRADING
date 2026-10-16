@@ -26,6 +26,19 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Shared-state scale package — 2026-10-13
+
+The first institutional-scale package is described in
+[`docs/runbooks/shared-state-scale.md`](../runbooks/shared-state-scale.md):
+atomic support claims and holder-only transitions, shared AI owner leases and
+cancellation, redacted retryable job-state outages, and Helm prerequisites before
+multiple API replicas. Focused tests cover SQLite, actual runners, synthetic
+Redis and a real local Redis service, plus rendered chart refusals. PostgreSQL
+cases are provided for an isolated service and remain unverified in the local
+sandbox. This is a reviewable implementation package, not a completed platform
+or a production capacity certificate. Remaining six-area gates are listed in
+that runbook; the existing backlog and owner decisions remain authoritative.
+
 ## Cross-repository integration gates — 2026-10-10
 
 The control-plane/runner boundary now has local negative evidence. The shared
