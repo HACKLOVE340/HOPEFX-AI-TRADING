@@ -676,7 +676,10 @@ export const selectKillSwitch         = (s: AppStore): boolean =>
  */
 export const selectFeedLive           = (s: AppStore): boolean =>
   s.wsStatus === 'connected' && !s.feedStale && s.lastDataAt != null
-  && s.prices['XAU/USD']?.paper_only !== true;
+  // Missing live-state data is unknown, not healthy. The store normally
+  // initialises `prices`, but persisted or partially mocked state can omit it.
+  && s.prices?.['XAU/USD'] != null
+  && s.prices['XAU/USD'].paper_only !== true;
 
 // Derived from the macro slice — true when a high-impact event blackout is active.
 // Used by OrderEntryForm to disable order submission with a clear UI message.

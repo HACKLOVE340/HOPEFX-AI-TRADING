@@ -676,6 +676,35 @@ export const supportApi = {
   say:       (id: string, body: string) => api.post(`/support/tickets/${id}/messages`, { body }),
 };
 
+export type AiCoreJobType = 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check';
+export type AiCoreRuntime = { configured: boolean; available: boolean };
+export type AiCoreTrustRoot = {
+  type: 'runner_commit_pinned_digest_allowlist';
+  version: 1;
+  allowlist_sha256: string;
+  runner_commit: string | null;
+};
+export type AiCoreExecutionKit = {
+  job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo';
+  kit_id: string;
+  source_revision: string;
+  source_tree_sha256: string;
+  handler_sha256: string;
+  contract_sha256: string;
+  artifact_name: string;
+  snapshot_id: string;
+  snapshot_sha256: string;
+  classification: string;
+  parameters: Record<string, number>;
+};
+
+export type AiCoreJobCatalog = {
+  jobs: unknown[];
+  runtime: AiCoreRuntime;
+  trust_root: AiCoreTrustRoot;
+  execution_kits: AiCoreExecutionKit[];
+};
+
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
@@ -702,12 +731,18 @@ export const aiCoreApi = {
     api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
   safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
   presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
-  jobCatalog:     ()               => api.get('/ai-core/jobs/catalog'),
-  /** The CONTROL-PLANE kit catalogue. Contacts no runner, so it answers offline. */
+  /** The local fixed-kit catalog and runner availability. The identities it names are pinned by
+   *  the control plane on submit — never send them from the browser (the kit-identity PR).
+   *  Contacting the runner is not part of reading it. */
+  jobCatalog:     ()               => api.get<AiCoreJobCatalog>('/ai-core/jobs/catalog'),
+  /** The CONTROL-PLANE kit catalogue: the approved kits and their digests, no runner contact. */
   kitCatalog:     ()               => api.get('/ai-core/jobs/kits'),
   /** Dry run: verify a request and return the manifest that would be pinned. */
   verifyJob:      (request: Record<string, unknown>) => api.post('/ai-core/jobs/verify', { request }),
-  submitJob:      (payload: { job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
+  /** Submit through the control plane. The backend resolves the kit identity and the fixed
+   *  parameters and pins their digests into the manifest; the browser sends only the job, an
+   *  opaque approval reference, the operator and a run profile. */
+  submitJob:      (payload: { job_type: AiCoreJobType; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
   getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
   cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),
   /** Which models each vendor currently serves. `provider` narrows it to one. */

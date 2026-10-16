@@ -44,8 +44,17 @@ import { useStore, selectFeedLive } from '../store';
  */
 const shouldPoll = (s: unknown) => !selectFeedLive(s as never);
 
+const livePrice = {
+  symbol: 'XAU/USD', bid: 2300, ask: 2300.2, mid: 2300.1, spread: 0.2,
+  timestamp: Date.now(), change_pct: 0,
+};
+
 const feed = (over: Record<string, unknown>) =>
-  ({ wsStatus: 'connected', feedStale: false, lastDataAt: Date.now(), ...over });
+  ({
+    wsStatus: 'connected', feedStale: false, lastDataAt: Date.now(),
+    prices: { 'XAU/USD': livePrice },
+    ...over,
+  });
 
 describe('F3-01 — polling resumes whenever the feed is not delivering', () => {
   it('does not poll while the feed is genuinely live', () => {
@@ -64,6 +73,11 @@ describe('F3-01 — polling resumes whenever the feed is not delivering', () => 
 
   it('polls before the first message has ever arrived', () => {
     expect(shouldPoll(feed({ lastDataAt: null }))).toBe(true);
+  });
+
+  it('polls when the required price data is missing', () => {
+    expect(shouldPoll(feed({ prices: undefined }))).toBe(true);
+    expect(shouldPoll(feed({ prices: {} }))).toBe(true);
   });
 
   it('stops polling again once the feed recovers', () => {
