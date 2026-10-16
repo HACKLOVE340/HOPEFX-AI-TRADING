@@ -43,8 +43,60 @@ def journal_db(tmp_path, monkeypatch):
     from database.models import Base
 
     engine = create_engine(f"sqlite:///{tmp_path / 'journal.db'}")
+
+    # The app turns foreign-key enforcement ON (database/connection.py:253), but a
+    # bare SQLite connection leaves it OFF — so a create_all() database is more
+    # permissive than the one the routes run against, and F-204 (a fabricated
+    # trade_id that the live server refused) was invisible here for exactly that
+    # reason. This fixture now matches the engine the routes use.
+    from sqlalchemy import event
+
+    @event.listens_for(engine, "connect")
+    def _enforce_foreign_keys(dbapi_connection, _record):  # pragma: no cover - driver hook
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     Base.metadata.create_all(engine)
     Session = sessionmaker(bind=engine)
+
+    # `trade_journal.user_id` is a NOT NULL foreign key onto `users.id`, so the
+    # subject the routes write as has to exist — in the app it is a real account
+    # behind a verified token. Leaving it out was only invisible while SQLite's
+    # foreign-key enforcement was off.
+    from database.user_models import User
+
+    with Session() as _seed:
+        _seed.add(
+            User(
+                id="u-journal",
+                email="u-journal@example.invalid",
+                username="u-journal",
+                hashed_password="not-a-login-fixture",
+                role="trader",
+                status="active",
+                is_email_verified=True,
+            )
+        )
+        _seed.commit()
+
+    # An entry may name a trade, and `trade_journal.trade_id` is a foreign key
+    # onto `trades` — so a snapshot that names one needs it to exist. The
+    # fabricated ids these tests used to rely on are exactly what the live
+    # server's foreign-key enforcement refused (F-204).
+    from database.models import Trade
+
+    with Session() as _seed:
+        _seed.add(
+            Trade(
+                trade_id="trade-1",
+                symbol="EURUSD",
+                side="BUY",
+                entry_price=1.08,
+                entry_quantity=1000,
+            )
+        )
+        _seed.commit()
 
     from api import journal
 
@@ -69,8 +121,13 @@ def test_a_note_is_stored_and_returned_with_its_absences_absent(journal_db) -> N
 
     created = _run(journal.create_entry(entry, user=_user()))
 
-    assert created.trade_id, "the route generates an id when the caller does not name a trade"
-    read_back = _run(journal.get_entry(created.trade_id, user=_user()))
+    # F-204: a note has no trade to point at, and the column is a foreign key
+    # onto `trades`, so the pointer stays null. The row's own identity is what
+    # the caller keeps instead — and the list is the read path for a note.
+    assert created.trade_id is None
+    assert isinstance(created.id, int)
+    read_back = _run(journal.list_trades(limit=50, offset=0, user=_user()))[0]
+    assert read_back.id == created.id
     assert read_back.notes == "watching the open"
     assert read_back.tags == ["swing"]
     assert read_back.emotion == "patient"
@@ -91,6 +148,7 @@ def test_a_trade_snapshot_round_trips(journal_db) -> None:
     journal, _ = journal_db
     opened = datetime(2026, 10, 13, 9, 30, tzinfo=UTC).isoformat()
     entry = journal.JournalEntry(
+        trade_id="trade-1",
         symbol="EURUSD",
         side="BUY",
         entry_price=1.0865,
@@ -123,7 +181,12 @@ def test_the_list_endpoint_returns_what_was_stored(journal_db) -> None:
 
 def test_patching_a_closed_trade_persists_every_field_the_model_declares(journal_db) -> None:
     journal, _ = journal_db
-    created = _run(journal.create_entry(journal.JournalEntry(symbol="GBPUSD", side="BUY", notes="open"), user=_user()))
+    created = _run(
+        journal.create_entry(
+            journal.JournalEntry(trade_id="trade-1", symbol="GBPUSD", side="BUY", notes="open"),
+            user=_user(),
+        )
+    )
 
     updated = _run(
         journal.update_entry(
@@ -195,3 +258,156 @@ def test_statistics_on_a_readable_empty_store_are_a_real_zero(journal_db) -> Non
 
     assert stats.total_trades == 0
     assert stats.by_tag == [] and stats.by_emotion == []
+
+
+# ── F-202: a store that cannot serve the statement is not a traceback ─────────
+
+
+class _ColdStore:
+    """A session whose first statement raises, the way a cold SQLite file does."""
+
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    def execute(self, *args, **kwargs):
+        raise self._exc
+
+    def commit(self):
+        raise self._exc
+
+    def close(self) -> None:
+        return None
+
+
+def _unreadable(exc: Exception):
+    """The module's own session wrapper, around a store that cannot answer."""
+    from api import journal
+
+    return journal._DbSession(_ColdStore(exc))
+
+
+def _no_such_table() -> Exception:
+    from sqlalchemy.exc import OperationalError
+
+    return OperationalError(
+        "SELECT * FROM trade_journal WHERE trade_id = :tid",
+        {"tid": "t-1"},
+        Exception("no such table: trade_journal"),
+    )
+
+
+def test_a_store_that_cannot_serve_the_statement_is_503_not_a_traceback(monkeypatch) -> None:
+    """F-202: SQLite raises at the first statement, not when the session opens.
+
+    `_get_db()` can therefore only see the "no session" half of an unusable
+    database; the other half used to escape as a raw driver traceback (a 500)
+    from every read route in the module. The caller gets the module's own
+    "Database unavailable" answer instead, and no driver detail with it.
+    """
+    from fastapi import HTTPException
+
+    from api import journal
+
+    monkeypatch.setattr(journal, "_get_db", lambda: _unreadable(_no_such_table()))
+
+    with pytest.raises(HTTPException) as raised:
+        _run(journal.get_entry("t-1", user=_user()))
+
+    assert raised.value.status_code == 503
+    assert raised.value.detail == "Database unavailable"
+    assert "trade_journal" not in str(raised.value.detail)
+
+
+def test_a_constraint_fault_is_not_reported_as_an_unavailable_database(monkeypatch) -> None:
+    """`IntegrityError` means the statement ran — the database was reachable.
+
+    Answering 503 for it would say the server is down when the row is at fault,
+    and would hide the 404/422 the routes answer for their own domain.
+    """
+    from sqlalchemy.exc import IntegrityError
+
+    from api import journal
+
+    refusal = IntegrityError("INSERT INTO trade_journal", {}, Exception("FOREIGN KEY constraint failed"))
+    monkeypatch.setattr(journal, "_get_db", lambda: _unreadable(refusal))
+
+    with pytest.raises(IntegrityError):
+        _run(journal.get_entry("t-1", user=_user()))
+
+
+def test_export_refuses_to_hand_back_an_empty_file_for_an_unreadable_store(monkeypatch) -> None:
+    """A download that cannot be told apart from "you have no entries" is a lie.
+
+    This route used to answer any read fault with `entries = []` and to select
+    from a table (`journal`) that no migration creates, so every export was a
+    silently empty file (F-202).
+    """
+    from fastapi import HTTPException
+
+    from api import journal
+
+    monkeypatch.setattr(journal, "_get_db", lambda: _unreadable(_no_such_table()))
+
+    with pytest.raises(HTTPException) as raised:
+        _run(journal.export_journal(format="csv", user=_user()))
+
+    assert raised.value.status_code == 503
+    assert raised.value.detail == "Database unavailable"
+
+
+async def _download(response) -> str:
+    chunks = []
+    async for chunk in response.body_iterator:
+        chunks.append(chunk if isinstance(chunk, bytes) else chunk.encode())
+    return b"".join(chunks).decode()
+
+
+def test_the_export_carries_what_was_stored(journal_db) -> None:
+    """The header is the journal's own shape, and the row reaches the cells."""
+    journal, _ = journal_db
+
+    _run(
+        journal.create_entry(
+            journal.JournalEntry(symbol="EURUSD", side="BUY", notes="exported", tags=["trend"]),
+            user=_user(),
+        )
+    )
+    body = _run(_download(_run(journal.export_journal(format="csv", user=_user()))))
+
+    header, first_row = body.splitlines()[0], body.splitlines()[1]
+    assert "symbol" in header and "side" in header and "entry_price" in header
+    assert "EURUSD" in first_row and "BUY" in first_row and "exported" in first_row
+    assert "trend" in first_row
+
+
+def test_a_fabricated_trade_pointer_is_refused_by_the_database(journal_db) -> None:
+    """The constraint the running server enforced and a create_all() database did not.
+
+    F-204 was invisible in this suite because SQLite leaves foreign-key
+    enforcement off unless it is asked for: the route wrote an invented
+    `trade_id`, the test database accepted it, and the live server — which turns
+    enforcement on (database/connection.py:253) — refused the insert and answered
+    a generic 500. The fixture now asks for the same enforcement, and this test
+    pins it, so the next fabricated pointer fails here instead of in production.
+    """
+    from sqlalchemy.exc import IntegrityError
+
+    journal, Session = journal_db
+    session = Session()
+    try:
+        with pytest.raises(IntegrityError):
+            session.execute(
+                journal._text(
+                    "INSERT INTO trade_journal (user_id, trade_id, notes, created_at, updated_at) "
+                    "VALUES (:uid, :tid, :notes, :now, :now)"
+                ),
+                {
+                    "uid": "u-journal",
+                    "tid": "not-a-trade",
+                    "notes": "x",
+                    "now": datetime.now(UTC),
+                },
+            )
+            session.commit()
+    finally:
+        session.close()

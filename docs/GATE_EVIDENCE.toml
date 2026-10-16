@@ -323,7 +323,7 @@ id = "coverage-gate"
 kind = "precommit_hook"
 runs = "scripts/pre_commit_coverage.py"
 evidence = "tests/unit/test_coverage_gate_injections.py"
-injected = "A module at 25% fails and a well-covered one passes; the defect found here is that a module at 0% PASSED, as did one whose test file could not be imported — coverage produced no TOTAL line, the parser returned None, and None meant 'warn but do not block'. An unmeasurable module now fails; SKIP_COVERAGE_GATE=1 remains the documented bypass"
+injected = "A module at 25% fails and a well-covered one passes; the defect found here is that a module at 0% PASSED, as did one whose test file could not be imported — coverage produced no TOTAL line, the parser returned None, and None meant 'warn but do not block'. An unmeasurable module now fails; SKIP_COVERAGE_GATE=1 remains the documented bypass. 2026-10-16: the module-to-suite pairing a module is measured through is the explicit `_EXPLICIT_PAIRINGS` table, and the injections now assert that table AS DATA — imported from the gate, never matched against its source text (the F-190/F-191 trap). They pin that the table is exactly the modules it names, that every named suite exists, that no narrowing is empty, and that a narrowed module resolves to its focused suites alone; the child-run probes strip COV_CORE*/COVERAGE_* from the environment because pytest-cov's own env hooks otherwise break the child import, which would make the probe pass for the wrong reason. Repaired with it: `ai/departments/__init__.py` measures 94 % over its 8 focused suites (was TIMED OUT over 26-27 test files, F-203) and `ai/hub/capabilities.py` 81 % (F-203, 24 tests passing)."
 
 [[gate]]
 id = "doc-metrics"

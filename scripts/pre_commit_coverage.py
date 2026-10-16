@@ -49,6 +49,7 @@ import subprocess  # nosec B404 — pytest subprocess, fixed args
 import sys
 import tempfile
 import time
+from typing import Final
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
@@ -247,6 +248,53 @@ def _imports_module(text: str, module_path: Path) -> bool:
     return False
 
 
+#: Modules whose resolved test set is DELIBERATELY narrowed, and the focused
+#: suites that measure them.
+#:
+#: Read this table as the list of places where "every test file that imports the
+#: module" is the wrong pairing. There are three reasons it can be wrong, and
+#: each one is recorded against its entry:
+#:
+#: * `ai/hub/capabilities.py` — the registry is imported by many integration
+#:   tests only to inspect a capability row. Running all of them makes a small
+#:   declarative module pay for unrelated orchestration fixtures and exceeded the
+#:   bounded module budget. Its dedicated registry suite exercises the
+#:   implementation itself and measures above the floor.
+#: * `backtesting/symbol_history.py` — measured 2026-10-16: the pairing TIMED OUT,
+#:   so no figure was produced ("the cost is usually the size of the resolved
+#:   test set, not the module"). The other file in the graph drives the real
+#:   multi-symbol engine — an XGBoost fit on a generated frame — inside the
+#:   gate's bounded budget.
+#: * `ai/departments/__init__.py` — same shape, same measurement: 26 test files
+#:   (27 after the model-intelligence suite landed) merely import the table to
+#:   inspect a department row, and the run TIMED OUT at HEAD and in-tree, so
+#:   **every** commit touching the department table was blocked regardless of its
+#:   content. The dedicated suites below exercise the table's own implementation:
+#:   the action tuples, the permission registry, the bus registration, the
+#:   directory projection and the awareness contract.
+#:
+#: One table rather than three `if` statements in the function body, because
+#: three inline narrowings are three things a later edit can delete without
+#: anything noticing — and a narrowing that silently disappears re-opens the
+#: timeout it was added to fix, while a *stale* name in here silently narrows a
+#: module to nothing and the gate downgrades itself to a skip. Both directions
+#: are asserted by `tests/unit/test_coverage_gate_injections.py`.
+_EXPLICIT_PAIRINGS: Final[dict[str, tuple[str, ...]]] = {
+    "ai/hub/capabilities.py": ("tests/unit/test_hub_capability_registry.py",),
+    "backtesting/symbol_history.py": ("tests/unit/test_every_traded_symbol_has_a_long_history.py",),
+    "ai/departments/__init__.py": (
+        "tests/unit/test_departments_cluster_a.py",
+        "tests/unit/test_departments_cluster_c.py",
+        "tests/unit/test_department_awareness.py",
+        "tests/unit/test_model_intelligence_department.py",
+        "tests/unit/test_department_markets_execution.py",
+        "tests/unit/test_department_risk_compliance.py",
+        "tests/unit/test_department_memory.py",
+        "tests/unit/test_department_platform_engineering.py",
+    ),
+}
+
+
 def _find_test_files(module_path: Path) -> list[Path]:
     """Every test file that exercises this module, not just the name match.
 
@@ -265,25 +313,9 @@ def _find_test_files(module_path: Path) -> list[Path]:
     if not tests.exists():
         return []
 
-    # The registry is imported by many integration tests only to inspect a
-    # capability row. Running all of them makes this small declarative module
-    # pay for unrelated orchestration fixtures and exceeded the bounded module
-    # budget. Its dedicated registry suite exercises the implementation itself
-    # and measures above the floor; keep the pairing explicit and reviewable.
-    if module_path.as_posix() == "ai/hub/capabilities.py":
-        focused = tests / "unit" / "test_hub_capability_registry.py"
-        return [focused] if focused.exists() else []
-
-    # Same shape, same reason: the other file that imports this module is
-    # tests/unit/test_multi_symbol_universe.py, which drives the real multi-symbol
-    # engine — an XGBoost fit on a generated frame, inside the gate's bounded module
-    # budget. Measured 2026-10-16: the pairing TIMED OUT, so no figure was produced
-    # ("the cost is usually the size of the resolved test set, not the module"). This
-    # module has a focused suite that exercises the resolver and the generator
-    # directly; keep the pairing explicit and reviewable.
-    if module_path.as_posix() == "backtesting/symbol_history.py":
-        focused = tests / "unit" / "test_every_traded_symbol_has_a_long_history.py"
-        return [focused] if focused.exists() else []
+    explicit = _EXPLICIT_PAIRINGS.get(module_path.as_posix())
+    if explicit is not None:
+        return [path for name in explicit if (path := Path(name)).exists()]
 
     # CI excludes e2e and slow tests from its required coverage run. E2E files
     # mutate process-wide settings during collection, even when their tests are

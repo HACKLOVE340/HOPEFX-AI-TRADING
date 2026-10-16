@@ -34,7 +34,11 @@ an assertion that accepts either outcome is not measuring anything:
 - ``/api/journal/trades/{trade_id}`` — 404 for an unknown id (the read the page
   makes when a link is stale). Its positive path needs a ledger row; that is
   covered by the dev-stack probe rather than by a fixture written into a
-  developer's database.
+  developer's database. The *schema* is a different matter, and the fixture
+  below owns it: on a clean checkout nothing had migrated the SQLite file the
+  app's lazy ``SessionLocal`` resolves to, so the journal read failed inside
+  SQLAlchemy before any route logic ran — this test passed only when an earlier
+  run had left a migrated file behind (F-202).
 
 Unauthenticated access to all three is refused before any record logic runs.
 """
@@ -91,10 +95,67 @@ RECORD_ROUTES = [
 ]
 
 
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _bring_the_database_to_schema_head() -> None:
+    """Run the app's own startup migration against the app's own database.
+
+    This file asserts what a *resolving* route answers, so it must own the
+    schema it queries rather than inherit whatever an earlier test left in the
+    working tree. ``core.startup_factories._migrate_or_refuse`` is the operation
+    the app performs at startup; this is the same one, synchronously, against
+    the URL ``database.connection``'s lazy ``SessionLocal`` is bound to. It adds
+    no rows and does nothing to a database already at head.
+    """
+    import os as _os
+
+    from alembic import command as alembic_command
+    from alembic.config import Config as AlembicConfig
+    from alembic.runtime.migration import MigrationContext
+    from sqlalchemy import inspect
+
+    from database.connection import SessionLocal
+
+    session = SessionLocal()
+    try:
+        engine = session.get_bind()
+    finally:
+        session.close()
+
+    cfg = AlembicConfig(os.path.join(REPO_ROOT, "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", str(engine.url))
+    # alembic/env.py lets DATABASE_URL win over the ini, so the value the app is
+    # actually bound to is what has to be in the environment for this call.
+    previous = _os.environ.get("DATABASE_URL")
+    _os.environ["DATABASE_URL"] = str(engine.url)
+    try:
+        tables = set(inspect(engine).get_table_names())
+        with engine.connect() as conn:
+            revision = MigrationContext.configure(conn).get_current_revision()
+        if revision is None and {"users", "trade_journal"} <= tables:
+            # Built by `create_all()` — the documented dev/test path — so the
+            # objects are present but the revision is not. Stamping is what the
+            # startup path does "by content, not only by the version table".
+            alembic_command.stamp(cfg, "head")
+        else:
+            alembic_command.upgrade(cfg, "head")
+    finally:
+        if previous is None:
+            _os.environ.pop("DATABASE_URL", None)
+        else:
+            _os.environ["DATABASE_URL"] = previous
+
+
 @pytest.fixture(scope="module")
-def client():
+def client(_schema_is_at_head):
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(scope="module")
+def _schema_is_at_head():
+    _bring_the_database_to_schema_head()
 
 
 # ── the gate comes first ─────────────────────────────────────────────────────

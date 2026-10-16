@@ -1903,3 +1903,83 @@ A later run of the same sweep returned the *other* pre-existing red, which is wh
 a constant. **No gate was bypassed, no `--no-verify`, no `SKIP_COVERAGE_GATE`.** The repo has no `pre-commit` git hook
 installed in this clone (`ls .git/hooks/pre-commit` → not found), so the sweep above was run by hand and is the whole
 evidence for it.
+
+### 0.21 2026-10-16 checkpoint (twelfth) — the journal contract now holds on a clean checkout, and the two carried gate defects are closed
+
+**State at entry.** Branch `arena/340fc2bc-hopefx-ai-trading`, HEAD `5b21ab8` = remote tip at fetch time, tree dirty with
+two files of the F-203 repair. The pass opened by finishing that repair, then went after F-202 — and F-202 turned out to
+be mis-diagnosed in §0.20 in a way that changed the repair, so the diagnosis is corrected here and in `MC-22`.
+
+**F-202 was not a coin flip.** §0.20 read it as "order-dependent, roughly one run in two" and pointed at cross-test
+state inside one process. The variable is a **database file in the working tree**: with every `*.db` removed,
+`pytest tests/integration/test_record_routes_resolve.py` fails **every time, alone** (`1 failed, 6 passed`) with
+`sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) no such table: trade_journal`, and it passes whenever an
+earlier run has left a migrated file behind — which is why four consecutive gate re-runs all passed: each inherited the
+file the previous one had created. `MC-22` records the rule this adds (delete the suite's working-tree state and run the
+single file alone before blaming test order). Three defects were behind it:
+
+* `api/journal.py` could only see the "no session" half of an unusable database — `_get_db()` returned `None` for that,
+  which the module answers with `503 "Database unavailable"` — so a file that opens but has no schema raised inside the
+  read and escaped as a raw driver traceback (500). `_DbSession` now maps a fault that means *the store could not serve
+  the statement* onto that same 503 (logged, never returned: the driver text names tables and bound parameters), and
+  lets `IntegrityError` through untouched so the routes keep answering 404/422 for their own domain.
+* `/api/journal/export` selected from a table named `journal` that **no migration creates** and answered any read fault
+  with `entries = []`, so every export was a silently empty file. It now reads `trade_journal`, refuses with 503, and
+  takes its CSV header from `JournalEntry.model_fields` — the hardcoded list was the pre-F-49 shape, so symbol, side,
+  prices and size would have exported as empty cells even once the read worked.
+* `tests/integration/test_record_routes_resolve.py` did not own the schema it asserts against. `_schema_is_at_head`
+  now runs the app's own startup migration (`core.startup_factories._migrate_or_refuse`, via alembic against the URL
+  `database.connection`'s lazy `SessionLocal` is bound to, stamping when the objects exist without a revision) before
+  it asks a route anything.
+
+**F-203 closed.** The gate's three inline narrowings are one `_EXPLICIT_PAIRINGS` table;
+`ai/departments/__init__.py` pairs its eight focused suites and measures **94 % ≥ 80 %** (was `TIMED OUT` over 26–27
+files), `ai/hub/capabilities.py` **81 %**. `TestTheExplicitPairingsAreAPinnedList` pins the table **as data** — the
+tests import the gate, never match its source text, and strip `COV_CORE*`/`COVERAGE_*` from child environments
+(`tests/unit/test_coverage_gate_injections.py`: **24 passed in 6.36 s**).
+
+**F-204 was found by the live proof, and it is the pass's real catch.** Booting the stack (`bootstrap_dev.py`, uvicorn,
+and a Redis the sandbox did not have — `redislite`'s bundled `redis-server` 6.2.14, started with the generated
+`REDIS_PASSWORD`, because the auth dependency fails **closed** without a revocation store and that control was not
+touched) and then driving the journal over HTTP: `POST /api/journal/trades` for a plain note answered **500**, with the
+route's own log line `create_entry error: (sqlite3.IntegrityError) FOREIGN KEY constraint failed` naming a `trade_id`
+the route had *invented*. Invisible in tests because a `create_all()` database leaves SQLite's foreign-key enforcement
+**off** while the app turns it on (`database/connection.py:253`). Repaired (`trade_id = supplied or None`; the row's own
+`id` added to `JournalEntry` as the always-present key, which also restored the export's `id` column) and the unit
+fixture now enforces foreign keys and seeds the `users`/`trades` rows they require.
+
+**Evidence, exactly as run.**
+
+* Touched-area subset (4 files): **39 passed, 0 skipped** — was 1 failed on a clean tree.
+* The gate batch that blocked `api/trading.py` (the 50-file pairing): **1099 passed, 14 skipped, 0 failed**, run twice
+  (clean tree, then with the leftover migrated file) — and `scripts/pre_commit_coverage.py api/trading.py` → **RC=0**,
+  `DEBT 63 %` (the recorded, non-blocking line). `ai/departments/__init__.py` **94 %**: the F-203 timeout is gone.
+* `tests/unit/test_the_journal_can_store_and_return_an_entry.py` **13 passed** (4 new).
+* **Negative evidence at pristine `5b21ab8`** in a throwaway worktree: the same file alone on a clean tree fails with
+  `no such table: trade_journal` (`1 failed, 6 passed`), and the four new unit tests fail there (`_DbSession` absent ×3,
+  the export silently empty ×1).
+* **Live, over HTTP, on the booted stack** (login → JWT → real Redis-backed revocation check): `404 Journal entry not
+  found` for an unknown id, `200` export with the model's header, `401` anonymous, `201` create, the row present in the
+  list with its `id`, and the export carrying it (`1,,XAUUSD,BUY,…`) — 8 behaviours, all four repairs confirmed at the
+  network boundary rather than only through `TestClient`.
+* Instruments: `doc_metrics --check` 13 documents / 40 figures / **0 drifted**; `gate_evidence --check` **47 / 47
+  proven able to fail**; `REMAINING.md` **79 lines** (was 81) — **110 rows / 103 fixed / 7 not closed**; `ruff` clean
+  on every file touched.
+
+**Environment this pass left behind (for the next agent).** `.env` now exists (generated by `scripts/bootstrap_dev.py`,
+which also initialised `hopefx.db` and seeded the dev users); **Redis is running** on `:6379` from
+`.venv/lib/python3.11/site-packages/redislite/bin/redis-server /tmp/redis.conf` (mode 600, password = the generated
+`REDIS_PASSWORD`), and the API server is running on `:8000`; the kill switch is **not** latched (`kill_switch.flag`
+absent). The live proof left one clearly-labelled row in the dev journal
+(`notes = "F-202 live proof row — export must carry this text"`) — it is the evidence for the create path and can be
+deleted from the Journal page. `redislite` was installed from PyPI into `.venv`; it is a *test-environment* convenience,
+not a platform dependency, and nothing in the repository depends on it.
+
+**Still open, unchanged by this pass.** **F-201** (the shipped `advanced_oos.pkl` is 111.5 days old against a 30-day
+staleness gate, so the engine refuses to serve it and every signal here is a fallback) waits on the owner — no model was
+retrained or promoted and no gate weakened. The register's own list is untouched: **OPEN 2**
+(`BALANCE-SOURCE-SPLIT`, `DENSITY-CANNOT-REACH`), **PARTIAL 6**, **OWNER 5** (including `MODEL-166-DAYS-OLD`, which is
+the F-201 defect). Directive E items **3–6** remain the largest unstarted work (AI-hub intelligence grounded in the bops
+repo; the animated 3D background; narrative → computed display surfaces; every page to operating-system grade), along
+with the channel gateway and the connected-data assistant from §0.20. Frontend: `frontend/node_modules` is present but
+the **full vitest suite has still not been re-run** (~9 min); do not quote a suite-wide frontend number without it.

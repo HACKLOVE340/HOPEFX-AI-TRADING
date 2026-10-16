@@ -455,3 +455,96 @@ class TestTheCoverageBudgetIsBounded:
         result = gate.main(["mymod/thing.py", "mymod/second.py"])
 
         assert result == 1
+
+
+# ── the deliberate narrowings are a list, and both directions are failures ────
+
+
+def _pairing_table() -> dict[str, tuple[str, ...]]:
+    """The gate's narrowing table, imported rather than grep-ed out of its source.
+
+    A source-text assertion pins formatting, so it breaks when a comment moves —
+    `tests/unit/test_bug_fixes_session3.py` is the cautionary tale (F-191). The
+    table is data; read the data.
+    """
+    scripts = str(REPO / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import pre_commit_coverage  # the gate lives outside the importable package tree
+
+    return dict(pre_commit_coverage._EXPLICIT_PAIRINGS)
+
+
+class TestTheExplicitPairingsAreAPinnedList:
+    """Three modules are paired by hand instead of by the import graph (F-203).
+
+    The gate's own body used to hold these as inline `if` statements, which are
+    three things a later edit can delete without anything noticing. The failure
+    is silent in *both* directions, so both are asserted:
+
+    * a narrowing that disappears re-opens the timeout it was added to fix, and
+      blocks every commit touching a module it was fixed for;
+    * a *stale name* inside the table narrows the module to nothing, and the gate
+      then treats it as "no test file" — a gate that has quietly downgraded
+      itself to a skip, which is the dead-control shape this repository keeps
+      finding.
+    """
+
+    def test_the_table_is_exactly_these_three_modules(self) -> None:
+        assert set(_pairing_table()) == {
+            "ai/hub/capabilities.py",
+            "backtesting/symbol_history.py",
+            "ai/departments/__init__.py",
+        }
+
+    def test_every_named_suite_exists_in_this_repository(self) -> None:
+        """A name that no longer resolves narrows the module to nothing."""
+        named = [name for names in _pairing_table().values() for name in names]
+
+        assert named, "the table names no suites at all"
+        missing = [name for name in named if not (REPO / name).exists()]
+        assert not missing, f"the table names suites that do not exist: {missing}"
+
+    def test_no_narrowing_is_empty(self) -> None:
+        """An empty tuple is a narrowing to nothing wearing a table entry's clothes."""
+        empty = [module for module, names in _pairing_table().items() if not names]
+        assert not empty, f"these entries name no suite: {empty}"
+
+    def test_a_narrowed_module_pairs_with_its_focused_suites_only(self, project: Path) -> None:
+        """Behaviour, not just the table's text: the lookup is what runs."""
+        (project / "ai" / "departments").mkdir(parents=True)
+        (project / "ai" / "departments" / "__init__.py").write_text("", encoding="utf-8")
+        focused = project / "tests" / "unit" / "test_departments_cluster_a.py"
+        focused.write_text("def test_nothing():\n    assert True\n", encoding="utf-8")
+        # A file that merely imports the table, which is what the broad pairing
+        # used to drag in 26 of.
+        (project / "tests" / "unit" / "test_departments_cluster_c.py").write_text(
+            "def test_nothing():\n    assert True\n", encoding="utf-8"
+        )
+        unrelated = project / "tests" / "unit" / "test_unrelated_integration.py"
+        unrelated.write_text("import ai.departments\n\ndef test_row():\n    pass\n", encoding="utf-8")
+
+        # The environment must not carry pytest-cov's process-start hooks into
+        # the child: `COV_CORE_SOURCE` points at this repository, and the child
+        # runs inside a disposable one, so coverage fails to start and the import
+        # dies for a reason that has nothing to do with the pairing.
+        environment = {k: v for k, v in os.environ.items() if not k.startswith(("COV_CORE", "COVERAGE_"))}
+        result = subprocess.run(  # nosec B603 — fixed argument list, no shell
+            [
+                sys.executable,
+                "-c",
+                "import sys; sys.path.insert(0, 'scripts'); import pre_commit_coverage as g;"
+                "from pathlib import Path; print('\\n'.join(str(p) for p in"
+                " g._find_test_files(Path('ai/departments/__init__.py'))))",
+            ],
+            cwd=project,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+        )
+        assert result.returncode == 0, f"the pairing lookup failed: {result.stderr[-600:]}"
+        resolved = {Path(line).name for line in result.stdout.split()}
+
+        assert resolved == {"test_departments_cluster_a.py", "test_departments_cluster_c.py"}, resolved
+        assert "test_unrelated_integration.py" not in resolved, "the broad pairing came back"

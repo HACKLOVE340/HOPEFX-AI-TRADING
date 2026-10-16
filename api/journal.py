@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import logging
 import re
-import uuid
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -54,10 +53,57 @@ def _get_db():
     try:
         from database.connection import SessionLocal
 
-        return SessionLocal()
+        return _DbSession(SessionLocal())
     except Exception as exc:
         logger.warning("journal: DB unavailable: %s", exc)
         return None
+
+
+def _db_fault(exc: Exception) -> HTTPException:
+    """The module's answer when the database cannot serve a statement (F-202).
+
+    Deliberately generic: a driver message names tables, columns and bound
+    parameters, so it is logged, never returned. An ``IntegrityError`` is not
+    one of these — the statement ran and the constraints refused it — and is
+    re-raised untouched so the route answers for its own domain (404 for an
+    unknown trade, 422 for a malformed field).
+    """
+    logger.warning("journal: DB statement failed: %s", exc)
+    return HTTPException(status_code=503, detail="Database unavailable")
+
+
+class _DbSession:
+    """A session that reports an unusable database as the module's own 503.
+
+    SQLite opens lazily: an absent file, or a table the migration never ran,
+    raises at the *first statement* rather than when the session is created, so
+    ``_get_db()`` cannot see it. Without this wrapper every route below answers
+    a raw driver traceback (a 500) where the module already documents "Database
+    unavailable" for the case it *can* see — no session at all (F-202).
+    """
+
+    def __init__(self, session) -> None:
+        self._session = session
+
+    def __getattr__(self, name: str):
+        # Everything else — close(), rollback(), add() — is the real session's.
+        return getattr(self._session, name)
+
+    def execute(self, *args, **kwargs):
+        try:
+            return self._session.execute(*args, **kwargs)
+        except IntegrityError:
+            raise
+        except SQLAlchemyError as exc:
+            raise _db_fault(exc) from exc
+
+    def commit(self):
+        try:
+            return self._session.commit()
+        except IntegrityError:
+            raise
+        except SQLAlchemyError as exc:
+            raise _db_fault(exc) from exc
 
 
 EMOTION_TAGS = [
@@ -95,6 +141,15 @@ class JournalEntry(BaseModel):
     absent value as an em dash, and `followed_rules` distinguishes "did not
     record a self-assessment" from "recorded that the rules were followed".
     """
+
+    id: int | None = None
+    """The row's own identity, as the database assigned it.
+
+    Read-only, and the one key that is always present: `trade_id` addresses a
+    *trade* and is null for a standalone note — the column is a foreign key onto
+    `trades`, so a note cannot carry an invented one (F-204). A list consumer
+    keys rows by this; the drill-down link still uses `trade_id`, and the page
+    renders none when it is absent."""
 
     trade_id: str | None = None
     symbol: str | None = None
@@ -201,6 +256,7 @@ def _as_timestamp(value: str | None, field: str) -> datetime | None:
 
 
 from sqlalchemy import text as _text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -274,10 +330,18 @@ async def create_entry(
                         "trade first"
                     ),
                 )
-        entry.trade_id = supplied_trade_id or str(uuid.uuid4())
+        # A standalone note carries no trade id. The column is nullable by
+        # design — the model and the migration both say so — and the row is read
+        # back by `id`. Inventing a UUID here pointed the foreign key at a trade
+        # that does not exist, so the insert was refused with
+        # `FOREIGN KEY constraint failed` and the route answered a generic 500
+        # (F-204). It could not be seen from the unit suite because a database
+        # built by `create_all()` leaves SQLite's foreign-key enforcement off,
+        # which the app turns on; that suite now turns it on too.
+        entry.trade_id = supplied_trade_id or None
         entry.created_at = now.isoformat()
         entry.updated_at = now.isoformat()
-        db.execute(
+        result = db.execute(
             _text(
                 "INSERT INTO trade_journal "
                 "(user_id, trade_id, notes, tags, emotion, lessons_learned, screenshot_url, "
@@ -309,6 +373,11 @@ async def create_entry(
             },
         )
         db.commit()
+        # The created object is what the caller keeps, so it should carry the
+        # identity the list will show. SQLite reports it; PostgreSQL needs
+        # RETURNING and reports None, which reads as "not measured" rather than
+        # as a wrong number.
+        entry.id = getattr(result, "lastrowid", None)
         return entry
     except HTTPException:
         raise
@@ -641,14 +710,23 @@ async def export_journal(
 ):
     """Download all journal entries for the authenticated user."""
     db = _get_db()
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     try:
         rows = db.execute(
-            "SELECT * FROM journal WHERE user_id = :uid ORDER BY created_at DESC",
+            _text("SELECT * FROM trade_journal WHERE user_id = :uid ORDER BY created_at DESC"),
             {"uid": user.sub},
         ).fetchall()
-        entries = [_row_to_dict(dict(r)) for r in rows]
-    except Exception:
-        entries = []
+        entries = [_row_to_dict(r) for r in rows]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # A failed read is not an empty journal. This route used to answer the
+        # fault with `entries = []`, and to read a table named `journal` that
+        # no migration creates, so every export was a silent empty file — the
+        # one answer a reader cannot tell apart from a genuinely empty book
+        # (F-202). "Database unavailable" is the module's answer elsewhere.
+        raise _db_fault(exc) from exc
     finally:
         db.close()
 
@@ -662,34 +740,21 @@ async def export_journal(
             headers={"Content-Disposition": "attachment; filename=journal.json"},
         )
 
-    # CSV
-    if not entries:
-        csv_content = "id,trade_id,title,notes,tags,emotion,rating,pnl,created_at\n"
-    else:
-        buf = io.StringIO()
-        fieldnames = [
-            "id",
-            "trade_id",
-            "title",
-            "notes",
-            "tags",
-            "emotion",
-            "rating",
-            "pnl",
-            "setup_quality",
-            "lessons_learned",
-            "screenshot_url",
-            "created_at",
-            "updated_at",
-        ]
-        writer = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        for e in entries:
-            row = {k: e.get(k, "") for k in fieldnames}
-            if isinstance(row.get("tags"), list):
-                row["tags"] = ",".join(row["tags"])
-            writer.writerow(row)
-        csv_content = buf.getvalue()
+    # CSV — the header is the journal's own declared shape, so a column added
+    # to the model reaches the export without a second list to keep in step.
+    # The list that lived here had drifted into the pre-F-49 columns (`title`,
+    # `rating`, `setup_quality`), so every cell for symbol, side, prices, size
+    # and the trade timestamps would have exported empty (F-202).
+    fieldnames = list(JournalEntry.model_fields)
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
+    writer.writeheader()
+    for e in entries:
+        row = {k: e.get(k, "") for k in fieldnames}
+        if isinstance(row.get("tags"), list):
+            row["tags"] = ",".join(row["tags"])
+        writer.writerow(row)
+    csv_content = buf.getvalue()
 
     return StreamingResponse(
         io.BytesIO(csv_content.encode()),
