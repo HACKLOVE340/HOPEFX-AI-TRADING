@@ -14,6 +14,30 @@ unowned_count = 196
 known_duplicate_subjects = []
 
 [[document]]
+path = "docs/ai/REFERENCE_INTEGRATION_POLICY.md"
+tier = "T1"
+subject = "reference_integration_policy"
+owner = "hacklove340"
+state = "active"
+note = "The one maintained policy for the four external references (OpenTerminal, NautilusTrader, REA, Bops): pins, licences, boundaries, binding rules R-1..R-14, the executable capability wiring, freshness contract, troubleshooting and deferred queue. Referenced from AGENTS.md, CLAUDE.md, the handover and the standing directive."
+
+[[document]]
+path = "docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md"
+tier = "T2"
+subject = "openterminal_reference_review"
+owner = "hacklove340"
+state = "active"
+note = "Source review of OpenTerminal at aed097c680cd8ec1c391ae06966babe7d6d91fc6 plus the source-linked HOPEFX crosswalk: no component adopted, four measured gaps, six behaviours classified incompatible by design."
+
+[[document]]
+path = "docs/ai/NAUTILUS_TRADER_REFERENCE_REVIEW_2026-10-16.md"
+tier = "T2"
+subject = "nautilus_trader_reference_review"
+owner = "hacklove340"
+state = "active"
+note = "Source review of NautilusTrader at 5b88254a689a3f87bb538a576d4c03f1277ca78c, the measured Python 3.13-3.14 blocker for REF-01, LGPL-3.0-only obligations and the proposed first simulation experiment."
+
+[[document]]
 path = "docs/runbooks/shared-state-scale.md"
 tier = "T2"
 subject = "shared_state_scale_acceptance"
@@ -2362,6 +2386,14 @@ subject = "arena-standing-repair-directive-2026-10-16"
 owner = "hacklove340"
 state = "active"
 note = "Owner instruction to carry the complete application repair programme and unfinished AI Hub work forward alongside other jobs; references canonical registers and requires evidence before closure."
+
+[[document]]
+path = "docs/ai/MANIMGX_REFERENCE_REVIEW_2026-10-16.md"
+tier = "T1"
+subject = "manimgx-reference-review-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "Source review of the pinned ManimGX commit and its published 0.1.1 artifact: role as a renderer of already-verified evidence, what was not established (no install, render or device test), the licence discrepancy between its README and manifest, and the measured Python >=3.13 blocker."
 
 [[document]]
 path = "docs/audit/DASHBOARD_50_PRODUCT_RESEARCH_2026-10-16.md"

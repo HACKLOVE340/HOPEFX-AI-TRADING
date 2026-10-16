@@ -1732,3 +1732,97 @@ app's own password → uvicorn :8000 → admin/trader logins):
   `{"allowed": true, "runnable": false, "runnable_detail": "handler_release_absent;
   security_review_pending…"}`, and `/api/ai-core/jobs/catalog` **503 with an actionable detail**
   (`set AI_JOB_RUNNER_URL … Nothing was dispatched.`) rather than an invented catalogue.
+
+---
+
+## Reference-integration queue (added 2026-10-16) — deferred under the feature freeze
+
+Policy: `docs/ai/REFERENCE_INTEGRATION_POLICY.md`. Reviews: `docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md`,
+`docs/ai/NAUTILUS_TRADER_REFERENCE_REVIEW_2026-10-16.md`, `docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md`.
+Nothing in this section is authorized work. Each item exists so that a later pass does not have to
+rediscover the measurement, and each names what would have to be true before it may start.
+
+### REF-01 — NautilusTrader simulation worker for one existing accounting/replay defect — **BLOCKED**
+
+* **Location:** `/home/user/refs/nautilus_trader` @ `5b88254a689a3f87bb538a576d4c03f1277ca78c`; proposed
+  home is a separate environment, with typed jobs only through `ai/tools/bus.py` + `ai/job_runner_client.py`.
+* **Defect it would repair:** one current paper/replay accounting defect (candidate: fill/balance and
+  position-transition reconciliation on the Replay path), compared against an independent engine rather
+  than against a second reading of the same code.
+* **Reproduction / what was measured:** the pinned `python/pyproject.toml` declares `version = "2.0.0rc8"`,
+  `requires-python = ">=3.13,<3.15"`, `license = "LGPL-3.0-only"`; `crates/backtest/src/engine.rs` and
+  `result.rs` exist and `MIGRATION_V2.md` warns that v1/v2 share an import name with different APIs. This
+  environment has **Python 3.11.2 only** (`/usr/bin/python3.11`), so no install is possible here, and v1
+  is not a substitute.
+* **Blocker:** a separate Python 3.13–3.14 interpreter and a separate environment; plus verification that
+  a wheel exists for it with a recorded hash and platform (a source manifest version is not proof of a
+  published artifact). HOPEFX's interpreter must not change for this.
+* **Acceptance checks:** published artifact + hash verified; the hand-computed fixture (initial balance →
+  entry → quote move → partial close → full close) run through both engines; normalized event sequences
+  and economic results compared with stated tolerances and a reproducibility hash; `XAUUSD` confirmed to
+  mean the intended spot/CFD contract; HOPEFX UI updates and restart recovery proven separately.
+* **Next action:** when an interpreter is available, verify the artifact, then write the fixture test
+  before touching any integration. No live execution client, no broker credentials, no engine replacement.
+
+### REF-02 — OpenTerminal-derived market-research capability with a freshness envelope — **deferred**
+
+* **Location:** `docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md` crosswalk; the typed tool would live
+  with the other hub tools and be registered through the table in `ai/departments/__init__.py`.
+* **Gap:** macro research is reachable by API (`/api/data-layer/macro`) but not as a typed agent tool
+  returning the provenance envelope (policy R-3/R-4).
+* **Blocker:** none technical; it is new capability and the freeze defers it. It would also need an
+  entitlement decision (R-7) before any third-party feed is relied on.
+* **Acceptance checks:** validated arguments, configured destination, bounded requests with rate limits,
+  retries, total deadline and cancellation; audit id recorded; an outage visible in agent output and UI;
+  an unknown timestamp reported as unknown.
+
+### REF-03 — Durable per-feed provider health — **deferred**
+
+* **Location:** `docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md`; OpenTerminal's
+  `server/src/providers/registry.ts` keeps latency/failure statistics in process memory.
+* **Gap:** a per-feed, durable latency/failure surface was not established on this branch; in-process
+  statistics reset on restart and would be misleading if surfaced as-is.
+* **Acceptance checks:** durability across restart, honest "unknown" before a feed has been observed, and
+  a UI that distinguishes a provider outage from an empty result.
+
+### REF-04 — Screener, heatmap, options and insider research panes — **deferred**
+
+* **Location:** crosswalk in `docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md`.
+* **Measured gap:** HOPEFX's live route surface has **no** `/api/**` route matching `screener`, `heatmap`,
+  `options` or `insider` (measured against `GET /openapi.json` on the running stack).
+* **Blocker:** a data entitlement for each (R-7); nothing may be built on an indicative proxy presented
+  as execution-grade (R-6).
+* **Acceptance checks:** an entitled source, the R-3 envelope, and a page that states its provenance.
+
+### REF-06 — ManimGX render worker for an existing visual requirement — **BLOCKED (and not yet justified)**
+
+**Location.** Assessment: `docs/ai/MANIMGX_REFERENCE_REVIEW_2026-10-16.md`. Pin:
+`cfd33af5aa7cc0d6aa7dfe13919744e2124629dc` (v0.1.1). Policy: R-15..R-18 in
+`docs/ai/REFERENCE_INTEGRATION_POLICY.md`.
+
+**Defect / gap.** HOPEFX explains trading events with charts, tables and records, not with rendered
+animation. That is not currently a defect: no open acceptance item needs animation to be correct.
+
+**Reproduction of the blockers (measured, not assumed).** `pip install manimgx` cannot succeed here:
+PyPI publishes only `cp313-abi3` wheels and the sdist declares `Requires-Python >=3.13`, while this
+environment provides **3.11.2** — the same blocker as REF-01. Separately, the official documentation
+site (`manimgx.academa.ai`, including `llms.txt`) is outside the reviewing sandbox's egress allowlist.
+
+**Blocker.** A Python 3.13+ interpreter in a **separate** environment (never HOPEFX's own), plus an
+existing visual acceptance requirement worth the ~26 MB browser payload and the WebGPU feature checks.
+
+**Acceptance checks if it is ever unblocked.** Renders from reviewed templates only; every label read
+from a recorded trace with run ID, dataset hash and replay/snapshot status; playback mutates nothing;
+silent rendering works without any third-party credential; the artifact's notices recorded before
+distribution; tenant isolation and cancellation proven through the job runner like any other job.
+
+**Next action.** None under the feature freeze. Re-read the review and the pin before any work starts;
+do not install it into the HOPEFX interpreter.
+
+### REF-05 — Bops-informed takeover/handback protocol for long-running workers — **deferred**
+
+* **Location:** `docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md` (BP-02/BP-10).
+* **Constraint:** Bops is FSL-1.1-ALv2 (competing-product/service restrictions). Behaviour is
+  reimplemented independently; no restricted implementation is copied (policy table + R-13).
+* **Acceptance checks:** observe/pause/takeover/resume with agent input locked during human ownership,
+  disconnect/reconnect and stale-session handling, and no competing orchestration stack.

@@ -4,6 +4,8 @@ Guidance for Claude Code (and other AI assistants) working in this repository.
 
 This file is intentionally short. The authoritative, detailed guides are:
 
+- **[docs/ai/REFERENCE_INTEGRATION_POLICY.md](docs/ai/REFERENCE_INTEGRATION_POLICY.md)** — the one policy for the five external references (OpenTerminal, NautilusTrader, ManimGX, REA, Bops): pins,
+  licences, agent rules, capability wiring, freshness limits, troubleshooting.
 - **[AGENTS.md](AGENTS.md)** — full agent guide: layout, conventions, testing, ML, workflows.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — canonical module map, key entry points, env flags.
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** — contribution workflow.

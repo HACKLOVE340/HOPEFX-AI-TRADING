@@ -219,3 +219,14 @@ Issue #387 now has a tested patch at `audit-2026-10/patches/issue-387-replay.pat
 Correction to the initial handoff: creation errors already have visible inline text through createMut.isError; the repair adds role=alert for announcement, rather than inventing a second creation-error display.
 Executed in a focused source snapshot with pinned npm dependencies and mocked API boundaries: before repair 6 failed / 12 passed; after repair 18 passed, including the existing 11-case replay suite and seven new cases. Patch reverse-application check passed.
 This is a PATCH ARTIFACT, not an applied production repair. Full repository typecheck/build, hooks, backend/browser runtime and CI remain unverified. The continuing agent must inspect current source, apply the patch if still appropriate, run full relevant checks, reconcile documentation and commit/push the actual repair. Do not mark aggregate F-35/F-37 closed from this slice.
+
+---
+
+## Reference-integration policy (added 2026-10-16)
+
+The five external references this directive's §2 and §4 govern — OpenTerminal, NautilusTrader,
+ManimGX, REA and Bops — are now covered by **one** maintained policy: `docs/ai/REFERENCE_INTEGRATION_POLICY.md`. It holds
+the pinned commits, licences, roles, boundaries, the binding rules R-1..R-18, the executable capability
+wiring (department table → registry → ToolBus → invariant gate), the freshness contract, the
+troubleshooting table, the verification map and the deferred work. That file is the single copy; this
+directive points at it rather than restating it.

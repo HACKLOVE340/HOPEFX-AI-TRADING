@@ -4,6 +4,21 @@ Agent and AI-assistant guidance for this repository.
 
 ---
 
+## Reference-integration policy (read before using any external reference)
+
+Five external repositories are used as references for repairs on this project: **OpenTerminal**,
+**NautilusTrader**, **ManimGX**, **REA** and **Bops**. Their roles, pinned commits, licences, boundaries, the
+binding rules for every agent (typed tools only, no arbitrary URLs, freshness envelopes, `GLD` is not
+`XAUUSD`, no shared-secret tenancy, no ledger/gateway replacement), the executable capability-policy
+wiring and the troubleshooting table all live in **one** maintained policy:
+
+> **[docs/ai/REFERENCE_INTEGRATION_POLICY.md](docs/ai/REFERENCE_INTEGRATION_POLICY.md)**
+
+Do not restate its rules elsewhere — link to it. The pins are kept outside the repository under
+`/home/user/refs/`; no third-party source is vendored here.
+
+---
+
 ## Project Overview
 
 HOPEFX is a Python/FastAPI + React/Vite AI trading platform for XAUUSD (gold).

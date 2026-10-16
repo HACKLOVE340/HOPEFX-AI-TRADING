@@ -2263,3 +2263,247 @@ primary control navigates away, or whose mutation failures are invisible), drive
 exist rather than by a new survey. F-207's selection rule is the next financial-correctness item after that, and it
 is held back only because changing what every unpinned job reads deserves its own checkpoint. Directive E items 3–6
 and the A–H workstreams stay preserved in the backlog, unstarted, per the freeze.
+
+---
+
+### 0.25 2026-10-16 checkpoint (sixteenth) — the capability policy now applies to every agent, nine unchartable instruments are fixed, and the five references are one documented policy
+
+Branch `arena/340fc2bc-hopefx-ai-trading`, from `227163a3f`. **Read
+`docs/ai/REFERENCE_INTEGRATION_POLICY.md` first** — it is the single policy for the four external
+references (OpenTerminal, NautilusTrader, REA, Bops): pins, licences, boundaries, the binding rules
+R-1..R-14, the executable capability wiring, the freshness contract, troubleshooting and the deferred
+queue. This checkpoint records what changed on top of it; the policy records what the rules are.
+
+#### 1. The capability policy applies to every agent (owner directive §3) — FIXED
+
+**Measured first, not assumed.** The agent surface was inventoried from the running table: **13
+departments · 22 agents · 45 actions** (13 of them with no handler). `Department.agents` was read by
+exactly two things — `as_dict()` and two tests. It was a label. There was **no agent-level authorization
+anywhere**: any agent could call any tool its *operator* was permitted, and `enforce_agent_action` had
+no caller under `ai/` or `core/` at all.
+
+**Built as one decision with two axes, never a second authority.** `ToolPermissionRegistry` gained
+`agent_grants=`/`department_grants=` as constructor arguments and one `review(…, agent=, department=)`
+branch; `ai/departments/__init__.py` derives both from the same table
+(`agent_capabilities()` → `department_capabilities()`), and `permission_registry()` passes them.
+`ToolBus.invoke(agent=, department=)` threads the identity through both gates and into every audit
+record. Consequences, all measured: `Execution Agent` → 6 `markets_execution.*` tools; `Compliance
+Guard` → 4 `risk_compliance.*`; `Chat Assistant` → 6 `assistant.*`; unknown agent →
+`agent_not_provisioned` **with an empty catalogue**; known-but-ungranted → `tool_not_granted_to_agent`;
+empty name → `agent_not_named`; an agent declared in two departments → `ValueError` (union refused).
+**58 of 58 registered tools are now held by at least one agent, with zero orphans.**
+
+**Two defects were found by building it, and both are filed and repaired.**
+
+* **F-210 (row 115) — the constitutional gate could not fail.** `ai/tools/bus.py` built the
+  `enforce_agent_action` request as `"allowed_actions": set(allowed_actions or ())` — **the caller's own
+  parameter** — while the server-derived `_Registered.allowed_actions` went along only as
+  `allowed_tools`. `verify_agent_action_authorized(action, allowed_actions)` therefore compared the
+  requested action against a set containing exactly that action. All four production call sites did it:
+  `api/ai_core_actions.py` (the tool name came from the **HTTP request**), `ai/agent/loop.py` (the action
+  came from the **model's plan**), and `ai/agent/runtime.py` twice. Every passing invocation in
+  `tests/unit/test_ai_tool_bus.py` passed `allowed_actions={the tool it wanted}`, and the two tests that
+  passed an empty set — including the one whose whole purpose was to prove the gate is reached — passed
+  **vacuously**, proving the opposite of their own docstrings. Repaired by deriving the grant server-side
+  (agent → department → the tool's own registration, and `{}` for an identity the registry does not know,
+  so it fails closed) and updating all four call sites: the loop and runtime name their **department**
+  (which is what an `Assignment` actually knows), and the read-only operator surface passes no grant at
+  all. `allowed_actions` remains in the signature — callers pass it — but it is deliberately not
+  authority, exactly as `approved=True` already is in the same registry. The three tests that encoded the
+  defect were rewritten to attribute the call instead of supplying their own permission.
+* **F-211 (row 116) — the derivation orphaned 13 tools.** `recall_memory` actions are built in
+  `_MEMORY_ACTIONS` from the **keys** of `DEPARTMENTS` rather than declared in `department.actions`, so a
+  grant derived from `actions` alone left all thirteen registered, permitted, advertised on the
+  department surface, and reachable by **no agent**. Not an exploit before this pass (the axis did not
+  exist), but the exact shape the axis exists to prevent. Repaired by unioning the department's memory
+  action into its grant; `department_capabilities()` is computed **from** `agent_capabilities()` so the
+  coarse identity is the union of the fine ones by construction.
+
+**Evidence.** `tests/unit/test_every_agent_inherits_the_policy.py` **16 passed** (provisioning, future
+agents via an injected department, least privilege, refusal attribution, the matrix, catalogue ↔
+enforcement agreement); `tests/unit/test_ai_tool_bus.py` **15 passed**; the loop, runtime, orchestrator
+and governed-action suites re-run green. The `place_order` behaviour is unchanged where it matters: the
+Execution Agent that *holds* it is still refused `human_approval_required`, asserted in the new suite.
+
+#### 2. Nine instruments the terminal offered were refused by the gate — FIXED
+
+**F-212 (row 117), measured live.** After the owner's "every page offers every traded symbol" change
+(`b3e9ed408`), `GET /api/trading/symbols` answers **17** instruments while
+`api/auth.py::DEFAULT_ALLOWED_SYMBOLS` still held the original **eight** — and `.env.example` with it.
+Served live: `XAGUSD, NZDUSD, USDCAD, US30, US500, NAS100, USOIL, UKOIL, XPTUSD` → **400** "not in the
+permitted instrument list" from `/api/trading/ohlcv/{symbol}` *and* from order entry (same
+`validate_order_symbol`), against the other eight → **503** "No real OHLCV data available", which is the
+honest outage. This is the ETHUSD divergence the allowlist test's own docstring describes, nine times
+over.
+
+Repaired structurally rather than by editing the number: the instrument table moved to
+`api/symbol_catalogue.py` — a module neither side owns, importing nothing — `api/trading.py` imports it
+as `_SYMBOL_CATALOGUE` so its three readers are untouched, and the allowlist default is now
+`",".join(SYMBOL_CATALOGUE)`. `.env.example` carries the seventeen. The env var still narrows the set;
+it can no longer disagree with the platform. Verified: the moved table is byte-identical to the old one
+(parsed-dict comparison), and the test-level red proof is exact — with the source of truth re-pointed
+and the old default in place, `test_instrument_allowlist_agrees.py` failed on **exactly those 9**
+symbols and passed the other 13 parameters; after the repair, **22 passed**. New
+`tests/unit/test_symbol_catalogue.py` (**9 passed**) pins both directions, the identity of the imported
+table, the absence of a re-typed literal, and frontend/server agreement.
+
+**F-213 (row 118) — why nobody saw it.** `pytest tests/unit` did not fail one test; it **aborted
+collection**: `test_instrument_allowlist_agrees.py` parsed `const SYMBOLS = […]` from `Trading.tsx`, the
+owner's commit deleted that array, and because the parse happens inside a `parametrize` decorator the
+`assert` fired **at import**. One error, zero results from the whole directory. That is how a
+nine-symbol user-facing divergence sat behind a green-looking targeted run. Repaired by reading the
+shared catalogue and asserting the page still consumes the hook — and the full suite is now run with
+`--continue-on-collection-errors` so no single stale file can hide the rest again.
+
+#### 3. The four references are one documented policy (owner §2, §4, §4A, §7)
+
+* **`docs/ai/REFERENCE_INTEGRATION_POLICY.md`** — the single entry point: the four pins with licences
+  and boundaries, evidence vocabulary (advertised / source-confirmed / test-proven / runtime-proven /
+  not established), binding rules **R-1..R-14** (typed tools only and no arbitrary URLs; a freshness
+  envelope for every observation; a declared maximum usable age; an outage that is visible; `GLD` is not
+  `XAUUSD`; code permission ≠ data entitlement; no shared-secret tenancy; no replacement of the ledger,
+  broker or gateway; isolated non-authoritative simulation workers; approved artifacts only; external
+  text as untrusted data; no competing orchestration stack), the executable wiring chain with file:line
+  references, the capability-matrix fields (including the ones named **unstated** rather than guessed),
+  the freshness contract, a troubleshooting table and the verification map.
+* **`docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md`** — the pinned review plus the source-linked
+  **crosswalk**. Verified in source: 15 widget types; 1,000/1,000 cache bounds with **no age limit, no
+  stale flag, no background revalidation** (stale-on-error, not stale-while-revalidate); honest
+  `GLD`/`UUP` proxy labels; `routes/ai.ts` a single Anthropic POST with **no `tools`**; shared-secret
+  route auth with a localhost default; SQLite `REAL` manual portfolio. Crosswalk outcome: **no
+  component adopted**; charts, watchlist, news, calendar, sentiment and research are already **existing**
+  in HOPEFX, macro tooling and provider health are **partial**, screener/heatmap/options/insider are
+  **missing** (measured: no `/api/**` route matches them), and the workspace, cache behaviour, AI stack,
+  portfolio tracker, shared-secret auth and Next/Express stack are **incompatible by design** so they
+  cannot be absorbed by accident.
+* **`docs/ai/NAUTILUS_TRADER_REFERENCE_REVIEW_2026-10-16.md`** — pinned at
+  `5b88254a689a3f87bb538a576d4c03f1277ca78c`; verified in source: `2.0.0rc8`, `>=3.13,<3.15`,
+  **LGPL-3.0-only**, `engine.rs`/`result.rs` present, `MIGRATION_V2.md` (v1/v2 share an import name,
+  different APIs), 19 adapters including `sandbox` (**no OANDA and no MT5 anywhere in the source**, and
+  none in the integration docs), and its own README line 152 putting dashboards, distributed
+  orchestration and AI/ML out of scope. **The measured blocker: this environment has Python 3.11.2
+  only** (`/usr/bin/python3.11`), so v2 cannot be installed here and v1 is not a substitute — recorded
+  as REF-01's blocker, not as a reason to change HOPEFX's interpreter. LGPL is not MIT: the notice,
+  source-availability and relinking questions are recorded for the distribution model, and no code has
+  been linked.
+* **Discoverability, because markdown alone proves nothing.** `AGENTS.md`, `CLAUDE.md`, this handover
+  and the standing directive all point at the one policy; `tests/unit/test_the_reference_policy_is_wired.py`
+  (**16 passed** after the wiring; the fifth pin added a parametrised case) asserts that, asserts each pin appears in the policy, asserts the
+  registry carries both identity axes, asserts **no registered action is held by no agent** (F-211's
+  guard), asserts the bus no longer builds the constitutional request from the caller's parameter
+  (F-210's guard, as source truth), asserts no production caller passes `allowed_actions={…}`, and
+  asserts the deferred items exist in the canonical backlog rather than as TODOs.
+* **Deferred, in the canonical tracker** (`audit-2026-10/IMPLEMENTATION-BACKLOG.md` §
+  *reference-integration queue*): REF-01 NautilusTrader simulation worker (blocked, with its acceptance
+  checks and next action), REF-02 market-research tool with a freshness envelope, REF-03 durable
+  per-feed provider health, REF-04 screener/heatmap/options/insider (needs entitlement), REF-05
+  Bops-informed takeover protocol (reimplement, FSL forbids copying), **REF-06 ManimGX render worker**
+  (blocked: published wheels are `cp313-abi3`/`>=3.13` and this box runs 3.11.2; and no open acceptance
+  item needs animation). None is authorized work.
+
+#### 4. Checks actually run in this pass (commands and outcomes, not claims)
+
+| Command | Outcome |
+|---|---|
+| `.venv/bin/python -m pytest tests/unit/test_every_agent_inherits_the_policy.py -q` | **16 passed** |
+| `.venv/bin/python -m pytest tests/unit/test_ai_tool_bus.py -q` | **15 passed** |
+| `.venv/bin/python -m pytest tests/unit/test_orchestration_does_not_starve_or_reorder.py -q` | **35 passed** (its fake bus demanded the old caller-supplied grant; corrected to the real contract and to assert the department) |
+| `.venv/bin/python -m pytest tests/unit/test_instrument_allowlist_agrees.py -q` | **9 failed / 13 passed** before the repair (red proof), **22 passed** after |
+| `.venv/bin/python -m pytest tests/unit/test_symbol_catalogue.py -q` | **9 passed** |
+| `.venv/bin/python -m pytest tests/unit/test_the_reference_policy_is_wired.py -q` | **15 passed** |
+| `.venv/bin/ruff check` on every touched file | clean |
+| live `GET /api/trading/ohlcv/{symbol}` for all 17 | 8 → 503 (honest outage), 9 → 400 before the repair (evidence on row 117) |
+| catalogue move integrity | parsed-dict comparison before/after: **identical**, 17 instruments |
+
+Not run, and not claimed: a live server restart to see the corrected allowlist answer on the running
+stack (the change is in the tree, the process still holds the old value) — that is the first item below.
+A full `tests/unit` run was started and then **stopped deliberately**: the tree changed under it, so its
+result would have described a tree that no longer existed. The per-module coverage gate runs in the table
+below are what replaced it, and a clean full-suite run on a frozen tree is the second item below.
+
+#### 4b. The coverage gate was failing five modules on the pushed tip — FIXED (F-214, row 119)
+
+Committing the work above failed the repository's per-module coverage gate, and the honest reading of that
+was not "try again": measured in a **worktree of `227163a3f`** so the tree under test was not the tree being
+changed, the gate could not produce a number for `ai/tools/bus.py` (TIMED OUT, 13 paired files),
+`core/ai_tool_permissions.py` (TIMED OUT, 20 files) or `ai/agent/loop.py` (TIMED OUT, 6 files), and measured
+`api/ai_core_actions.py` at 79.51 % and `ai/agent/runtime.py` at 77.21 % against the 80 % floor. **All five
+were red on the pushed tip**, before any change in this checkpoint.
+
+Two measured mechanisms, not guesses. The import scan over-collects — `ai/tools/bus.py` resolves to 14 test
+files because most of the AI suite mentions it — and the timeout formula `max(60, min(180, 10 × files))` is
+too small for a *focused* set whose tests are inherently slow: `ai/agent/loop.py`'s two-file set needs **96 s**
+because it is testing deadlines and cut-offs. The uncovered lines were not filler either:
+`api/ai_core_actions.py` had never executed its whole `/explanation` route (including the 400/429/503
+refusals), its review-task listing, or the governance record written when a human rejects a proposal.
+
+**Three repairs, none of which moves the threshold and none of which skips a module.** The pairings are
+narrowed by `_EXPLICIT_PAIRINGS` to the files whose assertions are *about* each module; the per-module budget
+becomes a 120 s floor with a bounded 30 s-per-file extension to a 300 s ceiling (the total hook budget is
+unchanged); the uncovered behaviour gets real tests — `tests/unit/test_ai_core_governed_action_paths.py`
+(**12 passed**) and `tests/unit/test_runtime_refusals_and_deadlines.py` (**27 passed**) — and the department
+axis and approval branches this pass added to `core/ai_tool_permissions.py` were themselves uncovered, now
+tested in `test_every_agent_inherits_the_policy.py` (**26 passed**).
+
+Measured after the repair, with the gate's own command: `ai/tools/bus.py` **87 %**,
+`core/ai_tool_permissions.py` **82 %**, `ai/agent/loop.py` **97 %**, `api/ai_core_actions.py` **100 %**,
+`ai/agent/runtime.py` **92 %**, `ai/departments/__init__.py` **83 %** — six OK.
+
+**One regression the repair exposed, reported because it was mine:** with the loop no longer passing
+`allowed_actions`, `tests/unit/test_agentic_converse_loop.py` failed 4 of 11 (HEAD: 11 passed) against a fake
+bus that demanded the caller's own permission — the same pattern as the orchestrator double. The production
+path was verified correct (`run_loop(department="assistant")` → `permission_granted`, and the assistant's
+seven tools are granted to that department); the double was asserting the defect. Corrected: 11 passed. A
+sweep of every other test touching the bus and the permission registry — 12 files, **222 passed** — found no
+further fallout.
+
+#### 4c. The fifth reference — ManimGX (assessment only, deferred)
+
+The owner's newest message adds **ManimGX** to the reference set. Assessed the way the others were:
+pinned, read at that commit, and recorded with the boundary and the limits of the review —
+`docs/ai/MANIMGX_REFERENCE_REVIEW_2026-10-16.md`, plus R-15..R-18 in the one policy.
+
+* **Pin and artifact, both verified outside the review's prose.** Commit
+  `cfd33af5aa7cc0d6aa7dfe13919744e2124629dc` (2026-10-15, GitHub reports the signature *unverified*), and
+  the published artifact: PyPI `manimgx` **0.1.1**, seven files — `cp313-abi3` wheels for macOS 11+
+  (arm64/x86_64), manylinux_2_28 (aarch64/x86_64), Windows amd64, `pyemscripten_2026_0_wasm32`, and an
+  sdist — every one declaring `Requires-Python >=3.13`.
+* **The blocker is the same measured one as REF-01**: this environment has Python 3.11.2 only, and an
+  `abi3` wheel tagged `cp313` is not importable from it. Separate environment or nothing; HOPEFX's
+  interpreter is not touched.
+* **A licence discrepancy worth recording rather than smoothing over.** The project's own README says
+  its native wheels "include x264 and are GPL-3.0-or-later as a whole"; the pinned `pyproject.toml`
+  carries a long aggregated `AND` expression naming many terms. Those are not the same statement, the
+  browser bundle is a different artifact again, and nothing here is a licence opinion — the review says
+  exactly that, and R-18 requires the exact artifact's notices to be recorded before any distribution.
+* **What was not done, stated plainly**: no install, no render, no benchmark, no device test, and the
+  official documentation site (`manimgx.academa.ai`, including its `llms.txt`) is outside this sandbox's
+  egress allowlist — so the review rests on the pinned repository, its READMEs and package metadata.
+* **Rules the reference adds anyway**: a scene *is* Python execution, so it runs from reviewed templates
+  with validated data under the existing sandbox and job controls (R-15); rendered numbers must be read
+  from a recorded, already-verified trace and playback must mutate nothing (R-16); the documented
+  default voice calls a paid external service, so voice stays behind existing provider controls and
+  silent rendering must work without it (R-17); and artifact/licence notices are recorded before
+  shipping (R-18).
+* **Deferred, not started**: `REF-06` in the canonical backlog, with its measured blockers, acceptance
+  checks and next action. No open acceptance item needs animation to be correct — F-207's OHLC
+  violations and the replay/accounting comparison are data-truth repairs, and a picture of a wrong
+  number is still wrong.
+
+#### 5. Next unblocked work
+
+1. **Push the three commits and verify the remote SHA** (`git ls-remote`), then **restart the API and
+   confirm the nine previously-refused symbols answer 503 (no data) instead of 400** — the allowlist
+   repair is verified at test level and in-process, not yet on the running process.
+2. **Finish the full `tests/unit` sweep on this tree** (`--continue-on-collection-errors`) and report its
+   actual result. The earlier attempt was stopped deliberately when the tree changed under it; its log
+   describes a tree that no longer exists and must not be cited.
+3. **Frontend and end-to-end proof** for the touched surfaces: `tsc`/`eslint`, then §6's
+   request → execution → display → verification chain on the running stack.
+4. Directive E items 3–6 remain the largest unstarted block; F-35 and F-207 remain OPEN as recorded.
+
+1. **Restart the API and confirm the nine symbols now answer 503 (no data) instead of 400** — the
+   allowlist repair is verified at test level and in-process, not yet on the running process.
+2. Finish the full `tests/unit` sweep on this tree and report its actual result.
+3. `docs/REGISTRY.toml` entries for the three new documents, and the registered-doc checks.
+4. Directive E items 3–6 remain the largest unstarted block; F-35 and F-207 remain OPEN as recorded.
