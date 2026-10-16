@@ -175,10 +175,21 @@ def no_store(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def the_store(monkeypatch: pytest.MonkeyPatch):
-    """A working store, so the same endpoints can be shown to still work."""
+    """A working store, so the same endpoints can be shown to still work.
+
+    A fakeredis **subclass claiming the `redis` package** — the same device, for the same reason, as
+    `tests/unit/test_an_incident_is_not_an_empty_store.py::ConnectedStore`: `is_redis_substitute()`
+    decides by where the class comes from, the readers refuse the genuine in-process substitute (an
+    absence read out of it is not a measurement), and this fixture is about what a reader does with a
+    store that *did* answer. The substitute refusal itself is pinned in its own file.
+    """
+
+    class _ConnectedFakeredis(fakeredis.FakeRedis):
+        __module__ = "redis"
+
     from cache import redis_client
 
-    client = fakeredis.FakeRedis(decode_responses=True)
+    client = _ConnectedFakeredis(decode_responses=True)
     monkeypatch.setattr(redis_client, "get_sync_redis_client", lambda *a, **k: client)
     return client
 

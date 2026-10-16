@@ -141,7 +141,8 @@ section is marked **FIXED 2026-10-15**. Evidence: `evidence/wp10-saved-views-ui.
 
 1. **8 register rows not closed** (live register 94 · 86 · 7 · 1 · 0) — F-79 (open workstream: the
    unreferenced write routes are measured, not yet behaviour-audited) and seven `confirmed` rows
-   with an owner-set queue order: **F-34 → F-50 → F-35 → F-37**, then F-79, F-41/F-40, F-36.
+   with an owner-set queue order: **F-34 — landed §0.13 → F-50 — landed §0.16 and §0.17 → F-35 →
+   F-37**, then F-79, F-41/F-40, F-36.
    Details and Class cells: `REMAINING.md` fix-list. (F-111 closed 2026-10-15 — §0.5.9.)
 2. **20 backlog sections with no FIXED marker** (`REMAINING.md` lists them) — each is
    built-and-unverdicted, approved-and-unbuilt, or an owed reconciliation. (WP-10 took the marker
@@ -1130,6 +1131,163 @@ still fails would just be disabled. Then the owner's queue continues: **F-35**, 
 F-36.
 
 ---
+
+### 0.17 2026-10-16 checkpoint (eighth) — the readers stopped answering "none", and the gate that says so can refuse
+
+**F-50 is closed, both halves.** §0.16 landed the 21 controls that reported `ok: true` with nothing
+written. This one lands the other direction, which the census had left named-but-open: six loaders and
+five savers in `api/superadmin/` acquired the client *themselves*, so `[]` meant both *the store answered
+and holds none* and *the store never answered* — and `delete_report` plus the three whitelabel GETs turned
+the second fact into **404 "not found"**, the report download into **404 "Report not found"** and the
+remediation log into `total: 0`, *no remediation has ever been taken*, on a page whose purpose is incident
+review.
+
+`api/superadmin/_store.py` gained `read_json_list`, `read_text_value` (the generated CSVs are text, not
+JSON) and `write_json_list`; they answer **the reading and the reason**, and the reason vocabulary is
+WP-12's (`redis_unreachable` / `redis_not_configured` / `redis_substitute_not_connected` /
+`{what}_store_unreadable` / `{what}_store_not_a_list`, surfaced as `availability`, `measurement_status`,
+`unavailable_reason`, `total_unfiltered: None`). Three shapes were chosen per route and each is the
+repair, not a detail:
+
+* **a read whose whole answer is a measurement is 503 with the reason** (`store_unreadable`) —
+  `get_tenant`, `get_tenant_api_keys`, `get_tenant_usage`, the report download — and the 404 is still
+  issued when the store *did* answer and the record is not in it (both directions asserted);
+* **a read that merges the store with the audit log or the in-process healer keeps its rows and says which
+  half is missing** (`store_read_note`) — the AML queue, the sanctions queue, the GDPR request list,
+  `get_remediation_log`;
+* **a read-modify-write refuses.** This is the destructive half, and it is why the repair is not cosmetic:
+  every one of these routes writes back the whole list it read, so a failed read plus a successful write
+  replaces the store's contents with the single row the route built — and the "not found" branches
+  *appended*. Eleven controls now refuse before touching the list, and the three corruption tests assert
+  the store's raw value is **byte-identical** afterwards, because "it refused" is not the property that
+  matters; "it did not overwrite" is.
+
+The substitute is refused on reads and accepted on writes, deliberately: in development it *is* the store
+(every local run writes to it), but an absence read out of it is an absence by construction, not a
+measurement of the real one (WP-12's rule, §0.16's precedent).
+
+**The census, re-measured: 98 call sites across 24 modules — 58 delegate, 30 refuse, 5 write-only, 0
+unresolved, 5 reviewed-honest, and zero that fabricate, claim success or sit unguarded.** Two gaps had to
+be closed for that number to mean anything, and both are the same lesson the writer half taught one pass
+earlier:
+
+1. **The census went blind where it had just acted.** The eleven rewired sites no longer acquire the
+   client, so they left the population — the *decision* is visible (`_store.py`'s three helpers are
+   counted and judged) but a caller that drops the reason is not. Covered by
+   `tests/unit/test_every_reader_of_the_superadmin_store_handles_the_reason.py`: it audits every call of
+   those helpers, directly and through the `_load_*`/`_save_*` wrappers, and fails when a caller keeps the
+   reading without the reason; the eleven wrappers are pinned by name so the check cannot go quiet by
+   losing one. Its own first draft passed both mutations (it filtered sites by the *called name* instead
+   of the wrapper's kind), which is why it is mutation-tested rather than trusted.
+2. **The gate that enforces gates could not see the new hook.** `scripts/gate_evidence.py` discovered
+   pre-commit hooks only through `scripts/…` entries, so a probe under `audit-2026-10/` was exempt from
+   Rule 1 by the shape of its path — the same hole the `python -m` entries had. The grammar now includes
+   `audit-2026-10/probe_*.py`; the gate is discovered, and the ledger reads **46 gates · 46 proven · 0
+   unproven** (`doc_metrics` refreshed 45 → 46 in `MASTER_OUTSTANDING.md`).
+
+**New gate:** `f50-reader-census` in `.pre-commit-config.yaml` runs
+`audit-2026-10/probe_redis_substitute_readers.py --check` over any change under `api/`, the store factory
+or the probe itself. Nine injected defects are caught across the three new/extended test files (six on the
+routes — the reason dropped, the 503 guard removed, the write guard removed, the reading kept — two on the
+audit file, one on the wrapper pin), and the census itself is driven on a throwaway tree in both
+directions: `return []` on the absent path exits 1, `availability: 'unavailable'` exits 0.
+
+**The four rows the screener could not resolve were read, and the reading is recorded where the gate
+reports it.** `unresolved` used to be a dead end — `REVIEWED_HONEST` only cleared sites already classified
+`fabricates`, `claims-success` or `unguarded`, so a row a person had read stayed in the tally for ever and
+a *new* unresolved row would have been indistinguishable from the four old ones. A reviewed site now
+clears whatever class it was given, and the notes say why each is honest: `nuclear_halt` and
+`nuclear_resume` must **not** refuse when the store is down (they name the absence in
+`legs['propagation'] = 'no_client'`, warn that other pods are still trading, and return
+`ok = local_halted and propagated`, which is `False` — the local halt still happens, and a refusal here
+would make the emergency control unreachable exactly when it is needed); `trigger_antivirus_scan` ran the
+scan it reports and says inside the result that the status was not stored; `get_dependency_graph` names
+the ML node `unknown` and describes the unread key. **0 unresolved** is now the baseline, and the next one
+the screener cannot resolve is a queue entry rather than a permanent row.
+
+**One more site stopped fabricating:** `system_health.py::get_dependency_graph` reported the `ml` node as
+`degraded` whenever the store was absent *or was the substitute* — a claim about the ML node out of a
+store that never answered. It answers `unknown` with the reason now, and `degraded` only when the store
+answered and holds no `ml:model:status`.
+
+**Found while running the batteries (pre-existing, not caused by this pass).**
+`test_superadmin_capabilities_are_server_enforced.py` reported `trading_interventions.py`'s five endpoints
+as carrying no server-side role dependency. They are the most strictly guarded in the package (each
+depends on `_require_intervention_authority` → `require_superadmin_2fa`), and the failure is pre-existing
+at `4048056` — proven in a detached worktree, not assumed. The scan now resolves wrappers transitively
+through `Depends(...)` and only through it, excluding route handlers so the map cannot inflate; the
+indirection is pinned in both directions (the test fails when the wrapper loses its guard, and when a route
+loses its dependency outright). Two tests were also given the store they claim to be testing: the broadcast
+refusal test patches the factory to `None`, and the WP-12 reason test owns `REDIS_URL` — with the variable
+exported in the shell, both were testing the environment.
+
+**Checks actually run for this checkpoint** (all on this tree, `REDIS_URL` exported as §0.8 says):
+
+| Check | Result |
+| --- | --- |
+| `tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py` | **58 passed** (§0.16's file; unchanged assertions, the store fixture now supplies a client judged *connected*) |
+| `tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py` | **58 passed** — new; 11 controls refuse, 4 measurement-reads are 503 (and 404 when the store answered), the corrupt-key writes leave the value byte-identical |
+| `tests/unit/test_every_reader_of_the_superadmin_store_handles_the_reason.py` | **6 passed** — new; wrapper resolution, the 11 pinned wrappers, the census wiring, the census refusal driven on a throwaway tree |
+| 8-file superadmin battery (`test_superadmin`, both F-50 files, WP-12's two files, diagnostics, whitelabel) | **388 passed** |
+| 8-file surface battery (`api_exception_leak`, `audit_trail_returns_its_fields`, `admin_ui_field_contracts`, `missing_endpoints_are_diagnosable`, `audit_payload_decoding`, 3 `test_superadmin_*`) | **121 passed** (was 120 + the pre-existing role-gate false positive, now repaired) |
+| Mutation runs | **14 injected defects, 14 caught** (3 route/reason + 3 role-gate + 6 audit-file + 2 census, listed above) |
+| `audit-2026-10/probe_redis_substitute_readers.py --check` | **RC=0** — 98 sites; 0 fabricate, 0 claims-success, 0 unguarded, **0 unresolved** (the four were read and recorded in `REVIEWED_HONEST`), 5 reviewed-honest |
+| `tests/unit/test_diagnostics.py` (2 new) + `test_missing_endpoints_are_diagnosable.py` | **79 passed with and without `REDIS_URL`** (was `2 failed, 77 passed` without it); the new pair catches the pre-fix engine (driven, 1F) |
+| `scripts/pre_commit_coverage.py security/diagnostics.py` · `api/superadmin/diagnostics.py` | **DEBT 73%** · **DEBT 29%** — both recorded under ADR 0017 (67.63% and 21.90% measured at `4048056`); `api/superadmin/diagnostics.py` had been blocking the pass all along under the 2-test symptom |
+| `tests/unit/test_superadmin.py` · F-50 + ratchet + gate-evidence battery | **152 passed** · **209 passed, 3 skipped** |
+| `pre-commit run --files` over the pass | the coverage hook is what found F-188; see the block below for what it reported per module |
+| `scripts/gate_evidence.py --check` | **46 gates · 46 proven · 0 unproven** |
+| `scripts/doc_metrics.py --check` | 13 living documents · 40 figures · **0 drifted** (refreshed 45 → 46) |
+| `scripts/docs_registry.py --check` · `docs_freshness.py --check` | 0 blocking, 1 baselined · 0 blocking, 0 baselined |
+| `scripts/correction_register.py --check` | 105 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · **FIXED 92** |
+| `audit-2026-10/build_remaining.py --check` | REMAINING.md matches its sources |
+| `scripts/frontend_drilldown_ratchet.py --check` · `scripts/measure_component_skill.py --check` | 0 display-only, 0 thin · 28 components agree |
+
+**Found by the coverage gate while committing — F-188, pre-existing and repaired here.** The
+`pre-commit run --files api/superadmin/*.py` coverage hook ran
+`tests/unit/test_missing_endpoints_are_diagnosable.py` and two tests failed, both on `StopIteration`
+looking for a `data_feeds_module` finding: `security/diagnostics.py::_check_data_feeds` delivered F-33's
+honest gap ("REDIS_URL is not configured — feed freshness cannot be checked") as a
+`return [ DiagnosticResult(...) ]` from the middle of a builder, so the probe below it never ran and a host
+with no `REDIS_URL` produced a diagnostic that never mentioned the data feed at all — fewer findings
+reading as fewer problems, the same defect class as an empty answer for a store nobody could read. Both
+failures reproduce on a clean worktree at `4048056` (`/tmp/wt-diag`), where the file also measures
+**67.63%**; the two tests passed only when the variable happened to be exported in the shell, the third
+ambient-environment trap in this pass. The Redis key scan moved into
+`_check_redis_feed_keys(results, url, t0)` — a pure move — and the gap is appended, so the module probe
+runs in every environment. Two regression tests in `tests/unit/test_diagnostics.py`
+(`TestAnUnconfiguredRedisUrlDoesNotHideTheCheckBelow`) assert both findings coexist with the variable
+removed and that a configured-but-refusing URL still reports the scan's failure; driven against the
+pre-fix engine (restored from `/tmp/diag-before-fix.py`) the first fails and the second passes.
+`79 passed` for `test_diagnostics*.py` + the missing-endpoint file **with and without** `REDIS_URL`
+(against `2 failed, 77 passed` before). Touching the file put it in front of the coverage hook twice: it
+is below the floor and was unrecorded, so it is **recorded as DEBT** in
+`docs/COVERAGE_UNMEASURABLE.txt` under ADR 0017 with the four conditions evidenced (67.63% at HEAD on a
+clean worktree, 73% after, both written down, ADR cited) — the hook reports it rather than blocking, and
+the entry tells whoever raises it to delete the line. `api/superadmin/diagnostics.py` needed the
+same entry for the same reason: it is below the floor and unrecorded, and it had been blocking this
+pass from the start under a different symptom (its own pairing failed on the two F-188 tests), so
+the debt was there to record either way — 21.90% at HEAD, 29% now.
+
+**Not run, stated:** the full pytest suite (it does not fit in a session; targeted batteries only, as
+§0.7 says), the live browser sweep (nothing in this pass changes a rendered surface except the
+`get_dependency_graph` node status), and the coverage gate per changed module beyond what the commit path
+ran — which was the whole of `api/superadmin/*.py` plus `security/diagnostics.py`: `_store.py` 87% and
+`platform.py` 89% **OK**, and the rest already recorded DEBT (compliance 48, risk_management 30,
+reliability 52, whitelabel 50, gdpr 36, broker_management 22, security 32 — none of them touched by this
+pass).
+
+**Next action for the successor:** this pass is committed as **one** commit carrying both halves — the
+F-50 reader half (with the census gate, the role-gate repair and the readers' tests) and the F-188 check-9
+repair (with its two regression tests and the ADR 0017 debt entry). It is one commit and not two because
+the figures they move interlock in the same files (`docs/ai/MASTER_OUTSTANDING.md` carries both the
+`gates_total` 45 → 46 the census row adds and the `coverage_debt` 214 → 215 the debt entry adds), and a
+commit that leaves a doc gate red is worse than a larger one that does not. The coverage gate is satisfied
+for every changed module (`_store.py` 87% and `platform.py` 89% OK, the rest already recorded debt,
+`security/diagnostics.py` newly recorded at 73%, `api/superadmin/diagnostics.py` at 29%). If the tip does not carry it, none of the above is
+landed. Then work the queue: **F-35 → F-37 → F-79 → F-41/F-40 → F-36**, each with reproduce → regression
+test → repair → verify.
+
 
 ### Where the work stands (end of the 2026-10-12 session)
 

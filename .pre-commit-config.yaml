@@ -480,6 +480,22 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # F-50's reader census. `--check` fails on the three classes a syntax tree can
+      # PROVE: a reading fabricated on the path where the store is absent, a success
+      # claimed there, and an acquisition no guard covers. All 98 sites were read by a
+      # person on 2026-10-16 (HANDOVER 0.17) and the three classes are at zero; this is
+      # what stops the 99th from arriving unmeasured. It reads the whole tree, so it runs
+      # whenever anything under api/ or the store factory changes — and it is the reason
+      # api/superadmin/_store.py is in the trigger set: that module is where the absent
+      # answer is decided now, and a change there changes every caller's answer.
+      - id: f50-reader-census
+        name: Readers of the store answer for an absent store
+        language: system
+        entry: python audit-2026-10/probe_redis_substitute_readers.py --check
+        files: '^(api/.*\.py|cache/redis_client\.py|audit-2026-10/probe_redis_substitute_readers\.py)$'
+        pass_filenames: false
+        stages: [pre-commit]
+
 # pytest belongs in the CI test job, not in pre-commit hooks.
 # Running the full test suite on every commit is too slow and fails in
 # environments where test dependencies are not installed.

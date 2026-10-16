@@ -1124,15 +1124,20 @@ class DiagnosticsEngine:
         t0 = time.monotonic()
         results: list[DiagnosticResult] = []
         try:
-            import redis.asyncio as aioredis
-
             from cache.redis_client import redis_url_for_clients
 
             # F-33: one source for the URL. No configuration is not a green check and
             # not a loopback probe — it is a reported gap in the diagnostic itself.
             url = redis_url_for_clients()
-            if not url:
-                return [
+            if url:
+                await self._check_redis_feed_keys(results, url, t0)
+            else:
+                # F-33 said an unconfigured URL is a reported gap, not a green check. It
+                # was reported by RETURNING a one-finding list, which also dropped every
+                # finding below it: on a host with no REDIS_URL this diagnostic never
+                # mentioned the data-feed module at all, and a report with fewer findings
+                # reads as fewer problems. Appended, so the module probe below still runs.
+                results.append(
                     DiagnosticResult(
                         check_name="data_feeds_redis",
                         status="warning",
@@ -1140,49 +1145,7 @@ class DiagnosticsEngine:
                         remediation="Set REDIS_URL so this check can measure the feed keys",
                         duration_ms=(time.monotonic() - t0) * 1000,
                     )
-                ]
-            client = aioredis.from_url(url, decode_responses=True, socket_connect_timeout=3)
-            try:
-                found_feeds: list[str] = []
-                stale_feeds: list[str] = []
-                for pattern in ["market:tick:*", "feed:ohlcv:*", "data:live:*"]:
-                    try:
-                        # Use SCAN (non-blocking, O(1) per call) instead of KEYS
-                        # (blocking O(N)) to avoid stalling Redis during the check.
-                        # Collect at most 5 keys per pattern — enough for a health signal.
-                        collected: list[str] = []
-                        async for key in client.scan_iter(pattern, count=10):
-                            collected.append(key)
-                            if len(collected) >= 5:
-                                break
-                        for key in collected:
-                            ttl = await asyncio.wait_for(client.ttl(key), timeout=2)
-                            (found_feeds if ttl != 0 else stale_feeds).append(key)
-                    except TimeoutError:  # nosec B110 — Redis TTL check timed out; skip key
-                        pass
-                dur = (time.monotonic() - t0) * 1000
-                if stale_feeds:
-                    results.append(
-                        DiagnosticResult(
-                            check_name="data_feeds_redis",
-                            status="warning",
-                            message=f"{len(stale_feeds)} Redis feed key(s) are stale/expired",
-                            details={"stale": stale_feeds[:10], "active": found_feeds[:10]},
-                            remediation="Check data feed connectors",
-                            duration_ms=dur,
-                        )
-                    )
-                else:
-                    results.append(
-                        DiagnosticResult(
-                            check_name="data_feeds_redis",
-                            status="ok",
-                            message=f"Redis data feeds healthy ({len(found_feeds)} active keys)",
-                            duration_ms=dur,
-                        )
-                    )
-            finally:
-                await client.aclose()
+                )
         except Exception as exc:
             results.append(
                 DiagnosticResult(
@@ -1253,6 +1216,57 @@ class DiagnosticsEngine:
                 )
             )
         return results
+
+    async def _check_redis_feed_keys(self, results: list[DiagnosticResult], url: str, t0: float) -> None:
+        """The Redis half of check 9: what feed keys exist, and whether any are stale.
+
+        Extracted so the unconfigured case can report its own gap and still reach the
+        data-feed module probe below. Every finding here is appended, never returned.
+        """
+        import redis.asyncio as aioredis
+
+        client = aioredis.from_url(url, decode_responses=True, socket_connect_timeout=3)
+        try:
+            found_feeds: list[str] = []
+            stale_feeds: list[str] = []
+            for pattern in ["market:tick:*", "feed:ohlcv:*", "data:live:*"]:
+                try:
+                    # Use SCAN (non-blocking, O(1) per call) instead of KEYS
+                    # (blocking O(N)) to avoid stalling Redis during the check.
+                    # Collect at most 5 keys per pattern — enough for a health signal.
+                    collected: list[str] = []
+                    async for key in client.scan_iter(pattern, count=10):
+                        collected.append(key)
+                        if len(collected) >= 5:
+                            break
+                    for key in collected:
+                        ttl = await asyncio.wait_for(client.ttl(key), timeout=2)
+                        (found_feeds if ttl != 0 else stale_feeds).append(key)
+                except TimeoutError:  # nosec B110 — Redis TTL check timed out; skip key
+                    pass
+            dur = (time.monotonic() - t0) * 1000
+            if stale_feeds:
+                results.append(
+                    DiagnosticResult(
+                        check_name="data_feeds_redis",
+                        status="warning",
+                        message=f"{len(stale_feeds)} Redis feed key(s) are stale/expired",
+                        details={"stale": stale_feeds[:10], "active": found_feeds[:10]},
+                        remediation="Check data feed connectors",
+                        duration_ms=dur,
+                    )
+                )
+            else:
+                results.append(
+                    DiagnosticResult(
+                        check_name="data_feeds_redis",
+                        status="ok",
+                        message=f"Redis data feeds healthy ({len(found_feeds)} active keys)",
+                        duration_ms=dur,
+                    )
+                )
+        finally:
+            await client.aclose()
 
     # ------------------------------------------------------------------
     # Check 10: Log pattern detection

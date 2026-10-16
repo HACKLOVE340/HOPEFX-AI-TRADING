@@ -24,19 +24,44 @@ So this measures it, per CALL SITE, from the syntax tree rather than by regex:
   * **fabricates** — that path returns a VALUE a caller reads as a measurement:
     a zero, an empty collection, or a verdict word like "none"/"clean"/"healthy".
     In development that is the substitute doing its job; outside it, it is a claim
-    about the system that nothing measured. These are the sites to fix.
+    about the system that nothing measured. These are the sites to fix. The match is
+    on the whole returned expression, so a zero *nested* in a payload
+    (``{"total": 0, ...}``) is not caught here — measured, not assumed: a throwaway
+    tree with exactly that return is classified `delegates`. That is why the sites in
+    this package are read by a person as well, and why the routes have behavioural
+    tests over them (`tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py`).
   * **writes-only** — the function only writes (set/delete/publish). An absent
     store means the write did not happen; a `False` return is the documented
     answer and there is nothing to fabricate.
   * **delegates** — the path returns from another function; the verdict belongs to
     that function, and the row is listed for review rather than judged here.
   * **unresolved** — the guard exists but the absent-store path could not be
-    resolved from the syntax tree. Listed, never silently counted as clean.
+    resolved from the syntax tree. Listed, never silently counted as clean, until
+    a person reads it — and `REVIEWED_HONEST` is where that reading is recorded,
+    so it clears a site whatever class the screener gave it rather than only the
+    three that would fail `--check`. `unresolved` is therefore a queue with a
+    length, not a permanent resting place: it stood at four on 2026-10-16 and the
+    four were read (see the notes in the table) and cleared.
 
-A screener is not proof: this is a reading of the code, and the four sites it flags
-still have to be read by a person. It prints what it read, with line numbers, and
-exits non-zero on `--check` when a site fabricates — so the next one is caught at
-the commit that writes it instead of three audits later.
+A screener is not proof: this is a reading of the code, and the sites it flags still
+have to be read by a person. It prints what it read, with line numbers, and exits
+non-zero on `--check` when a site fabricates — so the next one is caught at the
+commit that writes it instead of three audits later.
+
+What this census cannot see, stated because the gap is one repair wide
+---------------------------------------------------------------------
+
+It counts *acquisitions of the client*. The reader half of F-50 moved six loaders and
+five savers behind `api/superadmin/_store.py::read_json_list` / `write_json_list`, so
+those eleven sites no longer acquire anything and no longer appear here as call sites:
+the decision is visible (`_store.py`'s three helpers are counted, and judged), and a
+caller that drops the reason it was handed is not. That is the same failure mode the
+writer repair produced one pass earlier — "89 call sites instead of 109 and zero
+`claims-success`" — and it is covered where the syntax rules can see it:
+`tests/unit/test_every_reader_of_the_superadmin_store_handles_the_reason.py` audits
+every call of those helpers (directly and through the `_load_*`/`_save_*` wrappers) and
+fails when a caller keeps the reading without the reason. Both checks are wired:
+`--check` here, and that file in the test job.
 
 Usage:
     python audit-2026-10/probe_redis_substitute_readers.py
@@ -100,6 +125,31 @@ REVIEWED_HONEST: dict[tuple[str, str], str] = {
         "the subject of this probe is the WebSocket server, not the store; Redis only carries "
         "the client count, and the fallback already says 'WebSocket server running (no client "
         "count available)'. Reviewed 2026-10-16 — no repair needed."
+    ),
+    ("api/superadmin/nuclear_controls.py", "nuclear_halt"): (
+        "an emergency halt must not refuse because the store is down — that is the one control "
+        "whose whole purpose is to act when things are broken. The `rc is None` branch names the "
+        "absence in the answer (`legs['propagation'] = 'no_client'`, a warning saying the halt did "
+        "NOT propagate, an error log) and the returned `ok` is `local_halted and propagated`, so "
+        "it is False rather than a claim. The local leg still halts. Read 2026-10-16: honest, and "
+        "wrapping it in a refusal would make the halt unreachable when Redis is gone."
+    ),
+    ("api/superadmin/nuclear_controls.py", "nuclear_resume"): (
+        "the same shape as nuclear_halt, and the same reasoning: `legs['propagation'] = 'no_client'`, "
+        "a warning that other pods remain halted, and `ok` is False because `propagated` is False. "
+        "Read 2026-10-16."
+    ),
+    ("api/superadmin/security_infra.py", "trigger_antivirus_scan"): (
+        "the scan is the measurement and it ran; the store only holds its status. The `rc is None` "
+        "branch records `store_error`/`store_detail` INSIDE the returned result, so the caller is "
+        "told the scan status was not recorded. `ok: True` is about the scan, not about the store. "
+        "Hand-repaired in the F-50 writer pass and read again 2026-10-16."
+    ),
+    ("api/superadmin/system_health.py", "get_dependency_graph"): (
+        "the node reports `status: 'unknown'` with the reason in `detail` when the key could not be "
+        "read — the store-answered-without-the-key case is what reports 'degraded'. 'unknown' is the "
+        "truthful status for an unread key and the graph still answers for every other node. Read "
+        "2026-10-16."
     ),
 }
 
@@ -330,7 +380,12 @@ def census() -> dict:
 
     for site in sites:
         reviewed = REVIEWED_HONEST.get((site["file"], site["function"]))
-        if reviewed is not None and site["class"] in {"claims-success", "fabricates", "unguarded"}:
+        if reviewed is not None and site["class"] in {
+            "claims-success",
+            "fabricates",
+            "unguarded",
+            "unresolved",
+        }:
             site["class"] = "reviewed-honest"
             site["reviewed"] = reviewed
 

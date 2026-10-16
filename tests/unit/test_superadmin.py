@@ -541,7 +541,10 @@ class TestPlatformConfigEndpoints:
         failure, and the working path is pinned by
         `test_broadcast_records_in_redis_and_caps_history` below, which patches a store.
         """
-        with patch("api.admin.log_activity"):
+        # "Without a store" is stated, not inherited: the harness happens to have no Redis, but a
+        # developer shell or CI runner with REDIS_URL set would hand the endpoint a live one and this
+        # test would pass a claim it never checked.
+        with patch("api.admin.log_activity"), patch("cache.redis_client.get_sync_redis_client", return_value=None):
             resp = sa_client.post(
                 "/api/superadmin/platform/broadcast",
                 json={"title": "Test Alert", "body": "This is a test", "type": "warning"},

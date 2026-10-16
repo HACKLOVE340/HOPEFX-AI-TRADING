@@ -107,7 +107,13 @@ LEDGER: Final = REPO / "docs" / "GATE_EVIDENCE.toml"
 #: was invisible to discovery, so it was silently exempt from Rule 1 — the
 #: ledger reported the same count before and after it was added, and `--check`
 #: passed. Every other gate's evidence is only as trustworthy as the census.
-_OURS: Final = re.compile(r"(?:python\s+)?(scripts/[\w/]+\.(?:py|sh))")
+#:
+#: `audit-2026-10/probe_*.py` joined the grammar on 2026-10-16, for the same reason `python -m` did: the
+#: F-50 reader census is a wired hook (`f50-reader-census`) whose entry is
+#: `python audit-2026-10/probe_redis_substitute_readers.py --check`, and a grammar that could only see
+#: `scripts/` left it undiscovered — a gate exempt from Rule 1 by the shape of its path, which is exactly
+#: how the `python -m` hole read. A probe under the audit directory is a gate when a hook runs it.
+_OURS: Final = re.compile(r"(?:python\s+)?((?:scripts/[\w/]+|audit-2026-10/probe_[\w-]+)\.(?:py|sh))")
 _OURS_MODULE: Final = re.compile(r"python\s+-m\s+([\w]+(?:\.[\w]+)+)")
 
 _HOOK_ID: Final = re.compile(r"^\s*-\s*id:\s*(\S+)\s*$")

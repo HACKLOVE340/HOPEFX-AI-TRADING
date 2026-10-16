@@ -505,3 +505,65 @@ hopefx_engine.py
 # reports "not measured" distinctly from "below floor", fixes the whole class -
 # run.py is unlikely to be the only module in it.
 run.py
+
+# ── Added 2026-10-16 — security/diagnostics.py, under ADR 0017 ────────────────
+#
+# Recorded so a real defect in check 9 could be repaired. `_check_data_feeds`
+# reported "REDIS_URL is not configured — feed freshness cannot be checked" by
+# RETURNING a one-finding list. That also dropped every finding below it: on a
+# host with no REDIS_URL the diagnostic never mentioned the data-feed module at
+# all, so two tests written for the F-33 family asserted a finding the engine
+# could not produce there (they passed only when the variable happened to be
+# set in the shell). A report with fewer findings reads as fewer problems, the
+# same defect class as an empty answer for a store nobody could read. The Redis
+# key scan moved to `_check_redis_feed_keys` and the gap is appended, not
+# returned.
+#
+# The four conditions of ADR 0017, evidenced:
+#   1. already below the floor BEFORE the change — 67.63%, measured with the
+#      gate's own command on a clean worktree at HEAD (4048056,
+#      `git worktree add --detach /tmp/wt-diag`), not on the working tree;
+#   2. the change does not lower it - 67.63% -> 73%, the move adding covered
+#      lines and no new untested branch;
+#   3. measured numbers: 67.63% before, 73% after (two consecutive runs of the
+#      gate's own command, so the figure is the one the gate reports), floor 80%;
+#   4. ADR 0017 cited as the standing agreement.
+#
+# Route for whoever clears this: the uncovered span is 1144-1255 territory
+# (check 9's module probe and check 10's log scan) plus 1064-1112 and the
+# 1384-1459 report builder. tests/unit/test_diagnostics.py already drives
+# `_check_data_feeds` and `_check_log_patterns` directly, so the bodies are
+# reachable without a running engine; the builder is the larger half.
+security/diagnostics.py
+
+# ── Added 2026-10-16 — api/superadmin/diagnostics.py, under ADR 0017 ─────────
+#
+# Recorded on the way through: the F-50 reader pass rewired this module's
+# `_load_remediation_log_from_redis` and the route above it, and touching the
+# file put it in front of the coverage hook, where it was below the floor and
+# unrecorded — which means it BLOCKED, and had been blocking the reader pass
+# from the start under a different symptom (its pytest pairing failed outright,
+# because two tests elsewhere in the pairing assert a `data_feeds_module`
+# finding the engine could not produce without REDIS_URL; see F-188 and
+# `security/diagnostics.py` above, which records the same gate's other find).
+# With those tests green the coverage figure itself is what blocked.
+#
+# The four conditions of ADR 0017, evidenced:
+#   1. already below the floor BEFORE the change — 21.90%, measured at HEAD
+#      (4048056) in a detached worktree with the gate's own command over the
+#      test files that resolve there, where the pairing ALSO fails (2 failed,
+#      86 passed) rather than measuring cleanly;
+#   2. the change does not lower it - 21.90% -> 29%. Part of that rise is the
+#      new tests/unit/test_a_superadmin_store_read_that_failed_is_not_an_empty_answer.py,
+#      which resolves into this module's pairing and drives the reader; the
+#      module's own edit is that reader plus the sharing of one helper;
+#   3. measured numbers: 21.90% before, 29% after, floor 80%;
+#   4. ADR 0017 cited as the standing agreement.
+#
+# Route for whoever clears this: the uncovered span is most of the module. It
+# has no focused suite of its own — the four files that resolve are general
+# ones — so the work starts by giving it one, the way `_store.py` got
+# `test_every_reader_of_the_superadmin_store_handles_the_reason.py`. The
+# endpoints are plain handlers over `_store.read_json_list`, which is the
+# cheapest half to cover; the healer and store branches are the other.
+api/superadmin/diagnostics.py

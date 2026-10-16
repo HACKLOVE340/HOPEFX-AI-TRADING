@@ -22,7 +22,6 @@ GET    /superadmin/whitelabel/tenants/{id}/usage         — tenant usage stats
 
 from __future__ import annotations
 
-import json
 import logging
 import secrets
 import uuid
@@ -32,6 +31,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow, _log_superadmin_action
+from ._store import (
+    availability_fields,
+    read_json_list,
+    store_unavailable,
+    store_unreadable,
+    write_json_list,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -39,29 +45,14 @@ router = APIRouter()
 _TENANTS_KEY = "superadmin:whitelabel:tenants"
 
 
-def _load_tenants() -> list[dict]:
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_TENANTS_KEY)
-            if raw:
-                return json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    return []
+def _load_tenants() -> tuple[list[dict], str | None]:
+    """The tenants the store holds, and whether the store could be read (F-50)."""
+    return read_json_list(_TENANTS_KEY, what="tenants")
 
 
-def _save_tenants(tenants: list[dict]) -> None:
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            rc.set(_TENANTS_KEY, json.dumps(tenants), ex=86400 * 90)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+def _save_tenants(tenants: list[dict]) -> str | None:
+    """Store the tenants; `None` when written, else the reason it was not."""
+    return write_json_list(_TENANTS_KEY, tenants, what="tenants", ex=86400 * 90)
 
 
 @router.get("/whitelabel/tenants")
@@ -70,10 +61,14 @@ async def list_tenants(
     limit: int = Query(50, ge=1, le=200),
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
     if status:
         tenants = [t for t in tenants if t.get("status") == status]
-    return {"tenants": tenants[:limit], "total": len(tenants)}
+    return {
+        "tenants": tenants[:limit],
+        "total": len(tenants),
+        **availability_fields(store_reason, unfiltered=len(tenants)),
+    }
 
 
 @router.get("/whitelabel/tenants/{tenant_id}")
@@ -81,7 +76,9 @@ async def get_tenant(
     tenant_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        raise store_unreadable("get_tenant", store_reason)
     t = next((t for t in tenants if t["tenant_id"] == tenant_id), None)
     if not t:
         raise HTTPException(status_code=404, detail="Tenant not found")
@@ -115,9 +112,15 @@ async def create_tenant(
         "api_keys": [{"key_id": str(uuid.uuid4()), "key": api_key, "created_at": _utcnow().isoformat()}],
         "created_by": user.sub,
     }
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        # Refuse: `insert` files the new tenant by rewriting the list this route read, so an unread list
+        # would replace every tenant in the store with this one.
+        return store_unavailable("create_tenant", detail=store_reason)
     tenants.insert(0, tenant)
-    _save_tenants(tenants)
+    save_reason = _save_tenants(tenants)
+    if save_reason:
+        return store_unavailable("create_tenant", detail=save_reason)
     _log_superadmin_action(user, "tenant_create", {"tenant_id": tenant_id, "name": tenant["name"]})
     return {"ok": True, "tenant": tenant}
 
@@ -128,14 +131,18 @@ async def update_tenant(
     body: dict,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        return store_unavailable("update_tenant", detail=store_reason)
     for t in tenants:
         if t["tenant_id"] == tenant_id:
             for k, v in body.items():
                 if k not in ("tenant_id", "created_at", "api_keys"):
                     t[k] = v
             t["updated_at"] = _utcnow().isoformat()
-            _save_tenants(tenants)
+            save_reason = _save_tenants(tenants)
+            if save_reason:
+                return store_unavailable("update_tenant", detail=save_reason)
             _log_superadmin_action(user, "tenant_update", {"tenant_id": tenant_id})
             return {"ok": True, "tenant": t}
     raise HTTPException(status_code=404, detail="Tenant not found")
@@ -146,12 +153,16 @@ async def suspend_tenant(
     tenant_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        return store_unavailable("suspend_tenant", detail=store_reason)
     for t in tenants:
         if t["tenant_id"] == tenant_id:
             t["status"] = "suspended"
             t["suspended_at"] = _utcnow().isoformat()
-            _save_tenants(tenants)
+            save_reason = _save_tenants(tenants)
+            if save_reason:
+                return store_unavailable("suspend_tenant", detail=save_reason)
             _log_superadmin_action(user, "tenant_suspend", {"tenant_id": tenant_id})
             return {"ok": True}
     raise HTTPException(status_code=404, detail="Tenant not found")
@@ -162,12 +173,16 @@ async def activate_tenant(
     tenant_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        return store_unavailable("activate_tenant", detail=store_reason)
     for t in tenants:
         if t["tenant_id"] == tenant_id:
             t["status"] = "active"
             t["activated_at"] = _utcnow().isoformat()
-            _save_tenants(tenants)
+            save_reason = _save_tenants(tenants)
+            if save_reason:
+                return store_unavailable("activate_tenant", detail=save_reason)
             _log_superadmin_action(user, "tenant_activate", {"tenant_id": tenant_id})
             return {"ok": True}
     raise HTTPException(status_code=404, detail="Tenant not found")
@@ -178,12 +193,18 @@ async def delete_tenant(
     tenant_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        # Refuse: a 404 out of a store that was never read says "no such tenant" about a tenant that may
+        # exist, and the write below would replace the real list with the empty read.
+        return store_unavailable("delete_tenant", detail=store_reason)
     before = len(tenants)
     tenants = [t for t in tenants if t["tenant_id"] != tenant_id]
     if len(tenants) == before:
         raise HTTPException(status_code=404, detail="Tenant not found")
-    _save_tenants(tenants)
+    save_reason = _save_tenants(tenants)
+    if save_reason:
+        return store_unavailable("delete_tenant", detail=save_reason)
     _log_superadmin_action(user, "tenant_delete", {"tenant_id": tenant_id})
     return {"ok": True}
 
@@ -193,7 +214,9 @@ async def get_tenant_api_keys(
     tenant_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        raise store_unreadable("get_tenant_api_keys", store_reason)
     t = next((t for t in tenants if t["tenant_id"] == tenant_id), None)
     if not t:
         raise HTTPException(status_code=404, detail="Tenant not found")
@@ -208,12 +231,16 @@ async def rotate_tenant_api_key(
     tenant_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        return store_unavailable("rotate_tenant_api_key", detail=store_reason)
     for t in tenants:
         if t["tenant_id"] == tenant_id:
             new_key = f"wl_{secrets.token_urlsafe(32)}"
             t["api_keys"] = [{"key_id": str(uuid.uuid4()), "key": new_key, "created_at": _utcnow().isoformat()}]
-            _save_tenants(tenants)
+            save_reason = _save_tenants(tenants)
+            if save_reason:
+                return store_unavailable("rotate_tenant_api_key", detail=save_reason)
             _log_superadmin_action(user, "tenant_key_rotate", {"tenant_id": tenant_id})
             return {"ok": True, "new_key": new_key}
     raise HTTPException(status_code=404, detail="Tenant not found")
@@ -224,7 +251,9 @@ async def get_tenant_usage(
     tenant_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    tenants = _load_tenants()
+    tenants, store_reason = _load_tenants()
+    if store_reason:
+        raise store_unreadable("get_tenant_usage", store_reason)
     t = next((t for t in tenants if t["tenant_id"] == tenant_id), None)
     if not t:
         raise HTTPException(status_code=404, detail="Tenant not found")

@@ -686,3 +686,51 @@ class TestSelfHealerDiagnosticsIntegration:
         assert isinstance(result, dict)
         # After running, last_diag_report should be populated
         assert h._last_diag_ts > 0
+
+
+# ---------------------------------------------------------------------------
+# Check 9 — a gap in the diagnostic must not hide the findings below it
+# ---------------------------------------------------------------------------
+
+
+class TestAnUnconfiguredRedisUrlDoesNotHideTheCheckBelow:
+    """The F-33 gap finding used to be returned as a one-element list.
+
+    `_check_data_feeds` builds its findings in order: the Redis key scan first,
+    the data-feed module probe second. Returning early for "REDIS_URL is not
+    configured" therefore dropped the module probe entirely, and a report with
+    one finding instead of two reads as fewer problems — the same defect class
+    as an empty answer for a store nobody could read (F-50). Reproduced by
+    running the two tests in
+    `tests/unit/test_missing_endpoints_are_diagnosable.py` with the variable
+    unset: they assert a finding this method could not produce there.
+    """
+
+    def test_the_gap_is_reported_and_the_module_probe_still_runs(self, monkeypatch):
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        import data_feed
+        from security.diagnostics import DiagnosticsEngine
+
+        monkeypatch.setattr(data_feed, "get_feed_status", lambda: {"healthy": True, "message": "3/3 fresh"})
+        results = _run(DiagnosticsEngine()._check_data_feeds())
+        names = [r.check_name for r in results]
+        assert "data_feeds_redis" in names, "the gap in the diagnostic itself must still be reported"
+        assert "data_feeds_module" in names, "the finding below the gap must not be dropped"
+        redis_finding = next(r for r in results if r.check_name == "data_feeds_redis")
+        assert redis_finding.status == "warning"
+        assert "not configured" in redis_finding.message
+        module_finding = next(r for r in results if r.check_name == "data_feeds_module")
+        assert module_finding.status == "ok"
+
+    def test_the_redis_scan_still_reads_the_keys_when_a_url_is_configured(self, monkeypatch):
+        """The extraction must not have quietly skipped the configured path."""
+        monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
+        from security.diagnostics import DiagnosticsEngine
+
+        results = _run(DiagnosticsEngine()._check_data_feeds())
+        names = [r.check_name for r in results]
+        assert "data_feeds_redis" in names
+        # Port 1 refuses: the scan reports the failure rather than claiming health.
+        redis_finding = next(r for r in results if r.check_name == "data_feeds_redis")
+        assert redis_finding.status == "warning"
+        assert "skipped" in redis_finding.message
