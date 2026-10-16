@@ -116,6 +116,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/ai-core/explanation` | JWT | Generate a bounded explanation through the normal gateway chain. | AI Core governed actions |
 | `POST` | `/api/ai-core/jobs` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/catalog` | JWT |  | AI Core jobs |
+| `GET` | `/api/ai-core/jobs/kits` | JWT | The control-plane kit catalogue. No runner contact, so it works offline. | AI Core jobs |
+| `POST` | `/api/ai-core/jobs/verify` | JWT | Verify a request and return the manifest that would be pinned. Sends nothing. | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/{job_id}` | JWT |  | AI Core jobs |
 | `POST` | `/api/ai-core/jobs/{job_id}/cancel` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/models` | JWT | Which models each vendor currently serves. | AI Core |
@@ -188,7 +190,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/backtesting/results/{run_id}` | JWT | Get one of the caller's backtest results by run_id. | Backtesting |
 | `POST` | `/api/backtesting/run` | JWT | Run a backtest for the given strategy and symbol. | Backtesting |
 | `GET` | `/api/backtesting/shared/{slug}` | None | Public endpoint — no auth required (intentionally unauthenticated). | Advanced Trading (public) |
-| `GET` | `/api/backtesting/strategies` | JWT | List available strategies for backtesting. | Backtesting |
+| `GET` | `/api/backtesting/strategies` | JWT | List the strategies this deployment can actually build. | Backtesting |
 | `GET` | `/api/backtesting/walk-forward` | JWT | List all walk-forward results | Backtesting |
 | `GET` | `/api/backtesting/walk-forward/latest` | JWT | Return the most recent walk-forward result. | Backtesting |
 | `POST` | `/api/backtesting/walk-forward/run` | JWT | Trigger a walk-forward backtest. Returns run_id immediately; poll GET /walk-forward/{run_id}. | Backtesting |
@@ -1182,6 +1184,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/regime/history` | JWT | Recent regime transition history | Trading |
 | `GET` | `/api/trading/risk` | JWT | Risk metrics snapshot | Trading |
 | `GET` | `/api/trading/risk-decisions/{decision_id}` | JWT | One pre-trade decision, by id | Trading |
+| `GET` | `/api/trading/risk-limits` | JWT | The limits the pre-trade gate actually enforces | Trading |
 | `GET` | `/api/trading/risk-metrics` | JWT |  |  |
 | `GET` | `/api/trading/signals` | JWT | Active trading signals from the signal engine | Trading |
 | `GET` | `/api/trading/strategies` | JWT |  |  |
