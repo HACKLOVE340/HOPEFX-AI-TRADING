@@ -2665,3 +2665,81 @@ sweep on the frozen tree was still running at this checkpoint and is reported in
 2. Continue the standing directive's workstreams from `docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md`,
    taking the next unstarted workstream with the same rule as here: measure first, repair the rule, and prove the
    control can still refuse.
+
+### 0.28 2026-10-16 checkpoint (nineteenth) — the dashboard's figures stop sending the reader away, and the measurement says how much is left
+
+#### 1. What was measured, and how
+
+`audit-2026-10/browser/drilldown.mjs` — the operating-page test the audit wrote and had only ever run over 7
+routes — was run over the full 96-route list on the running stack, signing in through the app's own form and
+clicking each page's controls one at a time, recording per click whether the result appeared **on that page**
+or the browser left it. 28 routes completed before the run was stopped deliberately (the frontend was about to
+be rebuilt, and a census taken across a rebuild is not a census). Their result, archived as
+`audit-2026-10/drilldown/drilldown-baseline-2026-10-16.json`:
+
+| measure | value |
+|---|---|
+| routes measured | 28 |
+| controls clicked | 151 |
+| clicks that **left the page** | **59** (39 %) |
+| clicks that stayed | 92, of which **32 produced no visible change at all** |
+| worst page | `/dashboard` (+ `/home`, which redirects to it): 8 clicks, **7 away** |
+| committed as | `audit-2026-10/drilldown/drilldown-baseline-2026-10-16.tsv` (per route); the raw trace JSON stays on disk — one captured browser error carries a chromium frame id the secret scanner flags, and editing evidence to satisfy a scanner is worse than publishing counts |
+| next | `/nuclear` 5/8 away · `/geopolitical` 4/8 · `/trade`, `/trading`, `/bot`, `/ai-chart-dashboard` 3 each |
+
+The dashboard's seven were all the same defect in one shape: headline figures rendered as `<a href>`. Clicking
+"EQUITY $100,000" to ask what moved it went to `/wallet`; clicking the Sharpe tile went to `/performance`. The
+reader's question ("what is this number") was answered by losing the page they were reading — the owner's own
+complaint, one component over.
+
+#### 2. The repair: an answer in place, and the door kept
+
+Both dashboard surfaces — the six command-strip figures and the five standing tiles — are now **disclosures**
+that open a named `role="region"` panel under the row:
+
+* the rows come from `frontend/src/components/figureAnswerRows.ts`, pure functions over data the page has
+  already loaded, following three rules the tests assert: an unmeasured reading renders **`—`** (the live
+  screenshot shows "Account drawdown —", never `0.00`); a total built from part of the book says how many rows
+  it covers (`1 of 2 marked`); a figure with nothing to explain says so in words rather than showing a blank
+  panel;
+* the route the tile used to be is **kept**: a real `a[href]` in the tile's corner carrying the same accessible
+  name and href it always had (F187), at the WCAG 2.2 minimum target size of 24×24 — the 44px target is the
+  in-place answer. Nothing became unreachable, and the F187 assertions were **strengthened** to assert both
+  affordances rather than relaxed to accept one;
+* one panel opens at a time, and the same control closes it.
+
+#### 3. Proof on the running build
+
+`audit-2026-10/browser/figure-answers-in-place-proof.mjs` signs in through the app's own form, clicks each of
+the six figures, and records the URL, the expanded state, the panel's own lines and its door link:
+
+| figure | stayed on `/dashboard` | named region | door link | closed by the same control |
+|---|---|---|---|---|
+| Equity · Daily P&L · Max DD · Open Trades · Net exposure · Unrealised | **6 / 6** | **6 / 6** | **6 / 6** (`/wallet`, `/journal`, `/performance`, `/trade`, `/portfolio`, `/portfolio`) | **6 / 6** |
+
+Evidence: `live-evidence/figure-answers-in-place-2026-10-16.json` and `figure-answer-Equity.png`. The panel's
+first version photographed the page *after* closing the panel — a screenshot that proves nothing about a
+panel's contents; the probe was corrected to photograph it open, and the screenshot above is the corrected one.
+
+#### 4. Tests, gates, and what is not claimed
+
+| check | result |
+|---|---|
+| `frontend/src/test/a_figure_answers_where_it_is_asked.test.tsx` (new) | **7 passed** — no navigation, named region, door survives as `a[href]`, one-at-a-time, `—` not zero, partial-total coverage, empty book |
+| `frontend/src/test/dashboard_heading_outline.test.tsx` (F187, strengthened) | **8 passed** |
+| every test file touching Dashboard / CommandStrip / the model (38 files) | **852 passed, 10 skipped, 0 failed** |
+| `tsc --noEmit`, `eslint` over the changed files | clean |
+| colour ratchet | 425 literals across 74 files — **unchanged** (the new styles use tokens only) |
+| docs gates · REMAINING · register | 0 blocking / 1 baselined · matches (85 lines) · 105 findings, document agrees |
+
+**Not claimed:** that the remaining routes are fine — 59 away-clicks were measured and the rest of the 96-route
+pass is in flight, its result to be reported from its own log. **Not claimed:** that the empty account makes an
+interesting panel; the figures are `—`/`+$0.00` because this deployment has no closed trades, and the panel
+says exactly that.
+
+#### 5. The precise next action for the successor
+
+1. Read the 96-route pass (`drilldown-full-2026-10-16.json`) when it exits and take the next cluster by weight —
+   `/nuclear`, `/geopolitical`, then the pages with 3.
+2. Continue the standing directive's workstreams; F-35 stays **open** until the away-clicks stop being measurable
+   on the pages that still have them.

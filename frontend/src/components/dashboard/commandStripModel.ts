@@ -165,6 +165,19 @@ export const STRIP_FIGURE_TIERS = {
   openPositions: 3,
 } as const satisfies Record<string, 1 | 2 | 3>;
 
+/**
+ * The words the in-place panel uses to name the figure the reader opened. Typed over the same
+ * keys as the tiers, so a figure cannot be given a panel without also being given a name.
+ */
+export const STRIP_FIGURE_LABELS = {
+  equity: 'Equity',
+  dayPnl: 'Daily P&L',
+  netExposure: 'Net exposure',
+  unrealised: 'Unrealised P&L',
+  maxDrawdown: 'Max drawdown',
+  openPositions: 'Open trades',
+} as const satisfies Record<keyof typeof STRIP_FIGURE_TIERS, string>;
+
 export type StripFigure = keyof typeof STRIP_FIGURE_TIERS;
 export type FigureTier = (typeof STRIP_FIGURE_TIERS)[StripFigure];
 

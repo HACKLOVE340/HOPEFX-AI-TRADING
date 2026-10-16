@@ -8,15 +8,15 @@ The register holds **123 rows**; **116** are marked fixed — the same two numbe
 
 | row | id | finding | the register's Class cell |
 |---|---|---|---|
+| 7 | F-35 | F-35 pages advertise navigation away instead of acting | **open** · **PARTIALLY FIXED — open.** The dashboard cluster is closed and verified; the remaining away-clicks on o |
 | 113 | F-208 | F-208 the Replay page could not show its own result and could not say it had failed — its empty-state ac | **open** · **PARTIAL** — this page is repaired and verified; the aggregates stand. Evidence: `frontend/src/test/rep |
-| 7 | F-35 | F-35 pages advertise navigation away instead of acting | **confirmed** · confirmed |
 | 8 | F-41 | F-41 depth floors across 96 pages | **confirmed** · confirmed |
 | 9 | F-36 | F-36 43 % of the API has no caller | **confirmed** · confirmed |
 | 10 | F-40 | F-40 institutional features absent from markup | **confirmed** · confirmed |
 | 15 | F-37 | F-37 capability as prose, not displays | **confirmed** · confirmed |
 | 29 | F-79 | F-79 177 write routes have no call site anywhere in the front end, and the number had never been measure | **open** · **MEASURED 2026-10-13** · workstream open |
 
-*Statuses:* confirmed 5 · done 116 · open 2. *Partly fixed:* 1 · *no Class text at all:* 0 — a row with no class is not closed; it is un-reconciled.
+*Statuses:* confirmed 4 · done 116 · open 3. *Partly fixed:* 2 · *no Class text at all:* 0 — a row with no class is not closed; it is un-reconciled.
 
 ## Workstreams in the backlog with no FIXED marker
 
@@ -66,7 +66,7 @@ The register holds **123 rows**; **116** are marked fixed — the same two numbe
 |---|---|---|
 | injected colour defects | injected 30 · caught 26 · expected green 2 · survived ["F-116: the sign-in page's ground goes back to a fixed near-black under the theme's ink (1.07:1 in the light theme)", 'F-116: the sign-in card goes back to 72% of a fixed navy instead of a theme surface'] | `audit-2026-10/design/colour-token-injected-defects.json` |
 | hardcoded-colour ratchet | 425 literals in 74 files | `docs/FRONTEND_COLOUR_DEBT.json` |
-| the running app's own counts | 123 findings · 116 done · 5 confirmed · 2 open · 0 awaiting | `/review/summary.json` |
+| the running app's own counts | 123 findings · 116 done · 4 confirmed · 3 open · 0 awaiting | `/review/summary.json` |
 
 ## Your decisions, not mine
 

@@ -19,7 +19,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { tokenColor } from '../lib/tokenColor';
 import { Link, useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
-import { AlertTriangle, ArrowRight, BarChart3, BookOpen, Brain, Briefcase, Calculator, Calendar, CheckCircle2, ChevronRight, DollarSign, Eye, Globe, Inbox, LineChart, Link2, Radar, Radiation, Radio, Repeat, Rewind, Shield, TrendingUp, Trophy, Zap } from 'lucide-react';
+import { ArrowUpRight, AlertTriangle, ArrowRight, BarChart3, BookOpen, Brain, Briefcase, Calculator, Calendar, CheckCircle2, ChevronRight, DollarSign, Eye, Globe, Inbox, LineChart, Link2, Radar, Radiation, Radio, Repeat, Rewind, Shield, TrendingUp, Trophy, Zap } from 'lucide-react';
 import { createChart, AreaSeries, type IChartApi, type ISeriesApi, type UTCTimestamp, ColorType } from 'lightweight-charts';
 import { EmptyState, CrossLinkBar, Spinner } from '../components';
 import { RiskHeadroomPanel } from '../components/system/RiskHeadroomPanel';
@@ -41,6 +41,14 @@ import {
 import { mlApi, tradingApi } from '../hooks/useApi';
 import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { CommandStrip } from '../components/dashboard/CommandStrip';
+import { FigureAnswerPanel, type AnswerRow } from '../components/FigureAnswerPanel';
+import {
+  accountAnswerRows,
+  drawdownAnswerRows,
+  pnlAnswerRows,
+  ratioAnswerRows,
+  winRateAnswerRows,
+} from '../components/figureAnswerRows';
 import { measuredTotal, sortPositions, type SortKey } from '../components/dashboard/commandStripModel';
 import { extractApiError, fmtDateTime, fmtSpread } from '../lib/utils';
 import { APP_LOCALE, formatNumber } from '../lib/locale';
@@ -139,15 +147,26 @@ interface StatCardProps {
   to?: string;
   /** What the destination answers, used to build the accessible name. */
   toHint?: string;
+  /**
+   * What the tile can say for itself, measured from the account this page already loaded.
+   *
+   * The operating-page test measured this row sending the reader away on every click: clicking
+   * "Sharpe" to ask *which* Sharpe was sent to `/performance` and lost the dashboard. With
+   * rows, the tile answers in place and the page that explains it becomes a link inside the
+   * answer (F-35).
+   */
+  answer?: { readonly rows: readonly AnswerRow[]; readonly note?: string };
+  open?: boolean;
+  onToggle?: () => void;
 }
 
 /**
- * A headline figure. Given `to` the whole tile drills into the page that
- * explains it — the trades behind a win rate, the curve behind a drawdown.
- * Without `to` it stays an inert div rather than an empty tab stop. F187.
+ * A headline figure. Given `answer` the tile opens that answer **on this page** and offers the
+ * page that explains it as a link inside the panel; given only `to` it stays the door it was
+ * (F187); given neither it is an inert div rather than an empty tab stop.
  */
 const StatCard: React.FC<StatCardProps> = ({
-  label, value, sub, positive, highlight, tier, to, toHint,
+  label, value, sub, positive, highlight, tier, to, toHint, answer, open = false, onToggle,
 }) => {
   const tone = positive === true ? 'gain' : positive === false ? 'loss' : undefined;
 
@@ -155,7 +174,7 @@ const StatCard: React.FC<StatCardProps> = ({
     <>
       <div className="stat-tile-label flex items-center gap-1">
         {label}
-        {to && (
+        {(to || answer) && (
           <ChevronRight
             size={11} strokeWidth={2.5} aria-hidden
             className="ml-auto opacity-40 transition-opacity duration-150
@@ -170,6 +189,40 @@ const StatCard: React.FC<StatCardProps> = ({
 
   // `highlight` is the old single-tile emphasis; tier 1 subsumes it.
   const resolvedTier = tier ?? (highlight ? 1 : 2);
+
+  if (answer) {
+    const panelId = `tile-answer-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    // The tile answers in place; the page that explains it in full stays a real link in the
+    // corner, with the accessible name this row has always carried (F187), so nothing that was
+    // reachable before is further away than it was — it is joined by a faster answer (F-35).
+    return (
+      <div style={{ display: 'flex', minWidth: 0, position: 'relative' }}>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="stat-tile group min-h-[44px] cursor-pointer no-underline"
+          data-tier={resolvedTier}
+          aria-label={`${label}: ${value} — explain this figure here`}
+          title={`${value} — explain this figure on this page`}
+          style={{ flex: 1, textAlign: 'left' }}
+        >
+          {body}
+        </button>
+        {to ? (
+          <Link
+            to={to}
+            className="figure-door-link"
+            aria-label={`${label}: ${value}${toHint ? ` — open ${toHint}` : ''}`}
+            title={toHint ? `open ${toHint}` : undefined}
+          >
+            <ArrowUpRight size={12} strokeWidth={2.5} aria-hidden />
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
 
   if (!to) return <div className="stat-tile" data-tier={resolvedTier}>{body}</div>;
 
@@ -1020,6 +1073,24 @@ const Dashboard: React.FC = () => {
   const positions     = useStore(selectPositions);
   const acc = account;
 
+  /**
+   * The stat row's in-place answers, in one place so the panel and the tile cannot disagree
+   * about what was measured. Each door is the page the tile used to send the reader to: the
+   * link still exists, it is simply offered after the answer instead of instead of one.
+   */
+  const [openTile, setOpenTile] = useState<string | null>(null);
+  const toggleTile = (label: string) => setOpenTile((current) => (current === label ? null : label));
+  const tileAnswers = useMemo<Record<string, { rows: AnswerRow[]; door: { href: string; answers: string } }>>(
+    () => ({
+      Balance: { rows: accountAnswerRows(acc), door: { href: '/wallet', answers: 'Wallet' } },
+      'Total P&L': { rows: pnlAnswerRows(acc), door: { href: '/pnl', answers: 'the P&L breakdown' } },
+      'Win Rate': { rows: winRateAnswerRows(acc), door: { href: '/journal', answers: 'the trades behind it' } },
+      Sharpe: { rows: ratioAnswerRows(acc), door: { href: '/performance', answers: 'risk-adjusted performance' } },
+      'Account DD': { rows: drawdownAnswerRows(acc), door: { href: '/performance', answers: 'the drawdown curve' } },
+    }),
+    [acc],
+  );
+
   // The window the reader set on the curve. `ALL` is the default because a fresh
   // deployment usually holds a handful of samples, and hiding them behind a default of
   // "today" would empty the panel on a page that just learned to say why it is empty.
@@ -1103,16 +1174,53 @@ const Dashboard: React.FC = () => {
               rate, Sharpe, drawdown). Every figure removed from this row is still on the
               page, once, in the strip. */}
           <div className="stat-row">
-            <StatCard label="Balance" to="/wallet" toHint="Wallet" value={orDash(acc.balance, v => '$' + fmt(v))} tier={2} />
-            <StatCard label="Total P&L" to="/pnl" toHint="the P&L breakdown" value={orDash(acc.total_pnl, fmtUSD)} tier={2}
-              positive={has(acc.total_pnl) ? acc.total_pnl >= 0 : undefined} />
-            <StatCard label="Win Rate" to="/journal" toHint="the trades behind it" value={orDash(acc.win_rate, v => v.toFixed(1) + '%')} tier={3}
-              positive={has(acc.win_rate) ? acc.win_rate >= WIN_RATE_GOOD_PCT : undefined} />
-            <StatCard label="Sharpe" to="/performance" toHint="risk-adjusted performance" value={orDash(acc.sharpe_ratio, v => v.toFixed(2))} tier={3}
-              positive={has(acc.sharpe_ratio) ? acc.sharpe_ratio >= SHARPE_GOOD : undefined} />
-            <StatCard label="Account DD" to="/performance" toHint="the drawdown curve" value={orDash(acc.max_drawdown, v => v.toFixed(2) + '%')} tier={3}
-              positive={has(acc.max_drawdown) ? acc.max_drawdown < DRAWDOWN_WARN_PCT : undefined} />
+            <StatCard
+              label="Balance" to="/wallet" toHint="Wallet"
+              value={orDash(acc.balance, v => '$' + fmt(v))} tier={2}
+              answer={tileAnswers.Balance}
+              open={openTile === 'Balance'} onToggle={() => toggleTile('Balance')}
+            />
+            <StatCard
+              label="Total P&L" to="/pnl" toHint="the P&L breakdown"
+              value={orDash(acc.total_pnl, fmtUSD)} tier={2}
+              positive={has(acc.total_pnl) ? acc.total_pnl >= 0 : undefined}
+              answer={tileAnswers['Total P&L']}
+              open={openTile === 'Total P&L'} onToggle={() => toggleTile('Total P&L')}
+            />
+            <StatCard
+              label="Win Rate" to="/journal" toHint="the trades behind it"
+              value={orDash(acc.win_rate, v => v.toFixed(1) + '%')} tier={3}
+              positive={has(acc.win_rate) ? acc.win_rate >= WIN_RATE_GOOD_PCT : undefined}
+              answer={tileAnswers['Win Rate']}
+              open={openTile === 'Win Rate'} onToggle={() => toggleTile('Win Rate')}
+            />
+            <StatCard
+              label="Sharpe" to="/performance" toHint="risk-adjusted performance"
+              value={orDash(acc.sharpe_ratio, v => v.toFixed(2))} tier={3}
+              positive={has(acc.sharpe_ratio) ? acc.sharpe_ratio >= SHARPE_GOOD : undefined}
+              answer={tileAnswers.Sharpe}
+              open={openTile === 'Sharpe'} onToggle={() => toggleTile('Sharpe')}
+            />
+            <StatCard
+              label="Account DD" to="/performance" toHint="the drawdown curve"
+              value={orDash(acc.max_drawdown, v => v.toFixed(2) + '%')} tier={3}
+              positive={has(acc.max_drawdown) ? acc.max_drawdown < DRAWDOWN_WARN_PCT : undefined}
+              answer={tileAnswers['Account DD']}
+              open={openTile === 'Account DD'} onToggle={() => toggleTile('Account DD')}
+            />
           </div>
+
+          {/* The answer, under the row that asked for it. */}
+          {openTile && tileAnswers[openTile] ? (
+            <div style={{ ...s.card, marginTop: 8, padding: '10px 14px' }}>
+              <FigureAnswerPanel
+                id={`tile-answer-${openTile.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                title={openTile}
+                rows={tileAnswers[openTile].rows}
+                door={tileAnswers[openTile].door}
+              />
+            </div>
+          ) : null}
         </div>
       )}
 

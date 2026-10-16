@@ -25,9 +25,16 @@
  */
 
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+
+/** The stylesheet, read as text: jsdom lays nothing out, so sizes are asserted at the source. */
+const css = (): string =>
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.css'), 'utf8');
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Both API surfaces the page touches. `tradingApi.regime` was missed on the
@@ -154,10 +161,16 @@ describe('Dashboard metrics drill through — F187', () => {
 
   it('keeps the drill-through targets large enough to hit', () => {
     renderDashboard();
-    const tile = screen.getByRole('link', { name: /balance:/i });
-    // 44px is the rubric minimum; the class is the mechanism, asserted because
-    // jsdom does not do layout.
-    expect(tile.className).toMatch(/min-h-\[44px\]/);
+    // The tile now carries two affordances (F-35): the body answers in place and keeps the
+    // 44px target, and the door link in its corner keeps the WCAG 2.2 minimum of 24px. The
+    // assertion is stated for both, because a repair that quietly shrank the door to a
+    // few pixels would pass every other test in this file.
+    const answer = screen.getByRole('button', { name: /^balance:/i });
+    expect(answer.className).toMatch(/min-h-\[44px\]/);
+
+    const door = screen.getByRole('link', { name: /balance:/i });
+    expect(door.className).toMatch(/figure-door-link/);
+    expect(css()).toMatch(/\.figure-door-link\s*\{[^}]*min-height:\s*24px/);
   });
 
   /**
@@ -188,9 +201,11 @@ describe('Dashboard metrics drill through — F187', () => {
 
   it('renders the lead, money and statistical weights on the actual figures', () => {
     renderDashboard();
-    const equity = screen.getByRole('link', { name: /^equity:/i });
-    const daily = screen.getByRole('link', { name: /^daily p&l:/i });
-    const count = screen.getByRole('link', { name: /^open trades:/i });
+    // Queried as the control the reader now operates — the disclosure — because the tier and
+    // the sizes belong to the figure itself; the door beside it carries only its arrow.
+    const equity = screen.getByRole('button', { name: /^equity:/i });
+    const daily = screen.getByRole('button', { name: /^daily p&l:/i });
+    const count = screen.getByRole('button', { name: /^open trades:/i });
     expect(equity).toHaveAttribute('data-tier', '1');
     expect(daily).toHaveAttribute('data-tier', '2');
     expect(count).toHaveAttribute('data-tier', '3');
@@ -200,13 +215,20 @@ describe('Dashboard metrics drill through — F187', () => {
     expect(count.children[1]).toHaveStyle({ fontSize: 'var(--fs-value)', color: 'var(--text)' });
   });
 
-  it('keeps the strip links hittable and keyboard-reachable', () => {
+  it('keeps the strip controls hittable and keyboard-reachable', () => {
     renderDashboard();
-    const equity = screen.getByRole('link', { name: /equity:/i });
+    const equity = screen.getByRole('button', { name: /equity:/i });
     expect(equity.className).toMatch(/min-h-\[44px\]/);
-    // An anchor with an href is focusable without a tabIndex; assert it is an anchor,
-    // because a <div onClick> would pass every other assertion here and be unreachable.
-    expect(equity.tagName).toBe('A');
+    // A native <button> is focusable and operable from the keyboard without a tabIndex;
+    // assert the element type, because a <div onClick> would pass every other assertion
+    // here and be unreachable — the same standard this file has always applied.
+    expect(equity.tagName).toBe('BUTTON');
     expect(equity).toHaveAttribute('title');
+    expect(equity).toHaveAttribute('aria-expanded');
+
+    // …and the door is still an anchor with an href, not an onClick.
+    const door = screen.getByRole('link', { name: /equity:/i });
+    expect(door.tagName).toBe('A');
+    expect(door).toHaveAttribute('href');
   });
 });

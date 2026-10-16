@@ -1768,6 +1768,82 @@ a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
   .strip-cell-link .strip-cell-door { transition: none; }
 }
 
+/* The answer a figure gives in place (F-35). The strip's figures were doors: the operating-page
+   test measured 7 of 8 clicks on /dashboard leaving the page, so clicking "EQUITY $100,000" to
+   ask what moved it cost the reader the page they were reading. The panel is the answer; the
+   door is still there, inside it, for the reader who wants the whole history. */
+/* The door a headline figure has always offered, kept in its corner. The figure's body answers
+   in place now (F-35), so the link that used to be the whole tile would otherwise have been
+   deleted; it is a real anchor with the same accessible name and href, at the WCAG 2.2 minimum
+   target size of 24x24 rather than 44 — the 44px target is the in-place answer, which is what
+   the page now expects a reader to reach for. */
+.figure-door-link {
+  align-items: center;
+  border-radius: 6px;
+  color: var(--text-faint);
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  min-height: 24px;
+  min-width: 24px;
+  opacity: 0.6;
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+.figure-door-link:hover { background: var(--surface-hover); color: var(--accent); opacity: 1; }
+.figure-door-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .figure-door-link { transition: none; } }
+
+.figure-answer { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
+.figure-answer-title {
+  color: var(--text);
+  font-size: var(--fs-label);
+  font-weight: 650;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.figure-answer-rows {
+  display: grid;
+  gap: 2px 14px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0;
+  max-width: 720px;
+}
+.figure-answer-row { display: contents; }
+.figure-answer-row dt {
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+.figure-answer-row dd {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.figure-answer-note {
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  margin: 0;
+  max-width: 76ch;
+}
+.figure-answer-door {
+  align-items: center;
+  color: var(--accent);
+  display: inline-flex;
+  font-size: var(--fs-label);
+  gap: 4px;
+  margin-top: 2px;
+  text-decoration: none;
+  width: fit-content;
+}
+.figure-answer-door:hover { text-decoration: underline; }
+.figure-answer-door:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
 /* Throwaway review surface: retained only while the transparent-operator prototype is under review. */
 .transparent-operator-grid { min-width: 0; }
 @media (max-width: 760px) {
