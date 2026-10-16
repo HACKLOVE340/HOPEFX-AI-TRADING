@@ -2149,3 +2149,117 @@ per the directive's own rule), the animated head/background still needs the prot
 before a production UI change, the media workspace's 5/10/20-panel limits have not been measured, and the
 listen→transcribe→respond→playback flow still needs a provider. `frontend/node_modules` exists again but the
 **full vitest suite has still not been re-run** — do not quote a suite-wide frontend number until it has.
+
+### 0.24 2026-10-16 checkpoint (fifteenth) — F-201 is settled by measurement, the AI job console's loop is closed, and the owner's Replay repair is applied and confirmed in a real browser
+
+**State at entry.** Branch `arena/340fc2bc-hopefx-ai-trading`, local HEAD `f1ff33e0b` (the execution plane: a bounded
+runner plus two reviewed handler releases), **not pushed**; remote tip `c93cd3c5d`. One file uncommitted
+(`execution-kits/runner/hopefx_runner/__main__.py`, whose `--datasets-root` default pointed one directory too high).
+The owner then pushed three commits of their own — a feature freeze that supersedes expansion, and a graded Replay
+repair handoff — so the pause/merge/push cycle ran again and worked.
+
+**The standing work order's "one completed vertical slice" is now demonstrated end to end, on the real stack.**
+A single `report` job (`aac8ba07-8618-409d-a74b-ca90b79b88e2`) was requested through the real control plane, planned
+and pinned by `ai/hub/kit_verifier.py`, delegated over HTTP with a real HMAC signature, executed by the bounded
+runner as a child process, and its progress ledger returned stage by stage:
+
+```
+[verified ] kit report v0.1.0 verified (handler df76b9874d56…, security_review=reviewed)
+[loaded   ] report v0.1.0, handler api 1, digest verified in child
+[read     ] reading approved snapshot … (15197 rows)
+[read     ] parsed 15197 bars, rejected 0
+[measure  ] measuring platform section (pinned job identity)
+[measure  ] measuring data section over 15197 bars
+[compose  ] composing the report artifact
+[succeeded ] job succeeded after 0.35s
+```
+
+The artifact at `var/runner-state/jobs/aac8ba07…/artifacts/report.json` was re-hashed outside the runner and matched
+the digest the runner reported, and the record's own warnings carried the finding below. The one thing this pass
+learned about the control plane the hard way: `POST /api/ai-core/jobs` returns **403** unless `requested_by` is the
+signed-in operator's `user.id`, which the login response exposes as `user.id` and not as `sub` — that rule is
+correct and was left alone.
+
+**F-201 is closed by measurement, not by argument.** The owner authorised the retrain and conditioned it on the
+result being professional. It was run on the clean bundled history (`data/XAUUSD_40Y.csv`, 6415 bars loaded, 8-year
+held-out OOS, horizon 5, artifacts written to a rehearsal directory so the committed model could not be touched),
+and **the platform's own gate refused the candidate**:
+
+| gate input | measured | needed |
+|---|---|---|
+| `oos_accuracy` | **0.5708** | > always-up base rate, which on the same OOS window is **exactly 0.5708** |
+| `oos_balanced_accuracy` | **0.5000** | > 0.5 |
+| `oos_auc_ci_low` | **0.4966** (95 % block interval 0.4697–0.5221) | > 0.5 |
+
+Both of `ml/oos_skill.skill_over_base_rate_check`'s conditions fail, so it returns *"a constant predictor does at
+least as well"*: the model predicts UP on every bar. Nothing was promoted — `advanced_oos.pkl` is byte-identical
+(`dc7454d8…`), no registry row was added, the staleness gate was never touched and no age limit was relaxed. The
+run was then **repeated from the same HEAD and produced candidate sha256 `547619de…a5636` — the identical bytes**,
+so the verdict is a property of the data and the gate rather than of one run. Two honest readings of the training
+report worth carrying forward: the trainer's own log refuses the candidate independently (`OOS above chance (57.1%)
+but below 68% production threshold`), and its `oos_significant: true` is the base-rate trap *inside the same file*
+— the p-value is against 0.5 while the balanced accuracy against the real base rate is exactly 0.5. The engine
+continues to refuse to serve a model, and that is now the **measured, recorded, correct** state rather than an
+unexamined one. Evidence: `scripts/record_f201_retrain.py` (+ `--check`), `ml/saved_models/F201_RETRAIN_EVIDENCE_2026-10-16.json`,
+`tests/unit/test_f201_retrain_was_measured_and_not_promoted.py` (6 tests, red before the evidence existed).
+
+**F-207 is new, and the live slice is what found it.** The approved-snapshot registry's *default* resolves to
+`data/XAUUSD_50Y.csv`: 15197 bars, 1968-01-01 → 2026-04-01, **308 OHLC coherence violations** (155 `high < max(open,
+close)`, 153 `low > min(open, close)`), and **7821 flat bars (51.5 %)**, of which **2643 sit within 0.2 % of their
+month's mean close** — the manufactured gap-fill signature `ml/train_advanced.py` warns about. The selection rule
+("raw history before any derived reconstruction, then the greatest number of rows, then the latest last row") has no
+notion of contamination, and the disagreement is internal: the trainer refuses this file by name while the job
+surface hands it to every backtest that does not pin its own dataset. **Measured and surfaced, deliberately not
+repaired** — the rule decides what every existing job reads, so it is its own change with its own blast radius.
+
+**The console's loop is closed.** The vertical slice stopped one stage short: the console could *display* a job and
+could not *verify* one, and its history was browser-local — it said so in its own copy ("no server-side list
+endpoint exists, so this list is local"), so a job run from another session or before a reload was invisible in the
+only surface that claims to show jobs. Now the runner answers `GET /v1/jobs` (newest-first **summaries**, bounded by
+a `?limit=` cap and a scan cap, with `scan_truncated` reported rather than a partial answer presented as the whole
+of it; an unreadable record is **listed**, because dropping it is how an operator concludes a job never ran) and
+`GET /v1/jobs/{id}/artifacts/{name}` (the bytes, **re-measured before they are served** — a record that says "this
+job produced these bytes" is describing something that no longer exists once they change, and serving them under
+the recorded digest would present altered evidence as verified evidence). The control plane forwards both, forwards
+`limit` rather than defaulting it, and maps `artifact_bytes_changed_since_measurement` to **409 and deliberately
+not 502**, because a retry that turns altered evidence into a successful verify is the one outcome that route
+exists to prevent. The console reads that history, expands a row into the named-stage ledger, and offers **Verify
+bytes**, which fetches the bytes and hashes them in the browser with `crypto.subtle`; where that API is absent it
+says it could not verify rather than reporting a match it never computed.
+
+**The owner's Replay repair is applied, and now confirmed in a real browser.** All three defects were present in
+current source before anything was applied: the empty-state action called `navigate('/ai-chart')` while a create
+form existed, `createMut`/`stepMut`/`runMut`/`deleteMut` each reported to `console.error` and nowhere else, and the
+session-list query destructured only `{ data, isLoading }` so a **failed** store rendered as `No replay sessions`
+plus that same away-link. The graded patch applies cleanly and is now applied; the live pass is what the handoff said
+was missing, and it now exists: signed in through the live sign-in form, navigated to `/replay`, clicked the new
+**New replay session** control, and the route stayed `/replay` with the create form open in place and the breadcrumb
+still reading `Dashboard › Analytics › Market Replay` — with the page's own footer stamp reading **`build 329fac914`**,
+the pushed commit, so the bundle under test is the one carrying the repair. One correction to the handoff, found by
+running it here: the patch's test used `{ exact: true }` on `getByRole`, which this tree's `@testing-library` types
+reject as `TS2769`.
+
+**Verified by this pass.** 8 runner-listing tests and 6 artifact-verification tests against a real socket, a real
+runner and the real handler — including one that alters the file, asserts the refusal, restores it and asserts the
+bytes are served again (a measurement, not a latch); 3 new control-plane route tests; one frontend test file whose
+source-truth half runs with no backend and whose three live assertions ran against this deployment, hashing the
+artifact's bytes here to the digest the runner reports; 18 Replay DOM tests (7 new + the pre-existing 11);
+`npx tsc --noEmit` clean; eslint clean; `correction_register --check` **document agrees**.
+
+**Not verified, stated plainly.** No suite-wide frontend run and no full-repository test run this pass — the numbers
+above are the specific files exercised, not a project total. The Replay page's *failure* paths (list error + retry,
+and the create/step/run/delete refusals) are proven in jsdom only; the live browser pass exercised the empty-state
+path, which is the one that had the navigation defect. F-35 and F-37 remain open as aggregates — F-35 counted 58
+away-links across ~35 pages and F-37 is a category; one page is not either of them.
+
+**Commits.** `28356fece` (F-201 evidence) → `f1ff33e0b` (execution plane) → `a66b8b7ae` (console loop: history,
+ledger, artifact verification) → `73d9f2557` (merge of the owner's feature freeze and Replay handoff) → `329fac914`
+(the Replay repair, F-208) → and this checkpoint. Remote tip after the last push was `329fac914`.
+
+**Next, under the owner's feature freeze — finish existing defects before adding anything.** The freeze's own
+priority order is financial/security correctness → broken existing workflows → state/restart recovery → failing
+checks, so the next unblocked step is the **F-35 queue on the pages that share Replay's shape** (a page whose
+primary control navigates away, or whose mutation failures are invisible), driven by the instruments that already
+exist rather than by a new survey. F-207's selection rule is the next financial-correctness item after that, and it
+is held back only because changing what every unpinned job reads deserves its own checkpoint. Directive E items 3–6
+and the A–H workstreams stay preserved in the backlog, unstarted, per the freeze.
