@@ -724,6 +724,11 @@ class MarketDataOrchestrator:
                     raw_source = cached.get("source")
                     if not raw_source:
                         raise ValueError(f"Cached tick for {symbol} has no 'source' field")
+                    if _is_gold_symbol(symbol) and raw_source in {"yahoo", "aggregated"}:
+                        # Legacy consensus may contain Yahoo GC=F, incorrectly
+                        # relabelled as spot. Gold now reads the active manager
+                        # instead; an opaque cached aggregate cannot prove origin.
+                        raise ValueError("Legacy gold cache has no spot instrument provenance")
                     tick = GoldTick(
                         symbol=cached["symbol"],
                         timestamp=datetime.fromisoformat(cached["timestamp"]),
@@ -777,6 +782,23 @@ class MarketDataOrchestrator:
             tick = self._gold_feed.get_latest_tick()
             if tick:
                 # Normalise and cache
+                tick = self._norm.normalize_tick(tick)
+                self._on_tick(tick)
+                self._observe_feed_health(tick.timestamp)
+                return tick
+
+        if _is_gold_symbol(symbol):
+            # Reuse existing keyed spot ingestion; no duplicate polling and no
+            # futures-to-spot substitution. This read does not recurse.
+            from data_layer.quotes import get_multisource_quote
+
+            quote = get_multisource_quote(symbol)
+            if quote is not None and quote.market_live:
+                tick = GoldTick(
+                    symbol="XAU_USD", timestamp=datetime.fromtimestamp(quote.timestamp, UTC),
+                    bid=quote.bid, ask=quote.ask, mid=quote.mid,
+                    source=FeedSource(quote.source), spread=quote.spread,
+                )
                 tick = self._norm.normalize_tick(tick)
                 self._on_tick(tick)
                 self._observe_feed_health(tick.timestamp)
@@ -1536,6 +1558,34 @@ def get_feed_outage_status() -> dict:
     """
     from data_layer.outage import get_supervisor
 
+    # Keep the supervisor aligned with the feed manager even when no caller
+    # has recently requested a symbol through get_latest_tick(). The status
+    # page is itself an observation point; otherwise a healthy feed can keep
+    # producing ticks while the supervisor remains at its initial 0/N outage
+    # state and reports a false provider outage.
+    if orchestrator._gold_feed is not None:
+        current_tick = orchestrator._gold_feed.get_latest_tick()
+        last_tick_at = current_tick.timestamp if current_tick is not None else None
+        sources_up = len(orchestrator._gold_feed.active_sources())
+        sources_total = len(getattr(orchestrator._gold_feed, "_feeds", {})) or sources_up
+        get_supervisor().observe(
+            last_tick_at=last_tick_at,
+            sources_up=sources_up,
+            sources_total=sources_total,
+        )
+
+    # Include the already-running keyed spot chain, without upstream I/O.
+    from data_layer.quotes import get_multisource_quote
+
+    spot_quote = get_multisource_quote("XAUUSD")
+    if spot_quote is not None and spot_quote.market_live:
+        manager = orchestrator._gold_feed
+        sources_up = len(manager.active_sources()) if manager is not None else 0
+        sources_total = len(getattr(manager, "_feeds", {})) if manager is not None else 0
+        get_supervisor().observe(
+            last_tick_at=datetime.fromtimestamp(spot_quote.timestamp, UTC),
+            sources_up=sources_up + 1, sources_total=sources_total + 1,
+        )
     return get_supervisor().as_dict()
 
 

@@ -541,6 +541,12 @@ class PaperTradingBroker(BrokerConnector):
             "US500": 5600.0,  # S&P 500
             "NAS100": 19500.0,  # Nasdaq 100
         }
+        # Reference seeds are not market observations. Keep their original
+        # values/time separate so display APIs cannot re-stamp them as live.
+        self._paper_reference_prices = {
+            _normalise_symbol(symbol): price for symbol, price in self.market_prices.items()
+        }
+        self._paper_reference_at = time.time()
 
     async def __aenter__(self):
         if not await self.connect():

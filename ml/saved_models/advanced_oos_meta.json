@@ -28,5 +28,6 @@
   "note": "Model trained with horizon=5 to match execution engine hold period. Fixes accuracy/P&L disconnect from horizon=1 training.",
   "artifact_sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4",
   "registry_version": "xgb_horizon5_v3",
-  "evaluation_status": "measured_but_contaminated"
+  "evaluation_status": "measured_but_contaminated",
+  "model_sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"
 }

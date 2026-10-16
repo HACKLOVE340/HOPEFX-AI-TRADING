@@ -27,11 +27,14 @@ interface FeedHealth {
   macro_bridge?: Record<string, unknown>;
   cache_stats?:  Record<string, unknown>;
   dqe_health?:   Record<string, unknown>;
+  provider_configuration?: Record<string, unknown>;
 }
 
 /** Resolve whichever key the API sends for gold feed data. */
 function goldFeeds(d: FeedHealth): Record<string, unknown> {
-  return d.gold_feeds ?? d.gold_feed ?? {};
+  const gold = d.gold_feeds ?? d.gold_feed ?? {};
+  const feeds = (gold.feed_health ?? gold) as Record<string, unknown>;
+  return { ...feeds, ...d.provider_configuration };
 }
 
 // ── Status helpers ────────────────────────────────────────────────────────────

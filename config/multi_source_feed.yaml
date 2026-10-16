@@ -1,9 +1,10 @@
 # HOPEFX AI Trading — Multi-Source Tick Feed Configuration
 #
 # Fallback chain per symbol:
-#   1. yFinance   — free, no key required, ~1-2 s polling
-#   2. Alpha Vantage — free tier 25 req/day, 5 req/min; key required
-#   3. Twelve Data — free tier 800 credits/day; key required
+#   1. Twelve Data — keyed real-time provider with metals, FX, crypto,
+#      commodities, and indices coverage
+#   2. Alpha Vantage — keyed fallback for supported FX/metals/crypto symbols
+#   3. yFinance — keyless fallback for symbols Yahoo actually serves
 #
 # Set API keys via environment variables.  Never commit real keys.
 # Placeholder values here are used only when the env var is absent.
@@ -12,11 +13,12 @@ multi_source_feed:
 
   # ── Global settings ─────────────────────────────────────────────────────────
 
-  # Ordered fallback chain — first healthy source wins each poll cycle.
+  # Ordered fallback chain — first healthy source wins each poll cycle. Keyed
+  # providers are skipped automatically when their environment keys are absent.
   fallback_order:
-    - "yfinance"
-    - "alpha_vantage"
     - "twelve_data"
+    - "alpha_vantage"
+    - "yfinance"
 
   # Polling interval in seconds (applies to all REST sources).
   refresh_seconds: 2

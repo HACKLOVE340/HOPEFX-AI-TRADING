@@ -132,6 +132,37 @@ def _required_param_count(handler: Any) -> int:
         return 1
 
 
+def provider_configuration(cfg: dict | None = None) -> dict:
+    """Read-only, non-secret config diagnostics; configured is NOT healthy."""
+    cfg = cfg if cfg is not None else _load_config().get("multi_source_feed", {})
+    providers = {}
+    envs = {
+        "twelve_data": ("TWELVE_API_KEY",),
+        "alpha_vantage": ("ALPHA_VANTAGE_KEY", "ALPHA_VANTAGE_API_KEY"),
+        "finnhub": ("FINNHUB_API_KEY",),
+        "polygon": ("POLYGON_API_KEY",),
+        "yfinance": (),
+    }
+    for name, names in envs.items():
+        settings = cfg.get(name, {})
+        key_set = bool(_resolve_env(settings.get("api_key", ""))) or any(bool(os.getenv(k, "").strip()) for k in names)
+        enabled = bool(settings.get("enabled", True))
+        configured = enabled and (key_set or not names)
+        providers[name] = {"enabled": enabled, "configured": configured,
+                           "status": "unmeasured" if configured else ("unconfigured" if enabled else "disabled"),
+                           "required_environment": list(names)}
+    mappings = {"twelve_data": "twelve_data_symbol", "alpha_vantage": "alpha_vantage_symbol",
+                "yfinance": "yfinance_ticker"}
+    symbols = {}
+    for symbol, settings in cfg.get("symbols", {}).items():
+        order = [name for name in cfg.get("fallback_order", _FALLBACK_ORDER)
+                 if providers.get(name, {}).get("configured") and settings.get(mappings.get(name, ""))]
+        symbols[symbol] = {"serviceable_sources": order, "configured": bool(order)}
+    return {"providers": providers, "symbols": symbols,
+            "configured_fallback_order": cfg.get("fallback_order", _FALLBACK_ORDER),
+            "note": "Key presence and symbol mappings do not prove a healthy feed. No secrets returned."}
+
+
 # ── Per-symbol state ──────────────────────────────────────────────────────────
 
 
@@ -278,9 +309,9 @@ class MultiSourceTickFeed:
             "twelve_data": bool(self._cfg.get("twelve_data", {}).get("enabled", True)),
         }
         # Effective fallback order — only enabled sources.
-        self._active_order: list[str] = [s for s in self._fallback_order if self._source_enabled.get(s, True)] or list(
-            self._fallback_order
-        )
+        self._active_order: list[str] = [
+            s for s in self._fallback_order if self._source_enabled.get(s, False)
+        ]
 
         symbols_cfg = self._cfg.get("symbols", {})
         active = symbols or list(symbols_cfg.keys()) or ["XAUUSD"]
@@ -491,7 +522,10 @@ class MultiSourceTickFeed:
 
     def get_price(self, symbol: str) -> float | None:
         st = self._states.get(symbol)
-        return st.current_price if st else None
+        if st is None or st.last_update is None:
+            return None
+        age = (datetime.now(UTC) - st.last_update).total_seconds()
+        return st.current_price if -5 <= age <= self._max_stale_s else None
 
     def get_last_update(self, symbol: str) -> datetime | None:
         st = self._states.get(symbol)
@@ -499,6 +533,13 @@ class MultiSourceTickFeed:
 
     def status(self) -> dict:
         symbols = {sym: st.status() for sym, st in self._states.items()}
+        for sym, entry in symbols.items():
+            serviceable = self._serviceable_order(sym, self._symbol_cfgs[sym])
+            entry["serviceable_sources"] = serviceable
+            entry["configured"] = bool(serviceable)
+            if not serviceable or entry["last_update"] is None:
+                entry["active_source"] = None
+            entry["fresh"] = self.get_price(sym) is not None
         redis = self._tick_writer.status() if self._tick_writer else {"redis_connected": False}
         healthy, message = self._health_summary(symbols, redis)
         return {
@@ -516,6 +557,7 @@ class MultiSourceTickFeed:
             "message": message,
             "symbols": symbols,
             "sources": {n: s.status() if hasattr(s, "status") else {} for n, s in self._sources.items()},
+            "provider_configuration": provider_configuration(self._cfg),
             "source_enabled": self._source_enabled,
             "active_fallback_order": self._active_order,
             "redis": redis,
@@ -628,8 +670,19 @@ class MultiSourceTickFeed:
 
         while self._running:
             t0 = time.monotonic()
-            source = state.pick_source(order, self._cb_cooldown)
-            price = await self._fetch_with_retry(symbol, source, sym_cfg)
+            # Try the next configured source in the SAME cycle. A broken
+            # primary must not monopolise several cycles before failover.
+            price = None
+            source = order[0]
+            for candidate in order:
+                if state.is_circuit_open(candidate, self._cb_cooldown):
+                    continue
+                source = candidate
+                price = await self._fetch_with_retry(symbol, source, sym_cfg)
+                if price is not None and state.is_price_valid(price) and not state.is_anomalous(price, self._anomaly_pct):
+                    break
+                state.record_failure(source, self._cb_threshold)
+                price = None
 
             if price is not None:
                 if state.is_anomalous(price, self._anomaly_pct):
@@ -674,7 +727,6 @@ class MultiSourceTickFeed:
                     await self._publish(symbol, price, source)
                     await self._broadcast(symbol, price)
             else:
-                state.record_failure(source, self._cb_threshold)
                 nxt = state.pick_source(order, self._cb_cooldown)
                 if nxt != source:
                     state.active_source = nxt

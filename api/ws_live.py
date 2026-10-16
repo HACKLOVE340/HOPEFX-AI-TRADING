@@ -814,6 +814,13 @@ def _get_live_price(symbol: str) -> float | None:
     """
     broker_key = _BROKER_KEY.get(symbol, symbol.replace("/", ""))
 
+    # Gold must not fall through to opaque legacy Redis/event-bus caches.
+    # They may contain the removed Yahoo GC=F-to-spot instrument swap.
+    if broker_key == "XAUUSD":
+        from data_layer.quotes import get_market_quote
+
+        quote = get_market_quote(broker_key)
+        return quote.mid if quote else None
     # ── Level 1: price engine ─────────────────────────────────────────────────
     try:
         from core.app_state import app_state
@@ -898,6 +905,23 @@ def _make_tick(symbol: str) -> dict | None:
     Returns None when no live price is available — callers must send a
     no_live_feed status message instead of fabricating prices.
     """
+    from core.app_state import app_state
+    from data_layer.quotes import get_display_quote
+
+    quote = get_display_quote(
+        symbol, price_engine=getattr(app_state, "price_engine", None),
+        broker=getattr(app_state, "broker", None),
+    )
+    if quote is not None:
+        data = quote.to_dict()
+        data["symbol"] = symbol
+        data["timestamp"] = int(quote.timestamp * 1000)
+        data["change_pct"] = 0.0 if quote.paper_only else (
+            (quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100
+        )
+        return {"type": "price_tick", "data": data}
+    if symbol.replace("/", "") == "XAUUSD":
+        return None
     _seed_from_broker()
 
     live = _get_live_price(symbol)
@@ -980,6 +1004,13 @@ async def _eventbus_tick_once(attempt: int) -> int:
             raw_symbol = msg.get("symbol", "XAU/USD")
             symbol = _to_slash(raw_symbol)
 
+            if symbol in {"XAU/USD", "XAU_USD"}:
+                # Read the shared service, not a competing publisher's scalar.
+                # In particular never forward a legacy Yahoo futures tick.
+                tick = _make_tick("XAU/USD")
+                if tick is not None:
+                    await _manager.broadcast("prices", tick)
+                continue
             # 2. Resolve mid from bid+ask or price field
             raw_bid = msg.get("bid")
             raw_ask = msg.get("ask")
@@ -1395,7 +1426,11 @@ async def _yfinance_price_once() -> None:
                 progress=False,
                 auto_adjust=True,
             ),
-            timeout=12.0,
+            # A multi-symbol Yahoo request can legitimately take longer than
+            # the single-symbol REST path, especially after a circuit breaker
+            # cooldown. Keep the broadcaster alive instead of dropping every
+            # quote batch at the old 12-second cutoff.
+            timeout=30.0,
         )
         now_ms = int(_time.time() * 1000)
         for ws_sym, yf_ticker in _YF_SYMBOL_MAP.items():
@@ -1433,7 +1468,7 @@ async def _yfinance_price_once() -> None:
             except Exception as _sym_exc:
                 logger.debug("yfinance tick for %s failed: %s", ws_sym, _sym_exc)
     except Exception as exc:
-        logger.warning("yfinance price broadcaster error: %s", exc)
+        logger.warning("yfinance price broadcaster error (%s): %s", type(exc).__name__, exc)
 
 
 async def _yfinance_price_broadcaster() -> None:

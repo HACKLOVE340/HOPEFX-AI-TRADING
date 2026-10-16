@@ -36,7 +36,9 @@ def _bar(ts: int, close: float = 2000.0) -> OHLCV:
 
 
 def _tick(symbol: str = "XAUUSD", mid: float = 2000.0) -> Tick:
-    return Tick(symbol=symbol, timestamp=1.0, bid=mid - 0.5, ask=mid + 0.5, mid=mid)
+    import time
+
+    return Tick(symbol=symbol, timestamp=time.time(), bid=mid - 0.5, ask=mid + 0.5, mid=mid)
 
 
 def _stub_engine(*, primary_active=True, sim_started=False):

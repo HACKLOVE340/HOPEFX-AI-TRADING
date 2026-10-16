@@ -59,6 +59,9 @@ export interface PriceTick {
   // tick came from a live source. The UI badges simulated prices rather
   // than presenting them as live.
   readonly source?:    string;
+  readonly paper_only?: boolean;
+  readonly market_live?: boolean;
+  readonly stale?: boolean;
 }
 
 // ── Microstructure ────────────────────────────────────────────────────────────
