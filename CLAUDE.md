@@ -17,6 +17,9 @@ Read those before any non-trivial change. The notes below are the high-signal su
 
 ## Picking up mid-programme — start here
 
+**Standing owner directive (2026-10-16):** Read [the whole-application Arena repair directive](docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md) at every resumption. Carry the complete outstanding repair programme and unfinished AI Hub work forward alongside other tasks; reconcile canonical registers, preserve completed fixes, and require evidence before closure. This does not authorize live trading, model promotion, deployment or merge to main.
+
+
 If you are joining this work rather than starting it, **run this first**:
 
 ```bash
