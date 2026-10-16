@@ -1983,3 +1983,107 @@ the F-201 defect). Directive E items **3–6** remain the largest unstarted work
 repo; the animated 3D background; narrative → computed display surfaces; every page to operating-system grade), along
 with the channel gateway and the connected-data assistant from §0.20. Frontend: `frontend/node_modules` is present but
 the **full vitest suite has still not been re-run** (~9 min); do not quote a suite-wide frontend number without it.
+
+---
+
+### 0.22 2026-10-16 checkpoint (thirteenth) — the owner's newest arc, main and both open PRs are folded in, and the sandbox recycled mid-pass; the work was rebuilt and pushed
+
+**State at entry.** Branch `arena/340fc2bc-hopefx-ai-trading`, HEAD `64b6e9f5b` (main + PR #386 + PR #385 already merged
+locally, nothing pushed since `504f567`). The turn opened with two gate reds still to clear and closed with a push.
+
+**What was repaired and added, in this order.**
+
+* The last two reds from the 62-file sweep were cleared: the pinned kit identity digests in
+  `frontend/src/components/ai/GovernedActionPanel.tsx` (a 40-hex source revision, a 64-hex tree digest and the inline
+  handler/contract digests) carry the repository's `pragma: allowlist secret` with the reason, and the pre-commit
+  sweep over all changed files went **RC=0, 24 hooks Passed**. `data_layer/quotes.py` measured **92 % ≥ 80 %** and the
+  reader-registry surface gained the tests it never had (register → answer, unregister → no answer, a raising reader
+  warns and is skipped, and an engine with no `get_last_price` returns `None` rather than raising out of the socket
+  loop).
+* The owner's newest arc — six commits, `f7c2cf580`…`636394ecb`, +1147/−10: `ai/media/{scene,supervisor}.py` (bounded
+  animation contract and a fixed-renderer subprocess supervisor), `frontend/src/hooks/useVoice.ts` plus
+  `voice_speech_ownership.test.ts`, four `docs/ai/` records, `docs/GATE_EVIDENCE.toml`, `ARCHITECTURE.md`, `CLAUDE.md`
+  and `frontend/src/hub/AGENTS.md` — was merged (clean, zero conflicts).
+* That arc failed the repository's own gates and was repaired rather than waived: `ruff` 8 findings (magic values in
+  both modules, `SIM105`, `F841`), `detect-secrets` 2 real hits (`helm/hopefx/values.yaml:12` placeholder digest,
+  `tests/unit/test_animation_supervisor.py:81` the value the child must not inherit), `docs_registry --check` 4 blocking
+  (four documents on disk with no entry), and one coverage row. All four are green now: the bounds are **named
+  constants** in `scene.py` and reused by the supervisor (`MAX_TITLE_CHARS`, `MAX_UNIT_CHARS`, `MIN_VALUES`,
+  `MAX_VALUES`, `MAX_MAGNITUDE`, `ALLOWED_DURATIONS_S`, `_MP4_HEADER_BYTES`, `MAX_RENDER_TIMEOUT_S`), the kill uses
+  `contextlib.suppress`, the unused capture became the assertion it was written as, both secrets carry the pragma,
+  and the four documents are registered with owner `hacklove340` as interim custodian so the 196-unowned baseline did
+  not grow. Verified: animation suites **18 passed**, `voice_speech_ownership.test.ts` **4 passed**, `npx tsc --noEmit`
+  clean, `docs_registry --check` **0 blocking / 1 baselined**, `gate_evidence --check` **47/47**.
+* **The coverage gate gained a verdict it was missing.** A module with no executable statements — a docstring-only
+  `__init__.py` — was reported as `coverage could not be measured`, which sends the reader hunting a missing import
+  that is not missing, and `ai/jobs/__init__.py` spent the **entire 180 s budget** before timing out, so adding a line
+  to the AI jobs package docstring blocked a commit for three minutes and then failed it. `_documentation_only()`
+  (AST-parsed) now answers `N/A … documentation-only module (no executable statements), so there is no coverage figure
+  to produce`, is **not** recorded as debt, and is **not** measured: both modules answer in 0.6 s combined. A file that
+  cannot be parsed returns False, so a syntax error still reaches the gate. `_EXPLICIT_PAIRINGS` gained
+  `ai/media/scene.py` (its own suite loads it through `importlib`, which the import scan cannot see, so it measured
+  60 % against the supervisor's suite alone) and the scene contract gained the `from_json` tests it never had — the
+  raw-byte ceiling, duplicate keys, undecodable and incomplete bodies — taking it to **100 %**. Pins updated; gate
+  suites **77 passed**.
+* **Findings rows 110 and 111 were written**: **F-205** (the documentation-only-module gate block — FIXED) and
+  **F-206** (the owner's arc's own gate reds — FIXED). `correction_register --check` still reads
+  **105 tracked · OPEN 2 · PARTIAL 6 · OWNER 5 · FIXED 92 · document agrees**; `doc_metrics --check` **13 documents /
+  40 figures / 0 drifted**. Next free row: **112**.
+
+**Then the sandbox recycled mid-pass, for the third time in this programme.** Symptoms this round were exactly §5b's:
+`git log` showed only the branch base (`a1e4036`), `git cat-file -t` failed for **every** commit made in this session,
+the reflog held just the clone, `/tmp` was empty, `.venv` was gone (`frontend/node_modules` too) — and the working
+tree was **intact**, including every uncommitted edit. The recovery recipe below is what worked and is the one to
+reuse; §5b's older, narrower version is superseded by it.
+
+```bash
+cd /home/user/HOPEFX-AI-TRADING
+git add -A && TREE=$(git write-tree) && git reset        # durable backup of the end state, as a git tree object
+git fetch origin '+refs/heads/*:refs/remotes/origin/*' \
+                 '+refs/pull/385/head:refs/remotes/origin/pr-385' \
+                 '+refs/pull/386/head:refs/remotes/origin/pr-386'
+git fetch --unshallow origin          # the re-clone is SHALLOW: merges fail "unrelated histories" without this
+git reset --hard origin/arena/340fc2bc-hopefx-ai-trading
+git merge --no-ff origin/main         # useApi.ts conflict -> keep the branch's 6-argument assistant signature
+git merge --no-ff origin/pr-386       # useApi.ts:734 -> keep BOTH: kitCatalog/verifyJob AND jobCatalog/submitJob
+git merge --no-ff origin/pr-385       # no conflicts
+git read-tree --reset -u "$TREE"      # restore the exact pre-recycle tree
+git commit -F /tmp/msg.txt            # one commit: the accumulated session work
+git push origin arena/340fc2bc-hopefx-ai-trading
+```
+
+Three traps are worth naming. **The re-clone is shallow**, so `git merge --no-ff origin/main` fails with
+`fatal: refusing to merge unrelated histories` until `git fetch --unshallow origin` restores the shared history — after
+that the merge base (`801245bb84`) appears and the merge proceeds with the same single conflict. **Untracked files that
+the incoming branches also add block the merge** (`data_layer/quotes.py`, `tests/unit/test_canonical_quotes.py`, …):
+move them aside first, and if they are already in your backup tree they can be restored from it verbatim. And
+**`git checkout --ours` on the useApi.ts conflict silently dropped one line main had added**
+(`dataLayerApi.providerConfiguration`); the final `read-tree` commit restored it, which is the argument for restoring
+from a verified tree rather than trusting a hand-resolved file.
+
+The commit that carries it is **`894df5667`** — 31 files, +846/−185, whose tree is byte-identical to the verified
+pre-recycle tree `94f063039579d04250b68ea6f1eed6ad146d69fe` (recorded in `/home/user/SESSION_BACKUP_TREE.txt`) — and it
+is **pushed**: `636394ecb..894df5667`, remote tip == local HEAD. The tree includes the four merges (main, PR #386,
+PR #385, and the owner's arc) plus every repair above, so the gate evidence in §0.21 and the earlier sweeps still
+describes this content rather than a superseded one.
+
+**Check-everything survey (owner directive, this turn).** Every remote branch was inspected: `main`, both open PRs
+(#385 DRAFT on `codex/scale-concurrency-20261013`, #386 on `feature/kit-console-identity`), the owner's arc on this
+branch, and the old session branch `arena/ba94b376` are all **ancestors of `894df5667`**. One branch is deliberately
+not folded: **`gh-pages`** — an orphan `git merge-base`-less deployment branch of MkDocs output (50 commits, last
+2026-03-29, `Deployed 4d3f878 with MkDocs version: 1.6.1`); it is generated site content, not source, and merging it
+would import a parallel 2026 history that no code depends on. No open PR remains unfetched; nothing was force-pushed
+and nothing discarded.
+
+**Environment this pass left behind.** The recycle removed `.venv`, `frontend/node_modules` and all of `/tmp`, so the
+rebuild is the §5 recipe from the top: `python3 -m venv .venv`, then the CI set with `hdwallet` removed (**the image
+has no `Python.h` and no reachable apt archive**, so `quickfix`, `hdwallet`/`ed25519-blake2b` and anything else needing
+a compiler cannot be installed; the repository's own tests skip the hdwallet ones for exactly this reason), then the
+dev tools (`pytest*`, `fakeredis`, `ruff`, `bandit`, `pre-commit`, `mypy`). Redis and the API server are **not
+running**; `.env`/`hopefx.db` may or may not have survived (`bootstrap_dev.py` regenerates them). The next pass should
+finish the venv, re-run `pre-commit run --files $(git diff --name-only 504f567)` — the sweep over the complete
+changed-file set — and then continue the standing order: **F-201** (owner decision, still open: the three options were
+restated and none selected), **OPEN 2** (`BALANCE-SOURCE-SPLIT` P1 first, `DENSITY-CANNOT-REACH`), **PARTIAL 6**,
+`F-35/F-36/F-37/F-40/F-41`, `F-79`, the OWNER set, then **Directive E items 3–6** (the largest unstarted work:
+AI-hub intelligence grounded in the bops repo, the animated 3D background, narrative → computed display surfaces,
+every page to operating-system grade), the channel gateway and the connected-data assistant.
