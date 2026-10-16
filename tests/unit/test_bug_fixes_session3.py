@@ -282,10 +282,21 @@ class TestSocialFeedFixes:
             "asyncio.TimeoutError must be referenced via the _asyncio alias"
         )
 
-    def test_leaderboard_raise_from_exc(self):
-        """Leaderboard profile lookup must raise HTTPException from exc (B904)."""
+    def test_leaderboard_chains_the_exception_it_hides(self):
+        """The storage failure keeps its cause; the not-found answer is not dressed as one.
+
+        This asserted `raise HTTPException(status_code=404, detail="Trader not found") from exc`.
+        That 404 is raised OUTSIDE any `except` block, where `exc` does not exist — `from exc`
+        there would be a NameError, not compliance. What the B904 rule actually requires is that
+        a raise INSIDE an except names its cause, and the two 503s in this module do. The
+        assertion had been red at HEAD since the endpoint was rewritten (measured 2026-10-16 at
+        `874d0ad`, in a detached worktree) and stayed invisible because nothing ran this file
+        without `REDIS_URL` until the per-module coverage gate paired it with `api/trading.py`.
+        """
         src = _source("api/social_feed.py")
-        assert 'raise HTTPException(status_code=404, detail="Trader not found") from exc' in src
+        assert 'detail="Profile storage is unavailable.") from exc' in src
+        assert 'raise HTTPException(status_code=404, detail="Trader not found")' in src
+        assert 'detail="Trader not found") from exc' not in src
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

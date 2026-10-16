@@ -200,6 +200,61 @@ def fetch_ohlcv(ticker: str, years: int, smoke: bool = False) -> pd.DataFrame:
         ) from exc
 
 
+def fetch_symbol_ohlcv(
+    symbol: str,
+    ticker: str,
+    years: int,
+    *,
+    smoke: bool = False,
+    allow_generated: bool | None = None,
+) -> tuple[pd.DataFrame, dict | None]:
+    """OHLCV for *symbol* from the longest history available, and the label that says which.
+
+    Owner directive (2026-10-16): *every* symbol the platform trades must be
+    backtestable against a long history. Before this, the only symbol that could
+    produce a run offline was the one with a committed CSV — a multi-symbol run
+    reported `symbols_ok: 1` and sixteen failures, while the owner's sentence asked
+    for all of them. The resolution order is committed bars → provider → a labelled
+    model, and the model is never silent: the provenance comes back with the frame.
+
+    `allow_generated=None` means "yes, and say so" — the caller records the label on
+    the result, so the substitution is reported rather than hidden (F-138). Pass
+    `False` to refuse instead, which is what a promotion or ranking path needs.
+
+    A label the platform does not know (a free-text display name) falls through to
+    `fetch_ohlcv`, whose refusal semantics are unchanged.
+    """
+    from backtesting import symbol_history
+
+    if not symbol_history.is_known(symbol):
+        logger.warning("%s: not a platform instrument — using the legacy ticker path", symbol)
+        return fetch_ohlcv(ticker, years, smoke=smoke), None
+
+    try:
+        history = symbol_history.load_history(
+            symbol,
+            years=years,
+            ticker=ticker,
+            allow_generated=True if allow_generated is None else allow_generated,
+        )
+    except symbol_history.HistoryUnavailable as exc:
+        # No committed bars, no provider, and generated history not permitted: refuse
+        # rather than hand the model trainer a series that is not this market.
+        raise RuntimeError(f"{symbol}: no usable history — {exc}") from exc
+
+    frame = history.frame.copy()
+    frame.index = pd.to_datetime(frame.index, utc=True)
+    provenance = history.provenance.as_dict() | {"years": history.years}
+    logger.info(
+        "%s: %d bars, %s, %s",
+        symbol,
+        provenance["rows"],
+        provenance["kind"],
+        provenance["detail"],
+    )
+    return frame, provenance
+
+
 def _synthetic_ohlcv_smoke(ticker: str) -> pd.DataFrame:
     """
     Generate minimal synthetic OHLCV for CI smoke-tests ONLY.
@@ -275,10 +330,15 @@ def backtest_symbol(
     years: int,
     oos_frac: float,
     smoke: bool = False,
+    allow_generated: bool | None = None,
 ) -> dict:
     """
     Train on first (1-oos_frac) of data, backtest on last oos_frac.
     Returns trade-level results and summary metrics.
+
+    The result carries `data_provenance`: which history served this symbol and
+    whether it was measured or modelled. Nothing that ranks, promotes or gates may
+    read a result without it.
     """
     import xgboost as xgb
     from sklearn.calibration import CalibratedClassifierCV
@@ -288,7 +348,9 @@ def backtest_symbol(
 
     logger.info("=== %s (%s) ===", display_name, ticker)
 
-    ohlcv = fetch_ohlcv(ticker, years, smoke=smoke)
+    ohlcv, data_provenance = fetch_symbol_ohlcv(
+        display_name, ticker, years, smoke=smoke, allow_generated=allow_generated
+    )
     if len(ohlcv) < 100:
         logger.warning("%s: insufficient data (%d bars)", ticker, len(ohlcv))
         return {"symbol": display_name, "error": "insufficient data", "n_trades": 0}
@@ -374,7 +436,13 @@ def backtest_symbol(
 
     n_trades = len(trades)
     if n_trades == 0:
-        return {"symbol": display_name, "n_trades": 0, "sharpe": 0.0, "accuracy": 0.5}
+        return {
+            "symbol": display_name,
+            "n_trades": 0,
+            "sharpe": 0.0,
+            "accuracy": 0.5,
+            "data_provenance": data_provenance,
+        }
 
     pnls = np.array([t["pnl_pct"] for t in trades], dtype=float)
     raw_pnls = np.array([t.get("raw_pnl_pct", t["pnl_pct"]) for t in trades], dtype=float)
@@ -451,6 +519,7 @@ def backtest_symbol(
         "feature_count": X.shape[1],
         "transaction_costs": _tc_summary,
         "trades": trades,  # preserve every record needed to reproduce count and Sharpe
+        "data_provenance": data_provenance,
     }
 
 
@@ -700,12 +769,20 @@ def run_backtest(
     smoke: bool = False,
     symbols: list | None = None,
     extended: bool = False,
+    allow_generated: bool | None = None,
 ) -> dict:
     """Run multi-symbol backtest and return full report.
 
     Args:
         extended: If True, use SYMBOLS_EXTENDED (7 symbols, target N>919, SE≤0.10).
                   Results saved to multi_symbol_report_extended.json.
+        allow_generated: Whether a symbol with no committed bars and no reachable
+                  provider may run on a labelled model. `None` (the default) allows
+                  it and reports it; `False` refuses that symbol instead. Either way
+                  the report says which symbols were modelled.
+
+    The report carries `history`: the measured and the modelled symbols, whether the
+    run is eligible as evidence, and the caveat that says why not when it is not.
     """
     if smoke:
         years = 3
@@ -729,6 +806,7 @@ def run_backtest(
                 years=years,
                 oos_frac=oos_frac,
                 smoke=smoke,
+                allow_generated=allow_generated,
             )
             symbol_results.append(result)
         except Exception:
@@ -738,6 +816,22 @@ def run_backtest(
             )
 
     pooled = compute_pooled_metrics(symbol_results, target_n=target_n)
+
+    # Which symbols ran on measured bars and which ran on a labelled model. A run
+    # containing ANY modelled series is pipeline evidence, not market evidence, and
+    # says so here rather than leaving the next reader to infer it from a price path
+    # that looks like every other price path.
+    provenances = [r.get("data_provenance") for r in symbol_results if isinstance(r, dict)]
+    measured = sorted({str(p["symbol"]) for p in provenances if p and not p.get("synthetic")})
+    modelled = sorted({str(p["symbol"]) for p in provenances if p and p.get("synthetic")})
+    if modelled:
+        caveat = (
+            f"{len(modelled)} of {len(measured) + len(modelled)} symbols ran on MODELLED history "
+            f"({', '.join(modelled)}): this run exercises the pipeline and is not evidence about "
+            "those markets"
+        )
+    else:
+        caveat = None
 
     n_syms = len([r for r in symbol_results if "error" not in r])
     report = {
@@ -749,6 +843,13 @@ def run_backtest(
         "n_symbols": n_syms,
         "symbols": symbol_results,
         "pooled": pooled,
+        "history": {
+            "measured_symbols": measured,
+            "modelled_symbols": modelled,
+            "measured_all": bool(provenances) and not modelled,
+            "evidence_eligible": bool(measured) and not modelled,
+            "caveat": caveat,
+        },
     }
 
     # Save report — extended run gets its own file
@@ -795,6 +896,8 @@ def run_backtest(
     )
     logger.info(f"  Sharpe gate     : {gate}")
     logger.info(f"  {p['message']}")
+    if caveat:
+        logger.warning("  HISTORY: %s", caveat)
     logger.info("=" * 65)
 
     return report

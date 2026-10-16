@@ -1119,6 +1119,14 @@ class MultiSymbolBacktestResponse(BaseModel):
     symbols_requested: list[str] = Field(default_factory=list)
     symbols_ok: list[str] = Field(default_factory=list)
     symbols_failed: list[str] = Field(default_factory=list)
+    # Long-history provenance (owner directive 2026-10-16): which symbols ran on
+    # measured bars, which ran on a labelled model, and whether this run may be read
+    # as evidence. A run containing any modelled series is not evidence about those
+    # markets — the flag is False and `history_caveat` names them.
+    history_measured_symbols: list[str] = Field(default_factory=list)
+    history_modelled_symbols: list[str] = Field(default_factory=list)
+    history_evidence_eligible: bool = False
+    history_caveat: str | None = None
 
 
 @router.post(
@@ -1225,6 +1233,7 @@ async def run_multi_symbol_backtest(
     symbols_ok = [str(r.get("symbol")) for r in per_symbol if "error" not in r]
     symbols_failed = [str(r.get("symbol")) for r in per_symbol if "error" in r]
 
+    history = report.get("history") or {}
     return MultiSymbolBacktestResponse(
         run_id=str(uuid.uuid4()),
         status="completed",
@@ -1243,6 +1252,10 @@ async def run_multi_symbol_backtest(
         symbols_requested=requested or [str(r.get("symbol")) for r in per_symbol],
         symbols_ok=symbols_ok,
         symbols_failed=symbols_failed,
+        history_measured_symbols=history.get("measured_symbols", []),
+        history_modelled_symbols=history.get("modelled_symbols", []),
+        history_evidence_eligible=bool(history.get("evidence_eligible", False)),
+        history_caveat=history.get("caveat"),
     )
 
 

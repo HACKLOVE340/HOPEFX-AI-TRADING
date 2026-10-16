@@ -206,24 +206,164 @@ def test_completed_symbol_survives_the_tc_log_line(monkeypatch, tmp_path):
 def test_all_symbols_failing_returns_an_honest_report_not_a_crash(monkeypatch, tmp_path):
     """Bug #2 regression: with every symbol failed, pooled Sharpe SE is None
     (F-47: unmeasured, never 0.0) and the summary log line used to format it
-    with :.3f — TypeError, handler 500. The honest report must come back."""
+    with :.3f — TypeError, handler 500. The honest report must come back.
+
+    Since the 2026-10-16 long-history directive the fetch path is
+    `fetch_symbol_ohlcv`, and a symbol with no committed bars and no reachable
+    provider runs on LABELLED model history instead of failing. So "every symbol
+    failed" is now specifically the case where even that is refused —
+    `allow_generated=False`, the mode a promotion path uses. The symbols below are
+    both provider-only (no committed file), so with generated history off and the
+    provider stubbed down, nothing can serve them and the honest report is the only
+    possible answer.
+    """
     import backtesting.multi_symbol_backtest as msb
+    from backtesting import symbol_history
 
     monkeypatch.setattr(msb, "RESULTS_DIR", tmp_path)
-
-    def boom(ticker, years, smoke=False):
-        raise RuntimeError("Failed to fetch real OHLCV data (test)")
-
-    monkeypatch.setattr(msb, "fetch_ohlcv", boom)
+    monkeypatch.setattr(symbol_history, "_fetch_provider", lambda *a, **k: None)
+    symbol_history.reset_provider_state()
 
     report = msb.run_backtest(
         years=3,
         oos_frac=0.4,
         target_n=100,
         smoke=False,
-        symbols=[("GC=F", "XAUUSD", 0.01), ("EURUSD=X", "EURUSD", 0.0001)],
+        symbols=[("EURUSD=X", "EURUSD", 0.0001), ("GBPUSD=X", "GBPUSD", 0.0001)],
+        allow_generated=False,
     )
     assert report["n_symbols"] == 0
     assert all("error" in r for r in report["symbols"])
     assert report["pooled"]["pooled_sharpe_se"] is None
     assert report["pooled"]["sharpe_gate_passed"] is False
+    assert report["history"]["evidence_eligible"] is False
+    symbol_history.reset_provider_state()
+
+
+class TestLongHistoryReachesTheEngine:
+    """Owner directive (2026-10-16): every symbol, long history, and the label.
+
+    The measurement behind these tests, live: a run over the platform's symbols
+    reported `symbols_ok: 1` because only gold had committed bars and the provider is
+    unreachable from this host. What must not replace that failure is a silent
+    substitution — so every assertion here is about a label coming back with the bars.
+    """
+
+    def test_gold_comes_from_the_committed_file_and_is_measured(self, monkeypatch):
+        import backtesting.multi_symbol_backtest as msb
+        from backtesting import symbol_history
+
+        monkeypatch.setattr(symbol_history, "_fetch_provider", lambda *a, **k: None)
+        frame, provenance = msb.fetch_symbol_ohlcv("XAUUSD", "GC=F", 50)
+        assert provenance["kind"] == "repo_csv"
+        assert provenance["synthetic"] is False
+        assert provenance["source"] == "data/XAUUSD_50Y.csv"
+        assert provenance["years"] >= 55
+        assert len(frame) >= 15_000
+        assert frame.index.is_monotonic_increasing
+        assert frame["close"].iloc[-1] > 0
+
+    def test_a_fifty_year_request_is_served_for_a_symbol_with_no_committed_bars(self, monkeypatch):
+        """EUR/USD has no CSV in this repository; it must still answer over decades."""
+        import backtesting.multi_symbol_backtest as msb
+        from backtesting import symbol_history
+
+        monkeypatch.setattr(symbol_history, "_fetch_provider", lambda *a, **k: None)
+        frame, provenance = msb.fetch_symbol_ohlcv("EURUSD", "EURUSD=X", 50)
+        assert provenance["kind"] == "generated"
+        assert provenance["synthetic"] is True
+        assert provenance["years"] >= 48, provenance
+        assert provenance["start"].startswith("19"), provenance
+        assert "MODEL, not market" in provenance["detail"]
+        assert len(frame) >= 12_000
+
+    def test_the_model_is_refused_when_the_caller_asks_for_measured_history(self, monkeypatch):
+        import backtesting.multi_symbol_backtest as msb
+        from backtesting import symbol_history
+
+        monkeypatch.setattr(symbol_history, "_fetch_provider", lambda *a, **k: None)
+        with pytest.raises(RuntimeError) as excinfo:
+            msb.fetch_symbol_ohlcv("EURUSD", "EURUSD=X", 5, allow_generated=False)
+        assert "no usable history" in str(excinfo.value)
+
+    def test_a_free_text_label_still_uses_the_ticker_path(self, monkeypatch):
+        """A display name the platform does not know keeps the old semantics — and
+        `None` provenance says out loud that this module cannot vouch for it."""
+        import pandas as pd
+
+        import backtesting.multi_symbol_backtest as msb
+
+        frame = pd.DataFrame(
+            {"open": [1.0], "high": [1.1], "low": [0.9], "close": [1.05], "volume": [1]},
+            index=pd.to_datetime(["2024-01-02"]),
+        )
+        monkeypatch.setattr(msb, "fetch_ohlcv", lambda ticker, years, smoke=False: frame)
+        got, provenance = msb.fetch_symbol_ohlcv("MYSTERY INDEX", "MYST=Y", 5)
+        assert provenance is None
+        assert got.equals(frame)
+
+    def test_an_alias_label_resolves_to_its_instrument(self, monkeypatch):
+        """`SYMBOLS_EXTENDED` carries labels like "Silver" and "Crude Oil"."""
+        import backtesting.multi_symbol_backtest as msb
+        from backtesting import symbol_history
+
+        monkeypatch.setattr(symbol_history, "_fetch_provider", lambda *a, **k: None)
+        _frame, silver = msb.fetch_symbol_ohlcv("Silver", "SI=F", 20)
+        assert silver["symbol"] == "XAGUSD", silver
+        assert silver["kind"] == "generated"
+
+    def test_a_smoke_run_reports_its_history_verdict(self, monkeypatch, tmp_path):
+        """End to end through `run_backtest`: one modelled symbol, one labelled report.
+
+        Smoke mode keeps it to a few seconds — it trains 20 estimators on a 3-year
+        frame — and it is the only test here that exercises the real engine, so the
+        report's `history` block is asserted rather than assumed.
+        """
+        import backtesting.multi_symbol_backtest as msb
+        from backtesting import symbol_history
+
+        monkeypatch.setattr(msb, "RESULTS_DIR", tmp_path)
+        monkeypatch.setattr(symbol_history, "_fetch_provider", lambda *a, **k: None)
+
+        report = msb.run_backtest(
+            years=3,
+            oos_frac=0.4,
+            target_n=100,
+            smoke=True,
+            symbols=[("EURUSD=X", "EURUSD", 0.0001)],
+        )
+        history = report["history"]
+        assert history["modelled_symbols"] == ["EURUSD"], history
+        assert history["measured_symbols"] == []
+        assert history["measured_all"] is False
+        assert history["evidence_eligible"] is False
+        assert "MODELLED history" in history["caveat"]
+        per_symbol = report["symbols"][0]
+        assert per_symbol["data_provenance"]["synthetic"] is True
+
+    def test_the_route_serves_the_history_verdict(self, fake_engine, monkeypatch):
+        """The flag has to survive the API boundary, or a client cannot tell."""
+        import backtesting.multi_symbol_backtest as msb
+
+        # The fixture returns a canned report; this test is about the mapping.
+        original = msb.run_backtest
+
+        def with_history(**kwargs):
+            report = original(**kwargs)
+            report["history"] = {
+                "measured_symbols": ["XAUUSD"],
+                "modelled_symbols": ["EURUSD"],
+                "measured_all": False,
+                "evidence_eligible": False,
+                "caveat": "1 of 2 symbols ran on MODELLED history (EURUSD): not evidence about those markets",
+            }
+            return report
+
+        monkeypatch.setattr(msb, "run_backtest", with_history)
+        resp = _client().post(URL, json={"symbols": ["XAUUSD", "EURUSD"], "years": 5})
+        assert resp.status_code == 201, resp.text
+        body = resp.json()
+        assert body["history_measured_symbols"] == ["XAUUSD"]
+        assert body["history_modelled_symbols"] == ["EURUSD"]
+        assert body["history_evidence_eligible"] is False
+        assert "MODELLED history" in body["history_caveat"]

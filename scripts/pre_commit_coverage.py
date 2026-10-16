@@ -274,6 +274,17 @@ def _find_test_files(module_path: Path) -> list[Path]:
         focused = tests / "unit" / "test_hub_capability_registry.py"
         return [focused] if focused.exists() else []
 
+    # Same shape, same reason: the other file that imports this module is
+    # tests/unit/test_multi_symbol_universe.py, which drives the real multi-symbol
+    # engine — an XGBoost fit on a generated frame, inside the gate's bounded module
+    # budget. Measured 2026-10-16: the pairing TIMED OUT, so no figure was produced
+    # ("the cost is usually the size of the resolved test set, not the module"). This
+    # module has a focused suite that exercises the resolver and the generator
+    # directly; keep the pairing explicit and reviewable.
+    if module_path.as_posix() == "backtesting/symbol_history.py":
+        focused = tests / "unit" / "test_every_traded_symbol_has_a_long_history.py"
+        return [focused] if focused.exists() else []
+
     # CI excludes e2e and slow tests from its required coverage run. E2E files
     # mutate process-wide settings during collection, even when their tests are
     # deselected by a marker. Keep the focused gate on the same runnable suite.

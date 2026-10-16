@@ -76,6 +76,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
     monkeypatch.setenv("SECURITY_JWT_SECRET", "graphql-orders-test-secret-min-32-chars")
@@ -85,6 +86,27 @@ def _env(monkeypatch):
     from api import trading
 
     monkeypatch.setattr(trading, "app_state", None)
+
+
+@pytest.fixture(autouse=True)
+def _a_connected_token_blacklist(monkeypatch):
+    """A revoked-token check that can answer, without depending on this machine's Redis.
+
+    `auth/service.py::_TokenBlacklist.is_revoked` raises `TokenRevocationUnavailable`
+    when the shared store cannot answer, and that is deliberate: returning False would
+    accept a token another worker had revoked. `api/graphql_schema.py::_get_current_user`
+    catches it and returns None, so on a host with no `REDIS_URL` EVERY GraphQL request
+    is refused — measured 2026-10-16: **16 failed, 21 passed** with the variable unset
+    against **37 passed** with it set. The failures said "Authentication required",
+    which is the suite complaining about the machine, not about the order gates it
+    exists to guard.
+
+    So the suite hands the check a deterministic answer for a freshly minted token —
+    the same double `tests/unit/test_gateway_auth.py` uses — and the real
+    revocation semantics stay covered where they belong (`test_auth_pentest.py`,
+    `test_auth_session_endpoints_fail_closed.py`, and `auth/service.py`'s own tests).
+    """
+    monkeypatch.setattr("auth.service.is_access_token_revoked", lambda _jti: False)
 
 
 @pytest.fixture
@@ -488,9 +510,7 @@ class TestANoneBrokerStillRefuses:
         assert body["data"] is None, body
         assert "not cancelled" in body["errors"][0]["message"], body
 
-    def test_a_broker_without_the_method_refuses_rather_than_claims_success(
-        self, client, headers
-    ):
+    def test_a_broker_without_the_method_refuses_rather_than_claims_success(self, client, headers):
         """A broker object that cannot cancel is still not a successful cancel."""
         with self._with_app_state(type("S", (), {"broker": object()})()):
             body = _post(client, headers, _CANCEL)

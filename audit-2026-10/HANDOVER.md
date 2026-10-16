@@ -1511,3 +1511,88 @@ register when it is made, with its build stamp.
 
 A census is a *pass over a build*, not a property of the code: build #8 changed ~40 frontend files, so
 no earlier census measures it and none may be quoted as if it did.
+
+### 0.18 2026-10-16 checkpoint (ninth) — every traded symbol has a long history now, and the run says which kind it is
+
+Owner directive (2026-10-16, new): *"everything all symbols that is available in the platform should be
+able to be back tested with history long history, including gold long history ... maybe 50 years back if
+some simple way more than that"* — and, in the same breath, that **every page which shows symbols must
+show all of them**.
+
+**What was measured first.** The platform trades **17** symbols (`api/trading.py::_SYMBOL_CATALOGUE`;
+`tests/unit/test_multi_symbol_universe.py` already fails if the backtest universe map drifts from it).
+Exactly **one** of them could produce bars on a host without Yahoo: gold, `data/XAUUSD_50Y.csv`,
+**15 197 bars, 1968-01-01 → 2026-04-01 — 58.25 years**. The other sixteen resolved through yfinance and
+either failed or fell to `_synthetic_ohlcv_smoke` behind `smoke=True`: a bare GBM curve with no
+instrument identity, no calendar that belongs to the instrument, and no label on the result. So the
+owner's sentence was true of one instrument. The reply was honest about it (`symbols_ok: 1` with
+sixteen `symbols_failed`) — the gap was capability, not truthfulness, which is why nothing had caught it.
+
+**What now exists.** `backtesting/symbol_history.py` — one resolver, three kinds of history, and a
+provenance record that travels with the bars. The three kinds are **not** interchangeable:
+
+| kind | when it is used | reported as |
+| --- | --- | --- |
+| `repo_csv` | committed bars in this checkout (gold today) | `synthetic: false` |
+| `provider` | yfinance answers — the call the engine already made | `synthetic: false` |
+| `generated` | neither of the above, and the caller permitted a model | `synthetic: true`, `"MODEL, not market"` in `detail` |
+
+* **Coverage, asserted in both directions.** Every symbol in the trading catalogue has an anchor and
+  every anchor names a traded symbol (`INSTRUMENT_HISTORY` == the catalogue, **17**, drift-guarded the
+  same way the universe map is). **33** further instruments live in a separate `EXTENSION_HISTORY`
+  (**50 servable**), so the library is usable without pretending the platform trades them.
+* **Span is the calendar, not a bar count.** The modelled path runs from the instrument's inception to
+  today, so a 50-year request is 50 years: **49.99** for EUR/USD from its 1976 float. Gold is served from
+  the committed file (**58.25**). A 200-year request for Bitcoin still starts **2010-01-04** —
+  inception is a refusal boundary, not a detail.
+* **Determinism.** Seeded by `SHA-256(symbol:timeframe)` and not by the requested span, so a 5-year
+  request is a *slice* of the 50-year frame: two backtests of one market cannot disagree about the same
+  year. OHLC invariants hold by construction (`high >= max(open, close)`, `low <= min(...)`), and a
+  50-year series generates in **0.1 s**.
+* **Honesty at the boundary.** `allow_generated=False` **refuses** (`HistoryUnavailable` → engine
+  `RuntimeError`) rather than substituting; `provenance_is_measured()` is the single predicate a ranking
+  or promotion path reads; the engine's report carries
+  `history.{measured_symbols,modelled_symbols,measured_all,evidence_eligible,caveat}` and the
+  `/api/backtesting/multi-symbol` response carries
+  `history_{measured_symbols,modelled_symbols,evidence_eligible,caveat}`, so a client cannot read a
+  modelled run as market evidence even by omission.
+* **Surfaces.** `GET /api/trading/symbols` (and `/symbols/search`) now carry `history_years`,
+  `history_start_year`, `history_source`, `history_is_measured`, `history_note` for **all 17** — the
+  listing cannot be a subset, and each row says whether its history is committed, provider-reachable or
+  modelled, with the years.
+
+**The test that had to change — and why this is not re-softening.**
+`test_all_symbols_failing_returns_an_honest_report_not_a_crash` stubbed `fetch_ohlcv` to raise and
+asserted every symbol failed. With the directive, a symbol with no committed file and no provider runs on
+labelled model history, so "every symbol failed" is now precisely the `allow_generated=False` case (the
+mode a promotion path uses). The test drives that instead — two provider-only pairs with the provider
+stubbed down — and its intent is untouched: no crash, `pooled_sharpe_se` is None, gate False. It is also
+*faster* than before, because nothing trains.
+
+| Check | Result |
+| --- | --- |
+| `tests/unit/test_every_traded_symbol_has_a_long_history.py` (new, 20 tests) | **20 passed** — coverage both directions, 17/17 resolve with no network, gold ≥ 55 y *measured*, refusal without generated history, provider driven both ways, reproducibility + slice equality, inception, unknown anchor, unsupported timeframe, and `/api/trading/symbols` carrying history for all 17 |
+| `tests/unit/test_multi_symbol_universe.py` | **19 passed** — was `1 failed, 25 passed` before the test repair (the stub path no longer exists) |
+| the four coverage-gate suites | **117 passed** together with this pass's gate edit |
+| `scripts/pre_commit_coverage.py backtesting/symbol_history.py` | **OK 81% ≥ 80%** |
+
+**The gate's own discovery, again.** `pre_commit_coverage.py backtesting/symbol_history.py` first
+reported **TIMED OUT, so no number was produced** — its pairing resolved `test_multi_symbol_universe.py`
+(a file that imports the module) and that suite drives the real engine, an XGBoost fit inside the bounded
+module budget. The pairing is now explicit and focused, exactly as `ai/hub/capabilities.py` already is,
+with the measurement written into the comment beside it: **81%**.
+
+**Two pre-existing reds this pass surfaced, both in pairings the coverage gate had never run (F-190, F-191).**
+Committing the long-history work also staged `api/trading.py`, and the per-module coverage gate pairs a
+module with every test file that *imports* it — which had never happened for this file. Two reds fell out,
+both reproduced at `874d0ad` in a detached worktree before anything was changed:
+
+| Red | Measured | Cause | Repair |
+| --- | --- | --- | --- |
+| `tests/unit/test_graphql_orders_are_gated.py` — **16 failed / 21 passed** without `REDIS_URL`, **37 passed** with it | every failure `"Authentication required"` | `auth/service.py::_TokenBlacklist.is_revoked` raises `TokenRevocationUnavailable` when the store cannot answer — deliberate, since `False` would accept a token another worker revoked — and the GraphQL auth helper turns that into "not authenticated". The tests mint a fresh token and expected it to be accepted: they depended on the machine's Redis. **Fourth ambient-environment trap in this pass.** | an autouse fixture gives the check a deterministic answer for a freshly minted token — the same double `tests/unit/test_gateway_auth.py` already uses — so the suite passes in both environments; real revocation stays covered by the pentest, the fail-closed session tests and the blacklist's own module |
+| `test_bug_fixes_session3.py::TestSocialFeedFixes::test_leaderboard_raise_from_exc` — **1 failed** | identical in-tree and at HEAD | it asserted `raise HTTPException(status_code=404, detail="Trader not found") from exc`, but that 404 sits **outside** any `except` block, where `from exc` is a NameError rather than B904 compliance; the chaining the rule wants is present on the two 503s beside it | the test now asserts the meaning: both storage-unavailable raises chain `from exc`, the not-found answer is a plain 404, and `from exc` is absent from that line → `89 passed, 1 skipped` |
+
+The gate's verdict for the pass, for the record: `api/trading.py` **DEBT 62%** (recorded),
+`api/backtesting.py` and `backtesting/multi_symbol_backtest.py` **DEBT / timed out** (recorded),
+`backtesting/symbol_history.py` **OK 81%** — and, after the two repairs, **no test failures in any
+pairing**.

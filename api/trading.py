@@ -558,6 +558,16 @@ class SymbolInfoResponse(BaseModel):
     swap_long: float | None = None
     swap_short: float | None = None
     trading_hours: str | None = None
+    # Long history, per symbol (owner directive 2026-10-16: every symbol the
+    # platform trades must be backtestable over a long history). The listing says
+    # which history each instrument has and whether it is measured — committed bars
+    # or a provider — or modelled. A page that showed the instrument without this
+    # left the operator to guess whether a backtest of it would be about a market.
+    history_years: int | None = None
+    history_start_year: int | None = None
+    history_source: str | None = None
+    history_is_measured: bool = False
+    history_note: str | None = None
 
 
 class PositionResponse(BaseModel):
@@ -3181,6 +3191,29 @@ _SYMBOL_CATALOGUE: dict[str, dict] = {
 }
 
 
+def _history_fields(symbol: str) -> dict:
+    """The history columns for *symbol*, from `backtesting/symbol_history.py`.
+
+    Imported at call time: the catalogue is served by a hot path, and this must not
+    become a reason for `api/trading.py` to depend on backtesting at import. A read
+    failure is reported as `history_source="unavailable"` rather than swallowed —
+    the listing still answers, and it says it does not know.
+    """
+    try:
+        from backtesting.symbol_history import history_metadata
+
+        return history_metadata(symbol)
+    except Exception as exc:  # pragma: no cover - defensive: the columns are optional
+        logger.warning("symbol history metadata for %s unavailable: %s", symbol, exc)
+        return {
+            "history_years": None,
+            "history_start_year": None,
+            "history_source": "unavailable",
+            "history_is_measured": False,
+            "history_note": "history metadata could not be read for this symbol",
+        }
+
+
 @router.get(
     "/symbols",
     response_model=list[SymbolInfoResponse],
@@ -3190,7 +3223,7 @@ async def list_symbols(
     user: TokenPayload = Depends(get_current_user),
 ):
     """Return the full instrument catalogue. Requires: authenticated user."""
-    return [SymbolInfoResponse(symbol=sym, **info) for sym, info in _SYMBOL_CATALOGUE.items()]
+    return [SymbolInfoResponse(symbol=sym, **info, **_history_fields(sym)) for sym, info in _SYMBOL_CATALOGUE.items()]
 
 
 @router.get(
@@ -3205,7 +3238,7 @@ async def search_symbols(
     """Full-text search across symbol names and descriptions. Requires: authenticated user."""
     q_upper = q.upper()
     results = [
-        SymbolInfoResponse(symbol=sym, **info)
+        SymbolInfoResponse(symbol=sym, **info, **_history_fields(sym))
         for sym, info in _SYMBOL_CATALOGUE.items()
         if q_upper in sym or q_upper in info["description"].upper()
     ]
