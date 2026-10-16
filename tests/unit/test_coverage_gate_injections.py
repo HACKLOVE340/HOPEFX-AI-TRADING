@@ -476,7 +476,7 @@ def _pairing_table() -> dict[str, tuple[str, ...]]:
 
 
 class TestTheExplicitPairingsAreAPinnedList:
-    """Three modules are paired by hand instead of by the import graph (F-203).
+    """Four modules are paired by hand instead of by the import graph (F-203).
 
     The gate's own body used to hold these as inline `if` statements, which are
     three things a later edit can delete without anything noticing. The failure
@@ -490,8 +490,9 @@ class TestTheExplicitPairingsAreAPinnedList:
       finding.
     """
 
-    def test_the_table_is_exactly_these_three_modules(self) -> None:
+    def test_the_table_is_exactly_these_four_modules(self) -> None:
         assert set(_pairing_table()) == {
+            "ai/media/scene.py",
             "ai/hub/capabilities.py",
             "backtesting/symbol_history.py",
             "ai/departments/__init__.py",

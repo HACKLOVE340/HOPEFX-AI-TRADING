@@ -7,9 +7,11 @@ Server-owned callers supply interpreter/entrypoint paths. Never derive either
 from a model or HTTP payload. Admission, authorisation, durable jobs and artifact
 ownership must be supplied by the existing application before production use.
 """
+
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import math
@@ -23,6 +25,11 @@ from pathlib import Path
 from ai.media.scene import MAX_REQUEST_BYTES, SceneRequest
 
 MAX_VIDEO_BYTES = 32 * 1024 * 1024
+#: `ftyp` sits at offset 4 and sits inside an 8-byte box header, so a shorter
+#: file cannot carry the signature the check below looks for.
+_MP4_HEADER_BYTES = 8
+#: The ceiling a caller may hand `render_scene` as `timeout_s`.
+MAX_RENDER_TIMEOUT_S = 120
 
 
 class RenderFailure(RuntimeError):
@@ -59,7 +66,7 @@ def _artifact(directory: Path, scene: SceneRequest) -> RenderArtifact:
         raise RenderFailure("artifact_too_large")
     # Container signature smoke check only. Actual decode/playback is a separate
     # acceptance requirement, and is not established by test fixtures.
-    if len(video) < 24 or video[4:8] != b"ftyp":
+    if len(video) < _MP4_HEADER_BYTES or video[4:8] != b"ftyp":
         raise RenderFailure("artifact_invalid")
     return RenderArtifact(video, hashlib.sha256(video).hexdigest(), scene.digest())
 
@@ -73,17 +80,17 @@ async def render_scene(
 ) -> RenderArtifact:
     """Run once, return bounded bytes, and clean up on every exit.
 
-Cancelling this coroutine kills its process group and reaps the direct child.
-It does not make a thread-based JobRunner cancellation cooperative by itself.
-Do not wire it through a fire-and-forget thread and claim remote cancellation.
-"""
+    Cancelling this coroutine kills its process group and reaps the direct child.
+    It does not make a thread-based JobRunner cancellation cooperative by itself.
+    Do not wire it through a fire-and-forget thread and claim remote cancellation.
+    """
     if os.name != "posix" or not hasattr(os, "O_NOFOLLOW"):
         raise RenderFailure("platform_unsupported")
     if type(scene) is not SceneRequest:
         raise ValueError("a validated scene is required")
     # Re-validate even an object modified through a low-level dataclass escape.
     scene = SceneRequest.parse(scene.input_dict())
-    if type(timeout_s) not in (int, float) or not math.isfinite(timeout_s) or not 0 < timeout_s <= 120:
+    if type(timeout_s) not in (int, float) or not math.isfinite(timeout_s) or not 0 < timeout_s <= MAX_RENDER_TIMEOUT_S:
         raise ValueError("timeout must be positive and at most 120 seconds")
     python, worker = Path(python).resolve(), Path(worker).resolve()
     if not python.is_file() or not worker.is_file():
@@ -94,13 +101,25 @@ Do not wire it through a fire-and-forget thread and claim remote cancellation.
     with tempfile.TemporaryDirectory(prefix="hopefx-render-") as temp:
         directory = Path(temp)
         # No inherited keys, proxy settings, Python injection variables or home.
-        env = {"PATH": "/usr/bin:/bin", "HOME": temp, "XDG_CACHE_HOME": temp,
-               "TMPDIR": temp, "LANG": "C.UTF-8", "OMP_NUM_THREADS": "2"}
+        env = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": temp,
+            "XDG_CACHE_HOME": temp,
+            "TMPDIR": temp,
+            "LANG": "C.UTF-8",
+            "OMP_NUM_THREADS": "2",
+        }
         try:
             process = await asyncio.create_subprocess_exec(
-                str(python), "-I", str(worker), cwd=temp, env=env,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+                str(python),
+                "-I",
+                str(worker),
+                cwd=temp,
+                env=env,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
             )
         except OSError:
             raise RenderFailure("renderer_unavailable") from None
@@ -114,9 +133,7 @@ Do not wire it through a fire-and-forget thread and claim remote cancellation.
         finally:
             # Kill descendants even when the leader has already exited. No child
             # may keep writing while an artifact is checked or its dir is removed.
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
             await process.wait()
         return _artifact(directory, scene)

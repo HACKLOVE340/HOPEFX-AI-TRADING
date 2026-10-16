@@ -6,12 +6,17 @@ Market reads never use broker seeds. Display reads may expose a clearly
 labelled paper reference only in an explicitly safe paper deployment. A
 reference is not a tick, not freshness evidence and not model trade evidence.
 """
+
 from __future__ import annotations
 
+import logging
 import math
 import os
 import time
 from dataclasses import asdict, dataclass
+from typing import Callable
+
+logger = logging.getLogger(__name__)
 
 
 def canonical_symbol(symbol: str) -> str:
@@ -34,9 +39,14 @@ class Quote:
         return self.ask - self.bid
 
     def to_dict(self) -> dict:
-        return {**asdict(self), "last": self.mid, "spread": self.spread,
-                "age_s": round(max(0.0, time.time() - self.timestamp), 3),
-                "stale": not self.market_live, "available": True}
+        return {
+            **asdict(self),
+            "last": self.mid,
+            "spread": self.spread,
+            "age_s": round(max(0.0, time.time() - self.timestamp), 3),
+            "stale": not self.market_live,
+            "available": True,
+        }
 
 
 def fresh_quote(tick, symbol: str) -> Quote | None:
@@ -72,43 +82,81 @@ def get_market_quote(symbol: str) -> Quote | None:
     symbol = canonical_symbol(symbol)
     if symbol == "XAUUSD":
         from data_layer.orchestrator import orchestrator
+
         quote = fresh_quote(orchestrator.get_latest_tick("XAU_USD"), symbol)
         if quote:
             return quote
     return get_multisource_quote(symbol)
 
 
+#: Quote readers published by a feed that is already running, keyed by name.
+#:
+#: This module used to reach into `data_feed.multi_source_feed._feed_instance` and
+#: read a feed's private per-symbol state. That import is not a registered edge in
+#: package_register.toml and runs the wrong way — the layer sits below the feed,
+#: not above it — so the dependency is inverted: a feed publishes its own read
+#: here, the composition root (`core`, which may import both packages) does the
+#: wiring at startup, and a quote read still never constructs an ingestion
+#: singleton to answer.
+_LIVE_QUOTE_READERS: dict[str, Callable[[str], Quote | None]] = {}
+
+
+def register_live_quote_reader(name: str, reader: Callable[[str], Quote | None]) -> None:
+    """Publish a feed's quote read. Idempotent per name; called at startup."""
+    _LIVE_QUOTE_READERS[name] = reader
+
+
+def unregister_live_quote_reader(name: str) -> None:
+    """Withdraw a feed's reader (shutdown, and tests that must see no feed)."""
+    _LIVE_QUOTE_READERS.pop(name, None)
+
+
 def get_multisource_quote(symbol: str) -> Quote | None:
-    """Read an already-running ingestion feed without calling the orchestrator."""
+    """Ask each running feed for a fresh quote; None when none can answer."""
     symbol = canonical_symbol(symbol)
-    # Do not initialise/start an ingestion singleton from a quote read.
-    from data_feed import multi_source_feed as msf
-    feed = msf._feed_instance
-    if feed is not None:
-        state = feed._states.get(symbol)
-        if state and state.current_price and state.last_update:
-            price = state.current_price
-            half = max(price * 0.0001, 0.00001)
-            quote = Quote(symbol, state.last_update.timestamp(), price - half,
-                          price + half, price, state.active_source)
-            return fresh_quote(quote, symbol)
+    for name, reader in list(_LIVE_QUOTE_READERS.items()):
+        try:
+            quote = reader(symbol)
+        except Exception as exc:  # a reader may never break a display read
+            logger.warning("quotes: live reader %s failed for %s: %s", name, symbol, exc)
+            continue
+        fresh = fresh_quote(quote, symbol)
+        if fresh:
+            return fresh
     return None
 
 
 def get_display_quote(symbol: str, *, price_engine=None, broker=None) -> Quote | None:
     """Same observed quote as execution; else a non-live paper reference."""
     symbol = canonical_symbol(symbol)
-    tick = price_engine.get_last_price(symbol) if price_engine else get_market_quote(symbol)
+    # Same source as execution when an engine is passed, so the display cannot
+    # disagree with what an order would use. An engine that cannot answer is not a
+    # failure: `_FakeEngine` in the socket tests implements `get_status()` and
+    # nothing else, and calling `.get_last_price` on it raised AttributeError out
+    # of the broadcast loop instead of falling through to the paper reference.
+    tick = None
+    if price_engine is not None:
+        reader = getattr(price_engine, "get_last_price", None)
+        if callable(reader):
+            try:
+                tick = reader(symbol)
+            except Exception as exc:
+                logger.warning("quotes: price engine could not answer %s: %s", symbol, exc)
+    else:
+        tick = get_market_quote(symbol)
     quote = fresh_quote(tick, symbol)
     if quote:
         return quote
     from brokers.paper_trading import PaperTradingBroker
+
     if not isinstance(broker, PaperTradingBroker):
         return None
-    if (os.getenv("PAPER_TRADING", "false").lower() != "true"
-            or os.getenv("BROKER_TYPE", "paper").lower() != "paper"
-            or os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
-            or os.getenv("FEATURE_LIVE_TRADING", "false").lower() == "true"):
+    if (
+        os.getenv("PAPER_TRADING", "false").lower() != "true"
+        or os.getenv("BROKER_TYPE", "paper").lower() != "paper"
+        or os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
+        or os.getenv("FEATURE_LIVE_TRADING", "false").lower() == "true"
+    ):
         return None
     # Use the paper broker's actual reference/mark so an order estimate cannot
     # disagree with its base fill price. Do not re-stamp a cached market mark.
@@ -120,5 +168,13 @@ def get_display_quote(symbol: str, *, price_engine=None, broker=None) -> Quote |
     timestamp = next((v for k, v in stamps.items() if canonical_symbol(k) == symbol), broker._paper_reference_at)
     cached = symbol in getattr(broker, "_fed_symbols", set())
     half = 0.30 if symbol == "XAUUSD" else max(price * 0.0001, 0.00001)
-    return Quote(symbol, timestamp, price - half, price + half,
-                 price, "paper_cached" if cached else "paper_reference", market_live=False, paper_only=True)
+    return Quote(
+        symbol,
+        timestamp,
+        price - half,
+        price + half,
+        price,
+        "paper_cached" if cached else "paper_reference",
+        market_live=False,
+        paper_only=True,
+    )

@@ -415,3 +415,90 @@ class TestTheMessageNamesHowManyTestsWereUsed:
     def test_the_count_is_optional_so_existing_callers_keep_working(self, hook):
         verdict = hook._judge(PATH, TEST, 21.0, recorded=False)
         assert str(TEST) in verdict.message
+
+
+class TestADocumentationOnlyModuleHasNoFigureToProduce:
+    """The gate reported a verdict about a number that cannot exist.
+
+    `ai/media/__init__.py` is a docstring and nothing else, so coverage emits no
+    row for it — a module with zero statements has nothing to measure. The gate
+    read that absence as a fault and told the reader the test "may not import
+    the module, or may fail to collect". The tests import it; there is no
+    statement to execute.
+
+    The old behaviour was worse than a wrong message. `ai/jobs/__init__.py` is
+    docstring-only too, pairs with 23 resolved test files, and spent the entire
+    180 s budget before timing out: adding a line to the AI jobs package docstring
+    blocked a commit for three minutes and then failed it.
+
+    Neither state is debt, so neither is recorded in the baseline, and the fix
+    is in the gate rather than in the record.
+    """
+
+    def test_a_docstring_only_module_passes_and_says_why(self, hook) -> None:
+        verdict = hook._judge(PATH, TEST, None, recorded=False, documentation_only=True)
+        assert verdict.ok, "a module with no statements cannot block a commit"
+        assert "documentation-only" in verdict.message
+        assert "could not be measured" not in verdict.message, "the wrong diagnosis is back"
+
+    def test_it_is_not_recorded_as_debt_either(self, hook) -> None:
+        """`adopt()` writes every unmeasured module into the record. This one is
+        not owed anything: there is no figure to raise, so an entry would be a
+        line no measurement could ever clear.
+        """
+        assert hook._records_debt(None), "sanity: an unmeasured module is what adopt() records"
+        verdict = hook._judge(PATH, TEST, None, recorded=False, documentation_only=True)
+        assert verdict.ok
+        assert not verdict.debt
+
+    def test_a_module_with_code_keeps_the_original_message(self, hook) -> None:
+        """Negative direction: the exemption must not swallow real faults."""
+        verdict = hook._judge(PATH, TEST, None, recorded=False, documentation_only=False)
+        assert not verdict.ok
+        assert "could not be measured" in verdict.message
+
+    def test_a_syntax_error_is_not_documentation_only(self, hook, tmp_path) -> None:
+        """A file that cannot be parsed must reach the gate, not be skipped."""
+        broken = tmp_path / "broken.py"
+        broken.write_text("def f(:\n    pass\n", encoding="utf-8")
+
+        assert not hook._documentation_only(broken)
+
+    def test_the_recognition_matches_what_it_claims(self, hook, tmp_path) -> None:
+        cases = {
+            "docstring_only.py": '"""A package initialiser with no code."""\n',
+            "empty.py": "",
+            "comment_only.py": "# nothing to execute here\n",
+        }
+        for name, body in cases.items():
+            target = tmp_path / name
+            target.write_text(body, encoding="utf-8")
+            assert hook._documentation_only(target), f"{name} has no statements to execute"
+
+        with_code = tmp_path / "with_code.py"
+        with_code.write_text('"""Doc."""\n\nVALUE = 1\n', encoding="utf-8")
+        assert not hook._documentation_only(with_code), "a module with a statement is not exempt"
+
+    def test_no_recorded_entry_is_documentation_only(self, hook) -> None:
+        """The record describes modules whose NUMBER is unknown and needed.
+
+        A docstring-only module would be an entry that no measurement could ever
+        clear, because clearing an entry means measuring above the floor.
+        """
+        recorded = [p for p in sorted(hook._load_baseline()) if (REPO / p).exists()]
+        exempt = [p for p in recorded if hook._documentation_only(REPO / p)]
+        assert not exempt, f"these recorded entries have no figure to clear: {exempt[:10]}"
+
+    def test_main_does_not_spend_the_budget_measuring_it(self, hook, monkeypatch, tmp_path) -> None:
+        """The three-minute timeout is the half of the defect a verdict cannot fix."""
+        module = tmp_path / "ai_media_init.py"
+        module.write_text('"""Docstring only."""\n', encoding="utf-8")
+
+        def _never(*args, **kwargs):
+            raise AssertionError("a documentation-only module must not be measured")
+
+        monkeypatch.setattr(hook, "_run_coverage", _never)
+        monkeypatch.setattr(hook, "_find_test_files", lambda path: [REPO / "tests/unit/test_risk.py"])
+        monkeypatch.setattr(hook, "_is_excluded", lambda path: False)
+
+        assert hook.main([str(module)]) == 0

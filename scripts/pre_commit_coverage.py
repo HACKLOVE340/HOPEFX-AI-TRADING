@@ -46,6 +46,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess  # nosec B404 — pytest subprocess, fixed args
+import ast
 import sys
 import tempfile
 import time
@@ -141,6 +142,33 @@ _EXCLUDED_PATTERNS = frozenset(
 def _is_excluded(path: Path) -> bool:
     path_str = str(path)
     return any(pat in path_str for pat in _EXCLUDED_PATTERNS)
+
+
+def _documentation_only(module_path: Path) -> bool:
+    """True when the module has no statements to execute at all.
+
+    A package initialiser that is a docstring and nothing else cannot produce a
+    coverage figure — coverage emits no row for a module with zero statements —
+    so the gate read a correct tree as `coverage could not be measured` and sent
+    the reader looking for a missing import that was never missing.
+
+    The cost was not only a wrong verdict. `ai/jobs/__init__.py` is docstring-
+    only, pairs with 23 resolved test files, and spent the whole 180 s budget
+    before timing out: adding a line to the AI jobs package's docstring blocked a
+    commit for three minutes and then failed it. Neither state is debt and
+    neither is a missing test, so neither is reported as one.
+
+    A file that cannot be parsed returns False. A syntax error is a real fault
+    and must reach the gate; demoting it to a skip here would hide it.
+    """
+    try:
+        tree = ast.parse(module_path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return all(
+        isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        for node in tree.body
+    )
 
 
 def _find_test_file(module_path: Path) -> Path | None:
@@ -280,6 +308,14 @@ def _imports_module(text: str, module_path: Path) -> bool:
 #: module to nothing and the gate downgrades itself to a skip. Both directions
 #: are asserted by `tests/unit/test_coverage_gate_injections.py`.
 _EXPLICIT_PAIRINGS: Final[dict[str, tuple[str, ...]]] = {
+    # `tests/unit/test_animation_scene.py` loads the module through
+    # `importlib.import_module("ai.media.scene")` inside its own helper, so the
+    # import scan below cannot see it and the module measured 60 % against the
+    # supervisor's suite alone. The file exercises it; the table says so.
+    "ai/media/scene.py": (
+        "tests/unit/test_animation_scene.py",
+        "tests/unit/test_animation_supervisor.py",
+    ),
     "ai/hub/capabilities.py": ("tests/unit/test_hub_capability_registry.py",),
     "backtesting/symbol_history.py": ("tests/unit/test_every_traded_symbol_has_a_long_history.py",),
     "ai/departments/__init__.py": (
@@ -584,6 +620,7 @@ def _judge(
     omitted: bool = False,
     test_count: int | None = None,
     unmeasured_reason: str | None = None,
+    documentation_only: bool = False,
 ) -> Verdict:
     """Decide one module. Pure — no I/O, so the decision can be asserted.
 
@@ -605,6 +642,15 @@ def _judge(
     nobody notices the gate stopped saying anything.
     """
     shown = f"{module_path}"
+    if documentation_only:
+        # First, because every other branch would give a reason for an absent
+        # figure that does not apply: nothing failed to collect and nothing is
+        # missing — there is no statement to execute.
+        return Verdict(
+            True,
+            f"N/A  {shown}: documentation-only module (no executable statements), "
+            "so there is no coverage figure to produce",
+        )
     # `_run_coverage` measures across EVERY resolved test file; `main` passes
     # `test_files[0]`. Naming just that one attributed a figure measured over
     # twenty files to whichever sorted first — `infrastructure/__init__.py`
@@ -714,8 +760,9 @@ def main(argv: list[str]) -> int:
         test_file = test_files[0]
 
         checked += 1
+        documentation_only = _documentation_only(path)
         try:
-            coverage_pct, output = _run_coverage(path, test_files)
+            coverage_pct, output = (None, "") if documentation_only else _run_coverage(path, test_files)
         except CoverageRunFailed as exc:
             message = str(exc)
             failures.append(message)
@@ -729,6 +776,7 @@ def main(argv: list[str]) -> int:
             omitted=_coveragerc_omits(path),
             test_count=len(test_files),
             unmeasured_reason=output if coverage_pct is None else None,
+            documentation_only=documentation_only,
         )
 
         if verdict.ok:

@@ -1,4 +1,5 @@
 """Canonical price regression: no futures swap, stale refresh or healthy missing key."""
+
 from datetime import datetime, timedelta, timezone
 import time
 
@@ -12,15 +13,19 @@ from brokers.paper_trading import PaperTradingBroker
 
 
 def tick(**kwargs):
-    values = dict(symbol="XAUUSD", timestamp=time.time(), bid=4201.2, ask=4201.8,
-                  mid=4201.5, source="goldapi")
+    values = dict(symbol="XAUUSD", timestamp=time.time(), bid=4201.2, ask=4201.8, mid=4201.5, source="goldapi")
     return Tick(**{**values, **kwargs})
 
 
 @pytest.fixture
 def safe_paper(monkeypatch):
-    for name, value in {"APP_ENV": "test", "PAPER_TRADING": "true", "BROKER_TYPE": "paper",
-                        "LIVE_TRADING_ENABLED": "false", "FEATURE_LIVE_TRADING": "false"}.items():
+    for name, value in {
+        "APP_ENV": "test",
+        "PAPER_TRADING": "true",
+        "BROKER_TYPE": "paper",
+        "LIVE_TRADING_ENABLED": "false",
+        "FEATURE_LIVE_TRADING": "false",
+    }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr("data_layer.quotes.get_market_quote", lambda symbol: None)
     return PaperTradingBroker(namespace="pytest:canonical-quotes")
@@ -95,7 +100,26 @@ def test_missing_keys_are_unconfigured_without_secrets(monkeypatch):
         assert diagnostic["providers"][provider]["status"] == "unconfigured"
     assert diagnostic["symbols"]["XAUUSD"]["serviceable_sources"] == []
     assert diagnostic["configured_fallback_order"] == ["twelve_data", "alpha_vantage", "yfinance"]
-    assert len(diagnostic["symbols"]) == 15
+
+
+def test_every_declared_symbol_is_diagnosed(monkeypatch):
+    """The diagnostic covers exactly the symbols the feed config declares.
+
+    This asserted a hardcoded `15`. That number is *derived*: the moment the
+    platform traded more than the config's author counted — the three indices
+    joined the fifteen, taking the universe to 17 — the assertion failed while
+    the code was right. The expectation is read from the same config the
+    platform ships, so it cannot drift again; this is the merge of main's
+    quotes unification with the branch's symbol-universe work.
+    """
+    from data_feed.multi_source_feed import _load_config
+
+    declared = set(_load_config()["multi_source_feed"]["symbols"])
+    diagnostic = provider_configuration()
+
+    assert set(diagnostic["symbols"]) == declared
+    for symbol, entry in diagnostic["symbols"].items():
+        assert set(entry) == {"serviceable_sources", "configured"}, symbol
 
 
 def test_multi_source_rejects_stale_price_accessor():
@@ -117,16 +141,73 @@ async def test_failover_tries_next_source_in_same_poll_cycle():
     class Source:
         def __init__(self, name, price):
             self.name, self.price = name, price
+
         async def fetch(self, symbol, cfg):
             calls.append(self.name)
             return self.price
 
-    feed._sources = {"twelve_data": Source("twelve_data", None),
-                     "alpha_vantage": Source("alpha_vantage", 4201.5)}
+    feed._sources = {"twelve_data": Source("twelve_data", None), "alpha_vantage": Source("alpha_vantage", 4201.5)}
+
     async def done(symbol, price):
         feed._running = False
+
     feed._broadcast = done
     await feed._poll_symbol("XAUUSD")
     assert calls == ["twelve_data", "alpha_vantage"]
     assert feed.get_price("XAUUSD") == 4201.5
     assert feed._states["XAUUSD"].active_source == "alpha_vantage"
+
+
+def test_an_engine_that_cannot_answer_is_not_a_crash():
+    """`get_display_quote` is handed opaque objects.
+
+    An engine that cannot read a price — one without `get_last_price` at all, or
+    one whose read raises — must return None rather than raise out of the socket
+    loop. `_FakeEngine` in test_ws_live_tick_source.py implements `get_status()`
+    and nothing else, and that AttributeError reached the broadcast loop.
+    """
+
+    class _Incapable:
+        def get_status(self):
+            return {"simulated_active": False}
+
+    class _Raising:
+        def get_last_price(self, symbol):
+            raise RuntimeError("feed thread died")
+
+    assert get_display_quote("EURUSD", price_engine=_Incapable()) is None
+    assert get_display_quote("EURUSD", price_engine=_Raising()) is None
+
+
+def test_a_registered_feed_reader_is_the_multi_source_answer(monkeypatch):
+    """The registry that replaced `data_layer` importing `data_feed`.
+
+    `data_layer` sits BELOW the feed, so it may not import it; the feed publishes
+    a reader instead and `core` wires it at startup. This is that seam, without
+    either package importing the other.
+    """
+    from data_layer import quotes
+
+    monkeypatch.setattr(quotes, "_LIVE_QUOTE_READERS", {})
+    quotes.register_live_quote_reader("test-feed", lambda symbol: tick(symbol=symbol, source="twelve_data"))
+    try:
+        quote = quotes.get_multisource_quote("XAUUSD")
+        assert quote is not None and quote.mid == 4201.5
+    finally:
+        quotes.unregister_live_quote_reader("test-feed")
+    assert quotes.get_multisource_quote("XAUUSD") is None
+
+
+def test_a_failing_reader_does_not_break_the_read(monkeypatch):
+    """One feed's reader must not take the display read down with it."""
+    from data_layer import quotes
+
+    def _boom(symbol):
+        raise RuntimeError("reader died")
+
+    monkeypatch.setattr(quotes, "_LIVE_QUOTE_READERS", {})
+    quotes.register_live_quote_reader("broken", _boom)
+    try:
+        assert quotes.get_multisource_quote("XAUUSD") is None
+    finally:
+        quotes.unregister_live_quote_reader("broken")

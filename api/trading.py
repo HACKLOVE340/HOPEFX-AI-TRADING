@@ -3722,7 +3722,7 @@ async def get_prices(
 
     Broker seeds are never re-stamped as current market observations.
     """
-    from data_layer.quotes import get_display_quote
+    from data_layer.orchestrator import get_display_quote
 
     pe = getattr(app_state, "price_engine", None) if app_state else None
     broker = getattr(app_state, "broker", None) if app_state else None

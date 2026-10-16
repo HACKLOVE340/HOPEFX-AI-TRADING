@@ -566,6 +566,22 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/ACTIVE_PRESENCE_VOICE_HANDOFF.md"
+tier = "T2"
+subject = "active_presence_voice_handoff"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/ai/ADAPTIVE_MODEL_ENGINE_IMPLEMENTATION.md"
+tier = "T2"
+subject = "adaptive_model_engine_implementation"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/ai/AI_HUB_DECISIONS.md"
 tier = "T2"
 subject = "ai_hub_decisions"
@@ -595,6 +611,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated capability map of the bops comparison; a record of what stood on 2026-10-16, not a live claim."
+
+[[document]]
 path = "docs/ai/GROUP4_ANALYSIS.md"
 tier = "T1"
 subject = "group4-analysis"
@@ -608,6 +631,14 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Selected-snapshot evidence only; provider, deployment, and full-suite checks were explicitly unverified."
+
+[[document]]
+path = "docs/ai/MANIMGX_AGENT_HANDOFF.md"
+tier = "T2"
+subject = "manimgx_agent_handoff"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
 path = "docs/ai/MASTER_OUTSTANDING.md"
@@ -2300,3 +2331,26 @@ path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.m
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+# ── Added 2026-10-16 when main was reconciled into the arena branch ──────────
+# Both documents arrived with main's two commits (941e967c4 "Unify canonical
+# quotes and provider fallbacks", 83e76bb73 "Document guarded ML retraining
+# result"). They are dated records of work that was run, so they are T3: they do
+# not change. Owned, because the unowned count is a baseline that may only
+# shrink and an unregistered-then-unowned pair would have raised it.
+
+[[document]]
+path = "docs/QUOTE_PROVIDER_REMEDIATION.md"
+tier = "T3"
+subject = "quote-provider-remediation-2026-10"
+owner = "hacklove340"
+state = "active"
+note = "What the unified quote path refuses: futures and ETF proxies relabelled as spot, stale or future stamps, opaque legacy gold caches."
+
+[[document]]
+path = "docs/ML_RETRAIN_2026-10-12.md"
+tier = "T3"
+subject = "ml-retraining-2026-10-12"
+owner = "hacklove340"
+state = "active"
+note = "Record of the guarded 50-year advanced training run: isolated output directory, the OOS result, and the decision not to promote it."

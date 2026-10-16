@@ -83,6 +83,21 @@ if TYPE_CHECKING:
 # ── Component imports ─────────────────────────────────────────────────────────
 import contextlib
 
+# The canonical quote readers, re-exported on the documented public surface.
+# `api/*` may import `data_layer.orchestrator`, `data_layer.tick_store` and
+# `data_layer.feeds.*` and nothing else from this package (CLAUDE.md, enforced by
+# scripts/ci/gate_g_import_discipline.py), so a read the API layer needs is
+# published here rather than reached for directly. `data_layer.quotes` is
+# self-contained at import time, so this re-export adds no cycle.
+from data_layer.quotes import (  # noqa: F401
+    Quote,
+    fresh_quote,
+    get_display_quote,
+    get_market_quote,
+    register_live_quote_reader,
+    unregister_live_quote_reader,
+)
+
 from data_layer.cache.redis_store import DataLayerRedisStore, dl_redis_store
 from data_layer.calendar.engine import MacroCalendarEngine, macro_calendar_engine
 from data_layer.feeds.gold.manager import GoldFeedManager
@@ -108,6 +123,7 @@ from utils.redaction import redact_url
 
 logger = logging.getLogger(__name__)
 
+
 def _redis_url() -> str:
     """The one source for REDIS_URL (F-33); "" means no Redis is configured.
 
@@ -118,6 +134,8 @@ def _redis_url() -> str:
     from cache.redis_client import redis_url_for_clients
 
     return redis_url_for_clients()
+
+
 _CB_FAILURE_THRESHOLD = int(os.getenv("ORCHESTRATOR_CB_FAILURES", "5"))
 _CB_RECOVERY_TIMEOUT_S = float(os.getenv("ORCHESTRATOR_CB_RECOVERY_S", "30.0"))
 _WS_BROADCAST_QUEUE_SIZE = int(os.getenv("ORCHESTRATOR_WS_QUEUE", "256"))
@@ -795,9 +813,13 @@ class MarketDataOrchestrator:
             quote = get_multisource_quote(symbol)
             if quote is not None and quote.market_live:
                 tick = GoldTick(
-                    symbol="XAU_USD", timestamp=datetime.fromtimestamp(quote.timestamp, UTC),
-                    bid=quote.bid, ask=quote.ask, mid=quote.mid,
-                    source=FeedSource(quote.source), spread=quote.spread,
+                    symbol="XAU_USD",
+                    timestamp=datetime.fromtimestamp(quote.timestamp, UTC),
+                    bid=quote.bid,
+                    ask=quote.ask,
+                    mid=quote.mid,
+                    source=FeedSource(quote.source),
+                    spread=quote.spread,
                 )
                 tick = self._norm.normalize_tick(tick)
                 self._on_tick(tick)
@@ -1584,7 +1606,8 @@ def get_feed_outage_status() -> dict:
         sources_total = len(getattr(manager, "_feeds", {})) if manager is not None else 0
         get_supervisor().observe(
             last_tick_at=datetime.fromtimestamp(spot_quote.timestamp, UTC),
-            sources_up=sources_up + 1, sources_total=sources_total + 1,
+            sources_up=sources_up + 1,
+            sources_total=sources_total + 1,
         )
     return get_supervisor().as_dict()
 

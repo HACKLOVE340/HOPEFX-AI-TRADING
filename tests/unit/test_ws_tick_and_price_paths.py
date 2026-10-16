@@ -21,6 +21,7 @@ on a chart somebody trades from.
 from __future__ import annotations
 
 import sys
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -69,37 +70,84 @@ async def run_tick(messages: list[dict], manager) -> list[tuple[str, dict]]:
 
 
 class TestTheTickNormalisation:
+    """Normalisation, driven by symbols the wire may still carry verbatim.
+
+    These cases used to publish gold. They cannot any more, and that is the
+    product decision rather than a testing convenience: `_eventbus_tick_once`
+    re-derives gold from the shared service instead of normalising a publisher's
+    scalar, because a publisher's scalar for spot gold is the vector the removed
+    Yahoo GC=F-to-spot swap travelled on. Normalisation is symbol-agnostic, so it
+    is asserted here on the symbols the rule governs, and gold's own contract has
+    its own test below.
+    """
+
     @pytest.mark.asyncio
     async def test_a_bid_ask_message_keeps_its_own_mid(self, manager):
-        out = await run_tick([{"symbol": "XAUUSD", "bid": 1999.0, "ask": 2001.0}], manager)
+        out = await run_tick([{"symbol": "EURUSD", "bid": 1.0990, "ask": 1.1010}], manager)
 
         assert out, "a tick with connections attached fanned out nothing"
         data = out[-1][1]["data"]
-        assert data["bid"] == 1999.0
-        assert data["ask"] == 2001.0
+        assert data["bid"] == 1.0990
+        assert data["ask"] == 1.1010
 
     @pytest.mark.asyncio
     async def test_the_symbol_is_normalised_to_slash_form(self, manager):
-        """The frontend keys its price map on `XAU/USD`. A raw `XAUUSD` lands
+        """The frontend keys its price map on `EUR/USD`. A raw `EURUSD` lands
         in a key nothing reads, so the chart silently stops updating."""
-        out = await run_tick([{"symbol": "XAUUSD", "bid": 1999.0, "ask": 2001.0}], manager)
+        out = await run_tick([{"symbol": "EURUSD", "bid": 1.0990, "ask": 1.1010}], manager)
 
-        assert out[-1][1]["data"]["symbol"] == "XAU/USD"
+        assert out[-1][1]["data"]["symbol"] == "EUR/USD"
 
     @pytest.mark.asyncio
     async def test_a_price_only_message_derives_a_straddling_spread(self, manager):
         """No bid/ask, just a price: the derived quotes must straddle it."""
-        out = await run_tick([{"symbol": "XAU/USD", "price": 2000.0}], manager)
+        out = await run_tick([{"symbol": "EUR/USD", "price": 1.1000}], manager)
 
         data = out[-1][1]["data"]
-        assert data["bid"] < 2000.0 < data["ask"], f"derived spread does not straddle the mid: {data}"
+        assert data["bid"] < 1.1000 < data["ask"], f"derived spread does not straddle the mid: {data}"
 
     @pytest.mark.asyncio
     async def test_a_mid_field_is_accepted_as_well_as_price(self, manager):
-        out = await run_tick([{"symbol": "XAU/USD", "mid": 2000.0}], manager)
+        out = await run_tick([{"symbol": "EUR/USD", "mid": 1.1000}], manager)
 
         assert out, "a `mid`-only tick produced nothing"
-        assert out[-1][1]["data"]["bid"] < 2000.0
+        assert out[-1][1]["data"]["bid"] < 1.1000
+
+    @pytest.mark.asyncio
+    async def test_a_gold_scalar_from_a_publisher_is_never_forwarded(self, manager, monkeypatch):
+        """Gold comes from the shared service, not off the wire.
+
+        The message below carries a perfectly usable-looking gold book. It must
+        not reach a client: with no chain price there is nothing to forward, and
+        the publisher's own 1999.0/2001.0 must not appear in its place.
+        """
+        from api import ws_live
+
+        # `data_layer.orchestrator` as a package ATTRIBUTE is the module-level
+        # singleton instance, so the module object is patched by name.
+        orchestrator_module = sys.modules["data_layer.orchestrator"]
+        monkeypatch.setattr(orchestrator_module, "get_display_quote", lambda *a, **k: None)
+        monkeypatch.setattr(ws_live, "_get_live_price", lambda symbol: None)
+
+        out = await run_tick([{"symbol": "XAU/USD", "bid": 1999.0, "ask": 2001.0}], manager)
+
+        assert out == [], "a publisher's gold scalar was forwarded to clients"
+
+    @pytest.mark.asyncio
+    async def test_a_rederived_gold_tick_is_forwarded(self, manager, monkeypatch):
+        """What IS published for gold is the shared service's reading.
+
+        The two halves of the same rule: the publisher's own numbers never reach a
+        client, and a tick the platform derived from the price chain does.
+        """
+        from api import ws_live
+
+        derived = {"type": "price_tick", "data": {"symbol": "XAU/USD", "mid": 4198.5}}
+        monkeypatch.setattr(ws_live, "_make_tick", lambda symbol: derived)
+
+        out = await run_tick([{"symbol": "XAU/USD", "bid": 1999.0, "ask": 2001.0}], manager)
+
+        assert out == [("prices", derived)]
 
     @pytest.mark.asyncio
     async def test_an_idle_server_drops_the_tick(self, manager):
@@ -112,14 +160,14 @@ class TestTheTickNormalisation:
     async def test_several_messages_each_produce_a_tick(self, manager):
         out = await run_tick(
             [
-                {"symbol": "XAU/USD", "bid": 1999.0, "ask": 2001.0},
                 {"symbol": "EUR/USD", "bid": 1.09, "ask": 1.10},
+                {"symbol": "GBP/USD", "bid": 1.27, "ask": 1.28},
             ],
             manager,
         )
 
         symbols = [m["data"]["symbol"] for _, m in out if m.get("type") == "price_tick"]
-        assert "XAU/USD" in symbols and "EUR/USD" in symbols
+        assert "EUR/USD" in symbols and "GBP/USD" in symbols
 
     @pytest.mark.asyncio
     async def test_a_bus_that_will_not_connect_returns_a_raised_attempt(self, manager):
@@ -174,6 +222,44 @@ class TestTheLivePriceLookup:
 
         with patch.dict(ws_live._last_mid, {"XAU/USD": 2000.0}, clear=False):
             assert ws_live._get_live_price("XAU/USD") == 2000.0
+
+    def test_gold_takes_the_canonical_quote_first(self, monkeypatch):
+        """Gold is consulted against the canonical quote before the chain.
+
+        That read is the one that refuses a futures or ETF proxy relabelled as
+        spot, so it goes first — and when it answers, its answer is the price.
+        """
+        from api import ws_live
+        from data_layer.quotes import Quote
+
+        quote = Quote("XAUUSD", time.time(), 4199.0, 4201.0, 4200.0, "goldapi")
+        monkeypatch.setattr(sys.modules["data_layer.orchestrator"], "get_market_quote", lambda symbol: quote)
+
+        assert ws_live._get_live_price("XAU/USD") == 4200.0
+
+    def test_a_fed_gold_price_reaches_the_tick(self, monkeypatch):
+        """With no canonical quote, gold falls through the chain like any symbol.
+
+        This is the path an early `return` made unreachable: a paper broker fed a
+        live gold price could not produce a tick, and the sockets sent
+        no_live_feed for a symbol that had a price. `has_live_price` is what keeps
+        a *seed* out — the absence of a fall-through is not.
+        """
+        from api import ws_live
+        from brokers.paper_trading import PaperTradingBroker
+        from core.app_state import app_state
+
+        broker = PaperTradingBroker(namespace="gold-tick")
+        broker.update_market_price("XAUUSD", 4412.35)
+        monkeypatch.setattr(sys.modules["data_layer.orchestrator"], "get_display_quote", lambda *a, **k: None)
+        monkeypatch.setattr(sys.modules["data_layer.orchestrator"], "get_market_quote", lambda symbol: None)
+        monkeypatch.setattr(app_state, "price_engine", None, raising=False)
+        monkeypatch.setattr(app_state, "broker", broker, raising=False)
+
+        tick = ws_live._make_tick("XAU/USD")
+
+        assert tick is not None, "a fed gold price produced no tick"
+        assert tick["data"]["mid"] == 4412.35
 
 
 class TestStartBroadcasters:

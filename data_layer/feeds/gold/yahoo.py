@@ -6,6 +6,7 @@ GC=F is a COMEX futures contract and GLD is an ETF, not spot gold. Neither
 may enter the spot consensus. Keep this adapter visible in diagnostics so an
 unsupported instrument is distinguishable from an upstream outage.
 """
+
 from __future__ import annotations
 
 from data_layer.feeds.gold.base import GoldFeedBase

@@ -567,3 +567,28 @@ security/diagnostics.py
 # endpoints are plain handlers over `_store.read_json_list`, which is the
 # cheapest half to cover; the healer and store branches are the other.
 api/superadmin/diagnostics.py
+
+# data_layer/feeds/gold/manager.py — recorded 2026-10-16 under ADR 0017. The file
+# reached this branch with main's "Unify canonical quotes and provider fallbacks"
+# (941e967c4). That commit's edit to THIS file is a two-line comment above
+# `_PRIORITY`: no statement changed. Its pairing — tests/unit/test_tick_staleness
+# _enforced.py and tests/unit/test_feed_outage_queue.py, the only two files that
+# name the module — leaves the source-consensus and poll half unmeasured (lines
+# 194-268, 283-380, 385-420, 461-483 of 189 statements).
+#
+# The four conditions:
+#   1. already below the floor BEFORE the change: 31.69% measured in a clean
+#      worktree at 504f567 (the tip this merge started from), with the same gate
+#      invocation, not asserted from the working tree;
+#   2. the change does not lower it — 31.69% before, 31.69% after; the merged
+#      edit to this file is comment-only, and both trees resolve the same two
+#      test files;
+#   3. measured numbers: 31.69% before, 31.69% after, floor 80%;
+#   4. ADR 0017 cited as the standing agreement.
+#
+# Route for whoever clears this: the uncovered span is the consensus itself —
+# provider ranking, the agreement threshold, and the outage path that decides
+# whether a source is dropped. The two files that resolve today exercise the
+# staleness guard and the outage queue, so the work starts by giving the
+# consensus a suite of its own.
+data_layer/feeds/gold/manager.py

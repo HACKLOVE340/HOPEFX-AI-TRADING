@@ -505,7 +505,7 @@ export function AIChart({
 
       {/* ── Chart ──────────────────────────────────────────────────── */}
       {tick?.paper_only && (
-        <div role="status" className="px-3 py-1 text-[10px] text-amber-400">
+        <div role="status" className="px-bar-x py-bar-y text-[10px] text-amber-400">
           Paper reference {fmtPrice(tick.mid)} — not live spot. Chart OHLC values are dated historical bars, not this reference.
         </div>
       )}

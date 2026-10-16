@@ -95,7 +95,15 @@ class TestMakeTickCarriesSource:
 
 class TestEventbusTickCarriesSource:
     def test_source_is_copied_from_the_bus_message(self, monkeypatch):
-        """_eventbus_tick_once must forward msg['source'] into the tick data."""
+        """_eventbus_tick_once must forward msg['source'] into the tick data.
+
+        Published for EUR/USD, not gold: gold is re-derived from the shared
+        service rather than normalised off the wire (see
+        `test_a_gold_scalar_from_a_publisher_is_never_forwarded` in
+        test_ws_tick_and_price_paths.py), so a gold tick does not carry the
+        message's own source field. The rule that a symbol's declared source
+        reaches the client is still asserted, on a symbol it governs.
+        """
         from api import ws_live
 
         captured = {}
@@ -116,10 +124,10 @@ class TestEventbusTickCarriesSource:
             async def one_shot(*channels):
                 yield {
                     "type": "tick",
-                    "symbol": "XAUUSD",
-                    "bid": 3300.0,
-                    "ask": 3300.3,
-                    "mid": 3300.15,
+                    "symbol": "EURUSD",
+                    "bid": 1.0990,
+                    "ask": 1.1010,
+                    "mid": 1.1000,
                     "timestamp": 1791476000.0,
                     "source": "simulated",
                 }
@@ -139,4 +147,4 @@ class TestEventbusTickCarriesSource:
         assert msgs, "the tick must be broadcast"
         assert msgs[0]["type"] == "price_tick"
         assert msgs[0]["data"]["source"] == "simulated"
-        assert msgs[0]["data"]["mid"] == 3300.15
+        assert msgs[0]["data"]["mid"] == 1.1000

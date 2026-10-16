@@ -3,6 +3,7 @@
 from threading import Event
 import json
 
+import fakeredis
 import pytest
 
 from ai.gateway import audit
@@ -77,28 +78,24 @@ def test_older_job_record_without_correlation_key_remains_readable():
 
 
 def test_redis_store_keeps_correlation_private_and_skips_bad_records():
-    class FakeRedis:
-        def __init__(self):
-            self.rows = {}
-            self.ttls = {}
+    """The store writes through a WATCH/MULTI transaction, so the client is real.
 
-        def hset(self, key, name, value):
-            self.rows.setdefault(key, {})[name] = value
-
-        def hgetall(self, key):
-            return self.rows.get(key, {})
-
-        def expire(self, key, seconds):
-            self.ttls[key] = seconds
-
-    client = FakeRedis()
+    This test used to drive a four-method stub (hset/hgetall/expire). When the
+    store's write became an optimistic-concurrency transaction — watch the
+    revision, owner and cancel keys, then multi/hset/expire/set/execute — the
+    stub had no `pipeline`, and the test failed with AttributeError instead of
+    reporting anything about the store. A substitute that implements four of the
+    commands a store uses cannot be trusted to say whether it can write at all,
+    and `fakeredis` is the same substitute the ownership battery already runs on.
+    """
+    client = fakeredis.FakeRedis()
     store = RedisJobStore(client)
     record = JobRecord(id="j1", operator="alice", prompt="p", state="running", correlation_id="req-alice")
-    store.write(record)
+    assert store.write(record) is True
     key = "hopefx:ai:jobs:alice"
-    assert json.loads(client.rows[key]["j1"])["correlation_id"] == "req-alice"
-    assert client.ttls[key] > 0
-    client.rows[key]["bad"] = "{broken"
+    assert json.loads(client.hget(key, "j1"))["correlation_id"] == "req-alice"
+    assert client.ttl(key) > 0
+    client.hset(key, "bad", "{broken")
     assert store.read_for("alice") == [record]
     assert store.read_for("bob") == []
     assert interrupted(record).correlation_id == "req-alice"

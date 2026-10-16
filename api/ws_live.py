@@ -809,18 +809,28 @@ def _get_live_price(symbol: str) -> float | None:
         Last price published on CH_TICK, held in the module-level _last_mid dict
         by the _eventbus_tick_broadcaster coroutine.
 
+    Gold is consulted against the canonical quote before Level 1, because that
+    read is the one that refuses a futures or ETF proxy relabelled as spot.
+
     Returns None only when all four levels fail, which triggers a no_live_feed
     status message to the client instead of fabricating a price.
     """
     broker_key = _BROKER_KEY.get(symbol, symbol.replace("/", ""))
 
-    # Gold must not fall through to opaque legacy Redis/event-bus caches.
-    # They may contain the removed Yahoo GC=F-to-spot instrument swap.
+    # Gold, first: the canonical quote, which refuses a swapped or proxy source
+    # (`fresh_quote` drops a gold quote whose source is yahoo/yfinance/GLD/GC=F).
+    # It used to *return* here, which made every level below unreachable for the
+    # platform's most-traded symbol — a price the paper broker had just been fed
+    # read as "no live feed", and the last-known price could never answer. Consume
+    # the canonical quote when it answers and fall through to the documented chain
+    # when it does not; the levels below are this process's own validated ticks,
+    # not a legacy cache that could still hold a futures-to-spot swap.
     if broker_key == "XAUUSD":
-        from data_layer.quotes import get_market_quote
+        from data_layer.orchestrator import get_market_quote
 
         quote = get_market_quote(broker_key)
-        return quote.mid if quote else None
+        if quote:
+            return quote.mid
     # ── Level 1: price engine ─────────────────────────────────────────────────
     try:
         from core.app_state import app_state
@@ -906,22 +916,26 @@ def _make_tick(symbol: str) -> dict | None:
     no_live_feed status message instead of fabricating prices.
     """
     from core.app_state import app_state
-    from data_layer.quotes import get_display_quote
+    from data_layer.orchestrator import get_display_quote
 
     quote = get_display_quote(
-        symbol, price_engine=getattr(app_state, "price_engine", None),
+        symbol,
+        price_engine=getattr(app_state, "price_engine", None),
         broker=getattr(app_state, "broker", None),
     )
     if quote is not None:
         data = quote.to_dict()
         data["symbol"] = symbol
         data["timestamp"] = int(quote.timestamp * 1000)
-        data["change_pct"] = 0.0 if quote.paper_only else (
-            (quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100
-        )
+        data["change_pct"] = 0.0 if quote.paper_only else ((quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100)
         return {"type": "price_tick", "data": data}
-    if symbol.replace("/", "") == "XAUUSD":
-        return None
+    # Gold used to stop here — `return None` whenever the canonical quote did not
+    # answer — which made the live chain unreachable for the platform's
+    # most-traded symbol: a fed paper gold price, an engine tick or the last-known
+    # mid could not produce a tick at all, and the sockets sent no_live_feed for a
+    # symbol that had a price. It falls through like everything else now, and a
+    # *seed* still cannot be served: `_get_live_price`'s Level 2 accepts a broker
+    # value only when `has_live_price()` says a feed wrote it.
     _seed_from_broker()
 
     live = _get_live_price(symbol)

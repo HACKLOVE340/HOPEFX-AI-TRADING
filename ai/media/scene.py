@@ -6,6 +6,7 @@
 This initial contract deliberately makes no claim to validate recorded market
 data. Its output is always labelled illustrative, never performance evidence.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -16,6 +17,15 @@ from dataclasses import dataclass
 from typing import Any
 
 MAX_REQUEST_BYTES = 8192
+#: The published bounds of the contract. Named rather than inlined so a reader
+#: sees the limit itself, and so the supervisor enforces the same numbers
+#: instead of a second copy of them.
+MAX_TITLE_CHARS = 160
+MAX_UNIT_CHARS = 24
+MIN_VALUES = 2
+MAX_VALUES = 120
+MAX_MAGNITUDE = 1e9
+ALLOWED_DURATIONS_S = (5, 10)
 FIELDS = frozenset({"template", "title", "values", "unit", "duration_s"})
 
 
@@ -39,15 +49,15 @@ class SceneRequest:
     def __post_init__(self) -> None:
         if self.template not in ("line", "risk"):
             raise ValueError("unsupported animation template")
-        if not _text(self.title, 160) or not _text(self.unit, 24):
+        if not _text(self.title, MAX_TITLE_CHARS) or not _text(self.unit, MAX_UNIT_CHARS):
             raise ValueError("title and unit must be bounded printable text")
-        if type(self.duration_s) is not int or self.duration_s not in (5, 10):
+        if type(self.duration_s) is not int or self.duration_s not in ALLOWED_DURATIONS_S:
             raise ValueError("duration_s must be 5 or 10")
-        if not isinstance(self.values, (list, tuple)) or not 2 <= len(self.values) <= 120:
+        if not isinstance(self.values, (list, tuple)) or not MIN_VALUES <= len(self.values) <= MAX_VALUES:
             raise ValueError("values must contain 2 to 120 finite numbers")
-        if any(type(v) not in (int, float) or abs(v) > 1e9 or not math.isfinite(v) for v in self.values):
+        if any(type(v) not in (int, float) or abs(v) > MAX_MAGNITUDE or not math.isfinite(v) for v in self.values):
             raise ValueError("values must be finite numbers within the magnitude ceiling")
-        if self.template == "risk" and len(self.values) != 2:
+        if self.template == "risk" and len(self.values) != MIN_VALUES:
             raise ValueError("risk scenes require before and after values")
         object.__setattr__(self, "values", tuple(float(v) for v in self.values))
 
@@ -75,7 +85,13 @@ class SceneRequest:
         return cls.parse(json.loads(raw, object_pairs_hook=pairs))
 
     def input_dict(self) -> dict[str, Any]:
-        return {"template": self.template, "title": self.title, "values": list(self.values), "unit": self.unit, "duration_s": self.duration_s}
+        return {
+            "template": self.template,
+            "title": self.title,
+            "values": list(self.values),
+            "unit": self.unit,
+            "duration_s": self.duration_s,
+        }
 
     def as_dict(self) -> dict[str, Any]:
         return {**self.input_dict(), "data_origin": "illustrative", "performance_evidence": False}

@@ -4677,6 +4677,26 @@ async def init_multi_source_feed(s: Any) -> Any:
 
         feed = get_multi_source_feed(symbols=symbols)
 
+        # Quote bridge: publish this feed's read to `data_layer.quotes`, which is
+        # below this package and may not import it — nor may this package import
+        # `data_layer`. The wiring belongs to the composition root, which is allowed
+        # both. A display read then finds a feed that is already running, and still
+        # never constructs one.
+        try:
+            from data_layer.orchestrator import Quote, register_live_quote_reader
+
+            def _feed_quote_reader(symbol: str, _running=feed):
+                state = _running.quote_state(symbol)
+                if not state:
+                    return None
+                price = float(state["price"])
+                half = max(price * 0.0001, 0.00001)
+                return Quote(state["symbol"], float(state["ts"]), price - half, price + half, price, state["source"])
+
+            register_live_quote_reader("multi_source_feed", _feed_quote_reader)
+        except Exception as _exc:
+            logger.debug("multi_source_feed quote bridge error: %s", _exc)
+
         # Bridge: push every validated tick into the broker price table and
         # execution engine last-tick cache so all downstream components see
         # live prices from the multi-source feed.

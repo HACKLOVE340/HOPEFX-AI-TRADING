@@ -22,15 +22,15 @@ type GovernedJob = { job_id: string; job_type?: string; status: string; refusal_
 type PresenceCapabilities = { avatar?: { forms?: string[] }; speech?: { cloud_tts?: boolean } };
 
 const EXPECTED_KITS = {
-  report: { kit_id: 'report:v1.0.0', handler_sha256: '243adda9d14c65ba2073a0ddff2ab42605de7179dbf71009be610472c1976dde', contract_sha256: '43bb78b59f4a11bc29d3953d21fab18141a8640094a47e6b85c85a53664c63bd', artifact_name: 'report-result.json', parameters: { periods: 12 } },
-  backtest: { kit_id: 'backtest:v1.0.0', handler_sha256: '98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45', contract_sha256: '477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9', artifact_name: 'backtest-result.json', parameters: { lookback: 3, fee_rate: 0.001 } },
-  walk_forward: { kit_id: 'walk_forward:v1.0.0', handler_sha256: '918d147bdf24290e62658ad9c15d6ecfc06b75b2d0b816cae99ff295f0bcd6bc', contract_sha256: '01f78856d76aea589fd80ff7a93b8bf07d4ea9b563457feeb3021d951c1eae2b', artifact_name: 'walk-forward-result.json', parameters: { train_fraction: 0.6, folds: 3 } },
-  monte_carlo: { kit_id: 'monte_carlo:v1.0.0', handler_sha256: 'a6f0885f0d3945dc4debc83b63d9ce8b889788ddd7062093b11257d8a487078c', contract_sha256: '0a7acac451fd45292b39574a8d4bdb5307ec7818a71221a948d30aca131c784c', artifact_name: 'monte-carlo-result.json', parameters: { runs: 200, seed: 42 } },
+  report: { kit_id: 'report:v1.0.0', handler_sha256: '243adda9d14c65ba2073a0ddff2ab42605de7179dbf71009be610472c1976dde', contract_sha256: '43bb78b59f4a11bc29d3953d21fab18141a8640094a47e6b85c85a53664c63bd', artifact_name: 'report-result.json', parameters: { periods: 12 } },  // pragma: allowlist secret — the kit's published handler and contract digests, not a credential
+  backtest: { kit_id: 'backtest:v1.0.0', handler_sha256: '98ad1dac0906d8ac782ebbf940507714f5a96988e64b79a91269b9a9cc2cfc45', contract_sha256: '477d46459eb4a3d8c055497f3f2b2eb8e7835e01b8dbf4a0db107f2d8b7061b9', artifact_name: 'backtest-result.json', parameters: { lookback: 3, fee_rate: 0.001 } },  // pragma: allowlist secret — the kit's published handler and contract digests, not a credential
+  walk_forward: { kit_id: 'walk_forward:v1.0.0', handler_sha256: '918d147bdf24290e62658ad9c15d6ecfc06b75b2d0b816cae99ff295f0bcd6bc', contract_sha256: '01f78856d76aea589fd80ff7a93b8bf07d4ea9b563457feeb3021d951c1eae2b', artifact_name: 'walk-forward-result.json', parameters: { train_fraction: 0.6, folds: 3 } },  // pragma: allowlist secret — the kit's published handler and contract digests, not a credential
+  monte_carlo: { kit_id: 'monte_carlo:v1.0.0', handler_sha256: 'a6f0885f0d3945dc4debc83b63d9ce8b889788ddd7062093b11257d8a487078c', contract_sha256: '0a7acac451fd45292b39574a8d4bdb5307ec7818a71221a948d30aca131c784c', artifact_name: 'monte-carlo-result.json', parameters: { runs: 200, seed: 42 } },  // pragma: allowlist secret — the kit's published handler and contract digests, not a credential
 } as const;
-const KIT_SOURCE_REVISION = '2412e62056a82a0048049c63861196cc15131621';
-const KIT_SOURCE_TREE_SHA256 = 'bf916e61c0288b22dbe743955c3f6a816d9e0935130aad255058c8d77257976e';
-const KIT_SNAPSHOT_SHA256 = 'ebfc23939cfc3396dc3c02f95541bbe540b778d50afc05a558543bd9420a8578';
-const EXPECTED_ALLOWLIST_SHA256 = 'bf0a45c36617448341065c4361bfc39ff46ec393f6579ae7da22786fb4afb827';
+const KIT_SOURCE_REVISION = '2412e62056a82a0048049c63861196cc15131621';  // pragma: allowlist secret — the kit's pinned source revision, a commit id
+const KIT_SOURCE_TREE_SHA256 = 'bf916e61c0288b22dbe743955c3f6a816d9e0935130aad255058c8d77257976e';  // pragma: allowlist secret — the pinned kit's source-tree digest, published in the runner's catalog
+const KIT_SNAPSHOT_SHA256 = 'ebfc23939cfc3396dc3c02f95541bbe540b778d50afc05a558543bd9420a8578';  // pragma: allowlist secret — the dataset snapshot digest the kit is pinned to
+const EXPECTED_ALLOWLIST_SHA256 = 'bf0a45c36617448341065c4361bfc39ff46ec393f6579ae7da22786fb4afb827';  // pragma: allowlist secret — the trust-root allowlist digest, published by the runner
 const RUNNER_COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const KIT_JOB_TYPES = Object.keys(EXPECTED_KITS) as Array<keyof typeof EXPECTED_KITS>;
 

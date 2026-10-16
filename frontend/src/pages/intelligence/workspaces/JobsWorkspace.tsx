@@ -20,27 +20,24 @@
  *
  * There is still no free-text field here that could become a shell, and no
  * client-side list of job types that could drift from the server's.
+ *
+ * The runner's answer is now typed at the API boundary (`AiCoreJobCatalog`), so
+ * the console can no longer read a field that response does not carry. It was
+ * reading `job_types` and `profiles`, which the runner has never sent: every job
+ * type on this page came from the fallback branch and the runner's own kit list
+ * was invisible. Job types now come from the kits the runner lists, and the
+ * identity line prints the kit, the dataset, the fixed parameters and the handler
+ * digest the server actually pinned.
  */
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, FileCheck2, Fingerprint, Play, RefreshCw, ShieldQuestion } from 'lucide-react';
-import { aiCoreApi } from '../../../hooks/useApi';
+import { aiCoreApi, type AiCoreJobCatalog } from '../../../hooks/useApi';
 import { useStore } from '../../../store';
 import { EmptyState } from '../../../components/EmptyState';
 import { MiniSelect, StatusBadge, apiErrorDetail, label, panel, text } from '../console';
 import type { Tone } from '../console';
 
-type CatalogEntry = { id?: string; name?: string; description?: string; profiles?: string[]; handler?: string };
-type JobCatalog = {
-  job_types?: Array<CatalogEntry | string>;
-  profiles?: Record<string, unknown> | string[];
-  approval_required?: boolean;
-  boundary?: string;
-  note?: string;
-  live_mode?: boolean;
-  version?: string;
-  kit?: string;
-};
 type RunnerJob = {
   job_id?: string; id?: string; state?: string; status?: string; job_type?: string; profile?: string;
   created_at?: string; finished_at?: string | null; error?: string | null; result?: unknown; steps?: unknown[];
@@ -288,7 +285,7 @@ const JobsWorkspace: React.FC = () => {
     staleTime: 60_000,
   });
 
-  const catalog = useQuery<JobCatalog>({
+  const catalog = useQuery<AiCoreJobCatalog>({
     queryKey: ['ai-core', 'jobs-catalog'],
     queryFn: async () => (await aiCoreApi.jobCatalog()).data,
     retry: 1,
@@ -310,21 +307,15 @@ const JobsWorkspace: React.FC = () => {
    * is the authority for what the live gateway accepts — and when the two differ
    * the difference is shown rather than resolved silently.
    */
-  const entries: CatalogEntry[] = (() => {
-    const raw = catalog.data?.job_types;
-    if (!Array.isArray(raw)) return [];
-    return raw.map((entry) => (typeof entry === 'string' ? { id: entry } : entry));
-  })();
-  const runnerTypes = entries.map((entry) => entry.id ?? entry.name ?? '').filter((name) => name !== '');
+  const runnerKits = catalog.data?.execution_kits ?? [];
+  const runnerTypes: string[] = runnerKits.map((kit) => kit.job_type);
   const kitTypes = approvedKits.map((kit) => kit.job_type ?? '').filter((name) => name !== '');
   const typeOptions = runnerTypes.length ? runnerTypes : kitTypes;
-  const profileOptions = (() => {
-    const raw = catalog.data?.profiles;
-    if (!raw) return ['smoke', 'standard', 'extended'];
-    return Array.isArray(raw) ? raw : Object.keys(raw);
-  })();
+  /** The three profiles the request contract defines. There is no profile field in
+   *  the runner's catalogue, so this is the contract's own list, not a guess. */
+  const profileOptions = ['smoke', 'standard', 'extended'];
   const selectedType = jobType || typeOptions[0] || '';
-  const selectedEntry = entries.find((entry) => (entry.id ?? entry.name) === selectedType);
+  const selectedKitEntry = runnerKits.find((kit) => kit.job_type === selectedType);
   const selectedKit = approvedKits.find((kit) => kit.job_type === selectedType) ?? approvedKits[0];
 
   const verify = useMutation({
@@ -391,8 +382,7 @@ const JobsWorkspace: React.FC = () => {
         the approved set: each kit's contract digest, the dataset it would read and the release facts that are <em>not</em>
         verified yet. Job types come from the runner&apos;s own catalogue when it answers, and from the approved kits when it
         does not — never from a list typed into this page.
-        {catalog.data?.kit ? ` The runner reports kit ${catalog.data.kit}.` : ''}
-        {catalog.data?.boundary ? ` Boundary: ${catalog.data.boundary}` : ''}
+        {catalog.data ? ` The runner lists ${catalog.data.execution_kits.length} execution kit${catalog.data.execution_kits.length === 1 ? '' : 's'} against trust root ${catalog.data.trust_root.allowlist_sha256.slice(0, 16)}${catalog.data.trust_root.runner_commit ? ` at commit ${catalog.data.trust_root.runner_commit.slice(0, 12)}` : ''}.` : ''}
       </p>
       {runnerUnavailable(catalog.error) && <p role="alert" style={{ marginTop: 10, marginBottom: 0, color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}>
         Runner says: “{runnerUnavailable(catalog.error)}” — the bounded gateway is a separate service. Nothing above is lost:
@@ -473,7 +463,11 @@ const JobsWorkspace: React.FC = () => {
           <RefreshCw size={13} /> Refresh catalog
         </button>
       </div>
-      {selectedEntry?.description && <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 10, marginBottom: 0 }}>{selectedEntry.description}{selectedEntry.handler ? ` · handler ${selectedEntry.handler}` : ''}</p>}
+      {selectedKitEntry && <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 10, marginBottom: 0 }}>
+        The runner would run {selectedKitEntry.kit_id}, reading {selectedKitEntry.snapshot_id}, with{' '}
+        {Object.entries(selectedKitEntry.parameters).map(([key, value]) => `${key}=${value}`).join(', ') || 'no fixed parameters'} ·
+        handler {selectedKitEntry.handler_sha256.slice(0, 16)}
+      </p>}
       {!operatorId && <p style={{ color: 'var(--degraded)', fontSize: 'var(--fs-label)', marginBottom: 0 }}>No signed-in operator id is available, and the runner requires <code>requested_by</code> to be the operator who asked. Submission stays disabled rather than borrowing someone else&apos;s identity.</p>}
       {outcome && <p role={outcome.kind === 'refused' ? 'alert' : 'status'} style={{ marginTop: 12, marginBottom: 0, color: outcome.kind === 'refused' ? 'var(--failed)' : 'var(--ok)', fontSize: 'var(--fs-label)' }}>
         {outcome.kind === 'refused' ? 'Refused — printed verbatim: ' : ''}{outcome.text}
