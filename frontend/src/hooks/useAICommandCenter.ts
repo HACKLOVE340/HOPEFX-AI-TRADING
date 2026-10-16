@@ -1,8 +1,10 @@
 import { useQueries } from '@tanstack/react-query';
+import type { AxiosResponse } from 'axios';
 import { accountsApi, backtestApi, dataLayerApi, mlApi, tradingApi, walkForwardApi } from './useApi';
 import { useDisplays } from '../hub/useDisplays';
 
 type SourceState<T> = {
+  /** The PAYLOAD, not the transport envelope. See payloadOf below. */
   data?: T;
   status: 'loading' | 'ready' | 'degraded';
   source: string;
@@ -10,9 +12,26 @@ type SourceState<T> = {
   error?: string;
 };
 
-function resolve<T>(query: { data?: T; isLoading: boolean; isError: boolean; error?: Error | null; dataUpdatedAt?: number }, source: string): SourceState<T> {
+/**
+ * A source slice hands out the endpoint's PAYLOAD.
+ *
+ * Every api.* call resolves an AxiosResponse, so `query.data` is the envelope:
+ * { data, status, headers, config, … }. The console used to receive that
+ * envelope as its `data`, which made every measured panel read `undefined`
+ * fields and print "Unavailable" while the wire was green — the fetch 200'd,
+ * the number never arrived. Unwrap here, once, so a slice is what its name
+ * says it is.
+ */
+function payloadOf<T>(raw: AxiosResponse<T> | T | undefined): T | undefined {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'data' in raw && 'config' in raw && 'status' in raw) {
+    return (raw as AxiosResponse<T>).data;
+  }
+  return raw as T | undefined;
+}
+
+function resolve<T>(query: { data?: AxiosResponse<T> | T; isLoading: boolean; isError: boolean; error?: Error | null; dataUpdatedAt?: number }, source: string): SourceState<T> {
   return {
-    data: query.data,
+    data: payloadOf<T>(query.data),
     status: query.isLoading ? 'loading' : query.isError ? 'degraded' : 'ready',
     source,
     updatedAt: query.dataUpdatedAt,

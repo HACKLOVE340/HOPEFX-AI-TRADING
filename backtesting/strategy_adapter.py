@@ -141,6 +141,11 @@ class BacktestStrategyAdapter:
         #: logged and forgotten — a run where every bar raised must not be
         #: reported as a flat equity curve.
         self.errors: list[str] = []
+        #: Non-empty decisions this adapter produced (entries + exits). Read
+        #: back by api/backtesting.py so a run with ZERO signals is reported as
+        #: "this strategy never acted", not as a flat 0.00% performance — the
+        #: same distinction `errors` makes for a strategy that raised.
+        self.signals_emitted: int = 0
 
     # ── engine contract ───────────────────────────────────────────────────────
 
@@ -209,6 +214,7 @@ class BacktestStrategyAdapter:
 
         if direction == "BUY" and self.position == "flat":
             self.position = "long"
+            self.signals_emitted += 1
             return [
                 {
                     "symbol": self.symbol,
@@ -225,6 +231,7 @@ class BacktestStrategyAdapter:
 
         if direction == "SELL" and self.position == "long":
             self.position = "flat"
+            self.signals_emitted += 1
             return [
                 {
                     "symbol": self.symbol,

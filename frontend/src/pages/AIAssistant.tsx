@@ -16,7 +16,15 @@ import {
 } from 'lucide-react';
 import AIChat from '../components/ai/AIChat';
 import ModelRouteBadge from '../components/ai/ModelRouteBadge';
+import { useStore } from '../store';
 import type { HubChatContext } from '../hub/chatContext';
+
+/** Time-of-day greeting — the assistant knows who it is talking to. */
+function greetingFor(hour: number): string {
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 const SUGGESTIONS = [
   'What is my account balance and P&L?',
@@ -38,6 +46,17 @@ const INTRO =
 const AIAssistant: React.FC = () => {
   const location = useLocation();
   const hubContext = (location.state as { hubContext?: HubChatContext } | null)?.hubContext;
+  const user = useStore((s) => s.user);
+  const identity = user
+    ? `${greetingFor(new Date().getHours())}, ${user.username || user.email} — signed in as ${String(user.role).replace(/_/g, ' ')}.`
+    : null;
+  // The model is told who it is speaking to, with the role it must respect.
+  // The role is already enforced server-side; this makes the conversation
+  // itself role-aware (the assistant answers a trader differently from a
+  // superadmin) instead of role-blind until a permission is refused.
+  const intro = user
+    ? `${INTRO}\n\nYou are speaking with **${user.username || user.email}**, platform role **${String(user.role).replace(/_/g, ' ')}**. Address them by name when it is natural, and scope what you offer to what their role can actually do — never suggest an action their role cannot take without saying so.`
+    : INTRO;
 
   return (
     <PageShell title="AI Assistant" width="standard" related={[
@@ -51,11 +70,12 @@ const AIAssistant: React.FC = () => {
         <div>
           <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>AI Assistant</h2>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Conversational AI Hub interface — backed by AI Core with specialist trading intelligence</div>
+          {identity && <div role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)', fontWeight: 600, marginTop: 2 }}>{identity}</div>}
           <ModelRouteBadge />
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <AIChat sessionId="assistant" hubContext={hubContext} intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
+        <AIChat sessionId="assistant" hubContext={hubContext} intro={intro} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
       </div>
 
 

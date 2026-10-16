@@ -52,12 +52,22 @@ class MovingAverageCrossover(BaseStrategy):
         self.fast_period = params.get("fast_period", 10)
         self.slow_period = params.get("slow_period", 30)
         self.min_confidence = params.get("min_confidence", 0.6)
+        #: Bars after the crossing in which the crossover may still be acted on.
+        #: See the CONFIDENCE DEAD-LOCK note on generate_signal() before changing
+        #: this: with 0 the strategy cannot fire on virtually any real series.
+        self.confirm_bars = params.get("confirm_bars", 5)
 
         # Internal state
         self.price_history = []
         self.fast_ma = None
         self.slow_ma = None
         self.prev_fast_ma = None
+        # Confirmation bookkeeping: how long ago the last crossing happened, in
+        # which direction, and whether that crossing has already produced a
+        # signal (so one crossing never fires twice).
+        self.bars_since_cross: int | None = None
+        self.cross_direction: str | None = None
+        self._cross_signalled = False
         self.prev_slow_ma = None
 
         logger.info("MA Crossover Strategy initialized: fast=%s, slow=%s", self.fast_period, self.slow_period)
@@ -119,21 +129,66 @@ class MovingAverageCrossover(BaseStrategy):
             self.prev_fast_ma = fast_ma
             self.prev_slow_ma = slow_ma
 
+            # Track the crossing event so the confirmation window in
+            # generate_signal() can act on it for a few bars (see the
+            # CONFIDENCE DEAD-LOCK note there). A new crossing restarts the
+            # clock; a crossing that never produced a signal expires after
+            # `confirm_bars` bars rather than lingering forever.
+            if analysis["crossover"]:
+                self.bars_since_cross = 0
+                self.cross_direction = analysis["crossover"]
+                self._cross_signalled = False
+            elif self.bars_since_cross is not None:
+                self.bars_since_cross += 1
+                if self.bars_since_cross > self.confirm_bars:
+                    self.bars_since_cross = None
+                    self.cross_direction = None
+
+        analysis["bars_since_cross"] = self.bars_since_cross
+        analysis["cross_direction"] = self.cross_direction
+
         return analysis
 
     def generate_signal(self, analysis: dict[str, Any]) -> Signal | None:
         """
         Generate trading signal based on MA crossover.
 
-        Args:
-            analysis: Analysis results from analyze()
+        CONFIDENCE DEAD-LOCK (found 2026-10-16, measured on the platform's own
+        XAUUSD daily history)
+        ---------------------------------------------------------------------
+        This method is only reached with a fresh ``crossover``, i.e. on the bar
+        the two moving averages CROSS — where by construction they are (nearly)
+        equal. Confidence is derived from the distance between them, so at that
+        exact bar it is ~0.5 while the default threshold is 0.6: the strategy
+        could only ever fire when the gap was already >= 1% of price ON the
+        crossing bar. Measured on 696 real XAUUSD daily bars (2022-2025) there
+        were 29 crossings and **0** signals — the engine reported `completed`
+        with 0 trades, which reads as "this strategy found nothing to do"
+        rather than "this strategy cannot fire".
+
+        Fix: the crossing is a confirmed EVENT for up to ``confirm_bars`` bars.
+        The signal may be emitted on any of them, with confidence measured on
+        the CURRENT bar's gap (the decisiveness the formula was always trying
+        to express). On the same real history that is 15/29 crossings signalled
+        within 5 bars, the median gap having grown from 0.115% at the crossing
+        to 1.167% five bars later. One crossing fires at most once.
 
         Returns:
-            Signal if crossover detected, None otherwise
+            Signal if a (confirmed) crossover is actionable, None otherwise
         """
-        crossover = analysis.get("crossover")
+        fresh = analysis.get("crossover")
+        bars_since = analysis.get("bars_since_cross")
+        direction = analysis.get("cross_direction")
         close_price = analysis.get("close", 0.0)
 
+        # Fires only on a fresh crossing or within the confirmation window, and
+        # never twice for the same crossing.
+        actionable = fresh or (
+            isinstance(bars_since, int)
+            and self.confirm_bars >= bars_since >= 0
+            and not self._cross_signalled
+        )
+        crossover = fresh or (direction if actionable else None)
         if not crossover:
             return None
 
@@ -148,7 +203,9 @@ class MovingAverageCrossover(BaseStrategy):
         else:
             confidence = 0.5
 
-        # Only generate signal if confidence meets threshold
+        # Only generate signal if confidence meets threshold. Inside the
+        # confirmation window a below-threshold bar is not a rejection: the
+        # window stays open for the next bar to confirm.
         if confidence < self.min_confidence:
             return None
 
@@ -159,6 +216,9 @@ class MovingAverageCrossover(BaseStrategy):
             signal_type = SignalType.SELL
         else:
             return None
+
+        # This crossing has now produced its one signal.
+        self._cross_signalled = True
 
         signal = Signal(
             signal_type=signal_type,

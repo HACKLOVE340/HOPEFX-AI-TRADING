@@ -223,3 +223,45 @@ def test_a_real_run_on_the_shipped_history_returns_trades():
     # Same request, same data, same numbers — a deterministic engine, not a sampled one.
     again = asyncio.run(bt.run_backtest(_request(strategy="bollinger"), USER))
     assert (again.total_trades, again.total_return_pct) == (result.total_trades, result.total_return_pct)
+
+
+# ── 5. zero signals is not zero performance ───────────────────────────────────
+
+
+def test_a_run_with_no_signals_says_so_instead_of_printing_0_00_percent():
+    """`its8os` produced no signals at all on 2022–2025 daily gold (measured
+    2026-10-16). The email this defends against is the one that reads
+    `completed / 0.00% / 0 trades` and concludes the strategy is flat — the
+    run is the ABSENCE of decisions and must carry a note saying so."""
+    result = asyncio.run(bt.run_backtest(_request(strategy="its8os", end_date="2025-01-01"), USER))
+    assert result.status == "completed"
+    assert result.total_trades == 0
+    assert result.signals == 0
+    assert result.notice, "a zero-signal run must carry a notice"
+    assert "no_signals" in result.notice
+    assert "its8os" in result.notice
+
+
+def test_a_run_that_did_act_carries_its_signal_count_and_no_notice():
+    result = asyncio.run(bt.run_backtest(_request(strategy="bollinger"), USER))
+    assert result.total_trades > 0
+    assert result.signals > 0, "a run with trades must report the decisions behind them"
+    assert result.notice is None
+
+
+def test_ma_crossover_trades_the_shipped_history_after_the_dead_lock_fix():
+    """The regression at the API surface: this returned 0 trades / 0.00% / no
+    notice before the confirmation window existed (see
+    tests/unit/test_ma_crossover_fires_on_real_history.py)."""
+    result = asyncio.run(
+        bt.run_backtest(
+            _request(strategy="MovingAverageCrossover", start_date="2022-01-01", end_date="2025-01-01"),
+            USER,
+        )
+    )
+    assert result.status == "completed", result.error
+    assert result.total_trades > 0, "MA crossover must be able to trade real history"
+    assert result.notice is None
+    assert result.sharpe_ratio != 0.0 or result.max_drawdown_pct != 0.0, (
+        "a run with trades cannot have both a flat Sharpe and zero drawdown"
+    )

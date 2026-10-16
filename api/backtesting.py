@@ -198,6 +198,11 @@ class BacktestResult(BaseModel):
     # Who ran it. Optional so results stored before this field still load;
     # those stay visible to everyone rather than becoming unreachable.
     user_id: str | None = None
+    #: Non-empty decisions the strategy produced (entries + exits).
+    signals: int = 0
+    #: Named honesty note — set when the run completed with zero signals, so a
+    #: flat 0.00% is never read as the strategy's performance.
+    notice: str | None = None
 
 
 # ── Strategy registry ─────────────────────────────────────────────────────────
@@ -531,6 +536,23 @@ async def _run_backtest(req: BacktestRequest) -> dict:
         raise StrategyRaised(f"'{req.strategy}' raised on every bar and placed no trades. First error: {errors[0]}")
 
     final_equity = req.initial_capital * (1.0 + result.total_return)
+
+    # Zero signals is not zero performance. Measured 2026-10-16: three shipped
+    # strategies (MovingAverageCrossover, its8os, pullback) produced no signals
+    # at all on 753 real XAUUSD daily bars while this endpoint answered
+    # `status: completed` with 0 trades / 0.00% — a flat curve that reads as a
+    # result. When nothing ever acted, say so on the response instead of letting
+    # the zeros speak for the strategy.
+    signals = sum(int(getattr(strategy, "signals_emitted", 0)) for strategy in engine.strategies)
+    notice: str | None = None
+    if result.total_trades == 0 and signals == 0:
+        notice = (
+            f"no_signals: '{req.strategy}' produced 0 signals over {req.start_date}…{req.end_date} "
+            "for this symbol — the flat 0.00% is the absence of decisions, not the strategy's "
+            "performance. Widen the window, change strategy parameters, or pick another strategy."
+        )
+        logger.warning("Backtest completed with no signals: %s %s", req.strategy, req.symbol)
+
     raw = dict(result.metrics or {})
     raw.update(
         {
@@ -549,6 +571,8 @@ async def _run_backtest(req: BacktestRequest) -> dict:
         "sharpe_ratio": round(result.sharpe_ratio, 4),
         "total_trades": result.total_trades,
         "win_rate_pct": round(result.win_rate * 100, 2),
+        "signals": signals,
+        "notice": notice,
         "raw": raw,
     }
 
