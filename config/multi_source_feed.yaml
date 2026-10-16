@@ -184,6 +184,19 @@ multi_source_feed:
       price_min: 10.0
       price_max: 300.0
 
+    UKOIL:
+      # Brent Crude Oil futures (continuous)
+      # yfinance: no spot Brent contract on Yahoo, and BZ=F is a future — the
+      # same rule as USOIL above and XAUUSD: a futures ticker quoted as spot is
+      # a different instrument, so it is left blank and real data comes from
+      # twelve_data / alpha_vantage.
+      yfinance_ticker:      ""
+      alpha_vantage_symbol: ""
+      alpha_vantage_market: "USD"
+      twelve_data_symbol:   "BRENT/USD"
+      price_min: 10.0
+      price_max: 300.0
+
     # ── Crypto ────────────────────────────────────────────────────────────────
     BTCUSD:
       yfinance_ticker:      "BTC-USD"
@@ -213,6 +226,18 @@ multi_source_feed:
       twelve_data_symbol:   "NDX"
       price_min: 5000.0
       price_max: 100000.0
+
+    US500:
+      # S&P 500 index
+      # ES=F (futures) is delisted on Yahoo, as api/trading.py::_YF_TICKER_EXTRA
+      # records; ^GSPC is the index itself and returns data (verified
+      # 2026-07-26 alongside ^DJI/^NDX).
+      yfinance_ticker:      "^GSPC"
+      alpha_vantage_symbol: ""
+      alpha_vantage_market: "USD"
+      twelve_data_symbol:   "SPX"
+      price_min: 1000.0
+      price_max: 20000.0
 
     US30:
       # Dow Jones Industrial Average futures (continuous)

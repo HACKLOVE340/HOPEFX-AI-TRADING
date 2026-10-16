@@ -28,6 +28,7 @@ import {
 } from 'lightweight-charts';
 import { useChartBotStore } from '../store/chart-bot-store';
 import { useOHLCV } from '../hooks/useChartData';
+import { useTradeableSymbols } from '../../../hooks/useTradeableSymbols';
 import { ohlcvLimitFor } from '../services/chart-api';
 import { ema, bollinger, rsi } from '../utils/indicators';
 import { COLORS, CHART_DIMS } from '../utils/design-tokens';
@@ -44,7 +45,8 @@ import { assessBars } from '../../../lib/barQuality';
 const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
 
 // Symbols the user can switch between (slash form — the backend normalises).
-const SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD'];
+// Was a six-symbol literal: the chart could not display eleven of the traded
+// instruments. The server catalogue is the universe now.
 
 // Indicator toggles available in the toolbar.
 type IndicatorKey = 'ema20' | 'ema50' | 'bb' | 'rsi';
@@ -189,6 +191,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
   const setReady   = useChartBotStore((s) => s.setChartReady);
   const setCtx     = useChartBotStore((s) => s.setClickContext);
 
+  const chartSymbols = useTradeableSymbols();
   const [crosshair, setCrosshair] = useState<CrosshairInfo | null>(null);
   const [indicators, setIndicators] = useState<Record<IndicatorKey, boolean>>({
     ema20: false, ema50: false, bb: false, rsi: false,
@@ -609,7 +612,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
             style={styles.symbolSelect}
             title="Select instrument"
           >
-            {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
+            {chartSymbols.pairs.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           <span style={{ ...styles.priceText, color: liveTick ? (liveTick.change_pct >= 0 ? COLORS.profit.base : COLORS.loss.base) : COLORS.text.muted }}>
             {liveTick ? formatPrice(liveTick.mid) : '—'}

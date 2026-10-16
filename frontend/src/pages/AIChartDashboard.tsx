@@ -23,11 +23,22 @@ import { AIChart } from '../components/charts/AIChart';
 import { cn, extractApiError } from '../lib/utils';
 import { useStore, selectWsStatus, selectIsAuth, useHasHydrated } from '../store';
 import { tradingApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import AISurfaceBanner from '../components/ai/AISurfaceBanner';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const SYMBOLS    = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD', 'ETH/USD'];
+/**
+ * How many panes render before a symbol is added to the grid.
+ *
+ * Every traded symbol is OFFERED — the chip row below the header carries all
+ * seventeen — but each pane requests its own OHLCV and fires its own
+ * `aiAnalysis`, so rendering the whole catalogue by default would put seventeen
+ * model calls on the wire every time someone opened this page. The grid starts at
+ * six and the reader adds the rest, which is a choice they can see rather than a
+ * subset hidden in a literal.
+ */
+const GRID_DEFAULT = 6;
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 type  TF         = (typeof TIMEFRAMES)[number];
 
@@ -225,6 +236,15 @@ class ChartErrorBoundary extends React.Component<
 export default function AIChartDashboard() {
   const navigate = useNavigate();
   const [timeframe, setTimeframe] = useState<TF>('1h');
+  const catalogue = useTradeableSymbols();
+  // Empty = "the default panes"; a non-empty selection is the reader's own.
+  const [chosen, setChosen] = useState<string[]>([]);
+  const visible = chosen.length > 0 ? chosen : catalogue.pairs.slice(0, GRID_DEFAULT);
+  const toggleSymbol = (sym: string) =>
+    setChosen((prev) => {
+      const base = prev.length > 0 ? prev : catalogue.pairs.slice(0, GRID_DEFAULT);
+      return base.includes(sym) ? base.filter((s) => s !== sym) : [...base, sym];
+    });
 
   return (
     <PageShell title="AI Chart Dashboard" width="standard" related={[
@@ -269,10 +289,59 @@ export default function AIChartDashboard() {
         <RegimeStrip />
       </ChartErrorBoundary>
 
+      {/* ── Symbol chips — the whole traded universe, not a subset ───── */}
+      <div
+        className="flex flex-wrap items-center gap-s1 px-bar-x py-bar-y border-b border-[var(--border)] shrink-0"
+        data-testid="symbol-universe"
+      >
+        <span className="mr-s1" style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)' }}>
+          Showing {visible.length} of {catalogue.total}
+          {catalogue.source === 'builtin' ? ' (offline catalogue)' : ''}:
+        </span>
+        {catalogue.symbols.map((row) => {
+          const on = visible.includes(row.pair);
+          return (
+            <button
+              key={row.symbol}
+              type="button"
+              onClick={() => toggleSymbol(row.pair)}
+              title={`${row.label}${row.historyMeasured ? ' — measured history' : row.historyYears ? ` — ${row.historyYears}y model history` : ''}`}
+              className="px-chip-x py-chip-y rounded-full"
+              style={{
+                fontSize: 'var(--fs-micro)',
+                cursor: 'pointer',
+                border: '1px solid var(--border-strong)',
+                background: on ? 'var(--accent-soft)' : 'var(--raised)',
+                color: on ? 'var(--text)' : 'var(--text-muted)',
+              }}
+            >
+              {row.pair}
+            </button>
+          );
+        })}
+        {chosen.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setChosen(catalogue.pairs)}
+            title="Render a pane for every traded symbol — seventeen model calls at once"
+            className="px-chip-x py-chip-y rounded-full"
+            style={{
+              fontSize: 'var(--fs-micro)',
+              cursor: 'pointer',
+              border: '1px solid var(--border-strong)',
+              background: 'var(--raised)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            show all {catalogue.total}
+          </button>
+        )}
+      </div>
+
       {/* ── Charts grid ────────────────────────────────────────────── */}
       <div className="flex-1 min-h-0 overflow-y-auto p-2">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-          {SYMBOLS.map((sym) => (
+          {visible.map((sym) => (
             <div key={`${sym}-${timeframe}`} className="relative">
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: sym } } })}

@@ -17,6 +17,7 @@ import { indicatorsApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
 import { BarChart3, Bot, Hourglass, Ruler, Search, ShoppingCart, TrendingUp } from 'lucide-react';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 interface Indicator { id: string; name: string; formula: string; symbol: string; color: string; created_at: string; }
 interface PreviewPoint { index: number; value: number; }
 
@@ -126,6 +127,8 @@ const CustomIndicators: React.FC = () => {
   const [formula,    setFormula]    = useState('EMA(close, 20)');
   const [name,       setName]       = useState('');
   const [color,      setColor]      = useState(tokenColor('--link'));
+  // Every traded symbol can be previewed, not the four that were listed.
+  const tradeable = useTradeableSymbols();
   const [symbol,     setSymbol]     = useState('XAU/USD');
   const [preview,    setPreview]    = useState<PreviewPoint[]>([]);
   const [indicators, setIndicators] = useState<Indicator[]>([]);
@@ -262,7 +265,7 @@ const CustomIndicators: React.FC = () => {
           {msg   && <div style={s.success}>{msg}</div>}
           <div style={{ display:'flex', gap:8, marginTop:12 }}>
             <select style={s.select} value={symbol} onChange={e => setSymbol(e.target.value)}>
-              {['XAU/USD','EUR/USD','GBP/USD','BTC/USD'].map(sym => <option key={sym} value={sym}>{sym}</option>)}
+              {tradeable.pairs.map(sym => <option key={sym} value={sym}>{sym}</option>)}
             </select>
             <input type="color" value={color} onChange={e => setColor(e.target.value)}
               aria-label="Preview line colour"

@@ -267,7 +267,10 @@ export const LANGUAGES = [
   { code: 'ar', label: 'العربية' },
 ];
 
-export const SYMBOLS = ['XAU_USD', 'EUR_USD', 'GBP_USD', 'USD_JPY', 'BTC_USD', 'ETH_USD'];
+// The symbol list that used to live here (six of the seventeen traded
+// instruments) moved to the catalogue: `useTradeableSymbols()`. The settings
+// pages render it in the underscore spelling the server's own default uses —
+// `toUnderscore()` — instead of a literal that nobody compared to the catalogue.
 export const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
 // Six swatches, six distinct hues, every one a token — the last two were
 // theme-blind literals and the sixth repeated the first.

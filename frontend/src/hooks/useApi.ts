@@ -496,6 +496,16 @@ export interface SymbolSpec {
   min_lot: number;
   max_lot: number;
   margin_rate: number;
+  // Long history, per symbol (owner directive 2026-10-16: every symbol the
+  // platform trades must be backtestable over a long history). The listing says
+  // which history each instrument has and whether it is measured — committed
+  // bars or a provider — or modelled. Optional because an older server, or a
+  // fixture written before the columns existed, is still a valid response.
+  history_years?: number | null;
+  history_start_year?: number | null;
+  history_source?: string | null;
+  history_is_measured?: boolean;
+  history_note?: string | null;
 }
 
 export const tradingApi = {

@@ -23,12 +23,20 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const patternsMock = vi.fn();
 
 vi.mock('../hooks/useApi', () => ({
   tradingApi: {
     patterns: (...a: unknown[]) => patternsMock(...a),
+    // The detector now offers the server's instrument catalogue rather than six
+    // literals, so the harness has to answer the catalogue call too.
+    symbols: () => Promise.resolve({
+      data: [
+        { symbol: 'XAUUSD', description: 'Gold vs US Dollar', category: 'metals', pip_size: 0.01, lot_size: 100 },
+      ],
+    }),
   },
 }));
 
@@ -54,9 +62,11 @@ const NO_BARS = {
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <PatternDetector />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <PatternDetector />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

@@ -389,6 +389,24 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # Owner directive 2026-10-16: "every page that shows symbols should show ALL
+      # symbols, not a subset." Sixteen pages and panels failed it -- each with its
+      # own literal array of five to eight of the seventeen instruments the
+      # platform trades, so the trading page could not select half the symbols the
+      # API would have accepted and Research, Replay, Strategy, the chart grid and
+      # the order form each offered a different, smaller universe again. Nothing
+      # caught it because a hardcoded list looks exactly like a deliberate one. The
+      # universe now comes from `useTradeableSymbols()`; this reads the whole tree
+      # (the rule is a property of the tree, not of the staged subset) and refuses
+      # any new list, with the two server-pinned tables explicitly allowed.
+      - id: frontend-symbol-source-ratchet
+        name: Symbol universes come from the catalogue, not a literal
+        language: system
+        entry: python scripts/frontend_symbol_source_ratchet.py --check
+        files: '^(frontend/src/.*\.tsx?$|docs/FRONTEND_SYMBOL_SOURCE_DEBT\.json$|scripts/frontend_symbol_source_ratchet\.py$|tests/unit/test_the_frontend_offers_every_traded_symbol\.py$)'
+        pass_filenames: false
+        stages: [pre-commit]
+
       # Same shape, different debt. navConfig.ts records why emoji cannot be
       # icons -- no currentColor, so they ignore theme, hover and disabled
       # state, and a screen reader announces them literally (F170) -- and the

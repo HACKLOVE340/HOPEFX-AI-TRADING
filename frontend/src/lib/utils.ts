@@ -56,11 +56,21 @@ export function positionSide(
  * while offering ten symbols, so ETHUSD, USDCAD, AUDUSD, USDCHF and NZDUSD never
  * matched a feed key and showed no live price at all. Three other sites did it
  * with `sym.slice(0,3) + '/' + sym.slice(3)`, which is the same rule written a
- * fourth time and silently wrong for anything that is not six characters.
+ * fourth time.
+ *
+ * The rule is **six alphabetic characters**, not six characters: an index code
+ * has no pair structure, and `NAS100` was being split into `NAS/100` — a symbol
+ * nothing else in the system has ever heard of. This is the server's rule, from
+ * `api/ws_live.py::_to_slash` ("US30 -> US30 (index — no pair structure, left
+ * alone)"), and `NAS100` is the catalogue entry that exposed the difference.
  */
 export function toSlashSymbol(symbol: string): string {
   if (!symbol || symbol.includes('/')) return symbol;
-  if (symbol.length !== 6) return symbol;
+  // The underscore form is a real spelling here too (`ML_SYMBOLS`,
+  // `api/ws_public.py::PUBLIC_SYMBOLS`), and the socket's own normaliser folds
+  // it. Same table, one rule: see api/ws_live.py::_to_slash.
+  if (symbol.includes('_')) return symbol.replace('_', '/');
+  if (!/^[A-Za-z]{6}$/.test(symbol)) return symbol;
   return `${symbol.slice(0, 3)}/${symbol.slice(3)}`;
 }
 

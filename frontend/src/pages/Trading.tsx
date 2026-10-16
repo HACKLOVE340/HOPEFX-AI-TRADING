@@ -35,10 +35,10 @@ import { cn, fmtPrice, fmtPnl, fmtDateTime, fmtRelative, extractApiError, sameSy
 import type { PriceTick } from '../store';
 import { assessBars } from '../lib/barQuality';
 import { toUTCSeconds as toUTC } from '../lib/chartTime';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const SYMBOLS    = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD', 'ETH/USD'];
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
 // ── Local types ───────────────────────────────────────────────────────────────
@@ -121,6 +121,8 @@ interface TopBarProps {
 
 function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, feedLive }: TopBarProps) {
   const navigate = useNavigate();
+  // The selector carries every traded symbol, from the server catalogue.
+  const tradeable = useTradeableSymbols();
   const account = useStore((s) => s.account);
 
   return (
@@ -142,7 +144,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
         onChange={(e) => setSymbol(e.target.value)}
         className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-slate-200 focus:outline-none focus:border-accent cursor-pointer"
       >
-        {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
+        {tradeable.pairs.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
 
       {/* Live price */}

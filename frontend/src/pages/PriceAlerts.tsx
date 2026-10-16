@@ -16,6 +16,7 @@ import { PageShell } from '../components/system/PageShell';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { useStore, selectTriggeredAlerts, selectFeedLive } from '../store';
 import { LiveFeedNotice } from '../components/ui/LiveFeedNotice';
 import { extractApiError, toSlashSymbol } from '../lib/utils';
@@ -70,7 +71,10 @@ const STATUS_COLOR: Record<string, string> = {
   cancelled: 'var(--text-muted)',
 };
 
-const SYMBOLS   = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'];
+// Six compact symbols out of the seventeen traded: an alert could not be set on
+// silver, platinum, the indices or the oils, and the picker said nothing about it.
+// The universe is the server catalogue (compact, which is what the alert API
+// stores).
 const CHANNELS  = ['discord', 'telegram', 'email', 'push'];
 const HISTORY_LIMIT = 50;
 
@@ -78,6 +82,7 @@ const HISTORY_LIMIT = 50;
 
 const PriceAlerts: React.FC = () => {
   const navigate = useNavigate();
+  const tradeable = useTradeableSymbols();
   const [alerts, setAlerts]       = useState<Alert[]>([]);
   const [history, setHistory]     = useState<AlertTrigger[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -221,7 +226,7 @@ const PriceAlerts: React.FC = () => {
             <div>
               <label style={s.label}>Symbol</label>
               <select value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })} style={s.select}>
-                {SYMBOLS.map((sym) => <option key={sym} value={sym}>{sym}</option>)}
+                {tradeable.symbols.map((r) => <option key={r.symbol} value={r.symbol}>{r.label}</option>)}
               </select>
             </div>
             <div>

@@ -1,0 +1,5 @@
+{
+ "_comment": "Literal symbol universes (four or more symbol strings in one array) outside the two files pinned to a server authority. Measured zero on 2026-10-16 after sixteen files were moved onto useTradeableSymbols(); the ratchet exists so the next hardcoded list cannot land. May only fall -- a new list means a page can hide a traded instrument again.",
+ "count": 0,
+ "lists": []
+}

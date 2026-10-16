@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { RelatedPages } from '../components';
 import { AlertTriangle, BarChart3, BookOpen, Bot, Brain, Cpu, Radar, ScanSearch, Search, Shield, TrendingDown } from 'lucide-react';
 import { tradingApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { extractApiError } from '../lib/utils';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -45,7 +46,9 @@ interface PatternResponse {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'BTC/USD', 'ETH/USD'] as const;
+// The detector ran on six hardcoded pairs, so a pattern could not be looked for
+// in eleven of the seventeen instruments the platform trades. The universe comes
+// from the server catalogue now; `st.source` says whether it was read.
 /**
  * Those spellings of gold, whose daily history ships with the deployment.
  *
@@ -198,6 +201,7 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
 
 const PatternDetector: React.FC = () => {
   const navigate = useNavigate();
+  const st = useTradeableSymbols();
   const [symbol, setSymbol]     = useState<string>('XAU/USD');
   // Open on the timeframe a deployment with no feed can actually serve. The
   // page defaulted to 1h, which needs a live feed, so a fresh install showed
@@ -294,7 +298,7 @@ const PatternDetector: React.FC = () => {
               onChange={e => setSymbol(e.target.value)}
               style={s.select}
             >
-              {SYMBOLS.map(sym => (
+              {st.pairs.map((sym) => (
                 <option key={sym} value={sym}>{sym}</option>
               ))}
             </select>

@@ -390,9 +390,12 @@ export function useWebSocket(enabled = true) {
     // Underscore separator → slash
     if (raw.includes('_')) return raw.replace('_', '/');
     // 7-char: 3-char base + 4-char quote (e.g. BTCUSDT → BTC/USDT)
-    if (raw.length === 7) return `${raw.slice(0, 3)}/${raw.slice(3)}`;
+    if (/^[A-Za-z]{7}$/.test(raw)) return `${raw.slice(0, 3)}/${raw.slice(3)}`;
     // 6-char: 3-char base + 3-char quote (e.g. XAUUSD → XAU/USD, EURUSD → EUR/USD)
-    if (raw.length === 6) return `${raw.slice(0, 3)}/${raw.slice(3)}`;
+    // Alphabetic only, as on the server (`api/ws_live.py::_to_slash`): `NAS100`
+    // is a six-character index code with no pair structure, and the length-only
+    // rule keyed its ticks under `NAS/100` — a bucket the page never looks in.
+    if (/^[A-Za-z]{6}$/.test(raw)) return `${raw.slice(0, 3)}/${raw.slice(3)}`;
     // Fallback — return unchanged; server may already use a non-standard format
     return raw;
   }, []);

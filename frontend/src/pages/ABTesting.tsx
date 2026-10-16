@@ -9,6 +9,7 @@ import { RelatedPages } from '../components';
 import { BarChart3, Bot, FlaskConical, LineChart, Sparkles, TrendingUp } from 'lucide-react';
 import { api } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 
 interface ABResult {
   test_id: string;
@@ -56,6 +57,8 @@ const ABTesting: React.FC = () => {
   const [tests, setTests]       = useState<ABResult[]>([]);
   const [stratA, setStratA]     = useState('MovingAverageCrossover');
   const [stratB, setStratB]     = useState('RSIStrategy');
+  // The A/B symbol picker offers every traded symbol, not four of them.
+  const tradeable = useTradeableSymbols();
   const [symbol, setSymbol]     = useState('XAU/USD');
   const [days, setDays]         = useState('30');
   const [running, setRunning]   = useState(false);
@@ -130,7 +133,7 @@ const ABTesting: React.FC = () => {
           </select>
           <label style={s.label}>Symbol</label>
           <select style={s.select} value={symbol} onChange={e => setSymbol(e.target.value)}>
-            {['XAU/USD','EUR/USD','GBP/USD','BTC/USD'].map(s => <option key={s} value={s}>{s}</option>)}
+            {tradeable.pairs.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <label id="abtesting-duration-days-label" htmlFor="abtesting-duration-days" style={s.label}>Duration (days)</label>
           <input id="abtesting-duration-days" aria-labelledby="abtesting-duration-days-label" style={s.input} type="number" value={days} onChange={e => setDays(e.target.value)} min="1" max="365" />

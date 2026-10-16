@@ -58,9 +58,19 @@ describe('helpers — F5-01', () => {
     expect(toSlashPair('XAU/USD')).toBe('XAU/USD');
   });
 
-  it('leaves an index or anything not six characters alone', () => {
-    expect(toSlashPair('NAS100')).toBe('NAS/100');   // six chars — documented limit
+  it('leaves an index code alone, and halves only a pair', () => {
+    // Six ALPHABETIC characters is a pair. The length-only version split
+    // `NAS100` into `NAS/100` and recorded it here as a documented limit — but
+    // the server's rule has always been the other one (`api/ws_live.py::_to_slash`:
+    // "US30 -> US30 (index — no pair structure, left alone)"), so the two
+    // disagreed about every six-character index code, and the Nasdaq pane looked
+    // for a symbol nothing publishes. Pinned on both sides now:
+    // tests/unit/test_every_page_symbol_is_broadcastable.py and
+    // src/test/symbol_universe_on_every_page.test.tsx.
+    expect(toSlashPair('NAS100')).toBe('NAS100');
     expect(toSlashPair('US30')).toBe('US30');
+    expect(toSlashPair('US500')).toBe('US500');
+    expect(toSlashPair('XAUUSD')).toBe('XAU/USD');   // the positive control
   });
 
   it('knows which pairs quote in USD', () => {

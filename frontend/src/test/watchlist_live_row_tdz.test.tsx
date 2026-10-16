@@ -34,6 +34,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { useStore } from '../store';
 
@@ -81,10 +82,15 @@ function makeFeedLive() {
 
 async function renderWatchlist() {
   const Watchlist = (await import('../pages/Watchlist')).default;
+  // The page reads the instrument catalogue through React Query, so it mounts
+  // the way the app mounts it. Without the provider React Query throws before a
+  // single row renders, which is a state the product never produces.
   return render(
-    <MemoryRouter>
-      <Watchlist />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <Watchlist />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

@@ -18,6 +18,7 @@ import { useNavigate } from 'react-router-dom';
 import { RelatedPages } from '../components';
 import { Bot, Cpu, FlaskConical, Hourglass, LineChart, Microscope, Play, Sparkles, X } from 'lucide-react';
 import { researchApi, NOTEBOOK_RESTRICTED_MESSAGE } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 
@@ -160,7 +161,9 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
   const [description, setDesc]    = useState('');
 
   const TIMEFRAMES = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
-  const SYMBOLS    = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD', 'US30', 'NAS100'];
+  // The picker lists the server catalogue: a modal offering eight of the
+  // seventeen traded symbols is a limit nobody set.
+  const st = useTradeableSymbols();
 
   return (
     <div style={{
@@ -195,7 +198,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
               <select value={symbol} onChange={e => setSymbol(e.target.value)}
                 style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)',
                   borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
-                {SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
+                {st.symbols.map((r) => <option key={r.symbol} value={r.symbol}>{r.label}</option>)}
               </select>
             </label>
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>

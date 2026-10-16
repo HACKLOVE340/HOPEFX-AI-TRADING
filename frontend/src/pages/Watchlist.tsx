@@ -13,6 +13,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { watchlistApi } from '../hooks/useApi';
 import { useDataFreshness } from '../hooks/useDataFreshness';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { StaleDataNotice } from '../components/ui/StaleDataNotice';
 import { useStore, selectFeedLive } from '../store';
 import { extractApiError, toSlashSymbol } from '../lib/utils';
@@ -37,10 +38,11 @@ interface WatchlistItem {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const AVAILABLE_SYMBOLS = [
-  'XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD',
-  'ETHUSD', 'USDCAD', 'AUDUSD', 'USDCHF', 'NZDUSD',
-];
+// The add-symbol picker used to offer ten of the seventeen instruments the
+// platform trades — seven (XAG/USD, XPT/USD, US30, US500, NAS100, USOIL, UKOIL)
+// could not be watched at all, and the heading counted "10 available
+// instruments" as if that were the platform. The universe is the server
+// catalogue now; the widget stays in the compact spelling the watchlist stores.
 
 function formatPrice(symbol: string, price: number): string {
   if (price == null || !Number.isFinite(price)) return '—';
@@ -96,6 +98,11 @@ const WatchlistPage: React.FC = () => {
   const [items,     setItems]     = useState<WatchlistItem[]>([]);
   const [loading,   setLoading]   = useState(true);
   const [addSymbol, setAddSymbol] = useState('');
+  const tradeable = useTradeableSymbols();
+  const availableSymbols = React.useMemo(
+    () => tradeable.symbols.map((r) => ({ value: r.symbol, label: r.label })),
+    [tradeable.symbols],
+  );
   const [adding,    setAdding]    = useState(false);
   const [error,     setError]     = useState('');
 
@@ -346,7 +353,7 @@ const WatchlistPage: React.FC = () => {
       <div className="px-4 sm:px-6">
         <Section
           title="Tracked symbols"
-          description={`${enrichedItems.length} of ${AVAILABLE_SYMBOLS.length} available instruments`}
+          description={`${enrichedItems.length} of ${availableSymbols.length} available instruments`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="wl-add" className="sr-only">Add a symbol to your watchlist</label>
@@ -359,8 +366,8 @@ const WatchlistPage: React.FC = () => {
                            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 <option value="">Add symbol…</option>
-                {AVAILABLE_SYMBOLS.filter((sym) => !items.find((i) => i.symbol === sym)).map((sym) => (
-                  <option key={sym} value={sym}>{sym}</option>
+                {availableSymbols.filter((r) => !items.find((i) => i.symbol === r.value)).map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
               </select>
               <button

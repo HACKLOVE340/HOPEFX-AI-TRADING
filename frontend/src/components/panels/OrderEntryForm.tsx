@@ -20,6 +20,7 @@ import { fmtPrice, cn, extractApiError, describeOrderAcknowledgement, describeSu
 import { PreTradeRisk } from './PreTradeRisk';
 import { useConfirm } from '../ConfirmDialog';
 import { useHotkeys } from '../../hooks/useHotkeys';
+import { useTradeableSymbols } from '../../hooks/useTradeableSymbols';
 import { AlertTriangle } from 'lucide-react';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -178,8 +179,6 @@ interface OrderEntryFormProps {
   onOrderPlaced?: () => void;
 }
 
-// Fallback symbol list — slash format matches WebSocket price_tick symbol keys.
-const FALLBACK_SYMBOLS = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD'];
 const ORDER_TYPES: { value: OrderType; label: string }[] = [
   { value: 'market', label: 'Market' },
   { value: 'limit',  label: 'Limit'  },
@@ -193,11 +192,17 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   const isBlackout = useStore(selectIsBlackout);
   const qc         = useQueryClient();
 
-  // Derive available symbols from live price keys so the selector always
-  // matches what the backend is actually sending. Fall back to the static
-  // list until the first tick arrives.
-  const liveSymbols = Object.keys(prices);
-  const symbols = liveSymbols.length > 0 ? liveSymbols : FALLBACK_SYMBOLS;
+  // Every traded symbol, then any live symbol the catalogue does not list — a
+  // feed quoting something new is still worth showing, and the order path refuses
+  // an unknown symbol honestly rather than pricing it. Slash form matches the
+  // WebSocket `price_tick` symbol keys. The form used to fall back to five
+  // symbols while the API accepted seventeen, so which instrument a user could
+  // trade depended on whether a price tick had arrived for it yet.
+  const tradeable = useTradeableSymbols();
+  const symbols = [
+    ...tradeable.pairs,
+    ...Object.keys(prices).filter((s) => !tradeable.pairs.includes(s)),
+  ];
 
   // Controlled by the parent when `symbolProp` is supplied, internal otherwise.
   //

@@ -39,6 +39,7 @@ const TRADE_CROSS_LINKS = [
 ];
 import { usePositions, useAccount } from '../hooks/useOrchestratorData';
 import { tradingApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { OrderEntryForm } from '../components/panels/OrderEntryForm';
 import { PositionsTable } from '../components/panels/PositionsTable';
 import { Sparkline } from '../components/ui/Sparkline';
@@ -52,11 +53,11 @@ import { AlertTriangle, BarChart3, Briefcase, CandlestickChart, Eye, Monitor, No
 // (metals, FX majors, crypto) that the store's normaliseSymbol maps cleanly to
 // BASE/QUOTE. Oil/indices (USOIL/NAS100/US30) use non-standard tickers and are
 // intentionally excluded here until their slash-mapping is handled.
-const SYMBOLS = [
-  'XAU/USD', 'XAG/USD', 'XPT/USD',
-  'EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'USD/CAD', 'NZD/USD',
-  'BTC/USD', 'ETH/USD',
-];
+// The strip used to be a literal array of twelve while the platform trades
+// seventeen, so five instruments the API would have accepted could not be
+// reached from the page that trades them. It comes from the server catalogue
+// (`useTradeableSymbols`), whose fallback is pinned to `_SYMBOL_CATALOGUE` by a
+// backend test and whose `source` says which table is in use.
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -438,8 +439,9 @@ function BottomSection() {
 const KeyboardHints: React.FC = () => (
   <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-sunken border border-[var(--border)] text-[10px] text-slate-600">
     {[
-      // Digits select from SYMBOLS, of which only the first nine are reachable
-      // by a single keypress — the hint said 1–6 while twelve are listed.
+      // Digits select from the catalogue strip, of which the first nine are
+      // reachable by a single keypress — the hint said 1–6 while twelve were
+      // listed, and the strip is the whole traded universe now.
       ['1–9', 'Select symbol'],
       // B and S pre-select a side in the order ticket. They do NOT place an
       // order; labelling them "Buy market" on a live trading terminal claimed a
@@ -467,19 +469,21 @@ const Trade: React.FC = () => {
   } } | null)?.signal;
 
   const [searchParams] = useSearchParams();
+  const st = useTradeableSymbols();
+  const pairs = st.pairs;
   const urlSymbol = (searchParams.get('symbol') || '').toUpperCase().replace('_', '/');
   const [selectedSymbol, setSelectedSymbol] = useState(
-    SYMBOLS.includes(urlSymbol) ? urlSymbol : (signalState?.symbol ?? 'XAU/USD'),
+    pairs.includes(urlSymbol) ? urlSymbol : (signalState?.symbol ?? 'XAU/USD'),
   );
 
   // Deep link (price-ticker drill-down): arriving with ?symbol= while already
   // mounted must still switch the instrument. ?side= (order-book level pick)
   // pre-selects the side the way the B/S keys do — it never places an order.
   useEffect(() => {
-    if (SYMBOLS.includes(urlSymbol)) setSelectedSymbol(urlSymbol);
+    if (pairs.includes(urlSymbol)) setSelectedSymbol(urlSymbol);
     const urlSide = (searchParams.get('side') || '').toLowerCase();
     if (urlSide === 'buy' || urlSide === 'sell') setPendingSide(urlSide);
-  }, [urlSymbol, searchParams]);
+  }, [urlSymbol, searchParams, pairs]);
   const [closingAll, setClosingAll]         = useState(false);
   const [pendingSide, setPendingSide]       = useState<'buy' | 'sell' | null>(null);
   const prices      = useStore((s) => s.prices);
@@ -538,14 +542,17 @@ const Trade: React.FC = () => {
         return;
       }
       const idx = parseInt(e.key, 10) - 1;
-      const sym = SYMBOLS[idx];
-      // Bind then guard: the bounds check does not narrow SYMBOLS[idx] for the
+      const sym = pairs[idx];
+      // Bind then guard: the bounds check does not narrow pairs[idx] for the
       // compiler (audit #38).
       if (sym) setSelectedSymbol(sym);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, []);
+    // `pairs` is stable between catalogue changes (the hook memoises it), and a
+    // listener bound to the builtin list would keep selecting from five symbols
+    // after the server's catalogue arrived.
+  }, [pairs]);
 
   return (
     <PageShell
@@ -605,9 +612,9 @@ const Trade: React.FC = () => {
       {/* Keyboard shortcut hints */}
       <KeyboardHints />
 
-      {/* Symbol selector strip — numbers 1-6 select via keyboard */}
+      {/* Symbol selector strip — every traded symbol; the digits select one */}
       <div className="stagger flex gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-[var(--border)]">
-        {SYMBOLS.map((sym, _i) => (
+        {pairs.map((sym, _i) => (
           <SymbolCard
             key={sym}
             symbol={sym}

@@ -10,9 +10,20 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+// Every page in this file is mounted the way the app mounts it — inside a query
+// client. Pages now read the instrument catalogue through
+// `useTradeableSymbols()` (React Query), and React Query throws without a
+// provider, so a harness that renders a page bare is measuring a state the app
+// never produces.
+const queryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const render = (ui: React.ReactElement) =>
+  rtlRender(<QueryClientProvider client={queryClient()}>{ui}</QueryClientProvider>);
 
 // ─── Mocked API surface (only the modules the five pages consume) ───────────────
 const mocks = vi.hoisted(() => ({

@@ -12,6 +12,7 @@
 import { PageShell } from '../components/system/PageShell';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { nocodeApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { extractApiError } from '../lib/utils';
 import { Rocket } from 'lucide-react';
 
@@ -21,11 +22,13 @@ interface Template {
 }
 interface NodeType { id: string; name: string; params?: string[] }
 
-const SYMBOLS = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'];
 const TIMEFRAMES = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
 const COMPLEXITY_COLOR: Record<string, string> = { beginner: 'var(--gain)', intermediate: 'var(--warn)', advanced: 'var(--loss)' };
 
 const StrategyBuilder: React.FC = () => {
+  // A strategy can be built for any traded symbol; the picker reads the server
+  // catalogue instead of a six-symbol literal.
+  const st = useTradeableSymbols();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [nodeTypes, setNodeTypes] = useState<Record<string, NodeType[]>>({});
   const [loading, setLoading] = useState(true);
@@ -133,7 +136,7 @@ const StrategyBuilder: React.FC = () => {
             <label>
               <span style={labelStyle}>Symbol</span>
               <select value={symbol} onChange={(e) => setSymbol(e.target.value)} style={inputStyle}>
-                {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
+                {st.symbols.map((r) => <option key={r.symbol} value={r.symbol}>{r.label}</option>)}
               </select>
             </label>
             <label>

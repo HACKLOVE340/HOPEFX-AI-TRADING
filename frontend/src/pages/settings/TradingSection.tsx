@@ -4,7 +4,8 @@ import { api } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import type { TradingPreferences } from './types';
 import { mergeOverDefaults } from './types';
-import { SYMBOLS, TIMEFRAMES } from './types';
+import { TIMEFRAMES } from './types';
+import { useTradeableSymbols, toUnderscore } from '../../hooks/useTradeableSymbols';
 import { Card, SectionHeader, Field, Input, Select, Toggle, Button, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -22,6 +23,8 @@ const DEFAULT: TradingPreferences = {
 };
 
 const TradingSection: React.FC = () => {
+  // Every traded instrument, in the settings vocabulary.
+  const tradeable = useTradeableSymbols();
   const account = useStore((s) => s.account);
   const [form, setForm] = useState<TradingPreferences>(DEFAULT);
   const [loading, setLoading] = useState(true);
@@ -150,7 +153,7 @@ const TradingSection: React.FC = () => {
             <Select
               value={form.default_symbol}
               onChange={(e) => update({ default_symbol: e.target.value })}
-              options={SYMBOLS.map((s) => ({ value: s, label: s }))}
+              options={tradeable.symbols.map((r) => ({ value: toUnderscore(r.pair), label: r.label }))}
             />
           </Field>
           <Field label="Default timeframe">

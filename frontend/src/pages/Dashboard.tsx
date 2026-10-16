@@ -39,6 +39,7 @@ import {
   selectSentiment,
 } from '../store';
 import { mlApi, tradingApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { CommandStrip } from '../components/dashboard/CommandStrip';
 import { measuredTotal, sortPositions, type SortKey } from '../components/dashboard/commandStripModel';
 import { extractApiError, fmtDateTime, fmtSpread } from '../lib/utils';
@@ -187,7 +188,10 @@ const StatCard: React.FC<StatCardProps> = ({
 
 // ─── Price ticker ─────────────────────────────────────────────────────────────
 // Symbol keys must match the WebSocket price_tick format (slash separator).
-const WATCHED_SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD'];
+// The market-feed strip used to watch six hardcoded symbols while the platform
+// trades seventeen, and the line under it counted "6 of 6" as if that were the
+// market. The strip is the whole traded catalogue now, and the count beside it is
+// how many of THOSE are quoted.
 
 const TickerItem: React.FC<{ sym: string }> = ({ sym }) => {
   const tick = useStore((st) => st.prices[sym]);
@@ -240,6 +244,8 @@ const PriceTicker: React.FC = () => {
   // renders an em-dash, and six of them in a row is what the page used to show with no
   // explanation anywhere. The line below says why.
   const prices = useStore((st) => st.prices);
+  const tradeable = useTradeableSymbols();
+  const WATCHED_SYMBOLS = tradeable.pairs;
   const quoted = WATCHED_SYMBOLS.filter((sym) => prices[sym]).length;
 
   return (

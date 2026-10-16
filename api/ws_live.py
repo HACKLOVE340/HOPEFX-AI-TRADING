@@ -584,6 +584,19 @@ _SYMBOLS: dict[str, dict[str, float]] = {
     # ── Crypto ───────────────────────────────────────────────────────────────
     "BTC/USD": {"price": 85000.0, "spread": 10.0},
     "ETH/USD": {"price": 3000.0, "spread": 1.0},
+    # ── Equity indices ───────────────────────────────────────────────────────
+    # These five are in `api/trading.py::_SYMBOL_CATALOGUE` and in
+    # config/multi_source_feed.yaml, and every page can now offer them — the
+    # catalogue has one declaration and the pages read it (2026-10-16). They
+    # were absent from this dict, which is what the channel can send, so the
+    # five tiles would have read "No feed" for ever on a healthy feed. The
+    # spreads are `_DEPTH_SPREAD_MAP`'s, so the book and the tick agree.
+    "US30": {"price": 42000.0, "spread": 2.0},
+    "US500": {"price": 5800.0, "spread": 0.25},
+    "NAS100": {"price": 20500.0, "spread": 0.5},
+    # ── Energy ───────────────────────────────────────────────────────────────
+    "USOIL": {"price": 72.0, "spread": 0.03},
+    "UKOIL": {"price": 76.0, "spread": 0.03},
 }
 
 
@@ -685,7 +698,14 @@ def _to_slash(raw: str) -> str:
       XAUUSD=X -> XAU/USD      (Yahoo FX suffix stripped first)
       BTC-USD  -> BTC/USD      (dash form)
       XAU/USD  -> XAU/USD      (already normalised)
+      XAU_USD  -> XAU/USD      (underscore form — ML_SYMBOLS / ws_public and the
+                                frontend's own normaliser both use it)
       US30     -> US30         (index — no pair structure, left alone)
+      NAS100   -> NAS100       (six characters, but not alphabetic: an index code
+                                is not a pair. The frontend's three copies of this
+                                rule tested the length only, so NAS100 reached the
+                                price store as "NAS/100" and the page looking up
+                                "NAS100" found nothing.)
     """
     if not raw:
         return raw
@@ -693,7 +713,7 @@ def _to_slash(raw: str) -> str:
         return _SLASH_SYMBOL[raw]
     if "/" in raw:
         return raw
-    s = raw.upper()
+    s = raw.upper().replace("_", "")
     if s.endswith("=X"):  # Yahoo FX/metal spot suffix
         s = s[:-2]
     if "-" in s:  # BTC-USD
@@ -1333,6 +1353,15 @@ async def _price_broadcaster_live_only() -> None:
 # (price engine / broker / Redis tick cache / EventBus) when a real feed is
 # configured, or show "No live feed" otherwise.
 _YF_SYMBOL_MAP: dict[str, str] = {
+    # Equity indices: the INDEX itself, which is what the instrument is — not a
+    # futures proxy. `^DJI`/`^GSPC`/`^NDX` are live on Yahoo and return data
+    # (verified against the feed config's 2026-07-26 check); the futures
+    # (YM=F/ES=F/NQ=F) are delisted. The oils are deliberately absent here, same
+    # rule as XAU/USD: CL=F/BRENT futures are a different instrument with a real
+    # basis to spot, so they must come from twelve_data or alpha_vantage.
+    "US30": "^DJI",
+    "US500": "^GSPC",
+    "NAS100": "^NDX",
     "EUR/USD": "EURUSD=X",
     "GBP/USD": "GBPUSD=X",
     "USD/JPY": "USDJPY=X",

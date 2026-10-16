@@ -40,6 +40,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
 import { ActionBanner } from '../components/ActionBanner';
@@ -196,12 +197,14 @@ function SessionCard({ session, selected, onClick }: {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-const SYMBOLS    = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'US30', 'NAS100'];
 const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
 
 const ReplayPage: React.FC = () => {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // Sessions can be created for any traded symbol, so the picker is the server
+  // catalogue rather than a seven-symbol literal.
+  const st = useTradeableSymbols();
   const [selected, setSelected]   = useState<ReplaySession | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [symbol, setSymbol]         = useState('XAUUSD');
@@ -410,7 +413,7 @@ const ReplayPage: React.FC = () => {
               <select value={symbol} onChange={e => setSymbol(e.target.value)}
                 style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
                   border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
-                {SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
+                {st.symbols.map((r) => <option key={r.symbol} value={r.symbol}>{r.label}</option>)}
               </select>
             </label>
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>

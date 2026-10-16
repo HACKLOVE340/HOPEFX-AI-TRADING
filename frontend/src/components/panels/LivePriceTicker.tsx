@@ -227,9 +227,14 @@ function MicroStrip() {
 // ── Main ticker bar ───────────────────────────────────────────────────────────
 
 // Slash format matches the WebSocket price_tick symbol keys sent by ws_live.py.
-const SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY'];
-
+//
+// This strip was pinned to five pairs while the platform trades seventeen, and a
+// live ticker is precisely the surface where that shows: a price arriving for
+// XPT/USD appeared in the store and nowhere on screen. The strip now carries the
+// server catalogue, quoted symbols first, and any priced symbol outside the
+// catalogue at the end — a feed quoting something new is still worth a cell.
 export function LivePriceTicker() {
+  const tradeable = useTradeableSymbols();
   const prices    = useStore((s) => s.prices);
   const histories = useStore((s) => s.priceHistory);
   const wsStatus  = useStore((s) => s.wsStatus);
@@ -242,11 +247,19 @@ export function LivePriceTicker() {
   const feedStale  = useStore((s) => s.feedStale);
   const qualityLive = !feedStale && qualityIsMeaningful(lastDataAt);
 
+  // Quoted symbols in catalogue order, then anything else the feed is carrying.
+  // With no quotes yet the catalogue itself renders, so the strip shows the
+  // universe instead of a five-symbol literal with nothing behind it.
+  const quotedCatalogue = tradeable.pairs.filter((sym) => prices[sym]);
+  const tickerSymbols = quotedCatalogue.length > 0
+    ? [...quotedCatalogue, ...Object.keys(prices).filter((s) => !tradeable.pairs.includes(s))]
+    : tradeable.pairs;
+
   return (
     <div className="bg-[var(--surface)] border-b border-[var(--border)] shrink-0">
       {/* Top bar: symbols */}
       <div className="flex items-stretch overflow-x-auto scrollbar-terminal">
-        {SYMBOLS.map((sym) => (
+        {tickerSymbols.map((sym) => (
           <TickerCell
             key={sym}
             symbol={sym}
@@ -306,4 +319,5 @@ export function LivePriceTicker() {
 
 // ── Guarded export (ErrorBoundary + Suspense) ─────────────────────────────────
 import { withPanelGuard } from '../ui/withPanelGuard';
+import { useTradeableSymbols } from '../../hooks/useTradeableSymbols';
 export const LivePriceTickerGuarded = withPanelGuard(LivePriceTicker, 'Price Ticker', 2);

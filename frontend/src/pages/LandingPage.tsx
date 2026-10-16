@@ -164,7 +164,22 @@ const HERO_STATS = [
 // in both dev (port 5173) and production (same origin).
 // Falls back to polling /api/data-layer/tick when WebSocket is unavailable.
 
-const PUBLIC_SYMBOLS = ['XAU_USD', 'EUR_USD', 'GBP_USD', 'USD_JPY', 'BTC_USD', 'XAG_USD'];
+/**
+ * The public ticker's universe, until the server says otherwise.
+ *
+ * `api/ws_public.py::PUBLIC_SYMBOLS` is the authority and the same list arrives
+ * two ways: the `subscribed` frame echoes it, and `GET /api/public/prices`
+ * returns it (`{symbols, prices, count}`). This constant is the offline default —
+ * it held six of the eight, so the marketing ticker quietly dropped USD/CHF and
+ * AUD/USD — and `tests/unit/test_public_ticker_lists_the_public_universe.py`
+ * fails if it drifts from the server's list.
+ *
+ * Underscore spelling: it is the vocabulary the public stream uses.
+ */
+const PUBLIC_SYMBOLS = [
+  'XAU_USD', 'EUR_USD', 'GBP_USD', 'USD_JPY',
+  'XAG_USD', 'BTC_USD', 'USD_CHF', 'AUD_USD',
+];
 
 /** Build the correct WebSocket URL regardless of protocol or Gitpod tunnel host. */
 function buildWsUrl(path: string): string {
@@ -174,6 +189,8 @@ function buildWsUrl(path: string): string {
 
 function useLiveTicker() {
   const [ticks, setTicks] = useState<Record<string, TickerItem>>({});
+  // The symbol universe, as the server reports it — see PUBLIC_SYMBOLS.
+  const [symbols, setSymbols] = useState<string[]>(PUBLIC_SYMBOLS);
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryDelay = useRef(2000);
@@ -199,6 +216,11 @@ function useLiveTicker() {
           if (msg.type === 'price_tick' && msg.data) {
             const d = msg.data as TickerItem;
             setTicks(prev => ({ ...prev, [d.symbol]: d }));
+          }
+          // The server answers every subscribe with its own symbol list, which is
+          // the authority on what the public feed carries.
+          if (msg.type === 'subscribed' && Array.isArray(msg.symbols) && msg.symbols.length) {
+            setSymbols((msg.symbols as unknown[]).map((s) => String(s)));
           }
         } catch { /* ignore malformed frames */ }
       };
@@ -229,8 +251,15 @@ function useLiveTicker() {
         const res = await fetch('/api/public/prices');
         if (!res.ok) return;
         const body = await res.json() as {
+          symbols?: string[];
           prices?: Array<{ symbol: string; bid: number; ask: number; mid?: number; change_pct?: number }>;
         };
+        // The symbol list is not price data, so it is read whether or not the
+        // socket is up — otherwise a WS period would freeze the universe at
+        // whatever it was when the socket connected.
+        if (Array.isArray(body.symbols) && body.symbols.length) {
+          setSymbols(body.symbols.map((s) => String(s)));
+        }
         // Only update from poll if WS is not connected (avoid flicker)
         if (!wsConnected.current && Array.isArray(body.prices)) {
           setTicks(prev => {
@@ -262,7 +291,7 @@ function useLiveTicker() {
     };
   }, [connect]);
 
-  return ticks;
+  return { ticks, symbols };
 }
 
 // ── Pricing plans hook ────────────────────────────────────────────────────────
@@ -373,19 +402,19 @@ function Reveal({
 
 // ── Ticker bar ────────────────────────────────────────────────────────────────
 
-function TickerBar({ ticks }: { ticks: Record<string, TickerItem> }) {
+function TickerBar({ ticks, symbols }: { ticks: Record<string, TickerItem>; symbols: string[] }) {
   const items = useMemo(() => {
-    const base = PUBLIC_SYMBOLS.map(sym => ticks[sym] ?? null).filter(Boolean) as TickerItem[];
+    const base = symbols.map(sym => ticks[sym] ?? null).filter(Boolean) as TickerItem[];
     // Duplicate for seamless loop
     return [...base, ...base];
-  }, [ticks]);
+  }, [ticks, symbols]);
 
   // Show placeholder slots while waiting for first tick data
   if (items.length === 0) {
     return (
       <div className="w-full overflow-hidden border-b border-edge bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] backdrop-blur-sm">
         <div className="flex gap-0 whitespace-nowrap">
-          {PUBLIC_SYMBOLS.map(sym => (
+          {symbols.map(sym => (
             <div
               key={sym}
               className="inline-flex items-center gap-2 px-6 py-2 border-r border-[color-mix(in_srgb,var(--border)_40%,transparent)] shrink-0"
@@ -1385,7 +1414,7 @@ function registerHref(): string {
 
 const LandingPage: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
-  const ticks = useLiveTicker();
+  const { ticks, symbols: publicSymbols } = useLiveTicker();
 
   // Persist ?ref= on arrival so it survives the click through to /register, even
   // for links already shared in the wild that point at `/?ref=CODE`.
@@ -1438,7 +1467,7 @@ const LandingPage: React.FC = () => {
 
       {/* Live ticker — top of page, below nav */}
       <div className="pt-16">
-        <TickerBar ticks={ticks} />
+        <TickerBar ticks={ticks} symbols={publicSymbols} />
         <PlatformStatsBar />
       </div>
 

@@ -7,6 +7,7 @@ import { PageShell } from '../components/system/PageShell';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { socialApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { useStore } from '../store';
 import { extractApiError, fmtPrice, fmtPctRaw, fmtTime } from '../lib/utils';
 import { openAuthenticatedWebSocket } from '../lib/ws';
@@ -169,7 +170,10 @@ const SocialFeed: React.FC = () => {
     loadFeed(next, false);
   };
 
-  const SYMBOLS = ['All', 'XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD'];
+  // The filter offers every traded symbol: a feed whose filter omits eleven
+  // instruments silently hides the posts about them.
+  const st = useTradeableSymbols();
+  const SYMBOLS = React.useMemo(() => ['All', ...st.pairs], [st.pairs]);
   const [symbolFilter, setSymbolFilter] = React.useState('All');
   const [sortBy, setSortBy] = React.useState<'confidence'|'return'|'recent'>('confidence');
 

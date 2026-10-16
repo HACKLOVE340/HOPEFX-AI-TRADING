@@ -1623,3 +1623,122 @@ stop in this session has; the dev instance on `:8000` already carried that latch
 was written by an older run (its seven rows carry no `data_provenance`), so a reader of that file sees
 `kind=None`. The engine populates it on the next extended run; until then the file is a record of the
 run that produced it, and its `history` key is absent for exactly that reason.
+
+### 0.19 2026-10-16 checkpoint (tenth) — every page offers every traded symbol, and the price channel can send them
+
+Owner directive (2026-10-16, second half): *"every page that shows symbols should show ALL symbols, not a subset"*.
+§0.18 built the long history; this is the page-side half of the same sentence, plus the two defects the work
+uncovered underneath it.
+
+**What was measured first (F-192).** `api/trading.py::_SYMBOL_CATALOGUE` trades **17** instruments.
+**Seventeen** frontend files each held their own literal array of **4–12** of them — and a *different*
+subset each. (This is the ratchet's own measurement, run against `0c1d664` in a throwaway worktree:
+`17 hardcoded symbol list(s), baseline 0`, exit 1. Hand-greps had said "sixteen, five to eight"; the
+instrument is the authority.)
+
+| file | offered | of 17 |
+|---|---|---|
+| `pages/Trade.tsx:55` | 12 | its own comment: *"Oil/indices (USOIL/NAS100/US30) use non-standard tickers and are **intentionally excluded here until their slash-mapping is handled**"* — that mapping is F-194 below, so the exclusion was a workaround for the spelling bug |
+| `pages/Watchlist.tsx:40` | 10 (compact) | could not watch seven |
+| `pages/ResearchPage.tsx:163` · `pages/ReplayPage.tsx:199` | 8 · 7 | — |
+| `pages/PriceAlerts.tsx:73` | 6 | could not alert on eleven |
+| `pages/PatternDetector.tsx` | 6 + a `GOLD_SYMBOLS` mount guard | — |
+| `pages/AIChartDashboard.tsx` | 6 (grid) | — |
+| `features/chart-bot/components/CoreChart.tsx` | 6 | — |
+| `components/panels/OrderEntryForm.tsx` | 5 (`FALLBACK_SYMBOLS`) | a symbol was tradeable only if a tick had already arrived for it |
+| `components/panels/LivePriceTicker.tsx` | 5 | a price arriving for anything else was stored and never shown |
+| `pages/Dashboard.tsx` | 6 (`WATCHED_SYMBOLS`) | printed "N of six of them" as if six were the market |
+| `pages/SocialFeed.tsx` | 5 + `All` | filter hid posts about eleven instruments |
+| `pages/Trading.tsx:41` · `pages/StrategyBuilder.tsx:24` · `settings/types.ts:270` | 6 each | — |
+| `pages/ABTesting.tsx:133` · `pages/CustomIndicators.tsx:265` | 4 each | — |
+| `pages/LandingPage.tsx` | 6 | of the public socket's **8** — USD/CHF and AUD/USD were dropped from the front page |
+
+Nothing caught it because a hardcoded list looks exactly like a deliberate one.
+
+**Two real defects were underneath it, not caused by it.**
+
+* **F-193 — the price channel could not send five of the seventeen.** `api/ws_live.py::_SYMBOLS` (what a
+  browser can receive) held **12**: US30, US500, NAS100, USOIL and UKOIL were fetched, validated, cached and
+  never broadcast. The moment the pages offer the whole catalogue, five tiles would read "No feed" for ever
+  on a healthy feed. The test that exists to catch exactly this had been comparing **12 of the feed's 15**
+  configured symbols — its parser was `^    ([A-Z]{6,8}):`, which cannot match `US30`, `NAS100` or `USOIL`
+  (digits, or fewer than six letters). `config/multi_source_feed.yaml` was itself missing **US500** and
+  **UKOIL**; `api/trading.py::_YF_TICKER_EXTRA` already records why they carry no Yahoo ticker (the futures
+  are delisted; `ES=F`/`BZ=F` are a different instrument).
+* **F-194 — three copies of the symbol-spelling rule split `NAS100` into `NAS/100`.**
+  `lib/utils.ts::toSlashSymbol`, `hooks/useInstrumentSpecs.ts::toSlashPair` and
+  `hooks/useWebSocket.ts::normaliseSymbol` all tested `length === 6` alone. The server's rule has always
+  been `len == 6 and s.isalpha()` (`api/ws_live.py::_to_slash` documents `US30 -> US30`, *"index — no pair
+  structure, left alone"*). With all pages offering the whole catalogue this would have keyed Nasdaq under a
+  symbol the platform never publishes — in the order ticket, the alerts picker and the position-row links.
+  No test pinned any of the three copies.
+
+**What changed.** The universe now has **one declaration**:
+`frontend/src/hooks/useTradeableSymbols.ts` reads `GET /api/trading/symbols` (React Query key
+`['trading','symbols']`), keeps the 17 catalogue tuples as its offline fallback, and reports
+`source: 'server' | 'builtin'`, `failed`, `loading` and per-row history columns (from §0.18's
+`history_*` fields — the AI chart chip tooltips now read "measured history" or "58y model history" from the
+server, not from a comment). Seventeen files render it (options, chips, filters, the watched strip); pages
+that need another spelling derive it (`toUnderscore`) instead of typing a literal. `_SYMBOLS` carries all
+17 with `_DEPTH_SPREAD_MAP`'s spreads; `_YF_SYMBOL_MAP` maps the three indices to the **indexes themselves**
+(`^DJI`/`^GSPC`/`^NDX`) and leaves the oils blank, same rule as `XAU/USD`; the feed config gains `US500`
+(`^GSPC`/`SPX`) and `UKOIL` (blank yfinance, `BRENT/USD`).
+
+**The control.** `scripts/frontend_symbol_source_ratchet.py` + `docs/FRONTEND_SYMBOL_SOURCE_DEBT.json`
+(baseline **0**) refuse any literal array of four or more symbol strings outside the two files a test pins
+to a server authority, with `--selftest` proving the scanner can see a violation. Its first cut matched
+slash pairs only — so `Watchlist.tsx`, whose ten symbols are compact, was invisible to it; the rule now
+reads a six-letter code ending in a currency suffix as a pair, and
+`tests/unit/test_the_frontend_offers_every_traded_symbol.py` fails if that is removed. Wired as the
+`frontend-symbol-source-ratchet` pre-commit hook.
+
+**Live proof** (staging `uvicorn app:app` on 127.0.0.1:8012, cwd repo, `REDIS_URL` from `.env`,
+`APP_ENV=development`, `RATE_LIMIT_DEFAULT_ENABLED=false`, bootstrap-superadmin login **200**; the first
+probe answered **503** while the startup gate was closed, and readiness opened ~15 s later — that is the
+gate working):
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/trading/symbols` | **200, 17 rows**, every one carrying `history_years`/`history_start_year`/`history_source`/`history_is_measured`/`history_note` — XAUUSD `58y from 1968, committed:XAUUSD_50Y.csv, measured:true`; US30/US500 50 y from 1976; NAS100 41 y from 1985; USOIL/UKOIL 40 y from 1986; the rest provider-or-model |
+| `GET /api/trading/symbols/search?q=NAS` | **200 → `['NAS100']`** — the search route returns the code un-mangled (the old frontend rule would have asked for `NAS/100`) |
+| `api/ws_live._SYMBOLS` / `_broadcastable_symbols()` | **17 / 17**, and *"catalogue symbols the channel cannot send: []"* |
+| `GET /api/public/prices` | **200 — `count: 0`, `symbols: 8`** (`XAU_USD … AUD_USD`), matching `api/ws_public.py::PUBLIC_SYMBOLS` exactly; zero prices because this host has no market-data provider, which is itself reported rather than filled |
+| feed log during the run | the new tickers really are attempted: `YFinanceSource[^GSPC]`, `[^NDX]`, `[^DJI]` → `MultiSourceFeed[US500/US30/NAS100]: circuit OPEN for 'yfinance' after 7 failures`; `OHLCV yfinance: no valid configured fallback for XAUUSD — leaving data unavailable` → the engine discards the flat synthetic bars instead of feeding zero-range features |
+
+The instance was then stopped (SIGTERM re-latches the shared kill switch — the dev `:8000` server has carried
+that latch since §0.16; clearing it is `POST /api/superadmin/nuclear/resume`, 2FA, intentionally not done here).
+
+**Checks actually run (this slice)**
+
+| command | result |
+| --- | --- |
+| `npx tsc --noEmit` | **clean** (17 converted files + the new hook) |
+| `npx vitest run src/test/symbol_universe_on_every_page.test.tsx` | **6 passed** — the spelling table, the 17-row fallback, a *partial* catalogue rendering exactly that partial list, the fallback on a failed call, and the order ticket offering all 17 |
+| `npx vitest run` (the whole frontend suite) | **4482 passed, 24 skipped, 0 failed** (283 files passed, 3 skipped, RC=0, 564 s). The first run of this suite in the slice reported **16 failures in 5 files**, and every one belonged to the same class: four harnesses (`ported-pages`, `data_age_visible`, `watchlist_live_row_tdz`, `pattern_detector_uses_servable_timeframe`) rendered pages **without the query client the app mounts** — React Query throws on a page that reads the catalogue — plus one test that had pinned the spelling *limitation* (`toSlashPair('NAS100') === 'NAS/100'`, commented "six chars — documented limit"). Repaired by mounting the pages the way the app does and by asserting the rule the server has always had; that is a behaviour change, so it is stated as one, not dressed as a harness tweak |
+| `npm run build` (`tsc --noEmit && vite build`) | **clean** — 5.07 s, PWA precache 113 entries; `static/` is gitignored so the shipped bundle is not committed |
+| `python scripts/gate_evidence.py --check` | **47 gates · 47 proven able to fail · 0 unproven** (the new hook needed a hand-written `[[gate]]` row — never `--generate` — with the pre-repair refusal quoted as its evidence) |
+| `python scripts/correction_register.py --write` then `--check` | **document agrees** (105 · OPEN 2 · PARTIAL 6 · OWNER 5 · FIXED 92); the regenerated block carries the two figures that moved on their own: 460 → **470** token-reading utilities, and the shipped model 111 → **112** days old |
+| `pre-commit run --files <43>` (venv on PATH) | **RC=0**, 28 hooks Passed / 0 Failed. The first attempt failed three hooks and **none of it was real**: `ruff (legacy alias)` found a genuine `N811` in the new test (fixed), while the coverage gate and the register hook both ran under `/usr/bin/python` ("No module named pytest") because the shell had no venv on PATH — the register's "measured" line differed from its document only because a different interpreter measured it |
+| `python scripts/frontend_size_ratchet.py --check` | **RC=0**, 1231 unreachable sizes (baseline 1231) — my first cut of the AI-chart chip row used `gap-1.5 px-4 py-2` and moved this file 32 → 35; the row uses the role tokens (`gap-s1 px-bar-x py-bar-y`, `px-chip-x py-chip-y`) |
+| `pytest tests/unit/test_every_page_symbol_is_broadcastable.py` | **13 passed** (was 1 failed / 9 passed with the deleted literal) |
+| `pytest tests/unit/test_the_frontend_offers_every_traded_symbol.py` | **9 passed** |
+| the three together with `test_instrument_specs_match_the_frontend.py` | **36 passed** |
+| `pytest test_ws_live_symbols.py test_change_pct_baseline_is_never_a_seed.py test_chart_analysis.py test_bug_fixes.py test_bug_fixes_session3.py` (no `REDIS_URL`) | **266 passed, 1 skipped** |
+| `pytest tests/unit/test_frontend_*.py` + the symbol suites | 3 failed / 244 passed — see below, all three pre-existing |
+
+**Recorded, not repaired (F-195/F-196/F-197 — rows 100–102 of the register)**
+
+* `api/trading.py::get_regime_status` answers with a regime computed from **gold futures for whatever symbol
+  was asked for**: its inline `_YF_MAP` maps `XAUUSD → GC=F` and then `_YF_MAP.get(symbol_norm, "GC=F")`, so
+  `?symbol=UKOIL` is gold futures with nothing in the response saying so. Six other modules already carry the
+  corrected rule and the same file records it 1,200 lines above.
+* `api/online_learner.py::_fetch_bars` still maps `XAU_USD`/`XAUUSD → GC=F`; `api/ml.py` labels an
+  unrecorded symbol `"GC=F (XAU/USD)"`.
+* `tests/unit/test_frontend_semantic_colours.py` → **2 failed at `0c1d664`, reproduced in a detached
+  worktree** (`KeyError: '#f43f5e'` in the palette lookup; `skipped_attribute` empty so the role assertion is
+  vacuous). A colour gate that reports `0 changes` while its palette lookup throws is measuring less than it
+  says. **Pre-existing, not a regression from this slice.**
+
+**What is left of Directive E**: item 3 (extend the AI hub's intelligence, with the bops repo as
+grounding), item 4 (an animated 3D AI-hub background), item 5 (turn written narrative into computed display
+surfaces), item 6 (raise every page to operating-system grade).

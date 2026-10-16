@@ -19,8 +19,19 @@
  */
 
 import React from 'react';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+// Every page in this file is mounted the way the app mounts it — inside a query
+// client. Pages now read the instrument catalogue through
+// `useTradeableSymbols()` (React Query), and React Query throws without a
+// provider, so a harness that renders a page bare is measuring a state the app
+// never produces.
+const queryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const render = (ui: React.ReactElement) =>
+  rtlRender(<QueryClientProvider client={queryClient()}>{ui}</QueryClientProvider>);
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
 
 import { formatAge } from '../lib/utils';
 import { DataAge } from '../components/ui/DataAge';

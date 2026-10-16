@@ -59,10 +59,19 @@ export const BUILTIN_SPECS: Record<string, InstrumentSpec> = {
   'ETH/USD': { pipSize: 0.1,    contractSize: 1,      quoteIsUsd: true,  label: 'Ethereum (ETH/USD)' },
 };
 
-/** `XAUUSD` → `XAU/USD`; already-slashed input is returned unchanged. */
+/**
+ * `XAUUSD` → `XAU/USD`; already-slashed input is returned unchanged.
+ *
+ * Six **alphabetic** characters, matching `api/ws_live.py::_to_slash`. The
+ * length-only version split `NAS100` into `NAS/100`, so the catalogue's Nasdaq
+ * entry reached the chart endpoint as a symbol with no data (and every page that
+ * renders the whole catalogue, which is all of them since 2026-10-16, would have
+ * shown it as a dead tile).
+ */
 export function toSlashPair(symbol: string): string {
   if (!symbol || symbol.includes('/')) return symbol;
-  if (symbol.length !== 6) return symbol;
+  if (symbol.includes('_')) return symbol.replace('_', '/');
+  if (!/^[A-Za-z]{6}$/.test(symbol)) return symbol;
   return `${symbol.slice(0, 3)}/${symbol.slice(3)}`;
 }
 
