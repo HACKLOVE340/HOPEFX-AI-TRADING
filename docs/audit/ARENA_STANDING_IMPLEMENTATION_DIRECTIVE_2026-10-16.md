@@ -205,3 +205,17 @@ The owner rejected the initial generated dashboard as too simple and explicitly 
 AI/risk assistance opens as a contextual popover, peek, drawer or appropriately sized overlay when requested or when a meaningful measured event requires notice. Keep it dismissible, return focus correctly and restore the working canvas after the interaction. Routine notices may auto-dismiss appropriately; critical alerts and pending approvals remain accessible and must not disappear unread or silently approve themselves.
 Retain essential trading risk limits and mandatory disclosures in the appropriate execution flow; a transient assistant is not permission to hide safety controls.
 Research 50 distinct products using public official sources, synthesize compatible patterns into one coherent HOPEFX dashboard concept, and show the design. Do not copy 50 visual styles together or claim image mockups are runnable interfaces.
+
+
+## Superseding priority — feature freeze and existing repairs, 2026-10-16
+
+The owner's latest direction is to stop adding features and finish existing defects first. This priority supersedes earlier instructions to advance expansion alongside routine repairs. Preserve all proposed designs and capabilities in the backlog; do not delete them or start new departments, redesigns or reference integrations merely because earlier sections describe them.
+Use Bops/REA only where necessary and authorized to resolve an existing defect. Prioritize financial/security correctness, broken existing workflows, state/restart recovery and failing checks. Reconcile current code before reopening previously fixed work.
+F-35/F-37 first inspected slice: ReplayPage.tsx still sends its empty-state CTA to /ai-chart despite an existing create form, hides mutation failures in console output, and places its feedback banner behind selected-session state. The continuation issue titled "F-35 repair handoff: Replay empty-state action leaves page; failures are invisible" records source evidence and behavioral acceptance checks. This is an open repair handoff, not a completed fix.
+
+
+### Replay repair evidence and correction — 2026-10-16
+Issue #387 now has a tested patch at `audit-2026-10/patches/issue-387-replay.patch`: empty-state action opens the existing creation form; list error and retry are distinct from empty; step/run/delete refusals are visible; feedback is not dependent on a selected player.
+Correction to the initial handoff: creation errors already have visible inline text through createMut.isError; the repair adds role=alert for announcement, rather than inventing a second creation-error display.
+Executed in a focused source snapshot with pinned npm dependencies and mocked API boundaries: before repair 6 failed / 12 passed; after repair 18 passed, including the existing 11-case replay suite and seven new cases. Patch reverse-application check passed.
+This is a PATCH ARTIFACT, not an applied production repair. Full repository typecheck/build, hooks, backend/browser runtime and CI remain unverified. The continuing agent must inspect current source, apply the patch if still appropriate, run full relevant checks, reconcile documentation and commit/push the actual repair. Do not mark aggregate F-35/F-37 closed from this slice.
