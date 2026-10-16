@@ -168,3 +168,33 @@ The operational-first design review applies to **every routed page across the pl
 For each page define its user's purpose, necessary information, meaningful interactions, actual data/actions and proof of completion. Reduce redundant prose and descriptive feature cards; surface the tools required to accomplish that purpose.
 For legal, policy and reference content, preserve required wording and reading access while applying concise surrounding UI, search, navigation and contextual interaction where useful. These pages are included in the review; their purpose does not justify invented financial or maintenance controls.
 Reconcile this requirement into the existing page-by-page backlog and prototype coverage. No global completion claim is valid while pages remain unreviewed or controls remain unverified.
+
+
+## Visual design and implementation brief — owner authorization, 2026-10-16
+
+The owner authorized design documentation and implementation preparation after asking for stronger visual design than conventional text-heavy dashboards. Deliver tangible visual concepts and working prototypes, then implement approved designs. Do not substitute repeated descriptions for visible design output or claim any concept is objectively "the best in the world."
+
+### Design direction
+Use a coherent HOPEFX visual identity derived from the existing tokens, selected head, colours and approved workspace decisions. Give pages a deliberate anatomy: primary focal area, supporting evidence, contextual operations, clear hierarchy and progressive disclosure. Rich visual composition is required where it helps the page's purpose; avoid one generic dashboard repeated everywhere.
+Interpret "anatomy" provisionally as explorable visual structure and layered page composition, not a confirmed request for anatomical human imagery. Present the interpretation visibly for review.
+Visual motion must communicate relationships, state or transitions. A decorative animation cannot claim measured health or activity. Prefer 2D where it communicates more clearly; justify 3D by inspection, spatial understanding or a distinctive appropriate brand experience.
+
+### Representative screens to design first
+- **Landing:** a signature hero visual showing the relationship between intelligence, market analysis, risk and execution, concise value statement and clear entry action. Follow with visually demonstrated product workflows rather than long feature essays. Public visuals are illustrative unless backed by an authorized real data source; no fabricated returns or claims of institutional certification.
+- **AI Hub:** preserve the selected head and existing workspace constraints. Build around a visible request/result workspace, real voice state, media/panel outputs, task progress and contextual actions. Keep source/evidence and approval states inspectable.
+- **Trading:** chart-centred composition with operable orders/positions, account truth, risk context and record detail. Prioritize precision, readability and execution safeguards over decorative motion.
+- **Maintenance:** an explorable service/lifecycle map alongside incidents and agent assignments, with a selected entity opening measured health, evidence, dependencies and authorized response controls. Pair the map with an accessible table/list alternative.
+Extend the approved design language to the complete route inventory through page-family patterns; do not force every page into the same layout or require 3D on every route.
+
+### Required tangible design output
+Inspect the committed platform research and existing design standards first. Identify relevant source patterns and the specific usability problem each solves; do not copy branding or import unreviewed code.
+Prepare three visibly distinct, comparable design directions for the landing page, with matching representative maintenance/AI Hub treatments sufficient to judge consistency. Use the same content and tasks for fair comparison. Show desktop and tablet priorities and annotate only material tradeoffs.
+Build a read-only interactive prototype of the recommended direction, including selection/drill-down, in-context operations, loading/error/stale states, reduced motion and permission boundaries. Label fixture data clearly.
+Present the actual prototypes for owner review under flow-prototype before major production UI changes. Preserve previously approved prototypes; identify what new decisions remain instead of reopening settled choices.
+After approval, build one real end-to-end slice using canonical components and authenticated APIs. Then expand by page family, with per-route tracking and evidence. Do not create a separate throwaway production app or replace the current application.
+
+### Acceptance and delivery
+Judge the design by task completion, visual hierarchy, information density, identity, accessibility, touch/keyboard operation and measured responsiveness. Define and measure performance budgets against the existing baseline rather than inventing "smooth" claims.
+Every visible action must work or truthfully explain its unavailable state. Include real failure and interruption behavior. Keep essential labels, error explanations, risk disclosures and approvals readable.
+Record source paths, prototype locations, approval outcomes, changed routes, tests/build commands and runtime evidence in the existing handover/backlog. Carry all unfinished work forward with the whole-platform queue.
+This brief authorizes preparation and implementation within standing rules; it does not certify prototype approval, live trading, model promotion, deployment or merge to main.
