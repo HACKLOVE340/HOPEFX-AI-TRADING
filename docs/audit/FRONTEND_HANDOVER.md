@@ -979,3 +979,24 @@ done: assistant greets; the AI badge work is untouched), then the bops job-conso
 slice (/ai-operations already runs the real lifecycle — build the typed-manifest
 console on top of it), motion pass, and the SuperAdminDashboard slate-*/bg-black
 light-mode debt check.
+
+### Addendum (`018a4e3e`) — the AI family identifies itself
+
+- `components/ai/AISurfaceBanner.tsx` (new): AI mark + surface name + measured
+  purpose + live ModelRouteBadge, mounted on /intelligence, /ai-assistant,
+  /ai-strategy, /ai-chart-dashboard, /ai-chart (chart-bot terminal), /ai-core,
+  /ai-operations. It is a labelled `region`, NOT role="status" — pages use
+  alert/status for their own banners and a landmark does not shadow them.
+- Gate: `ai_surfaces_identify_themselves.test.tsx` (static, 8 tests) + the live
+  walk's six-route identity pass. Adding an AI page without the banner fails by
+  name. `ModelRouteBadge` degrades to "status unavailable" on a partial api
+  module instead of crashing the page (it is now mounted everywhere).
+- Test-double rule learned: vitest module mocks THROW on missing exports, so a
+  page gaining a new api dependency breaks every test file that mocks
+  `../hooks/useApi` partially. When a shared component starts reading a new
+  endpoint, grep `vi.mock('../hooks/useApi'` for the affected files and declare
+  the export (see the four files patched here).
+- Remaining queue for the next agent (unchanged priority): AI megapage split
+  (14 workspaces under one route), motion pass, SuperAdminDashboard slate-*/
+  bg-black light-mode debt, bops job-console slice on top of /ai-operations,
+  and the two still-silent strategies (its8os, pullback) — fix or retire.
