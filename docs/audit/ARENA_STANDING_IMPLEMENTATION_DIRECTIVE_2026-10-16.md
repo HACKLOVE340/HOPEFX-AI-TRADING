@@ -224,9 +224,35 @@ This is a PATCH ARTIFACT, not an applied production repair. Full repository type
 
 ## Reference-integration policy (added 2026-10-16)
 
-The five external references this directive's §2 and §4 govern — OpenTerminal, NautilusTrader,
-ManimGX, REA and Bops — are now covered by **one** maintained policy: `docs/ai/REFERENCE_INTEGRATION_POLICY.md`. It holds
-the pinned commits, licences, roles, boundaries, the binding rules R-1..R-18, the executable capability
+The **six** external references this directive's §2 and §4 govern — OpenTerminal, NautilusTrader,
+ManimGX, REA, Bops and **APEX-UI** (`REF-07`) — are now covered by **one** maintained policy: `docs/ai/REFERENCE_INTEGRATION_POLICY.md`. It holds
+the pinned commits, licences, roles, boundaries, the binding rules R-1..R-23, the executable capability
 wiring (department table → registry → ToolBus → invariant gate), the freshness contract, the
 troubleshooting table, the verification map and the deferred work. That file is the single copy; this
 directive points at it rather than restating it.
+
+## §4C. The AI Hub composition, and the operational-workspace standard (added 2026-10-16)
+
+The owner selected **APEX-UI** (`a8732fad1078a809cadfa810cb0d89cf4445dbed`, MIT) as the AI Hub's visual
+composition and restated the page standard in the same message:
+
+> *"Most pages in the user interface are write-up. I want them to be operational workspaces. Some parts might
+> be 3-D or any other annotation. I want us to have less write-up in pages — operational working-space pages,
+> elite standard — and I don't want five pages packed up inside one page."*
+
+Both are recorded in **`docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md`** — the maintained
+instruction for the AI Hub's layers, the typed session/run state contract, the three rendering tiers, the
+prototype-first order of work and the acceptance plan — with the reference evidence in
+`docs/ai/APEX_UI_REFERENCE_REVIEW_2026-10-16.md` and the binding rules **R-19..R-23** in the reference policy.
+
+Two consequences for this directive's queue, and neither widens scope:
+
+1. **The page standard is a repair standard.** "Left the page without saying so" and "stayed and did nothing at
+   all" are both defects, and both are already measured route by route by
+   `audit-2026-10/browser/drilldown.mjs` (+ `browser/score-drilldown.py`). Workstream G and F-35 are the same
+   work; a page that carries five other pages is split under Directive C — nothing is removed, everything
+   moves to where it is operable.
+2. **Authorization is not implementation.** APEX-UI is authorized to *complete* the AI-hub commitment; nothing
+   is built, and R-23 keeps the prototype rule in force. HOPEFX installs no `three`/R3F/postprocessing yet
+   (React is already the compatible 19.2.6); the reference's two community-component files carry unresolved
+   upstream provenance, so the composition is re-implemented rather than copied (R-21).

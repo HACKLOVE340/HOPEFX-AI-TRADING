@@ -6,13 +6,18 @@ Agent and AI-assistant guidance for this repository.
 
 ## Reference-integration policy (read before using any external reference)
 
-Five external repositories are used as references for repairs on this project: **OpenTerminal**,
-**NautilusTrader**, **ManimGX**, **REA** and **Bops**. Their roles, pinned commits, licences, boundaries, the
+Six external repositories are used as references for repairs on this project: **OpenTerminal**,
+**NautilusTrader**, **ManimGX**, **REA**, **Bops** and **APEX-UI** (the owner-selected visual composition
+for the AI Hub). Their roles, pinned commits, licences, boundaries, the
 binding rules for every agent (typed tools only, no arbitrary URLs, freshness envelopes, `GLD` is not
 `XAUUSD`, no shared-secret tenancy, no ledger/gateway replacement), the executable capability-policy
 wiring and the troubleshooting table all live in **one** maintained policy:
 
 > **[docs/ai/REFERENCE_INTEGRATION_POLICY.md](docs/ai/REFERENCE_INTEGRATION_POLICY.md)**
+>
+> The operational-workspace standard every page is held to — less write-up, one page one job, controls and
+> results rather than prose — and the AI Hub's composition are in
+> **[docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md](docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md)**.
 
 Do not restate its rules elsewhere — link to it. The pins are kept outside the repository under
 `/home/user/refs/`; no third-party source is vendored here.

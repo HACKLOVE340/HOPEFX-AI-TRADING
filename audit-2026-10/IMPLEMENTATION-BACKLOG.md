@@ -1819,6 +1819,37 @@ distribution; tenant isolation and cancellation proven through the job runner li
 **Next action.** None under the feature freeze. Re-read the review and the pin before any work starts;
 do not install it into the HOPEFX interpreter.
 
+### REF-07 — APEX-UI composition for the AI Hub, and the operational-workspace page standard — **AUTHORIZED, NOT BUILT**
+
+**Recorded:** 2026-10-16, on the owner's instruction (*"most pages in the user interface are write-up … I
+want operational working-space pages … and I don't want five pages packed up inside one page"*, with
+APEX-UI named as the AI Hub's visual direction).
+
+**Location / what it is:** `docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md` (the instruction),
+`docs/ai/APEX_UI_REFERENCE_REVIEW_2026-10-16.md` (the evidence), rules **R-19..R-23** in
+`docs/ai/REFERENCE_INTEGRATION_POLICY.md`. Reference pinned at
+`a8732fad1078a809cadfa810cb0d89cf4445dbed` (MIT; unverified commit signature).
+
+**Current state — authorization is not implementation:** nothing of the composition is built. HOPEFX installs
+no `three`, `@react-three/fiber` or `@react-three/postprocessing`; React itself is already the compatible
+`19.2.6`. The reference's two 21st.dev community components carry **placeholder** upstream URLs in its own
+`CREDITS.md`, so the composition is re-implemented rather than copied (R-21) and no attribution is invented.
+
+**Page-level work under the same directive (started and measured):** the operating-page census
+(`audit-2026-10/browser/drilldown.mjs` + `browser/score-drilldown.py`). Baseline: 59 of 151 clicks left the
+page without saying so, 32 stayed and did nothing. After the dashboard repair (`60ded4a5f`): 12 undeclared of
+51, 6 declared, dashboard 7→1 undeclared with 4 answered in place. **Next unblocked items** are the routes the
+census names: `/nuclear` (5 undeclared, two dead timeframe controls), `/geopolitical` (4 undeclared, two dead
+controls), then the pages with 3.
+
+**Acceptance checks (none met yet):** isolated prototype with labelled fixtures per the repository's prototype
+rule → one real workflow end to end (request → delegation → streamed progress → result panel → cancel/fail/
+reconnect/restore) → descriptive cards replaced by operational inspectors → keyboard/screen-reader and real
+device pass → measurements reported separately from targets.
+
+**Blocker:** none technical for the page repairs. The composition itself is gated by R-23 (prototype first,
+owner review before it replaces a production surface).
+
 ### REF-05 — Bops-informed takeover/handback protocol for long-running workers — **deferred**
 
 * **Location:** `docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md` (BP-02/BP-10).

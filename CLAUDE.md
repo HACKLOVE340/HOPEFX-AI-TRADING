@@ -4,8 +4,9 @@ Guidance for Claude Code (and other AI assistants) working in this repository.
 
 This file is intentionally short. The authoritative, detailed guides are:
 
-- **[docs/ai/REFERENCE_INTEGRATION_POLICY.md](docs/ai/REFERENCE_INTEGRATION_POLICY.md)** — the one policy for the five external references (OpenTerminal, NautilusTrader, ManimGX, REA, Bops): pins,
+- **[docs/ai/REFERENCE_INTEGRATION_POLICY.md](docs/ai/REFERENCE_INTEGRATION_POLICY.md)** — the one policy for the six external references (OpenTerminal, NautilusTrader, ManimGX, REA, Bops, APEX-UI): pins,
   licences, agent rules, capability wiring, freshness limits, troubleshooting.
+- **[docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md](docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md)** — the operational-workspace standard (less prose, one page one job) and the AI Hub composition, state contract and rendering tiers.
 - **[AGENTS.md](AGENTS.md)** — full agent guide: layout, conventions, testing, ML, workflows.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — canonical module map, key entry points, env flags.
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** — contribution workflow.

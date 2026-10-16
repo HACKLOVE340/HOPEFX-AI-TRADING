@@ -4,7 +4,7 @@
 
 1. that it is the *single* entry point — reachable from the files an agent actually reads first, rather
    than a document nobody opens;
-2. that it pins all four external references to a commit and a licence, so a citation can be verified
+2. that it pins all six external references to a commit and a licence, so a citation can be verified
    instead of trusted;
 3. that the capability rules it describes are the ones the runtime enforces — the wiring chain from the
    department table through the registry to the bus, with the grant derived server-side.
@@ -33,7 +33,7 @@ ENTRY_POINTS = (
     REPO / "docs" / "audit" / "ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md",
 )
 
-# The pins are published commit SHAs — public identifiers, not credentials. The four
+# The pins are published commit SHAs — public identifiers, not credentials. The five
 # `pragma: allowlist secret` markers below are what keeps a secret scanner from reading
 # 40 hex characters as a leaked key; the alternative (removing the pins) would delete
 # the thing this test exists to check.
@@ -42,7 +42,13 @@ REFERENCES = {
     "NautilusTrader": "5b88254a689a3f87bb538a576d4c03f1277ca78c",  # pragma: allowlist secret
     "ManimGX": "cfd33af5aa7cc0d6aa7dfe13919744e2124629dc",  # pragma: allowlist secret
     "Bops": "62c7f98d8873707cf792ee518e06868d4f622cde",  # pragma: allowlist secret
+    "APEX-UI": "a8732fad1078a809cadfa810cb0d89cf4445dbed",  # pragma: allowlist secret
 }
+
+#: The instruction the six references serve when they touch a page. The owner's newest requirement — less
+#: write-up, one page one job, controls and results rather than prose — is recorded once, here, and pointed
+#: at from the entries below rather than restated in each.
+COMPOSITION_DIRECTIVE = REPO / "docs" / "audit" / "APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md"
 
 
 def _policy_text() -> str:
@@ -186,3 +192,37 @@ def test_the_deferred_work_is_in_the_canonical_tracker_not_only_in_the_policy() 
     backlog = (REPO / "audit-2026-10" / "IMPLEMENTATION-BACKLOG.md").read_text(encoding="utf-8")
     for ref in ("REF-01", "REF-02", "REF-03", "REF-04", "REF-05", "REF-06"):
         assert ref in backlog, f"{ref} is in the policy but not in the canonical backlog"
+
+
+# ── the composition standard is wired too ─────────────────────────────────────
+
+
+def test_the_composition_directive_exists_and_states_the_standard() -> None:
+    """The page standard is a document agents can be held to, not a message in a chat.
+
+    It must say the three things the owner asked for — operational surfaces, one page one job and the
+    measured criterion those are judged by — and it must not claim an implementation that does not exist.
+    """
+    assert COMPOSITION_DIRECTIVE.exists(), f"the composition directive is missing: {COMPOSITION_DIRECTIVE}"
+    # Compared case-insensitively: the assertions are about the *claims* the document makes, and a
+    # heading that opens a sentence with a capital letter is the same claim as the lower-case phrase.
+    text = COMPOSITION_DIRECTIVE.read_text(encoding="utf-8").lower()
+    for required in ("operational", "one page, one job", "score-drilldown", "not built"):
+        assert required in text, f"the composition directive does not state {required!r}"
+
+
+@pytest.mark.parametrize(
+    "entry_point",
+    ENTRY_POINTS[:2] + (REPO / "docs" / "audit" / "ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md",),
+    ids=lambda p: p.name,
+)
+def test_the_composition_directive_is_reachable_from_the_entry_points(entry_point: Path) -> None:
+    """An agent that reads AGENTS.md or CLAUDE.md first must arrive at the page standard.
+
+    The handover is excluded deliberately: it points at the policy, and the policy points here, so the
+    chain is one hop longer and still continuous — asserted by the policy test above.
+    """
+    text = entry_point.read_text(encoding="utf-8")
+    assert "APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md" in text, (
+        f"{entry_point.name} does not point at the composition directive"
+    )

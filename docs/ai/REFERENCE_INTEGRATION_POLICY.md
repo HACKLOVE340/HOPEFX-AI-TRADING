@@ -1,4 +1,4 @@
-# Reference-integration policy — the one maintained policy for five external references
+# Reference-integration policy — the one maintained policy for six external references
 
 Date: 16 October 2026 (Africa/Lagos).
 HOPEFX baseline: branch `arena/340fc2bc-hopefx-ai-trading`, `227163a3f` (this document and the
@@ -11,6 +11,11 @@ standing directive `docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-1
 capability catalogue all point here. The per-reference reviews hold the evidence; this file holds the
 rules, the pins and the wiring. Where a rule and a review disagree, the rule here is what agents
 follow and the review is what gets corrected.
+
+The sixth reference, **APEX-UI** (`REF-07`), is the owner-selected visual composition for the AI Hub. Its
+evidence is in `APEX_UI_REFERENCE_REVIEW_2026-10-16.md`; the instruction it serves — and the
+operational-workspace standard that applies to **every** page, not only the AI Hub — is in
+`docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md`.
 
 The evidence lives in two companion reviews, both in this directory:
 `OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md` (with the HOPEFX crosswalk) and
@@ -40,6 +45,7 @@ is integrated. Every statement carries one of the evidence levels below.
 | **REA** | https://github.com/morluto/rea | (see note) | MIT (v6.5.0, per the earlier review) | Evidence-driven inspection of authorized software and runtime behaviour | It **investigates**; the coding agent still repairs and verifies. Findings need implementation and tests like any other. |
 | **Bops** | https://github.com/OrgoAI/bops | `62c7f98d8873707cf792ee518e06868d4f622cde` | **FSL-1.1-ALv2** — competing-product/service restrictions | Reference for team coordination, scoped tools, memory, observable work and takeover | Do not copy restricted implementation into HOPEFX. Reimplement behaviour independently. Do not introduce a competing orchestration stack by default. |
 | **ManimGX** | https://github.com/academa-labs/manimgx | `cfd33af5aa7cc0d6aa7dfe13919744e2124629dc` | **MIT** own code; the project states **native wheels are GPL-3.0-or-later as a whole** (x264), with separate third-party notices and a separate browser bundle | Candidate renderer for **visual explanations of already-verified evidence** (order lifecycle, replayed fills, model feature relationships) | Not an operational trading UI, charting engine, permission boundary or orchestration layer. A scene **is Python execution**; the browser build needs WebGPU (float32 blending, `depth32float-stencil8`) and downloads ~26 MB on first use. No install, render or device test was performed. |
+| **APEX-UI** | https://github.com/RubenM1990/APEX-UI | `a8732fad1078a809cadfa810cb0d89cf4445dbed` | **MIT** (repo API + root `LICENSE`; two 21st.dev community components under MIT with **placeholder** upstream URLs in `CREDITS.md`) | Primary **visual-composition reference for the AI Hub**: layered ambience, central identity, agent constellation, contextual panels | Not an implementation, not a source of agent state, and not runtime-proven: its demo states are simulated, its graph edges are composition (the published page passes no trace), and the humanoid is explicitly absent upstream. Adapted by **re-implementation** at the component level — HOPEFX is React/Vite and the reference is Next.js, and its community-component provenance is unresolved. |
 
 **Pins are kept outside the repository.** The references live in shallow clones under `/home/user/refs/`
 (`OpenTerminal`, `nautilus_trader`, `bops`, `rea`, `rea-tool`, `browser`). No third-party source is
@@ -144,6 +150,36 @@ configured choice.
 aggregate other licences (the project itself says GPL-3.0-or-later for them) and the browser bundle is
 examined separately. Before any distribution the exact artifact, its version and its notices are
 recorded; nothing here is a licence opinion, and ManimGX never replaces HOPEFX's own licence.
+
+**R-19 — The stage is decoration; the data is the page.** APEX-UI's ambience (stage gradient, shader layer,
+light cast, constellation motion) is decorative and pointer-transparent. No number, label, control, error or
+result may depend on it rendering, and the static tier keeps every control and every measured figure. One
+ambient instance per workspace — never one WebGL context per panel.
+
+**R-20 — Live state is derived, never simulated.** Session states (`disconnected · ready · listening ·
+processing · tool_execution · awaiting_approval · speaking · interrupted · cancelled · failed`) come from
+HOPEFX session/agent/job/audio events. The reference's demo cycle — tap-to-think, eight-second fake
+completion, hardcoded "online" labels, chips that look like buttons — is forbidden in production. A graph edge
+is drawn for a **verified** delegation or tool event, or it is drawn as decoration and never labelled as
+activity. The display shows task activity and concise user-facing summaries, never a claim to expose a
+model's private reasoning.
+
+**R-21 — Port by re-implementation, attribute what is owed.** APEX-UI is MIT, but two of its visual files are
+third-party community components whose upstream URLs its own `CREDITS.md` still carries as placeholders.
+HOPEFX therefore re-implements the described composition rather than copying those files, keeps the
+attribution it does owe, and never invents an author. HOPEFX's approved head, gold/charcoal tokens and
+workspace engine are the identity and the layout — the reference supplies relationships, not replacements.
+
+**R-22 — The operational-workspace standard applies to every page.** A page's main content is controls, data
+and results; prose is a caption, not the page. A route carries one job — a route holding five other pages
+stacked inside it is split, with nothing removed from the product (Directive C): the rest becomes a real
+route, a panel the reader opens deliberately, or a link that says where it goes. Measured by the
+operating-page test: "left the page without saying so" and "stayed and did nothing at all" are both defects.
+
+**R-23 — Prototype before replacing a production surface.** The repository's prototype-review rule is not
+waived by a design reference. The composition is built in isolation with clearly marked fixtures, then proved
+on one real workflow end to end, before it replaces anything a user depends on.
+
 
 ## Where the policy is enforced in code
 
@@ -263,7 +299,7 @@ producing a number. Data that cannot be trusted is *reported*, not hidden.
 | The bus refuses out-of-scope calls and never runs a refused tool, in monitor mode too | `tests/unit/test_ai_tool_bus.py` (15) |
 | The runtime attributes calls to its department, not to the action | `tests/unit/test_orchestration_does_not_starve_or_reorder.py` |
 | The instrument catalogue, the allowlist and the UI agree — both directions | `tests/unit/test_symbol_catalogue.py` (9), `tests/unit/test_instrument_allowlist_agrees.py` (22) |
-| This policy is discoverable from the entry points and pins all five references | `tests/unit/test_the_reference_policy_is_wired.py` |
+| This policy is discoverable from the entry points and pins all **six** references, with the APEX-UI composition directive referenced from the standing directive and the entry points | `tests/unit/test_the_reference_policy_is_wired.py` |
 
 ## Deferred work under the feature freeze
 
@@ -288,3 +324,11 @@ queue, in priority order:
    animation to be correct. Assessed in `docs/ai/MANIMGX_REFERENCE_REVIEW_2026-10-16.md`; the official
    documentation site was outside this sandbox's egress allowlist, so the review rests on the pinned
    source and published package metadata.
+7. **REF-07 — APEX-UI composition for the AI Hub (owner-selected; authorization ≠ implementation).** The
+   owner selected the reference and its instruction is recorded in
+   `docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md`. **Nothing is built.** Order of work is
+   fixed by R-23: reconcile existing components → isolated prototype with labelled fixtures → one real
+   workflow end to end → replace descriptive cards with operational inspectors → accessibility and device
+   proof → measurements (targets reported separately from results). Blockers are measured rather than
+   assumed: HOPEFX installs no `three`/`@react-three/fiber`/`@react-three/postprocessing` (React itself is
+   already the compatible 19.2.6), and the two community files carry unresolved upstream provenance (R-21).
