@@ -32,6 +32,11 @@ const AISurfaceBanner: React.FC<AISurfaceBannerProps> = ({ surface, purpose }) =
     aria-label={`AI surface: ${surface}`}
     style={{
       display: 'flex',
+      // Wraps, because the route badge can be a sentence long: measured 2026-10-16 on
+      // /ai-chart, the "no model can answer" notice took its full intrinsic width and
+      // squeezed the purpose line into a one-word-per-line column ~30px wide. A banner
+      // that cannot wrap will always sacrifice the identity text it exists to show.
+      flexWrap: 'wrap',
       alignItems: 'center',
       gap: 10,
       padding: '10px 14px',
@@ -60,7 +65,7 @@ const AISurfaceBanner: React.FC<AISurfaceBannerProps> = ({ surface, purpose }) =
     >
       AI
     </span>
-    <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 240px' }}>
       <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 800 }}>{surface}</strong>
       <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)' }}>{purpose}</span>
     </span>

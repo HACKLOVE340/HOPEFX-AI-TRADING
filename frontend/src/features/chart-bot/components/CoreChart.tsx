@@ -30,6 +30,7 @@ import { useChartBotStore } from '../store/chart-bot-store';
 import { useOHLCV } from '../hooks/useChartData';
 import { useTradeableSymbols } from '../../../hooks/useTradeableSymbols';
 import { ohlcvLimitFor } from '../services/chart-api';
+import { noDataReason, type OhlcvErrorLike } from '../utils/noDataReason';
 import { ema, bollinger, rsi } from '../utils/indicators';
 import { COLORS, CHART_DIMS } from '../utils/design-tokens';
 import { resolvePaint } from '../../../lib/tokenColor';
@@ -202,7 +203,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
     setIndicators((prev) => ({ ...prev, [k]: !prev[k] }));
   }, []);
 
-  const { data: bars, isLoading, isError } = useOHLCV(symbol, timeframe, ohlcvLimitFor(timeframe));
+  const { data: bars, isLoading, isError, error } = useOHLCV(symbol, timeframe, ohlcvLimitFor(timeframe));
 
   // The click handler is registered once, inside the chart-init effect. Anything
   // it reads from the closure is frozen at mount — which is how the analysis
@@ -645,9 +646,13 @@ const CoreChart: React.FC<CoreChartProps> = ({
         )}
         {noData && (
           <div style={styles.loadingOverlay}>
+            {/* The reason, classified — see utils/noDataReason.ts. The previous copy
+                told every reader to check their internet connection, including when the
+                server had answered `503 ohlcv_unavailable` because no feed is configured
+                on the deployment. That is a setting only an operator can change, and
+                blaming the reader hid it. */}
             <span style={styles.loadingText}>
-              No market data for {symbol} {timeframe} yet — fetching from the
-              live price layer. If this persists, check your internet connection.
+              {noDataReason(error as OhlcvErrorLike | null, symbol, timeframe).text}
             </span>
           </div>
         )}

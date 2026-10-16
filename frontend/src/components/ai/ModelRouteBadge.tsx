@@ -50,7 +50,18 @@ const ModelRouteBadge: React.FC = () => {
 
   if (!status.ready) {
     return (
-      <div role="status" style={{ fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+      <div
+        role="status"
+        style={{
+          fontSize: 'var(--fs-label)',
+          color: 'var(--warn)',
+          // The server's explanation can be several lines of instructions. Bounded and
+          // wrapping, so a long notice grows downward inside its own column instead of
+          // stealing the width from the banner's identity text beside it.
+          maxWidth: 'min(64ch, 100%)',
+          lineHeight: 1.45,
+        }}
+      >
         {`No AI model can answer right now. ${status.detail ?? ''}`.trim()}{' '}
         <Link to="/ai-core" style={{ color: 'var(--link)' }}>AI Core</Link>
       </div>
