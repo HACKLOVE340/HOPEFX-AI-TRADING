@@ -176,6 +176,22 @@ stacked inside it is split, with nothing removed from the product (Directive C):
 route, a panel the reader opens deliberately, or a link that says where it goes. Measured by the
 operating-page test: "left the page without saying so" and "stayed and did nothing at all" are both defects.
 
+**R-24 — A reference is the floor, not the target.** The owner's instruction is to study how the platform works
+and be *ahead* of it, so adopting a mechanism means measuring it and building the stronger version. A mechanism
+is only adopted when HOPEFX's version is better on a stated axis, and the comparison is written down:
+
+| APEX-UI's mechanism | What HOPEFX builds instead | Axis |
+|---|---|---|
+| `gold` is a **Boolean prop** that recolours one full-screen quad; the orb, status bar and panels keep their own hard-coded colours | one token layer (`--gold*`, `--ai-*`) that every layer reads, so a theme change is a data change, not a prop | theming |
+| the transport indicator is an `online`-style state passed in from outside | `transportLabel()` refuses `LIVE` until data has arrived, and the *reason* for an empty surface is a sentence derived from counters (`feedReceived/Applied/Dropped`, `chartReady`) | truthfulness |
+| `ReasoningWeb.jsx` draws an 18-row table hardcoded in the component; edges are composition | graph edges may only come from verified delegation/tool events with run IDs and scope (R-20) — no edge is drawn because a line of code says two things are related | evidence |
+| a demo completion cycle animates for ~8 seconds regardless of work | no demo behaviour in production; a job's progress comes from the job record, and an unknown total shows elapsed time and completed steps rather than a percentage bar | state |
+| a published page with no test, no probe and no measured frame budget | this repo's standard: failing-first regression, a browser proof run against the running build (`audit-2026-10/browser/*.mjs`), and figures that state what they measured | verification |
+| source limitations (no reduced-motion path across SVG/GPU, unscoped SVG ids, listeners without teardown) | those are repaired *while* adapting, and the repairs are the same list in §4C, not an afterthought | robustness |
+
+The consequence for the queue is explicit: the operating-page repairs are the work this reference unblocks, and
+a repair that merely looks like the reference has not met the standard.
+
 **R-23 — Prototype before replacing a production surface.** The repository's prototype-review rule is not
 waived by a design reference. The composition is built in isolation with clearly marked fixtures, then proved
 on one real workflow end to end, before it replaces anything a user depends on.

@@ -2895,3 +2895,38 @@ that leaves the platform — using the same method: measure the route with the c
 control where it is or make it say where it goes, then prove it in the browser with a targeted run. The
 `/nuclear` cluster itself is closed: both defects are repaired, both are proven, and F-218/F-215 remain open
 questions about market-data availability rather than about this page.
+
+
+### 0.31 2026-10-16 checkpoint (twenty-second) — the reference is the floor: a card that said LIVE proves nothing, and the policy now says what "ahead" means
+
+The owner's instruction was explicit: do not copy the platform, study how it works and be **ahead** of it.
+Two things came out of taking that literally.
+
+**1. The policy now states the standard for adopting a mechanism (R-24).** A mechanism is adopted only when
+HOPEFX's version is better on a stated axis, and the comparison is written into
+`docs/ai/REFERENCE_INTEGRATION_POLICY.md`: a Boolean gold prop versus a token layer every surface reads;
+an `online`-style state passed in versus `transportLabel()` refusing `LIVE` until data has arrived; an 18-row
+hardcoded constellation versus edges only from verified delegation events; a demo completion cycle versus no
+demo behaviour in production; a published page with no test versus a failing-first regression and a browser
+proof; source limitations repaired while adapting rather than after. The consequence for the queue is stated
+plainly: the operating-page repairs are the work this unblocks, and a repair that merely *looks* like the
+reference has not met the standard.
+
+**2. The next cluster was measured and one of its two readings was wrong.** `/geopolitical` was recorded as
+four undeclared departures and one dead control. Measuring it directly: the dead control is the group
+selector's **default tab** (`Crisis Zones`) — clicking it changing nothing is correct behaviour, which is what
+the census classifier is for and why its output is a reading rather than a gate. The real defect sat in the
+same card: `WORLD MONITOR  ● LIVE`, literal text, in every state, over a payload that carries only URLs the
+backend builds — no fetch time, no freshness, no confirmation that worldmonitor.app answers — while the page
+in the same file already rendered "backend could not reach worldmonitor.app". It now derives from the frame's
+own load event with an 8 s stall timer, the base style no longer pulses permanently, the group selector and
+layer toggles announce their state, and every external door says "(opens in a new tab)" to a screen reader.
+
+Evidence, all measured against the running build: `audit-2026-10/browser/world-monitor-card-proof.mjs`
+**4/4** (`/home/user/live-evidence/geopolitical-world-monitor-proof.json`), the card's test **4 passed**,
+`npx tsc --noEmit` rc=0, eslint rc=0, `npm run build` rc=0. Committed and pushed with the `/nuclear` repair;
+remote HEAD verified equal to local.
+
+**Next:** the census's remaining clusters (`/trade` 3, `/orders` 3 no-visible-result, `/positions/:id` 2), each
+measured with the control-level probe and proved with its own targeted browser run. F-218 and F-215 (no
+market-data source on this deployment) stay open as *availability* questions, not page defects.

@@ -10,7 +10,7 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { RelatedPages } from '../components';
 import { Ban, BarChart3, Calendar, CalendarDays, Circle, CloudLightning, Flag, Flame, Fuel, Globe, Globe2, Hand, Landmark, LineChart, Link2, MapIcon, Medal, Microscope, Mountain, Newspaper, Plug, Radiation, Radio, Server, Shield, Ship, Swords, Waves, Zap } from 'lucide-react';
@@ -103,6 +103,7 @@ const LayerSelector = memo(({ allLayers, active, onChange }: LayerSelectorProps)
             color: on ? color : 'var(--text-faint)',
           }}
           onClick={() => onChange(layer)}
+          aria-pressed={on}
           title={`Toggle ${layer} layer`}
         >
           <span>{(() => { const Icon = LAYER_ICONS[layer] ?? Circle; return <Icon size="1em" aria-hidden />; })()}</span>
@@ -119,6 +120,15 @@ interface WorldMonitorSectionProps {
   data: WorldMonitorViews;
 }
 
+/**
+ * Visually hidden, for facts only a screen reader needs to hear — the platform had no such utility, and
+ * "opens in a new tab" is the kind of thing sighted readers infer from the ↗ and everyone else has to be told.
+ */
+const hidden: React.CSSProperties = {
+  position: 'absolute', width: 1, height: 1, padding: 0, margin: -1,
+  overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
+};
+
 const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
   const [tabGroup, setTabGroup] = useState<TabGroup>('crisis');
   const [activeCrisis, setActiveCrisis] = useState<string>(
@@ -131,6 +141,17 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
   const [activeLayers, setActiveLayers] = useState<Set<string>>(
     () => new Set(data.available_layers ?? []),
   );
+
+  /**
+   * Whether the embedded map is actually on screen.
+   *
+   * This card used to print `● LIVE` beside WORLD MONITOR no matter what. Nothing in the payload supports
+   * that claim: it carries URLs the backend builds, no fetch time, no freshness, no confirmation that
+   * worldmonitor.app is reachable — and the page already had a state for "backend could not reach it". So
+   * the label now derives from the frame's own load event, and when the embed never loads the reader is told
+   * that instead of being shown a live-looking map that is not there.
+   */
+  const [mapStatus, setMapStatus] = useState<'loading' | 'loaded' | 'stalled'>('loading');
 
   const toggleLayer = (layer: string) => {
     setActiveLayers((prev) => {
@@ -153,6 +174,15 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
     return baseUrl.replace(/layers=[^&]*/i, `layers=${layerStr}`);
   }, [baseUrl, activeLayers]);
 
+  useEffect(() => {
+    setMapStatus('loading');
+    // A third-party frame that is blocked or unreachable may never fire `load`, so the timer is what turns
+    // silence into a state the reader can see. Eight seconds is long enough for a slow embed, short enough
+    // that a blocked one is not left looking live.
+    const timer = setTimeout(() => setMapStatus((state) => (state === 'loading' ? 'stalled' : state)), 8000);
+    return () => clearTimeout(timer);
+  }, [iframeUrl]);
+
   const crisisKeys = Object.keys(data.crisis_views ?? {});
   const regionKeys = Object.keys(data.all_region_views ?? {});
   const goldKeys = Object.keys(data.gold_relevant_views ?? {});
@@ -169,9 +199,26 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
       {/* ── Header ── */}
       <div style={s.wmHeader}>
         <div style={s.wmTitleRow}>
-          <span style={s.wmTitle}>WORLD MONITOR  <span style={s.liveDot}>● LIVE</span></span>
+          <span style={s.wmTitle}>WORLD MONITOR{' '}
+            <span
+              role="status"
+              style={{
+                ...s.liveDot,
+                // Only the frame's own load event moves this, and `loaded` claims no more than it can see.
+                color: mapStatus === 'loaded' ? 'var(--text-dim)'
+                  : mapStatus === 'stalled' ? 'var(--warn)'
+                  : 'var(--text-faint)',
+                animation: mapStatus === 'loading' ? 'hk-pulse 2s infinite' : 'none',
+              }}
+              title="Rendered by worldmonitor.app. This page cannot see whether that site's data is current."
+            >
+              {mapStatus === 'loaded' ? 'EMBEDDED · MAP LOADED'
+                : mapStatus === 'stalled' ? 'EMBED NOT LOADING — open it directly'
+                : 'LOADING MAP…'}
+            </span>
+          </span>
           <a href={data.base_url} target="_blank" rel="noopener noreferrer" style={s.wmExtLink}>
-            ↗ worldmonitor.app
+            ↗ worldmonitor.app<span style={hidden}> (opens in a new tab)</span>
           </a>
         </div>
         <p style={s.wmSubtitle}>
@@ -185,6 +232,7 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
           <button
             key={g}
             style={{ ...s.groupBtn, ...(tabGroup === g ? s.groupBtnActive : {}) }}
+            aria-pressed={tabGroup === g}
             onClick={() => setTabGroup(g)}
           >
             {g === 'crisis' ? <><Flame size="1em" aria-hidden /> Crisis Zones</> : g === 'regions' ? <><Globe size="1em" aria-hidden /> All Regions</> : <><Medal size="1em" aria-hidden /> Gold Intel</>}
@@ -228,8 +276,9 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
         <iframe
           key={iframeUrl}
           src={iframeUrl}
+          onLoad={() => setMapStatus('loaded')}
           style={s.iframe}
-          title="World Monitor — Live Geopolitical Intelligence"
+          title="World Monitor — Geopolitical Intelligence (embedded from worldmonitor.app)"
           sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
           loading="lazy"
           referrerPolicy="no-referrer"
@@ -264,13 +313,13 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
       <div style={s.openRow}>
         <span style={s.sectionLabel}>OPEN IN NEW TAB →</span>
         <a href={iframeUrl} target="_blank" rel="noopener noreferrer" style={s.openBtn}>
-          Current View ↗
+          Current View ↗<span style={hidden}> (opens in a new tab)</span>
         </a>
         <a href={data.full_global_url} target="_blank" rel="noopener noreferrer" style={s.openBtn}>
-          Full Global ↗
+          Full Global ↗<span style={hidden}> (opens in a new tab)</span>
         </a>
         <a href={data.base_url} target="_blank" rel="noopener noreferrer" style={s.openBtn}>
-          WorldMonitor ↗
+          WorldMonitor ↗<span style={hidden}> (opens in a new tab)</span>
         </a>
       </div>
     </div>
@@ -432,7 +481,9 @@ const s: Record<string, React.CSSProperties> = {
   wmHeader: { display: 'flex', flexDirection: 'column', gap: 4 },
   wmTitleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
   wmTitle: { fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)' },
-  liveDot: { color: 'var(--gain)', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'hk-pulse 2s infinite' },
+  // No animation here: the pulse belongs to `loading` only. A base style that always pulses is the same
+  // defect as a label that always says LIVE — motion claiming an event that has not happened.
+  liveDot: { color: 'var(--gain)', fontSize: 'var(--fs-micro)', letterSpacing: 1 },
   wmSubtitle: { margin: 0, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' },
   wmExtLink: { fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' },
 
