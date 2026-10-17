@@ -12,6 +12,8 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { DataTable, type Column } from '../components/DataTable';
 import { Badge, type BadgeVariant } from '../components/Badge';
 import { Modal } from '../components/Modal';
@@ -354,6 +356,16 @@ const SubAccounts: React.FC = () => {
   const memberCols = buildMemberCols(handleRoleChange, handleRemoveMember);
   const currentMembers = selectedTeam?.members ?? [];
 
+  // The two reads behind the tables: the sub-accounts and the teams they belong to.
+  const board = useLiveBoard({
+    id: 'sub-accounts',
+    title: 'Accounts board',
+    sources: [
+      { id: 'accounts', label: 'Sub-accounts', endpoint: '/api/accounts/sub-accounts' },
+      { id: 'teams', label: 'Teams', endpoint: '/api/accounts/teams' },
+    ],
+  });
+
   return (
     <PageShell width="wide"
         title="Sub-Accounts & Teams"
@@ -370,6 +382,7 @@ const SubAccounts: React.FC = () => {
         }
     >
 
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="sub-accounts-workspace" height={210} /></div>
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} style={{ marginBottom: 16 }} />}
 
       {/* Summary metrics */}

@@ -4166,3 +4166,20 @@ is a failure with the ledger's sentence.
 `3/3`, `/observability` ink 268 `3/3`, `/tca` ink 250 `3/3` (`200 · 107 ms · 2 bytes`),
 `/copy-trading` ink 148 `2/2` (`200 · 399 ms · 2 bytes`); each drills to **L5**, each stays on its
 route. Full suite for this checkpoint is recorded with the commit.
+
+### 0.68 2026-10-17 checkpoint (fifty-eighth) — the console, the academy and the desk's books
+
+Four pages that read real endpoints and offered nothing behind the numbers now mount `useLiveBoard`:
+`/academy` (tutorial catalogue, and the open episode claimed by **prefix**), `/prop-firm` (challenge
+status, history, breach alerts, daily statistics), `/admin` (platform overview, the last eight audit
+events, alerts, maintenance state) and `/sub-accounts` (sub-accounts, teams).
+
+Two honesty points the boards make visible: `/prop-firm` builds three of its four reads as queries
+gated on the active tab, so on first paint they say *"not asked on this surface yet"* rather than
+rendering as empty; and on `/admin` a **refused** alerts read is now distinct from *"no alerts"* —
+the distinction the console exists to make.
+
+**Proof.** `live-board-proof.mjs` **80/80** across **nineteen** routes — `/academy` ink 236 `2/2`,
+`/prop-firm` ink 301 `3/4`, `/admin` ink 276 `4/4`, `/sub-accounts` ink 319 `2/2`
+(`200 · 678 ms · 39 bytes`), each drilling to **L5** and staying on its route. Full suite for this
+checkpoint is recorded with the commit.

@@ -71,3 +71,8 @@ live-board-proof.mjs (fourth run)  64/64 checks passed (adds /transparency, /obs
                                         /copy-trading — fifteen routes in the sweep)
 
 192 checks, 0 failures across the twenty-four scripts.
+
+live-board-proof.mjs (fifth run)   80/80 checks passed (adds /academy, /prop-firm, /admin,
+                                        /sub-accounts — nineteen routes in the sweep)
+
+208 checks, 0 failures across the twenty-four scripts.

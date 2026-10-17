@@ -156,6 +156,10 @@ const targets = [
   { route: "/observability", test: "observability-workspace", first: "Metrics", ex: "/api/observability/metrics" },
   { route: "/tca",           test: "tca-workspace",           first: "Report", ex: "/api/tca/report" },
   { route: "/copy-trading",  test: "copy-trading-workspace",  first: "Leaders", ex: "/api/leaderboard" },
+  { route: "/academy",       test: "academy-workspace",       first: "Tutorial catalogue", ex: "/api/tutorials" },
+  { route: "/prop-firm",     test: "prop-firm-workspace",     first: "Challenge status", ex: "/api/risk/prop-firm-status" },
+  { route: "/admin",         test: "admin-workspace",         first: "Platform overview", ex: "/api/admin/overview" },
+  { route: "/sub-accounts",  test: "sub-accounts-workspace",  first: "Sub-accounts", ex: "/api/accounts/sub-accounts" },
   { route: "/privacy",       test: "privacy-workspace",       first: "This session", ex: "/api/auth/me" },
   { route: "/mobile",        test: "mobile-workspace",        first: "Pairing config", ex: "/api/mobile/config" },
 ];

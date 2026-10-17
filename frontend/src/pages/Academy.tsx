@@ -17,6 +17,8 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, BookOpen, Clapperboard, GraduationCap, Lock, Play } from 'lucide-react';
@@ -430,6 +432,17 @@ const Academy: React.FC = () => {
   // Readable today, on this plan: the written lessons behind the videos.
   const lessonCount    = episodes.filter((e) => !e.locked && e.has_lesson).length;
 
+  // The two reads this page makes: the tutorial catalogue, and the episode that is open. The
+  // board opens what the page holds — a failed catalogue is a failure, not an empty course list.
+  const board = useLiveBoard({
+    id: 'academy',
+    title: 'Course board',
+    sources: [
+      { id: 'tutorials', label: 'Tutorial catalogue', endpoint: '/api/tutorials' },
+      { id: 'episode', label: 'Open episode', endpoint: '/api/tutorials/{episode}', prefix: '/api/tutorials/' },
+    ],
+  });
+
   return (
     <PageShell
       // The graduation cap was in the title AND in `icon`. One of them is the
@@ -449,6 +462,7 @@ const Academy: React.FC = () => {
         </span>
       }
     >
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="academy-workspace" height={190} /></div>
       <div style={{ flex: 1, minHeight: 0 }}>
         {loading ? (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>

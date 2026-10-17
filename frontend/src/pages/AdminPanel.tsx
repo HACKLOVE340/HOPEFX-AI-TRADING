@@ -19,6 +19,8 @@ import { useNavigate } from 'react-router-dom';
 import { api, superadminApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { Spinner } from '../components/Spinner';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { AlertTriangle, Check, CircleDot, RadioTower, Search, Settings, Shield, Stethoscope, Tag, Wrench, Zap } from 'lucide-react';
@@ -377,6 +379,20 @@ const AdminPanel: React.FC = () => {
     padding: '12px 20px', borderBottom: '1px solid var(--hairline)', fontSize: 13,
   };
 
+  // What this console read, as records: the overview, the last eight audit events, the alerts and
+  // the maintenance state. A refused read here is the difference between "no alerts" and "the
+  // alerts endpoint did not answer".
+  const board = useLiveBoard({
+    id: 'admin',
+    title: 'Admin board',
+    sources: [
+      { id: 'overview', label: 'Platform overview', endpoint: '/api/admin/overview' },
+      { id: 'audit', label: 'Audit events', endpoint: '/api/admin/audit-log' },
+      { id: 'alerts', label: 'Admin alerts', endpoint: '/api/admin/alerts' },
+      { id: 'system', label: 'Maintenance state', endpoint: '/api/admin/settings/system' },
+    ],
+  });
+
   return (
     <PageShell width="wide"
         title="Admin Panel"
@@ -391,6 +407,7 @@ const AdminPanel: React.FC = () => {
         }
     >
 
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="admin-workspace" height={210} /></div>
       {error && <div style={{ padding: '0 24px 16px' }}><ErrorBanner message={error} /></div>}
 
       {loading && !overview ? (

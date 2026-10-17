@@ -9,6 +9,8 @@
 
 import { AlertTriangle, Bot, Calendar, ChartBar, Check, CheckCircle2, CircleX, ClipboardList, Shield, Siren, TrendingUp, Trophy, Zap } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { tokenColor } from '../lib/tokenColor';
 import { useNavigate } from 'react-router-dom';
@@ -272,6 +274,18 @@ const PropFirmTracker: React.FC = () => {
     { key: 'daily',   label: 'Daily',   icon: Calendar },
   ];
 
+  // The four prop-firm reads behind the cards: status, history, breach alerts and daily stats.
+  const board = useLiveBoard({
+    id: 'prop-firm',
+    title: 'Prop-firm board',
+    sources: [
+      { id: 'status', label: 'Challenge status', endpoint: '/api/risk/prop-firm-status' },
+      { id: 'history', label: 'Trade history', endpoint: '/api/risk/prop-firm/history' },
+      { id: 'alerts', label: 'Breach alerts', endpoint: '/api/risk/prop-firm/breach-alerts' },
+      { id: 'daily', label: 'Daily statistics', endpoint: '/api/risk/prop-firm/daily-stats' },
+    ],
+  });
+
   return (
     <PageShell
       title="Prop Firm Challenge Tracker"
@@ -300,6 +314,7 @@ const PropFirmTracker: React.FC = () => {
       }
     >
 
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="prop-firm-workspace" height={210} /></div>
       {/* ── History Tab ── */}
       {activeTab === 'history' && (
         <div style={s.progressCard}>
