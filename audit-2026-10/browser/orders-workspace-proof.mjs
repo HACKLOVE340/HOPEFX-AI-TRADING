@@ -66,16 +66,26 @@ check("O1 the workspace draws the book and names its own counts",
   Boolean(ink.found) && ink.ink > 50 && ink.label.startsWith(label),
   `canvas ${ink.found ? `ink ${ink.ink}` : "absent"}; aria-label "${(ink.label || "").slice(0, 80)}"`);
 
-// Open the REFUSAL specifically. The list is ordered newest first, and the newer permits came from
-// attempts that died after the gates — opening "the first row" would test a different record on
-// every run, which is how a proof starts passing for the wrong reason.
-const firstRow = await page.evaluate(() => {
+// Choose the record BEFORE clicking: the refusal whose run contains a kill_switch gate. The list is
+// newest first and new refusals arrive every time any proof places an order, so "the first refusal"
+// is a different record on every run — which is how a proof starts passing for the wrong reason.
+// `kill_switch` runs on EVERY order (usually permitting), so "has a kill_switch gate" is true of every
+// run. The record to read is the one killed BY it: refused_by is the refusing gate.
+const target = (decisionsPayload?.decisions ?? []).find(
+  (d) => String(d.outcome) === "refused" && String(d.refused_by) === "kill_switch",
+);
+const targetRefuser = "kill_switch";
+const targetReason = ((target?.gates ?? []).find((g) => g.gate === "kill_switch")?.reason ?? "").slice(0, 60);
+
+const firstRow = await page.evaluate((refuser) => {
   const section = document.querySelector("section[aria-label='Order book — spatial record view']");
-  const btn = Array.from(section?.querySelectorAll("ul li > button") ?? []).find((b) => /Refused by/.test(b.textContent || ""));
+  const btn = Array.from(section?.querySelectorAll("ul li > button") ?? []).find((b) =>
+    (b.textContent || "").includes(`Refused by ${refuser}`),
+  );
   const text = btn?.textContent?.trim() ?? null;
   btn?.click();
   return text;
-});
+}, targetRefuser);
 await sleep(700);
 
 const level = (await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "))).match(/L(\d+)\/(\d+)/);
@@ -107,15 +117,16 @@ const deepest = requestClicked && payloadClicked && fieldClicked;
 
 const body = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "));
 const deepLevel = body.match(/L(\d+)\/(\d+)/);
-const refusal = decisions.find((d) => String(d.outcome) === "refused");
-const hash = (refusal?.inputs_hash ?? "").slice(0, 12);
+// The hash must be the one belonging to the record actually being read, not to whichever refusal
+// happens to sort first.
+const hash = (target?.inputs_hash ?? "").slice(0, 12);
 check("O3 the drill reaches the request and the payload behind it",
   gateClicked && deepest && deepLevel?.[1] === deepLevel?.[2] && /as recorded|inputs_hash/.test(body),
   `kill_switch: ${gateClicked} · request: ${requestClicked} · payload: ${payloadClicked} · field: ${fieldClicked} · L${deepLevel?.[1]}/${deepLevel?.[2]}`);
 check("O4 the deepest level carries the run's own hash, not a paraphrase", Boolean(hash) && body.includes(hash), `looking for ${hash}…`);
 check("O5 the gate's own words survive the drill",
-  /Trading halted|kill switch active/i.test(requestBody),
-  (requestBody.match(/Trading halted[^.]{0,80}/i) || ["(not found)"])[0]);
+  Boolean(targetReason) && requestBody.includes(targetReason.slice(0, 40)),
+  targetReason ? `the ledger's own sentence: "${targetReason}…"` : "no kill_switch refusal in the ledger to read");
 
 const strip = await page.evaluate(() => {
   const s = document.querySelector("section[aria-label='Order book — spatial record view']");
