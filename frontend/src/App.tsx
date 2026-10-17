@@ -629,13 +629,12 @@ const AppShell: React.FC = () => {
             <Route path="/ai-chart-dashboard" element={wrap(gated('ai-chart',     <AIChartDashboard />))} />
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
-            {/* /trading kept as alias for backward compat */}
-            {/* `/trading` is answered with a charting page one line above, under a URL that
-                names the trading surface. `/trade` is that surface — the paper trading
-                terminal, reachable on the free tier — so the alias points there. The
-                charting alias keeps its own name at `/ai-charts`. (F-39) */}
-            <Route path="/trading"            element={<Navigate to="/trade" replace />} />
-            <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
+            {/* `/trading` names the trading surface, so it serves it here rather than
+                redirecting: a redirect rewrites the URL the reader arrived at and drops the
+                back-button entry. Same element as `/trade` — the paper-trading terminal — so
+                there is one implementation and no second ticket. F-39 stands: a trading
+                request is answered with the trading surface, never with a chart. */}
+            <Route path="/trading"            element={wrap(gated('trade',        <Trade />))} />            <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
 

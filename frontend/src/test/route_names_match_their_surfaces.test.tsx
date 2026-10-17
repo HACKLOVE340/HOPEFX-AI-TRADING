@@ -6,8 +6,8 @@
  *     /backtest → /ai-strategy    a backtesting request answered with strategy generation
  *     /trading  → /ai-chart       a trading request answered with a chart page
  *
- * Both are fixed in `App.tsx` (`/backtest` renders the Backtest page, `/trading` reaches the
- * paper-trading terminal). The second half of the fix is the one that is easy to lose again:
+ * Both are fixed in `App.tsx` (`/backtest` renders the Backtest page, `/trading` renders the
+ * paper-trading terminal in place — same element as `/trade`, no redirect). The second half of the fix is the one that is easy to lose again:
  * the page's subscription gate and the API's own plan requirement have to name the same tier.
  * `frontend/src/lib/subscription.ts` is a UI convenience — anyone can set the store's plan in
  * devtools — so the gate that counts is the one on the server. A page gated at one tier while
@@ -42,8 +42,14 @@ describe('route names and the surfaces behind them', () => {
     expect(line).not.toContain('ai-strategy');
   });
 
-  it('sends /trading to the trading surface, and leaves the charting alias named as one', () => {
-    expect(routeLine('/trading')).toContain('to="/trade"');
+  it('serves /trading with the trading surface in place, and leaves the charting alias as one', () => {
+    // Replacement decision (2026-10-17): the URL renders the terminal rather than redirecting to
+    // it. F-39's requirement was that /trading must not be answered with a chart page; rendering
+    // the same Trade element satisfies that without changing the URL a reader arrived at.
+    const line = routeLine('/trading');
+    expect(line).toContain('<Trade />');
+    expect(line).not.toContain('Navigate');
+    expect(line).not.toContain('ai-chart');
     expect(routeLine('/ai-charts')).toContain('to="/ai-chart"');
   });
 

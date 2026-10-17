@@ -3493,3 +3493,24 @@ new; seven files together **191 passed**; build clean. Screenshot reviewed at
 
 **Next.** `/trading` is still the literal redirect; the pinned test in
 `frontend/src/test/route_names_match_their_surfaces.test.tsx` must be reconciled before it is touched.
+
+### 0.46 2026-10-17 checkpoint (thirty-seventh) — /trading is the terminal, not a redirect
+
+`/trading` was the one route that was literally `<Navigate to="/trade" replace />` — the exact case
+the owner's "not a redirect" rule names. The URL a reader arrived at was rewritten, the history entry
+was replaced, and the census could not measure the page because it left before the first click.
+
+**The reconciliation.** The pinned test in `route_names_match_their_surfaces.test.tsx` was asserting
+the *implementation* (a `to="/trade"` redirect), not F-39's requirement (a trading request must never
+be answered with a chart page). `/trading` now **renders the same `Trade` element in place** — one
+implementation, no second ticket, no redirect. The test was rewritten with the replacement decision
+recorded in its body: it now asserts the route contains `<Trade />`, contains no `Navigate`, and no
+longer points at the chart alias. F-39 stands, and so does the owner's rule.
+
+**Proof.** `trading-in-place-proof.mjs` **3/3** — `/trading` and `/trade` produce the same h1
+("Trade"), the same subtitle ("Real-time execution — market, limit and stop orders") and both mount
+the `Order side` control; the URL stays `/trading` after load and after the page settles. Route test
+**5 passed**; build clean; screenshot at `live-evidence/trading-in-place.png`.
+
+**Next.** The census-worst pages: `/wallet` (7 undeclared departures), `/intelligence` (6), `/pnl` (6),
+`/replay` (6). Replay must be reconciled with issue #387 rather than duplicated.
