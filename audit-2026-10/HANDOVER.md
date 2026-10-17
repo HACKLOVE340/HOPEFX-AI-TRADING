@@ -4127,8 +4127,8 @@ both halves asserted rather than an exemption.
 
 **Proof.** `live-board-proof.mjs` **40/40** — L9 now runs on `/mobile` (ink 331, `2/2 answered`, L5,
 `200 · 68 ms · 730 bytes`, URL unchanged) and **M1** proves `/mobile-app` still serves the same page.
-Proof log: twenty-four scripts / 175 checks. Full suite for this checkpoint is recorded with the
-commit.
+Proof log: twenty-four scripts / 175 checks. Full suite at this checkpoint: **4 846 tests ·
+4 819 passed · 0 failed · 27 skipped** (rc 0).
 
 ### 0.66 2026-10-17 checkpoint (fifty-sixth) — the two analysis pages
 
@@ -4147,5 +4147,5 @@ have been opened.
 
 **Proof.** `live-board-proof.mjs` **48/48** across **eleven** routes — `/backtest` ink 214
 `3/3 answered`, drill L5; `/walk-forward` ink 121 `1/1 answered` (refused 404), drill L5,
-`404 · 16 ms · 78 bytes`, URL unchanged on both. Full suite for this checkpoint is recorded with the
-commit.
+`404 · 16 ms · 78 bytes`, URL unchanged on both. Full suite at this checkpoint: **4 846 tests ·
+4 819 passed · 0 failed · 27 skipped** (rc 0).
