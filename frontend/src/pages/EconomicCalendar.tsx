@@ -17,7 +17,7 @@
 
 import { AlertTriangle, BarChart3, Calendar, CalendarDays, Pause, Play, Zap } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { calendarApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
@@ -26,6 +26,8 @@ import { useStore, selectMacro } from '../store';
 import { MacroCalendar } from '../components/panels/MacroCalendar';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { StatusDot } from '../components/ui/StatusDot';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -252,6 +254,7 @@ const EconomicCalendar: React.FC = () => {
     }
   }, [filter]);
 
+
   const fetchAutoPause = useCallback(async () => {
     try {
       const res = await calendarApi.autoPause();
@@ -264,6 +267,36 @@ const EconomicCalendar: React.FC = () => {
 
   useEffect(() => { fetchEvents(); }, [fetchEvents]);
   useEffect(() => { fetchAutoPause(); }, [fetchAutoPause]);
+
+  // The board reads the same `events` this page renders and the auto-pause configuration the
+  // header shows — one request each, one answer, two views.
+  const board = useMemo<AutoBoardConfig>(() => ({
+    id: 'calendar',
+    title: 'Calendar board',
+    subtitle: filter === 'high' ? 'high-impact window' : 'next 168 hours',
+    sources: [
+      {
+        id: 'events',
+        label: filter === 'high' ? 'High impact' : 'Upcoming',
+        endpoint: filter === 'high' ? '/api/calendar/high-impact' : '/api/calendar/upcoming',
+        params: filter === 'high' ? undefined : { hours: 168 },
+        state: loading ? 'loading' : fetchErr ? 'error' : 'ready',
+        error: fetchErr,
+        payload: events,
+      },
+      {
+        id: 'auto-pause',
+        label: 'Auto-pause',
+        endpoint: '/api/calendar/auto-pause',
+        state: 'ready',
+        payload: autoPause,
+        note: autoPause.enabled
+          ? `pauses ${autoPause.minutes_before} min before ${autoPause.min_importance}+ events`
+          : 'off — no automatic pause is armed',
+      },
+    ],
+    reload: () => { void fetchEvents(); void fetchAutoPause(); },
+  }), [events, loading, fetchErr, filter, fetchEvents, autoPause, fetchAutoPause]);
 
   // Refresh countdown every 30s
   useEffect(() => {
@@ -332,6 +365,7 @@ const EconomicCalendar: React.FC = () => {
     >
       {/* Header */}
 
+      <PayloadWorkspace config={board} testId="calendar-workspace" height={260} />
 
       {/* Blackout banner */}
       {macro?.is_blackout && (

@@ -18,10 +18,14 @@ import { CrossLinkBar } from '../components';
 import { useQuery } from '@tanstack/react-query';
 import { GeopoliticalPanel } from '../features/chart-bot';
 import {
+  fetchGeopoliticalAssessment,
   fetchWorldMonitorViews,
   queryKeys,
+  type GeopoliticalAssessment,
   type WorldMonitorViews,
 } from '../features/chart-bot/services/chart-api';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import type { LucideIcon } from 'lucide-react';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -354,6 +358,40 @@ const GeopoliticalRiskPage: React.FC = () => {
     staleTime: 60 * 60 * 1000,
     retry: 1,
   });
+  // The panel beside this board already reads the assessment under this key; asking here is a
+  // cache hit, not a second request, so the board and the panel cannot disagree.
+  const assessment = useQuery<GeopoliticalAssessment>({
+    queryKey: queryKeys.geoAssessment(),
+    queryFn: fetchGeopoliticalAssessment,
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+
+  const board = useMemo<AutoBoardConfig>(() => ({
+    id: 'geo',
+    title: 'Geopolitical board',
+    subtitle: 'world monitor · assessment',
+    sources: [
+      {
+        id: 'world-monitor',
+        label: 'World monitor',
+        endpoint: '/api/news/geopolitical/world-monitor',
+        state: wmLoading ? 'loading' : wmError ? 'error' : 'ready',
+        error: wmError ? 'the world-monitor endpoint did not answer' : null,
+        payload: wmData,
+      },
+      {
+        id: 'assessment',
+        label: 'Assessment',
+        endpoint: '/api/news/geopolitical/assessment',
+        state: assessment.isLoading ? 'loading' : assessment.isError ? 'error' : 'ready',
+        error: assessment.isError ? 'the assessment endpoint did not answer' : null,
+        payload: assessment.data,
+        note: assessment.data ? `gold outlook ${assessment.data.gold_outlook} · ${assessment.data.active_conflicts} conflicts` : null,
+      },
+    ],
+    reload: () => { void assessment.refetch(); },
+  }), [wmData, wmLoading, wmError, assessment]);
 
   return (
     <PageShell width="wide"
@@ -390,6 +428,8 @@ const GeopoliticalRiskPage: React.FC = () => {
           </div>
         }
     >
+
+      <PayloadWorkspace config={board} testId="geopolitical-workspace" height={300} />
 
       <div style={s.grid}>
         <div style={s.leftCol}>

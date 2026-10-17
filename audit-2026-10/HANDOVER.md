@@ -3889,3 +3889,44 @@ recorded in the handover so the next session does not rediscover it.
 
 **Full suite after `/correlation`.** **4 763 tests · 4 736 passed · 0 failed · 27 skipped**, rc 0 —
 the fourteen new board tests plus the five F-189 guards are in that count.
+
+### 0.59 2026-10-17 checkpoint (forty-ninth) — the drill-down's structural ceiling is gone
+
+The owner's complaint was precise: *“a click the drill down … doesn’t drill down to the depth that I
+want.”* Rebuilding pages one at a time kept fixing it locally and never structurally, because the
+depth was bounded by the payload's shape — a source with four flat fields ended at level two. Every
+figure, though, arrived through a request whose method, path, parameters, status, duration and size
+are all known, and none of it was kept.
+
+**`hub/spatial/provenance.ts`** is a ring buffer of the last 160 exchanges, fed by one interceptor
+pair in `hooks/useApi.ts`. It records the method, path, **redacted** parameters, status, duration,
+bytes, request id, content type and the payload's *shape* (kind, top-level keys, count) — never a
+body, never a credential. A parameter named `token`, `api_key`, `secret`, `password`, `sig` or
+`signature` is stored as `•••`; the credential headers are counted and not copied. A test asserts
+the secret never appears in the record.
+
+**`exchangeDrill()`** turns that into five levels: exchange → request → parameter / response →
+body → field. Because the exchange is always there, **any** payload reaches at least five levels,
+and an empty one reaches four.
+
+**`hub/spatial/autoScene.ts` + `components/system/PayloadWorkspace.tsx`** remove the other
+bottleneck: a page now describes the endpoints it already reads — id, label, endpoint, state, error,
+payload — and gets the same scene-and-inspector surface every hand-built board has, with the
+exchange under each source. No new request is made; the page's own reads are the only ones.
+
+`payloadTree` also stopped conflating absence: an empty array now reads *“array · 0 entries — an
+empty answer, not a failure”* and its floor says so, where a null still means the source did not
+answer.
+
+Two routes mounted in this pass, both previously un-rebuilt:
+
+* **`/geopolitical`** — world monitor + assessment. `Assessment → key_events → 0 → title` = **L5/9**
+  ending on *“Russia–Ukraine war: ongoing large-scale armed conflict”*; the exchange under it
+  records `200 · 938 ms · 10016 bytes`.
+* **`/calendar`** — upcoming events + auto-pause (the configuration the header already shows).
+  `Upcoming → body → payload → record → title` = **L6/7**; exchange `200 · 58 ms · 266 bytes`.
+
+**Proof.** `auto-board-proof.mjs` **8/8**. Tests **12** new
+(`the_exchange_ledger_gives_every_board_depth.test.tsx`). Full suite **4 775 · 4 748 passed ·
+0 failed · 27 skipped**. tsc, eslint, build clean. Screenshots
+`live-evidence/geopolitical-workspace.png`, `live-evidence/calendar-workspace.png`.

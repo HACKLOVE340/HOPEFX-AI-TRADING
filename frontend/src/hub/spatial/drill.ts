@@ -185,22 +185,31 @@ export function payloadTree(label: string, value: unknown, id: string, depth = 0
       : [];
 
   if (entries.length === 0) {
+    // An empty collection is a real answer, and the sentence must say which one it is: an empty
+    // array (zero records), an empty object (the source sent no fields), or a null (no answer).
+    const emptyCollection = Array.isArray(value) || (typeof value === 'object' && value !== null);
+    const subtitle = emptyCollection
+      ? `${kind} · 0 ${kind === 'array' ? 'entries' : 'fields'} — an empty answer, not a failure`
+      : kind === 'null'
+        ? 'null — the source returned no value'
+        : `${kind} · ${String(value)}`;
     return {
       id,
       title: label,
-      subtitle: kind === 'null' ? 'null — the source returned no value' : `${kind} · ${String(value)}`,
+      subtitle,
       kind: 'value',
       measured: value !== null && value !== undefined,
       fields: [
         {
           key: 'value',
           label: 'value',
-          value: value === null || value === undefined ? null : String(value),
+          value: value === null || value === undefined ? null : emptyCollection ? `${kind} · 0` : String(value),
           mono: true,
         },
       ],
-      leafReason:
-        'The walk ends here: this is a value, not a collection. A null is the source not answering, not a zero.',
+      leafReason: emptyCollection
+        ? 'The collection is empty. Zero records is an answer; a failed read is a different record and is marked as one.'
+        : 'The walk ends here: this is a value, not a collection. A null is the source not answering, not a zero.',
     };
   }
 

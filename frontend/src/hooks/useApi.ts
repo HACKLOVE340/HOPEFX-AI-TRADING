@@ -7,6 +7,7 @@
 import axios, { type AxiosInstance } from 'axios';
 import { useStore } from '../store';
 import { getApiBase } from '../lib/utils';
+import { markExchangeEnd, markExchangeStart } from '../hub/spatial/provenance';
 import type { HubChatContext } from '../hub/chatContext';
 
 // `?? '/api'` here resolved an empty VITE_API_URL to '' rather than '/api',
@@ -193,6 +194,11 @@ api.interceptors.request.use(async (config) => {
     }
   }
 
+  // Provenance: every board can open the exchange that produced its numbers. The ledger keeps the
+  // method, path, redacted parameters, status, duration, size and payload shape — never a body and
+  // never a credential. See hub/spatial/provenance.ts.
+  markExchangeStart(config as unknown as { method?: string; url?: string; baseURL?: string; params?: unknown });
+
   return config;
 });
 
@@ -338,9 +344,22 @@ function _redirectToLogin(): void {
 }
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    markExchangeEnd(
+      res.config as unknown as { method?: string; url?: string; baseURL?: string; params?: unknown },
+      { status: res.status, data: res.data, headers: res.headers },
+      undefined,
+    );
+    return res;
+  },
   async (err) => {
     const original = err.config as typeof err.config & { _retried?: number; _csrfRetried?: boolean };
+    // Recorded before any retry below: a retry is a second exchange and must appear as one.
+    markExchangeEnd(
+      original as unknown as { method?: string; url?: string; baseURL?: string; params?: unknown },
+      err?.response ? { status: err.response.status, data: err.response.data, headers: err.response.headers } : undefined,
+      err,
+    );
     // Only attempt refresh on 401, once per request, and not for auth endpoints
     // themselves (login/refresh/logout) to avoid infinite loops.
     const isAuthEndpoint = original?.url?.includes('/auth/login') ||
