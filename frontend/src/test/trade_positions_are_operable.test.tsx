@@ -37,8 +37,17 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.closePosition.mockResolvedValue({ data: { status: 'success' } });
   api.closeAllPositions.mockResolvedValue({ data: {} });
-  useStore.setState({ positions: book(), account: { balance: 100_000, equity: 100_000 },
-    wsStatus: 'connected', feedStale: false, lastDataAt: Date.now() } as never);
+  // `selectFeedLive` also requires a live quote: missing price data is unknown, not healthy
+  // (S10-01). The fixture must satisfy the same contract the product documents, or the table
+  // correctly renders "can't confirm positions" and every flow below is untestable.
+  useStore.setState({
+    positions: book(),
+    account: { balance: 100_000, equity: 100_000 },
+    wsStatus: 'connected',
+    feedStale: false,
+    lastDataAt: Date.now(),
+    prices: { 'XAU/USD': { symbol: 'XAU/USD', bid: 2000, ask: 2000.5, mid: 2000.25, spread: 0.5, timestamp: Date.now(), change_pct: 0 } },
+  } as never);
 });
 
 describe('the trade blotter is operable in place', () => {

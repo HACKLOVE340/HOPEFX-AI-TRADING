@@ -51,8 +51,10 @@ describe('Replay keeps its existing work and failures on the page (F-35)', () =>
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('No replay sessions');
-    await user.click(screen.getByRole('button', { name: 'New replay session' }));
-    expect(screen.getByText('New Replay Session')).toBeVisible();
+    // The empty-state call to action is named for what it does, so it does not share an
+    // accessible name with the header's "+ New Session" or the form heading.
+    await user.click(screen.getByRole('button', { name: 'Create the first session' }));
+    expect(screen.getByRole('heading', { name: 'New Replay Session' })).toBeVisible();
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/replay');
     expect(replayApi.createSession).not.toHaveBeenCalled();
   });

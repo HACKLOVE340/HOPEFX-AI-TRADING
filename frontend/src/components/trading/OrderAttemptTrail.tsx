@@ -67,6 +67,7 @@ export const OrderAttemptTrail: React.FC<{ attempt: OrderAttempt | null }> = ({ 
 
   return (
     <section
+      role="alert"
       aria-label="What the platform did"
       style={{
         marginTop: 10,

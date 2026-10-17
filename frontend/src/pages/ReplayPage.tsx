@@ -524,7 +524,7 @@ const ReplayPage: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create a session to replay historical market data</div>
               <button type="button" onClick={() => setShowCreate(true)}
                 style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
-                <Rewind size="1em" aria-hidden /> New replay session
+                <Rewind size="1em" aria-hidden /> Create the first session
               </button>
             </div>
           )}

@@ -34,10 +34,21 @@ const retry: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-export const OrderBookWorkspace: React.FC<{ height?: number }> = ({ height = 500 }) => {
+export const OrderBookWorkspace: React.FC<{
+  height?: number;
+  /** The page's own rows. When supplied, this surface is a view of them, not a second reader. */
+  orders?: readonly ApiOrder[];
+  /** True while the page's first read is still in flight — an empty book is not a result yet. */
+  loading?: boolean;
+}> = ({ height = 500, orders: pageOrders, loading: pageLoading = false }) => {
+  const ownsRead = pageOrders === undefined;
+  // The page has already read this list. Fetching it a second time here made the board a second
+  // reader of the same endpoint — two requests, two chances to disagree, and a test double could
+  // not tell which call it was answering. When the page supplies its rows, the board uses them.
   const ordersQuery = useQuery<OrdersPayload>({
     queryKey: ['orders', 'workspace'],
     queryFn: async () => (await tradingApi.orders({ limit: 100 })).data,
+    enabled: ownsRead,
     staleTime: 15_000,
     refetchOnWindowFocus: false,
   });
@@ -50,7 +61,10 @@ export const OrderBookWorkspace: React.FC<{ height?: number }> = ({ height = 500
 
   const [recordKey, setRecordKey] = useState<string | null>(null);
 
-  const orders = useMemo<readonly ApiOrder[]>(() => ordersQuery.data?.orders ?? [], [ordersQuery.data]);
+  const orders = useMemo<readonly ApiOrder[]>(
+    () => pageOrders ?? ordersQuery.data?.orders ?? [],
+    [pageOrders, ordersQuery.data],
+  );
   const decisions = useMemo<readonly ApiDecision[]>(() => decisionsQuery.data?.decisions ?? [], [decisionsQuery.data]);
   const scene = useMemo(() => sceneFromOrders(orders, decisions), [orders, decisions]);
   const tree = useMemo(() => drillFromOrders(orders, decisions), [orders, decisions]);
@@ -67,7 +81,9 @@ export const OrderBookWorkspace: React.FC<{ height?: number }> = ({ height = 500
     return walk(tree, recordKey) ?? undefined;
   }, [tree, recordKey]);
 
-  if (ordersQuery.isLoading || decisionsQuery.isLoading) return <div style={box}>Reading the book and its decisions…</div>;
+  if (pageLoading || ordersQuery.isLoading || decisionsQuery.isLoading) {
+    return <div style={box}>Reading the book and its decisions…</div>;
+  }
 
   if (ordersQuery.isError || decisionsQuery.isError) {
     const refetch = () => {

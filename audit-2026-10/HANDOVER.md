@@ -3765,3 +3765,45 @@ Screenshot `live-evidence/control-room.png`.
 
 With it, today's browser run is **17 proofs, 88 checks, 0 failures** (the sixteen-proof artifact now
 names this one as the seventeenth).
+
+### 0.56 2026-10-17 checkpoint (forty-sixth) — the book reads one payload, and the suite is honest again
+
+The order book was a second reader. `OrderBookWorkspace` fetched `/api/trading/orders` at `limit:100`
+while `Orders.tsx` had already fetched the same endpoint at `limit:50&offset=page*50`; the board and
+the blotter were two answers to one question. Worse, the board rendered its own loading and failure
+states independently: before the page's first read it wrote "no orders", and after a failed read it
+still drew an empty book — the F6 shape this repository has a rule about ("could not load" is not
+"there is nothing there").
+
+The board now accepts the rows the page already holds (`orders`), plus `loading`. When the page has
+not finished its first read the board says **"Reading the book and its decisions…"**; when the page's
+read failed the section is not mounted at all, because an empty book would be a claim the page cannot
+make. Mounted standalone — the component's own contract — it still fetches, so nothing was removed
+(Directive C).
+
+The full suite is green for the first time since the orders commit: **4 742 tests, 4 715 passed,
+0 failed, 27 skipped**, rc 0. Getting there required repairing the verification layer, not the
+product, in four places:
+
+* `orders_truthful_state` and `wp10_saved_views_on_the_orders_blotter` rendered `Orders` with no
+  `QueryClientProvider` — the provider the application always mounts. They died with *"No QueryClient
+  set"* at the board, not at any assertion.
+* `trade_positions_are_operable` set `wsStatus:'connected'` and omitted `prices['XAU/USD']`.
+  `selectFeedLive` therefore returned **false** — correctly: missing price data is unknown, not
+  healthy (S10-01) — and `PositionsTable` **correctly** refused to confirm positions. The fixture
+  contradicted the contract; every downstream flow was untestable until it carried a quote.
+* `pages_enterprise_new` and `replay_empty_state_and_failures` both tripped over two elements named
+  "New replay session": the empty-state button and the form heading. The empty state now says
+  **"Create the first session"**, which is also the better label; the tests query the heading by role.
+* The acknowledgement trail is `role="alert"`. It is the one statement of what the platform did with
+  an order, so a screen reader should hear it; the test that asks for it was asking for the right
+  thing.
+
+Baseline evidence, so this is not called a regression: a worktree at `78b71f0a3~1` reproduced
+**55 passed / 14 failed** across the same five files, and `pages_enterprise_new` failed there for the
+same duplicate-name reason. The 14 failures were already in the tree; the orders commit added the
+`QueryClient` ones.
+
+Proof after the change: `orders-workspace-proof.mjs` **6/6** (0 orders, 28 decisions, 8 refusals,
+walk to L6/6) and `replay-workspace-proof.mjs` **5/5** (2 sessions, create 2→3, delete 3→2). Build
+rc 0; tsc and eslint clean.

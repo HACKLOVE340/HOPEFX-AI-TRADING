@@ -29,7 +29,7 @@
  * disagree. The prototype's blotter carries no Type/Filled columns; those
  * cells live behind Inspect on the order detail page.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ClipboardList, Filter, RefreshCw, XCircle } from 'lucide-react';
 import { api, tradingApi } from '../hooks/useApi';
@@ -104,10 +104,18 @@ const Orders: React.FC = () => {
   const [tab, setTab] = useState<Status | 'all'>('all');
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<OrderRow[]>([]);
+  // The board reads the same rows the blotter shows; it is a view, not a second reader.
+  const boardOrders = useMemo(
+    () => rows.map((row) => ({ ...row, symbol: row.symbol ?? '—' })),
+    [rows],
+  );
   const [counts, setCounts] = useState<{ count: number; total: number | null; unfiltered: number | null } | null>(null);
   const [appliedFilters, setAppliedFilters] = useState<Record<string, string>>({});
   const [scopeView, setScopeView] = useState<{ id: string; name: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  // Distinct from `loading`: true once a first read has finished either way. The board is hidden
+  // on failure, so "loaded" never gets read as "the book is empty".
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState('Account-scoped trading orders endpoint');
 
@@ -171,6 +179,7 @@ const Orders: React.FC = () => {
       setCounts(null);
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [page, tab, symbol, side, appliedView]);
 
@@ -387,15 +396,17 @@ const Orders: React.FC = () => {
 
       {/* The book as records, above the blotter: what is working, what was refused, and the
           gate that decided it. The table below stays the scanner; this is the inspection. */}
+      {!error && (
       <section aria-label="Order book — spatial record view" className="mb-block rounded-md2 border border-edge bg-surface">
         <header className="flex flex-wrap items-baseline justify-between gap-s1 border-b border-hairline px-card py-row">
           <h2 className="text-title font-bold text-strong">Order book — spatial record view</h2>
           <span className="text-label text-dim">order → decision → gate → the request it decided against</span>
         </header>
         <div className="p-card">
-          <OrderBookWorkspace height={500} />
+          <OrderBookWorkspace height={500} orders={boardOrders} loading={!loaded} />
         </div>
       </section>
+      )}
 
       <SavedViewsBar
         resource="orders"

@@ -23,6 +23,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 
 const ordersMock = vi.fn();
@@ -32,7 +33,10 @@ const apiPatch = vi.fn();
 const apiDelete = vi.fn();
 
 vi.mock('../hooks/useApi', () => ({
-  tradingApi: { orders: (params: unknown) => ordersMock(params) },
+  tradingApi: {
+    orders: (params: unknown) => ordersMock(params),
+    riskDecisions: () => Promise.resolve({ data: { decisions: [] } }),
+  },
   api: {
     get: (url: string, cfg?: unknown) => apiGet(url, cfg),
     post: (url: string, body?: unknown) => apiPost(url, body),
@@ -97,10 +101,15 @@ const view = (over: Record<string, unknown> = {}) => ({
 const httpError = (status: number, detail: string) => ({ response: { status, data: { detail } } });
 
 function renderPage() {
+  // The page now carries the order-book board, which reads through react-query. The app always
+  // mounts a provider; the test must give the page the same data layer it has in production.
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
-    <MemoryRouter>
-      <Orders />
-    </MemoryRouter>,
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <Orders />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
