@@ -1672,6 +1672,8 @@ export const watchlistApi = {
   deleteAlert: (id: string)          => api.delete(`/alerts/${encodeURIComponent(id)}`),
   pauseAlert:  (id: string)          => api.post(`/alerts/${encodeURIComponent(id)}/pause`),
   resumeAlert: (id: string)          => api.post(`/alerts/${encodeURIComponent(id)}/resume`),
+  /** Firings the alert engine recorded. Each names the `alert_id` that fired. */
+  triggers: (limit = 50)            => api.get('/alerts/history/triggers', { params: { limit } }),
   add:     (symbol: string)          => api.post(`/watchlist/${encodeURIComponent(symbol)}`),
   remove:  (symbol: string)          => api.delete(`/watchlist/${encodeURIComponent(symbol)}`),
   prices:  ()                        => api.get('/watchlist/prices'),

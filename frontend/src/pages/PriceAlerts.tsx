@@ -13,6 +13,8 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
+import { Section } from '../components';
+import { AlertsWorkspace } from '../components/system/AlertsWorkspace';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../hooks/useApi';
@@ -22,6 +24,10 @@ import { LiveFeedNotice } from '../components/ui/LiveFeedNotice';
 import { extractApiError, toSlashSymbol } from '../lib/utils';
 import { AlertTriangle, Bell, Eye, Pause, Trash2, X, Zap } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
+
+/** The board above listens for this; the page's own list is local state. */
+const ANNOUNCE = 'hopefx:alerts-changed';
+const announce = () => window.dispatchEvent(new Event(ANNOUNCE));
 
 interface AlertCondition {
   type: string;
@@ -167,6 +173,7 @@ const PriceAlerts: React.FC = () => {
       setShowForm(false);
       setForm({ name: '', symbol: 'XAUUSD', condition_type: 'price_above', threshold: '', channels: ['discord'], priority: 'high' });
       await fetchAlerts();
+      announce();
     } catch (e: unknown) {
       setError(extractApiError(e, 'Failed to create alert'));
     }
@@ -178,6 +185,7 @@ const PriceAlerts: React.FC = () => {
     try {
       await api.delete(`/alerts/${id}`);
       setAlerts((prev) => prev.filter((a) => a.id !== id));
+      announce();
     } catch (err: unknown) {
       setActionErr(extractApiError(err, 'Failed to delete alert.'));
     }
@@ -189,6 +197,7 @@ const PriceAlerts: React.FC = () => {
     try {
       await api.post(`/alerts/${alert.id}/${action}`);
       await fetchAlerts();
+      announce();
     } catch (err: unknown) {
       setActionErr(extractApiError(err, `Failed to ${action} alert.`));
     }
@@ -210,6 +219,15 @@ const PriceAlerts: React.FC = () => {
         </button></>}
     >
 
+
+      {/* The board works in place: a rule opens to its conditions, its firings and the payload;
+          pause, resume and delete act where the record is read. The form and list below stay. */}
+      <Section
+        title="Alert board"
+        description="Every rule is a mark. Height is how often it has fired; a mark without height has never fired."
+      >
+        <AlertsWorkspace />
+      </Section>
 
       {/* Create form */}
       {showForm && (

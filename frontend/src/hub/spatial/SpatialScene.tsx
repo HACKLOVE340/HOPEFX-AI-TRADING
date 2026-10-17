@@ -132,6 +132,12 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
 
   const { points } = useMemo(() => normalise(nodes), [nodes]);
 
+  // The wrap element exists only once there is something to draw (the empty state is a different
+  // tree). Observers attached on first mount therefore attached to nothing when a board opened
+  // empty, and the canvas that appeared with the first record stayed 0×0 — blank forever. Re-attach
+  // when the wrap enters or leaves the tree.
+  const hasNodes = nodes.length > 0;
+
   // ── size tracking ───────────────────────────────────────────────────────────
   useEffect(() => {
     const el = wrapRef.current;
@@ -142,7 +148,7 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [hasNodes]);
 
   // ── offscreen suspension: a scene nobody is looking at does not redraw ──────
   useEffect(() => {
@@ -151,7 +157,7 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     const io = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), { rootMargin: '120px' });
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [hasNodes]);
 
   // ── draw ────────────────────────────────────────────────────────────────────
   useEffect(() => {

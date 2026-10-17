@@ -3458,3 +3458,38 @@ watchlist is back to its four symbols. The API was restarted to load the watchli
 the owner's no-redirect rule with `frontend/src/test/route_names_match_their_surfaces.test.tsx`, which
 pins that redirect as the intentional F-39 fix (`expect(routeLine('/trading')).toContain('to="/trade"')`).
 Do not break that test without a replacement decision.
+
+### 0.45 2026-10-17 checkpoint (thirty-sixth) — the alert rules become records
+
+`/alerts` created and listed rules, and every fact a reader needs — what a rule watches, how it
+notifies, whether it has ever fired — lived only in the list's columns. An **alert board** now sits
+above the form and the list (both stay; Directive C): each rule is a mark whose height is the number
+of firings the engine recorded, and the mark opens in place to its conditions, its firings and the
+payload the endpoint sent.
+
+**Depth, on this page.** rule → `Conditions` → `condition 0` → `as recorded` → `type` — **L6/6**,
+with the inspector still on `/alerts`. The rule pauses, resumes and deletes where it is read; the page
+dispatches `hopefx:alerts-changed` after its own writes, so the list and the board cannot drift while
+both are on screen. A rule that has never fired says *"none recorded"* and its floor says the engine
+**recorded no firing** — it does not claim the price never crossed. A firing whose rule was deleted is
+kept and labelled as off-board; deleting a rule does not un-fire it (unit-tested; this stack has no
+recorded firings, so the live page states the empty history rather than drawing one).
+
+**A defect the proof found (F-239).** The scene that opens on an empty board **never painted when its
+first record arrived**. `SpatialScene` attached its `ResizeObserver` and `IntersectionObserver` on first
+mount, when the empty state means the wrap element does not exist; the canvas that appeared with the
+first rule kept `size` 0×0, so the draw effect returned on every pass. The board's aria label read
+`1 rule` over a fully transparent 802×398 canvas — ink 0. The observers now re-attach when
+`nodes.length > 0` flips, and the proof requires ink after creation instead of trusting a label.
+
+**Proof.** `alerts-workspace-proof.mjs` **6/6** — empty board states it is empty; a rule created
+through the page's own form lands in the payload and the board draws (ink 168); L6/6 walk to
+`price_above`; pause → paused, resume → active; "none recorded" shown; delete → 0 rules. Tests **10**
+new; seven files together **191 passed**; build clean. Screenshot reviewed at
+`live-evidence/alerts-workspace.png`.
+
+**State.** `/api/alerts/` is `[]` after the proof; the engine is in **standby**; API still
+`hopefx-api-c6c4a715`.
+
+**Next.** `/trading` is still the literal redirect; the pinned test in
+`frontend/src/test/route_names_match_their_surfaces.test.tsx` must be reconciled before it is touched.

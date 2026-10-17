@@ -35,12 +35,13 @@ export interface ApiAlert {
   readonly symbol?: string;
   readonly status?: string;
   readonly priority?: string;
-  readonly conditions?: readonly { type?: string; threshold?: number }[];
+  readonly conditions?: readonly { type?: string; threshold?: number; threshold_2?: number | null }[];
   readonly trigger_count?: number;
   readonly last_triggered_at?: string | null;
   readonly created_at?: string;
   readonly is_active?: boolean;
   readonly cooldown_minutes?: number;
+  readonly expires_at?: string | null;
   readonly notification_channels?: readonly string[];
 }
 
