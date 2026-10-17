@@ -25,15 +25,15 @@ export interface DefensiveIntelligenceData {
     reason: string | null;
   }>;
   capabilities: {
-    total: number;
-    live: number;
-    staged: number;
-    planned: number;
-    verified: number;
-    checked: number;
+    total: number | null;
+    live: number | null;
+    staged: number | null;
+    planned: number | null;
+    verified: number | null;
+    checked: number | null;
     discrepancies: Array<{ id: string; detail: string }>;
-    readiness_measured: number;
-    readiness_unknown_reachability: number;
+    readiness_measured: number | null;
+    readiness_unknown_reachability: number | null;
   };
   agent: {
     scope: string;
@@ -65,9 +65,29 @@ type Props = {
   onRetry: () => void;
 };
 
-const tone = (status: string) => status === 'healthy' || status === 'measured' ? 'var(--ok)' : status === 'blocked' || status === 'degraded' ? 'var(--degraded)' : 'var(--failed)';
+// `null` is not a zero. A count nobody measured renders as an em dash (the F-225 rule).
+const count = (n: number | null | undefined) => (n == null ? '—' : String(n));
+
+// `unmeasured` is not a failure. It used to fall through to `--failed`, so every detector the
+// registry had not reached was painted the same red as one that had failed its gate. Unknown is
+// its own state and keeps a neutral tone (the rule the rest of this programme applies to figures).
+const tone = (status: string): string => {
+  const key = status.toLowerCase();
+  if (key === 'healthy' || key === 'measured' || key === 'pass') return 'var(--ok)';
+  if (key === 'blocked' || key === 'degraded' || key === 'fail') return 'var(--degraded)';
+  if (key === 'unmeasured' || key === 'unknown' || key === '') return 'var(--text-dim)';
+  return 'var(--failed)';
+};
 const card: React.CSSProperties = { background: 'color-mix(in srgb, var(--surface) 88%, transparent)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 'var(--pad-card)' };
 const label: React.CSSProperties = { color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', fontWeight: 800, letterSpacing: 'var(--tracking-label)', textTransform: 'uppercase' };
+
+// The payload's own vocabulary. Anything unrecognised is reported verbatim rather than mapped to a
+// comfortable word, so a new policy value cannot arrive disguised as "Refused".
+const executionLabel = (value: string | undefined): string => {
+  if (!value) return '—';
+  const known: Record<string, string> = { refused: 'Refused', permitted: 'Permitted', gated: 'Gated' };
+  return known[value.toLowerCase()] ?? value;
+};
 
 export const DefensiveIntelligencePanel: React.FC<Props> = ({ data, isLoading, isError, onRetry }) => {
   if (isLoading) return <PanelSkeleton />;
@@ -87,9 +107,31 @@ export const DefensiveIntelligencePanel: React.FC<Props> = ({ data, isLoading, i
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-        <div style={card}><div style={label}>Capabilities verified</div><strong style={{ fontSize: 'var(--fs-head)', color: 'var(--text-strong)' }}>{data.capabilities.verified} / {data.capabilities.checked}</strong><div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>registry checks resolved</div></div>
-        <div style={card}><div style={label}>Readiness measured</div><strong style={{ fontSize: 'var(--fs-head)', color: 'var(--text-strong)' }}>{data.capabilities.readiness_measured}</strong><div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>{data.capabilities.readiness_unknown_reachability} reachability values unknown</div></div>
-        <div style={card}><div style={label}>External execution</div><strong style={{ fontSize: 'var(--fs-head)', color: 'var(--ok)' }}>Refused</strong><div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>read-only evidence boundary</div></div>
+        <div style={card}>
+          <div style={label}>Capabilities verified</div>
+          <strong style={{ fontSize: 'var(--fs-head)', color: 'var(--text-strong)' }}>{count(data.capabilities.verified)} / {count(data.capabilities.checked)}</strong>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
+            {data.capabilities.checked == null ? 'the capability registry did not answer' : 'registry checks resolved'}
+          </div>
+        </div>
+        <div style={card}>
+          <div style={label}>Readiness measured</div>
+          <strong style={{ fontSize: 'var(--fs-head)', color: 'var(--text-strong)' }}>{count(data.capabilities.readiness_measured)}</strong>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
+            {data.capabilities.readiness_unknown_reachability == null
+              ? 'not measured'
+              : `${data.capabilities.readiness_unknown_reachability} reachability values unknown`}
+          </div>
+        </div>
+        <div style={card}>
+          <div style={label}>External execution</div>
+          {/* Derived from the policy value the server returned, not a literal. A constant here
+              would keep saying "Refused" on the day the boundary changed. */}
+          <strong style={{ fontSize: 'var(--fs-head)', color: data.agent.external_execution === 'refused' ? 'var(--ok)' : 'var(--degraded)' }}>
+            {executionLabel(data.agent.external_execution)}
+          </strong>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>read-only evidence boundary</div>
+        </div>
       </div>
 
       <div style={card}>

@@ -246,7 +246,6 @@ analytics/portfolio.py
 api/accounts.py
 api/advanced_orders.py
 api/advanced_trading.py
-api/ai_core.py
 api/ai_notifications.py
 api/alerts.py
 api/analysis.py

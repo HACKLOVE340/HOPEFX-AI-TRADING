@@ -643,28 +643,39 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
         logger.warning("ai_core: defensive telemetry unavailable (%s)", exc)
         telemetry_snapshot = {"unmeasured": {"telemetry": "snapshot_unavailable"}}
 
+    coverage_measured = True
     try:
         readiness = capability_hub.readiness_report()
         coverage = capability_hub.coverage()
     except Exception as exc:  # reporting must not take the page down
         logger.warning("ai_core: defensive capability evidence unavailable (%s)", exc)
         readiness = {}
+        # A failed registry read is not a registry of zeroes. These counts used to fall back to
+        # 0, and the panel rendered "0 / 0 registry checks resolved" — a measured-looking answer
+        # for a question nobody managed to ask (the F-225 rule, on this surface too).
+        coverage_measured = False
         coverage = {
-            "total": 0,
-            "live": 0,
-            "staged": 0,
-            "planned": 0,
-            "verified": 0,
-            "checked": 0,
+            "total": None,
+            "live": None,
+            "staged": None,
+            "planned": None,
+            "verified": None,
+            "checked": None,
             "discrepancies": [],
-            "readiness_measured": 0,
-            "readiness_unknown_reachability": 0,
+            "readiness_measured": None,
+            "readiness_unknown_reachability": None,
         }
+        unmeasured_coverage = "the capability registry did not answer this request"
 
     unmeasured = [
         {"metric": str(metric), "reason": str(reason)}
         for metric, reason in (telemetry_snapshot.get("unmeasured") or {}).items()
     ]
+    if not coverage_measured:
+        unmeasured.extend(
+            {"metric": f"capabilities.{field}", "reason": unmeasured_coverage}
+            for field in ("verified", "checked", "readiness_measured", "readiness_unknown_reachability", "total")
+        )
     unmeasured.extend(
         {
             "metric": f"capability:{capability_id}.production_reachability",
@@ -715,15 +726,17 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
         },
         "detectors": detectors,
         "capabilities": {
-            "total": coverage.get("total", 0),
-            "live": coverage.get("live", 0),
-            "staged": coverage.get("staged", 0),
-            "planned": coverage.get("planned", 0),
-            "verified": coverage.get("verified", 0),
-            "checked": coverage.get("checked", 0),
+            # `None` unless the registry answered; `.get(..., 0)` here would turn a failed read
+            # into a measured zero exactly as `/superadmin/overview` used to (F-225).
+            "total": coverage.get("total"),
+            "live": coverage.get("live"),
+            "staged": coverage.get("staged"),
+            "planned": coverage.get("planned"),
+            "verified": coverage.get("verified"),
+            "checked": coverage.get("checked"),
             "discrepancies": coverage.get("discrepancies", []),
-            "readiness_measured": coverage.get("readiness_measured", 0),
-            "readiness_unknown_reachability": coverage.get("readiness_unknown_reachability", 0),
+            "readiness_measured": coverage.get("readiness_measured"),
+            "readiness_unknown_reachability": coverage.get("readiness_unknown_reachability"),
         },
         "agent": {
             "scope": "read-only AI Core evidence and review planning",

@@ -20,25 +20,43 @@ def test_defensive_intelligence_contract_is_live_and_explicit(monkeypatch: pytes
     from ai import telemetry
     from ai.hub import capabilities
 
-    monkeypatch.setattr(telemetry, "snapshot", lambda **_: {
-        "host": {"cpu": {"value": 12.0}},
-        "agents": {},
-        "security": {},
-        "neural_engine": {"reachable": True},
-        "unmeasured": {"gpu": "probe unavailable"},
-    })
-    monkeypatch.setattr(capabilities, "coverage", lambda: {
-        "total": 2, "live": 1, "staged": 1, "planned": 0,
-        "verified": 1, "checked": 2, "discrepancies": [],
-        "readiness_measured": 1, "readiness_unknown_reachability": 1,
-    })
-    monkeypatch.setattr(capabilities, "readiness_report", lambda: {
-        "detector.sequence": {
-            "declared_state": "staged",
-            "implementation": "pass",
-            "production_reachability": "unknown",
+    monkeypatch.setattr(
+        telemetry,
+        "snapshot",
+        lambda **_: {
+            "host": {"cpu": {"value": 12.0}},
+            "agents": {},
+            "security": {},
+            "neural_engine": {"reachable": True},
+            "unmeasured": {"gpu": "probe unavailable"},
         },
-    })
+    )
+    monkeypatch.setattr(
+        capabilities,
+        "coverage",
+        lambda: {
+            "total": 2,
+            "live": 1,
+            "staged": 1,
+            "planned": 0,
+            "verified": 1,
+            "checked": 2,
+            "discrepancies": [],
+            "readiness_measured": 1,
+            "readiness_unknown_reachability": 1,
+        },
+    )
+    monkeypatch.setattr(
+        capabilities,
+        "readiness_report",
+        lambda: {
+            "detector.sequence": {
+                "declared_state": "staged",
+                "implementation": "pass",
+                "production_reachability": "unknown",
+            },
+        },
+    )
 
     body = _client().get("/api/ai-core/defensive-intelligence").json()
 
@@ -60,3 +78,68 @@ def test_defensive_intelligence_is_refused_below_admin() -> None:
 def test_new_route_has_a_declared_policy_row() -> None:
     assert policy.capability_for("ai_core_defensive_intelligence") is not None
     assert policy.capability_for("ai_core_defensive_intelligence").tier == policy.VIEW
+
+
+def test_a_registry_that_did_not_answer_is_not_a_registry_of_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The panel printed `0 / 0 registry checks resolved` when the registry was unreadable.
+
+    `coverage.get(field, 0)` turned a failed read into a measured zero — the same defect F-225
+    closed on `/superadmin/overview`. A count nobody measured must be `null` and carry a reason.
+    """
+    from ai import telemetry
+    from ai.hub import capabilities
+
+    monkeypatch.setattr(telemetry, "snapshot", lambda **_: {"unmeasured": {}})
+
+    def _down():
+        raise RuntimeError("registry unavailable")
+
+    monkeypatch.setattr(capabilities, "coverage", _down)
+    monkeypatch.setattr(capabilities, "readiness_report", lambda: {})
+
+    body = _client().get("/api/ai-core/defensive-intelligence").json()
+
+    for field in ("total", "verified", "checked", "readiness_measured", "readiness_unknown_reachability"):
+        assert body["capabilities"][field] is None, (
+            f"capabilities.{field} is {body['capabilities'][field]!r} after a failed registry read"
+        )
+        assert any(item["metric"] == f"capabilities.{field}" for item in body["unmeasured"]), (
+            f"capabilities.{field} is absent without a reason"
+        )
+    assert body["status"] == "unmeasured"
+
+
+def test_the_execution_boundary_is_a_policy_value_not_a_literal() -> None:
+    """The component used to print a hardcoded `Refused`.
+
+    This pins the producer side: the payload must state the policy in a field the UI can read, and
+    the value must match the tool policy rather than being chosen to look reassuring.
+    """
+    from ai import telemetry
+    from ai.hub import capabilities
+
+    from unittest import mock
+
+    with (
+        mock.patch.object(telemetry, "snapshot", lambda **_: {"unmeasured": {}}),
+        mock.patch.object(
+            capabilities,
+            "coverage",
+            lambda: {
+                "total": 1,
+                "live": 1,
+                "staged": 0,
+                "planned": 0,
+                "verified": 1,
+                "checked": 1,
+                "discrepancies": [],
+                "readiness_measured": 1,
+                "readiness_unknown_reachability": 0,
+            },
+        ),
+        mock.patch.object(capabilities, "readiness_report", lambda: {}),
+    ):
+        body = _client().get("/api/ai-core/defensive-intelligence").json()
+
+    assert body["agent"]["external_execution"] == "refused"
+    assert body["agent"]["tools"], "the refusal must be accompanied by the tools it refuses to execute"

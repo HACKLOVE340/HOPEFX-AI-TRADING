@@ -3173,3 +3173,39 @@ measured CPU/memory readings survive, and the badge is never better than its evi
 
 **Next:** the Defensive-intelligence strip's own "drawn from a constant?" check — the same question F-225 asked of
 `uptime_pct`, asked of that strip's figures; then a fresh whole-tree sweep on a single build.
+
+### 0.37 2026-10-17 checkpoint (twenty-eighth) — the defensive strip stops quoting a constant, and unknown stops wearing red
+
+F-227. The Defensive-intelligence strip on `/ai-core` printed `External execution: **Refused**` — a string literal in the
+component, in the success colour, whether or not `agent.external_execution` in the payload it had just received said so.
+The same strip printed `0 / 0 registry checks resolved` whenever the capability registry could not be read, because the
+endpoint fell back to `coverage.get(field, 0)`: a question nobody managed to ask, rendered as a measured zero.
+
+The repair keeps the strip's claims on the payload. The execution label is now `executionLabel(data.agent.
+external_execution)` — `refused`/`permitted`/`gated` map to words, anything unrecognised prints verbatim, so a policy
+change cannot arrive disguised as `Refused`. Every capability count is `null` when the registry raised, with a reason per
+field in `unmeasured`, and both readers of the payload (`DefensiveIntelligencePanel`, `EvidenceExplanationPanel`) render
+`—`. A third, smaller correction: `tone()` had been sending `unmeasured` down the same branch as a failure, so every
+detector the registry had not reached was painted the same red as one that had genuinely failed its gate — unknown now
+has its own neutral tone.
+
+**Proven failing-first.** The three divergence tests (a `gated` payload must not print `Refused`; an unrecognised value
+must print verbatim; a null registry must render `— / —`) were run against the unrepaired component and failed 3/3; the
+tone test likewise failed against the old `tone()`. Both were then restored and pass. This matters here because on this
+deployment the live payload happens to say `refused`, so a passing browser proof alone could not tell a hardcoded label
+from a derived one — the divergence is covered at unit level.
+
+**Proof.** Backend 5 passed (including `test_a_registry_that_did_not_answer_is_not_a_registry_of_zero`), frontend 5
+passed, 28 passed across the four AI-panel test files, 16 across the two backend files touched in this and the previous
+checkpoint. Browser proof `audit-2026-10/browser/ai-core-defensive-derivation-proof.mjs` **3/3** on the live stack, whose
+assertions compare the rendered strip with the JSON the page itself received: payload `external_execution=refused` → strip
+`Refused`; payload `verified/checked = 240/240` → strip `240 / 240`. Live payload: 240 capabilities, 240 verified, 14
+readiness measured, 226 reachability unknown, status `degraded`.
+
+**Observation, not yet a finding:** `/ai-core` rendered in the dark theme in the proof browser while `/superadmin`
+rendered light in the same harness. Both are supported themes and the difference may simply be a stored per-user
+preference arriving after the earlier screenshot was taken, so it is recorded here for a deliberate check rather than
+claimed as a defect.
+
+**Next:** a fresh whole-tree sweep on a single build — the 4 270 s run still quoted in §0.33 is a frozen-revision
+artifact — then reconcile the sweep against rows 119–132 before opening anything new.
