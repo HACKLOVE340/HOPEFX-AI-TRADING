@@ -3723,3 +3723,18 @@ implementation, no second console, no redirect; F-240's replacement decision is 
 stays `/superadmin` at load and after settling, and the Users section opens at `?section=users` — 3
 users loaded, the kill switch and refresh controls on the same page, no route change. Route test
 **6 passed** (one new). Screenshot `live-evidence/superadmin-in-place.png`.
+
+### 0.54 2026-10-17 verification checkpoint — sixteen proofs, one pass, 83 checks
+
+The annotation-budget change in `SpatialScene` (the label cap now grows with canvas width) touches the
+surface every board shares, so the boards were not trusted from their original commits. All sixteen
+browser proofs were run one after another against the same served bundle at `006d22706`:
+
+    registry 5/5 · positions 2/2 · orders 6/6 · desk 6/6 · operations 6/6 · analytics 5/5
+    watchlist 7/7 · alerts 6/6 · trade attempt 6/6 · /trading in place 3/3 · wallet 6/6
+    console 5/5 · P&L 6/6 · replay 5/5 · settings 5/5 · /superadmin in place 4/4
+
+**83 checks, 0 failures.** The lines are saved verbatim in
+`audit-2026-10/browser/proof-run-2026-10-17.txt` so the claim can be checked rather than taken on
+trust. This is a verification pass, not a new finding: no register row changes, and the open rows
+remain the seven the register lists (F-35, F-41, F-36, F-40, F-37, F-79, F-208's aggregate).

@@ -1,0 +1,25 @@
+Browser proof run — 2026-10-17
+HEAD 006d22706 · build: npx vite build (rc=0) · run from audit-2026-10/browser with
+LD_LIBRARY_PATH=/tmp/al2023/lib, one script after another against the same served bundle.
+
+registry-workspace-proof.mjs       5/5  PASS
+positions-workspace-proof.mjs      2/2  PASS (empty book)
+orders-workspace-proof.mjs         6/6  PASS
+desk-workspace-proof.mjs           6/6  PASS
+operations-console-proof.mjs       6/6  PASS
+analytics-workspace-proof.mjs      5/5  PASS
+watchlist-workspace-proof.mjs      7/7  checks passed
+alerts-workspace-proof.mjs         6/6  checks passed
+trade-attempt-proof.mjs            6/6  PASS
+trading-in-place-proof.mjs         3/3  checks passed
+wallet-workspace-proof.mjs         6/6  checks passed
+intelligence-mesh-proof.mjs        5/5  checks passed
+pnl-workspace-proof.mjs            6/6  checks passed
+replay-workspace-proof.mjs         5/5  checks passed
+settings-workspace-proof.mjs       5/5  checks passed
+superadmin-in-place-proof.mjs      4/4  checks passed
+
+83 checks, 0 failures. Screenshots for the last six are in /home/user/live-evidence/.
+The run followed the SpatialScene annotation-budget change (twelve plates on a wide canvas kept
+only ten names), which is why the four scene-dependent boards — wallet, P&L, console, replay —
+were re-run in the same pass rather than trusted from their original commits.
