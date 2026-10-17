@@ -30,6 +30,7 @@ import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
 import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
+import { OperationsConsole } from '../components/system/OperationsConsole';
 
 /**
  * Cards for one hub, split into what this account can open and what it cannot.
@@ -87,6 +88,10 @@ const Hub: React.FC = () => {
 
   const groupLabel = NAV_GROUPS.find((g) => g.id === hub.group)?.label ?? hub.label;
 
+  // The Operations hub is not a directory of operations — it operates. The console goes above the
+  // cards, and the cards stay below: nothing was removed (Directive C).
+  const isOperations = pathname === '/operations';
+
   return (
     <PageShell
       width="wide"
@@ -107,6 +112,18 @@ const Hub: React.FC = () => {
       >
         Ask Assistant about this Hub
       </button>
+
+      {isOperations && (
+        <section aria-label="Operations — control plane" className="mb-block rounded-md2 border border-edge bg-surface">
+          <header className="flex flex-wrap items-baseline justify-between gap-s1 border-b border-hairline px-card py-row">
+            <h2 className="text-title font-bold text-strong">Control plane — operated here</h2>
+            <span className="text-label text-dim">pause and resume are the same calls the order path reads</span>
+          </header>
+          <div className="p-card">
+            <OperationsConsole height={460} />
+          </div>
+        </section>
+      )}
 
       {open.length > 0 && (
         <SubPageGrid items={toCards(open)} label={`${groupLabel} pages`} />

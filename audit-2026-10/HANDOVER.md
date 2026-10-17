@@ -3367,3 +3367,30 @@ ways, the halt badge from the payload). `orders` **6/6**, `trade` **6/6**, `regi
 `/analytics`, `/risk-calculator` and the rest. The mechanism now exists — one adapter, one scene, one
 inspector, payload depth — and the remaining pages are adapters over payloads the platform already
 serves.
+
+### 0.42 2026-10-17 checkpoint (thirty-third) — Operations operates
+
+`/operations` was the clearest case of the owner's complaint: a hub of thirteen link cards under a
+page called Operations. It now carries a **control plane** above the cards (the cards stay — Directive
+C), and the console does the two things that page exists for: it reports the engine's state and it
+changes it.
+
+**Four states, not one light.** `paused` (an administrator pause), `halted` (kill switch), `running`,
+`standby` are separate records with separate consequences written on them. `admin/dashboard-data`
+reports `trading_halted` and `kill_switch` but has **no field for the pause** — so the console reads
+`superadmin/engine/status` for that, and the Risk record says plainly that the two flags are not the
+same control. A page that merged them would tell an operator the wrong thing about which control is
+holding.
+
+**It operates, and the order path agrees.** Pause and Resume are real calls, each confirmed with the
+consequence spelled out and audited. The proof does not stop at the button: after pausing, a submitted
+order is refused **503 "Trading is paused by an administrator."**; after resuming, the same order gets
+**past** that gate and is refused **409 stale_price** — the honest next refusal in a stack with no
+live feed. `operations-console-proof.mjs` **6/6**, including the CSRF token a real client must fetch.
+
+**Not-ready modules are drawn, not hidden.** Four of the twelve report `false`; they sit on the floor,
+dashed, labelled *not ready*, and the root record names them. Hiding them would have made the plane
+look healthier than the server says it is.
+
+**Proof.** 7 frontend tests for the two-halt rule, the dashed modules and the disabled-with-reason
+controls; browser **6/6**; build clean; runtime invariants 0 errors.
