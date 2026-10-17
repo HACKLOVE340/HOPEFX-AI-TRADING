@@ -2979,3 +2979,76 @@ page, and the two remaining `● LIVE` sites are named with their file:line in F
 **Next:** F-222's two remaining locations (`NewsTicker.tsx:69`, `SuperAdminDashboard.tsx:502`), each with its
 source identified first and its own browser proof, and the same question asked of every other page that prints
 `0.00` for a value it never measured.
+
+### 0.33 2026-10-16 checkpoint (twenty-fourth) — the AI hub stops asserting its authority and starts deriving it, and the whole-tree sweep is triaged
+
+**0. The sandbox recycled mid-turn; nothing was lost.** Local `.git` came back at the branch point while the
+recent files and my uncommitted work stayed on disk, and `.venv`/`node_modules` were gone. The three pushes of
+this session were already on the remote (`9f4859f3b` = tip), so the recovery was `git fetch` → `git reset
+--soft FETCH_HEAD` → `git reset` (index refresh; the working tree was never touched), which left exactly two
+modified files — the two repairs described in §0.33.3 — and no lost work. `.env` was regenerated with
+`scripts/bootstrap_dev.py`, `.venv` rebuilt from `requirements-ci.txt` minus `hdwallet` (no build toolchain on
+this box), `frontend/node_modules` restored with `npm ci`, and the audit probe directory with `npm install`
+(it has no lockfile by design).
+
+**1. The owner's newest instruction, obeyed as a check rather than as a direction to imitate:** *don't copy the
+AI interface — see how it works, improve HOPEFX, be ahead of the platform.* The reference's constellation is
+`ReasoningWeb.jsx`: an 18-row table hardcoded in the component, fixed x/y, no trace ever passed to it — so the
+question "which parts of *our* AI surface are drawn from constants?" was worth asking, and the answer included
+a page on our side. **`/ai-core` drew five fixed stages** (`Perception → World model → Planner → Executor →
+Memory`) from a literal array, each with a hand-written sub-label, next to a hand-written boundary line. That is
+now **F-224 / row 129**: replaced by **Task activity**, derived end to end.
+
+**2. What "ahead" means here, concretely** (the seventh row of R-24's comparison table):
+
+| the platform sent to us | HOPEFX's version | axis |
+|---|---|---|
+| 18 rows hardcoded in the component; the published page passes it no trace | nodes are the server's `GET /api/ai-core/tools` payload — class, risk, approval flag, reason string verbatim; positions are a pure function of that payload | evidence |
+| edges are composition (x/y suggest relations) | an edge exists **only** for a run record the runner returned; no record, no line | evidence |
+| a published page with no test | `the_ai_hub_shows_only_authority_it_can_derive.test.tsx` (12 passed) + `browser/task-activity-scene-proof.mjs` (**5/5** against the live build) | verification |
+| WebGL shader, no fallback path | plain SVG: no GPU, no context loss, correct on iPad/Safari as-is | robustness |
+| motion by default | `prefers-reduced-motion` honoured; polling suspends when the scene is offscreen; observers and timers torn down | robustness |
+| a demo that animates completion | a record that cannot be read says so, with the server's own sentence and remedy | truthfulness |
+
+**3. Measured on the running deployment** (`task-activity-scene-proof.mjs`, 5/5; the proof compares every claim
+on screen against the payload the page itself received): `Registry read just now · read-only boundary · not live
+mode`; **`6 callable here · 0 offered but not runnable · 52 withheld from this surface`**; the withheld list
+grouped by the server's reasons (47 read-only, 2 live-trading, 2 paper-trading, 1 irreversible); and the run
+record as `Activity record unavailable — the AI job runner has no endpoint: set AI_JOB_RUNNER_URL … Nothing was
+dispatched.` The map drew 58 nodes for 6 + 52 tools, and A4 confirms none of the old stage names survive in the
+section. Static: `npx tsc --noEmit` **rc=0**, `npx eslint` on the three files **rc=0**, `npm run build` **rc=0**.
+
+**4. The whole-tree unit sweep finished** (pid 15853, on the frozen revision `de59fdd32`): **88 failed, 29 317
+passed, 95 skipped, 1 xfailed, 16 errors in 4270 s**. Triage, so the number is not left as a scare: 29 of the
+failure sections are `503` at test setup (they need the live server and were run against a stopped API), 18 are
+`403` on endpoints whose revocation store was down, 2 are Redis/revocation, leaving ~9 assertion failures and a
+handful of type/key errors. Re-running the 12 files that produced most of those failures **at today's HEAD**
+gave `39 failed, 164 passed, 16 errors`, and the other **20 files carrying sweep failures gave `9 failed, 356
+passed, 1 skipped`** — so the sweep's shape is mostly environmental, and the real residue at HEAD is nine
+assertions, of which **two are repaired in this commit**:
+`test_the_page_catalogue_matches_the_navigation_source` (the assistant's page catalogue was stale against
+`navConfig.ts`; regenerated with `python scripts/ai_platform_catalogue.py --write` — 45 lines, 68 pages) and
+`test_every_script_the_documentation_tells_an_operator_to_run_exists` (a plan document told operators to run
+`scripts/adr_checker.py`, which does not exist; the script is `scripts/adr.py`, whose `--check` returns 0 with
+22 well-formed records). Verified: **22 passed** across both files.
+
+**5. Named and left open, precisely** — seven assertion failures at HEAD, none of them touched by this commit,
+each listed so the next pass starts from names instead of a number: `test_audit_fixes.py` (impersonate token
+accepted by `decode_access_token`), `test_kill_switch_redis_latch.py` (listener outer-exception logging),
+`test_refresh_rotation_is_idempotent.py` (a stale body token with a valid cookie must heal, not end the session;
+`assert 503 == 200`), `test_the_state_store_follows_the_event_loop.py`, `test_coverage_gate_injections.py` (the
+pinned four-module table), and the two analyzer gates below.
+
+**6. The analyzer gates are honest but not yet satisfied**, and they name their own items:
+`tests/unit/test_code_analyzer_suppression_is_uniform.py::test_the_repo_is_still_clean` and
+`test_drift_guard_has_a_writer.py::test_the_repo_still_has_no_high_severity_findings` report a critical
+`hardcoded_secret` at `audit-2026-10/redis_protocol_standin.py:52` (the `REDIS_PASSWORD=` example inside the
+module docstring), five high `nan_leak` at `backtesting/symbol_history.py:353-363` (the log-price loop),
+high `broken_router` at `core/review_surfaces.py:1`, and two medium `swallowed_exception`. These are findings to
+repair or to suppress *through the documented marker vocabulary* — never by weakening the gate — and they are
+the first item of the next turn.
+
+**Next:** the two remaining F-222 locations (`NewsTicker.tsx:69`, `SuperAdminDashboard.tsx:502`) with their
+sources identified first; the seven sweep failures above; the analyzer items in §0.33.6 through the documented
+suppression path; and the same "drawn from a constant?" question applied to the *other* AI surfaces, where the
+Defensive-intelligence strip is the next candidate rather than an assumed pass.

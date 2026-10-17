@@ -40,6 +40,7 @@ import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
+import TaskActivityScene from '../components/ai/TaskActivityScene';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
 import AISurfaceBanner from '../components/ai/AISurfaceBanner';
@@ -490,6 +491,18 @@ export const AICore: React.FC = () => {
           note="Model output is grounded on an allowlisted evidence projection. Writes create only operator-scoped review records; tools are fixed read-only ToolBus actions; speech, haptics, and avatar form are opt-in presentation controls."
         >
           <GovernedActionPanel data={defensiveIntelligence.data} />
+        </Section>
+      )}
+
+      {/* The authority map: what this surface may run, what it is refused, and what has run.
+          Every node is the server's own answer, and an edge needs a run record to exist. */}
+      {tab === 'Overview' && (
+        <Section
+          title="Task activity"
+          icon={Activity}
+          note="Derived from GET /api/ai-core/tools and the runner's own job record. No node without a registry answer; no edge without a recorded run; a record that cannot be read is reported as unreadable, never as empty."
+        >
+          <TaskActivityScene />
         </Section>
       )}
 

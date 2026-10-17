@@ -295,6 +295,15 @@
    "description": "Recurring formations the model has found in this instrument."
   },
   {
+   "path": "/backtest",
+   "label": "Backtest",
+   "group": "analytics",
+   "hub": "analytics",
+   "plan": "professional",
+   "access": "user",
+   "description": "Run one strategy over a range on this deployment's own history."
+  },
+  {
    "path": "/walk-forward",
    "label": "Walk-Forward",
    "group": "analytics",
@@ -500,6 +509,42 @@
    "plan": "free",
    "access": "user",
    "description": "Your account, security, notifications and how the platform behaves for you."
+  },
+  {
+   "path": "/audit-progress",
+   "label": "Audit Progress",
+   "group": "admin",
+   "hub": "operations",
+   "plan": "",
+   "access": "admin",
+   "description": "What this audit has found, fixed, and is still waiting on you for."
+  },
+  {
+   "path": "/step-up",
+   "label": "Step-Up Authorization",
+   "group": "admin",
+   "hub": "operations",
+   "plan": "",
+   "access": "admin",
+   "description": "Prove the operator is present for one named operation: face, second factor, one proof, spent once."
+  },
+  {
+   "path": "/geospatial",
+   "label": "Map & Location",
+   "group": "admin",
+   "hub": "operations",
+   "plan": "",
+   "access": "admin",
+   "description": "Where this deployment's assets are — and the reasons it gives for what it will not claim."
+  },
+  {
+   "path": "/ai-operations",
+   "label": "AI Operations",
+   "group": "admin",
+   "hub": "ai",
+   "plan": "",
+   "access": "admin",
+   "description": "What the supervised agents have been asked to do, who approved it, and what has actually run — kept deliberately separate."
   },
   {
    "path": "/admin",
