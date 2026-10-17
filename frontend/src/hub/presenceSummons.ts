@@ -132,3 +132,52 @@ export function subscribeSummons(listener: Listener): () => void {
 export function useSummoned(): boolean {
   return useSyncExternalStore(subscribeSummons, isPresenceSummoned, isPresenceSummoned);
 }
+
+/**
+ * The ask intent, as a sequence rather than a one-shot event.
+ *
+ * Summoning is visibility. It says "be on screen", and the panel still opens closed — the reader
+ * then has to press a second control. Two calls where the operator stated one intent is the shape
+ * that made the old "Ask about this page" button misleading, so the intent gets its own signal.
+ *
+ * It is a **counter**, not a window event, because the two happen in that order: the shortcut
+ * summons the dock (which mounts it a render later) and only then is there a panel to open. An
+ * event dispatched in the same tick is delivered to nobody — measured in Chromium on 2026-10-17,
+ * the dock appeared with the question field still closed. A counter is state: the panel reads the
+ * current value when it mounts and opens if one is pending.
+ */
+let askSeq = 0;
+
+/**
+ * Call the presence up **and** ask it to open its conversation.
+ *
+ * Used by the command palette and the ⌘/Ctrl+J shortcut. The reason is recorded with the summons
+ * like any other.
+ */
+export function askPresence(reason: string): void {
+  // Sets the summon directly rather than calling `summonPresence` and then announcing again: the
+  // two would notify twice on a first ask and once on later ones, and a subscriber count that
+  // depends on order is not a contract. One call, one announcement.
+  summoned = true;
+  summonedFor = String(reason ?? '').trim();
+  ++askSeq;
+  announce();
+}
+
+/** How many asks have been made this session. Monotonic; a panel opens when it sees a new value. */
+export function askSequence(): number {
+  return askSeq;
+}
+
+/** React binding for the ask counter. */
+export function useAskSequence(): number {
+  return useSyncExternalStore(subscribeSummons, askSequence, askSequence);
+}
+
+/** Tests only. */
+export function resetSummons(): void {
+  summoned = false;
+  summonedFor = '';
+  askSeq = 0;
+  listeners.clear();
+}

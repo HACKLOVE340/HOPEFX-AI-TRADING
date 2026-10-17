@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from './useApi';
 import { SILENT, publishSpeech } from '../hub/speechBus';
+import { publishMic } from '../hub/micBus';
 import { pronounce } from '../hub/pronunciation';
 import {
   claimPlayback,
@@ -488,6 +489,13 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
     releaseMicrophone();
     if (wasOwner) publishSpeech(SILENT);
   }, [invalidatePlayback, releaseMicrophone]);
+
+  // The head on every page reads this bus. Keeping it here, next to the state it mirrors, is the
+  // only place where "the microphone is capturing" is known.
+  useEffect(() => {
+    publishMic(listening);
+    return () => publishMic(false);
+  }, [listening]);
 
   return {
     supported: sttSupported || ttsSupported,

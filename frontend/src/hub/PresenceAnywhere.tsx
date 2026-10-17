@@ -46,6 +46,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
+import { PresenceAsk } from './PresenceAsk';
+import { useMicOpen } from './micBus';
+import { useAskSequence } from './presenceSummons';
 import { useSpeech } from './speechBus';
 import type { Presence } from './presence';
 import { describePage, type Landmark, type NavLike } from './pageContext';
@@ -127,6 +130,10 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
   const surfaceState = props.surfaceState ?? 'visible';
 
   const speech = useSpeech();
+  // The microphone's real state, published by `useVoice` through `micBus`. It used to be the
+  // literal `false` in the two callers that read it, so the head could not show that it was
+  // listening however clearly the operator was speaking to it.
+  const micOpen = useMicOpen();
 
   const [dismissed, setDismissed] = useState<boolean>(readDismissed);
   const [open, setOpen] = useState(false);
@@ -165,6 +172,20 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
   // A state change that alters the content resets the measurement, so the
   // previous state's height is never used to place the new one.
   useEffect(() => setMeasuredHeight(null), [open]);
+
+  // "Ask the assistant" from the command palette or ⌘/Ctrl+J: open the conversation, not just the
+  // dock. A sequence rather than an event, because the dock mounts a render *after* the shortcut
+  // fires and an event dispatched then reaches nobody. Focus lands on the question field.
+  const askSeq = useAskSequence();
+  useEffect(() => {
+    if (askSeq === 0) return;
+    setOpen(true);
+    const frame = requestAnimationFrame(() => {
+      const input = document.getElementById('presence-question') as HTMLInputElement | null;
+      input?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [askSeq]);
 
   const panelSize = useMemo(
     () => ({
@@ -287,6 +308,12 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
           // beside it holds the real numbers. In a 56-pixel dock it would be an
           // unlabelled squiggle where a face should be.
           representation="core"
+          // The owner-approved Library artwork, not the procedural stand-in. The overlay was the
+          // one production surface still drawing the mesh head while `/ai-core` drew the approved
+          // PNG; two different faces for the same assistant is a second visual language by
+          // accident. The PNG is displayed as shipped — no recolour, no filter.
+          artwork="library-gold"
+          micOpen={micOpen}
           // And a head big enough to read. The rings stay: they carry activity
           // and risk headroom, and dropping them would be a decoration removing
           // data. The head is scaled up inside them instead.
@@ -334,12 +361,15 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
           onClick={() => setOpen(true)}
           className={`mt-2 flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 px-2 text-xs text-slate-300 transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
         >
-          <MessageSquare size="1em" aria-hidden="true" /> Ask about this page
+          <MessageSquare size="1em" aria-hidden="true" /> Ask the assistant
         </button>
       )}
 
       {open && (
         <div className="mt-3 space-y-3 text-xs">
+          {/* A real turn against `POST /api/chat`, with this page as context. The control that
+              used to sit here was labelled "Ask about this page" and only unfolded a list. */}
+          <PresenceAsk page={page} />
           <div>
             <h3 className="mb-1 font-medium text-slate-400">What I can read here</h3>
             {surfaceState !== 'visible' || props.surfaceReason ? (

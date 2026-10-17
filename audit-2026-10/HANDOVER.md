@@ -393,7 +393,20 @@ by bootstrap — keep them; committing without them would bypass the mandated ga
 session start; for the WP-10 live e2e a real redis-server (redislite's bundled binary, pip-installed
 into `.venv` only, `redislite` added to NO requirements file) was started at 127.0.0.1:6379 with
 `requirepass` taken from `.env` — its data file is `/tmp/redislite-wp10.db`, untracked, and the
-password was never printed or recorded. Also local-only: two throwaway dev accounts
+password was never printed or recorded.
+
+**Redis is required for the browser proofs, not only for the WP-10 e2e.** The revocation store is
+what `/api/auth/me` and `/api/auth/refresh` consult; with it down they answer **503**, the client
+then receives a definitive 401 on the retry and signs out, and every proof that signs in and
+navigates lands on `/login`. Start it from the venv, with the password from the generated `.env`
+(read at start, never echoed):
+
+```bash
+cd /home/user/HOPEFX-AI-TRADING
+PW=$(grep -E '^REDIS_PASSWORD=' .env | cut -d= -f2-)
+.venv/lib/python3.11/site-packages/redislite/bin/redis-server \
+  --port 6379 --bind 127.0.0.1 --requirepass "$PW" --save '' --appendonly no
+``` Also local-only: two throwaway dev accounts
 (`wp10.e2e.{a,b}@hopefx.local`, `scripts/create_admin.py`) whose credentials live in `/tmp` only,
 and 8 demo trades seeded under account A's UUID by `scripts/seed_demo_trades.py` (the proof views
 created during the e2e were deleted; the seeded trades remain in the local dev DB). Kill switch:
@@ -4225,8 +4238,10 @@ it signs in as superadmin, opens every route in `pageReads.ts` plus every curate
 records whether a board mounted, whether it painted, how many sources answered, and whether the
 route stayed put.
 
-**98 routes · 96 show a board · 79 with at least one answered source · 93 declare reads and none of
-them is blind · 0 routes left their own URL.**
+**91 routes · 89 show a board · 80 with at least one answered source · 86 declare reads and none of
+them is blind · 0 routes left their own URL.** (The first run said 98 routes and 93 declaring reads;
+seven of those keys are `:id` shapes, each of which opened the 404 page — whose board then counted
+as the route's. The sweep now names them as shapes and does not open them.)
 
 The first run of the sweep was wrong and had to be fixed before it could be believed: it identified
 a board by `data-testid$='-workspace'`, so it missed the dashboard's desk (named `Desk — …`) and
@@ -4238,3 +4253,33 @@ The two genuine gaps it found were pages that never used `PageShell` — `/termi
 `/onboarding` — so the shell-mounted board could not reach them. Both now mount `PageReads` in their
 own layouts. The two routes still without a board declare nothing to draw: `/settings` (its sections
 are tab-lazy) and `/analytics` (it renders the Hub console, which draws its own scene).
+
+### 0.71 2026-10-17 checkpoint (sixty-first) — the assistant that is actually on the page
+
+The owner's inventory (`docs/ai/AI_HUB_CAPABILITY_INVENTORY_2026-10-17.md`) recorded the
+cross-page presence as *Partial*: procedural head instead of the approved PNG, `micOpen` hardcoded
+`false`, and an "Ask about this page" control that opened a list and sent nothing. All three were
+true, and a fourth was true beside them — the dock was **unreachable** on a normal page, because it
+stays down unless speaking, listening or alerting and nothing outside `AIChat` ever called it.
+
+**What it does now.** The approved Library artwork, unchanged. The microphone's real state travels
+on `hub/micBus.ts` from `useVoice` to the head. `hub/PresenceAsk.tsx` sends one turn through
+`POST /api/chat` — the same client, policy and provider chain as the chat page — with this page as
+`hub_context`, cancellable, with the reply's provider named and an offline answer labelled as
+reference. It is called by **⌘/Ctrl+J** and by the command palette's *Ask the assistant about this
+page*; focus lands on the question field.
+
+One defect was found by measuring rather than reasoning: the first version dispatched a window
+event to open the panel, and the dock — which mounts a render *after* the shortcut — never heard
+it. The ask is a counter (`askSequence`) now; the browser proof reads 5/5.
+
+**Environment note, learned the hard way.** The browser proofs need a local Redis: with the
+revocation store down, `/api/auth/me` answers **503**, the refresh attempt answers 503 and then
+401, and the client correctly signs the session out — so every proof run after a sandbox reset
+lands on `/login`. Start it from the venv's `redislite` binary with the password in `.env`
+(local-only, untracked); the recipe is in §0.8.
+
+**Passing at this checkpoint:** `presence-dock-proof` **5/5**, `page-reads-proof` **30/30**,
+`live-board-proof` **80/80**, board-coverage sweep **91 routes · 89 boards · 80 answered · 86
+declare reads · 0 blind · 0 navigated**. Frontend suite: **324 files passed · 3 skipped (327);
+4,840 passed · 27 skipped · 0 failed (4,867), rc 0**, 764 s.

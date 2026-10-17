@@ -36,6 +36,8 @@ import { surfaceFromResponse, type SurfaceEntry, type SurfaceState } from './pag
 import { derivePresence } from './presence';
 import { chooseHeadMode, signalsFromPresence } from './headModes';
 import { useSpeech } from './speechBus';
+import { useMicOpen } from './micBus';
+import { askPresence } from './presenceSummons';
 import { isPresenceVisible, useSummoned } from './presenceSummons';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { readLanes, subscribeLanes } from './floatingLanes';
@@ -146,6 +148,9 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   // shut while the platform talked -- the defect speechBus.ts was written to
   // fix, still live at this call site because the mount never subscribed.
   const speech = useSpeech();
+  // Published by `useVoice` on every listen/unlisten transition. It used to be a literal `false`
+  // at both call sites, so the head could never show that it was listening.
+  const micOpen = useMicOpen();
   const summoned = useSummoned();
 
   const presence = useMemo(
@@ -153,7 +158,7 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
       derivePresence({
         wsStatus,
         feedStale: storeFeedStale || sources.feedStale,
-        micOpen: false,
+        micOpen,
         speaking: speech.speaking,
         jobsRunning: jobCounts.running,
         jobsQueued: jobCounts.queued,
@@ -161,23 +166,38 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
         alert: systemAlert ? { severity: 'important', text: systemAlert.reason } : null,
         providersReachable: sources.providersReachable,
       }),
-    [speech.speaking, wsStatus, storeFeedStale, sources, jobCounts, systemAlert],
+    [speech.speaking, micOpen, wsStatus, storeFeedStale, sources, jobCounts, systemAlert],
   );
+
+  // ⌘/Ctrl+J from anywhere. The dock is deliberately down unless called (it would otherwise hold a
+  // canvas on every page for nothing), so there has to be one keystroke that calls it — and a
+  // command-palette entry beside it for anyone who does not know the shortcut.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (e.key !== 'j' && e.key !== 'J') return;
+      e.preventDefault();
+      askPresence('keyboard: ⌘/Ctrl+J');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Down unless called, talking, listening, or carrying something urgent.
   // Returning null rather than hiding a rendered node keeps the ~900-quad head
   // off the frame budget entirely on every page that did not ask for it.
   const visible = isPresenceVisible({
     speaking: speech.speaking,
-    micOpen: false,
+    micOpen,
     // Through the same helper PresenceCore uses, so the severity that decides
     // visibility here and the face drawn there cannot come from two readings.
     severity: chooseHeadMode(
-      signalsFromPresence(presence, { speaking: speech.speaking, micOpen: false }),
+      signalsFromPresence(presence, { speaking: speech.speaking, micOpen }),
     ).severity,
   });
   if (!visible) return null;
   void summoned; // re-render trigger; visibility is read from the bus above.
+
 
   return (
     <PresenceAnywhere

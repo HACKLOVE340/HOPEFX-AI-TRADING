@@ -26,10 +26,11 @@ import React, {
 } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
-import { ArrowRight, CreditCard, Search as SearchIcon, Star, StarOff } from 'lucide-react';
+import { ArrowRight, CreditCard, Search as SearchIcon, Sparkles, Star, StarOff } from 'lucide-react';
 import { useStore, type UserRole } from '../store';
 import { isAdmin, isSuperAdmin } from '../lib/subscription';
 import { NAV_ITEMS, NAV_GROUPS, type NavItem } from './sidebar/navConfig';
+import { askPresence } from '../hub/presenceSummons';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -235,6 +236,18 @@ export const CommandPalette: React.FC = () => {
       action: () => toggleFavorite(currentNav.path),
     });
   }
+
+  // The assistant is on every page but deliberately not drawn until called; this is the
+  // discoverable way to call it, beside the ⌘/Ctrl+J shortcut.
+  actionItems.push({
+    id: 'action-ask-assistant',
+    label: 'Ask the assistant about this page',
+    desc: 'Opens the HOPEFX assistant with this page as context',
+    icon: Sparkles,
+    shortcut: '⌘J',
+    category: 'Actions',
+    action: () => askPresence('command palette'),
+  });
 
   const staticItems = buildNavCommands(navigate, user?.role);
   const allItems    = [...actionItems, ...staticItems, ...dynamicItems];

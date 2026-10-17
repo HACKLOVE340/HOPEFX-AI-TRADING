@@ -81,7 +81,14 @@ page-reads-proof.mjs (new)         30/30 checks passed — /wallet, /portfolio, 
                                         /watchlist, /profile, /correlation each drill to L5;
                                         /security keeps exactly one board (P7)
 
-238 checks, 0 failures across the twenty-five scripts.
+238 checks, 0 failures across the twenty-five scripts (live-board 80/80, page-reads 30/30).
 
-board-coverage-sweep.mjs (new)     98 routes · 96 show a board · 79 answered · 93 declare reads,
-                                        0 blind · 0 navigated away
+board-coverage-sweep.mjs           91 routes (7 `:id` shapes excluded) · 89 show a board · 80
+                                        answered · 86 declare reads, 0 blind · 0 navigated away
+
+presence-dock-proof.mjs (new)      5/5 checks passed — approved Library artwork (no procedural
+                                        canvas), ⌘/Ctrl+J summons the panel on the question field,
+                                        POST /api/chat carries hub_context.page="Wallet" with
+                                        session="presence", outcome stated, page never navigated
+
+243 checks, 0 failures across the twenty-six scripts.
