@@ -1,0 +1,131 @@
+/**
+ * /orders — the book and the decisions, drilled to the request.
+ *
+ * O1 the workspace draws, and the canvas names the payload's own counts
+ * O2 a refusal opens from the book without leaving /orders
+ * O3 it drills: decision → gate → the request that run was hashed over (4 levels)
+ * O4 the gate's own words are shown, not a paraphrase
+ * O5 the strip under the scene agrees with the decisions payload
+ *
+ * Run from audit-2026-10/browser:  LD_LIBRARY_PATH=/tmp/al2023/lib node orders-workspace-proof.mjs
+ */
+import { brotliDecompressSync } from "node:zlib";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { execSync } from "node:child_process";
+import puppeteer from "puppeteer-core";
+import chromium from "@sparticuz/chromium";
+
+const BASE = "http://127.0.0.1:8000", OUT = "/home/user/live-evidence";
+const env = (k) => (readFileSync(new URL("../../.env", import.meta.url), "utf8").match(new RegExp(`^${k}=(.*)$`, "m")) || [])[1]?.trim() ?? "";
+if (!existsSync("/tmp/al2023/lib/libnss3.so")) {
+  for (const n of ["al2023.tar.br", "al2023.br"]) {
+    const s = new URL(`./node_modules/@sparticuz/chromium/bin/${n}`, import.meta.url);
+    if (existsSync(s)) { writeFileSync("/tmp/al2023.tar", brotliDecompressSync(readFileSync(s))); execSync("mkdir -p /tmp/al2023 && tar -xf /tmp/al2023.tar -C /tmp/al2023"); break; }
+  }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (n, ok, d) => { results.push({ name: n, ok, detail: d }); console.log(`${ok ? "PASS" : "FAIL"}  ${n} — ${d}`); };
+mkdirSync(OUT, { recursive: true });
+
+const browser = await puppeteer.launch({ executablePath: await chromium.executablePath(), headless: "shell", args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+const page = await browser.newPage();
+await page.setViewport({ width: 1680, height: 1200 });
+
+let decisionsPayload = null, ordersPayload = null;
+page.on("response", async (res) => {
+  const u = res.url();
+  if (u.includes("/api/trading/risk-decisions") && !/risk-decisions\/rd_/.test(u)) decisionsPayload = await res.json().catch(() => null);
+  if (u.includes("/api/trading/orders") && !/orders\/.+/.test(u)) ordersPayload = await res.json().catch(() => null);
+});
+
+await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 30000 });
+await page.waitForSelector("#identifier", { timeout: 15000 });
+await page.type("#identifier", "superadmin@hopefx.io", { delay: 3 });
+await page.type("#password", env("BOOTSTRAP_SUPERADMIN_PASSWORD"), { delay: 3 });
+await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30000 }).catch(() => {}), page.click('button[type="submit"]')]);
+
+await page.goto(`${BASE}/orders`, { waitUntil: "domcontentloaded", timeout: 30000 });
+await sleep(6000);
+
+const ink = await page.evaluate(() => {
+  const c = document.querySelector("canvas[role='application']");
+  if (!c) return { found: false };
+  let painted = 0;
+  try {
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 0) painted += 1;
+  } catch { return { found: true, ink: -1 }; }
+  return { found: true, ink: painted, label: c.getAttribute("aria-label") || "" };
+});
+
+const orders = ordersPayload?.orders ?? [];
+const decisions = decisionsPayload?.decisions ?? [];
+const label = `Spatial map of ${orders.length} orders and ${decisions.length} pre-trade decisions`;
+check("O1 the workspace draws the book and names its own counts",
+  Boolean(ink.found) && ink.ink > 50 && ink.label.startsWith(label),
+  `canvas ${ink.found ? `ink ${ink.ink}` : "absent"}; aria-label "${(ink.label || "").slice(0, 80)}"`);
+
+// Open the REFUSAL specifically. The list is ordered newest first, and the newer permits came from
+// attempts that died after the gates — opening "the first row" would test a different record on
+// every run, which is how a proof starts passing for the wrong reason.
+const firstRow = await page.evaluate(() => {
+  const section = document.querySelector("section[aria-label='Order book — spatial record view']");
+  const btn = Array.from(section?.querySelectorAll("ul li > button") ?? []).find((b) => /Refused by/.test(b.textContent || ""));
+  const text = btn?.textContent?.trim() ?? null;
+  btn?.click();
+  return text;
+});
+await sleep(700);
+
+const level = (await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "))).match(/L(\d+)\/(\d+)/);
+check("O2 a refusal opens from the book without leaving /orders",
+  page.url().includes("/orders") && Boolean(firstRow) && level?.[1] >= "2",
+  `opened "${firstRow}" · L${level?.[1]}/${level?.[2]} · url ${page.url().slice(0, 60)}`);
+
+// Two more hops: the gate that stopped it, then the request that run was hashed over.
+const clickRow = (match) => page.evaluate((m) => {
+  for (const ul of Array.from(document.querySelectorAll("ul"))) {
+    const btn = Array.from(ul.querySelectorAll("li > button")).find((b) => (b.textContent || "").includes(m));
+    if (btn) { btn.click(); return true; }
+  }
+  return false;
+}, match);
+
+const gateClicked = await clickRow("kill_switch");
+await sleep(600);
+const deepest = await clickRow("Against this request");
+await sleep(700);
+
+const body = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "));
+const deepLevel = body.match(/L(\d+)\/(\d+)/);
+const refusal = decisions.find((d) => String(d.outcome) === "refused");
+const hash = (refusal?.inputs_hash ?? "").slice(0, 12);
+check("O3 the drill reaches the request the gate decided against",
+  gateClicked && deepest && deepLevel?.[1] === deepLevel?.[2] && /Against this request/.test(body),
+  `kill_switch clicked: ${gateClicked} · request clicked: ${deepest} · L${deepLevel?.[1]}/${deepLevel?.[2]}`);
+check("O4 the deepest level carries the run's own hash, not a paraphrase", Boolean(hash) && body.includes(hash), `looking for ${hash}…`);
+check("O5 the gate's own words survive the drill",
+  /Trading halted|kill switch active/i.test(body),
+  (body.match(/Trading halted[^.]{0,80}/i) || ["(not found)"])[0]);
+
+const strip = await page.evaluate(() => {
+  const s = document.querySelector("section[aria-label='Order book — spatial record view']");
+  return s ? s.innerText.replace(/\s+/g, " ") : "";
+});
+check("O6 the strip under the scene agrees with the decisions payload",
+  strip.includes(`${decisions.length} decisions`) && strip.includes(`${decisionsPayload?.refused ?? 0} refused`),
+  `payload: ${decisions.length} decisions, ${decisionsPayload?.refused ?? 0} refused`);
+
+await page.evaluate(() => document.querySelector("section[aria-label='Order book — spatial record view']")?.scrollIntoView({ block: "start" }));
+await sleep(400);
+writeFileSync(`${OUT}/orders-workspace.png`, await page.screenshot({ type: "png" }));
+writeFileSync(`${OUT}/orders-workspace-proof.json`, JSON.stringify({
+  route: "/orders", takenAt: new Date().toISOString(),
+  payload: { orders: orders.length, decisions: decisions.length, refused: decisionsPayload?.refused ?? null },
+  canvas: ink, opened: firstRow, level: deepLevel?.[0] ?? null, results,
+}, null, 2));
+
+console.log(`\n${results.filter((r) => r.ok).length}/${results.length} PASS`);
+await browser.close();
+process.exit(results.every((r) => r.ok) ? 0 : 1);

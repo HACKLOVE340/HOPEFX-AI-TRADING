@@ -290,17 +290,38 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     const overlaps = (r: { x: number; y: number; w: number; h: number }) =>
       placedRects.some((q) => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
 
-    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textBaseline = 'middle';
     for (const p of annotate) {
       const label = p.node.metric ? `${p.node.label} · ${p.node.metric}` : p.node.label;
-      const w = Math.min(190, ctx.measureText(label).width + 14);
-      const h = 17;
+      const w = Math.min(210, ctx.measureText(label).width + 16);
+      const h = 19;
       const away = p.screen.x < size.w / 2 ? 1 : -1;
-      const ax = p.screen.x + away * (p.radius + 12);
-      const ay = p.screen.y - (p.radius + 14);
-      const rect = { x: away === 1 ? ax : ax - w, y: ay - h / 2, w, h };
-      if (overlaps(rect)) continue;
+      // Three candidate slots per node: above-away, below-away, then above on the inward side.
+      // Trying one slot and dropping the label loses records in a dense scene — the reader then
+      // cannot tell a missing label from a missing node.
+      const candidates = [
+        { ax: p.screen.x + away * (p.radius + 14), ay: p.screen.y - (p.radius + 16) },
+        { ax: p.screen.x + away * (p.radius + 14), ay: p.screen.y + (p.radius + 16) },
+        { ax: p.screen.x - away * (p.radius + 14), ay: p.screen.y - (p.radius + 16) },
+      ];
+      let ax = 0;
+      let ay = 0;
+      let rect = { x: 0, y: 0, w: 0, h: 0 };
+      let slot: { ax: number; ay: number } | null = null;
+      for (const c of candidates) {
+        // The plate sits on the side of the anchor the leader points away from.
+        const out = c.ax >= p.screen.x ? 1 : -1;
+        const x = out === 1 ? c.ax : c.ax - w;
+        const candidateRect = { x, y: c.ay - h / 2, w, h };
+        if (overlaps(candidateRect)) continue;
+        slot = c;
+        ax = c.ax;
+        ay = c.ay;
+        rect = candidateRect;
+        break;
+      }
+      if (!slot) continue;
       placedRects.push(rect);
 
       ctx.strokeStyle = ink.dim;
@@ -309,7 +330,7 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
       ctx.beginPath();
       ctx.moveTo(p.screen.x, p.screen.y);
       ctx.lineTo(ax, ay);
-      ctx.lineTo(away === 1 ? rect.x : rect.x + rect.w, ay);
+      ctx.lineTo(ax >= p.screen.x ? rect.x : rect.x + rect.w, ay);
       ctx.stroke();
 
       ctx.globalAlpha = 0.96;

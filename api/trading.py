@@ -205,6 +205,27 @@ def _record_refusal(user_id: str, order: "OrderRequest", gates: list[dict[str, A
         return ""
 
 
+def _carry_decision_header(exc: Exception, decision_id: str) -> None:
+    """Put a permitted run's id on the failure the caller actually receives.
+
+    The gates can all permit and the broker call can still fail — a stale price, a
+    refused route, a timeout. In that case the permit was already written to the
+    ledger before routing, so the decision exists and nothing in the response
+    pointed at it: the record was write-only. This attaches the id without touching
+    the status or the body, because the caller's answer is still the routing
+    failure; the decision is context, not a replacement for it.
+
+    Silent when there is no id or the failure is not an ``HTTPException`` — a
+    non-HTTP failure is re-raised untouched, and inventing a header on it would
+    name a decision the caller cannot use.
+    """
+    if not decision_id or not isinstance(exc, HTTPException):
+        return
+    headers = dict(exc.headers or {})
+    headers["X-Risk-Decision"] = decision_id
+    exc.headers = headers
+
+
 def _with_decision_header(exc: HTTPException, decision_id: str) -> HTTPException:
     """Carry the decision id on the refusal the caller already receives.
 
@@ -1856,7 +1877,10 @@ async def place_order(
         _log_compliance(order, user.sub)
         result = await _route_to_broker(order, user.sub)
         placed = await _record_fill(order, result, user.sub)
-    except Exception:
+    except Exception as exc:
+        # The gates permitted and that permit is already recorded. If routing then fails, the
+        # decision exists — this is the only thing that makes it reachable from the response.
+        _carry_decision_header(exc, decision_id)
         if idempotency_key:
             _idem.release(user.sub, idempotency_key)
         raise
@@ -2209,6 +2233,48 @@ async def get_order_risk_decision(
         "reason": None,
         "not_a_claim": None,
         "decision": decision,
+    }
+
+
+@router.get("/risk-decisions", summary="The pre-trade decisions this account left behind")
+async def list_risk_decisions(
+    user: TokenPayload = Depends(get_current_user),
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+):
+    """Every gate run this account caused, newest first, including refusals.
+
+    Refused attempts have no order to hang from — nothing reached the broker — so
+    without this read they are records nobody can reach from the blotter. That is
+    precisely the case an operator asks about afterwards, and why the collection
+    is scoped by ``user_ref`` here rather than filtered in the browser.
+
+    ``measured`` is the honest counterpart of an empty list: ``true`` means the
+    ledger was read and this is what it holds. A ledger that cannot be read is a
+    503, never an empty collection — an unreadable ledger is not a clean one.
+    """
+    try:
+        decisions = risk_decision_ledger().decisions_for_user(str(user.sub), limit=int(limit))
+    except RiskDecisionStorageUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "risk_decision_ledger_unavailable",
+                "message": (
+                    "the pre-trade decision ledger could not be read — this is not a claim that no "
+                    "decision was recorded"
+                ),
+                "reason": type(exc).__name__,
+            },
+        ) from exc
+
+    refused = sum(1 for d in decisions if str(d.get("outcome")) == "refused")
+    return {
+        "decisions": decisions,
+        "count": len(decisions),
+        "refused": refused,
+        "permitted": len(decisions) - refused,
+        "limit": int(limit),
+        "measured": True,
     }
 
 

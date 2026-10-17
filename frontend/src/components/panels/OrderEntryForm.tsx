@@ -14,6 +14,7 @@ import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectIsBlackout, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
+import { OrderAttemptTrail, type OrderAttempt } from '../trading/OrderAttemptTrail';
 import { Panel } from '../ui/Panel';
 import { withPanelGuard } from '../ui/withPanelGuard';
 import { fmtPrice, cn, extractApiError, describeOrderAcknowledgement, describeSubmitFailure } from '../../lib/utils';
@@ -242,6 +243,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
     s: () => setSide('sell'),
   });
   const [result,    setResult]    = useState<{ ok: boolean; msg: string } | null>(null);
+  /** The whole outcome of the last attempt, kept so its decision can be opened in place. */
+  const [attempt,   setAttempt]   = useState<OrderAttempt | null>(null);
   // Confirmation for capital-committing actions (S10-01). Falls back to
   // "cancel" when no provider is mounted, so an order never proceeds
   // unconfirmed in an isolated render.
@@ -378,11 +381,20 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
     if (!ok) return;
 
     setSubmitting(true);
+    setAttempt(null);
     try {
       const res = await tradingApi.placeOrder(payload);
 
       const outcome = describeOrderAcknowledgement(res.data, payload);
       setResult({ ok: outcome.severity === 'success', msg: outcome.message });
+      const ack = res.data as { order_id?: string; id?: string; status?: string } | undefined;
+      setAttempt({
+        kind: 'placed',
+        headline: `Sent — ${ack?.status ?? outcome.status ?? 'acknowledged'}`,
+        detail: outcome.message,
+        orderId: ack?.order_id ?? ack?.id ?? null,
+        at: new Date().toISOString(),
+      });
       setQty('0.01');
       setSl('');
       setTp('');
@@ -408,6 +420,20 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
         detail = describeSubmitFailure(e, 'order').message;
       }
       setResult({ ok: false, msg: detail });
+      // The refusal's own record. `detail` may be a structured object (error/message/remedy) and
+      // the decision id travels on a header — both are lost if the failure is flattened to a string.
+      const response = (e as { response?: { data?: { detail?: unknown }; headers?: Record<string, unknown> } })?.response;
+      const raw = response?.data?.detail;
+      const structured = raw && typeof raw === 'object' ? (raw as { error?: string; message?: string; remedy?: string[] }) : null;
+      const decisionHeader = response?.headers?.['x-risk-decision'];
+      setAttempt({
+        kind: response ? 'refused' : 'unknown',
+        headline: response ? `Refused${structured?.error ? ` — ${structured.error}` : ''}` : 'No answer — outcome unknown',
+        detail: structured?.message ?? detail,
+        remedy: Array.isArray(structured?.remedy) ? structured.remedy : undefined,
+        decisionId: typeof decisionHeader === 'string' && decisionHeader ? decisionHeader : null,
+        at: new Date().toISOString(),
+      });
     } finally {
       setSubmitting(false);
     }
@@ -610,7 +636,9 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
         </button>
 
         {/* Result message */}
-        {result && (
+        {/* One statement of the outcome: the trail below carries the server's words, the remedy
+            and the record. The bare line stays for local validation, where no attempt exists. */}
+        {result && !attempt && (
           <div
             role="alert"
             className={cn(
@@ -623,6 +651,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             {result.msg}
           </div>
         )}
+
+        <OrderAttemptTrail attempt={attempt} />
       </form>
     </Panel>
   );

@@ -11,7 +11,7 @@
  * Density is deliberate: monospace values, tabular rows, 11–12 px type, no paragraphs. Prose is
  * metadata here (a subtitle, a `leafReason`), never the body.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, ChevronLeft, CircleSlash, ExternalLink } from 'lucide-react';
 import { ascend, current, descend, gapsIn, hasDeeper, measure, pathKey, resolvePath, trail, type DrillField, type DrillNode } from './drill';
 
@@ -48,6 +48,22 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
   const [path, setPath] = useState<readonly DrillNode[]>(initialPath?.length ? initialPath : [root]);
   const [loaded, setLoaded] = useState<Record<string, readonly DrillNode[]>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // Below 560px the two-column shape clips its own values — a 330px ticket column showed "b"
+  // where "buy" should be. Stack instead of squeezing: the level list above, the record below,
+  // both full width. Measured, not guessed from a media query, because the panel's width here
+  // comes from the column it was dropped into, not from the viewport.
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? el.clientWidth;
+      setNarrow(width < 560);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // A new root means a new record family — reset rather than showing a stranger's fields.
   // Keyed on the root only: `initialPath` is echoed back by the parent on every navigation, and
@@ -92,19 +108,39 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
   const goUp = () => setPath((p) => ascend(p, 1));
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 0.9fr) minmax(260px, 1.1fr)', gap: 0, border: '1px solid var(--border)', borderRadius: 'var(--r-md)', overflow: 'hidden', background: 'var(--surface)', height }}>
+    <div
+      ref={hostRef}
+      data-layout={narrow ? 'stacked' : 'split'}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'minmax(190px, 0.72fr) minmax(320px, 1.28fr)',
+        gridTemplateRows: narrow ? 'auto minmax(0, 1fr)' : undefined,
+        gap: 0,
+        border: '1px solid var(--border)',
+        borderRadius: 'var(--r-md)',
+        overflow: 'hidden',
+        background: 'var(--surface)',
+        height,
+      }}
+    >
       {/* ── level list ─────────────────────────────────────────────────────── */}
-      <div style={{ borderRight: '1px solid var(--border)', overflowY: 'auto', height }}>
-        <div style={headerRow}>
-          <span>records</span>
+      <div
+        style={
+          narrow
+            ? { order: 2, borderTop: '1px solid var(--border)', overflowY: 'auto', maxHeight: 132 }
+            : { borderRight: '1px solid var(--border)', overflowY: 'auto', height }
+        }
+      >
+        <div style={{ ...headerRow, display: narrow ? 'none' : 'flex' }}>
+          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase' }}>records</span>
           <span style={{ fontVariantNumeric: 'tabular-nums' }}>{size.records}</span>
         </div>
         {children.length === 0 ? (
-          <div style={{ padding: '8px 10px' }}>
-            <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
+          <div style={{ padding: '10px 12px' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 800 }}>
               floor
             </div>
-            <div style={{ marginTop: 4, color: 'var(--text-dim)', fontSize: 'var(--fs-micro)', lineHeight: 1.55 }}>
+            <div style={{ marginTop: 5, color: 'var(--text-dim)', fontSize: 12.5, lineHeight: 1.6 }}>
               {busy === node.id ? 'loading…' : node.leafReason ?? 'This record has no deeper records.'}
             </div>
             {/* The panel must still offer a way onward: up, or back to a sibling list. */}
@@ -127,20 +163,20 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
                     alignItems: 'center',
                     gap: 6,
                     width: '100%',
-                    padding: '5px 10px',
+                    padding: '7px 12px',
                     background: 'transparent',
                     border: 'none',
                     borderBottom: '1px solid var(--hairline)',
                     color: 'var(--text)',
-                    fontSize: 'var(--fs-label)',
+                    fontSize: 13,
                     textAlign: 'left',
                     cursor: 'pointer',
                   }}
                   title={child.subtitle}
                 >
                   <ChevronRight size={10} aria-hidden style={{ color: 'var(--text-faint)' }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{child.title}</span>
-                  <span style={{ fontSize: 'var(--fs-micro)', color: child.measured === false ? 'var(--text-faint)' : 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13 }}>{child.title}</span>
+                  <span style={{ fontSize: 11.5, color: child.measured === false ? 'var(--text-faint)' : 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
                     {child.measured === false ? 'declared' : child.fields?.length ? `${child.fields.length}f` : ''}
                   </span>
                 </button>
@@ -151,59 +187,83 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
       </div>
 
       {/* ── the record ─────────────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, height }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, height: narrow ? undefined : height, order: narrow ? 1 : undefined, minHeight: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
           <button
             type="button"
             onClick={goUp}
             disabled={path.length <= 1}
             aria-label="Up one level"
-            style={{ ...tinyButton, opacity: path.length <= 1 ? 0.4 : 1 }}
+            style={{ ...tinyButton, flexShrink: 0, opacity: path.length <= 1 ? 0.4 : 1 }}
           >
-            <ChevronLeft size={12} aria-hidden />
+            <ChevronLeft size={14} aria-hidden />
           </button>
-          {crumbs.map(({ node: crumb, index }) => (
-            <React.Fragment key={`${crumb.id}-${index}`}>
-              {index > 0 && <span style={{ color: 'var(--text-faint)', fontSize: 10 }}>/</span>}
-              <button
-                type="button"
-                onClick={() => setPath(path.slice(0, index + 1))}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  padding: 0,
-                  color: index === crumbs.length - 1 ? 'var(--text-strong)' : 'var(--text-faint)',
-                  fontSize: 'var(--fs-micro)',
-                  fontFamily: 'ui-monospace, monospace',
-                  cursor: index === crumbs.length - 1 ? 'default' : 'pointer',
-                }}
-              >
-                {crumb.title}
-              </button>
-            </React.Fragment>
-          ))}
-          <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontVariantNumeric: 'tabular-nums' }}>
+          {/* One line, never wrapped. Ancestors shrink and ellipsize; the record being read and the
+              level badge keep their space, because a breadcrumb you cannot finish is not one. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0, flex: 1, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+            {(narrow ? crumbs.slice(-1) : crumbs).map(({ node: crumb, index }, position) => {
+              const last = index === crumbs.length - 1;
+              return (
+                <React.Fragment key={`${crumb.id}-${index}`}>
+                  {position > 0 && !narrow && <span style={{ color: 'var(--text-faint)', fontSize: 11, flexShrink: 0 }}>/</span>}
+                  <button
+                    type="button"
+                    onClick={() => setPath(path.slice(0, index + 1))}
+                    title={crumb.title}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      color: last ? 'var(--text-strong)' : 'var(--text-faint)',
+                      fontSize: 12,
+                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                      cursor: last ? 'default' : 'pointer',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      flexShrink: last ? 0 : 1,
+                      maxWidth: last ? 190 : 120,
+                    }}
+                  >
+                    {crumb.title}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+          <span
+            style={{
+              flexShrink: 0,
+              fontSize: 12,
+              fontWeight: 700,
+              color: 'var(--text-dim)',
+              fontVariantNumeric: 'tabular-nums',
+              border: '1px solid var(--border)',
+              borderRadius: 999,
+              padding: '1px 8px',
+            }}
+          >
             L{path.length}/{size.depth}
           </span>
         </div>
 
-        <div style={{ padding: '8px 10px 4px' }}>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', letterSpacing: '-0.01em' }}>{node.title}</div>
+        <div style={{ padding: '10px 12px 5px' }}>
+          <div style={{ fontSize: 15, fontWeight: 750, color: 'var(--text-strong)', letterSpacing: '-0.01em', lineHeight: 1.25 }}>{node.title}</div>
           {node.subtitle && (
-            <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', marginTop: 2 }}>{node.subtitle}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>{node.subtitle}</div>
           )}
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '4px 10px 8px' }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '4px 12px 14px' }}>
           {node.fields?.length ? (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-micro)' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, tableLayout: 'fixed' }}>
               <tbody>
                 {node.fields.map((field) => (
                   <tr key={field.key} style={{ borderTop: '1px solid var(--hairline)' }}>
-                    <td style={{ padding: '3px 6px 3px 0', color: 'var(--text-faint)', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{field.label}</td>
+                    <td style={{ padding: '4px 8px 4px 0', color: 'var(--text-faint)', verticalAlign: 'top', width: '38%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{field.label}</td>
                     <td
                       style={{
-                        padding: '3px 0',
+                        padding: '4px 0',
                         textAlign: field.mono ? 'right' : 'left',
                         fontFamily: field.mono ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : undefined,
                         color: field.tone ? toneInk[field.tone] : field.value === null ? 'var(--text-faint)' : 'var(--text)',
@@ -213,7 +273,27 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
                       title={field.source ? `Source: ${field.source}` : undefined}
                     >
                       {render(field)}
-                      {field.source && <span style={{ color: 'var(--text-faint)', marginLeft: 4 }}>ⓘ</span>}
+                      {field.source && (
+                        // A glyph the fonts in this app actually have. `ⓘ` rendered as a tofu box.
+                        <span
+                          aria-hidden
+                          style={{
+                            display: 'inline-grid',
+                            placeItems: 'center',
+                            width: 13,
+                            height: 13,
+                            marginLeft: 5,
+                            borderRadius: 999,
+                            border: '1px solid var(--border)',
+                            color: 'var(--text-faint)',
+                            fontSize: 9,
+                            fontWeight: 800,
+                            verticalAlign: 'middle',
+                          }}
+                        >
+                          i
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -221,17 +301,17 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
             </table>
           ) : (
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', paddingTop: 6 }}>
-              {node.leafReason ?? 'No fields were returned for this record.'}
+              <span style={{ fontSize: 13, lineHeight: 1.6 }}>{node.leafReason ?? 'No fields were returned for this record.'}</span>
             </div>
           )}
 
           {gaps.length > 0 && (
-            <div style={{ marginTop: 8, border: '1px solid var(--border)', borderRadius: 4, padding: '5px 7px' }}>
-              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--warn)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            <div style={{ marginTop: 10, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 9px' }}>
+              <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 unmeasured · {gaps.length}
               </div>
               {gaps.slice(0, 6).map((g) => (
-                <div key={`${g.key}-${g.level}`} style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', marginTop: 2 }}>
+                <div key={`${g.key}-${g.level}`} style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>
                   {g.label}
                 </div>
               ))}

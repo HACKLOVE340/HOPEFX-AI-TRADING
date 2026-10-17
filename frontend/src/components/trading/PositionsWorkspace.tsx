@@ -26,7 +26,7 @@ const normalise = (data: PositionsPayload | undefined): { rows: readonly ApiPosi
   return { rows: data.positions ?? [], reason };
 };
 
-export const PositionsWorkspace: React.FC<{ height?: number }> = ({ height = 380 }) => {
+export const PositionsWorkspace: React.FC<{ height?: number }> = ({ height = 430 }) => {
   const { data, isLoading, isError, refetch } = useQuery<PositionsPayload>({
     queryKey: ['positions', 'workspace'],
     queryFn: async () => (await tradingApi.positions()).data,
@@ -86,7 +86,7 @@ export const PositionsWorkspace: React.FC<{ height?: number }> = ({ height = 380
         {reason && <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--warn)' }}>{reason}</span>}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(320px, 1fr)', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(380px, 1.2fr)', gap: 8 }}>
         <SpatialScene
           nodes={scene.nodes}
           edges={scene.edges}

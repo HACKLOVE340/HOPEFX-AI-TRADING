@@ -535,6 +535,14 @@ export const tradingApi = {
     api.get('/trading/orders', { params }),
   /** One order record. 404 covers both "does not exist" and "not yours". */
   order:          (orderId: string)   => api.get(`/trading/orders/${encodeURIComponent(orderId)}`),
+  /** The pre-trade gate runs this account caused, refusals included. Refused attempts
+   *  never become orders, so this collection is the only place they are reachable. */
+  riskDecisions:  (params?: { limit?: number }) => api.get('/trading/risk-decisions', { params }),
+  /** One decision, by the id a refusal carried. 404 covers unknown and not-yours alike. */
+  riskDecision:   (decisionId: string) => api.get(`/trading/risk-decisions/${encodeURIComponent(decisionId)}`),
+  /** The pre-trade decision behind one of this account's orders. `recorded: false` is a
+   *  real answer with a reason — never a 404 — and is not a claim that nothing ran. */
+  orderRiskDecision: (orderId: string) => api.get(`/trading/orders/${encodeURIComponent(orderId)}/risk-decision`),
   trades:         (params?: { symbol?: string; limit?: number } | number) => {
     const limit  = typeof params === 'number' ? params : (params?.limit ?? 100);
     const symbol = typeof params === 'object' ? params?.symbol : undefined;

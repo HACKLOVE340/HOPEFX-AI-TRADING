@@ -171,18 +171,18 @@ export const RegistryWorkspace: React.FC = () => {
       </div>
 
       {/* ── scene + inspector ───────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1.05fr) minmax(340px, 1fr)', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1fr) minmax(400px, 1.15fr)', gap: 8 }}>
         <SpatialScene
           nodes={scene.nodes}
           edges={scene.edges}
           selectedId={selectedId}
           onSelect={onSelect}
-          height={430}
+          height={470}
           describe={`Spatial map of ${scene.nodes.length} registry records. Height encodes the share of each department's actions that are implemented; radius encodes agents plus actions.`}
           emptyLabel="The registry returned no departments to draw."
         />
         {tree ? (
-          <DrilldownInspector root={tree} initialPath={resolvedPath ?? seeded ?? undefined} onPathChange={onPathChange} height={430} />
+          <DrilldownInspector root={tree} initialPath={resolvedPath ?? seeded ?? undefined} onPathChange={onPathChange} height={470} />
         ) : (
           <div style={stateBox}>No records.</div>
         )}

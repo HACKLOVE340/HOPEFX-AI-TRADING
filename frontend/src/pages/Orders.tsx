@@ -39,6 +39,7 @@ import { EmptyState } from '../components/EmptyState';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { SavedViewsBar } from '../components/SavedViewsBar';
+import { OrderBookWorkspace } from '../components/trading/OrderBookWorkspace';
 import type { SavedView } from '../lib/savedViews';
 
 interface OrderRow {
@@ -383,6 +384,18 @@ const Orders: React.FC = () => {
           <XCircle size={12} aria-hidden /> Clear filters
         </button>
       </form>
+
+      {/* The book as records, above the blotter: what is working, what was refused, and the
+          gate that decided it. The table below stays the scanner; this is the inspection. */}
+      <section aria-label="Order book — spatial record view" className="mb-block rounded-md2 border border-edge bg-surface">
+        <header className="flex flex-wrap items-baseline justify-between gap-s1 border-b border-hairline px-card py-row">
+          <h2 className="text-title font-bold text-strong">Order book — spatial record view</h2>
+          <span className="text-label text-dim">order → decision → gate → the request it decided against</span>
+        </header>
+        <div className="p-card">
+          <OrderBookWorkspace height={500} />
+        </div>
+      </section>
 
       <SavedViewsBar
         resource="orders"

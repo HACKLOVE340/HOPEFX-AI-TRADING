@@ -3293,3 +3293,44 @@ component deliberately draws none.
 **Next:** the populated-book browser proof needs seeded paper positions (the paper broker can place them; this stack has
 no price feed yet), then Orders and Trade take the same two modules, and the drilldown census is re-run so the away-click
 percentage is measured again rather than quoted.
+
+### 0.40 2026-10-17 checkpoint (thirty-first) — the order book, and the ticket that shows its own record
+
+**`/orders`** now opens with the book as records, above the blotter that stays for scanning. Depth is
+five levels under an order — **order → decision → gate → the request that run was hashed over** — and
+a refusal hangs from the book at the four levels it actually has, because a refusal has no order above
+it and padding the tree to match would be a lie about the shape of the record.
+
+That surface needed two reads and a repair first (F-230). Refusals never become orders, so the only
+handle on one was the id in a header on a response the caller had already closed; `GET
+/api/trading/risk-decisions` now lists this account's gate runs with `measured: true` on an empty
+ledger and 503 on an unreadable one. And when **every gate permitted and the broker call then failed**
+— the stale-price case this stack actually produces — the permit was recorded before routing and the
+failure carried no id at all. `_carry_decision_header` now attaches it without touching the status or
+the body, so the permission the order never used is reachable from the refusal itself. Seven backend
+tests pin those rules, including a full `place_order` run that permits six gates and then fails in
+routing.
+
+**`/trade`** no longer ends at one red line. Pressing Buy keeps the whole outcome: the server's own
+words, the remedy list it returned, and — in place, under the ticket — the decision behind the
+attempt, with its gate sequence. When the gates permitted and routing failed, the panel says so
+explicitly: *"Every gate permitted. The failure came after the gates, so nothing was sent — the record
+below is the permission the order never used."* That sentence exists because the alternative was a
+"Refused" headline over a record titled "Permitted", which is true and unreadable.
+
+**The inspector was rebuilt for narrow columns (F-231).** Dropped into the 330px ticket it had been
+showing `b` for `buy` and cutting its own field table off. It now measures itself and stacks below
+560px — record first, children below, fields full width — while keeping the split shape in a
+workspace. Type was raised where it was unreadable: fields 13px, record titles 15px, floor paragraphs
+13px, and the `ⓘ` glyph that rendered as a tofu box is now a drawn mark.
+
+**Proof.** `orders-workspace-proof.mjs` **6/6** (canvas names the payload's counts; the refusal opens
+from the book; `kill_switch` → *Against this request* at **L4/4**; the deepest level shows the run's
+own hash; the gate's words survive; the strip agrees with the ledger). `trade-attempt-proof.mjs`
+**6/6** (stays on `/trade`; `Refused — stale_price`; the server's message and remedy; `X-Risk-Decision`
+present on a **409**; the record opens at **L3/3** inside the ticket). Frontend 14 + 6, backend 7.
+
+**Honest limit.** This stack has no live price feed, so no paper order can fill: the browser proves
+the *refusal* path end to end and the populated order branch is proven at unit level. The Pages
+programme (F-41/F-37/F-35/WP-07) still covers every remaining page; `/orders` and `/trade` are two
+more surfaces, not the programme.

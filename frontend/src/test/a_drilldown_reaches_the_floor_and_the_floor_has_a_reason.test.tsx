@@ -109,6 +109,29 @@ describe('the inspector descends visually', () => {
     expect(screen.getAllByText('a1x').length).toBeGreaterThan(0);
   });
 
+  it('stacks below 560px instead of clipping its own values', () => {
+    // A 330px ticket column showed "b" where "buy" should be. The panel measures its own width
+    // and stacks; jsdom has no ResizeObserver, so this stub reports a narrow panel once.
+    const RealRO = globalThis.ResizeObserver;
+    class NarrowRO {
+      constructor(private cb: ResizeObserverCallback) {}
+      observe() {
+        this.cb([{ contentRect: { width: 320 } }] as ResizeObserverEntry[], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver = NarrowRO as unknown as typeof ResizeObserver;
+    try {
+      render(<DrilldownInspector root={tree} height={300} />);
+      expect(document.querySelector('[data-layout="stacked"]')).toBeTruthy();
+      // The record is still readable in the stacked shape: its title and fields are on screen.
+      expect(screen.getAllByText('Root').length).toBeGreaterThan(0);
+    } finally {
+      globalThis.ResizeObserver = RealRO;
+    }
+  });
+
   it('renders a missing value as an em dash, never as zero', () => {
     render(<DrilldownInspector root={tree} initialPath={[tree, tree.children![0]!]} height={300} />);
     expect(screen.getByText('—')).toBeTruthy();
