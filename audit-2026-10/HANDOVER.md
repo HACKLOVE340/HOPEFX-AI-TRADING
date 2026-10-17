@@ -3260,3 +3260,36 @@ adapter → scene → tree → proof.
 
 **Next:** apply this to the trading surfaces the owner named first (Trade, Orders, Portfolio), then re-run the click census
 so the away-click percentage is measured again rather than quoted.
+
+### 0.39 2026-10-17 checkpoint (thirtieth) — the open book gets the same treatment, and the endpoint stops calling three things "empty"
+
+The second surface on the drill engine is `/portfolio`: a **spatial record view of the open book** above the positions
+table. The table stays for scanning; the workspace is for inspecting, and the two read the same payload.
+
+Depth is four levels — **book → position → price levels → protective orders** — and the floor is the answer a trader
+actually wants: *"No stop and no target are attached to this position. That is a real exposure, not a missing field —
+nothing would close it automatically."* Height is the unrealised P&L as a share of the book's largest swing, radius is the
+notional, a node without a broker mark is drawn dashed, and **no edges are drawn at all**, because positions have no
+verified relation to one another and a link invented to fill space would be a relationship the platform never asserted.
+
+The endpoint behind it had to be repaired first (F-229). `GET /api/portfolio/positions` returned
+`{"positions": [], "total": 0}` for three different situations — the account could not be isolated, the broker exposed no
+position read, and the account genuinely held nothing — and it coerced broker figures with
+`float(getattr(p, "current_price", 0.0))`, so an unreported mark became a `0.00` price that then divided a P&L and a
+weight into numbers nobody measured. Now the two failures come back empty **with a reason** and `total: null`, a real
+empty book stays `[]`/`0`, and the figures are `None` when the broker did not report them.
+
+**Proof, stated exactly.** Backend 4 passed (unreadable ≠ empty, a broker with no read named as such, a missing mark
+absent, and a real `0.0` surviving as a control), frontend 6 passed, 62 passed across the portfolio unit files. The
+browser proof `positions-workspace-proof.mjs` is **2/2** and it is honest about what it saw: **this stack holds no open
+positions**, so the page drew the stated empty state (`"No open positions."`) rather than a canvas, and the proof asserts
+exactly that instead of pretending to click. The populated drill is proven at unit level. That distinction is written
+here so nobody later reads the browser proof as evidence of the four-level click path.
+
+**An earlier version of that proof lied**, briefly: its failure text said "canvas present" when the canvas was absent. The
+detail line now reports what it measured (`canvas present: false`), and the check no longer demands a canvas where the
+component deliberately draws none.
+
+**Next:** the populated-book browser proof needs seeded paper positions (the paper broker can place them; this stack has
+no price feed yet), then Orders and Trade take the same two modules, and the drilldown census is re-run so the away-click
+percentage is measured again rather than quoted.

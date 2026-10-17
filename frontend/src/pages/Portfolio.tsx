@@ -42,6 +42,7 @@ import {
 } from '../hooks/useOrchestratorData';
 import { EquityCurveChart } from '../components/charts/EquityCurveChart';
 import { PositionsTable } from '../components/panels/PositionsTable';
+import { PositionsWorkspace } from '../components/trading/PositionsWorkspace';
 import { Panel } from '../components/ui/Panel';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { tradingApi } from '../hooks/useApi';
@@ -796,6 +797,13 @@ const Portfolio: React.FC = () => {
           <DrawdownChart equityPoints={equityPoints} />
         </Panel>
       )}
+
+      {/* The book as a place: the same positions the table below lists, as records you can open
+          four levels deep (position → prices → protection → why nothing stops it). It sits above
+          the table rather than replacing it — the table is for scanning, this is for inspecting. */}
+      <Panel title="Open Positions — spatial record view">
+        <PositionsWorkspace />
+      </Panel>
 
       <PerformanceMetrics />
       <SymbolPnLSparklines />
