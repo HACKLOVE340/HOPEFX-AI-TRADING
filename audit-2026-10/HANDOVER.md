@@ -3211,3 +3211,52 @@ every page follows it.
 
 **Next:** a fresh whole-tree sweep on a single build — the 4 270 s run still quoted in §0.33 is a frozen-revision
 artifact — then reconcile the sweep against rows 119–132 before opening anything new.
+
+### 0.38 2026-10-17 checkpoint (twenty-ninth) — the drill-down goes five levels on one page, and the registry becomes a place you can walk
+
+The owner's correction was direct: *"a click the drill down is worst than anything i ever see it dosent drill down to the
+depth that i want … each pages have turn to operating pages not redirect and very small write."* That is F-35's number
+written in a sentence — 39.1 % of clicks left the page, 21.2 % stayed and did nothing — and the cause was structural: a
+row was a label, not a record. Nothing in the front end could descend more than one level, so there was no depth to reach.
+
+**What now exists.** `hub/spatial/drill.ts` is the contract: unbounded depth by construction (a test walks ten levels),
+paths that round-trip through a URL key, a `gapsIn()` collector that gathers every unmeasured field once at the level it
+appears, and a rule that a record is either navigable or carries the reason it is not — so a leaf is never an empty box.
+`DrilldownInspector` renders it: level list on the left, breadcrumb and field table on the right, monospace values, tabular
+rows, 11–12 px type, an `unmeasured` strip instead of scattered em dashes, and destructive actions in their own slot
+behind a confirm. `SpatialScene` draws the same records in space — **on the repo's own orthographic projector**
+(`surface3d.ts`), not a new engine — with leader-line annotations that avoid each other, a ground grid for depth, orbit,
+wheel zoom, arrow-key walking, offscreen suspension and reduced-motion handling.
+
+**The first surface rebuilt on it is the capability registry**, which was previously prose plus a table: a new `Registry`
+tab on `/ai-core` composes `RegistryWorkspace` over the real payloads. It renders **5 levels and 235 records** —
+registry → department → agent → capability → verdict — where height is the share of each department's actions that are
+wired, radius is agents + actions, and a dashed ring marks a record the registry declares but has not verified. The
+position is mirrored into `?record=` so a five-level place can be linked, and the URL is the seed on load.
+
+`/api/ai-core/capabilities/matrix` is new and read-only. `ai.departments.agent_capability_matrix()` has existed since the
+capability policy landed and was reachable from tests only; a policy nobody can open cannot be inspected. The route
+returns the registry's rows **unchanged** and the test asserts exactly that, so the page cannot drift from the table the
+tool bus enforces.
+
+**Two defects found while proving it, both real:**
+
+1. The tree is built twice — the directory arrives, then the capability matrix. Storing the drill position as node
+   objects restored the *pre-matrix* nodes, so an agent showed "no deeper records" while the matrix returned six
+   capabilities for it. The position is now stored as a key and resolved against the current tree.
+2. Resolving by id was still not enough — a path of matching ids can point at nodes of a different shape. The inspector
+   now seeds from the **resolved** nodes, so a rebuilt tree always supplies its own children.
+
+**Proof, and what each check ties to.** `audit-2026-10/browser/registry-workspace-proof.mjs` **5/5**: the canvas carries
+ink *and* its accessible description names the payload's node count; the inspector opens at L1/5; **four clicks reach
+L5/5 while the URL stays on `/ai-core`**; the floor states why it is the floor; and the stat strip's counts equal the
+payload's (13 departments, 77 matrix rows). Tests: 13 frontend (traversal, seed replacement across a rebuilt tree, em
+dash rather than zero, five-level adapter, unreachable registry as absent counts) and 6 backend.
+
+**What this does not claim.** This is one surface. `F-41` (depth floors across 96 pages), `F-37` (capability as prose),
+`F-35` (away-clicks) and `WP-07` remain open as a page programme, and the measured baseline in the APEX directive is
+unchanged until the drilldown census is re-run. The next pages take the same two modules in the same order: payload →
+adapter → scene → tree → proof.
+
+**Next:** apply this to the trading surfaces the owner named first (Trade, Orders, Portfolio), then re-run the click census
+so the away-click percentage is measured again rather than quoted.

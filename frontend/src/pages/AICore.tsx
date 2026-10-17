@@ -36,6 +36,7 @@ import { PresencePanel } from '../components/ai/PresencePanel';
 import { hubEnabled } from '../hub/flag';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
+import { RegistryWorkspace } from '../components/intelligence/RegistryWorkspace';
 import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
@@ -205,7 +206,7 @@ interface Capabilities { role: string; is_superadmin: boolean; capabilities: Cap
 
 const REFETCH_MS = 30_000;
 
-type Tab = 'Presence' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
+type Tab = 'Presence' | 'Registry' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
 
 const TABS: { key: Tab; label: string }[] = [
   // First, and the default when the flag is on: AI Hub is the primary interface
@@ -213,6 +214,9 @@ const TABS: { key: Tab; label: string }[] = [
   // AI Core remains the backend capability/model/evidence service; nothing below
   // it moved or was removed — what changed is which one opens.
   { key: 'Presence', label: 'Presence' },
+  // The operating surface for the capability registry: a scene you can move and a record tree
+  // you can descend. It is its own tab because it is a workspace, not a report section.
+  { key: 'Registry', label: 'Registry' },
   { key: 'Workbench', label: 'Workbench' },
   { key: 'Overview', label: 'Overview' },
   { key: 'Model chain', label: 'Model chain' },
@@ -344,6 +348,9 @@ export const AICore: React.FC = () => {
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
         : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} onExit={() => setTab('Overview')} />)}
+
+      {/* ── Registry ───────────────────────────────────────────────────────── */}
+      {tab === 'Registry' && <RegistryWorkspace />}
 
       {tab === 'Workbench' && <GenerationWorkbench />}
 

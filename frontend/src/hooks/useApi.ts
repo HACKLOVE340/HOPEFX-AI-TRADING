@@ -837,6 +837,7 @@ export const aiCoreApi = {
   /** Offered vs withheld tools for this operator, with the disagreements named. */
   tools:                 ()        => api.get('/ai-core/tools'),
   departments:           ()        => api.get('/ai-core/departments'),
+  capabilityMatrix:      ()        => api.get('/ai-core/capabilities/matrix'),
   telemetry:             ()        => api.get('/ai-core/telemetry'),
   /** Which review surfaces are due — the human-review clock, per surface. */
   reviewStatus:          ()        => api.get('/ai-core/review-status'),

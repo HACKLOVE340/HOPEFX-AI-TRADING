@@ -143,3 +143,23 @@ def test_the_execution_boundary_is_a_policy_value_not_a_literal() -> None:
 
     assert body["agent"]["external_execution"] == "refused"
     assert body["agent"]["tools"], "the refusal must be accompanied by the tools it refuses to execute"
+
+
+def test_the_capability_matrix_is_openable_and_is_the_registrys_own() -> None:
+    """`agent_capability_matrix()` existed and was reachable from tests only.
+
+    A policy nobody can open cannot be inspected. The route must return the registry's rows
+    unchanged — a second hand-maintained copy would drift from the one the tool bus enforces —
+    and it must refuse a caller below admin like every other AI Core read surface.
+    """
+    from ai.departments import agent_capability_matrix
+
+    body = _client().get("/api/ai-core/capabilities/matrix").json()
+
+    assert body["measured"] is True
+    assert body["total"] == len(body["rows"])
+    assert body["rows"] == agent_capability_matrix(), "the route must not reshape the registry's rows"
+    assert {"agent", "department", "capability", "implemented", "denial_reason"} <= set(body["rows"][0])
+
+    refused = _client("trader").get("/api/ai-core/capabilities/matrix")
+    assert refused.status_code == 403

@@ -445,6 +445,42 @@ async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, A
         }
 
 
+@router.get("/capabilities/matrix")
+async def ai_core_capability_matrix(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """The agent × capability matrix the policy already computes.
+
+    `ai.departments.agent_capability_matrix()` has existed since the capability policy landed and
+    was reachable from tests only. A matrix nobody can open is a policy that cannot be inspected,
+    so this exposes the same rows unchanged — one row per agent per capability, with the fields
+    the platform can actually answer, and the ones it cannot named as `unstated` rather than
+    filled with a plausible value.
+
+    Read-only, viewer-gated, and it composes the registry rather than restating it: a second
+    hand-maintained copy of this table would drift from the one the tool bus enforces.
+    """
+    try:
+        from ai.departments import ACTION_VERSION, PERMISSIONS_VERSION, agent_capability_matrix
+
+        rows = agent_capability_matrix()
+        return {
+            "rows": rows,
+            "total": len(rows),
+            "actions_version": ACTION_VERSION,
+            "permissions_version": PERMISSIONS_VERSION,
+            "measured": True,
+        }
+    except Exception as exc:  # reporting must never take the page down
+        logger.warning("ai_core: capability matrix unavailable (%s)", exc)
+        return {
+            "rows": [],
+            "total": None,
+            "actions_version": "",
+            "permissions_version": "",
+            "measured": False,
+            "error": "matrix_unavailable",
+        }
+
+
 @router.get("/capabilities/registry")
 async def ai_core_capability_registry(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
     """What the AI Hub specification asks for, and how much of it is real.
