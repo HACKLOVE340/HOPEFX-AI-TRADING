@@ -3202,10 +3202,12 @@ assertions compare the rendered strip with the JSON the page itself received: pa
 `Refused`; payload `verified/checked = 240/240` → strip `240 / 240`. Live payload: 240 capabilities, 240 verified, 14
 readiness measured, 226 reachability unknown, status `degraded`.
 
-**Observation, not yet a finding:** `/ai-core` rendered in the dark theme in the proof browser while `/superadmin`
-rendered light in the same harness. Both are supported themes and the difference may simply be a stored per-user
-preference arriving after the earlier screenshot was taken, so it is recorded here for a deliberate check rather than
-claimed as a defect.
+**The theme difference between the two screenshots is resolved, and it was not a defect.** `/ai-core` rendered dark in one
+proof while `/superadmin` rendered light in another. Both pages were then probed with `prefers-color-scheme` pinned each
+way: dark → both `data-theme="dark"`, background `rgb(14, 16, 19)`; light → both `data-theme="light"`, background
+`rgb(244, 242, 238)`. `index.html` stamps the attribute before the bundle evaluates, from `localStorage['hopefx-theme']`
+or the OS preference, so the two proof launches had simply reported different media settings. The theme is global and
+every page follows it.
 
 **Next:** a fresh whole-tree sweep on a single build — the 4 270 s run still quoted in §0.33 is a frozen-revision
 artifact — then reconcile the sweep against rows 119–132 before opening anything new.
