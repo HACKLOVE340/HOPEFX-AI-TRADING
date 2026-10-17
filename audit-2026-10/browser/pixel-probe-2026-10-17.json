@@ -1,0 +1,69 @@
+{
+ "at": "2026-10-17T18:05:16.711Z",
+ "rows": [
+  {
+   "route": "/performance",
+   "label": "Weekly",
+   "verdict": "ANIMATED",
+   "animated": true,
+   "drew": true,
+   "path": "/performance"
+  },
+  {
+   "route": "/performance",
+   "label": "Monthly",
+   "verdict": "ANIMATED",
+   "animated": true,
+   "drew": true,
+   "path": "/performance"
+  },
+  {
+   "route": "/watchlist",
+   "label": "+",
+   "verdict": "ANIMATED",
+   "animated": true,
+   "drew": true,
+   "path": "/watchlist"
+  },
+  {
+   "route": "/watchlist",
+   "label": "−",
+   "verdict": "ANIMATED",
+   "animated": true,
+   "drew": true,
+   "path": "/watchlist"
+  },
+  {
+   "route": "/sub-accounts",
+   "label": "+ Sub-Account",
+   "verdict": "ANIMATED",
+   "animated": true,
+   "drew": true,
+   "path": "/sub-accounts"
+  },
+  {
+   "route": "/sub-accounts",
+   "label": "+ Team",
+   "verdict": "ANIMATED",
+   "animated": true,
+   "drew": true,
+   "path": "/sub-accounts"
+  },
+  {
+   "route": "/walk-forward",
+   "label": "+",
+   "verdict": "ANIMATED",
+   "animated": true,
+   "drew": true,
+   "path": "/walk-forward"
+  },
+  {
+   "route": "/nuclear",
+   "label": "Geopolitical",
+   "verdict": "LEFT",
+   "animated": true,
+   "drew": true,
+   "path": "/geopolitical"
+  }
+ ]
+}

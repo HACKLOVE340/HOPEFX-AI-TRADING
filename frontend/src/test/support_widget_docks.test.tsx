@@ -102,6 +102,43 @@ describe('moving and parking it', () => {
     expect(screen.getByTestId('chat-core')).toBeTruthy();
   });
 
+  it('opens the chat for a keyboard user, who fires click and no pointer event', () => {
+    // The launcher opened on `pointerup`. Enter or Space on a focused button
+    // fires `click` only — so the control was dead for anyone not using a
+    // mouse, and the drill-down census measured exactly that ("no visible
+    // result" on /tca). A real click must open it.
+    render(<AISupportWidget />);
+    act(() => {
+      launcher().click();
+    });
+    expect(screen.getByTestId('chat-core')).toBeTruthy();
+  });
+
+  it('a mouse click opens once, not twice', () => {
+    // A real pointer gesture fires pointerup and then click. If both toggle,
+    // the panel opens and immediately closes.
+    vi.useFakeTimers();
+    try {
+      render(<AISupportWidget />);
+      act(() => {
+        launcher().dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, clientX: 1240, clientY: 860 }));
+        launcher().dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, clientX: 1240, clientY: 860 }));
+        launcher().click();
+      });
+      expect(screen.getByTestId('chat-core')).toBeTruthy();
+      // And once the double-fire window has passed, a fresh click still acts.
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      act(() => {
+        launcher().click();
+      });
+      expect(screen.queryByTestId('chat-core')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('moves up the edge when dragged up', () => {
     render(<AISupportWidget />);
     drag(launcher(), { x: 1240, y: 860 }, { x: 1240, y: 500 });

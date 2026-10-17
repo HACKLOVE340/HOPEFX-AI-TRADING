@@ -479,7 +479,13 @@ const CryptoCheckout: React.FC = () => {
   return (
       <PageShell reads={false} title="Crypto Checkout" subtitle="Pay with Bitcoin, Ethereum, or USDT — no card required."
           breadcrumbs={breadcrumbs}
-          actions={<Link to="/upgrade" style={st.headerLink}>← All Plans</Link>}
+          actions={
+            // F-35: the door names the page it opens. /upgrade and /pricing are the
+            // same catalogue, so the label says pricing rather than "all plans".
+            // /upgrade and /pricing render the same catalogue; pointing at /pricing
+            // makes the label name the page it opens.
+            <Link to="/pricing" style={st.headerLink}>← Pricing &amp; plans</Link>
+          }
       >
 
         <PayloadWorkspace config={board} testId="checkout-workspace" height={240} />

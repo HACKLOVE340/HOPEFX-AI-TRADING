@@ -21,6 +21,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_CAMERA, MAX_PITCH, project, type Camera, type Point3 } from '../surface3d';
+import { resolvePaint } from '../../lib/tokenColor';
 
 export interface SpatialNode {
   readonly id: string;
@@ -64,14 +65,14 @@ const PALETTE: Record<string, { fill: string; ring: string; ink: string }> = {
   default: { fill: 'var(--text-dim)', ring: 'var(--border)', ink: 'var(--text)' },
 };
 
-/** Resolve a CSS custom property to a concrete colour — canvas cannot read `var()`. */
-function resolveInk(token: string, el: HTMLElement | null): string {
-  const fallback = '#8a8f98';
-  if (!token.startsWith('var(') || !el) return token.startsWith('var(') ? fallback : token;
-  const name = token.slice(4, -1).trim();
-  const value = getComputedStyle(el).getPropertyValue(name).trim();
-  return value || fallback;
-}
+/**
+ * Resolve a CSS custom property to a concrete colour — canvas cannot read `var()`.
+ *
+ * This used to be a second resolver with its own literal fallback, which is the
+ * defect `lib/tokenColor.ts` exists to prevent: two seams drift, and the fallback
+ * becomes a colour the theme can never reach.
+ */
+const resolveInk = (token: string, el: HTMLElement | null): string => resolvePaint(token, el ?? undefined);
 
 /**
  * Normalise positions into a unit cube centred on the origin.
@@ -481,8 +482,15 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
         <button type="button" onClick={() => setZoom((z) => Math.max(0.45, z * 0.87))} aria-label="Zoom out" style={hudButton}>−</button>
         <button type="button" onClick={reset} aria-label="Reset view" style={hudButton}>⌂</button>
       </div>
-      <div style={{ position: 'absolute', left: 8, bottom: 6, fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'ui-monospace, monospace' }}>
-        drag · orbit &nbsp; wheel · zoom &nbsp; ← → · walk &nbsp; esc · clear
+      <div
+        data-testid="spatial-scene-hud"
+        data-zoom={zoom.toFixed(3)}
+        style={{ position: 'absolute', left: 8, bottom: 6, fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'ui-monospace, monospace' }}
+      >
+        {/* The view's own state, in the page. A canvas redraw is invisible to a screen reader,
+            a DOM reader and a test; the zoom level the buttons actually set is not. */}
+        zoom <span data-testid="spatial-zoom-readout">{Math.round(zoom * 100)}%</span>
+        &nbsp; · drag · orbit &nbsp; wheel · zoom &nbsp; ← → · walk &nbsp; esc · clear
         {reducedMotion ? ' · motion reduced' : ''}
       </div>
     </div>
@@ -498,7 +506,7 @@ const hudButton: React.CSSProperties = {
   color: 'var(--text-dim)',
   border: '1px solid var(--border)',
   borderRadius: 4,
-  fontSize: 13,
+  fontSize: 'var(--fs-body)',
   lineHeight: 1,
   cursor: 'pointer',
 };

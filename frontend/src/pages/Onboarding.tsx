@@ -106,6 +106,9 @@ const Step1Broker: React.FC<{ state: WizardState; setState: (s: WizardState) => 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {brokers.map((b) => (
           <button key={b.id} onClick={() => setState({ ...state, broker: b.id })}
+            // F-35: the choice was drawn in CSS only, so nothing announced it and
+            // no reader could tell a selected option from an unselected one.
+            aria-pressed={state.broker === b.id}
             style={{
               ...s.optionBtn,
               border: `1px solid ${state.broker === b.id ? 'var(--warn)' : 'var(--border-strong)'}`,
@@ -407,7 +410,12 @@ const Onboarding: React.FC = () => {
             <h1 style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--warn)', margin: '0 0 4px' }}>HOPEFX Setup</h1>
             <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', margin: 0 }}>Step {step + 1} of {STEPS.length}</p>
           </div>
-          <button onClick={skip} style={s.skipBtn}><X size="1em" aria-hidden /> Skip</button>
+          {/* F-35: "Skip" named no destination, and the destination is role-dependent
+              (/superadmin for a superadmin, /dashboard otherwise). The label says
+              which page this control opens. */}
+          <button onClick={skip} style={s.skipBtn}>
+            <X size="1em" aria-hidden /> Skip to {destination.replace(/^\//, '') || 'home'}
+          </button>
         </div>
 
         <StepIndicator current={step} total={STEPS.length} />

@@ -159,7 +159,7 @@ export const DeskWorkspace: React.FC<{ height?: number }> = ({ height = 480 }) =
           background: 'var(--surface)',
         }}
       >
-        <label htmlFor="desk-notional" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)' }}>
+        <label htmlFor="desk-notional" style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>
           Check a notional
         </label>
         <input
@@ -177,11 +177,11 @@ export const DeskWorkspace: React.FC<{ height?: number }> = ({ height = 480 }) =
             borderRadius: 'var(--r-sm)',
             background: 'var(--bg)',
             color: 'var(--text)',
-            fontSize: 13,
+            fontSize: 'var(--fs-body)',
             fontVariantNumeric: 'tabular-nums',
           }}
         />
-        <p id="desk-headroom" style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--text-dim)' }}>
+        <p id="desk-headroom" style={{ margin: 0, fontSize: 'var(--fs-body)', lineHeight: 1.5, color: 'var(--text-dim)' }}>
           {check ? (
             <>
               <strong style={{ color: check.fits === null ? 'var(--text-dim)' : check.fits ? 'var(--gain)' : 'var(--loss)' }}>

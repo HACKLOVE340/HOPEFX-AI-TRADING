@@ -425,7 +425,7 @@ function TickerBar({ ticks, symbols }: { ticks: Record<string, TickerItem>; symb
   if (items.length === 0) {
     return (
       <div className="w-full overflow-hidden border-b border-edge bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] backdrop-blur-sm">
-        <div className="flex gap-0 whitespace-nowrap">
+        <div className="flex whitespace-nowrap">
           {symbols.map(sym => (
             <div
               key={sym}
@@ -445,7 +445,7 @@ function TickerBar({ ticks, symbols }: { ticks: Record<string, TickerItem>; symb
   return (
     <div className="w-full overflow-hidden border-b border-edge bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] backdrop-blur-sm">
       <div
-        className="ticker-track flex gap-0 whitespace-nowrap"
+        className="ticker-track flex whitespace-nowrap"
         style={{ animation: 'tickerScroll 28s linear infinite' }}
       >
         {items.map((item, i) => {
@@ -1253,7 +1253,7 @@ function SignalStrip() {
   if (signals.length === 0) {
     return (
       <div className="w-full overflow-hidden bg-raised border-y border-edge py-2">
-        <div className="flex gap-0 whitespace-nowrap">
+        <div className="flex whitespace-nowrap">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="inline-flex items-center gap-2 px-5 border-r border-[color-mix(in_srgb,var(--border)_30%,transparent)] shrink-0">
               <span className="w-14 h-2.5 rounded bg-[color-mix(in_srgb,var(--border)_50%,transparent)] animate-pulse" />
@@ -1268,7 +1268,7 @@ function SignalStrip() {
 
   return (
     <div className="w-full overflow-hidden bg-raised border-y border-edge py-2">
-      <div className="ticker-track flex gap-0 whitespace-nowrap" style={{ animation: 'tickerScroll 40s linear infinite' }}>
+      <div className="ticker-track flex whitespace-nowrap" style={{ animation: 'tickerScroll 40s linear infinite' }}>
         {[...signals, ...signals].map((sig, i) => {
           const up = sig.direction === 'long';
           const neutral = sig.direction === 'neutral';

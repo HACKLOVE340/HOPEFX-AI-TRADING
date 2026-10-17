@@ -119,8 +119,10 @@ const NotFound: React.FC = () => {
           {btnLabel}
         </button>
 
+        {/* F-35: history-back is not a destination anyone can name, and on a 404 it
+            can leave the app. This goes to a page the label names. */}
         <button
-          onClick={() => navigate(-1)}
+          onClick={() => navigate('/dashboard')}
           style={{
             background:   'transparent',
             border:       '1px solid var(--border-strong)',
@@ -143,7 +145,7 @@ const NotFound: React.FC = () => {
             btn.style.color = 'var(--text-faint)';
           }}
         >
-          Go Back
+          Dashboard
         </button>
       </div>
 

@@ -78,9 +78,19 @@ const snapshot = (page) =>
       text: t,
       nodes: q("*"),
       dialogs: q("[role=dialog], dialog, [class*=modal], [class*=drawer], [class*=panel]"),
+      // Dialogs are PORTALED to <body> by the shared Modal, so a main-scoped count cannot see
+      // the single most visible in-place result a control can produce. Counted strictly
+      // (role=dialog / <dialog> / aria-modal) so loose class matches cannot inflate it.
+      dialogs_doc: document.querySelectorAll("[role=dialog], dialog, [aria-modal=true]").length,
       expanded: q("[aria-expanded=true]"),
       rows: q("table tr, [role=row]"),
       canvases: q("canvas"),
+      // State the page reports about itself. A range switch ("Weekly") that re-plots a
+      // chart changes no text, no row and no canvas COUNT; its only document-level trace is
+      // `aria-pressed`. Without this the click is indistinguishable from a dead one.
+      state_sig: [...root.querySelectorAll("[aria-pressed],[aria-selected],[aria-checked],[data-state]")]
+        .map((el) => `${el.tagName}:${el.getAttribute("aria-pressed") ?? el.getAttribute("aria-selected") ?? el.getAttribute("aria-checked") ?? el.getAttribute("data-state")}`)
+        .join("|"),
       body_chars: (document.body?.innerText ?? "").replace(/\s+/g, " ").trim().length,
     };
   });
@@ -92,7 +102,10 @@ const enumerate = (page) =>
     const inChrome = (el) => !!el.closest("nav, aside, header, footer, [class*=sidebar], [class*=Sidebar], [class*=WHERE], [class*=whats-next], [class*=WhatNext]");
     const out = [];
     document.querySelectorAll("button, a[href], [role=button], [role=tab]").forEach((el, i) => {
-      const label = clean(el.innerText || el.getAttribute("aria-label") || el.value);
+      // The announced name is what a control SAYS it does. innerText is the
+      // fallback, not the source: an icon link or a brand logo carries its
+      // destination in aria-label and renders as a glyph.
+      const label = clean(el.getAttribute("aria-label") || el.innerText || el.value);
       const r = el.getBoundingClientRect();
       const visible = r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
       if (!visible || !label || label.length > 60) return;
@@ -167,7 +180,7 @@ async function clickByIndex(page, idx) {
     el.scrollIntoView({ block: "center" });
     const info = {
       tag: el.tagName.toLowerCase(),
-      label: (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60),
+      label: (el.getAttribute("aria-label") || el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60),
       href: el.getAttribute("href"),
       cls: (el.className ?? "").toString().slice(0, 60),
       in_main: !!el.closest("main"),
@@ -340,10 +353,12 @@ async function main() {
           char_delta: after.text.length - before.text.length,
           body_char_delta: after.body_chars - before.body_chars,
           node_delta: after.nodes - before.nodes,
-          dialogs_delta: after.dialogs - before.dialogs,
+          dialogs_delta: after.dialogs_doc - before.dialogs_doc,
+          dialogs_main_delta: after.dialogs - before.dialogs,
           rows_delta: after.rows - before.rows,
           canvases_delta: after.canvases - before.canvases,
           aria_expanded_after: after.expanded,
+          toggle_changed: after.state_sig !== before.state_sig,
           click_reqs: [...new Set(reqs)],
           reqs_are_idle_only: JSON.stringify([...new Set(reqs)].sort()) === JSON.stringify([...idleReqs].sort()),
         });

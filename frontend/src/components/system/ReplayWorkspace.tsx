@@ -91,7 +91,7 @@ export const ReplayWorkspace: React.FC<ReplayWorkspaceProps> = ({
         height={300}
         onPathChange={onPathChange}
       />
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
         <span>{sessions.length} sessions</span>
         <span>{playing} playing</span>
         <span>{bars} bars</span>

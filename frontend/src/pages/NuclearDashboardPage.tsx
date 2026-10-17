@@ -17,7 +17,11 @@ const CROSS_LINKS = [
   { label: 'Geopolitical', icon: Globe, to: '/geopolitical', color: 'var(--warn)' },
   { label: 'Correlation', icon: BarChart3,  to: '/correlation',  color: 'var(--focus)' },
   { label: 'Research', icon: Microscope,     to: '/research',     color: 'var(--ai-model)' },
-  { label: 'Nuclear Risk', icon: Radiation,  to: '/geopolitical', color: 'var(--loss)' },
+  // There were five. The fifth was called "Nuclear Risk" and went to /geopolitical — the same
+  // destination as the first chip, under a name that is not where it goes, on the page that IS
+  // the nuclear risk dashboard. Clicking it moved the operator to a different page expecting a
+  // risk reading. The destination is still offered once, by the chip whose label names it
+  // (F-35; the census counted this as an undeclared departure).
   { label: 'Trade XAU', icon: Zap,    to: '/trade',        color: 'var(--gain)' },
 ];
 

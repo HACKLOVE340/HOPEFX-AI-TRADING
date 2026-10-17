@@ -248,6 +248,7 @@ def register_routers(
     # '/landing' fall through to the SPA catch-all in core/page_routes.py and
     # render the live landing page.
     from api.pages import router as pages_router
+    from api.docs_library import router as docs_library_router
     from api.macro import router as macro_router
     from api.ml import router as ml_router
     from api.ml_anomaly import router as ml_anomaly_router
@@ -372,6 +373,7 @@ def register_routers(
         health_router,
         tracing_router,
         pages_router,
+        docs_library_router,
     ]:
         _include_router_deduped(app, _router)
 
@@ -888,7 +890,7 @@ def register_routers(
     async def mobile_page() -> HTMLResponse:
         index = Path(__file__).resolve().parent.parent / "static" / "index.html"
         if index.exists():
-            return HTMLResponse((await asyncio.to_thread(index.read_text, "utf-8")))
+            return HTMLResponse(await asyncio.to_thread(index.read_text, "utf-8"))
         return HTMLResponse("<html><body><h1>HOPEFX</h1></body></html>")
 
     # ── Mobile API v2 (/mobile) ───────────────────────────────────────────────

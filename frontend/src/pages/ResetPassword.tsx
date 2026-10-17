@@ -60,7 +60,7 @@ const ResetPassword: React.FC = () => {
     return (
       <div style={s.page}>
         <div style={s.card}>
-          <Link to="/" style={s.logoLink}>
+          <Link to="/" style={s.logoLink} aria-label="HOPEFX — home">
             <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
             <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
           </Link>
@@ -74,7 +74,7 @@ const ResetPassword: React.FC = () => {
               Please request a new one.
             </p>
             <Link to="/forgot-password" style={s.btn as React.CSSProperties}>
-              Request new link
+              Forgot password
             </Link>
           </div>
         </div>
@@ -113,7 +113,7 @@ const ResetPassword: React.FC = () => {
   return (
     <div style={s.page}>
       <div style={s.card}>
-        <Link to="/" style={s.logoLink}>
+        <Link to="/" style={s.logoLink} aria-label="HOPEFX — home">
           <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
           <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>

@@ -476,7 +476,7 @@ const PricingPage: React.FC = () => {
               fontSize: 'var(--fs-body)', color: 'var(--text-dim)', textDecoration: 'none',
               padding: '6px 14px', border: '1px solid var(--border-strong)', borderRadius: 6,
             }}>
-              Sign in
+              Login
             </Link>
           )
         }
@@ -621,7 +621,7 @@ const PricingPage: React.FC = () => {
             border: '1px solid var(--border-strong)', borderRadius: 8, fontSize: 'var(--fs-value)',
             fontWeight: 600, textDecoration: 'none', display: 'inline-block',
           }}>
-            {isAuth ? 'Go to Dashboard' : 'Sign in'}
+            {isAuth ? 'Go to Dashboard' : 'Login'}
           </Link>
         </div>
       </div>

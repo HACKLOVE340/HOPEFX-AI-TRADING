@@ -7,8 +7,10 @@
  * External GitHub doc links open in a new tab.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../hooks/useApi';
+import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { Activity, Banknote, BarChart2, BarChart3, BookOpen, Bot, Brain, ChevronRight, CircleDot, Code2, ExternalLink, Globe, Search, Settings, Shield, Trophy, Users, Zap } from 'lucide-react';
@@ -20,15 +22,13 @@ interface DocSection {
   icon: React.ReactNode;
   title: string;
   color: string;
-  entries: { label: string; href: string; external?: boolean }[];
+  entries: { label: string; href: string; external?: boolean; doc?: boolean }[];
 }
 
 // ── Doc sections ──────────────────────────────────────────────────────────────
-// hrefs point to the GitHub-hosted markdown files so users always get the
-// latest version without requiring a separate docs server.
-
-const GITHUB_BASE =
-  'https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/blob/main/docs';
+// Document entries name a markdown file in this deployment's docs/ directory
+// and open in the reader on this page (`GET /api/docs/{slug}`). Route entries
+// ("Pricing", "Status") are ordinary client-side links.
 
 const SECTIONS: DocSection[] = [
   {
@@ -37,11 +37,11 @@ const SECTIONS: DocSection[] = [
     title: 'Getting Started',
     color: 'var(--link)',
     entries: [
-      { label: 'Installation',              href: `${GITHUB_BASE}/INSTALLATION.md`,              external: true },
-      { label: 'Quick Start',               href: `${GITHUB_BASE}/QUICKSTART.md`,                external: true },
-      { label: 'OANDA Paper Trading Setup', href: `${GITHUB_BASE}/oanda_paper_trading_setup.md`, external: true },
-      { label: 'Setup Guide',               href: `${GITHUB_BASE}/SETUP_GUIDE.md`,               external: true },
-      { label: 'Architecture Overview',     href: `${GITHUB_BASE}/architecture.md`,              external: true },
+      { label: 'Installation', href: 'INSTALLATION.md', doc: true },
+      { label: 'Quick Start', href: 'QUICKSTART.md', doc: true },
+      { label: 'OANDA Paper Trading Setup', href: 'oanda_paper_trading_setup.md', doc: true },
+      { label: 'Setup Guide', href: 'SETUP_GUIDE.md', doc: true },
+      { label: 'Architecture Overview', href: 'architecture.md', doc: true },
     ],
   },
   {
@@ -50,11 +50,11 @@ const SECTIONS: DocSection[] = [
     title: 'Trading & Strategies',
     color: 'var(--accent)',
     entries: [
-      { label: 'Sample Strategies',     href: `${GITHUB_BASE}/SAMPLE_STRATEGIES.md`,      external: true },
-      { label: 'Order Flow Guide',      href: `${GITHUB_BASE}/ORDER_FLOW_GUIDE.md`,        external: true },
-      { label: 'Backtesting Guide',     href: `${GITHUB_BASE}/BACKTESTING_GUIDE.md`,       external: true },
-      { label: 'Asset Diversification', href: `${GITHUB_BASE}/ASSET_DIVERSIFICATION.md`,   external: true },
-      { label: 'Prop Firm Guide',       href: `${GITHUB_BASE}/PROP_FIRM_GUIDE.md`,         external: true },
+      { label: 'Sample Strategies', href: 'SAMPLE_STRATEGIES.md', doc: true },
+      { label: 'Order Flow Guide', href: 'ORDER_FLOW_GUIDE.md', doc: true },
+      { label: 'Backtesting Guide', href: 'BACKTESTING_GUIDE.md', doc: true },
+      { label: 'Asset Diversification', href: 'ASSET_DIVERSIFICATION.md', doc: true },
+      { label: 'Prop Firm Guide', href: 'PROP_FIRM_GUIDE.md', doc: true },
     ],
   },
   {
@@ -63,9 +63,9 @@ const SECTIONS: DocSection[] = [
     title: 'ML & AI',
     color: 'var(--gain)',
     entries: [
-      { label: 'Model Performance', href: `${GITHUB_BASE}/model_performance.md`, external: true },
-      { label: 'ML Guide',          href: `${GITHUB_BASE}/ML_GUIDE.md`,          external: true },
-      { label: 'Architecture — ML', href: `${GITHUB_BASE}/architecture.md`,      external: true },
+      { label: 'Model Performance', href: 'model_performance.md', doc: true },
+      { label: 'ML Guide', href: 'ML_GUIDE.md', doc: true },
+      { label: 'Architecture — ML', href: 'architecture.md', doc: true },
     ],
   },
   {
@@ -74,9 +74,9 @@ const SECTIONS: DocSection[] = [
     title: 'Risk & Live Trading',
     color: 'var(--loss)',
     entries: [
-      { label: 'Risk Management',  href: `${GITHUB_BASE}/RISK_MANAGEMENT.md`,  external: true },
-      { label: 'Live Trading Gate', href: `${GITHUB_BASE}/live_trading_gate.md`, external: true },
-      { label: 'Security',         href: `${GITHUB_BASE}/SECURITY.md`,          external: true },
+      { label: 'Risk Management', href: 'RISK_MANAGEMENT.md', doc: true },
+      { label: 'Live Trading Gate', href: 'live_trading_gate.md', doc: true },
+      { label: 'Security', href: 'SECURITY.md', doc: true },
     ],
   },
   {
@@ -85,10 +85,10 @@ const SECTIONS: DocSection[] = [
     title: 'API & Integration',
     color: 'var(--warn)',
     entries: [
-      { label: 'API Reference',              href: `${GITHUB_BASE}/API_REFERENCE.md`,              external: true },
-      { label: 'API Guide',                  href: `${GITHUB_BASE}/API_GUIDE.md`,                  external: true },
-      { label: 'Mobile Guide',               href: `${GITHUB_BASE}/MOBILE_GUIDE.md`,               external: true },
-      { label: 'World Monitor Integration',  href: `${GITHUB_BASE}/WORLD_MONITOR_INTEGRATION.md`,  external: true },
+      { label: 'API Reference', href: 'API_REFERENCE.md', doc: true },
+      { label: 'API Guide', href: 'API_GUIDE.md', doc: true },
+      { label: 'Mobile Guide', href: 'MOBILE_GUIDE.md', doc: true },
+      { label: 'World Monitor Integration', href: 'WORLD_MONITOR_INTEGRATION.md', doc: true },
     ],
   },
   {
@@ -97,11 +97,11 @@ const SECTIONS: DocSection[] = [
     title: 'Operations',
     color: 'var(--link)',
     entries: [
-      { label: 'Deployment',     href: `${GITHUB_BASE}/DEPLOYMENT.md`,     external: true },
-      { label: 'Grafana Setup',  href: `${GITHUB_BASE}/GRAFANA_SETUP.md`,  external: true },
-      { label: 'Debugging',      href: `${GITHUB_BASE}/DEBUGGING.md`,      external: true },
-      { label: 'Troubleshooting', href: `${GITHUB_BASE}/TROUBLESHOOTING.md`, external: true },
-      { label: 'FAQ',            href: `${GITHUB_BASE}/FAQ.md`,            external: true },
+      { label: 'Deployment', href: 'DEPLOYMENT.md', doc: true },
+      { label: 'Grafana Setup', href: 'GRAFANA_SETUP.md', doc: true },
+      { label: 'Debugging', href: 'DEBUGGING.md', doc: true },
+      { label: 'Troubleshooting', href: 'TROUBLESHOOTING.md', doc: true },
+      { label: 'FAQ', href: 'FAQ.md', doc: true },
     ],
   },
   {
@@ -111,10 +111,10 @@ const SECTIONS: DocSection[] = [
     color: 'var(--accent)',
     entries: [
       { label: 'Pricing & Plans',  href: '/pricing' },
-      { label: 'Monetization',     href: `${GITHUB_BASE}/MONETIZATION.md`, external: true },
-      { label: 'Community',        href: `${GITHUB_BASE}/COMMUNITY.md`,    external: true },
-      { label: 'Contributing',     href: `${GITHUB_BASE}/CONTRIBUTING.md`, external: true },
-      { label: 'Roadmap',          href: `${GITHUB_BASE}/roadmap.md`,      external: true },
+      { label: 'Monetization', href: 'MONETIZATION.md', doc: true },
+      { label: 'Community', href: 'COMMUNITY.md', doc: true },
+      { label: 'Contributing', href: 'CONTRIBUTING.md', doc: true },
+      { label: 'Roadmap', href: 'roadmap.md', doc: true },
     ],
   },
   {
@@ -185,10 +185,230 @@ function FAQItem({ q, a }: { q: string; a: string }) {
   );
 }
 
+// ── The reader ────────────────────────────────────────────────────────────────
+
+/**
+ * A guide, opened where the reader is.
+ *
+ * Every card here used to be an outbound link to `github.com/…/blob/main/docs`.
+ * That made the page's answer to "how do I install this?" a departure it never
+ * declared, and the drill-down census scored it as one (F-35). The markdown is
+ * already in the repository this app serves, so `GET /api/docs/{slug}` publishes
+ * it and this panel renders it on the page.
+ *
+ * The renderer is deliberately small and never injects HTML: headings, lists,
+ * fenced code and paragraphs become React nodes, and inline `code`/`**bold**`
+ * are the only inline forms honoured. A document this cannot style is still
+ * shown, as text — nothing is dropped and nothing is executed.
+ */
+const InlineMarks: React.FC<{ text: string; onOpenDoc?: (slug: string) => void }> = ({ text, onOpenDoc }) => {
+  const parts: React.ReactNode[] = [];
+  // `code`, **bold**, [text](href). A link that names another markdown document
+  // in this directory opens it in the same reader; anything else keeps its text
+  // and shows its destination rather than pretending it is reachable.
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    const token = match[0];
+    if (token.startsWith('`')) {
+      parts.push(
+        <code key={`c${key}`} className="rounded bg-[var(--raised)] px-s1 text-[var(--link)]"
+          style={{ fontSize: '0.94em' }}>{token.slice(1, -1)}</code>,
+      );
+    } else if (token.startsWith('**')) {
+      parts.push(<strong key={`b${key}`}>{token.slice(2, -2)}</strong>);
+    } else {
+      const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token);
+      const label = link?.[1] ?? token;
+      const href = link?.[2] ?? '';
+      const slug = href.split('#')[0]?.split('/').pop() ?? '';
+      if (onOpenDoc && /^[A-Za-z0-9._-]+\.md$/.test(slug)) {
+        parts.push(
+          <button key={`l${key}`} type="button" onClick={() => onOpenDoc(slug)}
+            className="bg-transparent border-0 cursor-pointer underline text-[var(--link)]"
+            style={{ fontSize: 'inherit', padding: 0 }}>
+            {label}
+          </button>,
+        );
+      } else {
+        parts.push(
+          <span key={`l${key}`} className="text-[var(--text-dim)]">
+            {label} <span className="text-[var(--text-faint)]">({href})</span>
+          </span>,
+        );
+      }
+    }
+    last = match.index + token.length;
+    key += 1;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return <>{parts}</>;
+};
+
+const MarkdownView: React.FC<{ markdown: string; onOpenDoc?: (slug: string) => void }> = ({ markdown, onOpenDoc }) => {
+  const blocks: React.ReactNode[] = [];
+  const lines = markdown.split('\n');
+  let i = 0;
+  let key = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = (line ?? '').trimEnd();
+    if (!trimmed.trim()) { i += 1; continue; }
+
+    if (/^```/.test(trimmed)) {
+      const code: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^```/.test((lines[i] ?? '').trim())) { code.push(lines[i] ?? ''); i += 1; }
+      i += 1; // the closing fence
+      blocks.push(
+        <pre key={`k${key++}`} className="overflow-x-auto rounded border border-terminal-border bg-terminal-bg p-card text-body text-[var(--text)] m-0">
+          <code>{code.join('\n')}</code>
+        </pre>,
+      );
+      continue;
+    }
+
+    const heading = /^(#{1,4})\s+(.*)$/.exec(trimmed);
+    if (heading) {
+      const level = heading[1]?.length ?? 1;
+      const text = heading[2] ?? '';
+      const size = level <= 2 ? 'var(--fs-title)' : 'var(--fs-value)';
+      blocks.push(
+        <div key={`k${key++}`} role="heading" aria-level={Math.min(level, 6)}
+          className="font-semibold text-[var(--text-strong)]"
+          style={{ fontSize: size, marginTop: level <= 2 ? 18 : 12 }}>
+          <InlineMarks text={text} onOpenDoc={onOpenDoc} />
+        </div>,
+      );
+      i += 1;
+      continue;
+    }
+
+    const quote = /^>\s?(.*)$/.exec(trimmed);
+    if (quote) {
+      const quoted: string[] = [];
+      while (i < lines.length && /^>\s?/.test((lines[i] ?? '').trim())) {
+        quoted.push((lines[i] ?? '').trim().replace(/^>\s?/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <blockquote key={`k${key++}`}
+          className="m-0 border-l-2 border-[var(--border-strong)] pl-s3 text-body text-[var(--text-dim)]">
+          {quoted.map((part, n) => <p key={n} className="m-0"><InlineMarks text={part} onOpenDoc={onOpenDoc} /></p>)}
+        </blockquote>,
+      );
+      continue;
+    }
+
+    if (/^([-*+]|\d+[.)])\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i] ?? '')) {
+        items.push((lines[i] ?? '').replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <ul key={`k${key++}`} className="m-0 pl-5 text-body text-[var(--text-dim)]" style={{ lineHeight: 1.6 }}>
+          {items.map((item, n) => <li key={n}><InlineMarks text={item} onOpenDoc={onOpenDoc} /></li>)}
+        </ul>,
+      );
+      continue;
+    }
+
+    if (/^\|/.test(trimmed)) {
+      const rows: string[] = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i] ?? '')) { rows.push((lines[i] ?? '').trim()); i += 1; }
+      blocks.push(
+        <pre key={`k${key++}`} className="overflow-x-auto rounded border border-terminal-border bg-terminal-bg p-card text-body text-[var(--text-dim)] m-0">
+          <code>{rows.join('\n')}</code>
+        </pre>,
+      );
+      continue;
+    }
+
+    const prose: string[] = [];
+    while (i < lines.length) {
+      const candidate = lines[i] ?? '';
+      if (!candidate.trim() || /^```/.test(candidate.trim()) || /^#{1,4}\s/.test(candidate) || /^\s*([-*+]|\d+[.)])\s+/.test(candidate) || /^\s*\|/.test(candidate)) break;
+      prose.push(candidate);
+      i += 1;
+    }
+    blocks.push(
+      <p key={`k${key++}`} className="m-0 text-body text-[var(--text-dim)]" style={{ lineHeight: 1.65 }}>
+        <InlineMarks text={prose.join(' ')} onOpenDoc={onOpenDoc} />
+      </p>,
+    );
+  }
+  return <div className="flex flex-col gap-s3">{blocks}</div>;
+};
+
+const DocReader: React.FC<{ slug: string; label: string; onClose: () => void }> = ({ slug, label, onClose }) => {
+  const [active, setActive] = useState(slug);
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'refused'>('loading');
+  const [markdown, setMarkdown] = useState('');
+  const [title, setTitle] = useState(label);
+  const [reason, setReason] = useState('');
+
+  // Opening a document from inside another document replaces the content of the
+  // same panel — the reader does not stack or spawn a second surface.
+  useEffect(() => { setActive(slug); }, [slug]);
+
+  useEffect(() => {
+    let live = true;
+    setPhase('loading');
+    api.get<{ markdown: string; title: string }>(`/docs/${active}`)
+      .then(r => {
+        if (!live) return;
+        setMarkdown(String(r.data?.markdown ?? ''));
+        setTitle(String(r.data?.title || active));
+        setPhase('ready');
+      })
+      .catch(e => {
+        if (!live) return;
+        setReason(extractApiError(e, 'The server refused the read.'));
+        setPhase('refused');
+      });
+    return () => { live = false; };
+  }, [active]);
+
+  return (
+    <section id="docs-reader" aria-label={`Document: ${title}`}
+      className="border border-[var(--border-strong)] rounded-xl bg-terminal-surface p-card flex flex-col gap-s3">
+      <div className="flex flex-wrap items-center justify-between gap-s2">
+        <div>
+          <h3 className="m-0 text-title font-bold text-[var(--text-strong)]">{title}</h3>
+          <p className="m-0 text-label text-[var(--text-faint)]">{active} · read from this deployment’s docs directory</p>
+        </div>
+        <button type="button" onClick={onClose}
+          className="min-h-touch px-control-x py-control-y rounded border border-terminal-border text-body font-semibold text-[var(--text-dim)] cursor-pointer hover:text-[var(--text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]">
+          Close document
+        </button>
+      </div>
+      {phase === 'loading' && (
+        <p className="m-0 text-body text-[var(--text-dim)]">Reading {active} from the server…</p>
+      )}
+      {phase === 'refused' && (
+        <p className="m-0 text-body text-[var(--loss)]">
+          {title} ({active}) could not be read: {reason} Nothing was opened and no other page was visited.
+        </p>
+      )}
+      {phase === 'ready' && (
+        <MarkdownView
+          markdown={markdown}
+          onOpenDoc={(next) => { if (next !== active) setActive(next); }}
+        />
+      )}
+    </section>
+  );
+};
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 const DocsPage: React.FC = () => {
   const [query, setQuery] = useState('');
+  const [openDoc, setOpenDoc] = useState<{ slug: string; label: string } | null>(null);
 
   const filtered = query.trim()
     ? SECTIONS.map(s => ({
@@ -221,10 +441,10 @@ const DocsPage: React.FC = () => {
           <div style={{ maxWidth: 900, margin: '0 auto' }}>
             {/* Breadcrumb */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 20 }}>
-              <Link to="/home" style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none' }}
+              <Link to="/dashboard" style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none' }}
                 onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
                 onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
-              >Home</Link>
+              >Dashboard</Link>
               <ChevronRight size={12} style={{ color: 'var(--text-faint)' }} />
               <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>Documentation</span>
             </div>
@@ -324,31 +544,57 @@ const DocsPage: React.FC = () => {
               <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                 {section.entries.map(entry => (
                   <li key={entry.label}>
-                    <a
-                      href={entry.href}
-                      target={entry.external ? '_blank' : undefined}
-                      rel={entry.external ? 'noopener noreferrer' : undefined}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 6,
-                        color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textDecoration: 'none',
-                        padding: '5px 0',
-                        transition: 'color 0.15s',
-                      }}
-                      onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#e2e8f0'; }}
-                      onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
-                    >
-                      <ChevronRight size={12} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
-                      {entry.label}
-                      {entry.external && (
-                        <ExternalLink size={10} style={{ color: 'var(--text-faint)', marginLeft: 'auto' }} />
-                      )}
-                    </a>
+                    {entry.doc ? (
+                      // F-35: these were outbound links to GitHub, so the page's
+                      // answer to a question was to leave it. A document opens
+                      // in the reader below, on this page.
+                      <button
+                        type="button"
+                        onClick={() => setOpenDoc({ slug: entry.href, label: entry.label })}
+                        aria-expanded={openDoc?.slug === entry.href}
+                        aria-controls="docs-reader"
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 6, width: '100%',
+                          color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textAlign: 'left',
+                          background: 'transparent', border: 0, cursor: 'pointer',
+                          padding: '5px 0', transition: 'color 0.15s',
+                        }}
+                        onMouseOver={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text)'; }}
+                        onMouseOut={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
+                      >
+                        <ChevronRight size={12} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
+                        {entry.label}
+                      </button>
+                    ) : (
+                      <Link
+                        to={entry.href}
+                        // A route label says the place ("Pricing", "Status"), so
+                        // following it is declared; a document label names the
+                        // document, and the document opens here instead.
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 6,
+                          color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textDecoration: 'none',
+                          padding: '5px 0', transition: 'color 0.15s',
+                        }}
+                        onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text)'; }}
+                        onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+                      >
+                        <ChevronRight size={12} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
+                        {entry.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
             </div>
           ))}
         </div>
+
+        {openDoc && (
+          <div style={{ marginBottom: 32 }}>
+            <DocReader slug={openDoc.slug} label={openDoc.label} onClose={() => setOpenDoc(null)} />
+          </div>
+        )}
 
         {/* FAQ section */}
         <div style={{ marginBottom: 56 }}>
@@ -365,14 +611,18 @@ const DocsPage: React.FC = () => {
           </div>
           <p style={{ marginTop: 16, fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
             More questions?{' '}
-            <a
-              href={`${GITHUB_BASE}/FAQ.md`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: 'var(--accent)', textDecoration: 'none' }}
+            <button
+              type="button"
+              onClick={() => setOpenDoc({ slug: 'FAQ.md', label: 'Frequently Asked Questions' })}
+              aria-expanded={openDoc?.slug === 'FAQ.md'}
+              aria-controls="docs-reader"
+              style={{
+                color: 'var(--accent)', background: 'transparent', border: 0, padding: 0,
+                cursor: 'pointer', fontSize: 'var(--fs-body)', textDecoration: 'underline',
+              }}
             >
-              Read the full FAQ on GitHub
-            </a>
+              Read the full FAQ here
+            </button>
           </p>
         </div>
 
@@ -402,7 +652,7 @@ const DocsPage: React.FC = () => {
               { label: 'Terms',   to: '/terms' },
               { label: 'Privacy', to: '/privacy' },
               { label: 'Status',  to: '/status' },
-              { label: 'Home',    to: '/home' },
+              { label: 'Dashboard', to: '/dashboard' },
               { label: 'Trade',   to: '/trade' },
             ].map(l => (
               <Link

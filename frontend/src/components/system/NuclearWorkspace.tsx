@@ -165,7 +165,7 @@ export const NuclearWorkspace: React.FC<{ height?: number }> = ({ height = 420 }
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-micro)', color: 'var(--text-muted)' }}>{fedLine}</span>
       </header>
-      <div style={{ padding: 10 }} className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div style={{ padding: 10 }} className="grid grid-cols-1 gap-s3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <SpatialScene
           nodes={scene.nodes}
           edges={scene.edges}

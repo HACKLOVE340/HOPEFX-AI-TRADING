@@ -274,6 +274,10 @@ const AutoHealDashboard: React.FC = () => {
   const [avScanning, setAvScanning]     = useState(false);
   const [rebuilding, setRebuilding]     = useState(false);
   const [quarantining, setQuarantining] = useState<string | null>(null);
+  // F-35: the two action buttons completed without changing a pixel, so a working
+  // control read as a dead one. The read time and the count are what the page can
+  // honestly report; no percentage is invented.
+  const [lastAction, setLastAction] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -319,6 +323,7 @@ const AutoHealDashboard: React.FC = () => {
     try {
       await triggerScan();
       await loadAll();
+      if (mountedRef.current) setLastAction(`integrity scan finished ${new Date().toLocaleTimeString()}`);
     } catch { setError('Scan trigger failed'); }
     finally { setScanning(false); }
   };
@@ -334,7 +339,11 @@ const AutoHealDashboard: React.FC = () => {
 
   const handleRebuild = async () => {
     setRebuilding(true);
-    try { await rebuildBaseline(); await loadAll(); } catch { setError('Baseline rebuild failed'); }
+    try {
+      await rebuildBaseline();
+      await loadAll();
+      if (mountedRef.current) setLastAction(`baseline rebuilt ${new Date().toLocaleTimeString()}`);
+    } catch { setError('Baseline rebuild failed'); }
     finally { setRebuilding(false); }
   };
 
@@ -357,7 +366,8 @@ const AutoHealDashboard: React.FC = () => {
               style={{ padding: '6px 14px', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
             </button>
-            <button onClick={() => navigate('/')}
+            {/* F-35: Dashboard meant /dashboard, not the public landing page. */}
+            <button onClick={() => navigate('/dashboard')}
               style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <BarChart3 size="1em" aria-hidden /> Dashboard
             </button>
@@ -366,6 +376,12 @@ const AutoHealDashboard: React.FC = () => {
     >
 
       {error && <div style={errorBannerStyle}>{error}</div>}
+
+      {lastAction && (
+        <div role="status" style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginBottom: 8 }}>
+          {lastAction}
+        </div>
+      )}
 
       {/* Action bar */}
       <div style={actionBarStyle}>

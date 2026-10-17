@@ -17,6 +17,7 @@ import {
   type SettingsSources,
 } from '../hub/spatial/settingsScene';
 import type { DrillNode } from '../hub/spatial/drill';
+import { tokenColor } from '../lib/tokenColor';
 
 afterEach(cleanup);
 
@@ -31,7 +32,10 @@ const live: SettingsSources = {
   keys: [],
   integrations: {},
   privacy: { share_performance: false, share_trades: false, share_signals: false, allow_copy_trading: false, show_in_leaderboard: true, analytics_opt_in: true, data_retention_days: 365 },
-  appearance: { theme: 'dark', accent_color: '#3b82f6', chart_style: 'candles', number_format: 'standard', currency_display: 'USD' },
+  // The accent a user could pick is arbitrary data, and a second copy of the
+  // palette in a fixture is exactly the literal the colour ratchet blocks: read
+  // the app's own accent instead.
+  appearance: { theme: 'dark', accent_color: tokenColor('--accent'), chart_style: 'candles', number_format: 'standard', currency_display: 'USD' },
   accessibility: { reduce_motion: false, high_contrast: false, keyboard_shortcuts: true, color_blind_mode: 'none', font_size: 'medium' },
 };
 

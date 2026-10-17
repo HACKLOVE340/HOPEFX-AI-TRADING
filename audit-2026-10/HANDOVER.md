@@ -86,7 +86,7 @@ Most recent commits (newest first; full detail in each message and in
 | commit | what it closed | evidence |
 |---|---|---|
 | `a1e4036` (2026-10-15 04:36) | vendored private braces runtime (`frontend/vendor/braces/lib/**`) tracked despite the global `lib/` gitignore; regression added | `tests/unit/test_private_dependency_survives_checkout.py` — re-run today, 1 passed |
-| `ddf2a15` (04:34) | F-144 (selector-parser 7.1.6, private braces `3.0.3-hopefx.1` patch with hashes + upstream tests, dashboard brace-expansion 5.0.12), F-45 (pool-owner-loop reads, uncapped public aggregates), F-145 (stale chat context), F-146 (audit-error false greens), F-147 (multidict/oauthlib/werkzeug security pins), F-148 (staged-secret/worktree bypass) | `audit-2026-10/evidence/f144-*.json`, `f146-audit-error-control.json`, `f147-python-security-refresh.json`, `f148-secret-index-control.json`, `f45-public-{before,after}-owner-fix.json`; verification counts in the commit message (frontend 271 files / 4 410 tests; 787 + 109 + 77 focused backend/dependency/review cases — run in the prior sandbox, **not** re-run today) |
+| `ddf2a15` (04:34) | F-144 (selector-parser 7.1.6, private braces `3.0.3-hopefx.1` patch with hashes + upstream tests, dashboard brace-expansion 5.0.12), F-45 (pool-owner-loop reads, uncapped public aggregates), F-145 (stale chat context), F-146 (audit-error false greens), F-147 (multidict/oauthlib/werkzeug security pins), F-148 (staged-file/worktree bypass) | `audit-2026-10/evidence/f144-*.json`, `f146-audit-error-control.json`, `f147-python-security-refresh.json`, `f148-*.json`, `f45-public-{before,after}-owner-fix.json`; verification counts in the commit message (frontend 271 files / 4 410 tests; 787 + 109 + 77 focused backend/dependency/review cases — run in the prior sandbox, **not** re-run today) |
 | `b98d95b` (02:06) | F-41/F-143 trade blotter operable without broadening close scope | `evidence/f143-controls.json`, `f41-trade-*.json`, `trade-blotter-{light,dark}.json` |
 | `587c0d1` | F-141/F-142 real pre-trade limits, breach listening restored, dashboard drill-through proven | `evidence/trade-preflight-{light,dark}.json`, `f187-drill-through-injections.json` |
 | `13453e7` | F-140 build stamp on screen; dashboard visual pass finished | commit message + prior evidence frames |
@@ -4283,3 +4283,86 @@ lands on `/login`. Start it from the venv's `redislite` binary with the password
 `live-board-proof` **80/80**, board-coverage sweep **91 routes · 89 boards · 80 answered · 86
 declare reads · 0 blind · 0 navigated**. Frontend suite: **324 files passed · 3 skipped (327);
 4,840 passed · 27 skipped · 0 failed (4,867), rc 0**, 764 s.
+
+### 0.72 2026-10-17 checkpoint (sixty-second) — the doors that did not say where they went
+
+The owner's sentence was structural: *"the drill-down failed for a structural reason — fix it,
+and everything else that blocks advancing."* The census built for F-35 ran across the whole
+application on the post-repair bundle: **94 routes · 354 clicks**. The previous whole-application
+reading was 551 clicks with a looser rule; this one applies the finalised standard and the real
+destination of every click.
+
+**What it found.** Sixteen doors did not say where they went. Two of them were worse than silent
+— `/security` and `/auto-heal` both offered *Dashboard* and navigated to the **public landing
+page**: the label was right and the destination was wrong. Two metrics answered by leaving the
+page (`/bot` *Trades recorded* and `/tca` *View P&L Impact*, both to `/pnl`) although the records
+were already in memory. The rest were action labels on navigation — *Upgrade*, *View Plans*,
+*Sign in*, *Back to sign in*, *Request new link*, *Home*, *All Plans*, *Skip* — a duplicate chip
+(*Nuclear Risk* pointing where *Geopolitical* pointed), and two logos whose announced name was
+only the product name.
+
+**What the pages do now.** `MetricTile` can act in place: a button with `aria-expanded` and
+`aria-controls`. `/bot` opens `TradeDrill` — the trade, its fill facts, and the broker order that
+carried it, or an explicit refusal when the order feed no longer holds it. `/tca` opens
+`PnlImpactDrill` — the signed sum of `slippage_usd`, drilled total → broker → symbol → the
+individual fill, with a loading state so a slow read cannot look like a zero. Both read the
+payload already on the page; neither fetches. Every other door now names the page it opens, and
+where the destination is role-dependent (Onboarding's skip) the label is computed from the same
+variable the click uses. `/security` and `/auto-heal` go to `/dashboard`.
+
+**Two instrument corrections.** The probe preferred `innerText` over `aria-label`, so a brand or
+icon door's declared name was invisible to the audit; it now reads the announced name. And the
+app root had no words, so a logo that says "home" could never declare it; the scorer now accepts
+`/` when the label names home or landing. Both live in the scripts.
+
+**Measured after the repair.** The 13-route repair census read **1 undeclared of 48 (2.1 %)** —
+`/checkout`'s *← Pricing & plans* pointing at `/upgrade`; it was repointed to `/pricing` (the same
+catalogue component). The full post-repair census reads **1 of 354 (0.3 %)**; that one is the 404
+page's history-back *Go Back*, which cannot name a destination by construction and has been
+replaced by a *Dashboard* destination, re-measured **0 of 4**. Dead controls fell from 41.2 % to
+14.4 %; the largest remaining group is the external GitHub documentation links on `/docs`, which
+the probe cannot follow. `the_page_answers_in_place` proves the two conversions **4/4**,
+including the assertion that would fail if the tile were still a `<Link>`.
+
+**Passing at this checkpoint:** frontend suite **326 files passed · 3 skipped (329); 4,847
+passed · 27 skipped · 0 failed (4,874) · rc 0**, 691 s. `npx tsc --noEmit` rc 0 and `eslint`
+rc 0 on every file touched. The hub's §27 guard is green again: `PresenceAsk` no longer opens a
+second polite live region — the answer takes focus when the turn settles, which the dock proof
+asserts instead of the attribute it used to carry.
+
+### 0.73 2026-10-17 checkpoint (sixty-third) — the three doors that could not be relabelled
+
+F-35 closed by making every remaining departure *say* where it went. Three controls could not be
+fixed that way, because no label makes their destination reachable or their action real:
+
+* **`/docs`** was a directory of doors out of the application — every guide a GitHub `blob` URL in
+  a new tab, and three of the eight cards were nothing else. The markdown was never missing. A new
+  read-only route pair, `GET /api/docs` and `GET /api/docs/{slug}` (`api/docs_library.py`),
+  publishes the 74 files in `docs/`, and `DocsPage` grew a reader that renders the document **in a
+  panel on the page**. Refusals are the point: traversal, an absolute path, a non-markdown name and
+  an unknown name are **one indistinguishable 404**; working notes are hidden; a file over 512 KiB
+  is refused with its size instead of truncated. The renderer never injects HTML.
+* **`/wallet`'s "+ Add Payment Method"** pointed at `/settings?tab=billing`, and before an earlier
+  repair at `/checkout` (a *plan purchase*). It is now a panel on the wallet that asks
+  `/billing/stripe/config` and prints whichever answer is true, then attaches a `pm_…` token
+  through the endpoint the app already serves. This build loads no third-party script —
+  production's CSP is `script-src 'self'` — so the panel says card entry happens in the provider's
+  tokeniser rather than pretending to host a card form.
+* **The support launcher** opened on `pointerup` only, so it was dead for every keyboard user;
+  `onClick` now opens it, with a 400 ms double-fire guard so a mouse click opens once and a drag
+  still does not open the panel.
+
+**Also in this checkpoint.** The size and colour ratchets were blocking the commit for reasons
+inherited from earlier waves, so both were driven properly rather than adopted: 65 inline
+`fontSize` literals across 16 files became the role tokens `--fs-*` they already equalled at the
+default tier, `gap-2`/`gap-0` became `gap-s3` / nothing, `MetricTile`'s last two literals became
+`gap-tight` and it left the debt record entirely (a *shrink*, banked with `--adopt`), and the two
+colour literals became `resolvePaint`/`tokenColor` — `SpatialScene`'s private resolver with its own
+`#8a8f98` fallback was a second seam for a value `lib/tokenColor.ts` already owns.
+
+**Measured at this checkpoint.** `/docs`+`/wallet`+`/onboarding`+`/tca` census: **1 undeclared of
+25**; after naming the TCA door (*Start Trading* → *Open Trade*) and repairing the support
+launcher, `/tca` alone is **0 undeclared of 8, 0 dead**. Browser `wallet-and-docs-proof.mjs`
+**7/7**. Unit: docs library **15/15**, docs reader **4/4**, wallet panel **4/4**, support launcher
+**25/25**, docs generation test now current (`gen:reads` → **94 routes**). Ratchets: sizes
+**1224 (baseline 1224)**, colours **425 (baseline 425)**.

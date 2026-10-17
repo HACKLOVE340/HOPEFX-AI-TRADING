@@ -101,7 +101,7 @@ export const AnalyticsWorkspace: React.FC<{ height?: number }> = ({ height = 440
             void curve.refetch();
             void summary.refetch();
           }}
-          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 11, padding: '2px 8px', cursor: 'pointer' }}
+          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 'var(--fs-label)', padding: '2px 8px', cursor: 'pointer' }}
         >
           retry
         </button>
@@ -128,7 +128,7 @@ export const AnalyticsWorkspace: React.FC<{ height?: number }> = ({ height = 440
                 background: range === r.id ? 'var(--accent)' : 'transparent',
                 color: range === r.id ? 'var(--accent-ink)' : 'var(--text-dim)',
                 fontWeight: range === r.id ? 800 : 600,
-                fontSize: 12,
+                fontSize: 'var(--fs-body)',
                 cursor: 'pointer',
               }}
             >
@@ -136,10 +136,10 @@ export const AnalyticsWorkspace: React.FC<{ height?: number }> = ({ height = 440
             </button>
           ))}
         </div>
-        <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
           {windowed.length} samples · {tradeRows.length} trade rows · win rate {winRateText}
         </span>
-        <span style={{ fontSize: 12, color: 'var(--text-faint)', marginLeft: 'auto' }}>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginLeft: 'auto' }}>
           height = the sample inside the observed range
         </span>
       </div>

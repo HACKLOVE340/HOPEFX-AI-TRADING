@@ -159,15 +159,15 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
         }
       >
         <div style={{ ...headerRow, display: narrow ? 'none' : 'flex' }}>
-          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase' }}>records</span>
+          <span style={{ fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase' }}>records</span>
           <span style={{ fontVariantNumeric: 'tabular-nums' }}>{size.records}</span>
         </div>
         {children.length === 0 ? (
           <div style={{ padding: '10px 12px' }}>
-            <div style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 800 }}>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 800 }}>
               floor
             </div>
-            <div style={{ marginTop: 5, color: 'var(--text-dim)', fontSize: 12.5, lineHeight: 1.6 }}>
+            <div style={{ marginTop: 5, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', lineHeight: 1.6 }}>
               {busy === node.id ? 'loading…' : node.leafReason ?? 'This record has no deeper records.'}
             </div>
             {/* The panel must still offer a way onward: up, or back to a sibling list. */}
@@ -195,15 +195,15 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
                     border: 'none',
                     borderBottom: '1px solid var(--hairline)',
                     color: 'var(--text)',
-                    fontSize: 13,
+                    fontSize: 'var(--fs-body)',
                     textAlign: 'left',
                     cursor: 'pointer',
                   }}
                   title={child.subtitle}
                 >
                   <ChevronRight size={10} aria-hidden style={{ color: 'var(--text-faint)' }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13 }}>{child.title}</span>
-                  <span style={{ fontSize: 11.5, color: child.measured === false ? 'var(--text-faint)' : 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'var(--fs-body)' }}>{child.title}</span>
+                  <span style={{ fontSize: 'var(--fs-label)', color: child.measured === false ? 'var(--text-faint)' : 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
                     {child.measured === false ? 'declared' : child.fields?.length ? `${child.fields.length}f` : ''}
                   </span>
                 </button>
@@ -232,7 +232,7 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
               const last = index === crumbs.length - 1;
               return (
                 <React.Fragment key={`${crumb.id}-${index}`}>
-                  {position > 0 && !narrow && <span style={{ color: 'var(--text-faint)', fontSize: 11, flexShrink: 0 }}>/</span>}
+                  {position > 0 && !narrow && <span style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-label)', flexShrink: 0 }}>/</span>}
                   <button
                     type="button"
                     onClick={() => setPath(path.slice(0, index + 1))}
@@ -242,7 +242,7 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
                       border: 'none',
                       padding: 0,
                       color: last ? 'var(--text-strong)' : 'var(--text-faint)',
-                      fontSize: 12,
+                      fontSize: 'var(--fs-body)',
                       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                       cursor: last ? 'default' : 'pointer',
                       overflow: 'hidden',
@@ -261,7 +261,7 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
           <span
             style={{
               flexShrink: 0,
-              fontSize: 12,
+              fontSize: 'var(--fs-body)',
               fontWeight: 700,
               color: 'var(--text-dim)',
               fontVariantNumeric: 'tabular-nums',
@@ -275,15 +275,15 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
         </div>
 
         <div style={{ padding: '10px 12px 5px' }}>
-          <div style={{ fontSize: 15, fontWeight: 750, color: 'var(--text-strong)', letterSpacing: '-0.01em', lineHeight: 1.25 }}>{node.title}</div>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 750, color: 'var(--text-strong)', letterSpacing: '-0.01em', lineHeight: 1.25 }}>{node.title}</div>
           {node.subtitle && (
-            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>{node.subtitle}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>{node.subtitle}</div>
           )}
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', padding: '4px 12px 14px' }}>
           {node.fields?.length ? (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, tableLayout: 'fixed' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)', tableLayout: 'fixed' }}>
               <tbody>
                 {node.fields.map((field) => (
                   <tr key={field.key} style={{ borderTop: '1px solid var(--hairline)' }}>
@@ -313,7 +313,7 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
                             borderRadius: 999,
                             border: '1px solid var(--border)',
                             color: 'var(--text-faint)',
-                            fontSize: 9,
+                            fontSize: 'var(--fs-micro)',
                             fontWeight: 800,
                             verticalAlign: 'middle',
                           }}
@@ -328,13 +328,13 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
             </table>
           ) : (
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', paddingTop: 6 }}>
-              <span style={{ fontSize: 13, lineHeight: 1.6 }}>{node.leafReason ?? 'No fields were returned for this record.'}</span>
+              <span style={{ fontSize: 'var(--fs-body)', lineHeight: 1.6 }}>{node.leafReason ?? 'No fields were returned for this record.'}</span>
             </div>
           )}
 
           {siblings.length > 1 && (
             <div style={{ marginTop: 12, borderTop: '1px solid var(--hairline)', paddingTop: 8 }}>
-              <div style={{ fontSize: 11, color: 'var(--text-faint)', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 5 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 5 }}>
                 in this level
               </div>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -355,7 +355,7 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
                         color: here ? 'var(--text-strong)' : 'var(--text-dim)',
                         borderRadius: 999,
                         padding: '2px 9px',
-                        fontSize: 11.5,
+                        fontSize: 'var(--fs-label)',
                         fontWeight: here ? 800 : 600,
                         cursor: here ? 'default' : 'pointer',
                         maxWidth: 190,
@@ -374,11 +374,11 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
 
           {gaps.length > 0 && (
             <div style={{ marginTop: 10, border: '1px solid var(--border)', borderRadius: 6, padding: '6px 9px' }}>
-              <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--warn)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 unmeasured · {gaps.length}
               </div>
               {gaps.slice(0, 6).map((g) => (
-                <div key={`${g.key}-${g.level}`} style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>
+                <div key={`${g.key}-${g.level}`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.45 }}>
                   {g.label}
                 </div>
               ))}

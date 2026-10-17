@@ -152,6 +152,12 @@ class TestTheAuthColumnDoesNotUnderstate:
             "/api/copy-trading/masters",  # public master-trader directory
             "/api/billing/plans",
             "/api/billing/stripe/config",  # publishable key only
+            # The repository's own guides, read-only: `/docs` is a public page and its reader
+            # fetches these. The slug grammar is a flat filename under docs/ (no separator, no
+            # `..`, `.md` only, working notes hidden), a traversal and an unknown name answer
+            # the same 404, and nothing outside that directory can be reached.
+            "/api/docs",
+            "/api/docs/{slug}",
             "/api/payments/webhook",  # HMAC-SHA256 over the raw body
             "/api/webhooks/tradingview",  # HMAC-SHA256, X-TV-Signature
             "/api/backtesting/replay/regimes",  # static list of stress scenarios

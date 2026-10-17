@@ -233,7 +233,9 @@ const SecurityDashboard: React.FC = () => {
         subtitle="HOPEFXBrain — 24/7 autonomous threat monitoring"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => navigate('/')}
+            {/* F-35: the label said Dashboard and the click went to the landing page.
+                The label was right; the destination was wrong. */}
+            <button onClick={() => navigate('/dashboard')}
               style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <BarChart3 size="1em" aria-hidden /> Dashboard
             </button>

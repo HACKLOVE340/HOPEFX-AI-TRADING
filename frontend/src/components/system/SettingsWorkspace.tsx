@@ -134,7 +134,7 @@ export const SettingsWorkspace: React.FC<{ onOpenTab: (tab: string) => void; hei
         <button
           type="button"
           onClick={() => void refresh()}
-          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 12, padding: '2px 8px', cursor: 'pointer' }}
+          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 'var(--fs-body)', padding: '2px 8px', cursor: 'pointer' }}
         >
           retry
         </button>
@@ -167,7 +167,7 @@ export const SettingsWorkspace: React.FC<{ onOpenTab: (tab: string) => void; hei
         />
       </div>
 
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
         <span data-testid="settings-strip">
           {settled}/{SOURCES} sources · {String(attention)} need attention · two-factor {tf ? 'on' : 'off'} · {plan} · {channelCount}/4 channels
         </span>
@@ -175,7 +175,7 @@ export const SettingsWorkspace: React.FC<{ onOpenTab: (tab: string) => void; hei
         <button
           type="button"
           onClick={() => void refresh()}
-          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'transparent', color: 'var(--text-strong)', fontSize: 12.5, padding: '4px 10px', cursor: 'pointer' }}
+          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'transparent', color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '4px 10px', cursor: 'pointer' }}
         >
           <RefreshCw size={12} aria-hidden /> Re-read
         </button>

@@ -95,22 +95,34 @@ describe('PresenceAsk', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('sends the question and the page — never the page payload — and shows the answer', async () => {
-    const send = vi.spyOn(aiAssistantApi, 'send').mockResolvedValue({
-      data: { response: 'Your balance is 1,234.00 and one payment method is attached.', provider: 'local', model: 'qwen' },
-    } as never);
+  it('streams the answer as it arrives, names who served it, and sends the page', async () => {
+    const stream = vi.spyOn(aiAssistantApi, 'stream').mockImplementation(async (...args: unknown[]) => {
+      const onEvent = args[4] as (e: { type: string; text?: string }) => void;
+      onEvent({ type: 'delta', text: 'Your balance is ' });
+      onEvent({ type: 'delta', text: '1,234.00.' });
+      (args[4] as (e: unknown) => void)({
+        type: 'done', response: 'Your balance is 1,234.00.', provider: 'local', model: 'qwen',
+      });
+    });
 
     render(<PresenceAsk page={PAGE} />);
     fireEvent.change(screen.getByTestId('presence-ask-input'), { target: { value: 'What is on this page?' } });
     fireEvent.click(screen.getByTestId('presence-ask-submit'));
 
-    await waitFor(() => expect(screen.getByTestId('presence-ask-answer')).toBeInTheDocument());
-    expect(screen.getByTestId('presence-ask-answer')).toHaveTextContent('Your balance is 1,234.00');
+    await waitFor(() => expect(screen.getByTestId('presence-ask-answer')).toHaveTextContent('Your balance is 1,234.00.'));
     expect(screen.getByTestId('presence-ask-answer')).toHaveTextContent('local · qwen');
+    // The hub keeps exactly ONE polite live region (PresenceCore's), so the answer
+    // must not open a second. It is announced by focus instead: when the turn
+    // settles, the answer itself takes focus, which a screen reader reads without
+    // a live region and which puts the reading position at the text.
+    const answer = screen.getByTestId('presence-ask-answer');
+    expect(answer).not.toHaveAttribute('aria-live');
+    expect(answer).toHaveAttribute('tabindex', '-1');
+    expect(answer).toHaveFocus();
 
-    expect(send).toHaveBeenCalledTimes(1);
-    const [message, session, images, generation, signal, context] = send.mock.calls[0] as unknown as [
-      string, string, unknown, unknown, AbortSignal,
+    expect(stream).toHaveBeenCalledTimes(1);
+    const [message, session, images, generation, , signal, context] = stream.mock.calls[0] as unknown as [
+      string, string, unknown, unknown, unknown, AbortSignal,
       { page?: { label?: string; area?: string }; workspace?: { surfaces?: unknown[] } },
     ];
     expect(message).toBe('What is on this page?');
@@ -118,20 +130,29 @@ describe('PresenceAsk', () => {
     expect(images).toBeUndefined();
     expect(generation).toBeUndefined();
     expect(signal).toBeInstanceOf(AbortSignal);
-    expect(context.page?.label).toBe('Wallet');
-    expect(context.page?.area).toBe('account');
-    // The page, not a transcript of it: the context is the four page facts the server sanitises,
-    // and carries no workspace surfaces and no payload.
     expect(Object.keys(context.page ?? {}).sort()).toEqual(['area', 'inspected', 'known', 'label', 'reason']);
-    // The dock holds no workspace surfaces, so the workspace half is empty rather than omitted.
+    expect(context.page?.label).toBe('Wallet');
     expect(context.workspace).toEqual({ surfaces: [] });
     expect(JSON.stringify(context)).not.toMatch(/payload|data_b64|response/i);
   });
 
+  it('keeps a partial answer and says the stream ended early', async () => {
+    vi.spyOn(aiAssistantApi, 'stream').mockImplementation(async (...args: unknown[]) => {
+      const onEvent = args[4] as (e: unknown) => void;
+      onEvent({ type: 'delta', text: 'The wallet holds ' });
+      onEvent({ type: 'error', message: 'The response stream ended early.' });
+    });
+    render(<PresenceAsk page={PAGE} />);
+    fireEvent.change(screen.getByTestId('presence-ask-input'), { target: { value: 'hello' } });
+    fireEvent.click(screen.getByTestId('presence-ask-submit'));
+    await waitFor(() => expect(screen.getByTestId('presence-ask-answer')).toHaveTextContent('The wallet holds'));
+    expect(screen.getByTestId('presence-ask-status')).toHaveTextContent('ended early');
+  });
+
   it('labels an offline reference reply as reference rather than as a model answer', async () => {
-    vi.spyOn(aiAssistantApi, 'send').mockResolvedValue({
-      data: { response: 'The wallet page lists settled balances.', mode: 'offline' },
-    } as never);
+    vi.spyOn(aiAssistantApi, 'stream').mockImplementation(async (...args: unknown[]) => {
+      (args[4] as (e: unknown) => void)({ type: 'done', response: 'The wallet page lists settled balances.', mode: 'offline' });
+    });
     render(<PresenceAsk page={PAGE} />);
     fireEvent.change(screen.getByTestId('presence-ask-input'), { target: { value: 'hello' } });
     fireEvent.click(screen.getByTestId('presence-ask-submit'));
@@ -139,7 +160,7 @@ describe('PresenceAsk', () => {
   });
 
   it('shows a refusal as a refusal, with the server sentence', async () => {
-    vi.spyOn(aiAssistantApi, 'send').mockRejectedValue({
+    vi.spyOn(aiAssistantApi, 'stream').mockRejectedValue({
       response: { status: 503, data: { detail: 'No model provider is configured.' } },
     });
     render(<PresenceAsk page={PAGE} />);
@@ -152,9 +173,11 @@ describe('PresenceAsk', () => {
 
   it('aborts the turn when the panel goes away, and says so only if it was stopped', async () => {
     let seen: AbortSignal | undefined;
-    vi.spyOn(aiAssistantApi, 'send').mockImplementation(((...args: unknown[]) => {
-      seen = args[4] as AbortSignal;
-      return new Promise(() => { /* never settles: the operator left */ });
+    vi.spyOn(aiAssistantApi, 'stream').mockImplementation(((...args: unknown[]) => {
+      seen = args[5] as AbortSignal;
+      return new Promise((_resolve, reject) => {
+        seen?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
     }) as never);
 
     const view = render(<PresenceAsk page={PAGE} />);

@@ -1,7 +1,7 @@
 {
  "_comment": "Inline `fontSize: <n>` and numeric Tailwind spacing utilities per file in frontend/src \u2014 the sizes the density control cannot reach, because a literal pixel is not in the cascade. This number may only FALL. A file that reaches zero must have its line DELETED rather than left at 0: an entry describing nothing is how a ratchet stops being one. See scripts/frontend_size_ratchet.py and, for how to retire a size safely, scripts/frontend_size_codemod.py --check.",
- "_reachable": "460 token-reading utilities against 189 inline fontSize and 1042 numeric spacing utilities. The first number is the one that should rise; it is recorded here as context and is NOT ratcheted.",
- "_total": 1231,
+ "_reachable": "559 token-reading utilities against 189 inline fontSize and 1033 numeric spacing utilities. The first number is the one that should rise; it is recorded here as context and is NOT ratcheted.",
+ "_total": 1222,
  "files": {
   "frontend/src/components/DataTable.tsx": 20,
   "frontend/src/components/EmptyState.tsx": 1,
@@ -31,7 +31,6 @@
   "frontend/src/components/ui/Badge.tsx": 3,
   "frontend/src/components/ui/ConfidenceBar.tsx": 1,
   "frontend/src/components/ui/LiveFeedNotice.tsx": 3,
-  "frontend/src/components/ui/MetricTile.tsx": 4,
   "frontend/src/components/ui/Panel.tsx": 5,
   "frontend/src/components/ui/PanelErrorBoundary.tsx": 5,
   "frontend/src/components/ui/Skeleton.tsx": 12,
@@ -64,7 +63,7 @@
   "frontend/src/pages/DocsPage.tsx": 4,
   "frontend/src/pages/EconomicCalendar.tsx": 1,
   "frontend/src/pages/EliteDashboard.tsx": 2,
-  "frontend/src/pages/LandingPage.tsx": 98,
+  "frontend/src/pages/LandingPage.tsx": 95,
   "frontend/src/pages/Leaderboard.tsx": 78,
   "frontend/src/pages/MLDashboard.tsx": 2,
   "frontend/src/pages/Marketplace.tsx": 1,
@@ -95,7 +94,7 @@
   "frontend/src/pages/TradingDashboard.tsx": 11,
   "frontend/src/pages/TwoFactorSetup.tsx": 2,
   "frontend/src/pages/WalkForward.tsx": 7,
-  "frontend/src/pages/Wallet.tsx": 69,
+  "frontend/src/pages/Wallet.tsx": 67,
   "frontend/src/pages/Watchlist.tsx": 8,
   "frontend/src/pages/settings/ProfessionalControlPlane.tsx": 2,
   "frontend/src/pages/superadmin/FinancialSection.tsx": 3

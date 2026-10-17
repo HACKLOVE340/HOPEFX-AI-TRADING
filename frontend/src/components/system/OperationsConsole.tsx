@@ -155,7 +155,7 @@ export const OperationsConsole: React.FC<{ height?: number }> = ({ height = 460 
     return (
       <div style={{ ...panel, borderColor: 'var(--loss)' }}>
         The operations read failed. Modules and risk are absent, not healthy —{' '}
-        <button type="button" onClick={() => void dashboard.refetch()} style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 11, padding: '2px 8px', cursor: 'pointer' }}>
+        <button type="button" onClick={() => void dashboard.refetch()} style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 'var(--fs-label)', padding: '2px 8px', cursor: 'pointer' }}>
           retry
         </button>
       </div>
@@ -177,7 +177,7 @@ export const OperationsConsole: React.FC<{ height?: number }> = ({ height = 460 
             borderRadius: 999,
             border: `1px solid ${state === 'running' ? 'var(--gain)' : state === 'standby' ? 'var(--border)' : 'var(--loss)'}`,
             color: state === 'running' ? 'var(--gain)' : state === 'standby' ? 'var(--text-dim)' : 'var(--loss)',
-            fontSize: 12,
+            fontSize: 'var(--fs-body)',
             fontWeight: 800,
             textTransform: 'uppercase',
             letterSpacing: '0.04em',
@@ -200,7 +200,7 @@ export const OperationsConsole: React.FC<{ height?: number }> = ({ height = 460 
             background: !canControl || paused ? 'transparent' : 'var(--loss)',
             color: !canControl || paused ? 'var(--text-faint)' : 'var(--on-danger)',
             fontWeight: 700,
-            fontSize: 13,
+            fontSize: 'var(--fs-body)',
             cursor: !canControl || paused ? 'not-allowed' : 'pointer',
           }}
         >
@@ -219,26 +219,26 @@ export const OperationsConsole: React.FC<{ height?: number }> = ({ height = 460 
             background: 'transparent',
             color: !canControl || !paused ? 'var(--text-faint)' : 'var(--text-strong)',
             fontWeight: 700,
-            fontSize: 13,
+            fontSize: 'var(--fs-body)',
             cursor: !canControl || !paused ? 'not-allowed' : 'pointer',
           }}
         >
           {busy === 'resume' ? 'Resuming…' : 'Resume'}
         </button>
 
-        <span style={{ fontSize: 12, color: 'var(--text-faint)', lineHeight: 1.5 }}>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', lineHeight: 1.5 }}>
           {canControl ? 'Both actions are confirmed and audited; neither closes a position.' : controls.whyNot}
         </span>
       </div>
 
-      <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.55 }}>
+      <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.55 }}>
         A pause refuses <strong>new orders</strong> at the <code>trading_paused</code> gate. Open positions are not
         closed and stops still sit at the broker; the kill switch is a separate control and is shown on the
         Engine record.
       </p>
 
       {lastAction && (
-        <p role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--text)', borderLeft: '3px solid var(--accent)', paddingLeft: 9 }}>
+        <p role="status" style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text)', borderLeft: '3px solid var(--accent)', paddingLeft: 9 }}>
           {lastAction}
         </p>
       )}
@@ -258,7 +258,7 @@ export const OperationsConsole: React.FC<{ height?: number }> = ({ height = 460 
           focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
 
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 11.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
         <span>{modules.length - notReady.length} of {modules.length} modules ready</span>
         <span>kill switch {dashboard.data?.risk_status?.kill_switch ? 'ACTIVE' : 'not fired'}</span>
         <span>heartbeat {engine.data?.heartbeat_ok ? 'ok' : 'not reported'}</span>

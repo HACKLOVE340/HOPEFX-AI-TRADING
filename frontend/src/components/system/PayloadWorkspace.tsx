@@ -67,7 +67,7 @@ export const PayloadWorkspace: React.FC<{
       </header>
       <div
         style={{ padding: 10 }}
-        className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
+        className="grid grid-cols-1 gap-s3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
       >
         <SpatialScene
           nodes={scene.nodes}

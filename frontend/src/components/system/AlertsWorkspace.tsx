@@ -109,7 +109,7 @@ export const AlertsWorkspace: React.FC<{ height?: number }> = ({ height = 400 })
         <button
           type="button"
           onClick={() => void alerts.refetch()}
-          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 12, padding: '2px 8px', cursor: 'pointer' }}
+          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 'var(--fs-body)', padding: '2px 8px', cursor: 'pointer' }}
         >
           retry
         </button>
@@ -134,7 +134,7 @@ export const AlertsWorkspace: React.FC<{ height?: number }> = ({ height = 400 })
           focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
 
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
         <span>{rules.length} rule{rules.length === 1 ? '' : 's'}</span>
         <span>{active} active</span>
         <span>{rules.length - active} paused</span>

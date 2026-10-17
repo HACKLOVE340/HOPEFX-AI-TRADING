@@ -199,7 +199,7 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
         <button
           type="button"
           onClick={() => void list.refetch()}
-          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 11, padding: '2px 8px', cursor: 'pointer' }}
+          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 'var(--fs-label)', padding: '2px 8px', cursor: 'pointer' }}
         >
           retry
         </button>
@@ -218,20 +218,20 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
           }}
           style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}
         >
-          <label style={{ display: 'grid', gap: 3, fontSize: 11, fontWeight: 700, color: 'var(--text-faint)' }}>
+          <label style={{ display: 'grid', gap: 3, fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)' }}>
             Add a symbol
             <input
               value={symbolDraft}
               onChange={(event) => setSymbolDraft(event.target.value.toUpperCase())}
               placeholder="XAUUSD"
               aria-label="Symbol to add"
-              style={{ minHeight: 34, width: 130, padding: '0 8px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13, fontFamily: 'ui-monospace, monospace' }}
+              style={{ minHeight: 34, width: 130, padding: '0 8px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-body)', fontFamily: 'ui-monospace, monospace' }}
             />
           </label>
           <button
             type="submit"
             disabled={busy === 'add' || !symbolDraft.trim()}
-            style={{ minHeight: 34, padding: '0 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--accent)', background: 'var(--accent)', color: 'var(--accent-ink)', fontWeight: 700, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            style={{ minHeight: 34, padding: '0 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--accent)', background: 'var(--accent)', color: 'var(--accent-ink)', fontWeight: 700, fontSize: 'var(--fs-body)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
           >
             <Plus size={13} aria-hidden /> Add
           </button>
@@ -244,13 +244,13 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
           }}
           style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}
         >
-          <label style={{ display: 'grid', gap: 3, fontSize: 11, fontWeight: 700, color: 'var(--text-faint)' }}>
+          <label style={{ display: 'grid', gap: 3, fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)' }}>
             Symbol
             <select
               value={alertSymbol || symbols[0] || ''}
               onChange={(event) => setAlertSymbol(event.target.value)}
               aria-label="Symbol to alert on"
-              style={{ minHeight: 34, padding: '0 6px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13 }}
+              style={{ minHeight: 34, padding: '0 6px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-body)' }}
             >
               {symbols.map((s) => (
                 <option key={s} value={s}>
@@ -259,13 +259,13 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
               ))}
             </select>
           </label>
-          <label style={{ display: 'grid', gap: 3, fontSize: 11, fontWeight: 700, color: 'var(--text-faint)' }}>
+          <label style={{ display: 'grid', gap: 3, fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)' }}>
             Condition
             <select
               value={alertType}
               onChange={(event) => setAlertType(event.target.value)}
               aria-label="Alert condition"
-              style={{ minHeight: 34, padding: '0 6px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13 }}
+              style={{ minHeight: 34, padding: '0 6px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-body)' }}
             >
               {ALERT_TYPES.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -274,7 +274,7 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
               ))}
             </select>
           </label>
-          <label style={{ display: 'grid', gap: 3, fontSize: 11, fontWeight: 700, color: 'var(--text-faint)' }}>
+          <label style={{ display: 'grid', gap: 3, fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)' }}>
             Threshold
             <input
               value={threshold}
@@ -282,19 +282,19 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
               inputMode="decimal"
               placeholder="3400"
               aria-label="Alert threshold"
-              style={{ minHeight: 34, width: 100, padding: '0 8px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}
+              style={{ minHeight: 34, width: 100, padding: '0 8px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg)', color: 'var(--text)', fontSize: 'var(--fs-body)', fontVariantNumeric: 'tabular-nums' }}
             />
           </label>
           <button
             type="submit"
             disabled={!symbols.length || busy?.startsWith('alert')}
-            style={{ minHeight: 34, padding: '0 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-strong)', fontWeight: 700, fontSize: 13, cursor: symbols.length ? 'pointer' : 'not-allowed' }}
+            style={{ minHeight: 34, padding: '0 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-strong)', fontWeight: 700, fontSize: 'var(--fs-body)', cursor: symbols.length ? 'pointer' : 'not-allowed' }}
           >
             Set alert
           </button>
         </form>
 
-        <span style={{ fontSize: 12.5, color: 'var(--text-faint)', marginLeft: 'auto', maxWidth: 320, lineHeight: 1.5 }}>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginLeft: 'auto', maxWidth: 320, lineHeight: 1.5 }}>
           An alert notifies. It never places, closes or sizes an order.
         </span>
       </div>
@@ -312,7 +312,7 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
           focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
 
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
         <span>{symbols.length} symbols</span>
         <span>{quotedCount} quoted</span>
         {unquoted > 0 && <span>no quote for {unquoted} — drawn flat and dashed, not a price</span>}
@@ -324,7 +324,7 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
             type="button"
             onClick={() => void remove(s)}
             title={`Remove ${s}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, border: '1px solid var(--border)', borderRadius: 999, background: 'transparent', color: 'var(--text-dim)', fontSize: 12, padding: '2px 9px', cursor: 'pointer' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, border: '1px solid var(--border)', borderRadius: 999, background: 'transparent', color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '2px 9px', cursor: 'pointer' }}
           >
             {s} <X size={9} aria-hidden />
           </button>

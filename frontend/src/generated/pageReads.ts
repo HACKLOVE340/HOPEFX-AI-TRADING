@@ -115,6 +115,9 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/ml/accuracy",
     "/api/trading/regime"
   ],
+  "/docs": [
+    "/api/docs/{param}"
+  ],
   "/elite": [
     "/api/billing/elite/account-manager",
     "/api/billing/elite/support/tickets",
@@ -489,6 +492,7 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/billing/plans"
   ],
   "/wallet": [
+    "/api/billing/stripe/config",
     "/api/billing/balance",
     "/api/billing/transactions",
     "/api/billing/subscription",

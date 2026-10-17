@@ -50,7 +50,9 @@ describe('F187 — MetricTile drill-down contract', () => {
   it('meets the touch-target, cursor and focus-ring rules', () => {
     wrap(<MetricTile label="Equity" value="$100,000" to="/portfolio" toHint="Portfolio" />);
     const cls = screen.getByRole('link').className;
-    expect(cls).toMatch(/min-h-\[44px\]/);        // 44x44 minimum target
+    // `min-h-touch` is the 44px token (tailwind.config.ts minHeight.touch);
+    // a literal bracket class was the same value the density control could not reach.
+    expect(cls).toMatch(/min-h-touch/);           // 44x44 minimum target
     expect(cls).toMatch(/cursor-pointer/);
     expect(cls).toMatch(/focus-visible:ring-2/);  // keyboard users get an affordance
   });

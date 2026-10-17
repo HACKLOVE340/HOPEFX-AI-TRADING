@@ -239,6 +239,12 @@ export default function BotOperations() {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [pauseReason, setPauseReason] = useState('');
+  // F-35: the trades count is answered here, from the same rows the book panel
+  // reads. Turning it into a link made understanding a number a navigation.
+  const [tradesOpen, setTradesOpen] = useState(false);
+  // A Refresh that leaves the page byte-identical reads as a dead control. The
+  // read time makes the action visible without inventing a result.
+  const [lastReadAt, setLastReadAt] = useState<string | null>(null);
 
   const loadStatus = useCallback(async () => {
     const results = await Promise.allSettled([
@@ -344,14 +350,22 @@ export default function BotOperations() {
       subtitle="The trading pipeline end to end — feed, signals, risk gate, broker, execution, book."
       actions={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* F-35: say where it goes. "Manual ticket" named the activity, not the
+              destination, so the door had no sign on it. */}
           <Link to="/terminal" style={{ textDecoration: 'none' }}>
-            <span style={{ ...dim, color: 'var(--link)' }}>Manual ticket →</span>
+            <span style={{ ...dim, color: 'var(--link)' }}>Terminal — manual ticket →</span>
           </Link>
           <Link to="/signals" style={{ textDecoration: 'none' }}>
             <span style={{ ...dim, color: 'var(--link)' }}>Signal feed →</span>
           </Link>
+          {lastReadAt && (
+            <span style={{ ...dim, fontVariantNumeric: 'tabular-nums' }} role="status">read {lastReadAt}</span>
+          )}
           <button
-            onClick={() => { void loadStatus(); void loadBook(); }}
+            onClick={() => {
+              void Promise.all([loadStatus(), loadBook()])
+                .then(() => setLastReadAt(new Date().toLocaleTimeString()));
+            }}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px',
               borderRadius: 8, border: '1px solid var(--border)', background: 'transparent',
@@ -407,11 +421,25 @@ export default function BotOperations() {
           sub={account ? `equity $${money(account.equity)}` : '—'}
         />
         <MetricTile
-          label="Trades recorded" value={account ? '—' : String(trades.length)} to="/pnl"
+          label="Trades recorded" value={String(trades.length)}
+          onActivate={() => setTradesOpen(o => !o)}
+          expanded={tradesOpen}
+          controls="bot-trade-drill"
+          toHint={tradesOpen ? 'hide the trades behind it' : 'show the trades behind it in place'}
           icon={<Bot size="1em" aria-hidden />}
           sub={`${orders.length} order${orders.length === 1 ? '' : 's'} · ${signals.length} signal${signals.length === 1 ? '' : 's'} in view`}
         />
       </div>
+
+      {tradesOpen && (
+        <section id="bot-trade-drill" aria-label="Trades recorded — drill" style={{ marginBottom: 20 }}>
+          <Panel title="Trades recorded" subtitle="The rows behind the count — open one to see its fill" headerRight={
+            <span style={dim}>{trades.length} in view · {account ? `paper account · ${account.open_trades ?? 0} open` : 'no paper account'}</span>
+          }>
+            <TradeDrill trades={trades} orders={orders} />
+          </Panel>
+        </section>
+      )}
 
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(300px, 1.05fr) minmax(300px, 1fr)' }}>
         {/* ── The pipeline ───────────────────────────────────────────────── */}
@@ -686,6 +714,135 @@ function controlStyle(busy: boolean, tint = 'var(--link)'): React.CSSProperties 
     cursor: busy ? 'progress' : 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
     opacity: busy ? 0.7 : 1,
   };
+}
+
+/**
+ * The rows behind "Trades recorded" — the drill the tile used to answer with a
+ * navigation to /pnl.
+ *
+ * Three levels, all from the payload already on the page:
+ *   1. the trade (symbol, side, status, P&L)
+ *   2. its fill facts (entry → exit, quantity, opened/closed, price move)
+ *   3. the broker order that carried it, or an explicit refusal when the
+ *      order feed (last 20) no longer holds it.
+ *
+ * Nothing here recomputes a number the API did not send: the price move is a
+ * subtraction of two prices on the row, and it is labelled as such.
+ */
+function TradeDrill({ trades, orders }: { trades: TradeRow[]; orders: TradeRow[] }) {
+  const [openTrade, setOpenTrade] = useState<string | null>(null);
+  const [openOrder, setOpenOrder] = useState<string | null>(null);
+
+  if (trades.length === 0) {
+    return (
+      <Empty
+        icon={<Clock size="1em" aria-hidden />}
+        text="No trades in the last 20 the broker returned. The count above is that same zero — nothing is hidden behind it."
+      />
+    );
+  }
+
+  return (
+    <div>
+      {trades.map((t, i) => {
+        const key = t.id ?? `trade-${i}`;
+        const open = openTrade === key;
+        const order = orders.find(o => o.id === t.id);
+        const orderKey = order?.id ?? `order-${i}`;
+        const orderOpen = openOrder === orderKey;
+        const move = t.exit_price != null && t.entry_price != null
+          ? (t.direction === 'SELL' ? t.entry_price - t.exit_price : t.exit_price - t.entry_price)
+          : null;
+
+        return (
+          <div key={key} style={{ borderBottom: '1px solid color-mix(in srgb, var(--border) 45%, transparent)' }}>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={`bot-trade-${key}`}
+              onClick={() => setOpenTrade(open ? null : key)}
+              style={{
+                display: 'grid', gridTemplateColumns: '1.4fr 0.8fr 0.9fr 1fr auto',
+                gap: 8, width: '100%', alignItems: 'center', padding: '9px 4px',
+                background: 'transparent', border: 'none', cursor: 'pointer',
+                color: 'var(--text-strong)', fontSize: 'var(--fs-body)', textAlign: 'left',
+              }}
+            >
+              <span>{t.symbol ?? '—'}</span>
+              <span style={{ color: t.direction === 'BUY' ? 'var(--bull)' : 'var(--loss)' }}>{t.direction ?? '—'}</span>
+              <span style={{ color: 'var(--text-dim)' }}>{t.status ?? (t.closed_at ? 'closed' : 'open')}</span>
+              <span style={{
+                textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+                color: (t.pnl ?? 0) >= 0 ? 'var(--bull)' : 'var(--loss)',
+              }}>
+                {money(t.pnl)}
+              </span>
+              <span aria-hidden style={{ color: 'var(--text-faint)' }}>{open ? '▾' : '▸'}</span>
+            </button>
+
+            {open && (
+              <div id={`bot-trade-${key}`} style={{ padding: '2px 4px 12px 4px' }}>
+                <div style={{
+                  display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                  gap: 8, marginBottom: 8,
+                }}>
+                  {([
+                    ['Entry', money(t.entry_price)],
+                    ['Exit', t.exit_price != null ? money(t.exit_price) : 'still open'],
+                    ['Quantity', t.quantity != null ? String(t.quantity) : '—'],
+                    ['Price move', move != null ? `${move >= 0 ? '+' : ''}${money(move)}` : 'no exit price'],
+                    ['Opened', t.opened_at ? new Date(t.opened_at).toLocaleString() : '—'],
+                    ['Closed', t.closed_at ? new Date(t.closed_at).toLocaleString() : 'still open'],
+                  ] as Array<[string, string]>).map(([label, value]) => (
+                    <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--text-strong)' }}>{value}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {order ? (
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={orderOpen}
+                      aria-controls={`bot-order-${orderKey}`}
+                      onClick={() => setOpenOrder(orderOpen ? null : orderKey)}
+                      style={{
+                        display: 'inline-flex', gap: 8, alignItems: 'center', padding: '5px 8px',
+                        borderRadius: 7, border: '1px solid var(--border)', background: 'transparent',
+                        color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-label)',
+                      }}
+                    >
+                      Broker order {order.id ?? '—'} · {order.status ?? 'status not given'}
+                      <span aria-hidden>{orderOpen ? '▾' : '▸'}</span>
+                    </button>
+                    {orderOpen && (
+                      <div id={`bot-order-${orderKey}`} style={{
+                        marginTop: 6, padding: '8px 10px', borderRadius: 8,
+                        border: '1px solid var(--border)', fontSize: 'var(--fs-label)',
+                        color: 'var(--text-dim)', display: 'flex', gap: 18, flexWrap: 'wrap',
+                      }}>
+                        <span>symbol <strong style={{ color: 'var(--text-strong)' }}>{order.symbol ?? '—'}</strong></span>
+                        <span>side <strong style={{ color: 'var(--text-strong)' }}>{order.direction ?? '—'}</strong></span>
+                        <span>quantity <strong style={{ color: 'var(--text-strong)' }}>{order.quantity != null ? String(order.quantity) : '—'}</strong></span>
+                        <span>status <strong style={{ color: 'var(--text-strong)' }}>{order.status ?? '—'}</strong></span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+                    No order with this id in the last {orders.length} the broker returned — the order feed is
+                    truncated, so the fill may predate it. Nothing is invented to fill the gap.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function Empty({ icon, text }: { icon: React.ReactNode; text: string }) {

@@ -18,6 +18,10 @@
  *    CPU turn with no way to stop it is a cost the operator pays.
  *  · **It says who answered.** A reply from the offline reference chain is labelled as such; a
  *    provider reply names the provider. "No response" is shown as a failure, not as an answer.
+ *  · **It streams.** The chat route emits newline-delimited deltas; a 90-second CPU turn that
+ *    shows nothing until it finishes is indistinguishable from a hung one. The dock appends each
+ *    delta as it arrives, keeps a partial answer if the stream breaks, and announces the finished
+ *    answer politely once — not every token.
  *  · **It speaks the answer if it can.** The head's mouth is driven by `speechBus`, which
  *    `useVoice` publishes to; when synthesis is unavailable the text is still here.
  */
@@ -54,9 +58,12 @@ export const PresenceAsk: React.FC<{
   const [state, setState] = useState<AskState>('idle');
   const [answer, setAnswer] = useState('');
   const [servedBy, setServedBy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  const answerRef = useRef<HTMLDivElement>(null);
+  const settledRef = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -66,11 +73,27 @@ export const PresenceAsk: React.FC<{
     };
   }, []);
 
+  // The hub keeps ONE polite live region (PresenceCore's), so this panel must not
+  // open a second — two interleave and the operator hears neither sentence whole.
+  // The answer is announced by moving focus to it when the turn settles: a focus
+  // change is read by assistive tech without a live region, and it puts the
+  // reader at the text rather than at the form.
+  useEffect(() => {
+    if (state === 'asking') {
+      settledRef.current = false;
+      return;
+    }
+    if ((state === 'answered' || state === 'refused') && !settledRef.current) {
+      settledRef.current = true;
+      answerRef.current?.focus();
+    }
+  }, [state]);
+
   // Listening state is carried on the mic bus by `useVoice` itself; the head reads the same bus.
   const stop = useCallback(() => {
+    // Abort and let the turn's own catch settle the state: it knows whether a partial answer had
+    // arrived, so "Stopped by you" can be attached to the text the operator actually saw.
     abortRef.current?.abort();
-    abortRef.current = null;
-    if (mounted.current) setState((s) => (s === 'asking' ? 'idle' : s));
   }, []);
 
   const ask = useCallback(async () => {
@@ -83,33 +106,91 @@ export const PresenceAsk: React.FC<{
     setFailure(null);
     setAnswer('');
     setServedBy(null);
+    setNotice(null);
+    let received = '';
+    let settled = false;
     try {
-      const res = await aiAssistantApi.send(
-        text.slice(0, MAX_QUESTION),
-        'presence',
-        undefined,
-        undefined,
-        controller.signal,
-        hubChatContext(page),
-      );
-      if (!mounted.current) return;
-      const data = (res.data ?? {}) as ChatReply;
-      const reply = (data.response ?? '').trim();
-      if (!reply) {
-        setFailure('The assistant answered with no text.');
-        setState('refused');
-        return;
+      // The stream is the same governed request as `send`, with deltas. Fall back to the
+      // non-streaming turn where the runtime does not expose it (older builds, test harnesses).
+      if (typeof aiAssistantApi.stream === 'function') {
+        await aiAssistantApi.stream(
+          text.slice(0, MAX_QUESTION),
+          'presence',
+          undefined,
+          undefined,
+          (event) => {
+            if (!mounted.current || controller.signal.aborted) return;
+            if (event.type === 'delta' && event.text) {
+              received += event.text;
+              setAnswer(received);
+              return;
+            }
+            if (event.type === 'done') {
+              settled = true;
+              const reply = (event.response ?? received).trim();
+              if (!reply) {
+                setFailure('The assistant answered with no text.');
+                setState('refused');
+                return;
+              }
+              setAnswer(reply);
+              setServedBy(
+                event.mode === 'offline'
+                  ? 'offline — platform reference'
+                  : event.provider
+                    ? `${event.provider}${event.model ? ` · ${event.model}` : ''}`
+                    : null,
+              );
+              setNotice(event.mode === 'offline' ? (event.notice ?? null) : null);
+              setState('answered');
+              voice.speak(reply);
+              return;
+            }
+            if (event.type === 'error') {
+              settled = true;
+              // A partial answer is kept and labelled rather than thrown away: it is what the
+              // operator saw, and the notice says the stream ended early.
+              setFailure(event.message || 'The response stream ended early.');
+              setState(received ? 'answered' : 'refused');
+            }
+          },
+          controller.signal,
+          hubChatContext(page),
+        );
+        if (!settled && !controller.signal.aborted) {
+          // The stream closed without a done event. Say that instead of showing a half answer as
+          // if it were complete.
+          setFailure('The response stream ended without a final answer.');
+          setState(received ? 'answered' : 'refused');
+        }
+      } else {
+        const res = await aiAssistantApi.send(
+          text.slice(0, MAX_QUESTION),
+          'presence',
+          undefined,
+          undefined,
+          controller.signal,
+          hubChatContext(page),
+        );
+        if (!mounted.current) return;
+        const data = (res.data ?? {}) as ChatReply;
+        const reply = (data.response ?? '').trim();
+        if (!reply) {
+          setFailure('The assistant answered with no text.');
+          setState('refused');
+          return;
+        }
+        setAnswer(reply);
+        setServedBy(
+          data.mode === 'offline'
+            ? 'offline — platform reference'
+            : data.provider
+              ? `${data.provider}${data.model ? ` · ${data.model}` : ''}`
+              : null,
+        );
+        setState('answered');
+        voice.speak(reply);
       }
-      setAnswer(reply);
-      setServedBy(
-        data.mode === 'offline'
-          ? 'offline — platform reference'
-          : data.provider
-            ? `${data.provider}${data.model ? ` · ${data.model}` : ''}`
-            : null,
-      );
-      setState('answered');
-      voice.speak(reply);
     } catch (err) {
       if (!mounted.current) return;
       if ((err as { name?: string })?.name === 'AbortError') {
@@ -117,7 +198,7 @@ export const PresenceAsk: React.FC<{
       } else {
         setFailure(extractApiError(err) || 'The assistant could not be reached.');
       }
-      setState('refused');
+      setState(received ? 'answered' : 'refused');
     } finally {
       // Cleared only when this turn still owns the ref: a newer turn may already have replaced it,
       // and clearing blindly would drop the newer request's handle (require-atomic-updates).
@@ -128,7 +209,7 @@ export const PresenceAsk: React.FC<{
   return (
     <div className="space-y-2" data-testid="presence-ask">
       <form
-        className="flex items-center gap-1"
+        className="flex items-center gap-s1"
         onSubmit={(e) => { e.preventDefault(); void ask(); }}
       >
         <label htmlFor="presence-question" className="sr-only">Question for the assistant about this page</label>
@@ -140,7 +221,7 @@ export const PresenceAsk: React.FC<{
           maxLength={MAX_QUESTION}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder={`Ask about ${page.label}…`}
-          className="min-w-0 flex-1 rounded border border-white/10 bg-black/30 px-2 py-1 text-xs text-slate-100 placeholder:text-slate-400"
+          className="min-w-0 flex-1 rounded border border-white/10 bg-black/30 px-chip-x py-chip-y text-xs text-slate-100 placeholder:text-slate-400"
         />
         {voice.sttSupported && (
           <button
@@ -160,7 +241,7 @@ export const PresenceAsk: React.FC<{
           type="submit"
           disabled={!question.trim() || state === 'asking'}
           data-testid="presence-ask-submit"
-          className={`rounded border border-white/10 px-2 text-slate-200 disabled:opacity-40 ${HIT_AREA} ${FOCUS_RING}`}
+          className={`rounded border border-white/10 px-chip-x text-slate-200 disabled:opacity-40 ${HIT_AREA} ${FOCUS_RING}`}
         >
           <Send size={13} aria-hidden="true" />
           <span className="sr-only">Ask</span>
@@ -170,7 +251,7 @@ export const PresenceAsk: React.FC<{
             type="button"
             onClick={stop}
             data-testid="presence-ask-stop"
-            className={`rounded border border-white/10 px-2 text-rose-300 ${HIT_AREA} ${FOCUS_RING}`}
+            className={`rounded border border-white/10 px-chip-x text-rose-300 ${HIT_AREA} ${FOCUS_RING}`}
           >
             <Square size={12} aria-hidden="true" />
             <span className="ml-1">Stop</span>
@@ -178,16 +259,33 @@ export const PresenceAsk: React.FC<{
         )}
       </form>
 
-      {state === 'asking' && (
+      {state === 'asking' && answer === '' && (
         <p className="text-slate-400" data-testid="presence-ask-waiting">Waiting for the assistant…</p>
       )}
-      {state === 'refused' && failure && (
+      {/* Shown whenever the turn ended with something to say about HOW it ended — a refusal, a
+          stop, or a stream that broke after a partial answer. A partial answer and its notice have
+          to appear together; hiding the notice behind the refusal state would present half an
+          answer as a whole one. */}
+      {failure && (
         <p role="alert" className="text-rose-300" data-testid="presence-ask-status">{failure}</p>
       )}
-      {state === 'answered' && (
-        <div data-testid="presence-ask-answer" className="max-h-40 overflow-y-auto rounded border border-white/10 bg-black/20 p-2 leading-relaxed text-slate-200">
+      {(state === 'answered' || (state === 'asking' && answer !== '')) && (
+        <div
+          data-testid="presence-ask-answer"
+          ref={answerRef}
+          tabIndex={-1}
+          aria-label="Assistant answer"
+          aria-busy={state === 'asking'}
+          // Programmatic focus target (tabIndex -1): browsers do not draw the
+          // keyboard ring for it, so no `outline-none` is declared and the
+          // hub's "never remove the outline without a replacement" guard holds.
+          className="max-h-40 overflow-y-auto rounded border border-white/10 bg-black/20 p-s2 leading-relaxed text-slate-200"
+        >
           {answer}
           {servedBy && <div className="mt-1 text-slate-400">{servedBy}</div>}
+          {/* The server's own sentence for why a reference answer was served — it is the
+              difference between "the platform answered" and "the model was unavailable". */}
+          {notice && <div className="mt-1 text-slate-400">{notice}</div>}
         </div>
       )}
     </div>

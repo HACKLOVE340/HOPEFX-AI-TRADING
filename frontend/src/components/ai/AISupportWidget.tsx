@@ -95,6 +95,8 @@ export function launcherRect(placement: Placement, viewport: Rect): Rect {
   };
 }
 
+const DOUBLE_FIRE_MS = 400;
+
 const DEFAULT_PLACEMENT: Placement = { bottom: DEFAULT_BOTTOM, docked: false };
 
 /**
@@ -144,6 +146,17 @@ const AISupportWidget: React.FC = () => {
   const drag = useRef<{ pointerId: number; startX: number; startY: number; startBottom: number; moved: boolean } | null>(
     null,
   );
+  /**
+   * When a pointer gesture has already decided the outcome.
+   *
+   * The launcher opened on `pointerup` only — which a mouse produces and a
+   * keyboard does not. Enter or Space on the focused button fires `click` and
+   * no pointer event at all, so for a keyboard user this control was dead:
+   * the audit's census scored it "no visible result" and was right. `onClick`
+   * now also opens it, and this timestamp stops a real mouse click from
+   * toggling twice (pointerup fires first, then click).
+   */
+  const pointerHandledAt = useRef(0);
 
   // Read the saved placement after mount so server-rendered and first-paint
   // markup agree, and clamp it to the window it is actually opening in.
@@ -174,6 +187,19 @@ const AISupportWidget: React.FC = () => {
     setPlacement(next);
     writePlacement(next);
   }, []);
+
+  /**
+   * Keyboard (or assistive-tech) activation.
+   *
+   * A pointer gesture has already run `endDrag`, which is where a mouse decides
+   * whether it opened the panel or parked the launcher. Anything within the
+   * double-fire window is that same gesture arriving as a `click`; everything
+   * else — Enter, Space, a screen reader's "press" — opens the panel here.
+   */
+  const onActivate = () => {
+    if (Date.now() - pointerHandledAt.current < DOUBLE_FIRE_MS) return;
+    setOpen((o) => !o);
+  };
 
   const onPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     drag.current = {
@@ -212,6 +238,7 @@ const AISupportWidget: React.FC = () => {
 
     if (!state.moved) {
       // A click, not a drag.
+      pointerHandledAt.current = Date.now();
       if (wasDocked) {
         commit({ ...placement, docked: false });
       } else {
@@ -242,6 +269,7 @@ const AISupportWidget: React.FC = () => {
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, true)}
         onPointerCancel={(event) => endDrag(event, true)}
+        onClick={onActivate}
       />
     );
   }
@@ -262,6 +290,7 @@ const AISupportWidget: React.FC = () => {
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, false)}
         onPointerCancel={(event) => endDrag(event, false)}
+        onClick={onActivate}
       >
         {/* Lucide, not emoji: an emoji renders in the reader's emoji font, so
             it cannot inherit currentColor and ignores the launcher's hover,

@@ -56,7 +56,7 @@ export const SourceMesh: React.FC<{ height?: number }> = ({ height = 360 }) => {
         onSelect={(id) => setRecordKey(id)}
       />
       <DrilldownInspector root={tree} initialPath={resolved} focusPath={resolved} height={280} onPathChange={onPathChange} />
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
         <span>{scene.nodes.length} sources</span>
         <span>{ready} ready</span>
         <span>{degraded} degraded</span>
@@ -65,7 +65,7 @@ export const SourceMesh: React.FC<{ height?: number }> = ({ height = 360 }) => {
         <button
           type="button"
           onClick={() => commandCenter.refresh()}
-          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'transparent', color: 'var(--text-strong)', fontSize: 12.5, padding: '4px 10px', cursor: 'pointer' }}
+          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'transparent', color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '4px 10px', cursor: 'pointer' }}
         >
           <RefreshCw size={12} aria-hidden /> Re-read all
         </button>

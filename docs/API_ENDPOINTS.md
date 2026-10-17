@@ -107,6 +107,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/calls` | JWT | Recent model calls, newest first. Prompts are digests, never text. | AI Core |
 | `GET` | `/api/ai-core/capabilities` | JWT | What this caller may do, as the server would decide it. | AI Core |
 | `GET` | `/api/ai-core/capabilities/app` | JWT | What the PLATFORM can do, derived from the running route table. | AI Core |
+| `GET` | `/api/ai-core/capabilities/matrix` | JWT | The agent × capability matrix the policy already computes. | AI Core |
 | `GET` | `/api/ai-core/capabilities/readiness` | JWT | Per-capability readiness dimensions, without collapsing unknowns into success. | AI Core |
 | `GET` | `/api/ai-core/capabilities/registry` | JWT | What the AI Hub specification asks for, and how much of it is real. | AI Core |
 | `GET` | `/api/ai-core/chain` | JWT | The resolved chain per role, and which legs this deployment can reach. | AI Core |
@@ -343,6 +344,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/devices/operative/jobs` | JWT | Submit one bounded job through the actuator, and report how it ended. | Devices |
 | `POST` | `/api/devices/operative/jobs/{job_id}/cancel` | JWT | Ask the runner to cancel a job. | Devices |
 | `GET` | `/api/devices/{device_id}/capability` | JWT | One device's honest capability state, with the reason for each state. | Devices |
+| `GET` | `/api/docs` | None | Every readable document, sorted by slug, with its real size. | Documentation |
+| `GET` | `/api/docs/{slug}` | None | One document's markdown, as the repository holds it. | Documentation |
 | `GET` | `/api/dom/` | None | Get all tracked symbols. | Depth of Market |
 | `GET` | `/api/dom/stats` | None | Get service statistics. | Depth of Market |
 | `GET` | `/api/dom/{symbol}` | None | Get order book for a symbol. | Depth of Market |
@@ -960,9 +963,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/health-engine/status` | JWT | Run all registered probes and return a full health report. |  |
 | `GET` | `/api/superadmin/infra/cache` | JWT |  |  |
 | `POST` | `/api/superadmin/infra/cache/flush` | JWT |  |  |
-| `GET` | `/api/superadmin/infra/db` | JWT |  |  |
+| `GET` | `/api/superadmin/infra/db` | JWT | Database counters, with the queries that did not answer named as such. |  |
 | `GET` | `/api/superadmin/infra/health` | JWT |  |  |
-| `GET` | `/api/superadmin/infra/queues` | JWT |  |  |
+| `GET` | `/api/superadmin/infra/queues` | JWT | Celery queue depths — only from a cache that answered. |  |
 | `GET` | `/api/superadmin/logs` | JWT |  |  |
 | `GET` | `/api/superadmin/logs/export` | JWT | Export filtered log entries as plain text (one line per entry). |  |
 | `GET` | `/api/superadmin/logs/levels` | JWT |  |  |
@@ -1186,6 +1189,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/regime` | JWT | Current market regime and active strategy | Trading |
 | `GET` | `/api/trading/regime/history` | JWT | Recent regime transition history | Trading |
 | `GET` | `/api/trading/risk` | JWT | Risk metrics snapshot | Trading |
+| `GET` | `/api/trading/risk-decisions` | JWT | The pre-trade decisions this account left behind | Trading |
 | `GET` | `/api/trading/risk-decisions/{decision_id}` | JWT | One pre-trade decision, by id | Trading |
 | `GET` | `/api/trading/risk-limits` | JWT | The limits the pre-trade gate actually enforces | Trading |
 | `GET` | `/api/trading/risk-metrics` | JWT |  |  |

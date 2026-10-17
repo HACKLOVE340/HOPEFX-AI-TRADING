@@ -352,6 +352,13 @@ const TCADashboard: React.FC = () => {
   const [sessionFilter, setSessionFilter] = useState('');
   const [recordsPage,   setRecordsPage]   = useState(0);
   const [flushConfirm,  setFlushConfirm]  = useState(false);
+  // F-35: "View P&L Impact" navigated to /pnl. The impact is computable from the
+  // fills this page already holds, so it is answered here, in place, to the
+  // individual fill. The panel is the drill, not a signpost.
+  const [impactOpen,    setImpactOpen]    = useState(false);
+  // Refresh feedback: the read time is the only honest thing to show when the
+  // refetched figures are identical to the ones already on screen.
+  const [lastReadAt,    setLastReadAt]    = useState<string | null>(null);
 
   // ── Queries ───────────────────────────────────────────────────────────────
   const { data: reports = [], isLoading: loadingReports } = useQuery({
@@ -395,7 +402,7 @@ const TCADashboard: React.FC = () => {
 
   // ── Manual refresh ────────────────────────────────────────────────────────
   const refresh = useCallback(() => {
-    qc.invalidateQueries({ queryKey: ['tca'] });
+    return qc.invalidateQueries({ queryKey: ['tca'] });
   }, [qc]);
 
   // ── Derived: filter options ───────────────────────────────────────────────
@@ -454,14 +461,26 @@ const TCADashboard: React.FC = () => {
         subtitle="Signal-price vs fill-price slippage across all brokers and sessions"
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {loading && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>}
+            {loading
+              ? <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>
+              : lastReadAt && <span style={pg.badge} role="status">read {lastReadAt}</span>}
             <button
-              onClick={() => navigate('/pnl')}
-              style={{ ...pg.btn, background: 'rgb(var(--ai-model-rgb) / 0.1)', borderColor: 'rgb(var(--ai-model-rgb) / 0.3)', color: 'var(--ai-model)' }}
+              onClick={() => setImpactOpen(o => !o)}
+              aria-expanded={impactOpen}
+              aria-controls="tca-pnl-impact"
+              style={{
+                ...pg.btn,
+                background: impactOpen ? 'rgb(var(--ai-model-rgb) / 0.2)' : 'rgb(var(--ai-model-rgb) / 0.1)',
+                borderColor: 'rgb(var(--ai-model-rgb) / 0.3)', color: 'var(--ai-model)',
+              }}
             >
-              <TrendingUp size="1em" aria-hidden /> View P&L Impact
+              <TrendingUp size="1em" aria-hidden /> P&amp;L impact
             </button>
-            <button style={pg.btn} onClick={refresh} disabled={loading}>Refresh</button>
+            <button
+              style={pg.btn}
+              disabled={loading}
+              onClick={() => { void refresh().then(() => setLastReadAt(new Date().toLocaleTimeString())); }}
+            >Refresh</button>
             <button style={pg.btnCsv} onClick={() => exportCSV(filteredRecords)} disabled={filteredRecords.length === 0}>
               ↓ CSV
             </button>
@@ -525,6 +544,13 @@ const TCADashboard: React.FC = () => {
         <MetricCard label="Total Trades"     value={totalTrades.toLocaleString()}
           icon={<ClipboardList size={14} strokeWidth={2} aria-hidden />} loading={loading} />
       </div>
+
+      {/* The impact behind the KPI strip — opened in place, drilled to the fill. */}
+      {impactOpen && (
+        <section id="tca-pnl-impact" aria-label="P&L impact of slippage" style={{ marginBottom: 18 }}>
+          <PnlImpactDrill records={filteredRecords} loading={loading} />
+        </section>
+      )}
 
       {/* Trend charts */}
       {trendPoints.length > 1 && (
@@ -709,9 +735,11 @@ const TCADashboard: React.FC = () => {
                 : 'Try clearing your filters to see all records.'}
             </div>
             {records.length === 0 && (
+              // F-35: "Start Trading" named an action, not the page it opens, so
+              // the departure it caused was undeclared. The label is the place.
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '7px 18px', background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
-                <Zap size="1em" aria-hidden /> Start Trading
+                <Zap size="1em" aria-hidden /> Open Trade
               </button>
             )}
           </div>
@@ -774,6 +802,181 @@ const TCADashboard: React.FC = () => {
         ]}
       />
     </PageShell>
+  );
+};
+
+// ── P&L impact, answered in place ────────────────────────────────────────────
+/**
+ * The cost behind the cost analysis, drilled from total → broker → symbol →
+ * the individual fill. Every number is a sum of `slippage_usd` on records the
+ * page already holds; nothing is fetched, nothing is estimated. Positive means
+ * the trader paid in slippage, negative means the fill beat the signal price —
+ * the sign is carried through rather than presented as a cost alone.
+ *
+ * The button that opens this used to navigate to /pnl. Understanding a number
+ * by leaving the page is the failure F-35 measured; the drill is the repair.
+ */
+const PnlImpactDrill: React.FC<{ records: TCARecord[]; loading?: boolean }> = ({ records, loading }) => {
+  const [openBroker, setOpenBroker] = useState<string | null>(null);
+  const [openSymbol, setOpenSymbol] = useState<string | null>(null);
+
+  const { brokers, total, fills, avg } = useMemo(() => {
+    const usd = (rows: TCARecord[]) => rows.reduce((acc, r) => acc + (Number.isFinite(r.slippage_usd) ? r.slippage_usd : 0), 0);
+    const byBroker = new Map<string, Map<string, TCARecord[]>>();
+    for (const r of records) {
+      const b = r.broker || 'unattributed';
+      const sym = r.symbol || '—';
+      if (!byBroker.has(b)) byBroker.set(b, new Map());
+      const symbols = byBroker.get(b)!;
+      if (!symbols.has(sym)) symbols.set(sym, []);
+      symbols.get(sym)!.push(r);
+    }
+    const list = [...byBroker.entries()].map(([broker, symbols]) => {
+      const rows = [...symbols.values()].flat();
+      return {
+        broker,
+        fills: rows.length,
+        cost: usd(rows),
+        symbols: [...symbols.entries()]
+          .map(([symbol, fills]) => ({ symbol, fills: fills.length, cost: usd(fills), rows: fills }))
+          .sort((a, b) => b.cost - a.cost),
+      };
+    }).sort((a, b) => b.cost - a.cost);
+    const all = usd(records);
+    return { brokers: list, total: all, fills: records.length, avg: records.length ? all / records.length : 0 };
+  }, [records]);
+
+  const money2 = (v: number) => `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(2)}`;
+  const tone = (v: number) => (v > 0 ? 'var(--loss)' : v < 0 ? 'var(--gain)' : 'var(--text-dim)');
+
+  if (loading) {
+    return (
+      <div style={pg.panel}>
+        <div style={pg.panelHdr}><span style={pg.panelTitle}>P&amp;L impact</span></div>
+        <div style={pg.empty}>
+          Reading the fills — the totals appear when the records query answers. Nothing is shown
+          before it does, so a slow read cannot look like a zero.
+        </div>
+      </div>
+    );
+  }
+
+  if (fills === 0) {
+    return (
+      <div style={pg.panel}>
+        <div style={pg.panelHdr}><span style={pg.panelTitle}>P&amp;L impact</span></div>
+        <div style={pg.empty}>
+          No fills match the filters above, so there is no impact to total. Clear a broker, symbol or
+          session filter to see the cost of the fills on this page.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={pg.panel}>
+      <div style={pg.panelHdr}>
+        <span style={pg.panelTitle}>P&amp;L impact of slippage</span>
+        <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ ...pg.badge, color: tone(total) }}>{money2(total)} net</span>
+          <span style={pg.badge}>{fills} fill{fills === 1 ? '' : 's'}</span>
+          <span style={pg.badge}>{money2(avg)} avg</span>
+        </span>
+      </div>
+      <div style={{ padding: '6px 16px 10px', color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>
+        Every figure is a sum of <code>slippage_usd</code> on the records in view. Positive = paid in
+        slippage; negative = the fill beat the signal price. Open a broker, then a symbol, to reach the fill.
+      </div>
+      <div>
+        {brokers.map((b, bi) => {
+          const bOpen = openBroker === b.broker;
+          const share = Math.min(1, Math.abs(b.cost) / Math.max(1e-9, brokers.reduce((m, x) => Math.max(m, Math.abs(x.cost)), 0)));
+          return (
+            <div key={b.broker} style={{ borderTop: '1px solid var(--border)' }}>
+              <button
+                type="button"
+                aria-expanded={bOpen}
+                aria-controls={`tca-impact-b-${bi}`}
+                onClick={() => { setOpenBroker(bOpen ? null : b.broker); setOpenSymbol(null); }}
+                style={{
+                  display: 'grid', gridTemplateColumns: '1.2fr 0.7fr 0.9fr 1.2fr auto',
+                  gap: 10, alignItems: 'center', width: '100%', padding: '10px 16px',
+                  background: 'transparent', border: 'none', cursor: 'pointer',
+                  color: 'var(--text-strong)', fontSize: 'var(--fs-body)', textAlign: 'left',
+                }}
+              >
+                <span><span style={pg.brokerBadge}>{b.broker}</span></span>
+                <span style={{ color: 'var(--text-dim)' }}>{b.fills} fill{b.fills === 1 ? '' : 's'}</span>
+                <span style={{ fontFamily: 'monospace', textAlign: 'right', color: tone(b.cost) }}>{money2(b.cost)}</span>
+                <span aria-hidden style={{ height: 6, borderRadius: 3, background: 'var(--sunken)', overflow: 'hidden', display: 'block' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${Math.round(share * 100)}%`, background: tone(b.cost) }} />
+                </span>
+                <span aria-hidden style={{ color: 'var(--text-faint)' }}>{bOpen ? '▾' : '▸'}</span>
+              </button>
+
+              {bOpen && (
+                <div id={`tca-impact-b-${bi}`} style={{ padding: '0 16px 10px' }}>
+                  {b.symbols.map((sy, si) => {
+                    const key = `${b.broker}·${sy.symbol}`;
+                    const syOpen = openSymbol === key;
+                    return (
+                      <div key={key} style={{ marginLeft: 12, borderLeft: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          aria-expanded={syOpen}
+                          aria-controls={`tca-impact-s-${bi}-${si}`}
+                          onClick={() => setOpenSymbol(syOpen ? null : key)}
+                          style={{
+                            display: 'grid', gridTemplateColumns: '1fr 0.7fr 0.9fr auto',
+                            gap: 10, alignItems: 'center', width: '100%', padding: '7px 12px',
+                            background: 'transparent', border: 'none', cursor: 'pointer',
+                            color: 'var(--text-strong)', fontSize: 'var(--fs-label)', textAlign: 'left',
+                          }}
+                        >
+                          <span style={{ fontFamily: 'monospace' }}>{sy.symbol}</span>
+                          <span style={{ color: 'var(--text-dim)' }}>{sy.fills} fill{sy.fills === 1 ? '' : 's'}</span>
+                          <span style={{ fontFamily: 'monospace', textAlign: 'right', color: tone(sy.cost) }}>{money2(sy.cost)}</span>
+                          <span aria-hidden style={{ color: 'var(--text-faint)' }}>{syOpen ? '▾' : '▸'}</span>
+                        </button>
+                        {syOpen && (
+                          <div id={`tca-impact-s-${bi}-${si}`} style={{ padding: '2px 12px 8px 12px' }}>
+                            {sy.rows.slice(0, 50).map((r) => (
+                              <div
+                                key={r.request_id}
+                                style={{
+                                  display: 'grid',
+                                  gridTemplateColumns: '0.9fr 0.6fr 1.3fr 0.8fr 0.8fr 0.8fr',
+                                  gap: 8, padding: '5px 0', fontSize: 'var(--fs-micro, 11px)',
+                                  fontFamily: 'monospace', color: 'var(--text-dim)',
+                                  borderBottom: '1px solid color-mix(in srgb, var(--border) 35%, transparent)',
+                                }}
+                              >
+                                <span>{new Date(r.fill_time).toLocaleTimeString()}</span>
+                                <span style={{ color: r.side === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>{r.side}</span>
+                                <span>{r.signal_price.toFixed(4)} → {r.fill_price.toFixed(4)}</span>
+                                <span style={{ textAlign: 'right', color: slippageColor(r.slippage_bps) }}>{r.slippage_bps.toFixed(2)} bps</span>
+                                <span style={{ textAlign: 'right', color: tone(r.slippage_usd) }}>{money2(r.slippage_usd)}</span>
+                                <span style={{ textAlign: 'right' }}>{r.latency_ms.toFixed(0)} ms</span>
+                              </div>
+                            ))}
+                            {sy.rows.length > 50 && (
+                              <div style={{ paddingTop: 6, fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                                Showing the 50 most recent of {sy.rows.length} fills in this symbol. Filter to a
+                                session to narrow it.
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 };
 

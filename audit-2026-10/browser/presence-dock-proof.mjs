@@ -8,7 +8,7 @@
  *   D0  ⌘/Ctrl+J calls the dock up on a page that never mounted it open
  *   D1  the dock renders the approved Library artwork — an <img> whose source is the shipped PNG
  *   D2  the summoned panel already shows the question field (no second control to press)
- *   D3  a question is sent to POST /api/chat carrying this page as hub_context
+ *   D3  a question is sent to the chat route carrying this page as hub_context
  *   D4  the outcome is stated: an answer with its provider, or a refusal with the server's reason —
  *       never an empty success
  *   D5  the page never navigated
@@ -53,7 +53,12 @@ page.on("pageerror", (e) => { pageErrors.push(e.message); console.log("PAGEERROR
 const posts = [];
 page.on("request", (r) => {
   try {
-    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/chat") posts.push(JSON.parse(r.postData() || "{}"));
+    const path = new URL(r.url()).pathname;
+    // The dock streams, so the turn is `/api/chat/stream`; the non-streaming path is accepted too
+    // because the component falls back to it where the runtime lacks the stream.
+    if (r.method() === "POST" && (path === "/api/chat/stream" || path === "/api/chat")) {
+      posts.push({ path, body: JSON.parse(r.postData() || "{}") });
+    }
   } catch { /* not json */ }
 });
 
@@ -114,10 +119,11 @@ if (hasForm) {
   }
   if (!detail) { outcome = "timeout"; detail = "no answer and no refusal within 150 s"; }
 }
-const contextOk = posts.length > 0 && posts[0].hub_context?.page?.label
-  && typeof posts[0].message === "string" && posts[0].message.length > 0;
+const first = posts[0]?.body ?? {};
+const contextOk = posts.length > 0 && first.hub_context?.page?.label
+  && typeof first.message === "string" && first.message.length > 0;
 check("D3", contextOk,
-  `POST /api/chat carried the page — ${posts.length} request(s), hub_context.page="${posts[0]?.hub_context?.page?.label ?? "none"}", session=${posts[0]?.session_id ?? "none"}`);
+  `${posts[0]?.path ?? "no chat request"} carried the page — ${posts.length} request(s), hub_context.page="${first.hub_context?.page?.label ?? "none"}", session=${first.session_id ?? "none"}`);
 check("D4", outcome === "answered" || outcome === "refused",
   `the outcome is stated — ${outcome}: ${detail || "(empty)"}`);
 check("D5", page.url() === opened, `the page never navigated — ${new URL(page.url()).pathname}`);

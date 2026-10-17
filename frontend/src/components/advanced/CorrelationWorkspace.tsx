@@ -63,7 +63,7 @@ export const CorrelationWorkspace: React.FC<{ input: CorrelationInput; height?: 
       </header>
       <div
         style={{ padding: 10 }}
-        className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+        className="grid grid-cols-1 gap-s3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
       >
         <SpatialScene
           nodes={scene.nodes}

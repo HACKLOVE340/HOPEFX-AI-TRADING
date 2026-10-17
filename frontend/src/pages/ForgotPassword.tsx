@@ -44,7 +44,7 @@ const ForgotPassword: React.FC = () => {
     <div style={s.page}>
       <div style={s.card}>
         {/* Logo */}
-        <Link to="/" style={s.logoLink}>
+        <Link to="/" style={s.logoLink} aria-label="HOPEFX — home">
           <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
           <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
@@ -61,7 +61,7 @@ const ForgotPassword: React.FC = () => {
               Check your spam folder if it doesn't arrive.
             </p>
             <Link to="/login" style={s.backBtn}>
-              <ArrowLeft size={14} /> Back to sign in
+              <ArrowLeft size={14} /> Back to login
             </Link>
           </div>
         ) : (
@@ -106,7 +106,7 @@ const ForgotPassword: React.FC = () => {
 
             <div style={s.footer}>
               <Link to="/login" style={s.backLink}>
-                <ArrowLeft size={12} /> Back to sign in
+                <ArrowLeft size={12} /> Back to login
               </Link>
             </div>
           </>

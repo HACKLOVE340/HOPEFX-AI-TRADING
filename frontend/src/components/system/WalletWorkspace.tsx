@@ -121,7 +121,7 @@ export const WalletWorkspace: React.FC<{ height?: number }> = ({ height = 380 })
         <button
           type="button"
           onClick={() => void balance.refetch()}
-          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 12, padding: '2px 8px', cursor: 'pointer' }}
+          style={{ background: 'transparent', border: '1px solid currentColor', borderRadius: 4, color: 'inherit', fontSize: 'var(--fs-body)', padding: '2px 8px', cursor: 'pointer' }}
         >
           retry
         </button>
@@ -151,7 +151,7 @@ export const WalletWorkspace: React.FC<{ height?: number }> = ({ height = 380 })
           focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
 
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
         <span>{shown}</span>
         <span>{rec.agrees === null ? 'not reconciled' : rec.agrees ? 'broker = ledger' : 'broker ≠ ledger'}</span>
         <span>{txns.length} ledger entr{txns.length === 1 ? 'y' : 'ies'}</span>
@@ -160,7 +160,7 @@ export const WalletWorkspace: React.FC<{ height?: number }> = ({ height = 380 })
         <button
           type="button"
           onClick={() => void refresh()}
-          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'transparent', color: 'var(--text-strong)', fontSize: 12.5, padding: '4px 10px', cursor: 'pointer' }}
+          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'transparent', color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '4px 10px', cursor: 'pointer' }}
         >
           <RefreshCw size={12} aria-hidden /> Re-read
         </button>

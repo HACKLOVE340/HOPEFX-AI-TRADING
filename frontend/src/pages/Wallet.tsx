@@ -81,6 +81,133 @@ type WalletTab = 'overview' | 'transactions' | 'subscriptions' | 'payment-method
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
+/**
+ * Attaching a card, on this page.
+ *
+ * The old control was a `<Link to="/settings?tab=billing">` labelled "Add Payment
+ * Method": a click left the wallet to reach a form somewhere else, and the label
+ * never said so. The owner's standard for every page is that it acts where it
+ * stands, so the door is now a panel that opens here.
+ *
+ * What it does is measured, not assumed. It asks the server for the Stripe
+ * configuration and renders whichever answer is true:
+ *
+ *   * the deployment has no Stripe keys — the endpoint refuses and the panel
+ *     prints the refusal, stating that nothing was charged and no card stored;
+ *   * Stripe is configured — the panel accepts the `pm_…` token a Stripe
+ *     session creates and posts it to the attach endpoint this app already
+ *     serves. Card entry itself is not mounted here: this build loads no
+ *     third-party scripts, because production's CSP is `script-src 'self'` and
+ *     loosening it to host Stripe.js would weaken a control the app guards.
+ *     Saying that plainly is the honest half — a card form that pretended to
+ *     work would be the dead control this programme exists to remove.
+ */
+const AddPaymentMethodPanel: React.FC<{ onAttached: () => void }> = ({ onAttached }) => {
+  const [phase, setPhase] = useState<'checking' | 'ready' | 'blocked'>('checking');
+  const [mode, setMode] = useState('');
+  const [reason, setReason] = useState('');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [attached, setAttached] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    api.get<{ mode?: string; publishable_key?: string }>('/billing/stripe/config')
+      .then(r => {
+        if (!live) return;
+        setMode(String(r.data?.mode ?? 'unknown'));
+        setPhase('ready');
+      })
+      .catch(e => {
+        if (!live) return;
+        setReason(extractApiError(e, 'The server refused the configuration read.'));
+        setPhase('blocked');
+      });
+    return () => { live = false; };
+  }, []);
+
+  const attach = async () => {
+    const id = token.trim();
+    if (!id.startsWith('pm_')) {
+      setAttached(false);
+      setAnswer('A card token begins with pm_ — the card itself is tokenised by Stripe, never posted to this server.');
+      return;
+    }
+    setBusy(true); setAnswer('');
+    try {
+      await api.post('/billing/payment-methods', { payment_method_id: id });
+      setAttached(true);
+      setToken('');
+      setAnswer('Stripe attached the card. The list above re-read from the server.');
+      onAttached();
+    } catch (e) {
+      setAttached(false);
+      setAnswer(extractApiError(e, 'The server refused the card.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div id="wallet-add-card" className="mt-grid border border-terminal-border rounded-xl p-card bg-terminal-surface">
+      {phase === 'checking' && (
+        <p className="m-0 text-body text-[var(--text-dim)]">Asking the server whether this deployment can attach a card…</p>
+      )}
+
+      {phase === 'blocked' && (
+        <>
+          <p className="m-0 text-body font-semibold text-[var(--text-strong)]">No card can be attached on this deployment</p>
+          <p className="mt-s2 mb-0 text-body text-[var(--text-dim)]">
+            The server answered the Stripe configuration read with a refusal: {reason} Nothing was charged and no
+            card was stored.
+          </p>
+        </>
+      )}
+
+      {phase === 'ready' && (
+        <>
+          <p className="m-0 text-body font-semibold text-[var(--text-strong)]">
+            Attach a card (Stripe {mode} mode)
+          </p>
+          <p className="mt-s2 mb-0 text-body text-[var(--text-dim)]">
+            This build loads no third-party scripts — production&rsquo;s content policy is script-src &lsquo;self&rsquo; — so
+            card details are captured by the provider&rsquo;s own tokeniser, not by a form in this page. Paste the
+            <code className="mx-s1">pm_…</code> token it returns; the card number never reaches this app.
+          </p>
+          <label id="wallet-card-token-label" htmlFor="wallet-card-token" className="block mt-s3 text-label font-semibold text-[var(--text-dim)]">
+            Card token
+          </label>
+          <div className="flex flex-wrap items-center gap-s2 mt-s1">
+            <input
+              id="wallet-card-token"
+              aria-labelledby="wallet-card-token-label"
+              type="text"
+              value={token}
+              onChange={e => setToken(e.target.value)}
+              placeholder="pm_…"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-w-0 flex-1 rounded border border-terminal-border bg-terminal-raised px-control-x py-control-y text-body text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            />
+            <button
+              type="button"
+              onClick={() => void attach()}
+              disabled={busy || token.trim() === ''}
+              className="min-h-touch rounded border border-[var(--link)] px-control-x py-control-y text-body font-semibold text-[var(--link)] cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            >
+              {busy ? 'Attaching…' : 'Attach card'}
+            </button>
+          </div>
+          {answer && (
+            <p className={`mt-s2 mb-0 text-body ${attached ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}`}>{answer}</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
 const AmountForm: React.FC<{
   mode: 'deposit' | 'withdraw';
   onConfirm: (amount: string) => Promise<void>;
@@ -183,6 +310,7 @@ const Wallet: React.FC = () => {
   const [paymentMethods, setPMs]        = useState<PaymentMethod[]>([]);
   const [pmLoading, setPmLoading]       = useState(true);
   const [pmErr, setPmErr]               = useState('');
+  const [addCardOpen, setAddCardOpen]   = useState(false);
   const [actionMode, setActionMode]     = useState<'deposit' | 'withdraw' | null>(null);
   const [actionMsg, setActionMsg]       = useState('');
   const mountedRef = useRef(true);
@@ -219,6 +347,21 @@ const Wallet: React.FC = () => {
       .finally(() => { if (mountedRef.current) setPmLoading(false); });
 
     return () => ctrl.abort();
+  }, []);
+
+  /**
+   * Re-read the saved cards after the attach panel says the server accepted one.
+   * No abort signal: the panel owns the moment, and a refusal here is reported
+   * on the page rather than swallowed.
+   */
+  const refreshPaymentMethods = useCallback(() => {
+    api.get<{ methods: PaymentMethod[] } | PaymentMethod[]>('/billing/payment-methods')
+      .then(r => {
+        const d = Array.isArray(r.data) ? r.data : (r.data as { methods: PaymentMethod[] }).methods ?? [];
+        setPMs(d);
+        setPmErr('');
+      })
+      .catch(e => setPmErr(extractApiError(e, 'Failed to reload payment methods.')));
   }, []);
 
   /**
@@ -311,9 +454,11 @@ const Wallet: React.FC = () => {
               className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--gain)] rounded-lg text-[var(--gain)] text-xs font-bold no-underline hover:bg-[var(--raised)] transition-colors">
               <Zap size="1em" aria-hidden /> Trade
             </Link>
+            {/* F-35: "Upgrade" did not say where it went. /pricing is the page,
+                so the sign says Pricing. */}
             <Link to="/pricing"
               className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--warn)] rounded-lg text-[var(--warn)] text-xs font-bold no-underline hover:bg-[var(--raised)] transition-colors">
-              <Star size="1em" aria-hidden /> Upgrade
+              <Star size="1em" aria-hidden /> Pricing
             </Link>
           </div>
         }
@@ -508,7 +653,7 @@ const Wallet: React.FC = () => {
               action={
                 <Link to="/pricing"
                   className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold no-underline transition-colors">
-                  View Plans
+                  See pricing
                 </Link>
               }
             />
@@ -549,7 +694,7 @@ const Wallet: React.FC = () => {
               <div className="border-t border-terminal-border pt-4 flex gap-2 flex-wrap">
                 <Link to="/pricing"
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold no-underline transition-colors">
-                  Upgrade Plan
+                  See pricing
                 </Link>
                 {subscription.status === 'active' && (
                   <button
@@ -620,15 +765,19 @@ const Wallet: React.FC = () => {
               ))}
             </div>
           )}
-          {!pmLoading && (
-            // /checkout is CryptoCheckout — a crypto *plan purchase* flow, not a
-            // payment-method form. "Add Payment Method" sent users to buy a
-            // subscription. Cards are attached via Stripe.js on the billing
-            // settings panel, which is where this now points.
-            <Link to="/settings?tab=billing"
-              className="inline-block px-4 py-2.5 bg-[var(--raised)] border border-[var(--link)] text-[var(--link)] rounded-lg text-sm font-semibold cursor-pointer hover:bg-[var(--raised)] transition-colors no-underline">
-              + Add Payment Method
-            </Link>
+          {/* F-35: this was a Link to /settings?tab=billing — a click left the
+              wallet without the label saying so. It now opens the form in place. */}
+          <button type="button"
+            onClick={() => setAddCardOpen(v => !v)}
+            aria-expanded={addCardOpen}
+            aria-controls="wallet-add-card"
+            className="min-h-touch px-control-x py-control-y bg-[var(--raised)] border border-[var(--link)] text-[var(--link)] rounded-lg text-body font-semibold cursor-pointer hover:bg-[var(--raised)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]">
+            {addCardOpen ? 'Close card form' : '+ Add Payment Method'}
+          </button>
+          {addCardOpen && (
+            <div className="mt-grid">
+              <AddPaymentMethodPanel onAttached={refreshPaymentMethods} />
+            </div>
           )}
         </div>
       )}
@@ -636,7 +785,7 @@ const Wallet: React.FC = () => {
       <CrossLinkBar title="Related" className="mt-8" links={[
         { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: 'var(--gain)' },
         { label: 'KYC', icon: IdCard,       href: '/kyc',        color: 'var(--focus)' },
-        { label: 'Upgrade', icon: Star,   href: '/pricing',    color: 'var(--warn)' },
+        { label: 'Pricing', icon: Star,   href: '/pricing',    color: 'var(--warn)' },
         { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: 'var(--gain)' },
         { label: 'Settings', icon: Settings, href: '/settings',   color: 'var(--text-muted)' },
       ]} />
