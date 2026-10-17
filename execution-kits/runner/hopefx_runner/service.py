@@ -747,7 +747,7 @@ def serve(config: RunnerConfig) -> None:  # pragma: no cover - exercised by the 
     )
     try:
         server.serve_forever()
-    except KeyboardInterrupt:  # pragma: no cover
-        pass
+    except KeyboardInterrupt:  # pragma: no cover — an operator's Ctrl-C, not a failure
+        print("runner: interrupted; shutting down", flush=True)
     finally:
         server.server_close()

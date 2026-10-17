@@ -810,6 +810,12 @@ def _analyze_file_regex(path: Path) -> list[CodeIssue]:
     if has_router_def and not is_test:
         registry_path = PROJECT_ROOT / "core" / "router_registry.py"
         app_path = PROJECT_ROOT / "app.py"
+        # `core/page_routes.py` mounts routers that are registered by a *function*
+        # (`mount(app, root)`) rather than by `include_router`, because a review page has to be
+        # registered ahead of the SPA catch-all. A router mounted that way is reachable — the
+        # module was reported as a dead endpoint precisely because the detector only knew two
+        # mounting styles. The app calls this one during startup (`mount_review_surfaces`).
+        page_routes_path = PROJECT_ROOT / "core" / "page_routes.py"
         module_name = rel.replace("/", ".").replace(".py", "")
         short_name = Path(rel).stem  # e.g. "billing" from "api/billing.py"
         package_name = Path(rel).parent.name if short_name == "__init__" else ""
@@ -826,7 +832,7 @@ def _analyze_file_regex(path: Path) -> list[CodeIssue]:
                 ancestor_inits.append(candidate)
             current = current.parent
 
-        check_files = [registry_path, app_path] + ancestor_inits
+        check_files = [registry_path, app_path, page_routes_path] + ancestor_inits
 
         registered = False
         for reg_file in check_files:

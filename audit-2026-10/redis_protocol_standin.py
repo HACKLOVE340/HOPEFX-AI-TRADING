@@ -49,7 +49,7 @@ the same category of error as a fallback that hides an outage. Pass the
 deployment's password and the stand-in enforces exactly it:
 
     .venv/bin/python audit-2026-10/redis_protocol_standin.py \
-        --requirepass "$(grep -m1 '^REDIS_PASSWORD=' .env | cut -d= -f2-)"
+        --requirepass "$(grep -m1 '^REDIS_PASSWORD' .env | cut -d= -f2-)"
 
 With no `--requirepass` and no `REDIS_PASSWORD` in the environment it serves
 unauthenticated, as it always did; with one it refuses a wrong password with

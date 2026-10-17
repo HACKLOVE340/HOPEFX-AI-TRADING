@@ -304,8 +304,14 @@ def review_counts() -> dict[str, int]:
         counts = data.get("counts")
         if isinstance(counts, dict):
             return {k: int(v) for k, v in counts.items() if isinstance(v, (int, float))}
-    except (urllib.error.URLError, OSError, json.JSONDecodeError, TimeoutError):
-        pass
+    except (urllib.error.URLError, OSError, json.JSONDecodeError, TimeoutError) as exc:
+        # Deliberate: the live counts are optional decoration on a document built from the
+        # register. When the app is not running the document is still correct — but the reason
+        # is printed rather than dropped, so "counts are absent" is never mistaken for "zero".
+        print(
+            f"build_remaining: live counts unavailable ({type(exc).__name__}); writing from the register",
+            file=sys.stderr,
+        )
     return {}
 
 

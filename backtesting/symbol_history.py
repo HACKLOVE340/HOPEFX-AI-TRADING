@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import os
 from dataclasses import dataclass
 from datetime import date
@@ -349,17 +350,30 @@ def generate_daily_history(symbol: str, *, timeframe: str = "1d") -> pd.DataFram
     n = max(2, len(index))
     span_years = max((end - start).days / 365.25, 1e-9)
     steps_per_year = max(n / span_years, 1.0)
+    # The only inputs that can make this path non-finite, checked once instead of trusted:
+    # a zero or negative anchor price is -inf/NaN in log space, and a non-positive step count
+    # is NaN under a root. Both are scalars, so the scalar forms (`math.log`/`math.sqrt`) are
+    # used below — same values, no numpy round-trip on a single number.
+    if not np.isfinite(start_price) or start_price <= 0 or not np.isfinite(steps_per_year) or steps_per_year <= 0:
+        raise ValueError(
+            f"{symbol}: cannot build a finite history from start_price={start_price!r} "
+            f"and steps_per_year={steps_per_year!r}"
+        )
 
-    vol_step = profile["annual_vol"] / float(np.sqrt(steps_per_year))
+    vol_step = profile["annual_vol"] / math.sqrt(steps_per_year)
     # Mean reversion pulls the log path back toward a slowly drifting centre so a
     # 58-year run does not wander into a price the instrument never plausibly had.
     pull = profile["mean_reversion"] / float(steps_per_year)
     shocks = rng.normal(0.0, vol_step, size=n)
     log_price = np.empty(n, dtype=float)
-    log_price[0] = np.log(start_price)
-    centre = np.log(start_price)
+    log_price[0] = math.log(start_price)
+    centre = math.log(start_price)
     for i in range(1, n):
         log_price[i] = log_price[i - 1] + shocks[i] + pull * (centre - log_price[i - 1])
+    # The walk is finite by construction now, but it becomes every price below: an infinity
+    # here would reach the bars silently, so the path is checked before it is exponentiated.
+    if not np.all(np.isfinite(log_price)):
+        raise ValueError(f"{symbol}: the modelled log-price path became non-finite")
     close = np.exp(log_price)
 
     # Open gaps from the previous close; the high/low are built AROUND the two

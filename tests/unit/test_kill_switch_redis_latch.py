@@ -663,21 +663,41 @@ class TestRedisBreachListenerAlreadyActive:
         assert not ks.is_active()
 
     @pytest.mark.asyncio
-    async def test_listener_outer_exception_logs_error(self, tmp_path):
-        """Cover the outer `except Exception` (unexpected listener crash)."""
+    async def test_listener_outer_exception_logs_error_and_reopens(self, tmp_path, caplog):
+        """A crashed subscription is logged at ERROR and reopened, not silently dropped.
+
+        This test used to await one call and assert nothing — written for the one-shot
+        listener that returned on a crash, which left cross-pod propagation disabled for
+        the life of the process behind a single log line. The listener now supervises its
+        own subscription with bounded backoff, so the contract is: the crash is logged at
+        ERROR, the subscription is reopened, and the loop still stops when the switch does.
+        """
         ks = _ks(tmp_path)
         ks._running = True
+        attempts = 0
+        caplog.set_level("ERROR")
 
         async def fake_subscribe(channel):
-            raise RuntimeError("unexpected crash")
-            yield  # make it an async generator
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("unexpected crash")
+            ks._running = False  # the reopen is the second attempt; stop there
+            if False:  # pragma: no cover — makes this an async generator
+                yield {}
 
         mock_bus = MagicMock()
         mock_bus.connect = AsyncMock()
         mock_bus.subscribe = fake_subscribe
 
         with patch("core.event_bus.bus", mock_bus), patch("core.event_bus.CH_BREACH", "hopefx:breach"):
-            await ks._redis_breach_listener()  # should not raise
+            await asyncio.wait_for(ks._redis_breach_listener(), timeout=10.0)  # must not raise
+
+        assert attempts == 2, f"the subscription was not reopened after the crash (attempts={attempts})"
+        errors = [r for r in caplog.records if r.levelname == "ERROR"]
+        assert any("reopening" in r.getMessage() and "unexpected crash" in r.getMessage() for r in errors), (
+            f"the crash was not logged as an ERROR with its reason: {[r.getMessage() for r in errors]}"
+        )
 
 
 # ---------------------------------------------------------------------------

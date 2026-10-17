@@ -490,12 +490,24 @@ class TestTheExplicitPairingsAreAPinnedList:
       finding.
     """
 
-    def test_the_table_is_exactly_these_four_modules(self) -> None:
+    def test_the_table_is_exactly_these_modules(self) -> None:
+        """The pin is exact in both directions — and it is updated deliberately, not deleted.
+
+        The four capability-policy modules were added to the table by `6b07ae019` (the
+        commit that made the policy apply to every agent) and the pin was not updated with
+        them, which left this test red while the behaviour it protects was correct. The
+        repair is the pin, not the table: a narrowing that appears without an edit here is
+        exactly what this test exists to catch.
+        """
         assert set(_pairing_table()) == {
             "ai/media/scene.py",
             "ai/hub/capabilities.py",
             "backtesting/symbol_history.py",
             "ai/departments/__init__.py",
+            "ai/agent/loop.py",
+            "ai/tools/bus.py",
+            "api/auth.py",
+            "core/ai_tool_permissions.py",
         }
 
     def test_every_named_suite_exists_in_this_repository(self) -> None:
