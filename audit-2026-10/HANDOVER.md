@@ -3852,3 +3852,37 @@ passed. tsc, eslint and build clean. Screenshots `live-evidence/nuclear-workspac
 those files passed in isolation (23/23) and the next full run was clean. That run is recorded as a
 flake under load (worker memory), not as a repaired defect: nothing in the tree changed between the
 two runs except documentation.
+
+### 0.58 2026-10-17 checkpoint (forty-eighth) — `/correlation` stops turning a failed fetch into a signal
+
+The page had two honest payloads and one dishonest card. `GET /api/advanced/cot-sentiment` answered
+**200** with `unavailable:true, stale:true, report_date:""` and zeros; the page's `CotData` did not
+model those flags, so it printed `NEUTRAL`, three zeros and a full-width **Trade XAU/USD — NEUTRAL**
+button that carried a short signal to the ticket. A failed weekly fetch had become a direction.
+
+The board opens the page from the two responses the cards already fetched — request, window,
+universe, insights, COT. Depth: `Universe → EUR_USD → as recorded → in_symbols_missing_data` =
+**L5/5** to the payload's `true`; `Request → as recorded → note` = **L4/5** carrying the server's
+own sentence. Four windows act on the page (`Read 90d here` re-reads and the board follows the new
+payload — the census had those clicks changing no visible figure). Edges are provenance only:
+request → universe, universe → each of the five named symbols; **no symbol-to-symbol edge** exists
+because no pair was measured, and no edge joins the COT report to the matrix.
+
+An unavailable report is `measured:false`, has its own `cot-unavailable` card that quotes the
+server's reason and says the zeros are placeholders rather than positions, and suppresses the trade
+button. An available report still renders the full card, and the switch is `available` on the
+record, not a guess from the numbers.
+
+**Proof.** `correlation-workspace-proof.mjs` **6/6** (K1 ink 456 with the sentence naming the
+window, five symbols and the unavailable COT; K2 L5/5; K3 L4/5; K4 window 90; K5 the card; K6 URL).
+Tests **14** new plus the five F-189 guards: **19 passed**. tsc, eslint, build clean. Screenshot
+`live-evidence/correlation-workspace.png`.
+
+**Environment.** The sandbox was re-created between checkpoints: `.venv`, `node_modules`, `.env`,
+`static/` and the database were all gone, and the checkout had drifted to `a1e4036`. Recovery was
+`git reset --mixed 622aa19aa` (the pushed tip — the tree then matched it, leaving only the two
+untracked census artifacts), `pip install -r requirements-ci.txt` minus `hdwallet` (its transitive
+`ed25519-blake2b` has no wheel here), `npm ci`, `scripts/bootstrap_dev.py`, the fakeredis stand-in
+with `.env`'s own password, and `uvicorn`. `npm ci` in `audit-2026-10/browser` cannot run — that
+directory has a `package.json` and no lockfile — so the harness is installed with `npm install`;
+recorded in the handover so the next session does not rediscover it.

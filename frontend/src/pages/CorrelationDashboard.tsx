@@ -3,11 +3,13 @@
  * + CFTC COT Gold Sentiment (Task 46)
  */
 import { PageShell } from '../components/system/PageShell';
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { AlertTriangle, BarChart3, Bot, Link2, Zap } from 'lucide-react';
+import { CorrelationWorkspace } from '../components/advanced/CorrelationWorkspace';
+import type { CorrelationInput, CotView } from '../hub/spatial/correlationScene';
 interface CorrelationData {
   symbols: string[];
   matrix: Record<string, Record<string, number>>;
@@ -32,6 +34,9 @@ interface COTData {
   note: string;
   weekly_change?: number;
   source: string;
+  /** The endpoint marks a failed weekly fetch: it still sends zeros, and they are placeholders. */
+  stale?: boolean;
+  unavailable?: boolean;
 }
 
 const corrColor = (v: number): string => {
@@ -86,6 +91,48 @@ const CorrelationDashboard: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  // The board reads the same two responses this page already fetched. It is a view of them, not a
+  // second reader: one request per endpoint, one answer, two places that must agree.
+  const boardInput = useMemo<CorrelationInput>(() => {
+    const cotView: CotView | null = cot
+      ? {
+          available: cot.unavailable !== true && cot.stale !== true && Boolean(cot.report_date),
+          unavailable: cot.unavailable === true,
+          stale: cot.stale === true,
+          reportDate: cot.report_date || null,
+          sentiment: cot.sentiment ?? null,
+          strength: cot.sentiment_strength ?? null,
+          netLong: cot.net_speculator_long ?? null,
+          longs: cot.long_positions ?? null,
+          shorts: cot.short_positions ?? null,
+          weeklyChange: cot.weekly_change ?? null,
+          source: cot.source ?? null,
+          note: cot.note ?? null,
+        }
+      : null;
+    return {
+      state: loading ? 'loading' : loadErr ? 'error' : 'ready',
+      error: loadErr,
+      window,
+      symbols: corr?.symbols ?? [],
+      matrix: corr?.matrix ?? {},
+      missing: corr?.symbols_missing_data ?? [],
+      insights: corr?.insights ?? [],
+      note: corr?.note ?? null,
+      updatedAt: corr?.updated_at ?? null,
+      raw: corr ?? null,
+      cot: cotView,
+      cotError: cotErr,
+      cotRaw: cot ?? null,
+      onWindow: (next) => setWindow(next),
+      onReload: () => { void load(); },
+    };
+  }, [loading, loadErr, window, corr, cot, cotErr, load]);
+
+  // A report the endpoint marks unavailable still arrives with zeros. Rendering those zeros under
+  // "Net Long" states a flat market the exchange never reported. F-253.
+  const cotAvailable = Boolean(cot && cot.unavailable !== true && cot.stale !== true && cot.report_date);
+
   return (
     <PageShell
       width="wide" title="Correlation & Sentiment"
@@ -105,6 +152,7 @@ const CorrelationDashboard: React.FC = () => {
         </div></>}
     >
 
+      <CorrelationWorkspace input={boardInput} />
 
       {loading ? <div style={s.dim}>Loading…</div> : loadErr ? (
         <div style={{ ...s.dim, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -232,7 +280,26 @@ const CorrelationDashboard: React.FC = () => {
               </button>
             </div>
           )}
-          {cot && (
+          {cot && !cotAvailable && (
+            <div style={s.card} data-testid="cot-unavailable">
+              <div style={s.cardTitle}>CFTC COT — Gold Speculator Sentiment</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700 }}>
+                <AlertTriangle size="1em" aria-hidden /> Report unavailable
+              </div>
+              <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.55 }}>
+                {cot.note || 'The weekly report could not be fetched.'}
+              </div>
+              <div style={{ marginTop: 10, fontSize: 'var(--fs-label)', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                The payload still carries <span style={{ fontFamily: 'ui-monospace, monospace' }}>net_speculator_long: {cot.net_speculator_long ?? 0}</span>{' '}
+                and equal long/short counts. They are <strong style={{ color: 'var(--warn)' }}>placeholders</strong>, not positions —
+                the card does not print them as a measurement, and there is no direction to trade from here.
+              </div>
+              <div style={{ marginTop: 10, fontSize: 'var(--fs-micro)', color: 'var(--text-muted)' }}>
+                source {cot.source || 'not stated'} · report date {cot.report_date || 'none'} · stale {String(cot.stale === true)}
+              </div>
+            </div>
+          )}
+          {cot && cotAvailable && (
             <div style={s.card}>
               <div style={s.cardTitle}>CFTC COT — Gold Speculator Sentiment</div>
               <div style={{ textAlign:'center', padding:'16px 0' }}>
