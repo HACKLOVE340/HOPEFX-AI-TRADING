@@ -293,7 +293,11 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     // always keep a slot.
     // Four is the smallest board that is still a board: a watchlist of four symbols on a narrow
     // panel labelled three of them and left the fourth unnamed. Collisions still drop a plate.
-    const budget = size.w < 640 ? 4 : size.w < 900 ? 7 : 10;
+    // The old ladder (4 / 7 / 10) was tuned for eight plates. A twelve-record board on a wide
+    // canvas kept ten names and left two plates unnamed for no reason other than the constant.
+    // The cap now grows with the canvas; the collision pass below still drops anything that
+    // would overlap, so a raised cap can only add labels that actually fit.
+    const budget = Math.max(size.w < 640 ? 4 : size.w < 900 ? 7 : 10, Math.round(size.w / 90));
     const annotate: Placed[] = projected
       .filter((p) => p.node.id === selectedId || p.node.id === hovered)
       // Biggest first: the objects that carry the most measurement get the labels. Sorting by

@@ -3674,3 +3674,38 @@ clean, build clean.
 **State.** Live sessions: 2, both XAUUSD H1 idle (`replay_1_1792229024` 4345 bars, 100 000 equity;
 `replay_2_1792229036`). Next: the remaining pages on the census list, each rebuilt as an operating
 surface rather than repaired text.
+
+### 0.52 2026-10-17 checkpoint (forty-third) — settings states the account, and every record acts where it stands
+
+`/settings` is thirty-nine tabs of forms over twelve stored objects. Read as a page, it says "manage
+things". Read as a state, the superadmin account is: **two-factor off**, **no API key**, **no
+notification channel**, a **free plan with one granted feature**, a **paper broker with no key**. None
+of that was visible without opening each tab, and the census measured six undeclared departures and
+two dead clicks on the page.
+
+**The board.** Twelve records on one scene, four domains receding in depth — Account, Access, Desk,
+Preferences. A plate is large when its record holds many fields, faint when the source did not
+answer, and red when it belongs to the attention list (two-factor, notification channels, API keys).
+Each record carries a `note` field with the reason the silence matters, because the inspector's floor
+text only renders for a record with no children.
+
+**Depth and action.** `Settings → Access → Two-factor → as recorded → enabled` is **L5/6**, ending on
+`boolean · false`; `Settings → Account → Plan → as recorded → features → 0` reaches `string ·
+paper_trading`. Every record carries the tab it belongs to, and the action **switches the panel on
+this page** — `?tab=security`, pathname unchanged, board still mounted. No edge is drawn: the
+plan→tab gate is computed in the client, and the root record says `relations drawn 0`.
+
+**An engine change the board needed.** Twelve plates on a wide canvas kept only ten names because the
+annotation budget was a constant ladder (4 / 7 / 10) tuned for eight plates. The cap now grows with
+the canvas width and the collision pass still drops anything that would overlap, so a raised cap can
+only add labels that fit. The four boards that depend on the surface were re-proven after it: wallet
+6/6, P&L 6/6, console 5/5, replay 5/5.
+
+**Proof.** `settings-workspace-proof.mjs` **5/5** — twelve sources drawn and counted (ink 373); the
+two-factor record opens at L3, states `enabled no` and the reason; its action switches the panel and
+the path stays `/settings`; the walk reaches L5/6 on `boolean · false`; the URL never leaves. Tests
+**6** new; tsc and eslint clean; build clean. Screenshot reviewed at
+`live-evidence/settings-workspace.png`.
+
+**State.** Stored theme is `dark`, plan `free`, practice broker, no credentials. Next: the remaining
+census pages, each rebuilt as an operating surface.

@@ -15,6 +15,7 @@
 
 import { NotebookPen, Search, SlidersHorizontal } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
+import { SettingsWorkspace } from '../components/system/SettingsWorkspace';
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useStore, selectUser } from '../store';
@@ -389,6 +390,10 @@ const Settings: React.FC = () => {
           </div>
         )}
       >
+        <div style={{ marginBottom: 16 }}>
+          <SettingsWorkspace onOpenTab={(tab) => selectTab(tab as SettingsTab)} />
+        </div>
+
         <div style={S.layout}>
           <nav style={S.sidebar}>
             {/* Search box */}
