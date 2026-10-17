@@ -11,6 +11,16 @@ vi.mock('../hooks/useVoice', () => ({ useVoice: () => ({ ...voice, speaking: fal
 beforeEach(() => { vi.clearAllMocks(); useStore.setState({ wsStatus: 'connected', feedStale: false, aiJobs: {} }); });
 
 describe('spoken Presence input reaches the existing command path', () => {
+  it('stops current speech when the panel is muted', () => {
+    render(<PresencePanel ready providersReachable={1} />);
+    expect(voice.speak).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aloud' }));
+
+    expect(voice.cancelSpeak).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Muted' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('submits a final spoken question to the authenticated gateway and reads the answer', async () => {
     const stream = vi.spyOn(aiAssistantApi, 'stream').mockImplementation(async (_q, _s, _i, _g, callback) => {
       await callback({ type: 'done', response: 'Gold risk is unavailable.', mode: 'model', provider: 'ollama', model: 'local' });

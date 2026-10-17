@@ -19,6 +19,20 @@ Preserve recognisable gold appearance, colours and identity. Earlier instruction
 - `PresenceAnywhere.tsx`, `PresenceAnywhereMount.tsx`, `presenceSummons.ts`, `pageContext.ts`, `pageCapabilities.ts`: existing cross-page presence, summon, context and action availability.
 - Existing ToolBus, policy, approvals, jobs, artifact and workspace systems remain canonical. Do not create replacement authority or task systems.
 
+### Mute and shared playback ownership (2026-10-17)
+
+`ConversationTurn` is long-lived for the life of `PresencePanel`, so its mute
+preference must be synchronized after construction. `PresencePanel` forwards
+each UI toggle through `ConversationTurn.setMuted`; future `say` calls suppress
+audio while retaining the same transcript/caption, and unmuting restores
+playback. `frontend/src/hooks/playbackOwnership.ts` now grants a shared playback
+lease across `useVoice` instances. A newer owner preempts the old one; stale
+owners cannot cancel global playback or clear the active speech-bus frame. The
+tests cover browser speech, cloud audio, delayed responses, preemption, and
+old-owner stop/unmount. This is client-side arbitration only: it does not abort
+already-issued provider/backend work or guarantee provider cost cancellation.
+No trading or task authority changed.
+
 ## Requirements and acceptance
 
 1. Use one coherent conversation/utterance identity across request, synthesis, playback, captions and head state. Report listening, preparing, speaking, interrupted, muted, unavailable and failed truthfully. Audio requested/downloaded is not audio playing.
@@ -32,13 +46,15 @@ Preserve recognisable gold appearance, colours and identity. Earlier instruction
 9. Test real-browser playback and interruption, delayed probe/TTS responses, rapid replacement, stale callbacks, mute/unmount, cross-page navigation, repeated transformations, inaccessible/failed assets, reduced motion, keyboard/touch, role/scope denial, consent withdrawal and mobile/iPad behavior. Measure first audio, interruption-to-silence, head/audio lag, frame time and resource use; do not invent targets achieved or claim physical-device proof from desktop tests.
 10. Keep current avatar state and task authority separate. A transformation or reassuring expression never changes an approval, trade result, risk gate or evidence state.
 
-## First code correction in this commit
+## Conversation lifecycle and playback-ownership corrections
 
-A speech epoch now invalidates pending availability probes, cloud responses and old playback callbacks when speech is cancelled/replaced or the hook unmounts. This prevents a cancelled delayed response from starting speech again or a stale callback from changing the current voice/head state.
+A speech epoch invalidates pending availability probes, cloud responses and old playback callbacks when speech is cancelled/replaced or the hook unmounts. Shared `useVoice` ownership prevents an older hook from stopping a newer Web Speech or cloud playback. `ConversationTurn` additionally guards each completion with an utterance generation, so a late completion cannot settle a newer turn. Mute updates synchronously at the control event and stops current speech immediately while preserving its transcript. Ended cloud audio detaches its handlers, releases its lease and revokes its URL; a failed `Audio` construction also revokes the created URL.
 
-This is playback ownership hardening, not a full realtime voice backend. It does not abort a provider request already in flight or establish zero provider cost after cancellation. Microphone-driven cancellation, all speech publishers, cross-hook/global audio arbitration and final live head synchronisation require further integration tests.
+This is playback ownership hardening, not a full realtime voice backend. It does not abort a provider request already in flight or establish zero provider cost after cancellation. Actual browser/device playback, microphone-driven interruption on real devices, and final live approved-head synchronisation still require runtime proof.
 
-Validation in this workspace: an isolated Node 24 hook harness with mocked React/API/audio dependencies reproduced cancelled-probe playback before the patch and passed after it. This is not React/Vitest or physical audio proof. Four React/Vitest regression cases are included for delayed probe, delayed TTS, failure fallback and unmount; they remain unexecuted here because dependency download from registry.npmjs.org was blocked. Full lint/typecheck/build, wider existing tests and live voice/head proof are UNVERIFIED.
+Validation updated 2026-10-17: clean npm-lock installation; the security-patch subset passed 787/787; the complete frontend suite passed (318 files, 4,805 passed, 27 skipped); typecheck, changed-file ESLint and production build passed. Focused regressions passed 3 files / 29 tests, covering multi-hook preemption, stale probes/TTS/completions, immediate mute, ended audio cleanup, construction-failure URL revocation and old-owner stop/unmount isolation. This remains automated browser-mock evidence, not real speaker/microphone, mobile/iPad, provider-abort or live approved-head proof.
+
+A fresh independent read-only review of the final lifecycle diff found no actionable defects; it specifically confirmed each of the four earlier review findings has a code guard and regression test.
 
 ## Directions for the continuing agents
 

@@ -20,6 +20,79 @@ flow remain unverified in this workspace.
 
 ---
 
+## 2026-10-17 mute, stale-completion and shared-playback repairs
+
+**Working branch:** `arena/340fc2bc-hopefx-ai-trading`, based on
+`6382d2c0f55b81cf833641857e319ea374052a65`. The current worktree is not yet
+committed or pushed.
+
+`PresencePanel` keeps one `ConversationTurn` for the life of the panel. Its
+constructor previously received only the initial `muted` value, so a later
+Aloud/Muted control change could race a new reply. The panel now updates its
+long-lived turn synchronously with the control, and muting immediately cancels
+active speech while preserving captions/transcript. Per-utterance generations
+prevent late completion callbacks from an older answer from settling a newer
+one. `frontend/src/hooks/playbackOwnership.ts` gives one current `useVoice`
+owner shared arbitration over Web Speech and hook-owned cloud audio, so an old
+hook cannot cancel the active owner's playback or clear its speech-bus frame.
+Natural cloud-audio completion now detaches the ended element and releases the
+lease; audio-construction exceptions revoke their object URL. These are
+client-side lifecycle repairs only; they do not abort provider work.
+
+Changed files:
+
+- `frontend/src/hub/conversation.ts`
+- `frontend/src/components/ai/PresencePanel.tsx`
+- `frontend/src/test/voice_conversation.test.ts`
+- `frontend/src/hooks/playbackOwnership.ts`
+- `frontend/src/hooks/useVoice.ts`
+- `frontend/src/test/voice_speech_ownership.test.ts`
+- `docs/REGISTRY.toml`
+- `docs/ai/ACTIVE_PRESENCE_VOICE_HANDOFF.md`
+- `docs/audit/FRONTEND_HANDOVER.md`
+- `docs/ai/AI_HUB_CAPABILITY_INVENTORY_2026-10-17.md`
+- `docs/ai/research/2026-10-17/` (approved source-comparison work in progress)
+- `docs/ai/MASTER_OUTSTANDING.md` (corrected a measured 217→216 coverage-debt drift)
+
+Regression coverage and verification:
+
+```bash
+cd frontend && npm test -- --run src/test/voice_conversation.test.ts src/test/voice_speech_ownership.test.ts src/test/presence_voice_submission.test.tsx
+```
+
+Results on 2026-10-17: a clean `npm ci --no-audit --no-fund` installed **732
+packages** and resolved a mixed npm/pnpm `node_modules` layout that had caused
+two unrelated dependency-wiring test failures. `npm run security:patches --
+--run` passed **787/787**. The final full frontend suite passed **318 files / 4,805
+tests**, with **3 files / 27 tests skipped**. Focused lifecycle/ownership/presence
+regressions passed **3 files / 29 tests**. `npm run typecheck`, ESLint on changed
+files, and `npm run build` passed. The build reports the existing ineffective
+dynamic-import warning for `hub/handRuntime.ts` and a large `app-account` chunk;
+it generated no tracked build changes. `python scripts/doc_metrics.py --check`
+passed with 0 drift after the stale coverage-debt figure was corrected to 216.
+`python scripts/gate_evidence.py` passed: 47 gates proven able to fail, 0
+unproven. A fresh independent read-only review found no remaining actionable
+defects and verified that the four earlier lifecycle findings have targeted
+regression coverage. `git diff --check` passed. Browser/device audio proof,
+hosted CI, and provider-side cancellation remain unverified.
+
+The dated, source-linked AI Hub inventory is
+[`docs/ai/AI_HUB_CAPABILITY_INVENTORY_2026-10-17.md`](../ai/AI_HUB_CAPABILITY_INVENTORY_2026-10-17.md).
+Protected root agent-policy files were not amended because they require a
+two-human amendment process.
+
+## 2026-10-17 Stage B approved-head prototype
+
+**Standalone review artifact:** [`docs/ai/prototypes/stage-b-gold-head/index.html`](../ai/prototypes/stage-b-gold-head/index.html). Open the file directly in a modern browser; it has no build or runtime dependency. It embeds the original `frontend/src/assets/ai-core/library-gold-head.png` byte-for-byte (1672×941, SHA-256 `fb5a247d003d5b51d87f592d2492494cee7d4558b9297bb6b18f140cdb049eeb`) and a locally playable generated 4.6-second en-US voice fixture (Charon). There is exactly one self-contained HTML deliverable in the prototype directory.
+
+The throwaway review surface provides deterministic idle/listening/processing/unavailable/error fixtures, actual local-sample play/stop/replay, a coarse audio-envelope-linked DOM overlay, a separate user-triggered blink-placement overlay, responsive width/layout previews, a reduced-visual-motion control, a short state map, and local-only approve/revise/reject notes. Listening/processing/error service states are visibly simulated; no mic/camera permissions, network APIs, provider, backend, task, agent, trading, uploads, analytics, or production components are touched. The blink and jaw overlays are experiments only: they do not alter the image pixels and prove neither seam-free blink, facial deformation, nor phoneme/viseme lip-sync. A local review button is not task-chat approval.
+
+Chromium verification: passed with the original image dimensions and pinned hash; fixture state selection; embedded sample playback and live amplitude meter; stop and natural-completion feedback; blink/recovery; reduced motion both user-selected and system-preferred; single-flight play; phone width capped at 430px and no horizontal overflow at 390px; local review/clear; zero console errors and zero external network requests. A first-pass independent subagent review found an overlapping-play / stale completion presentation issue, ambiguous reduced-motion wording, and a width-preview defect; the prototype was updated and those behaviors were rechecked. This is browser automation only, not physical speaker, microphone, device or screen-reader evidence.
+
+**Prototype approval is still pending. Do not implement the approved-head production UI or import this throwaway file into the application until the owner explicitly approves or requests revisions in the task conversation.** The separate approved research workflow completed on 2026-10-17: its final cited catalogue at [`docs/ai/research/HOPEFX_AI_HUB_REFERENCE_CATALOGUE_2026-10-17.md`](../ai/research/HOPEFX_AI_HUB_REFERENCE_CATALOGUE_2026-10-17.md) contains 75 source reports, 15 deep inspections, and 90 detailed records; the workflow reports zero source/deep failures. It distinguishes source documentation from runtime proof and does not claim product completion.
+
+---
+
 **Written 2026-09-15. Branch `claude/add-new-skills-lys862`.**
 
 If you are picking this up, read this file, then run the commands in

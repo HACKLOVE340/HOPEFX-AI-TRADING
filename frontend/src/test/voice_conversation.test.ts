@@ -120,6 +120,23 @@ describe('turn taking', () => {
     expect(e.spoken).toEqual(['first answer', 'second answer']);
   });
 
+  it('ignores a late completion from a replaced utterance', () => {
+    const completions: Array<() => void> = [];
+    const out = {
+      speak: (_text: string, done: () => void) => completions.push(done),
+      cancel: vi.fn(),
+    };
+    const turn = new ConversationTurn(out, { start: vi.fn(), stop: vi.fn() });
+
+    turn.say('first answer');
+    turn.say('second answer');
+    completions[0]?.();
+    expect(turn.state).toBe('speaking');
+
+    completions[1]?.();
+    expect(turn.state).toBe('idle');
+  });
+
   it('refuses to speak an empty string', () => {
     const e = engines();
     const turn = new ConversationTurn(e.tts, e.stt);
@@ -137,6 +154,32 @@ describe('muted', () => {
     turn.say('Gold is range-bound');
     expect(e.spoken).toEqual([]);
     expect(turn.lastUtterance).toBe('Gold is range-bound');
+    expect(turn.state).toBe('idle');
+  });
+
+  it('applies mute toggles after construction to future turns and restores playback', () => {
+    const e = engines();
+    const turn = new ConversationTurn(e.tts, e.stt);
+
+    turn.setMuted(true);
+    turn.say('This should remain a caption');
+    expect(e.spoken).toEqual([]);
+
+    turn.setMuted(false);
+    turn.say('This should be spoken');
+    expect(e.spoken).toEqual(['This should be spoken']);
+  });
+
+  it('stops active speech immediately when mute is enabled', () => {
+    const e = engines();
+    const turn = new ConversationTurn(e.tts, e.stt);
+
+    turn.say('Stop speaking now');
+    turn.setMuted(true);
+
+    expect(e.calls.cancels).toBe(1);
+    expect(turn.state).toBe('idle');
+    e.finishSpeaking();
     expect(turn.state).toBe('idle');
   });
 });

@@ -29,7 +29,8 @@ repos:
         # retrained model artifacts. Both trees are committed on purpose
         # (see CLAUDE.md); this exclusion is what makes that decision and this
         # hook consistent, instead of unbuildable.
-        exclude: ^(dashboard/dist/|ml/saved_models/|ml/rl_models/|frontend/src/assets/ai-core/library-gold-head\.png$|audit-2026-10/prototypes/HOPEFX_AI_CORE_REFERENCE\.html$)
+        # Exact exceptions: the self-contained image/audio review HTML and the cited 75-source/15-deep research catalogue.
+        exclude: ^(dashboard/dist/|ml/saved_models/|ml/rl_models/|frontend/src/assets/ai-core/library-gold-head\.png$|audit-2026-10/prototypes/HOPEFX_AI_CORE_REFERENCE\.html$|docs/ai/prototypes/stage-b-gold-head/index\.html$|docs/ai/research/HOPEFX_AI_HUB_REFERENCE_CATALOGUE_2026-10-17\.md$)
       - id: check-json
         # devcontainer.json uses JSONC (comments) — excluded; kept as plain JSON now.
         exclude: ^\.devcontainer/
@@ -103,7 +104,7 @@ repos:
           - "--exclude-files"
           - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|execution-kits/.*\\.json|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|.*\\.ipynb|test-results\\.xml)"
         # Jupyter notebooks, lock files, markdown docs, and build artifacts are excluded.
-        exclude: (\.ipynb$|package-lock\.json$|\.md$|dashboard/dist/|test-results\.xml$)
+        exclude: (\\.ipynb$|package-lock\\.json$|\\.md$|docs/ai/prototypes/stage-b-gold-head/index\\.html$|dashboard/dist/|test-results\\.xml$)
 
 # ── Local hooks ───────────────────────────────────────────────────────────────
 # These run scripts from the repository itself (no external repo required).

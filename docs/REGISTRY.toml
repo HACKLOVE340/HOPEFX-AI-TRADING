@@ -14,38 +14,6 @@ unowned_count = 196
 known_duplicate_subjects = []
 
 [[document]]
-path = "docs/ai/REFERENCE_INTEGRATION_POLICY.md"
-tier = "T1"
-subject = "reference_integration_policy"
-owner = "hacklove340"
-state = "active"
-note = "The one maintained policy for the six external references (OpenTerminal, NautilusTrader, ManimGX, REA, Bops, APEX-UI): pins, licences, boundaries, binding rules R-1..R-23, the executable capability wiring, freshness contract, troubleshooting and deferred queue. Referenced from AGENTS.md, CLAUDE.md, the handover and the standing directive."
-
-[[document]]
-path = "docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md"
-tier = "T2"
-subject = "openterminal_reference_review"
-owner = "hacklove340"
-state = "active"
-note = "Source review of OpenTerminal at aed097c680cd8ec1c391ae06966babe7d6d91fc6 plus the source-linked HOPEFX crosswalk: no component adopted, four measured gaps, six behaviours classified incompatible by design."
-
-[[document]]
-path = "docs/ai/NAUTILUS_TRADER_REFERENCE_REVIEW_2026-10-16.md"
-tier = "T2"
-subject = "nautilus_trader_reference_review"
-owner = "hacklove340"
-state = "active"
-note = "Source review of NautilusTrader at 5b88254a689a3f87bb538a576d4c03f1277ca78c, the measured Python 3.13-3.14 blocker for REF-01, LGPL-3.0-only obligations and the proposed first simulation experiment."
-
-[[document]]
-path = "docs/runbooks/shared-state-scale.md"
-tier = "T2"
-subject = "shared_state_scale_acceptance"
-owner = "hacklove340"
-state = "active"
-note = "Support ownership, AI worker liveness/cancellation and Helm prerequisites; bounded local proof and pending production gates."
-
-[[document]]
 path = "AGENTS-IMPROVEMENT-SPEC.md"
 tier = "T2"
 subject = "agents-improvement-spec"
@@ -437,6 +405,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ML_RETRAIN_2026-10-12.md"
+tier = "T3"
+subject = "ml-retraining-2026-10-12"
+owner = "hacklove340"
+state = "active"
+note = "Record of the guarded 50-year advanced training run: isolated output directory, the OOS result, and the decision not to promote it."
+
+[[document]]
 path = "docs/MOBILE_GUIDE.md"
 tier = "T2"
 subject = "mobile"
@@ -498,6 +474,14 @@ tier = "T2"
 subject = "quickstart"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/QUOTE_PROVIDER_REMEDIATION.md"
+tier = "T3"
+subject = "quote-provider-remediation-2026-10"
+owner = "hacklove340"
+state = "active"
+note = "What the unified quote path refuses: futures and ETF proxies relabelled as spot, stale or future stamps, opaque legacy gold caches."
 
 [[document]]
 path = "docs/RISK_MANAGEMENT.md"
@@ -606,6 +590,13 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/ai/AI_HUB_CAPABILITY_INVENTORY_2026-10-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Dated evidence-backed AI Hub capability snapshot; source and verification limits are explicit."
+
+[[document]]
 path = "docs/ai/AI_HUB_DECISIONS.md"
 tier = "T2"
 subject = "ai_hub_decisions"
@@ -626,6 +617,14 @@ tier = "T2"
 subject = "ai_hub_remaining_plan"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/ai/APEX_UI_REFERENCE_REVIEW_2026-10-16.md"
+tier = "T1"
+subject = "apex-ui-reference-review-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "Reference review of APEX-UI at a8732fad1078a809cadfa810cb0d89cf4445dbed: pin/licence/attribution verified through the repository API, the component inventory and dependency set at the pin, the React-19 compatibility finding, and a first-hand reading of the shader/graph mechanisms with what HOPEFX takes and must not take from each. Explicitly not a build, benchmark or implementation."
 
 [[document]]
 path = "docs/ai/BACKLOG_GROUPS.md"
@@ -665,6 +664,14 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/ai/MANIMGX_REFERENCE_REVIEW_2026-10-16.md"
+tier = "T1"
+subject = "manimgx-reference-review-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "Source review of the pinned ManimGX commit and its published 0.1.1 artifact: role as a renderer of already-verified evidence, what was not established (no install, render or device test), the licence discrepancy between its README and manifest, and the measured Python >=3.13 blocker."
+
+[[document]]
 path = "docs/ai/MASTER_OUTSTANDING.md"
 tier = "T2"
 subject = "master_outstanding"
@@ -680,11 +687,35 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/NAUTILUS_TRADER_REFERENCE_REVIEW_2026-10-16.md"
+tier = "T2"
+subject = "nautilus_trader_reference_review"
+owner = "hacklove340"
+state = "active"
+note = "Source review of NautilusTrader at 5b88254a689a3f87bb538a576d4c03f1277ca78c, the measured Python 3.13-3.14 blocker for REF-01, LGPL-3.0-only obligations and the proposed first simulation experiment."
+
+[[document]]
+path = "docs/ai/OPENTERMINAL_REFERENCE_REVIEW_2026-10-16.md"
+tier = "T2"
+subject = "openterminal_reference_review"
+owner = "hacklove340"
+state = "active"
+note = "Source review of OpenTerminal at aed097c680cd8ec1c391ae06966babe7d6d91fc6 plus the source-linked HOPEFX crosswalk: no component adopted, four measured gaps, six behaviours classified incompatible by design."
+
+[[document]]
 path = "docs/ai/PROGRAMME_PLAN.md"
 tier = "T2"
 subject = "programme_plan"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/ai/REFERENCE_INTEGRATION_POLICY.md"
+tier = "T1"
+subject = "reference_integration_policy"
+owner = "hacklove340"
+state = "active"
+note = "The one maintained policy for the six external references (OpenTerminal, NautilusTrader, ManimGX, REA, Bops, APEX-UI): pins, licences, boundaries, binding rules R-1..R-23, the executable capability wiring, freshness contract, troubleshooting and deferred queue. Referenced from AGENTS.md, CLAUDE.md, the handover and the standing directive."
 
 [[document]]
 path = "docs/ai/plans/OPEN_WORK_AND_BUILD_PLAN_2026-10-09.md"
@@ -697,6 +728,709 @@ path = "docs/ai/plans/QUANT_AI_UPGRADE_PLAN_2026-10-09.md"
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/01-42.md"
+tier = "T2"
+subject = "01-42"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/02-39.md"
+tier = "T2"
+subject = "02-39"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/03-38.md"
+tier = "T2"
+subject = "03-38"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/04-48.md"
+tier = "T2"
+subject = "04-48"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/05-03-open-terminal.md"
+tier = "T2"
+subject = "05-03-open-terminal"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/06-01.md"
+tier = "T2"
+subject = "06-01"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/07-07.md"
+tier = "T2"
+subject = "07-07"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/08-22.md"
+tier = "T2"
+subject = "08-22"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/09-15-livekit-agents.md"
+tier = "T2"
+subject = "09-15-livekit-agents"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/10-52.md"
+tier = "T2"
+subject = "10-52"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/11-31.md"
+tier = "T2"
+subject = "11-31"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/12-66-wcag22.md"
+tier = "T2"
+subject = "12-66-wcag22"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/13-67.md"
+tier = "T2"
+subject = "13-67"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/14-68.md"
+tier = "T2"
+subject = "14-68"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/15-70.md"
+tier = "T2"
+subject = "15-70"
+owner = "hacklove340"
+state = "active"
+note = "Dated deep-review working note; final ranked catalogue and synthesis remain pending."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/01-apex-ui.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/02-rea.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/03-open-terminal.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/04-nautilus-trader.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/05-manimgx.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/06-bops.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/07-d-id.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/08-synthesia.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/09-heygen.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/10-tavus.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/11-nvidia-ace.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/12-metahuman.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/13-inworld.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/14-convai.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/15-livekit-agents.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/16-openvoice.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/17-wav2lip.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/18-musetalk.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/19-sadtalker.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/20-rhubarb.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/21-web-speech.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/22-openai-realtime.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/23-elevenlabs.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/24-whisper.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/25-piper.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/26-coqui-tts.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/27-mediadevices.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/28-webaudio.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/29-audio-worklet.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/30-html-media.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/31-threejs.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/32-react-three-fiber.md"
+tier = "T2"
+subject = "32-react-three-fiber"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/33-babylonjs.md"
+tier = "T2"
+subject = "33-babylonjs"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/34-webgpu.md"
+tier = "T2"
+subject = "34-webgpu"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/35-theatrejs.md"
+tier = "T2"
+subject = "35-theatrejs"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/36-webxr.md"
+tier = "T2"
+subject = "36-webxr"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/37-mozilla-hubs.md"
+tier = "T2"
+subject = "37-mozilla-hubs"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/38-react-flow.md"
+tier = "T2"
+subject = "38-react-flow"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/39-langgraph.md"
+tier = "T2"
+subject = "39-langgraph"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/40-autogen.md"
+tier = "T2"
+subject = "40-autogen"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/41-crewai.md"
+tier = "T2"
+subject = "41-crewai"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/42-openhands.md"
+tier = "T2"
+subject = "42-openhands"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/43-browser-use.md"
+tier = "T2"
+subject = "43-browser-use"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/44-browsergym.md"
+tier = "T2"
+subject = "44-browsergym"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/45-swe-agent.md"
+tier = "T2"
+subject = "45-swe-agent"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/46-mcp-spec.md"
+tier = "T2"
+subject = "46-mcp-spec"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/47-composio.md"
+tier = "T2"
+subject = "47-composio"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/48-agentops.md"
+tier = "T2"
+subject = "48-agentops"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/49-otel-genai.md"
+tier = "T2"
+subject = "49-otel-genai"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/50-d3.md"
+tier = "T2"
+subject = "50-d3"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/51-observable-plot.md"
+tier = "T2"
+subject = "51-observable-plot"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/52-echarts.md"
+tier = "T2"
+subject = "52-echarts"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/53-plotly.md"
+tier = "T2"
+subject = "53-plotly"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/54-vega-lite.md"
+tier = "T2"
+subject = "54-vega-lite"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/55-cytoscape.md"
+tier = "T2"
+subject = "55-cytoscape"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/56-mermaid.md"
+tier = "T2"
+subject = "56-mermaid"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/57-comfyui.md"
+tier = "T2"
+subject = "57-comfyui"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/58-invokeai.md"
+tier = "T2"
+subject = "58-invokeai"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/59-blender.md"
+tier = "T2"
+subject = "59-blender"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/60-manim.md"
+tier = "T2"
+subject = "60-manim"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/61-remotion.md"
+tier = "T2"
+subject = "61-remotion"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/62-ffmpeg.md"
+tier = "T2"
+subject = "62-ffmpeg"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/63-wavesurfer.md"
+tier = "T2"
+subject = "63-wavesurfer"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/64-audacity.md"
+tier = "T2"
+subject = "64-audacity"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/65-excalidraw.md"
+tier = "T2"
+subject = "65-excalidraw"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/66-wcag22.md"
+tier = "T2"
+subject = "66-wcag22"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/67-aria-apg.md"
+tier = "T2"
+subject = "67-aria-apg"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/68-reduced-motion.md"
+tier = "T2"
+subject = "68-reduced-motion"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/69-khronos-webgl.md"
+tier = "T2"
+subject = "69-khronos-webgl"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/70-web-vitals.md"
+tier = "T2"
+subject = "70-web-vitals"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/71-webkit-safari.md"
+tier = "T2"
+subject = "71-webkit-safari"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/72-voiceover-ipad.md"
+tier = "T2"
+subject = "72-voiceover-ipad"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/73-apple-hig.md"
+tier = "T2"
+subject = "73-apple-hig"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/74-rive.md"
+tier = "T2"
+subject = "74-rive"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/75-lottie.md"
+tier = "T2"
+subject = "75-lottie"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions remain provisional until synthesis."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/voice-playback-ownership.md"
+tier = "T4"
+owner = "hacklove340"
+state = "active"
+note = "Non-authoritative dated AI Hub research worknote; conclusions are synthesized in the dated catalogue."
+
+[[document]]
+path = "docs/ai/research/HOPEFX_AI_HUB_REFERENCE_CATALOGUE_2026-10-17.md"
+tier = "T2"
+owner = "hacklove340"
+state = "active"
+note = "Approved, cited research synthesis covering 75 sources and 15 deep inspections; not runtime/product-completion evidence."
 
 [[document]]
 path = "docs/ai/research/QUANT_VALIDATION_RESEARCH_2026-10-09.md"
@@ -1692,6 +2426,22 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md"
+tier = "T1"
+subject = "apex-ui-ai-hub-composition-directive-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "The maintained instruction for the AI Hub's composition and the operational-workspace standard every page is held to: less prose, one page one job, controls and results rather than write-up, the typed session/run state contract, the three rendering tiers, the prototype-first order of work and what is not yet built."
+
+[[document]]
+path = "docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md"
+tier = "T3"
+subject = "arena-standing-repair-directive-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "Owner instruction to carry the complete application repair programme and unfinished AI Hub work forward alongside other jobs; references canonical registers and requires evidence before closure."
+
+[[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
 tier = "T2"
 subject = "code_reading_findings"
@@ -1704,6 +2454,14 @@ tier = "T1"
 subject = "correction_register"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/audit/DASHBOARD_50_PRODUCT_RESEARCH_2026-10-16.md"
+tier = "T3"
+subject = "dashboard-50-product-research-2026-10-16"
+owner = "hacklove340"
+state = "active"
+note = "Official-source pattern research across 50 distinct products; synthesis for chart-first dashboard with transient AI/risk assistance. Documentation review, not signed-in testing."
 
 [[document]]
 path = "docs/audit/ELITE_WORKSPACE_STANDARDS.md"
@@ -2333,6 +3091,14 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/runbooks/shared-state-scale.md"
+tier = "T2"
+subject = "shared_state_scale_acceptance"
+owner = "hacklove340"
+state = "active"
+note = "Support ownership, AI worker liveness/cancellation and Helm prerequisites; bounded local proof and pending production gates."
+
+[[document]]
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
 tier = "T4"
 owner = "engineering"
@@ -2355,66 +3121,3 @@ path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.m
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
-
-# ── Added 2026-10-16 when main was reconciled into the arena branch ──────────
-# Both documents arrived with main's two commits (941e967c4 "Unify canonical
-# quotes and provider fallbacks", 83e76bb73 "Document guarded ML retraining
-# result"). They are dated records of work that was run, so they are T3: they do
-# not change. Owned, because the unowned count is a baseline that may only
-# shrink and an unregistered-then-unowned pair would have raised it.
-
-[[document]]
-path = "docs/QUOTE_PROVIDER_REMEDIATION.md"
-tier = "T3"
-subject = "quote-provider-remediation-2026-10"
-owner = "hacklove340"
-state = "active"
-note = "What the unified quote path refuses: futures and ETF proxies relabelled as spot, stale or future stamps, opaque legacy gold caches."
-
-[[document]]
-path = "docs/ML_RETRAIN_2026-10-12.md"
-tier = "T3"
-subject = "ml-retraining-2026-10-12"
-owner = "hacklove340"
-state = "active"
-note = "Record of the guarded 50-year advanced training run: isolated output directory, the OOS result, and the decision not to promote it."
-
-[[document]]
-path = "docs/audit/ARENA_STANDING_IMPLEMENTATION_DIRECTIVE_2026-10-16.md"
-tier = "T3"
-subject = "arena-standing-repair-directive-2026-10-16"
-owner = "hacklove340"
-state = "active"
-note = "Owner instruction to carry the complete application repair programme and unfinished AI Hub work forward alongside other jobs; references canonical registers and requires evidence before closure."
-
-[[document]]
-path = "docs/ai/MANIMGX_REFERENCE_REVIEW_2026-10-16.md"
-tier = "T1"
-subject = "manimgx-reference-review-2026-10-16"
-owner = "hacklove340"
-state = "active"
-note = "Source review of the pinned ManimGX commit and its published 0.1.1 artifact: role as a renderer of already-verified evidence, what was not established (no install, render or device test), the licence discrepancy between its README and manifest, and the measured Python >=3.13 blocker."
-
-[[document]]
-path = "docs/audit/DASHBOARD_50_PRODUCT_RESEARCH_2026-10-16.md"
-tier = "T3"
-subject = "dashboard-50-product-research-2026-10-16"
-owner = "hacklove340"
-state = "active"
-note = "Official-source pattern research across 50 distinct products; synthesis for chart-first dashboard with transient AI/risk assistance. Documentation review, not signed-in testing."
-
-[[document]]
-path = "docs/ai/APEX_UI_REFERENCE_REVIEW_2026-10-16.md"
-tier = "T1"
-subject = "apex-ui-reference-review-2026-10-16"
-owner = "hacklove340"
-state = "active"
-note = "Reference review of APEX-UI at a8732fad1078a809cadfa810cb0d89cf4445dbed: pin/licence/attribution verified through the repository API, the component inventory and dependency set at the pin, the React-19 compatibility finding, and a first-hand reading of the shader/graph mechanisms with what HOPEFX takes and must not take from each. Explicitly not a build, benchmark or implementation."
-
-[[document]]
-path = "docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md"
-tier = "T1"
-subject = "apex-ui-ai-hub-composition-directive-2026-10-16"
-owner = "hacklove340"
-state = "active"
-note = "The maintained instruction for the AI Hub's composition and the operational-workspace standard every page is held to: less prose, one page one job, controls and results rather than write-up, the typed session/run state contract, the three rendering tiers, the prototype-first order of work and what is not yet built."

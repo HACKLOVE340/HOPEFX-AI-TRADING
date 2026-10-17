@@ -92,6 +92,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   const microphoneGeneration = useRef(0);
 
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);
   const [presentationForm, setPresentationForm] = useState<PresentationForm>(readPresentationForm);
 
@@ -176,6 +177,15 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     );
   }
   const turn = turnRef.current;
+
+  // Update the state machine in the same event as the control, before any
+  // pending answer can call say() against the previous preference.
+  const toggleMute = useCallback(() => {
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMuted(next);
+    turn.setMuted(next);
+  }, [turn]);
 
   // A microphone still capturing after the tab changes is a privacy problem,
   // not an untidiness one.
@@ -755,7 +765,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       onCommand={onCommand}
       onTalk={onTalk}
       onStop={onStop}
-      onToggleMute={() => setMuted((m) => !m)}
+      onToggleMute={toggleMute}
       onCloseSurface={(id) => {
         workspace.close(id);
         syncWorkspace();

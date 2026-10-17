@@ -80,6 +80,8 @@ export class ConversationTurn {
   private readonly lines: TranscriptLine[] = [];
   private readonly max: number;
   private readonly now: () => number;
+  private muted: boolean;
+  private speechGeneration = 0;
 
   constructor(
     private readonly out: SpeechOut,
@@ -88,16 +90,29 @@ export class ConversationTurn {
   ) {
     this.max = options.maxTranscript ?? DEFAULT_MAX_TRANSCRIPT;
     this.now = options.now ?? Date.now;
+    this.muted = options.muted ?? false;
   }
 
   get transcript(): readonly TranscriptLine[] {
     return this.lines;
   }
 
+  /** Update audio preference without replacing the conversation state machine. */
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (muted && this.state === 'speaking') {
+      ++this.speechGeneration;
+      this.state = 'idle';
+      this.out.cancel();
+    }
+  }
+
   /** Say something. Cancels anything already being said rather than overlapping. */
   say(text: string): void {
     const clean = text.trim();
     if (!clean) return;
+
+    const generation = ++this.speechGeneration;
 
     // Two answers can genuinely arrive at once — two jobs finishing together.
     // The newer one wins; overlapping speech is unintelligible.
@@ -107,7 +122,7 @@ export class ConversationTurn {
     this.wasInterrupted = false;
     this.push({ who: 'ai', text: clean, at: this.now() });
 
-    if (this.options.muted) {
+    if (this.muted) {
       // Recorded, not spoken. The caption is the same either way.
       this.state = 'idle';
       return;
@@ -116,13 +131,17 @@ export class ConversationTurn {
     this.state = 'speaking';
     this.out.speak(clean, () => {
       // Only settle if nothing has moved on — a barge-in may already have
-      // taken the turn, and a late `done` must not steal it back.
-      if (this.state === 'speaking') this.state = 'idle';
+      // taken the turn, and a late `done` must not steal it back. State alone
+      // is insufficient: a newer answer can also be speaking when this fires.
+      if (this.speechGeneration === generation && this.state === 'speaking') {
+        this.state = 'idle';
+      }
     });
   }
 
   /** The user has begun talking. Barge-in. */
   userStartedSpeaking(): void {
+    ++this.speechGeneration;
     if (this.state === 'speaking') {
       this.out.cancel();
       this.wasInterrupted = true;
@@ -145,6 +164,7 @@ export class ConversationTurn {
 
   /** Stop everything. Safe to call twice. */
   dispose(): void {
+    ++this.speechGeneration;
     this.out.cancel();
     this.input.stop();
     this.state = 'idle';
