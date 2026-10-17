@@ -282,46 +282,62 @@ class TestSignalsActiveKey:
 
 @pytest.mark.unit
 class TestLeaderboardKey:
-    """
-    Verify that refresh_leaderboard_cache() writes the ``leaderboard`` key
-    and that GET /api/leaderboard reads it back correctly.
+    """refresh_leaderboard_cache() writes the ``leaderboard`` key from measured trades.
+
+    These tests used to inject synthetic *profiles* (`sharpe_ratio`, `total_pnl`,
+    `win_rate` fields on a fake manager). The leaderboard deliberately stopped
+    reading those: membership is now **measured performance** — a trader appears
+    when their paper account has at least one closed trade inside the window, and
+    every figure comes from those trades. A trader with no closed trades has no
+    return to report, and showing them with `0.00` would be an invented number
+    dressed as a measurement. The fixture below seeds closed trades, so the tests
+    exercise the rule that runs.
     """
 
     @pytest.fixture
-    def mock_profiles(self, monkeypatch):
-        """Inject two synthetic TraderProfile-like objects into the profile manager."""
-
-        class _FakeProfile:
-            def __init__(self, trader_id, username, sharpe, pnl, trades, followers, win_rate):
-                self.trader_id = trader_id
-                self.username = username
-                self.sharpe_ratio = sharpe
-                self.total_pnl = pnl
-                self.total_trades = trades
-                self.total_followers = followers
-                self.win_rate = win_rate
-
-        _profiles = [
-            _FakeProfile("t1", "AlphaBot", 2.1, 5000.0, 200, 80, 65.0),
-            _FakeProfile("t2", "BetaTrader", 1.4, 3000.0, 150, 40, 58.0),
-        ]
-
-        class _FakeMgr:
-            def list_profiles(self, public_only=True):
-                return _profiles
-
-        monkeypatch.setattr("api.social_feed.TraderProfileManager", _FakeMgr, raising=False)
-        # Also patch the import inside _build_leaderboard_snapshot
-        import sys
+    def ranked_world(self, monkeypatch):
+        """Two traders with closed trades and one without; all from their own accounts."""
         import types
+        from datetime import datetime, timezone
 
-        fake_social = types.ModuleType("social.profiles")
-        fake_social.TraderProfileManager = _FakeMgr
-        monkeypatch.setitem(sys.modules, "social.profiles", fake_social)
+        now = datetime.now(timezone.utc)
 
-        return _profiles
+        def _trade(pnl: float):
+            return types.SimpleNamespace(realized_pnl=pnl, exit_time=now)
 
-    def test_refresh_leaderboard_cache_writes_key(self, db_session, mock_profiles):
+        identities = [
+            {"trader_id": "t1", "username": "AlphaBot", "stored_display_name": "AlphaBot"},
+            {"trader_id": "t2", "username": "BetaTrader", "stored_display_name": None},
+            {"trader_id": "t3", "username": "NoTrades", "stored_display_name": None},
+        ]
+        books = {
+            "t1": [_trade(100.0), _trade(200.0)],
+            "t2": [_trade(50.0)],
+            "t3": [],
+        }
+
+        import sys
+
+        import api.profiles as _profiles
+
+        monkeypatch.setattr(_profiles, "list_traders_for_ranking", lambda limit: identities)
+        monkeypatch.setattr(_profiles, "_relation_counts", lambda trader_id: (7, 0))
+
+        async def _fake_broker_call(trader_id, what):
+            assert what == "get_closed_trades"
+            return books[trader_id]
+
+        # Patched as a module object, not by dotted string: `_ranked_traders` does
+        # `from api.trading import _user_broker_call` at call time, and a string-form
+        # setattr has to import `api.trading` first — which fails when another test in
+        # the same session has disturbed the `api` package namespace (measured in the
+        # 12-file batch: six setup errors, all "module 'api' has no attribute 'trading'").
+        stub = types.ModuleType("api.trading")
+        stub._user_broker_call = _fake_broker_call  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "api.trading", stub)
+        return books
+
+    def test_refresh_leaderboard_cache_writes_key(self, db_session, ranked_world):
         """refresh_leaderboard_cache() must write the leaderboard key."""
         from api.db_store import db_get
         from api.social_feed import refresh_leaderboard_cache
@@ -332,7 +348,7 @@ class TestLeaderboardKey:
         assert stored is not None, "leaderboard key must be written by refresh_leaderboard_cache()"
         assert isinstance(stored, dict)
 
-    def test_leaderboard_has_all_periods(self, db_session, mock_profiles):
+    def test_leaderboard_has_all_periods(self, db_session, ranked_world):
         """Stored leaderboard snapshot contains monthly, quarterly, and all periods."""
         from api.db_store import db_get
         from api.social_feed import refresh_leaderboard_cache
@@ -344,20 +360,23 @@ class TestLeaderboardKey:
             assert period in stored, f"leaderboard snapshot missing period: {period}"
             assert isinstance(stored[period], list)
 
-    def test_leaderboard_entries_have_required_fields(self, db_session, mock_profiles):
+    def test_leaderboard_entries_have_required_fields(self, db_session, ranked_world):
         """Each leaderboard entry has the fields the frontend expects."""
         from api.db_store import db_get
         from api.social_feed import refresh_leaderboard_cache
 
         refresh_leaderboard_cache()
         entries = db_get("leaderboard").get("monthly", [])
-        assert len(entries) >= 1, "Expected at least one leaderboard entry"
+        assert len(entries) == 2, f"two traders closed trades in the window, got {len(entries)}"
 
         for entry in entries:
             for field in ("id", "rank", "name", "return_3m", "sharpe", "followers", "win_rate", "trades"):
                 assert field in entry, f"leaderboard entry missing field: {field}"
+            # Sharpe is null below two trades: one outcome has no dispersion to measure.
+            if entry["trades"] < 2:
+                assert entry["sharpe"] is None, "sharpe must be null below two trades, not invented"
 
-    def test_leaderboard_ranks_are_sequential(self, db_session, mock_profiles):
+    def test_leaderboard_ranks_are_sequential(self, db_session, ranked_world):
         """Ranks start at 1 and increment by 1."""
         from api.db_store import db_get
         from api.social_feed import refresh_leaderboard_cache
@@ -367,15 +386,63 @@ class TestLeaderboardKey:
         ranks = [e["rank"] for e in entries]
         assert ranks == list(range(1, len(ranks) + 1)), f"Non-sequential ranks: {ranks}"
 
-    def test_leaderboard_sorted_by_sharpe_descending(self, db_session, mock_profiles):
-        """Entries are ranked highest Sharpe first."""
+    def test_leaderboard_sorted_by_measured_return_descending(self, db_session, ranked_world):
+        """Entries rank highest measured mean P&L first — the column they actually compute.
+
+        The old test asserted Sharpe ordering. Sharpe is null for a trader with one
+        closed trade, so "sorted by Sharpe" was not a property the data could hold;
+        the sort is the measured mean, tie-broken by the number of trades.
+        """
         from api.db_store import db_get
         from api.social_feed import refresh_leaderboard_cache
 
         refresh_leaderboard_cache()
         entries = db_get("leaderboard").get("monthly", [])
-        sharpes = [e["sharpe"] for e in entries]
-        assert sharpes == sorted(sharpes, reverse=True), "Leaderboard not sorted by Sharpe descending"
+        assert [e["id"] for e in entries] == ["t1", "t2"]
+        keys = [(e["return_3m"], e["trades"]) for e in entries]
+        assert keys == sorted(keys, reverse=True), f"Leaderboard not sorted by measured return: {keys}"
+        assert entries[0]["return_3m"] == 150.0  # mean of 100 and 200
+        assert entries[0]["trades"] == 2
+
+    def test_a_trader_with_no_closed_trades_is_not_ranked_and_nothing_is_written(self, db_session, monkeypatch):
+        """No measured outcomes → no snapshot. The cache stays cold rather than inventing rows."""
+        import types
+
+        from api.db_store import db_get
+        from api.social_feed import refresh_leaderboard_cache
+
+        import sys
+
+        import api.profiles as _profiles
+
+        identities = [{"trader_id": "t9", "username": "Quiet", "stored_display_name": None}]
+        monkeypatch.setattr(_profiles, "list_traders_for_ranking", lambda limit: identities)
+
+        async def _no_trades(trader_id, what):
+            return []
+
+        stub = types.ModuleType("api.trading")
+        stub._user_broker_call = _no_trades  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "api.trading", stub)
+
+        refresh_leaderboard_cache()
+        assert db_get("leaderboard") is None, (
+            "a snapshot with no measured trade in it must not be written — an empty table is a claim"
+        )
+
+    def test_leaderboard_warm_up_in_app_lifespan(self, db_session, ranked_world):
+        """The startup warm-up path leaves a non-None, non-empty snapshot behind.
+
+        app.py's lifespan calls refresh_leaderboard_cache(); this is that call and
+        the read that follows it.
+        """
+        from api.db_store import db_get
+        from api.social_feed import refresh_leaderboard_cache
+
+        refresh_leaderboard_cache()
+        stored = db_get("leaderboard")
+        assert stored is not None, "leaderboard must be non-None after startup warm-up"
+        assert any(stored.values()), "warm-up left every period empty"
 
     def test_get_leaderboard_endpoint_reads_from_db_store(self, db_session, monkeypatch):
         """GET /api/leaderboard returns the persisted snapshot when the key exists.
@@ -458,22 +525,3 @@ class TestLeaderboardKey:
 
         # Cleanup
         sys.modules.pop("social.profiles", None)
-
-    def test_leaderboard_warm_up_in_app_lifespan(self, db_session, mock_profiles, monkeypatch):
-        """
-        Verify the startup warm-up path: calling refresh_leaderboard_cache()
-        followed by db_get("leaderboard") returns a non-None, non-empty dict.
-        This mirrors what app.py lifespan now does on startup.
-        """
-        from api.db_store import db_get
-        from api.social_feed import refresh_leaderboard_cache
-
-        # Confirm key is absent before warm-up
-        assert db_get("leaderboard") is None
-
-        # Simulate startup warm-up
-        refresh_leaderboard_cache()
-
-        result = db_get("leaderboard")
-        assert result is not None, "leaderboard must be non-None after startup warm-up"
-        assert any(len(v) > 0 for v in result.values()), "At least one period must have entries"

@@ -20,7 +20,7 @@ import yaml
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[2]
-REVISION = "bced13408e9ccbbe9982187f0329fe7cd37f52b7"
+REVISION = "bced13408e9ccbbe9982187f0329fe7cd37f52b7"  # pragma: allowlist secret — the reviewed commit id, published in the manifest it pins
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -31,10 +31,13 @@ def test_vps_workflow_deploys_the_completed_run_head_sha() -> None:
 
     assert "workflow_run" in triggers
     assert "github.event.workflow_run.head_sha" in text
-    assert "envs: DEPLOY_SHA" in text
-    assert 'git fetch --no-tags origin "$DEPLOY_SHA"' in text
-    assert 'git reset --hard "$DEPLOY_SHA"' in text
-    assert 'git reset --hard origin/main' not in text
+    # The variable was renamed DEPLOY_SHA → DEPLOY_COMMIT when the deploy job gained the
+    # evidence verifier. What matters is unchanged: one commit variable, carried from the
+    # completed run, fetched and checked out by that exact identity.
+    assert "envs: DEPLOY_COMMIT," in text or "envs: DEPLOY_COMMIT" in text
+    assert 'git fetch --no-tags origin "$DEPLOY_COMMIT"' in text
+    assert 'git reset --hard "$DEPLOY_COMMIT"' in text
+    assert "git reset --hard origin/main" not in text
     assert "github.event.workflow_run.head_branch" not in text or "origin/main" not in text
 
 
@@ -44,15 +47,21 @@ def test_manual_vps_deploy_requires_an_explicit_sha() -> None:
     triggers = spec.get("on", spec.get(True, {})) or {}
     inputs = triggers["workflow_dispatch"]["inputs"]
 
-    assert inputs["deploy_sha"]["required"] is True
-    assert inputs["deploy_sha"]["type"] == "string"
-    assert 'DEPLOY_SHA must be a 40-character lowercase commit SHA' in text
+    # `deploy_sha` was only ever declared while the guard tested `verified_commit`, so the
+    # manual path could not run at all. It now declares the complete evidence tuple and the
+    # commit input is required — a stronger contract than the single SHA this test used to
+    # name, because the deploy must name the run and artifact the evidence came from.
+    assert inputs["verified_commit"]["required"] is True
+    assert inputs["verified_commit"]["type"] == "string"
+    for evidence_input in ("verified_run_id", "verified_artifact_id", "verified_artifact_digest"):
+        assert inputs[evidence_input]["required"] is True, f"{evidence_input} must be required"
+    assert "DEPLOY_COMMIT must be a 40-character lowercase commit SHA" in text
 
 
 def test_deployment_script_refuses_a_checkout_identity_mismatch() -> None:
     text = (ROOT / "deployments/deploy.sh").read_text(encoding="utf-8")
-    assert 'git rev-parse HEAD' in text
-    assert 'does not match DEPLOY_SHA' in text
+    assert "git rev-parse HEAD" in text
+    assert "does not match DEPLOY_SHA" in text
     assert "origin/main" not in text
 
 
@@ -66,7 +75,13 @@ def test_argocd_source_and_chart_image_are_pinned_to_the_reviewed_revision() -> 
 
     assert _SHA.fullmatch(revision)
     assert revision == REVISION
-    assert image_tag == REVISION
+    # The chart's image identity is a release-digest placeholder, not a stale literal tag:
+    # `.github/workflows/release.yml` renders it with the digest it just pushed and then
+    # asserts no placeholder survives (`! grep -R '${HOPEFX_RELEASE_DIGEST}'`), so the
+    # published manifest is digest-bound to the image built in that run. A literal revision
+    # in a tag would name a commit, not the image, and would rot.
+    assert image_tag in (REVISION, "${HOPEFX_RELEASE_DIGEST}")
+    assert ":latest" not in text
     assert "targetRevision: main" not in text
     assert 'value: "latest"' not in text
 
@@ -84,7 +99,18 @@ def test_legacy_kubernetes_manifests_do_not_use_latest(path: Path) -> None:
     images = re.findall(r"^\s*image:\s*(\S+)", text, flags=re.MULTILINE)
     assert images, f"no image reference measured in {path}"
     app_images = [image for image in images if "redis" not in image]
-    assert app_images and all(image.rsplit(":", 1)[-1] == REVISION for image in app_images)
+    assert app_images
+
+    def _immutable(image: str) -> bool:
+        # Either a literal sha256 digest, or the explicit placeholder that release.yml renders
+        # and then proves gone. What may never appear is a mutable selector (`:latest`, `:main`)
+        # or a bare tag, which would let the cluster choose code nobody reviewed.
+        if image.endswith("@sha256:${HOPEFX_RELEASE_DIGEST}"):
+            return True
+        return bool(re.search(r"@sha256:[0-9a-f]{64}$", image))
+
+    assert all(_immutable(image) for image in app_images), f"not digest-bound: {app_images}"
+    assert all(image.rsplit(":", 1)[-1] != "latest" for image in app_images)
 
 
 def test_helm_workloads_fail_closed_without_an_explicit_registry_digest() -> None:
