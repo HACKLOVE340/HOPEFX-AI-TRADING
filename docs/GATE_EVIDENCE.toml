@@ -773,3 +773,10 @@ kind = "runtime_guard"
 runs = "ml/leakage_safe_evaluation.py:detect_contamination; ml/leakage_safe_evaluation.py:calibration_report; ml/leakage_safe_evaluation.py:compare_candidate_champion"
 evidence = "tests/unit/test_leakage_safe_evaluation.py::test_contamination_defect_injection_rejects_overlap_and_missing_purge_gap; tests/unit/test_leakage_safe_evaluation.py::test_calibration_floor_refuses_small_or_overconfident_evidence; tests/unit/test_leakage_safe_evaluation.py::test_quarantined_candidate_is_never_comparable_for_promotion"
 injected = "Inject overlapping row identities/timestamps, a missing purge gap, a future_return feature, insufficient or overconfident calibration evidence, a quarantined candidate, and a candidate that does not beat the champion. Each case refuses; the positive synthetic fixture records a byte hash and always returns promotion_decision=not_promoted."
+
+[[gate]]
+id = "hub_runner_commit_allowlist_catalog_readiness"
+kind = "runtime_guard"
+runs = "ai/job_runner_client.py:RunnerClient.catalog; RunnerClient.submit; RunnerClient._catalog_matches"
+evidence = "tests/unit/test_ai_core_jobs.py::test_missing_or_malformed_commit_keeps_runtime_unconfigured; tests/unit/test_ai_core_jobs.py::test_live_catalog_unsafe_policy_or_revocation_blocks_submit; tests/unit/test_ai_core_jobs.py::test_catalog_rejects_unapproved_revoked_or_changed_entry; tests/integration/test_runner_control_plane_boundary.py"
+injected = "With URL and secret set, inject a missing, short, long, uppercase, non-hex, or whitespace-bearing expected runner commit; runtime remains unconfigured and kit API returns 503. Change the authenticated live commit, allowlist digest, kit identity/preset, approval status, revocation, or terminal/arbitrary-argument policy; readiness and kit submission refuse. Positive HTTP catalog authentication and all four real handler/API artifact paths prove the immutable pair and normalized snapshot provenance. Failing-first tests exposed unpinned readiness before repair. Synthetic-only local proof is not deployment authorization; production runtime remains UNVERIFIED/unconfigured."

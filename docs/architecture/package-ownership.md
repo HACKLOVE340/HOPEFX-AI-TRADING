@@ -91,3 +91,13 @@ reader of the allow-list sees the reason where the permission is granted.
   pins that, because a comment describing the boundary must not itself breach it.
 - **Whether the edge is a good idea.** The gate enforces that an edge was
   *decided*. The decision is this document's job.
+
+
+## 2026-10-17 — register existing migration and approval-store boundaries
+
+The package register now records the existing `migrations` and `persistence` directories because both contain `__init__.py` and are therefore in scope for the package gate. `migrations` contains schema scripts and has no repository-package imports. `persistence` contains the SQLite-backed `DurableApprovalStore` and has no repository-package imports; `core` uses it for durable, fail-closed approval records, and the relevant tests exercise that same boundary. The explicit `core -> persistence` and `tests -> persistence` edges describe those observed imports; they do not authorize arbitrary dependencies.
+
+`data_layer -> data_feed` is recorded for the existing quote read path in `data_layer/quotes.py`. That path only reads an already-running in-process feed instance and deliberately does not initialize or start ingestion as a side effect of a quote read. This register entry records that current code path; it is not permission to route execution-kit or live-trading authority through the quote service.
+
+
+The same register update records `core -> monitoring`: the pre-existing live-trading gate emits paper-clock and Sharpe-gate alerts when those qualification checks block. The alert calls are best-effort and exceptions are caught; the gate returns the blocked result independently, so monitoring availability cannot grant trading permission.
