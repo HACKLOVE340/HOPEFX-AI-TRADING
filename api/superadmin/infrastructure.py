@@ -171,29 +171,74 @@ async def get_cache_stats(user: TokenPayload = Depends(_require_superadmin)) -> 
         if rc is None:
             return {"available": False, "mode": "none"}
         mode = get_connection_mode()
-        import contextlib
 
+        # `INFO` used to be wrapped in contextlib.suppress, leaving `info = {}`. Every figure below
+        # was then computed from an empty mapping and returned as a real-looking 0 — a connected
+        # cache with no keys, no memory and a 0.0% hit rate (F-225). A cache we can reach but cannot
+        # describe has unknown figures, not zero ones.
         info: dict[str, Any] = {}
-        with contextlib.suppress(Exception):
+        info_error: str | None = None
+        try:
             info = rc.info()
+        except Exception as exc:
+            info_error = safe_error(exc)
+
+        if info_error is not None:
+            reasons = dict.fromkeys(
+                (
+                    "hit_rate_pct",
+                    "total_keys",
+                    "memory_used_mb",
+                    "evictions",
+                    "connected_clients",
+                    "ops_per_sec",
+                    "uptime_seconds",
+                ),
+                f"the cache answered PING but INFO failed: {info_error}",
+            )
+            return {
+                "available": True,
+                "mode": mode,
+                "hit_rate_pct": None,
+                "total_keys": None,
+                "memory_used_mb": None,
+                "evictions": None,
+                "connected_clients": None,
+                "ops_per_sec": None,
+                "uptime_seconds": None,
+                "redis_version": None,
+                "unmeasured": reasons,
+                "error": info_error,
+            }
+
+        hits = info.get("keyspace_hits")
+        misses = info.get("keyspace_misses")
+        # A hit rate needs both counters. One present and one absent is not a 0% hit rate.
+        hit_rate = round((hits / max(hits + misses, 1)) * 100, 2) if hits is not None and misses is not None else None
+        unmeasured: dict[str, str] = {}
+        if hit_rate is None:
+            unmeasured["hit_rate_pct"] = "the cache INFO record carried no keyspace hit/miss counters"
+        if "used_memory" not in info:
+            unmeasured["memory_used_mb"] = "the cache INFO record carried no used_memory figure"
+        if not any(k.startswith("db") for k in info):
+            unmeasured["total_keys"] = "the cache INFO record listed no database keyspace"
         return {
             "available": True,
             "mode": mode,
-            "hit_rate_pct": round(
-                (info.get("keyspace_hits", 0) / max(info.get("keyspace_hits", 0) + info.get("keyspace_misses", 1), 1))
-                * 100,
-                2,
-            ),
-            "total_keys": sum(v.get("keys", 0) for k, v in info.items() if k.startswith("db") and isinstance(v, dict)),
-            "memory_used_mb": round(info.get("used_memory", 0) / 1_048_576, 2),
+            "hit_rate_pct": hit_rate,
+            "total_keys": sum(v.get("keys", 0) for k, v in info.items() if k.startswith("db") and isinstance(v, dict))
+            if "total_keys" not in unmeasured
+            else None,
+            "memory_used_mb": round(info["used_memory"] / 1_048_576, 2) if "used_memory" in info else None,
             "evictions": info.get("evicted_keys", 0),
             "connected_clients": info.get("connected_clients", 0),
             "ops_per_sec": info.get("instantaneous_ops_per_sec", 0),
             "uptime_seconds": info.get("uptime_in_seconds", 0),
             "redis_version": info.get("redis_version", "unknown"),
+            "unmeasured": unmeasured,
         }
     except Exception as exc:
-        return {"available": False, "error": safe_error(exc)}
+        return {"available": False, "error": safe_error(exc), "unmeasured": {}}
 
 
 @router.post("/infra/cache/flush")
@@ -213,88 +258,125 @@ async def flush_cache(user: TokenPayload = Depends(_require_superadmin)) -> dict
 
 @router.get("/infra/db")
 async def get_db_stats(user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    """Database counters, with the queries that did not answer named as such.
+
+    Three probes here are PostgreSQL-only. On SQLite they raise, and the handler used to swallow
+    each exception with a bare `pass`, leaving `active_connections: 0`, `size_mb: 0.0` and
+    `slow_queries: 0` — indistinguishable on the dashboard from a database measured at zero
+    (F-225). Each unclaimed figure is now `None` and carries its reason.
+    """
     try:
         from database.connection import SessionLocal, engine
         from sqlalchemy import text as _sa_text
 
         db = SessionLocal()
         try:
-            active_conns = 0
+            unmeasured: dict[str, str] = {}
+
+            active_conns: int | None = None
             try:
                 result = db.execute(_sa_text("SELECT count(*) FROM pg_stat_activity WHERE state = 'active'"))
                 active_conns = result.scalar() or 0
-            except Exception:  # nosec B110  # noqa: S110
-                pass
+            except Exception as exc:
+                unmeasured["active_connections"] = (
+                    f"pg_stat_activity is unavailable on {engine.dialect.name}: {safe_error(exc)}"
+                )
 
-            size_mb = 0.0
+            size_mb: float | None = None
             try:
                 result = db.execute(_sa_text("SELECT pg_database_size(current_database()) / 1048576.0"))
                 size_mb = round(float(result.scalar() or 0), 2)
-            except Exception:  # nosec B110  # noqa: S110
-                pass
+            except Exception as exc:
+                unmeasured["size_mb"] = f"pg_database_size is unavailable on {engine.dialect.name}: {safe_error(exc)}"
 
-            slow_queries = 0
+            slow_queries: int | None = None
             try:
                 result = db.execute(_sa_text("SELECT count(*) FROM pg_stat_statements WHERE mean_exec_time > 1000"))
                 slow_queries = result.scalar() or 0
-            except Exception:  # nosec B110  # noqa: S110
-                pass
+            except Exception as exc:
+                unmeasured["slow_queries"] = (
+                    f"pg_stat_statements is unavailable on {engine.dialect.name}: {safe_error(exc)}"
+                )
 
-            pool = engine.pool
+            # These come from the engine's own pool object, not from a probe — they are measured.
+            # `pool.size` is an int attribute on this SQLAlchemy, not a method; calling it raised,
+            # the outer handler caught that, and `/infra/db` returned its error fallback on every
+            # request — which is where the panel's zeros were actually coming from.
+            def _pool_attr(name: str) -> int:
+                value = getattr(engine.pool, name, None)
+                return int(value() if callable(value) else value) if value is not None else 0
+
             return {
                 "active_connections": active_conns,
-                "pool_size": getattr(pool, "size", lambda: 0)(),
-                "pool_checked_out": getattr(pool, "checkedout", lambda: 0)(),
-                "pool_overflow": getattr(pool, "overflow", lambda: 0)(),
+                "pool_size": _pool_attr("size"),
+                "pool_checked_out": _pool_attr("checkedout"),
+                "pool_overflow": _pool_attr("overflow"),
                 "size_mb": size_mb,
                 "slow_queries": slow_queries,
                 "dialect": engine.dialect.name,
+                "unmeasured": unmeasured,
             }
         finally:
             db.close()
     except Exception as exc:
-        return {"error": safe_error(exc), "active_connections": 0, "size_mb": 0}
+        return {
+            "error": safe_error(exc),
+            "active_connections": None,
+            "pool_size": None,
+            "pool_checked_out": None,
+            "pool_overflow": None,
+            "size_mb": None,
+            "slow_queries": None,
+            "dialect": None,
+            "unmeasured": {
+                "active_connections": "the platform database did not answer at all",
+                "pool_size": "the platform database did not answer at all",
+                "size_mb": "the platform database did not answer at all",
+                "slow_queries": "the platform database did not answer at all",
+            },
+        }
 
 
 @router.get("/infra/queues")
 async def get_queue_stats(user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    import os as _os
+    """Celery queue depths — only from a cache that answered.
+
+    This handler used to fall back to one fabricated queue (`default`, all depths 0, `workers`
+    set to the host's CPU count) whenever Redis was unreachable or the read raised, and the
+    dashboard rendered it as a real, idle task queue (F-225). A queue nobody listed does not
+    exist; the correct answer is no queues and a stated reason.
+    """
 
     queues: list[dict] = []
-    redis_available = False
+    unmeasured: dict[str, str] = {}
 
     try:
         from cache.redis_client import get_sync_redis_client
 
         rc = get_sync_redis_client()
-        if rc:
-            redis_available = True
+        if rc is None:
+            unmeasured["queues"] = "the cache is unreachable, so no queue depth was read"
+        else:
             queue_names = ["default", "trading", "ml", "notifications", "reports"]
             for qname in queue_names:
-                pending = rc.llen(f"celery:{qname}") or 0
-                processing = rc.llen(f"celery:{qname}:unacked") or 0
-                failed = rc.llen(f"celery:{qname}:failed") or 0
                 queues.append(
                     {
                         "name": qname,
-                        "pending": pending,
-                        "processing": processing,
-                        "failed": failed,
-                        "workers": 0,
+                        "pending": int(rc.llen(f"celery:{qname}") or 0),
+                        "processing": int(rc.llen(f"celery:{qname}:unacked") or 0),
+                        "failed": int(rc.llen(f"celery:{qname}:failed") or 0),
+                        # The cache lists queue depth; worker registration is not a cache fact.
+                        "workers": None,
                     }
                 )
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-
-    if not queues:
-        worker_count = _os.cpu_count() or 1
-        queues = [
-            {"name": "default", "pending": 0, "processing": 0, "failed": 0, "workers": worker_count},
-        ]
+            unmeasured["workers"] = "worker registration is not reported by the cache"
+    except Exception as exc:
+        unmeasured["queues"] = f"the cache read failed: {safe_error(exc)}"
 
     return {
         "queues": queues,
-        "redis_available": redis_available,
+        "redis_available": bool(queues),
         "total_pending": sum(q["pending"] for q in queues),
         "total_processing": sum(q["processing"] for q in queues),
+        "unmeasured": unmeasured,
     }

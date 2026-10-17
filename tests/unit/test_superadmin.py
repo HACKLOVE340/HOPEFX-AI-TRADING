@@ -372,8 +372,19 @@ class TestOverviewEndpoint:
             assert key in body, f"Missing key: {key}"
 
     def test_get_overview_system_health_valid(self, sa_client):
-        resp = sa_client.get("/api/superadmin/overview")
-        assert resp.json()["system_health"] in ("healthy", "degraded", "critical")
+        """Four values, not three: `unknown` is what a verdict looks like without measurements.
+
+        The tuple used to be ("healthy", "degraded", "critical"), which forced the endpoint to
+        always produce a verdict — so a host whose resource counters and request record were both
+        unavailable came back `healthy`, assembled from the zeros it had defaulted to (F-225).
+        """
+        body = sa_client.get("/api/superadmin/overview").json()
+        assert body["system_health"] in ("healthy", "degraded", "critical", "unknown")
+        if body["system_health"] == "healthy":
+            for field in ("error_rate_pct", "cpu_pct", "memory_pct"):
+                assert body.get(field) is not None, (
+                    f"healthy while {field} was never measured — a verdict from an absence"
+                )
 
     def test_get_overview_unauthenticated_returns_403(self):
         """Without auth bypass, unauthenticated requests should be rejected."""

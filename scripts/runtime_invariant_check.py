@@ -133,11 +133,28 @@ def check_non_finite(resp: Any, ep: str, res: CheckResult) -> None:
             res.add("ERROR", ep, "non_finite", f"{p} = {v!r} (NaN/Infinity rendered as string)")
 
 
+# Identifier-like keys vary every row and carry no information about *what* the row says, so they
+# are excluded from the duplicate signature ("same pattern at different indices" must still flag).
+_IDENTITY_KEY = re.compile(r"(?i)(^id$|_id$|^key$|idx|index|seq|cursor|offset|page|uuid|hash|sha|latency)")
+
+# Time-like keys are NOT excluded. Two records can only be "the same record tiled" if they occur
+# at the same instant; a time series whose values happen to be equal (an idle paper account's
+# equity, sampled once a minute) is a real observation, not duplicated output. Requiring the
+# timestamp to repeat as well makes this check narrower, never looser — a tiled payload still
+# repeats every field, timestamps included.
+_TIME_KEY = re.compile(r"(?i)(time|timestamp|_at$|date|updated|created|checked_at)")
+
+
 def _signature(item: Any) -> str | None:
-    """Stable signature of a dict item, ignoring volatile (per-row) keys."""
+    """Stable signature of a dict item, ignoring per-row identifiers only.
+
+    `_TIME_KEY` is kept in scope deliberately: see the comment above. Predates the F-225 review,
+    where `/api/performance/equity-curve` was flagged as tiled output for returning 31 identical
+    balances at 31 genuinely distinct timestamps.
+    """
     if not isinstance(item, dict):
         return json.dumps(item, sort_keys=True, default=repr)
-    stable = {k: v for k, v in item.items() if not _VOLATILE_KEY.search(k)}
+    stable = {k: v for k, v in item.items() if not _IDENTITY_KEY.search(k)}
     if not stable:
         return None
     return json.dumps(stable, sort_keys=True, default=repr)

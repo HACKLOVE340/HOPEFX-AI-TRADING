@@ -3125,3 +3125,51 @@ absence?" has to be decided per figure.
 **Next:** F-225's four figures, one source at a time (the rule F-223 set: `—` plus the reason when nothing was
 measured); then the Defensive-intelligence strip's own "drawn from a constant?" check; then a fresh whole-tree
 sweep on a single build, since the 4 270 s run still quoted in §0.33 is a frozen-revision artifact.
+
+### 0.36 2026-10-17 checkpoint (twenty-seventh) — a figure with no source is now an em dash and a reason, and the page that showed it was lying in four more places
+
+F-225 is closed. `/superadmin`'s Overview could not express "not measured": the payload defaulted every figure to a
+number and overwrote only what the host could read, so `Avg Response 0ms`, `Error Rate 0.0%`, `DB Connections 0` and
+`Redis Memory 0 MB` reached the screen as measurements, `Uptime` was the literal `99.9`, and `system_health` — which
+started at `"healthy"` and was only ever downgraded — returned a clean bill of health assembled from zeros.
+
+The repair gives the payload the vocabulary it lacked. Both `/overview` and the infrastructure endpoints now carry a
+`measured`/`unmeasured` split: a figure no source answered for is `null` and named in `unmeasured` with a reason, a figure
+a source did answer for keeps its value **including a genuine zero**, and `system_health` gained `unknown`, awarded
+whenever error-rate, CPU or memory went unmeasured. On this deployment the live payload now says `unknown`→`degraded`
+(with a real 100 % CPU reading), and names `uptime_pct` ("the 99.9 % this surface used to show was a constant"),
+`db_connections` ("pg_stat_activity is unavailable on sqlite"), `redis_memory_mb`, `error_rate_pct` and `avg_response_ms`.
+
+Four more instances of the same defect were found behind the panel, each by looking at what the screen printed rather
+than at the handler I had just fixed:
+
+- `/infra/db` ran three PostgreSQL-only probes behind bare `except: pass` — and **could never reach its success branch at
+  all**, because `pool.size` is an int attribute on this SQLAlchemy and calling it raised; every request took the error
+  fallback, which is where the zeros were really coming from.
+- `/infra/cache` computed six figures from `{}` after suppressing a failed `INFO` — a connected cache with no memory.
+- `/infra/queues` fabricated an entire `default` queue, with `workers` set to the host's CPU count, whenever Redis was
+  unreachable.
+- The panel declared `max_connections`, `query_time_avg_ms` and `deadlocks`, three fields **no endpoint returns**, and
+  printed `0/0` and `0.0ms` for them.
+
+All four are fixed in the same terms: `null` plus the reason, the invented fields deleted rather than zero-filled, queue
+depths only from a cache that answered, `workers: null` because worker registration is not a cache fact.
+
+**One gate changed, deliberately, and it changed narrower.** The invariant check was red on
+`/api/performance/equity-curve` — `31/31 list items are identical` — for returning 31 identical balances at 31
+genuinely distinct timestamps, which is exactly what an idle paper account produces. Its duplicate signature excluded
+time-like keys, so any time series collapsed into "tiling". The signature now excludes identifier-like keys only and
+keeps time, which means a record must repeat **at the same instant** to count as duplicated. Verified against four
+payloads: tiled rectangles, 31 rows at one repeated instant, and 8 tiled model rows with distinct indices all still
+ERROR; the idle equity series is clean. Recorded as F-226 so the change has a reason on file.
+
+**Proof.** Tests: 11 passed in the new family (including an all-sources-down case that must yield `null` + reasons +
+`unknown`, and a source scan that forbids `data.x ?? 0` from creeping back), 255 passed across the five affected files.
+Browser proof `audit-2026-10/browser/superadmin-no-phantom-zeros-proof.mjs` **4/4**, whose assertions are made against
+the payload the page itself received: every unmeasured figure shows its reason, none is rendered as a number, the
+measured CPU/memory readings survive, and the badge is never better than its evidence. The screenshot
+(`live-evidence/superadmin-unmeasured-figures.png`) shows `—` with a reason in all five places. Gate:
+`scripts/runtime_invariant_check.py` **rc=0, 0 errors**, 589 routes smoke-tested.
+
+**Next:** the Defensive-intelligence strip's own "drawn from a constant?" check — the same question F-225 asked of
+`uptime_pct`, asked of that strip's figures; then a fresh whole-tree sweep on a single build.

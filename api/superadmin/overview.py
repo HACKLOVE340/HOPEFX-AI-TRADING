@@ -39,7 +39,10 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
         "revenue_mtd": 0.0,
         "revenue_currency": "USD",
         "system_health": "healthy",
-        "uptime_pct": 99.9,
+        # Not `99.9`. The uptime figure was a literal constant presented as a measurement on
+        # every dashboard since it was written; there is no recorder behind it. It stays None
+        # (and is named in `unmeasured`) until something actually measures it.
+        "uptime_pct": None,
         "active_sessions": 0,
         "ml_model_accuracy": 0.0,
         "signals_generated_today": 0,
@@ -106,8 +109,32 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
 
     import asyncio as _asyncio
 
+    # F-225. Every field below starts at a numeric default, and the readers could not tell a
+    # measured `0` from a default that was never filled. The worst instance was
+    # `system_health: "healthy"` — a health verdict assembled from zeros. Each source now
+    # records the fields it actually answered for; anything still unclaimed at the end is set
+    # to None and named in `unmeasured` with the reason, so `—` reaches the screen instead of
+    # a plausible-looking zero.
+    measured: set[str] = set()
+    unmeasured: dict[str, str] = {}
+    _DB_FIELDS = (
+        "total_users",
+        "active_users_24h",
+        "new_users_7d",
+        "total_trades_today",
+        "open_positions",
+        "signals_generated_today",
+        "active_sessions",
+        "revenue_mtd",
+        "db_connections",
+    )
+
     try:
-        overview.update(await _asyncio.to_thread(_db_snapshot))
+        snapshot = await _asyncio.to_thread(_db_snapshot)
+        overview.update(snapshot)
+        # `_db_snapshot` only puts a key in `out` after its query succeeded, so the key set is
+        # exactly what the database answered.
+        measured |= set(snapshot)
     except Exception as exc:
         logger.warning("overview: DB snapshot failed: %s", exc)
 
@@ -132,6 +159,7 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
             raw = rc.get("ml:model:accuracy")
             if raw:
                 overview["ml_model_accuracy"] = round(float(_json.loads(raw)), 4)
+                measured.add("ml_model_accuracy")
     except Exception as exc:
         logger.debug("overview: ml accuracy redis: %s", exc)
 
@@ -148,6 +176,7 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
                     acc = float(data.get("accuracy") or data.get("oos_accuracy") or data.get("test_accuracy") or 0.0)
                     if acc > 0.0:
                         overview["ml_model_accuracy"] = round(acc, 4)
+                        measured.add("ml_model_accuracy")
                         break
         except Exception as exc:
             logger.debug("overview: ml accuracy file: %s", exc)
@@ -162,8 +191,14 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
             raw = rc.get("metrics:request_stats")
             if raw:
                 stats = _json.loads(raw)
-                overview["error_rate_pct"] = round(float(stats.get("error_rate_pct", 0.0)), 3)
-                overview["avg_response_ms"] = int(stats.get("avg_response_ms", 0))
+                # Only the keys the record actually carries. `stats.get(field, 0)` would mark
+                # a field measured with a zero the record never held — the defect again.
+                if "error_rate_pct" in stats:
+                    overview["error_rate_pct"] = round(float(stats["error_rate_pct"]), 3)
+                    measured.add("error_rate_pct")
+                if "avg_response_ms" in stats:
+                    overview["avg_response_ms"] = int(stats["avg_response_ms"])
+                    measured.add("avg_response_ms")
     except Exception as exc:
         logger.debug("overview: request_stats redis: %s", exc)
 
@@ -214,6 +249,7 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
         if rc:
             info = rc.info("memory")
             overview["redis_memory_mb"] = round(info.get("used_memory", 0) / 1_048_576, 1)
+            measured.add("redis_memory_mb")
     except Exception:
         logger.debug("Suppressed exception (no detail) in %s", __name__)
 
@@ -229,8 +265,32 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
         _cpu, _mem = await _loop.run_in_executor(None, _read_sys)
         overview["cpu_pct"] = round(_cpu, 1)
         overview["memory_pct"] = round(_mem, 1)
+        measured.update(("cpu_pct", "memory_pct"))
     except Exception:
         logger.debug("Suppressed exception (no detail) in %s", __name__)
+
+    # ── Settle provenance before anything reads these values ─────────────────
+    # A field no source claimed is not zero: it is absent. Null it and say why.
+    for field in _DB_FIELDS:
+        if field not in measured:
+            unmeasured.setdefault(field, "the platform database did not answer this query")
+    unmeasured.setdefault("error_rate_pct", "the request-timing record is unavailable")
+    unmeasured.setdefault("avg_response_ms", "the request-timing record is unavailable")
+    unmeasured.setdefault("redis_memory_mb", "the Redis client did not answer INFO")
+    unmeasured.setdefault("cpu_pct", "host resource counters are unavailable")
+    unmeasured.setdefault("memory_pct", "host resource counters are unavailable")
+    unmeasured.setdefault("ml_model_accuracy", "no model evaluation record was found")
+    unmeasured.setdefault(
+        "uptime_pct",
+        "nothing on this deployment measures uptime; the 99.9% this surface used to show was a constant",
+    )
+    # Iterate the defaults once, then drop the ones a source claimed. Never pop while iterating.
+    for field in list(unmeasured):
+        if field in measured:
+            del unmeasured[field]
+        else:
+            overview[field] = None
+    overview["unmeasured"] = unmeasured
 
     # ── Derive system_health from populated metrics ───────────────────────────
     # system_health reflects PLATFORM health, not operator intent. An active
@@ -238,15 +298,23 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     # platform otherwise fine) → "degraded", not "critical". Reserve "critical"
     # for genuine failures (e.g. a high error rate) so real incidents stand out
     # instead of being drowned by an intentionally-engaged control.
-    if overview["error_rate_pct"] > 10:
+    # Read through None-safe helpers: an unmeasured input cannot cross a threshold, and it
+    # cannot support a clean bill of health either. "healthy" now requires all three inputs.
+    _err = overview["error_rate_pct"]
+    _cpu = overview["cpu_pct"]
+    _mem = overview["memory_pct"]
+    _inputs = (_err, _cpu, _mem)
+    if _err is not None and _err > 10:
         overview["system_health"] = "critical"
     elif (
         overview["kill_switch_active"]
         or overview["maintenance_mode"]
-        or overview["cpu_pct"] > 85
-        or overview["memory_pct"] > 85
-        or overview["error_rate_pct"] > 2
+        or (_cpu is not None and _cpu > 85)
+        or (_mem is not None and _mem > 85)
+        or (_err is not None and _err > 2)
     ):
         overview["system_health"] = "degraded"
+    elif any(value is None for value in _inputs):
+        overview["system_health"] = "unknown"
 
     return overview

@@ -44,27 +44,37 @@ export type SuperAdminTab =
   | 'devices';
 
 export interface PlatformOverview {
-  total_users: number;
-  active_users_24h: number;
-  new_users_7d: number;
-  total_trades_today: number;
-  open_positions: number;
-  revenue_mtd: number;
+  /**
+   * `null` on any of these figures means **no source answered for it** — not zero.
+   * The field is then named in `unmeasured` with the reason, and the UI shows `—`.
+   * (F-225: these were all non-null numbers initialised to 0, so a failed query and a
+   * measured zero rendered identically, and `system_health` said "healthy" from zeros.)
+   */
+  total_users: number | null;
+  active_users_24h: number | null;
+  new_users_7d: number | null;
+  total_trades_today: number | null;
+  open_positions: number | null;
+  revenue_mtd: number | null;
   revenue_currency: string;
-  system_health: 'healthy' | 'degraded' | 'critical';
-  uptime_pct: number;
-  active_sessions: number;
-  ml_model_accuracy: number;
-  signals_generated_today: number;
+  /** `unknown` = at least one health input was never measured; a clean bill of health
+   *  requires all of them. */
+  system_health: 'healthy' | 'degraded' | 'critical' | 'unknown';
+  uptime_pct: number | null;
+  active_sessions: number | null;
+  ml_model_accuracy: number | null;
+  signals_generated_today: number | null;
   engine_status: 'running' | 'paused' | 'stopped';
   kill_switch_active: boolean;
   maintenance_mode: boolean;
-  db_connections: number;
-  redis_memory_mb: number;
-  cpu_pct: number;
-  memory_pct: number;
-  error_rate_pct: number;
-  avg_response_ms: number;
+  db_connections: number | null;
+  redis_memory_mb: number | null;
+  cpu_pct: number | null;
+  memory_pct: number | null;
+  error_rate_pct: number | null;
+  avg_response_ms: number | null;
+  /** field → why it has no value. Present on every response. */
+  unmeasured?: Record<string, string>;
 }
 
 export interface SuperAdminUser {
