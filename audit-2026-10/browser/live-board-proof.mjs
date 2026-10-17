@@ -152,6 +152,10 @@ const targets = [
   { route: "/support",       test: "support-workspace",       first: "My tickets", ex: "/api/support/tickets" },
   { route: "/backtest",      test: "backtest-workspace",      first: "Run history", ex: "/api/backtesting/list" },
   { route: "/walk-forward",  test: "walk-forward-workspace",  first: "Walk-forward result", ex: "/api/backtesting/walk-forward/latest" },
+  { route: "/transparency",  test: "transparency-workspace",  first: "Decision counts", ex: "/api/transparency/stats" },
+  { route: "/observability", test: "observability-workspace", first: "Metrics", ex: "/api/observability/metrics" },
+  { route: "/tca",           test: "tca-workspace",           first: "Report", ex: "/api/tca/report" },
+  { route: "/copy-trading",  test: "copy-trading-workspace",  first: "Leaders", ex: "/api/leaderboard" },
   { route: "/privacy",       test: "privacy-workspace",       first: "This session", ex: "/api/auth/me" },
   { route: "/mobile",        test: "mobile-workspace",        first: "Pairing config", ex: "/api/mobile/config" },
 ];

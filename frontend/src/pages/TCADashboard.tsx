@@ -31,6 +31,8 @@ import { createChart, AreaSeries, LineSeries } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import { MetricCard } from '../components/MetricCard';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { useStore, selectUser } from '../store';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -434,6 +436,18 @@ const TCADashboard: React.FC = () => {
   const totalTrades   = stats?.n_trades                 ?? 0;
 
   // ── Render ────────────────────────────────────────────────────────────────
+  // The three reads behind the cost analysis: the report, the raw records and the statistics.
+  // Opening them here is the difference between a number and the transaction it came from.
+  const board = useLiveBoard({
+    id: 'tca',
+    title: 'Cost analysis board',
+    sources: [
+      { id: 'report', label: 'Report', endpoint: '/api/tca/report' },
+      { id: 'records', label: 'Records', endpoint: '/api/tca/records' },
+      { id: 'stats', label: 'Statistics', endpoint: '/api/tca/stats' },
+    ],
+  });
+
   return (
     <PageShell width="wide"
         title="Transaction Cost Analysis"
@@ -471,6 +485,7 @@ const TCADashboard: React.FC = () => {
         }
     >
 
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="tca-workspace" height={210} /></div>
       {/* Alert banner */}
       {alerts.length > 0 && (
         <div style={pg.alertBanner}>

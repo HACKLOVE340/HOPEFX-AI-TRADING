@@ -8,6 +8,8 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { copyTradingApi } from '../hooks/useApi';
@@ -271,6 +273,18 @@ const CopyTrading: React.FC = () => {
       ? `$${(allocation * (selectedLeader.fee / 100) / 12).toFixed(2)}`
       : 'Not published';
 
+  // The marketplace's two reads: the ranked leaders the browse tab lists, and the sessions this
+  // account is actually copying. A failed session read is not "not copying anything" — the board
+  // keeps the difference.
+  const board = useLiveBoard({
+    id: 'copy-trading',
+    title: 'Copy-trading board',
+    sources: [
+      { id: 'leaders', label: 'Leaders', endpoint: '/api/leaderboard' },
+      { id: 'sessions', label: 'Active sessions', endpoint: '/api/copy/active' },
+    ],
+  });
+
   return (
     <PageShell
       width="wide" title="Copy Trading Marketplace"
@@ -295,6 +309,7 @@ const CopyTrading: React.FC = () => {
     >
 
 
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="copy-trading-workspace" height={210} /></div>
       {/* ── Active Sessions Tab ── */}
       {activeTab === 'active' && (
         <div>

@@ -12,6 +12,8 @@
  * service and timing; a metric tile links to where that number is acted on.
  */
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { Link } from 'react-router-dom';
 import { Activity, ChevronDown, ExternalLink } from 'lucide-react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -91,6 +93,18 @@ const Observability: React.FC = () => {
     { label: 'Connections', value: formatTelemetryMetric(metrics, 'active_connections'), to: '/status', hint: 'live sockets' },
   ];
 
+  // The three telemetry reads behind the panels, openable where they are. The board holds the
+  // answers the page received; it never asks a second time.
+  const board = useLiveBoard({
+    id: 'observability',
+    title: 'Telemetry board',
+    sources: [
+      { id: 'metrics', label: 'Metrics', endpoint: '/api/observability/metrics' },
+      { id: 'services', label: 'Services', endpoint: '/api/observability/services' },
+      { id: 'alerts', label: 'Alerts', endpoint: '/api/observability/alerts' },
+    ],
+  });
+
   return (
     <PageShell
       title="Observability"
@@ -107,6 +121,7 @@ const Observability: React.FC = () => {
         { to: '/transparency', label: 'Transparency', hint: 'Decision-level audit behind the numbers', icon: Activity },
       ]}
     >
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="observability-workspace" height={210} /></div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
         <div role="group" aria-label="Filter alerts by severity" style={{ display: 'flex', gap: 6 }}>
           {SEV_FILTERS.map((f) => (

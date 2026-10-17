@@ -66,3 +66,8 @@ live-board-proof.mjs (third run) 48/48 checks passed (adds /backtest and /walk-f
                                         exchange sentence counts where it actually lives)
 
 176 checks, 0 failures across the twenty-four scripts.
+
+live-board-proof.mjs (fourth run)  64/64 checks passed (adds /transparency, /observability, /tca,
+                                        /copy-trading — fifteen routes in the sweep)
+
+192 checks, 0 failures across the twenty-four scripts.

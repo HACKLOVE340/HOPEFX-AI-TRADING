@@ -4149,3 +4149,20 @@ have been opened.
 `3/3 answered`, drill L5; `/walk-forward` ink 121 `1/1 answered` (refused 404), drill L5,
 `404 · 16 ms · 78 bytes`, URL unchanged on both. Full suite at this checkpoint: **4 846 tests ·
 4 819 passed · 0 failed · 27 skipped** (rc 0).
+
+### 0.67 2026-10-17 checkpoint (fifty-seventh) — four more operational pages
+
+`/transparency`, `/observability`, `/tca` and `/copy-trading` each read two or three endpoints on
+load and rendered the figures with no record behind them. All four now mount a `useLiveBoard` board
+from the bodies they already received — the decision counts, decisions and audit trail; metrics,
+services and alerts; the report, records and statistics; the leaders and the active copy sessions.
+
+The distinction the board adds is the one the pages could not make: `/tca` and `/copy-trading`
+answered with **2-byte** bodies (an empty array) on this deployment, so the screen shows zeros and an
+empty list. An empty array is now visibly an empty array, a refusal is a refusal, and a failed read
+is a failure with the ledger's sentence.
+
+**Proof.** `live-board-proof.mjs` **64/64** across **fifteen** routes — `/transparency` ink 233
+`3/3`, `/observability` ink 268 `3/3`, `/tca` ink 250 `3/3` (`200 · 107 ms · 2 bytes`),
+`/copy-trading` ink 148 `2/2` (`200 · 399 ms · 2 bytes`); each drills to **L5**, each stays on its
+route. Full suite for this checkpoint is recorded with the commit.

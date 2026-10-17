@@ -12,6 +12,8 @@
  */
 import { ScanSearch, ChevronDown, ExternalLink } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { Link } from 'react-router-dom';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { transparencyApi } from '../hooks/useApi';
@@ -93,6 +95,18 @@ const Transparency: React.FC = () => {
     { label: 'Wins / losses', value: stats?.wins != null || stats?.losses != null ? `${stats?.wins ?? 0} / ${stats?.losses ?? 0}` : '—' },
   ];
 
+  // The three reads behind this page, openable in place: the counts, the decisions and the audit
+  // trail. The board opens the bodies the page received — no second request.
+  const board = useLiveBoard({
+    id: 'transparency',
+    title: 'Transparency board',
+    sources: [
+      { id: 'stats', label: 'Decision counts', endpoint: '/api/transparency/stats' },
+      { id: 'decisions', label: 'Decisions', endpoint: '/api/transparency/decisions' },
+      { id: 'audit', label: 'Audit trail', endpoint: '/api/transparency/audit-log' },
+    ],
+  });
+
   return (
     <PageShell
       title="Transparency"
@@ -101,12 +115,14 @@ const Transparency: React.FC = () => {
       width="standard"
       actions={<button onClick={load} style={{ padding: '6px 14px', background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
       related={[
-        { to: '/intelligence', label: 'AI Intelligence', hint: 'The models behind these decisions, and how they score', icon: ScanSearch },
+        { to: '/intelligence', label: 'AI Intelligence'
+, hint: 'The models behind these decisions, and how they score', icon: ScanSearch },
         { to: '/performance', label: 'Performance', hint: 'What the decided trades actually returned', icon: ScanSearch },
         { to: '/status', label: 'System Status', hint: 'Platform health while these decisions were made', icon: ScanSearch },
       ]}
     >
 
+      <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="transparency-workspace" height={210} /></div>
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading decisions…</div>}
       {!loading && err && (
         <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
