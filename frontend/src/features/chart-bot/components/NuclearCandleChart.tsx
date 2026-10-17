@@ -153,6 +153,8 @@ const NuclearCandleChart = memo(() => {
   const bars          = useNuclearStore(selectActiveBars);
   // Primitive selections, not the object-returning selector: see `countsFromLengths`.
   const bars1mCount   = useNuclearStore(selectBarCount1m);
+  const feedReceived  = useNuclearStore((st) => st.feedReceived);
+  const price         = useNuclearStore((st) => st.price);
   const bars5mCount   = useNuclearStore(selectBarCount5m);
   const bars1hCount   = useNuclearStore(selectBarCount1h);
   const predPath      = useNuclearStore((s) => s.predictionPath);
@@ -372,8 +374,34 @@ const NuclearCandleChart = memo(() => {
         />
       </div>
 
-      {/* Chart canvas */}
-      <div ref={containerRef} style={s.canvas} />
+      {/* Chart canvas. With no candles and no price there is nothing to draw, and a bare black
+          rectangle reads as a quiet market. The overlay below says which of the two is missing;
+          it is only rendered when there is nothing underneath for it to bury. */}
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+        <div ref={containerRef} style={{ ...s.canvas, flex: 1 }} />
+        {bars1mCount + bars5mCount + bars1hCount === 0 && price === null && (
+          <div style={s.emptyOverlay} data-testid="chart-empty-state">
+            <div style={s.emptyCard}>
+              <div style={s.emptyTitle}>No candles</div>
+              <p style={s.emptyBody}>
+                The socket is up and has sent {feedReceived} status snapshot{feedReceived === 1 ? '' : 's'}
+                {' '}— severity, level, action — and no price or OHLCV. The chart stays empty rather than
+                drawing another source&rsquo;s numbers.
+              </p>
+              <button
+                type="button"
+                style={s.emptyAction}
+                onClick={() => {
+                  const el = document.querySelector('[data-testid="nuclear-workspace"]');
+                  if (el instanceof HTMLElement) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                Open the socket record
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Beside the chart, not over it. The legend and the alert overlay both
           sit on the canvas already; a third thing over it would bury two. */}
@@ -459,6 +487,30 @@ const s: Record<string, React.CSSProperties> = {
   },
   canvas: {
     flex: 1, minHeight: 0,
+  },
+  emptyOverlay: {
+    position: 'absolute', inset: 0, display: 'grid', placeItems: 'center',
+    padding: 16, pointerEvents: 'none',
+    // lightweight-charts paints its panes as absolutely-positioned canvases; without an explicit
+    // layer this card is in the DOM, measured, and still underneath them.
+    zIndex: 3,
+  },
+  emptyCard: {
+    maxWidth: 430, textAlign: 'center', pointerEvents: 'auto',
+    border: '1px solid var(--border)', borderRadius: 'var(--r-md)',
+    background: 'color-mix(in srgb, var(--surface) 92%, transparent)',
+    padding: '14px 16px',
+  },
+  emptyTitle: {
+    fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4,
+  },
+  emptyBody: {
+    margin: '0 0 10px', fontSize: 'var(--fs-label)', lineHeight: 1.5, color: 'var(--text-dim)',
+  },
+  emptyAction: {
+    padding: '5px 12px', borderRadius: 6, border: '1px solid var(--border)',
+    background: 'var(--surface)', color: 'var(--link)', fontSize: 'var(--fs-label)',
+    fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
   },
   nuclearZone: {
     position: 'absolute', inset: 0,

@@ -3807,3 +3807,41 @@ same duplicate-name reason. The 14 failures were already in the tree; the orders
 Proof after the change: `orders-workspace-proof.mjs` **6/6** (0 orders, 28 decisions, 8 refusals,
 walk to L6/6) and `replay-workspace-proof.mjs` **5/5** (2 sessions, create 2→3, delete 3→2). Build
 rc 0; tsc and eslint clean.
+
+### 0.57 2026-10-17 checkpoint (forty-seventh) — `/nuclear` names its two risk feeds, and the empty chart says so
+
+`/nuclear` was carrying two answers to one question. The strip said `GEOPOLITICAL RISK 0/100 ·
+NORMAL`; the right-hand panel said `GLOBAL RISK 100/100 · STRONGLY BULLISH`. The first was not even
+a gauge: with `gauge === null` the banner fell back to `severity × 10` and printed it under `/100`
+with nothing to distinguish it. The second came from `/api/news/geopolitical/assessment`. Neither
+said which feed it stood for.
+
+The page now opens on a board built from the same store the panels read plus the same assessment
+query (`queryKeys.geoAssessment()` — one request, two readers). Six records: supervisor, world
+monitor, gauge, socket, chart, protection. The walk `World monitor → Russia–Ukraine war → as
+recorded → risk` reaches the payload's own `100` at **L5/7**, in place. Between the two scores the
+board draws **no edge** and says why: no payload relates them, and it does not average them.
+
+The chart was the other visible hole. With the socket up and 8 status snapshots delivered — no
+price, no OHLCV — `NuclearCandleChart` drew a black rectangle. It now renders a card inside the
+chart area (`[data-testid="chart-empty-state"]`): how many snapshots arrived, that there is no price
+or OHLCV, and that the chart stays empty rather than drawing another source's numbers, with **Open
+the socket record** scrolling to the board. The card is only mounted when there are no candles and
+no price, so it never sits over a drawing.
+
+A layout defect was measured while placing it: `height: '100%'` on the dashboard inside an
+`overflow: auto` column with an auto height resolved the chart's wrapper to **8 729 px**, which put
+the card five screens below the fold. The wrapper is now a bounded flex column (`flex: 1;
+minHeight: 0; overflow: hidden` above the dashboard); the chart measures 722 px and the card is
+where the candles would be. The lesson is in the finding: a percentage height inside an auto-height
+parent is not a fit.
+
+The banner marks its own fallback: `GEOPOLITICAL RISK · DERIVED` and `≈0/100`, with a title saying
+it is `severity × 10`, not a gauge reading. A null gauge on the board is `—/100`, never `0`.
+
+**Proof.** `nuclear-workspace-proof.mjs` **6/6**: N1 ink 335 with the sentence naming both feeds and
+the gauge's absence; N2 L5/7 to `number · 100`; N3 the chart card; N4 no buy/sell/close/arm/release
+control on the board; N5 URL stays `/nuclear`; N6 board score equals the endpoint's. Tests **7** new
+(`a_nuclear_board_separates_two_risks.test.tsx`), plus four existing nuclear-adjacent suites: 49
+passed. tsc, eslint and build clean. Screenshots `live-evidence/nuclear-workspace.png` and
+`live-evidence/nuclear-empty-chart.png`.

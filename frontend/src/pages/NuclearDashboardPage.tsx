@@ -8,6 +8,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { BarChart3, Globe, Microscope, Newspaper, Radiation, Sparkles, Zap } from 'lucide-react';
 import { NuclearDashboard } from '../features/chart-bot';
+import { NuclearWorkspace } from '../components/system/NuclearWorkspace';
 import { PageShell } from '../components/system/PageShell';
 import { useNuclearStore } from '../features/chart-bot/store/nuclear-store';
 import { feedLine, transportLabel, type FeedState } from '../features/chart-bot/lib/nuclearProtocol';
@@ -132,9 +133,16 @@ const NuclearDashboardPage: React.FC = () => (
       { to: '/trade', label: 'Trading ticket', hint: 'Act on the signal', icon: Zap },
     ]}
   >
-    {/* Dashboard content */}
-    <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-      <NuclearDashboard />
+    {/* The board first: the two risk statements and the socket, as records. The dashboard keeps
+        its own scroller and a bounded height — a percentage height inside an auto-height parent
+        let the chart grow to 8 700 px (measured), which put its empty-state card far off screen. */}
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flexShrink: 0 }}>
+        <NuclearWorkspace height={360} />
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        <NuclearDashboard />
+      </div>
     </div>
   </PageShell>
 );

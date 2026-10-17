@@ -92,6 +92,11 @@ const NuclearGeopoliticalBanner = memo(({ onClickExplain }: Props) => {
 
   if (!nuclear && !gauge) return null;
 
+  // A fallback figure must say that it is one. With no gauge in the store this banner printed
+  // `severity × 10` under the label "GEOPOLITICAL RISK /100" with nothing to distinguish it from a
+  // published score — and the world-monitor panel beside it printed a different number from a
+  // different feed. `derived` travels with the figure instead of being lost in the fallback.
+  const derived = gauge === null;
   const gaugeScore = gauge?.score ?? severity * 10;
   const gaugeLabel = gauge?.label ?? severityLabel(severity);
 
@@ -133,8 +138,15 @@ const NuclearGeopoliticalBanner = memo(({ onClickExplain }: Props) => {
       {/* Center: gauge bar + matched terms */}
       <div style={s.centerSection}>
         <div style={s.gaugeRow}>
-          <span style={s.gaugeCaption}>GEOPOLITICAL RISK</span>
-          <span style={{ ...s.gaugeScore, color }}>{gaugeScore}/100</span>
+                    <span style={s.gaugeCaption}>
+            GEOPOLITICAL RISK{derived ? ' · DERIVED' : ''}
+          </span>
+          <span
+            style={{ ...s.gaugeScore, color }}
+            title={derived
+              ? 'No gauge was published. This figure is the supervisor severity × 10, not a gauge reading.'
+              : 'The gauge published by the supervisor socket.'}
+          >{derived ? '≈' : ''}{gaugeScore}/100</span>
         </div>
         <GaugeBar score={gaugeScore} color={color} />
         {nuclear && <TermPills nuclear={nuclear} />}
