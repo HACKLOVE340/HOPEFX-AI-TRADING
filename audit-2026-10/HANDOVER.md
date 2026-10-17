@@ -3631,3 +3631,46 @@ switching the board to full width and a two-column layout, **all eight plates pl
 
 **State.** Engine in **standby**; zero fills; win rate and Sharpe null by the engine's own note. Next:
 `/replay`, reconciled with issue #387 rather than duplicated.
+
+### 0.50 2026-10-17 checkpoint (forty-first) — the replay list was empty over a full payload, and the fix exposed the crash behind it
+
+`/replay` had two defects stacked on top of each other, and the second could not be seen until the
+first was fixed.
+
+**F-245 — an empty state that was not true.** Driving the page's own form answered `POST
+/api/replay/sessions` **200** (`replay_2_1792229036`) while the page still read *"No replay sessions —
+Create a session to replay historical market data"* and the board beside it said *"2 sessions"*. The
+query read `data.sessions`; the endpoint returns a **bare array**. `.sessions` was `undefined`, the
+page fell back to `[]`, and every record below it described an absence that did not exist. The query
+now accepts either shape, and one regression test pins the bare array.
+
+**F-246 — the crash the empty state had been hiding.** With rows finally able to render, the page
+threw `TypeError: Cannot read properties of undefined (reading 'slice')` and the ErrorBoundary
+replaced it with *"Something went wrong"* — which is why the proof could not find the board and why
+only the empty state had ever been seen. `SessionCard` printed `session.start_date.slice(0, 10)`, but
+the list payload has **no window fields**: its keys are `created_at, current_bar, current_price,
+equity, pnl, session_id, status, symbol, timeframe, total_bars`; `start_date`/`end_date` exist only on
+the detail payload. The card now prints **"window not in list payload"** and `—` for a non-finite
+P&L, and the detail-fed player above it shows the real window. Three tiers, each stating what it knows:
+list summary → detail → player.
+
+**The board.** Mounted above the create form: one scene, one plate per session, sized by the session's
+bar budget (`min(17, 7 + total_bars/120)`), tone by status. The no-bars copy was made honest in the
+same pass — *"no bar array in this payload · engine total 4345 bars"* — because the list summary
+carries a bar **count**, not bars, and the old wording let a trimmed payload read as an empty one. Walk:
+`Replay → Idle → XAUUSD · H1 → payload — arrays elided → symbol` — **L5/5** — ending on `string ·
+XAUUSD`. Step 1, Run 10, Play, Pause and Delete act from the session record with that session's id
+(the guard is an exact two-segment match, `sessionIdOf`); step and run invalidate the session list so
+the plate and the payload move together. The strip states the standing fact: *"practice only — no order
+reaches a broker"*.
+
+**Proof.** `replay-workspace-proof.mjs` **5/5** — R1 board and list agree on the payload (ink 168,
+label with the counts, empty state absent); R2 five levels to the payload symbol; R3 a session created
+through the page's own form appears in all three places (2 → 3); R4 Delete acts from the record and
+the payload returns to its baseline of 2; R5 the URL never leaves `/replay`. Screenshot
+`live-evidence/replay-workspace.png`. Tests: 24 across three files (8 + 11 + 5 new), tsc and eslint
+clean, build clean.
+
+**State.** Live sessions: 2, both XAUUSD H1 idle (`replay_1_1792229024` 4345 bars, 100 000 equity;
+`replay_2_1792229036`). Next: the remaining pages on the census list, each rebuilt as an operating
+surface rather than repaired text.

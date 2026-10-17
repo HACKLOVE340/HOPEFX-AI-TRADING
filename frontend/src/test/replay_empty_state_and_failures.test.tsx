@@ -57,6 +57,17 @@ describe('Replay keeps its existing work and failures on the page (F-35)', () =>
     expect(replayApi.createSession).not.toHaveBeenCalled();
   });
 
+  it('shows sessions from the bare array the endpoint returns (F-245)', async () => {
+    // The endpoint answers `[{...}]`; this page used to read `.sessions` off that array and show
+    // "No replay sessions" over two real sessions. The list must accept the shape the server sends.
+    replayApi.listSessions!.mockResolvedValue({ data: [session] });
+    renderPage();
+    expect(await screen.findByText('XAUUSD · H1')).toBeVisible();
+    expect(screen.getByText('4/100 bars')).toBeVisible();
+    expect(screen.queryByText('No replay sessions')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/replay');
+  });
+
   it('distinguishes an unreadable list from an empty one, and retries in place', async () => {
     replayApi.listSessions!.mockRejectedValueOnce({ response: { data: { detail: 'Replay store unavailable' } } });
     const user = userEvent.setup();

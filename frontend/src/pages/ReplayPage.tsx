@@ -36,7 +36,7 @@
  * Requires: enterprise plan
  */
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
@@ -44,6 +44,7 @@ import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
 import { ActionBanner } from '../components/ActionBanner';
+import { ReplayWorkspace } from '../components/system/ReplayWorkspace';
 import {
   AlertTriangle, BarChart3, Bot, Check, Gauge, NotebookPen, Pause, Play, Rewind, SkipForward, Square,
   TrendingUp, X,
@@ -166,6 +167,13 @@ function SessionCard({ session, selected, onClick }: {
   session: ReplaySession; selected: boolean; onClick: () => void;
 }) {
   const pct = session.total_bars > 0 ? (session.current_bar / session.total_bars) * 100 : 0;
+  // The list payload is a summary: it carries the cursor and the counts but not the session window.
+  // The card called `.slice` on those fields and took the whole page down once the list could
+  // actually render (F-245). State the absence instead — the player, fed by the detail payload,
+  // shows the window when the session is opened.
+  const start = typeof session.start_date === 'string' ? session.start_date.slice(0, 10) : null;
+  const end = typeof session.end_date === 'string' ? session.end_date.slice(0, 10) : null;
+  const pnl = typeof session.pnl === 'number' && Number.isFinite(session.pnl) ? session.pnl : null;
   return (
     <div onClick={onClick} style={{
       background: selected ? '#1a2744' : 'var(--raised)',
@@ -184,11 +192,11 @@ function SessionCard({ session, selected, onClick }: {
         <div style={{ height: '100%', width: `${pct}%`, background: 'var(--link)', borderRadius: 2 }} />
       </div>
       <div style={{ display: 'flex', gap: 12, fontSize: 'var(--fs-label)'}}>
-        <span style={{ color: session.pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
-          P&L: {Number.isFinite(session.pnl) ? `${session.pnl >= 0 ? '+' : ''}${session.pnl.toFixed(2)}` : '—'}
+        <span style={{ color: pnl === null ? 'var(--text-muted)' : pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
+          P&L: {pnl === null ? '—' : `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}`}
         </span>
         <span style={{ color: 'var(--text-muted)' }}>
-          {session.start_date.slice(0, 10)} → {session.end_date.slice(0, 10)}
+          {start && end ? `${start} → ${end}` : 'window not in list payload'}
         </span>
       </div>
     </div>
@@ -231,7 +239,13 @@ const ReplayPage: React.FC = () => {
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['replay-sessions'],
-    queryFn: () => replayApi.listSessions().then(r => r.data as { sessions: ReplaySession[] }),
+    // The endpoint answers with a bare array; this page read `.sessions` off it and concluded there
+    // were none, so every existing session was invisible behind a false empty state (F-245). Accept
+    // both shapes: the array the server sends, and the wrapper a proxy may add.
+    queryFn: async () => {
+      const raw = (await replayApi.listSessions()).data as ReplaySession[] | { sessions?: ReplaySession[] };
+      return { sessions: Array.isArray(raw) ? raw : raw?.sessions ?? [] };
+    },
   });
 
   const createMut = useMutation({
@@ -246,7 +260,10 @@ const ReplayPage: React.FC = () => {
   const stepMut = useMutation({
     mutationFn: (id: string) => replayApi.stepSession(id),
     onMutate: () => setBanner(null),
-    onSuccess: (res) => setSelected(res.data as ReplaySession),
+    onSuccess: (res) => {
+      setSelected(res.data as ReplaySession);
+      qc.invalidateQueries({ queryKey: ['replay-sessions'] });
+    },
     onError: (err: unknown) => {
       setBanner({ message: extractApiError(err, 'Failed to advance replay'), ok: false });
     },
@@ -255,7 +272,10 @@ const ReplayPage: React.FC = () => {
   const runMut = useMutation({
     mutationFn: ({ id, bars }: { id: string; bars: number }) => replayApi.runSession(id, bars),
     onMutate: () => setBanner(null),
-    onSuccess: (res) => setSelected(res.data as ReplaySession),
+    onSuccess: (res) => {
+      setSelected(res.data as ReplaySession);
+      qc.invalidateQueries({ queryKey: ['replay-sessions'] });
+    },
     onError: (err: unknown) => {
       setBanner({ message: extractApiError(err, 'Failed to run replay'), ok: false });
     },
@@ -367,6 +387,18 @@ const ReplayPage: React.FC = () => {
   }, [toggleAutoPlay, stepMut, stopAutoPlay, autoPlay, startAutoPlay]);
 
   const sessions = data?.sessions ?? [];
+  // The board must show the same session the player shows, including the moment right after a step
+  // (the mutation returns the fresh session before the list refetch lands).
+  const boardSessions = selected && !sessions.some((s) => s.session_id === selected.session_id)
+    ? [selected, ...sessions]
+    : sessions.map((s) => (s.session_id === selected?.session_id ? selected : s));
+  const replayActions = useMemo(() => ({
+    step: (id: string) => stepMut.mutate(id),
+    run: (id: string) => runMut.mutate({ id, bars: runBars }),
+    play: (id: string) => transportMut.mutate({ id, action: 'play' as const }),
+    pause: (id: string) => transportMut.mutate({ id, action: 'pause' as const }),
+    delete: (id: string) => deleteMut.mutate(id),
+  }), [stepMut, runMut, transportMut, deleteMut, runBars]);
 
   return (
     <PageShell width="wide"
@@ -400,6 +432,19 @@ const ReplayPage: React.FC = () => {
           </div>
         }
     >
+
+      {/* The sessions as records, above the cards: each opens in place and can be advanced. */}
+      <div style={{ marginBottom: 16 }}>
+        <ReplayWorkspace
+          sessions={boardSessions}
+          selectedId={selected?.session_id ?? null}
+          onSelect={(id) => {
+            const next = sessions.find((s) => s.session_id === id);
+            if (next) setSelected(next);
+          }}
+          actions={replayActions}
+        />
+      </div>
 
       {/* Create form */}
       {showCreate && (
