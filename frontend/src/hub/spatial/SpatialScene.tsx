@@ -167,10 +167,11 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // The backing store carries the resolution; the CSS box stays 100%×100% of the wrapper. Writing
+    // the measured width back onto the element made the wrapper measure the canvas, which made the
+    // canvas wider, which the wrapper measured again — three pages ran to 2.3 million pixels wide.
     canvas.width = Math.round(size.w * dpr);
     canvas.height = Math.round(size.h * dpr);
-    canvas.style.width = `${size.w}px`;
-    canvas.style.height = `${size.h}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
 
@@ -454,14 +455,14 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
   return (
     <div
       ref={wrapRef}
-      style={{ position: 'relative', height, border: '1px solid var(--border)', borderRadius: 'var(--r-md)', background: 'var(--surface)', overflow: 'hidden' }}
+      style={{ position: 'relative', width: '100%', minWidth: 0, height, border: '1px solid var(--border)', borderRadius: 'var(--r-md)', background: 'var(--surface)', overflow: 'hidden' }}
     >
       <canvas
         ref={canvasRef}
         role="application"
         aria-label={describe}
         tabIndex={0}
-        style={{ display: 'block', width: '100%', height: '100%', cursor: dragRef.current ? 'grabbing' : 'grab', touchAction: 'none' }}
+        style={{ position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', cursor: dragRef.current ? 'grabbing' : 'grab', touchAction: 'none' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

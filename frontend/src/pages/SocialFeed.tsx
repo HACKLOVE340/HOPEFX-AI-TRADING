@@ -4,7 +4,9 @@
  * reactions (thumbs up / thumbs down), comments, copy counts.
  */
 import { PageShell } from '../components/system/PageShell';
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { socialApi } from '../hooks/useApi';
 import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
@@ -39,6 +41,41 @@ interface Comment { comment_id: string; username: string; text: string; created_
 
 const PAGE_SIZE = 20;
 
+/** The signal board: the feed page and the answer that says whether this trader publishes. */
+export function signalBoardConfig({ feed, publishing, optedIn, loading, error, page, reload }: {
+  feed: unknown;
+  publishing: unknown;
+  optedIn: boolean | null;
+  loading: boolean;
+  error: string | null;
+  page: number;
+  reload: () => void;
+}): AutoBoardConfig {
+  return {
+    id: 'social',
+    title: 'Signal board',
+    sources: [
+      {
+        id: 'feed',
+        label: 'Feed',
+        endpoint: '/api/feed',
+        params: { page, limit: 20 },
+        state: loading ? 'loading' : error ? 'error' : 'ready',
+        error: error || null,
+        payload: feed,
+      },
+      {
+        id: 'publishing',
+        label: 'Publishing',
+        endpoint: '/api/feed/status/me',
+        state: optedIn === null ? 'loading' : 'ready',
+        payload: publishing ?? (optedIn === null ? null : { opted_in: optedIn }),
+      },
+    ],
+    reload,
+  };
+}
+
 const SocialFeed: React.FC = () => {
   const navigate = useNavigate();
   const user = useStore(s => s.user);
@@ -48,6 +85,9 @@ const SocialFeed: React.FC = () => {
   const [page, setPage]             = useState(1);
   const [hasMore, setHasMore]       = useState(true);
   const [optedIn, setOptedIn]       = useState<boolean|null>(null);
+  // The feed and opt-status answers exactly as the server sent them, so the board's numbers are the payload's.
+  const [feedAnswer, setFeedAnswer] = useState<unknown>(null);
+  const [optAnswer, setOptAnswer]   = useState<unknown>(null);
   const [optLoading, setOptLoading] = useState(false);
   const [expanded, setExpanded]     = useState<string|null>(null);
   const [comments, setComments]     = useState<Record<string, Comment[]>>({});
@@ -63,7 +103,7 @@ const SocialFeed: React.FC = () => {
     socialApi.optStatus()
       .then(r => {
         if (!mounted) return;
-        const d = r.data as {opted_in?: boolean}; setOptedIn(d.opted_in ?? false);
+        const d = r.data as {opted_in?: boolean}; setOptedIn(d.opted_in ?? false); setOptAnswer(r.data ?? null);
       })
       .catch(() => { if (mounted) setOptedIn(false); });
     return () => { mounted = false; };
@@ -74,6 +114,7 @@ const SocialFeed: React.FC = () => {
     try {
       const res = await socialApi.feed({ page: pg, limit: PAGE_SIZE });
       if (!mountedRef.current) return;
+      setFeedAnswer(res.data ?? null);
       const d = res.data as { signals?: FeedItem[]; items?: FeedItem[] } | FeedItem[];
       const fetched: FeedItem[] = Array.isArray(d) ? d : (d.signals ?? d.items ?? []);
       setItems(prev => replace ? fetched : [...prev, ...fetched]);
@@ -88,6 +129,11 @@ const SocialFeed: React.FC = () => {
   }, []);
 
   useEffect(() => { loadFeed(1, true); }, [loadFeed]);
+
+  const board = useMemo<AutoBoardConfig>(
+    () => signalBoardConfig({ feed: feedAnswer, publishing: optAnswer, optedIn, loading, error, page, reload: () => { void loadFeed(1, true); } }),
+    [feedAnswer, optAnswer, optedIn, loading, error, page, loadFeed],
+  );
 
   // WebSocket — inject new signals in real-time
   const wsToken = useStore(s => s.token);
@@ -206,6 +252,7 @@ const SocialFeed: React.FC = () => {
                           ? 'bg-[var(--raised)] text-[var(--gain)] ring-1 ring-inset ring-emerald-500/40 hover:bg-[var(--raised)]'
                           : 'text-slate-400 ring-1 ring-inset ring-[var(--border)] hover:bg-[var(--surface-hover)] hover:text-slate-200'}`}
           >
+
             {optLoading
               ? 'Saving…'
               : optedIn
@@ -214,6 +261,8 @@ const SocialFeed: React.FC = () => {
           </button>
         }
     >
+
+      <PayloadWorkspace config={board} testId="signals-workspace" height={250} />
 
       {/* Symbol filters */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>

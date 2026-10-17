@@ -12,7 +12,9 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useState, useCallback } from 'react';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
+import React, { useState, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { RelatedPages } from '../components';
@@ -238,6 +240,36 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+/** The research board: the notebook list and the template catalogue, both already fetched here. */
+export function researchBoardConfig({ notebooks, notebooksLoading, templates }: {
+  notebooks?: { notebooks: Notebook[]; total?: number } | null;
+  notebooksLoading: boolean;
+  templates?: { templates: Template[] } | null;
+}): AutoBoardConfig {
+  return {
+    id: 'research',
+    title: 'Research board',
+    sources: [
+      {
+        id: 'notebooks',
+        label: 'Notebooks',
+        endpoint: '/api/research/notebooks',
+        state: notebooksLoading ? 'loading' : notebooks ? 'ready' : 'error',
+        error: notebooks ? null : 'the notebook list did not answer',
+        payload: notebooks,
+        note: notebooks ? `${notebooks.total ?? notebooks.notebooks?.length ?? 0} notebooks` : null,
+      },
+      {
+        id: 'templates',
+        label: 'Templates',
+        endpoint: '/api/research/templates',
+        state: templates ? 'ready' : 'loading',
+        payload: templates,
+      },
+    ],
+  };
+}
+
 const ResearchPage: React.FC = () => {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -256,6 +288,11 @@ const ResearchPage: React.FC = () => {
     queryKey: ['research-templates'],
     queryFn: () => researchApi.getTemplates().then(r => r.data as { templates: Template[] }),
   });
+
+  const board = useMemo<AutoBoardConfig>(
+    () => researchBoardConfig({ notebooks: nbData, notebooksLoading: nbLoading, templates: tplData }),
+    [nbData, nbLoading, tplData],
+  );
 
   const createMut = useMutation({
     mutationFn: (body: { title: string; template: string; symbol: string; timeframe: string; description: string }) =>
@@ -293,6 +330,9 @@ const ResearchPage: React.FC = () => {
           + New Notebook
         </button></>}
     >
+
+      <PayloadWorkspace config={board} testId="research-workspace" height={260} />
+
       {/* Header */}
 
 

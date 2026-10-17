@@ -187,11 +187,20 @@ export function exchanges(): readonly Exchange[] {
   return ledger.map((entry) => ({ ...entry }));
 }
 
-/** The most recent exchange whose path starts with `prefix`, or null when none was made. */
-export function latestExchange(prefix: string): Exchange | null {
+/**
+ * The most recent exchange whose path starts with `prefix`, or null when none was made.
+ *
+ * `match` exists because a path is not unique to one read. A board that is still waiting has no
+ * answer to attribute, and one that failed must not borrow an earlier success from another page —
+ * so the caller narrows by outcome, and a source with no candidate gets the refusal node instead
+ * of a true-looking one.
+ */
+export function latestExchange(prefix: string, match?: (exchange: Exchange) => boolean): Exchange | null {
   for (let i = ledger.length - 1; i >= 0; i -= 1) {
     const entry = ledger[i];
-    if (entry && entry.path.startsWith(prefix)) return { ...entry };
+    if (!entry || !entry.path.startsWith(prefix)) continue;
+    if (match && !match(entry)) continue;
+    return { ...entry };
   }
   return null;
 }

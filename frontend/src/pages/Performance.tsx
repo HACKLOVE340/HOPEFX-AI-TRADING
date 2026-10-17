@@ -9,7 +9,9 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useState, useCallback } from 'react';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
+import React, { useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { performanceApi, tradingApi } from '../hooks/useApi';
@@ -289,6 +291,71 @@ const BENCHMARKS: Record<string, number> = {
   'BTC':     42.0,
 };
 
+/** One query, as the board reads it — the four TanStack results the page already owns. */
+export interface BoardQuery<T> {
+  data: T | undefined;
+  isLoading: boolean;
+  isError: boolean;
+}
+
+function boardState<T>(q: BoardQuery<T>): AutoBoardConfig['sources'][number]['state'] {
+  if (q.data !== undefined) return 'ready';
+  if (q.isLoading) return 'loading';
+  if (q.isError) return 'error';
+  // A read this tab has not made yet: no answer, and the board says so instead of inventing one.
+  return 'loading';
+}
+
+/** The performance board. A read the page defers to another tab carries a note explaining the gap. */
+export function performanceBoardConfig({ summary, equity, trades, weekly }: {
+  summary: BoardQuery<unknown>;
+  equity: BoardQuery<unknown>;
+  trades: BoardQuery<unknown>;
+  weekly: BoardQuery<unknown>;
+}): AutoBoardConfig {
+  return {
+    id: 'performance',
+    title: 'Performance board',
+    sources: [
+      {
+        id: 'summary',
+        label: 'Summary',
+        endpoint: '/api/performance/summary',
+        state: boardState(summary),
+        error: summary.isError ? 'the summary read did not answer' : null,
+        payload: summary.data,
+      },
+      {
+        id: 'equity',
+        label: 'Equity curve',
+        endpoint: '/api/performance/equity-curve',
+        state: boardState(equity),
+        error: equity.isError ? 'the equity-curve read did not answer' : null,
+        payload: equity.data,
+      },
+      {
+        id: 'trades',
+        label: 'Trades',
+        endpoint: '/api/trading/trades',
+        params: { limit: 200 },
+        state: boardState(trades),
+        error: trades.isError ? 'the trade list did not answer' : null,
+        payload: trades.data,
+        note: trades.data ? null : 'read when the overview or trades tab opens',
+      },
+      {
+        id: 'weekly',
+        label: 'This week',
+        endpoint: '/api/performance/account/weekly',
+        state: boardState(weekly),
+        error: weekly.isError ? 'the weekly read did not answer' : null,
+        payload: weekly.data,
+        note: weekly.data ? null : 'read when the weekly tab opens',
+      },
+    ],
+  };
+}
+
 const Performance: React.FC = () => {
   const userId = useStore((state) => state.user?.id);
   const [tab, setTab]       = useState<Tab>('overview');
@@ -335,6 +402,11 @@ const Performance: React.FC = () => {
     staleTime: 10 * 60_000,
     enabled: tab === 'weekly',
   });
+
+  const board = useMemo<AutoBoardConfig>(
+    () => performanceBoardConfig({ summary: publicQ, equity: equityQ, trades: tradesQ, weekly: weeklyQ }),
+    [publicQ, equityQ, tradesQ, weeklyQ],
+  );
 
   const [tradeSide, setTradeSide]   = useState('');
   const [tradeFrom, setTradeFrom]   = useState('');
@@ -423,6 +495,7 @@ const Performance: React.FC = () => {
                               focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset
                               ${period === p ? 'bg-accent-soft text-[var(--link)]' : 'text-slate-600 hover:text-slate-300'}`}
                 >
+
                   {p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
               ))}
@@ -452,6 +525,8 @@ const Performance: React.FC = () => {
           { to: '/risk-calculator', label: 'Risk calculator', hint: 'Size the next trade',                    icon: Shield },
         ]}
     >
+
+      <PayloadWorkspace config={board} testId="performance-workspace" height={280} />
 
 
       {/* ── Overview ──────────────────────────────────────────────────────── */}

@@ -12,7 +12,7 @@
  *           PATCH /api/journal/trades/{id}
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { journalApi } from '../hooks/useApi';
 import { useDataFreshness } from '../hooks/useDataFreshness';
@@ -22,6 +22,8 @@ import { EmptyState } from '../components/EmptyState';
 import { AlertTriangle, BookOpen, Brain, CalendarDays, Download, LineChart, NotebookPen, Repeat, Shield, Target, TrendingUp, Zap } from 'lucide-react';
 import { extractApiError, fmtPnl } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -110,6 +112,48 @@ function normalizeEntry(e: JournalEntry): JournalEntry {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
+/** The journal board, built from the answers the page already holds. Exported so the contract is
+ *  testable without a browser: three reads, each one of them a door to the exchange behind it. */
+export function journalBoardConfig({ trades, stats, mistakes, loading, filterTag, reload }: {
+  trades: JournalEntry[];
+  stats: JournalStats | null;
+  mistakes: JournalEntry[];
+  loading: boolean;
+  filterTag: string;
+  reload: () => void;
+}): AutoBoardConfig {
+  return {
+    id: 'journal',
+    title: 'Journal board',
+    sources: [
+      {
+        id: 'trades',
+        label: 'Trades',
+        endpoint: '/api/journal/trades',
+        params: filterTag ? { tag: filterTag } : undefined,
+        state: loading ? 'loading' : 'ready',
+        payload: trades,
+      },
+      {
+        id: 'stats',
+        label: 'Statistics',
+        endpoint: '/api/journal/stats',
+        state: stats ? 'ready' : loading ? 'loading' : 'error',
+        error: stats ? null : 'the statistics read did not answer',
+        payload: stats ?? undefined,
+      },
+      {
+        id: 'mistakes',
+        label: 'Mistakes',
+        endpoint: '/api/journal/mistakes',
+        state: loading ? 'loading' : 'ready',
+        payload: mistakes,
+      },
+    ],
+    reload,
+  };
+}
+
 const TradeJournal: React.FC = () => {
   const navigate = useNavigate();
   const [tab, setTab]             = useState<Tab>('trades');
@@ -173,6 +217,11 @@ const TradeJournal: React.FC = () => {
   }, [filterTag, freshness]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const board = useMemo<AutoBoardConfig>(
+    () => journalBoardConfig({ trades, stats, mistakes, loading, filterTag, reload: () => { void fetchAll(); } }),
+    [trades, stats, mistakes, loading, filterTag, fetchAll],
+  );
 
   const startEdit = (entry: JournalEntry) => {
     setEditing(entry.trade_id);
@@ -264,12 +313,15 @@ const TradeJournal: React.FC = () => {
                          disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none
                          focus-visible:ring-2 focus-visible:ring-sky-500"
             >
+
               <Download size={14} strokeWidth={1.75} aria-hidden />
               {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
           </>
         }
     >
+
+      <PayloadWorkspace config={board} testId="journal-workspace" height={280} />
 
       {extraErr && (tab === 'emotions' || tab === 'weekly') && (
         <p role="alert" className="mx-4 mt-4 rounded-lg bg-red-500/10 px-3 py-2 text-[12.5px]

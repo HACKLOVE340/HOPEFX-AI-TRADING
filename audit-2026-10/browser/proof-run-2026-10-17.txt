@@ -23,8 +23,12 @@ control-room-proof.mjs             5/5  checks passed (run after that pass, same
 nuclear-workspace-proof.mjs        6/6  checks passed (run on its own, after the chart repair)
 correlation-workspace-proof.mjs    6/6  checks passed (run after the 2026-10-17 rebuild)
 auto-board-proof.mjs               8/8  checks passed (/geopolitical + /calendar, exchange ledger)
+five-board-proof.mjs               12/12 checks passed (/journal, /research, /performance, /news, /signals)
+                                        · re-run after the F-256 provenance narrowing
+auto-board-proof.mjs (re-run)      8/8  checks passed (unchanged sources, narrowed exchange lookup)
 
-108 checks, 0 failures across the twenty scripts. Screenshots for the last six are in /home/user/live-evidence/.
+120 checks, 0 failures across the twenty-one scripts. Screenshots for the new five are in
+/home/user/live-evidence/ ({journal,research,performance,news,signals}-workspace.png). Screenshots for the last six are in /home/user/live-evidence/.
 The run followed the SpatialScene annotation-budget change (twelve plates on a wide canvas kept
 only ten names), which is why the four scene-dependent boards — wallet, P&L, console, replay —
 were re-run in the same pass rather than trusted from their original commits.

@@ -72,6 +72,18 @@ function groupWeight(value: unknown): number {
 
 const sourcePrefix = (config: AutoBoardConfig, source: AutoSource): string => `auto:${config.id}:${source.id}`;
 
+/**
+ * The exchange this source may claim. A path is not unique to one read: the same endpoint was
+ * called by another page, earlier. So the claim is narrowed by the state the page is in — a ready
+ * source owns the last success, a failed one owns the last failure, and a source still waiting owns
+ * nothing at all, because no answer has arrived to attribute.
+ */
+function exchangeFor(source: AutoSource) {
+  if (source.state === 'ready') return latestExchange(source.endpoint, (e) => e.ok);
+  if (source.state === 'error') return latestExchange(source.endpoint, (e) => !e.ok);
+  return null;
+}
+
 export function sceneFromAuto(config: AutoBoardConfig): { nodes: readonly SpatialNode[]; edges: readonly SpatialEdge[] } {
   const nodes: SpatialNode[] = [];
   const edges: SpatialEdge[] = [];
@@ -81,7 +93,7 @@ export function sceneFromAuto(config: AutoBoardConfig): { nodes: readonly Spatia
     const t = count === 1 ? 0.5 : index / (count - 1);
     const hubX = -2.4 + t * 4.8;
     const prefix = sourcePrefix(config, source);
-    const exchange = latestExchange(source.endpoint);
+    const exchange = exchangeFor(source);
     const groups = groupsOf(source.payload);
 
     nodes.push({
@@ -141,7 +153,7 @@ export function sceneFromAuto(config: AutoBoardConfig): { nodes: readonly Spatia
 
 function sourceNode(config: AutoBoardConfig, source: AutoSource): DrillNode {
   const prefix = sourcePrefix(config, source);
-  const exchange = latestExchange(source.endpoint);
+  const exchange = exchangeFor(source);
   const params = source.params ? Object.entries(source.params) : [];
   const groups = groupsOf(source.payload);
   const error = source.error ?? null;
@@ -196,6 +208,7 @@ function sourceNode(config: AutoBoardConfig, source: AutoSource): DrillNode {
       { key: 'bytes', label: 'bytes', value: exchange?.bytes ?? null, mono: true },
       { key: 'request_id', label: 'request id', value: exchange?.requestId ?? null, mono: true },
       { key: 'error', label: 'error', value: error, tone: 'bad' },
+      { key: 'note', label: 'note', value: source.note ?? null, mono: false },
     ],
     children: [exchangeNode, payloadNode, ...groups.map(([key, value]) => groupNode(prefix, key, value, source.state === 'ready'))],
   };
@@ -257,7 +270,7 @@ export function drillFromAuto(config: AutoBoardConfig): DrillNode {
 
 export function describeAuto(config: AutoBoardConfig): string {
   const parts = config.sources.map((source) => {
-    const exchange = latestExchange(source.endpoint);
+    const exchange = exchangeFor(source);
     if (source.state === 'error') return `${source.label} failed`;
     if (source.state === 'loading') return `${source.label} reading`;
     return `${source.label} ${shapeSentence(source.payload)}${exchange?.status ? ` (${exchange.status}, ${exchange.durationMs} ms)` : ''}`;

@@ -3930,3 +3930,44 @@ Two routes mounted in this pass, both previously un-rebuilt:
 (`the_exchange_ledger_gives_every_board_depth.test.tsx`). Full suite **4 775 · 4 748 passed ·
 0 failed · 27 skipped**. tsc, eslint, build clean. Screenshots
 `live-evidence/geopolitical-workspace.png`, `live-evidence/calendar-workspace.png`.
+
+### 0.60 2026-10-17 checkpoint (fiftieth) — five more surfaces, and two lies the new boards told
+
+**Five routes mounted on the generic mechanism**: **`/journal`** (trades · statistics · mistakes),
+**`/research`** (notebooks · templates), **`/performance`** (summary · equity curve · trades · the
+week), **`/news`** (sentiment · feed) and **`/signals`** (feed page · publishing status). Each is
+built by an exported pure function so the contract is testable without a browser: `journalBoardConfig`,
+`researchBoardConfig`, `performanceBoardConfig`, `newsBoardConfig` and `signalBoardConfig`.
+
+**F-255 — a workspace is not an action.** The first mounting matched a line of whitespace and put
+`<PayloadWorkspace>` inside `PageShell`'s `actions={<><button …>` prop: the board became a child of a
+`BUTTON`, **39 063 379 px** wide with a **2 343 807 px** canvas, clipped by `overflow:hidden`, and
+painted nothing. The header still said `3/3 answered`, so every text assertion passed. The board is
+now inserted after the shell's **opening tag** (found by scanning for the first `>` at brace depth
+0), and `SpatialScene` no longer lets a canvas measure itself: the canvas is absolutely placed inside
+a `width:100%; min-width:0` wrapper, and the draw effect stops writing pixel sizes onto the element.
+As a side effect the old `canvas.style.width = size.w + 'px'` feedback loop — the wrapper measured the
+canvas the canvas had just widened — is gone by construction.
+
+**F-256 — provenance may not borrow.** `/performance` defers the weekly read to its weekly tab, so on
+the overview that source is `loading` with no data; its record nevertheless showed
+`http status 200 · duration 2822 · bytes 155 · request id 62cb5e26…` and a `GET
+/api/performance/account/weekly` node, because `latestExchange` matched on path alone and another
+page had called that path earlier. `latestExchange(prefix, match?)` now narrows by outcome, and
+`autoScene.exchangeFor` applies one rule: **ready** may claim the last success, **error** the last
+failure, **loading** nothing. A deferred door says *“still reading”* and carries its reason as a
+field (`read when the weekly tab opens`) instead of a body it never received.
+
+**Proof.** `five-board-proof.mjs` **12/12** — J1 ink 317, `3/3 answered`; J2 **L5/6** on `win_rate 0`;
+J3 exchange `200 · 172 ms · 135 bytes`; R1 ink 247 `2/2`; R2 **L7/8** on *“Strategy Development
+Templ…”*; P1 `3/4` with the deferred week named; P2 **L6/6** on `100000`; N1 ink 324 `2/2`; N2
+**L5/6** on `overall_score 0`; S1 ink 322 `2/2`; S2 **L5/6** on `opted_in false`; X1 URL unchanged.
+`auto-board-proof.mjs` re-run **8/8** after the provenance change. Tests **20** new
+(`five_boards_read_the_answer_the_page_holds.test.tsx`). Full suite **4 795 · 4 768 passed ·
+0 failed · 27 skipped**. tsc, eslint, build clean. Screenshots
+`live-evidence/{journal,research,performance,news,signals}-workspace.png`, `live-evidence/five-board.json`.
+
+Still open: F-41, F-37, F-35, WP-07 and the remaining un-rebuilt high-count routes
+(`/this-page-does-not-exist` 7/1/8, `/upgrade` & `/pricing` 6/1/8, `/landing` & `/` 6/0/8,
+`/mobile` 5/2/7, `/login` 5/2/8, `/register` 4/2/7, `/2fa-setup` 4/3/8, `/privacy` 4/1/5,
+`/checkout` 4/1/7).

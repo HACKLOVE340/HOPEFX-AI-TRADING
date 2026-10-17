@@ -7,7 +7,9 @@
  */
 import { Newspaper, Radiation } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { newsApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 
@@ -25,9 +27,42 @@ const SENT_COLOR: Record<string, string> = {
 };
 const IMPACT_COLOR: Record<string, string> = { high: 'var(--loss)', medium: 'var(--warn)', low: 'var(--text-muted)' };
 
+/** The news board: the sentiment score and the feed, both already fetched by the page. */
+export function newsBoardConfig({ sentiment, feed, loading, error }: {
+  sentiment: Sentiment | null;
+  feed: unknown;
+  loading: boolean;
+  error: string;
+}): AutoBoardConfig {
+  return {
+    id: 'news',
+    title: 'News board',
+    sources: [
+      {
+        id: 'sentiment',
+        label: 'Sentiment',
+        endpoint: '/api/sentiment/latest',
+        state: sentiment ? 'ready' : loading ? 'loading' : 'error',
+        error: sentiment || loading ? null : (error || 'the sentiment read did not answer'),
+        payload: sentiment,
+      },
+      {
+        id: 'feed',
+        label: 'Feed',
+        endpoint: '/api/news/feed',
+        params: { limit: 50 },
+        state: loading ? 'loading' : 'ready',
+        payload: feed,
+      },
+    ],
+  };
+}
+
 const NewsSentiment: React.FC = () => {
   const [sentiment, setSentiment] = useState<Sentiment | null>(null);
   const [articles, setArticles] = useState<Article[]>([]);
+  // The answer exactly as the server sent it — the board must not present a shape this page invented.
+  const [feed, setFeed] = useState<unknown>(null);
   const [expanded, setExpanded] = useState<string | number | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -38,7 +73,7 @@ const NewsSentiment: React.FC = () => {
     const [s, f] = await Promise.allSettled([newsApi.sentimentLatest(), newsApi.feed({ limit: 50 })]);
     if (!mountedRef.current) return;
     if (s.status === 'fulfilled') setSentiment(s.value.data ?? null);
-    if (f.status === 'fulfilled') setArticles(f.value.data?.articles ?? []);
+    if (f.status === 'fulfilled') { setArticles(f.value.data?.articles ?? []); setFeed(f.value.data ?? null); }
     if (s.status === 'rejected' && f.status === 'rejected') {
       setErr(extractApiError(f.reason, 'Failed to load news & sentiment.'));
     }
@@ -51,6 +86,11 @@ const NewsSentiment: React.FC = () => {
     const id = window.setInterval(load, 60000);
     return () => { mountedRef.current = false; window.clearInterval(id); };
   }, [load]);
+
+  const board = useMemo<AutoBoardConfig>(
+    () => newsBoardConfig({ sentiment, feed, loading, error: err }),
+    [sentiment, feed, loading, err],
+  );
 
   const tiles = [
     { label: 'Sentiment', value: Number.isFinite(sentiment?.overall_score) ? (sentiment!.overall_score as number).toFixed(1) : '—' },
@@ -67,6 +107,9 @@ const NewsSentiment: React.FC = () => {
       width="standard"
       actions={<button onClick={load} style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
     >
+
+      <PayloadWorkspace config={board} testId="news-workspace" height={250} />
+
 
       {sentiment?.nuclear_alert && (
         <div style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16, fontWeight: 600 }}>
