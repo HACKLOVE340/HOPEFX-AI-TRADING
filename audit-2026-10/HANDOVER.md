@@ -3738,3 +3738,30 @@ browser proofs were run one after another against the same served bundle at `006
 `audit-2026-10/browser/proof-run-2026-10-17.txt` so the claim can be checked rather than taken on
 trust. This is a verification pass, not a new finding: no register row changes, and the open rows
 remain the seven the register lists (F-35, F-41, F-36, F-40, F-37, F-79, F-208's aggregate).
+
+### 0.55 2026-10-17 checkpoint (forty-fifth) — the control room states the gate
+
+`/master-control` is where a superadmin lands, and it is the page whose sections can halt the engine.
+It could not answer the first question an operator asks — *is this armed?* — beyond a red badge. The
+gate's own payload was explicit: `allowed:false` with nine checks, four passing and five failing,
+each with a sentence. The board now opens on that refusal: gate at the centre, engine, kill switch,
+accounts, alerting, brokers and flags around it.
+
+**Depth.** `Master control → Live-trading gate → as recorded → checks → oos_accuracy → message` is
+**L6/6**, ending on *"OOS accuracy 0.573 < threshold 0.600 (n=2016). Retrain: …"*; the paper clock's
+`0.0/30 days` and the missing-model refusal sit on the same level list. An alerting endpoint that
+cannot measure is `measured:false` with its reason, never a zero.
+
+**Read-only by construction.** Nothing on the board arms, releases or fires: the records state, and
+each action opens its section **on this page** (`?section=trading-engine`, pathname unchanged). No
+edge is drawn — the payload records no delegation, and the gate's `checks` object is containment.
+Root record says `relations drawn 0`.
+
+**Proof.** `control-room-proof.mjs` **5/5** — ink 320; label *"live-trading gate refused · 5/9,
+engine standby in paper mode, kill switch clear, 3 accounts"*; the gate record at L2 with `allowed
+no` and the paper-clock sentence; six levels to the OOS text; the action opens Trading Engine in
+place; the URL never leaves `/master-control`. Tests **5** new; tsc and eslint clean; build clean.
+Screenshot `live-evidence/control-room.png`.
+
+With it, today's browser run is **17 proofs, 88 checks, 0 failures** (the sixteen-proof artifact now
+names this one as the seventeenth).

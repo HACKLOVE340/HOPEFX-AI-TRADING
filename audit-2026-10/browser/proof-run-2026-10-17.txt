@@ -18,8 +18,9 @@ pnl-workspace-proof.mjs            6/6  checks passed
 replay-workspace-proof.mjs         5/5  checks passed
 settings-workspace-proof.mjs       5/5  checks passed
 superadmin-in-place-proof.mjs      4/4  checks passed
+control-room-proof.mjs             5/5  checks passed (run after that pass, same bundle)
 
-83 checks, 0 failures. Screenshots for the last six are in /home/user/live-evidence/.
+88 checks, 0 failures. Screenshots for the last six are in /home/user/live-evidence/.
 The run followed the SpatialScene annotation-budget change (twelve plates on a wide canvas kept
 only ten names), which is why the four scene-dependent boards — wallet, P&L, console, replay —
 were re-run in the same pass rather than trusted from their original commits.

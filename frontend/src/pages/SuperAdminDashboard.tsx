@@ -19,6 +19,7 @@ import { extractApiError } from '../lib/utils';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { PageShell } from '../components/system/PageShell';
+import { ControlRoomWorkspace } from '../components/system/ControlRoomWorkspace';
 
 const OverviewSection        = lazy(() => import('./superadmin/OverviewSection'));
 const UsersSection           = lazy(() => import('./superadmin/UsersSection'));
@@ -564,6 +565,8 @@ const SuperAdminDashboard: React.FC = () => {
                 </div>
               )}
             </div>
+
+            <ControlRoomWorkspace onOpenSection={(section) => setActiveTab(section as SuperAdminTab)} />
 
             {/* Desktop layout: sidebar + content */}
             <div className="flex gap-5 items-start">
