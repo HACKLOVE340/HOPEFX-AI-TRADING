@@ -5,6 +5,7 @@
  */
 
 import React, { useState, Suspense, lazy, Component, useEffect, useCallback, useRef } from 'react';
+import { engineModeClaim, type ClaimTone } from '../lib/feedClaims';
 import { AlertTriangle, Banknote, BarChart3, Bell, BookOpen, Brain, Building2, CircleDot, ClipboardList, Flag, Globe, Landmark, Laptop, Link2, Lock, LockOpen, Microscope, OctagonAlert, OctagonX, Play, Plug, RefreshCw, Scale, Search, Settings, Shield, Stethoscope, Tag, TrendingUp, Users, Wrench, Zap } from 'lucide-react';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
@@ -192,6 +193,13 @@ const SectionFallback: React.FC = () => (
     <span className="text-sm">Loading section…</span>
   </div>
 );
+const MODE_TOKENS: Record<ClaimTone, string> = {
+  ok: 'var(--gain)',
+  warn: 'var(--warn)',
+  danger: 'var(--loss)',
+  muted: 'var(--text-faint)',
+};
+
 interface EngineHealth {
   running: boolean; kill_switch_active: boolean;
   mode: string; positions_open: number; heartbeat_ok: boolean;
@@ -207,10 +215,25 @@ interface EngineHealth {
  */
 function useEngineHealth(): {
   health: EngineHealth | null; error: string; okAt: number | null; refresh: () => Promise<void>;
+  modeClaim: ReturnType<typeof engineModeClaim>;
 } {
   const [health, setHealth] = useState<EngineHealth | null>(null);
   const [error, setError] = useState('');
   const [okAt, setOkAt] = useState<number | null>(null);
+
+  // One rule for the header's claim about the engine: its own reported mode, aged by the
+  // read that produced it. Unconfirmed is a state, not a shade of green.
+  const [claimNow, setClaimNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setClaimNow(Date.now()), 15_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const modeClaim = engineModeClaim({
+    mode: health?.mode ?? null,
+    readAt: okAt ?? 0,
+    now: claimNow,
+    failed: Boolean(error),
+  });
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const fetchHealth = useCallback(async () => {
@@ -232,7 +255,7 @@ function useEngineHealth(): {
     document.addEventListener('visibilitychange', onVis);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [fetchHealth]);
-  return { health, error, okAt, refresh: fetchHealth };
+  return { health, error, okAt, refresh: fetchHealth, modeClaim };
 }
 const SuperAdminDashboard: React.FC = () => {
   const user = useStore(selectUser);
@@ -271,6 +294,7 @@ const SuperAdminDashboard: React.FC = () => {
     error: engineHealthErr,
     okAt: engineHealthOkAt,
     refresh: refreshEngineHealth,
+    modeClaim,
   } = useEngineHealth();
   // "Confirmed" means the most recent poll succeeded. Anything else is unknown,
   // not "off".
@@ -497,9 +521,22 @@ const SuperAdminDashboard: React.FC = () => {
                       <Spinner size={10} /> engine…
                     </div>
                   )}
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--raised)] border border-[var(--gain)]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--gain)] animate-pulse" />
-                    <span className="text-[var(--gain)] text-2xs font-bold">LIVE</span>
+                  {/* The pill states the engine's own reported mode, from the same read as
+                      the badge beside it — it used to be a literal `LIVE` with a pulsing dot,
+                      which said "live" even while that badge said "never reached". */}
+                  <div
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--raised)] border"
+                    style={{ borderColor: MODE_TOKENS[modeClaim.tone] }}
+                    role="status"
+                    title={modeClaim.title}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ background: MODE_TOKENS[modeClaim.tone] }}
+                    />
+                    <span className="text-2xs font-bold" style={{ color: MODE_TOKENS[modeClaim.tone] }}>
+                      {modeClaim.label}
+                    </span>
                   </div>
                 </div>
               </div>

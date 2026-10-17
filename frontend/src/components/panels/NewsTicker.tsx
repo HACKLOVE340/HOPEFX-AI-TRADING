@@ -4,8 +4,9 @@
  * Shows the latest headlines with sentiment color-coding.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../store';
+import { newsTickerState } from '../../lib/feedClaims';
 
 interface NewsItem {
   id?: string;
@@ -34,11 +35,39 @@ const sentimentLabel = (s: number | string | undefined): string => {
   return '◆';
 };
 
+const TONE: Record<'ok' | 'warn' | 'danger' | 'muted', string> = {
+  ok: 'var(--bull)',
+  warn: 'var(--warn)',
+  danger: 'var(--loss)',
+  muted: 'var(--text-faint)',
+};
+
 export function NewsTicker() {
   const newsItems = useStore((s) => s.newsItems ?? []) as NewsItem[];
+  // Primitive selectors: an object-returning selector is a new object per read, which React
+  // refuses to apply (measured on /nuclear: ten controls became two).
+  const wsStatus  = useStore((s) => s.wsStatus);
+  const [now, setNow] = useState(() => Date.now());
   const [paused, setPaused]   = useState(false);
   const [expanded, setExpanded] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
+
+  // The label ages itself; the ticker is not re-rendered by a clock.
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const newestAt = useMemo(() => {
+    for (const item of newsItems) {
+      const raw = item.published_at;
+      if (!raw) continue;
+      const ms = Date.parse(raw);
+      if (Number.isFinite(ms)) return ms;
+    }
+    return null;
+  }, [newsItems]);
+  const claim = newsTickerState({ wsStatus, newestAt, now });
 
   if (newsItems.length === 0) return null;
 
@@ -66,7 +95,13 @@ export function NewsTicker() {
         flexShrink: 0,
         background: 'var(--surface)',
       }}>
-        <span style={{ fontSize: 8, color: 'var(--bear)', fontWeight: 900, letterSpacing: 2 }}>● LIVE</span>
+        <span
+          role="status"
+          title={claim.title}
+          style={{ fontSize: 8, color: TONE[claim.tone], fontWeight: 900, letterSpacing: 2 }}
+        >
+          {claim.label}
+        </span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 700, letterSpacing: 1.5 }}>NEWS</span>
       </div>
 

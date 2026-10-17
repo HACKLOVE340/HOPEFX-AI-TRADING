@@ -3091,3 +3091,37 @@ page-shell 73/74, symbol-source OK (all `--check`, rc=0).
 **Next:** F-222's two remaining `● LIVE` sites (`NewsTicker.tsx:69`, `SuperAdminDashboard.tsx:502`) with their
 sources identified first; the same "drawn from a constant?" question for the Defensive-intelligence strip; then a
 fresh whole-tree sweep on a single build (the 4 270 s frozen-revision run must not be quoted as current).
+
+### 0.35 2026-10-17 checkpoint (twenty-sixth) — the last two `● LIVE` labels are derived, and the page around one of them showed the next cluster
+
+**1. F-222 is closed, all four sites.** The two that remained needed *different sources*, which is why they were
+not patched blind:
+`NewsTicker` is fed by `news_item` frames on the platform socket, so `lib/feedClaims.newsTickerState()` takes the
+socket state and the newest headline's time: `● LIVE` only inside a ten-minute window, `○ QUIET · 41m` when the
+socket is up and the news is old, `○ FEED DOWN` when it is not (the headlines stay — they are the last ones
+received — but the claim changes), and `● CONNECTED` with the sentence "no freshness claim is made" when a
+headline carries no usable time. `SuperAdminDashboard`'s pulsing green pill sat beside a badge in the same row
+that already said `last confirmed …` or `never reached`; `engineModeClaim()` now shows the engine's own reported
+mode, `UNCONFIRMED` after a failed read, `PAPER · STALE` when the last read is older than 90 s — and the
+`animate-pulse` is gone, because motion asserting activity is the same defect wearing an animation.
+
+**2. Proved on the running deployment** (`browser/live-labels-proof.mjs`, **3/3**): the header pill read `PAPER`
+while `/superadmin/engine/status` answered `200` with `mode: "paper"`, its title said *read 1s ago*, and its dot
+did not pulse. The news strip was recorded as **absent** on this deployment — the store holds no news items, so
+the component renders nothing — and the proof says so rather than counting an absent element as a pass. Unit
+family `a_live_label_must_come_from_a_source.test.tsx` **10 passed** (socket states, the quiet boundary, the
+no-usable-time case, the failed-read case, the stale case, and a DOM render of both derived labels);
+`npx tsc --noEmit` clean, `eslint` rc=0, `npm run build` rc=0.
+
+**3. Looking at the whole page found the next cluster (F-225 / row 130).** The same screenshot shows
+`Avg Response 0ms`, `Error Rate 0.0%`, `DB Connections 0` and `Redis Memory 0 MB` printed as measurements while
+the header says `ENGINE STOPPED`. `CPU Usage 57.9%` and `Memory 29.1%` *are* genuine host readings, which is the
+point: the panels mix measured and unmeasured figures in one grid, so a reader has no way to tell which zero is
+a fact. It is the `/pnl` defect (F-223) one page over, and it is recorded with the four values named rather than
+folded into this checkpoint. It is not repaired here because the four do not share a source — request timing, a
+counter window, the DB pool and the Redis client each answer separately, and "is `0` a measurement or an
+absence?" has to be decided per figure.
+
+**Next:** F-225's four figures, one source at a time (the rule F-223 set: `—` plus the reason when nothing was
+measured); then the Defensive-intelligence strip's own "drawn from a constant?" check; then a fresh whole-tree
+sweep on a single build, since the 4 270 s run still quoted in §0.33 is a frozen-revision artifact.
