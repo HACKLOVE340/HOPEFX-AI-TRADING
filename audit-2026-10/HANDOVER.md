@@ -4366,3 +4366,51 @@ launcher, `/tca` alone is **0 undeclared of 8, 0 dead**. Browser `wallet-and-doc
 **7/7**. Unit: docs library **15/15**, docs reader **4/4**, wallet panel **4/4**, support launcher
 **25/25**, docs generation test now current (`gen:reads` → **94 routes**). Ratchets: sizes
 **1224 (baseline 1224)**, colours **425 (baseline 425)**.
+
+### 0.74 2026-10-17 checkpoint (sixty-fourth) — the instrument, the gate, and four pages that now open
+
+**A numbering correction, first.** The commit that landed the census rule (`67bf1bbba`) was
+labelled **F-286** in its message. The register had reached **F-276**, so that label pointed at
+six findings nobody had written. The rows below are **F-277…F-283**; the commit message's number is
+superseded by this section and by the register. History is not rewritten to hide it.
+
+**The instrument was answering part of the question.** The census asks, per click, whether
+something changed on the page. It read text, row counts, dialog counts, canvas counts, `aria-*`
+state — and not **field values**, because a `<textarea>`'s value is not text. The four
+example-prompt buttons on `/ai-strategy`, each of which fills the prompt box, therefore measured
+as four dead controls. `fields_sig` now snapshots user-editable values (`input`, `textarea`,
+`select`; never `hidden`, never `password`) and `score-drilldown.py` counts a changed value as an
+answer. The same pass gives the census a **committed artifact**: `compact-drilldown.py` writes one
+row per route plus the whole list of undeclared departures and dead controls, so the two traces are
+committed at 40 KB and 12 KB instead of living only in `/tmp`.
+
+**F-35's baseline was misquoted by its own finding.** The row said “59 undeclared (39.1 %), 0
+declared”. Scored by the finalised rule the same artifact reads **17 undeclared, 42 declared by
+name, 60 in place, 32 dead** — 59 was every departure, and the split is the finding. The sentence
+now says that, and says the earlier reading is superseded.
+
+**The order page now names the gate.** `/orders/:id` had the fill and not the decision.
+`GET /trading/orders/{id}/risk-decision` is now read and rendered as three different answers:
+the decision (outcome, refusing gate, every gate with its reason, inputs hash, time), `recorded:
+false` with the ledger's own reason **and its `not_a_claim`**, and a failed read stated as a failed
+read. The distinction is the point: collapsing them would be a false statement about risk control
+on the page where it matters most. `/orders` also stamps every read (`read 3 · last at 22:41:07`).
+
+**Four pages that had nothing to open.** `/trade`, `/orders/:id`, `/positions/:id` and `/alerts/:id`
+carried no spatial record view while seventeen workspaces did. Each now composes a
+`PayloadWorkspace` over the reads it already made — the desk from account · positions · trades,
+the order detail from the order and its decision, the position detail from the open-position read
+that resolved it, the alert detail from the alert and its trigger history. No new request, no
+change to any order path: `autoScene` is the depth, and the pages supply the payloads.
+
+**Two more controls that did nothing visible.** `/performance` Refresh now stamps its read the way
+`/orders` does; `/journal` Export CSV reports `Exported CSV · N KB at HH:MM:SS`, which is also the
+only confirmation a blocked download would lack; `/leaderboard`'s “Start Trading” now says
+“— opens the Trade page”.
+
+**Measured at this checkpoint.** `the_alerts_page_names_every_control` **3/3**;
+`the_order_page_names_the_gate_that_decided_it` **3/3**; `the_docs_library_reads_without_leaving`
+**16/16**; `the_drilldown_census_answers_what_it_asks` **8/8**; the record-page suite **7/7**;
+positions+portfolio **16/16**; order book **15/15**; performance **19/19**. tsc and eslint clean on
+every touched page. Ratchets unchanged: sizes **1222/95**, colours **424/73**. The post-repair
+whole-app census (94 routes, in flight at this checkpoint) is F-35's next measurement.

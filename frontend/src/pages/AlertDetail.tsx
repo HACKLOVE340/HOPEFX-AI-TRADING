@@ -23,6 +23,8 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Bell } from 'lucide-react';
 
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { EmptyState } from '../components/EmptyState';
 import { Surface, SurfaceBody } from '../components/system/Surface';
 import { KeyValue, MetricStrip, Tag } from '../components/system/Data';
@@ -111,6 +113,29 @@ const AlertDetail: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The alert as a place: the two reads this page already made, opened as
+  // exchange → alert → condition → field, with the trigger history hanging under
+  // the same record. No request of its own.
+  const board = useLiveBoard({
+    id: 'alert-detail',
+    title: 'Alert record',
+    subtitle: 'the alert and its trigger history, from the reads this page made',
+    sources: [
+      {
+        id: 'alert',
+        label: 'Alert',
+        endpoint: `/api/alerts/${encodeURIComponent(id ?? '')}`,
+        note: 'the record this page resolved',
+      },
+      {
+        id: 'triggers',
+        label: 'Trigger history',
+        endpoint: '/api/alerts/history/triggers',
+        note: 'narrowed to this alert; an empty list here is an alert that has not fired',
+      },
+    ],
+  });
 
   const crumbs = [
     { label: 'Price alerts', href: '/alerts' },
@@ -212,6 +237,8 @@ const AlertDetail: React.FC = () => {
           { label: 'Created', value: fmtDateTime(alert.created_at) },
         ]}
       />
+
+      <PayloadWorkspace config={board} testId="alert-detail-workspace" height={230} />
 
       <div className="grid gap-grid [grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))]">
         <Surface title="Conditions" titleId="ad-conditions">

@@ -20,6 +20,8 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import React, { useEffect, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, Link, useSearchParams } from 'react-router-dom';
@@ -498,6 +500,20 @@ const Trade: React.FC = () => {
 
   usePositions();
 
+  // The desk as a place: the three reads this page already makes, opened as
+  // account → book → record → field. It performs no request of its own, and the
+  // order path is unchanged — this is the inspection, not the trigger.
+  const deskBoard = useLiveBoard({
+    id: 'trade-desk',
+    title: 'Trade desk',
+    subtitle: 'account → open positions → trade history, from the reads this page made',
+    sources: [
+      { id: 'account', label: 'Account', endpoint: '/api/account' },
+      { id: 'positions', label: 'Open positions', endpoint: '/api/trading/positions' },
+      { id: 'trades', label: 'Trade history', endpoint: '/api/trading/trades' },
+    ],
+  });
+
   const handleCloseAll = useCallback(async () => {
     // State the magnitude, not the category. "Every open position" is
     // something a trader cannot check before agreeing to it — they are not told
@@ -608,6 +624,8 @@ const Trade: React.FC = () => {
 
       {/* Account metrics */}
       <AccountBar />
+
+      <PayloadWorkspace config={deskBoard} testId="trade-workspace" height={230} />
 
       {/* Risk bar */}
       <RiskBar />

@@ -165,6 +165,10 @@ const TradeJournal: React.FC = () => {
   const [extraLoading, setExtraLoading] = useState(false);
   const [extraErr, setExtraErr]   = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  // An export writes a file the page cannot show. Without an acknowledgement the
+  // control produced no visible result at all, which the census scored as dead —
+  // and the reader could not tell a saved file from a blocked download.
+  const [exportNote, setExportNote] = useState<string | null>(null);
   const [trades, setTrades]       = useState<JournalEntry[]>([]);
   const [mistakes, setMistakes]   = useState<JournalEntry[]>([]);
   const [stats, setStats]         = useState<JournalStats | null>(null);
@@ -281,6 +285,11 @@ const TradeJournal: React.FC = () => {
       a.download = `trade-journal.${format}`;
       a.click();
       URL.revokeObjectURL(url);
+      const bytes = res.data instanceof Blob ? res.data.size : undefined;
+      setExportNote(
+        `Exported ${format.toUpperCase()}${bytes === undefined ? '' : ` · ${Math.max(1, Math.round(bytes / 1024))} KB`}` +
+          ` at ${new Date().toLocaleTimeString([], { hour12: false })}`,
+      );
     } catch (e: unknown) {
       setExtraErr(extractApiError(e, 'Export failed.'));
     }
@@ -320,6 +329,13 @@ const TradeJournal: React.FC = () => {
           </>
         }
     >
+
+      {exportNote && (
+        <p role="status" className="mx-4 mt-4 rounded-lg bg-[var(--surface)] px-card py-row text-label
+                                    text-slate-300 ring-1 ring-inset ring-[var(--border)]">
+          {exportNote}
+        </p>
+      )}
 
       <PayloadWorkspace config={board} testId="journal-workspace" height={280} />
 

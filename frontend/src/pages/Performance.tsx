@@ -459,9 +459,17 @@ const Performance: React.FC = () => {
     return true;
   });
 
+  // A refresh that returns the same numbers is still a refresh, and the reader
+  // is entitled to know when it last happened. The counter changes on every
+  // press, so the control never looks inert (the census recorded it as dead).
+  const [readStamp, setReadStamp] = useState<{ n: number; at: string } | null>(null);
   const refresh = useCallback(() => {
-    publicQ.refetch();
-    equityQ.refetch();
+    void Promise.allSettled([publicQ.refetch(), equityQ.refetch()]).then(() => {
+      setReadStamp((prev) => ({
+        n: (prev?.n ?? 0) + 1,
+        at: new Date().toLocaleTimeString([], { hour12: false }),
+      }));
+    });
   }, [publicQ, equityQ]);
 
   return (
@@ -515,6 +523,9 @@ const Performance: React.FC = () => {
               <RefreshCw className={`w-3.5 h-3.5 ${publicQ.isFetching ? 'animate-spin' : ''}`} aria-hidden />
               Refresh
             </button>
+            <span className="text-micro text-faint" data-testid="performance-read-stamp" aria-live="polite">
+              {readStamp ? `read ${readStamp.n} · last at ${readStamp.at}` : 'not re-read yet'}
+            </span>
           </div>
         }
       width="standard" related={[

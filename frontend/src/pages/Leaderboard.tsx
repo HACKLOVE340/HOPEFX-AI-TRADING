@@ -207,7 +207,7 @@ const Leaderboard: React.FC = () => {
           description="The leaderboard populates once traders have closed positions. Start trading to appear here."
           action={
             <div className="flex gap-2">
-              <Link to="/trade"        className="px-4 py-2 bg-blue-600 rounded-lg text-[var(--accent-ink)] text-sm font-semibold no-underline hover:bg-blue-500 transition-colors"><Zap size="1em" aria-hidden /> Start Trading</Link>
+              <Link to="/trade"        className="px-4 py-2 bg-blue-600 rounded-lg text-[var(--accent-ink)] text-sm font-semibold no-underline hover:bg-blue-500 transition-colors"><Zap size="1em" aria-hidden /> Start Trading — opens the Trade page</Link>
               <Link to="/copy-trading" className="px-4 py-2 bg-transparent border border-terminal-border rounded-lg text-slate-400 text-sm no-underline hover:border-slate-500 transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
             </div>
           }

@@ -118,6 +118,10 @@ const Orders: React.FC = () => {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState('Account-scoped trading orders endpoint');
+  // Every read is stamped. Without it a Refresh that returned the same rows was
+  // indistinguishable from a button that did nothing (the census recorded it as
+  // a dead control), and a trader could not tell how old the book on screen was.
+  const [readStamp, setReadStamp] = useState<{ n: number; at: string } | null>(null);
 
   // Explicit filter state. The symbol has a draft (typed) and an applied
   // (sent) value; side and status apply on change, like the prototype's
@@ -180,6 +184,10 @@ const Orders: React.FC = () => {
     } finally {
       setLoading(false);
       setLoaded(true);
+      setReadStamp((prev) => ({
+        n: (prev?.n ?? 0) + 1,
+        at: new Date().toLocaleTimeString([], { hour12: false }),
+      }));
     }
   }, [page, tab, symbol, side, appliedView]);
 
@@ -322,6 +330,14 @@ const Orders: React.FC = () => {
             )}
           </>
         )}
+      </p>
+
+      {/* The refresh's own answer. A second click always changes this line — the
+          read counter — so "nothing happened" is never what the control says. */}
+      <p className="mb-grid text-micro text-faint" data-testid="orders-read-stamp" aria-live="polite">
+        {readStamp
+          ? `read ${readStamp.n} · last at ${readStamp.at}${error ? ' · that read failed' : ''}`
+          : 'not read yet'}
       </p>
 
       <div className="flex items-center gap-s1 mb-grid" role="tablist" aria-label="Order status">

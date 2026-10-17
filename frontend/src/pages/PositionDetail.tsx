@@ -27,6 +27,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Coins } from 'lucide-react';
 
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { EmptyState } from '../components/EmptyState';
 import { Surface, SurfaceBody } from '../components/system/Surface';
 import { KeyValue, MetricStrip, Tag, toneOf } from '../components/system/Data';
@@ -135,6 +137,22 @@ const PositionDetail: React.FC = () => {
     void loadPosition();
   }, [loadPosition]);
 
+  // The position as a place in the account's book: the same read that resolved it,
+  // opened as exchange → book → record → field. No request of its own.
+  const board = useLiveBoard({
+    id: 'position-detail',
+    title: 'Position board',
+    subtitle: 'the open-position read that resolved this record, opened',
+    sources: [
+      {
+        id: 'positions',
+        label: 'Open positions',
+        endpoint: '/api/trading/positions',
+        note: 'the record is one entry in this read; the rest of the book is the context it sits in',
+      },
+    ],
+  });
+
   const side = positionSide(position);
   const rr = useMemo(() => riskReward(position), [position]);
   const at = useMemo(() => bracketProgress(position), [position]);
@@ -224,6 +242,8 @@ const PositionDetail: React.FC = () => {
           </div>
         }
       >
+      <PayloadWorkspace config={board} testId="position-detail-workspace" height={240} />
+
       {/* The figure the page is about, and immediately what it cost to get it. */}
       <Surface tone="raised">
         <div className="flex flex-wrap items-start justify-between gap-s4 p-card">

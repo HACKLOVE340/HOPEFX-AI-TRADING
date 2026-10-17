@@ -20,6 +20,8 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Receipt } from 'lucide-react';
 
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { EmptyState } from '../components/EmptyState';
 import { Surface, SurfaceBody } from '../components/system/Surface';
 import { KeyValue, MetricStrip, Tag } from '../components/system/Data';
@@ -53,6 +55,34 @@ interface OrderRecord {
   filled_at?: string;
 }
 
+/**
+ * The pre-trade decision, as `GET /trading/orders/{id}/risk-decision` serves it.
+ *
+ * `recorded: false` is an ANSWER with a reason — the order predates the ledger,
+ * or a path placed it that does not run the gates — and the response says it is
+ * not a claim that nothing was checked. The panel repeats that distinction
+ * rather than collapsing it into "no decision".
+ */
+interface GateResult {
+  gate?: string;
+  decision?: string;
+  reason?: string;
+}
+
+interface RiskDecisionPayload {
+  recorded?: boolean;
+  reason?: string | null;
+  not_a_claim?: string | null;
+  decision?: {
+    decision_id?: string;
+    outcome?: string;
+    refused_by?: string | null;
+    decided_at?: string;
+    inputs_hash?: string;
+    gates?: GateResult[];
+  } | null;
+}
+
 const idOf = (o: OrderRecord): string => String(o.order_id ?? o.id ?? '');
 
 const num = (v: number | null | undefined): number | null =>
@@ -80,6 +110,12 @@ const notional = (q: number | null | undefined, p: number | null | undefined): s
 const OrderDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [order, setOrder] = useState<OrderRecord | null>(null);
+  // The pre-trade decision behind this order. The endpoint answers `recorded:
+  // false` with a reason when nothing was recorded, which is an answer; a failed
+  // read is held separately so the board can say the read failed rather than
+  // drawing the absence of a decision.
+  const [decision, setDecision] = useState<RiskDecisionPayload | null>(null);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'loaded' | 'closed-not-found' | 'forbidden' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
 
@@ -114,6 +150,47 @@ const OrderDetail: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Read once the order resolves. A refusal is not an error and not a reason to
+  // hide the order: the order page still has its record, and the board draws the
+  // decision source in whichever state it reached.
+  useEffect(() => {
+    if (!id || !order) return;
+    let cancelled = false;
+    setDecision(null);
+    setDecisionError(null);
+    tradingApi
+      .orderRiskDecision(id)
+      .then((res) => {
+        if (!cancelled) setDecision(res.data as RiskDecisionPayload);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setDecisionError(extractApiError(err, 'the decision read failed'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, order]);
+
+  const board = useLiveBoard({
+    id: 'order-detail',
+    title: 'Order board',
+    subtitle: 'order → the gate that decided it → the exchange that answered',
+    sources: [
+      {
+        id: 'order',
+        label: 'Order record',
+        endpoint: `/api/trading/orders/${encodeURIComponent(id ?? '')}`,
+        note: 'the same read this page made to draw the figures above',
+      },
+      {
+        id: 'decision',
+        label: decisionError ? 'Pre-trade decision — read failed' : 'Pre-trade decision',
+        endpoint: `/api/trading/orders/${encodeURIComponent(id ?? '')}/risk-decision`,
+        note: decisionError ?? 'recorded: false is an answer with a reason, not a missing decision',
+      },
+    ],
+  });
 
   const crumbs = [
     { label: 'Orders', href: '/orders' },
@@ -224,6 +301,11 @@ const OrderDetail: React.FC = () => {
         ]}
       />
 
+      {/* The record as a place, not a paragraph: the order node opens into the gate that
+          decided it and the exchange bodies both reads returned. Built from the payloads
+          this page already holds — it performs no request of its own. */}
+      <PayloadWorkspace config={board} testId="order-detail-workspace" height={240} />
+
       <div className="grid gap-grid [grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))]">
         <Surface title="Order" titleId="od-order">
           <KeyValue
@@ -236,6 +318,60 @@ const OrderDetail: React.FC = () => {
               { label: 'Placed', value: fmtDateTime(order.created_at) },
             ]}
           />
+        </Surface>
+
+
+        <Surface title="The gate that decided it" titleId="od-gate">
+          {decisionError ? (
+            <SurfaceBody className="text-label text-dim" role="status">
+              The pre-trade decision ledger could not be read: {decisionError}. That is a failed
+              read, not a claim that no gate ran.
+            </SurfaceBody>
+          ) : decision === null ? (
+            <SurfaceBody className="text-label text-dim" role="status">
+              Reading the pre-trade decision that permitted this order…
+            </SurfaceBody>
+          ) : decision.recorded === false ? (
+            <SurfaceBody className="text-label text-dim" role="status">
+              No pre-trade decision is linked to this order — {decision.reason ?? 'the ledger recorded none'}.
+              {decision.not_a_claim ? ` ${decision.not_a_claim}.` : ''}
+            </SurfaceBody>
+          ) : (
+            <>
+              <KeyValue
+                rows={[
+                  {
+                    label: 'Outcome',
+                    value: (decision.decision?.outcome ?? DASH).toUpperCase(),
+                    tone: decision.decision?.outcome === 'refused' ? 'loss' : 'gain',
+                  },
+                  { label: 'Refused by', value: decision.decision?.refused_by ?? DASH },
+                  { label: 'Decided', value: decision.decision?.decided_at ? fmtDateTime(decision.decision.decided_at) : DASH },
+                  { label: 'Gates run', value: String(decision.decision?.gates?.length ?? DASH) },
+                  {
+                    label: 'Inputs hash',
+                    value: decision.decision?.inputs_hash ? `${decision.decision.inputs_hash.slice(0, 16)}…` : DASH,
+                  },
+                ]}
+              />
+              {decision.decision?.gates?.length ? (
+                <ul className="m-0 list-none border-t border-hairline" style={{ padding: 0 }} aria-label="Every gate in this decision">
+                  {decision.decision.gates.map((g) => (
+                    <li
+                      key={`${g.gate}-${g.decision}`}
+                      className="flex flex-wrap items-baseline justify-between gap-s2 border-b border-hairline px-card py-row text-label"
+                    >
+                      <span className="font-semibold text-strong">{g.gate ?? DASH}</span>
+                      <span className={g.decision === 'refuse' ? 'text-loss' : g.decision === 'warn' ? 'text-warn' : 'text-gain'}>
+                        {(g.decision ?? DASH).toUpperCase()}
+                      </span>
+                      <span className="w-full text-micro text-dim">{g.reason || 'no reason recorded'}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          )}
         </Surface>
 
         <Surface title="Fill" titleId="od-fill">
