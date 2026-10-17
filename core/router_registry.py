@@ -18,11 +18,14 @@ Usage
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Iterable, Iterator
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from fastapi.routing import APIRoute
 
 logger = logging.getLogger(__name__)
@@ -872,6 +875,21 @@ def register_routers(
             logger.warning("Explainability router not registered: %s", _expl_err)
     else:
         logger.debug("EXPLAINABILITY disabled — set FEATURE_EXPLAINABILITY=true to enable")
+
+    # ── The /mobile page, registered before the mount claims the prefix ───────
+    # `app.mount("/mobile", …)` below claims the whole prefix for the mobile API sub-app (it exists
+    # for the WebSocket routes at /mobile/api/v2/ws/*). A Starlette Mount wins over the SPA mount
+    # registered later, so GET /mobile used to answer with the sub-app's JSON — the React page at
+    # that route could never be reached. F198 recorded this as needing an owner decision; the
+    # standing directive is that every page must be the operational page, so the page is served
+    # here, ahead of the mount, by exact path. The API keeps every path it had (anything below
+    # /mobile/ still reaches the sub-app), and a test pins both halves.
+    @app.get("/mobile", include_in_schema=False, response_class=HTMLResponse)
+    async def mobile_page() -> HTMLResponse:
+        index = Path(__file__).resolve().parent.parent / "static" / "index.html"
+        if index.exists():
+            return HTMLResponse((await asyncio.to_thread(index.read_text, "utf-8")))
+        return HTMLResponse("<html><body><h1>HOPEFX</h1></body></html>")
 
     # ── Mobile API v2 (/mobile) ───────────────────────────────────────────────
     # Strategy: include_router for REST routes (visible in OpenAPI schema) +

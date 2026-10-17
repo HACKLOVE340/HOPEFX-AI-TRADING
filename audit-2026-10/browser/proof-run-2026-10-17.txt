@@ -55,3 +55,8 @@ live-board-proof.mjs               39/39 checks passed (/security, /notification
 Re-run after the F-265 corrections and the Performance/SocialFeed builder fixes, on the rebuilt
 shell in one pass: live-board **39/39**, five-board **12/12**, auto-board **8/8**, public-board
 **15/15** — 74 checks, 0 failures.
+
+live-board-proof.mjs (re-run)     40/40 checks passed (/mobile now the canonical route; M1 proves
+                                        the /mobile-app alias; W1 still one request per endpoint)
+
+175 checks, 0 failures across the twenty-four scripts.

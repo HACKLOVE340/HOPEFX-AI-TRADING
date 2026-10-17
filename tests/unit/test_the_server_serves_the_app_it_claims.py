@@ -61,13 +61,17 @@ START_SH = ROOT / "start.sh"
 #: a convenience exemption, and each needs an owner decision rather than a
 #: unilateral fix, because resolving it changes which page a user sees.
 #:
-#:   /mobile   - `core/router_registry.py` mounts the mobile API sub-app here
-#:               and `App.tsx` declares a page. Serving the SPA would shadow a
-#:               live API. Tracked as F198; also pinned by the sibling file.
 #:   /docs     - FastAPI's own Swagger UI. `App.tsx` declares a DocsPage, which
 #:               is therefore dead. Resolving it means moving Swagger (it is a
 #:               published API surface, so moving it is not free) or renaming
 #:               the page.
+#:   /mobile   - RESOLVED 2026-10-17: `core/router_registry.py` mounts the mobile
+#:               API sub-app at `/mobile` (for the WebSocket routes below it), and
+#:               a Mount claims the whole prefix before the SPA mount. The page is
+#:               now registered as an exact route *ahead* of the mount, under the
+#:               owner's standing directive that every built page be the page a
+#:               user reaches. The API keeps every path under /mobile/ — pinned by
+#:               `test_the_mobile_api_still_owns_its_own_paths`.
 #:   /pricing  - RESOLVED 2026-10-17: the legacy `templates/pricing.html` route was
 #:               removed under the owner's standing directive that every page be
 #:               the operational page. The React PricingPage (live catalogue, FAQ,
@@ -76,7 +80,7 @@ START_SH = ROOT / "start.sh"
 #:
 #: `test_a_pinned_collision_is_still_a_collision` fails if any of these starts
 #: serving the shell, so a resolved one cannot sit here unnoticed.
-_SERVER_OWNED: frozenset[str] = frozenset({"/mobile", "/docs", "/status"})
+_SERVER_OWNED: frozenset[str] = frozenset({"/docs", "/status"})
 
 
 def _declared_routes() -> list[str]:

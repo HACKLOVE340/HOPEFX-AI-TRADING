@@ -4106,3 +4106,26 @@ a `<Navigate>` alias: the click used to leave through a redirect.
 **Measured.** Scoped re-run of the census on five routes: undeclared **27 → 11** (48.2 % → 28.2 %),
 declared **3 → 15** (5.4 % → 38.5 %). The 404 alone: undeclared **7 → 1**, declared **0 → 6**. The
 full 96-route re-run, and the per-page departures that remain, are open under F-35.
+
+### 0.65 2026-10-17 checkpoint (fifty-fifth) — the last unreachable page
+
+`/mobile` was the only route a user could not reach at all: the mobile API sub-app is mounted at
+that prefix for its WebSocket routes, and a `Mount` registered before the SPA claims the whole
+path. Both test files carried it as an exemption that "needs an owner decision".
+
+It needed two fixes, not one. An exact `GET /mobile` route registered **ahead** of the mount frees
+the bare path while leaving everything below it to the sub-app; and `StartupGateMiddleware` had to
+learn that an **exact HTML route** at the requested path is a document, not an API — otherwise the
+page answered `503 Server is starting up` for the whole boot window, because the `Mount` still
+named the namespace.
+
+Measured: `GET /mobile` → **200 `text/html` 9 753 B**; `GET /mobile/api/v2/quotes/XAUUSD` → **422**
+missing authorization header (the API is intact). `/mobile-app` remains as an alias. Both exemption
+lists are gone — `_NOT_DIRECTLY_REACHABLE` is now empty on purpose — and
+`test_the_mobile_api_still_owns_its_own_paths` replaces the collision pin, so the next reader sees
+both halves asserted rather than an exemption.
+
+**Proof.** `live-board-proof.mjs` **40/40** — L9 now runs on `/mobile` (ink 331, `2/2 answered`, L5,
+`200 · 68 ms · 730 bytes`, URL unchanged) and **M1** proves `/mobile-app` still serves the same page.
+Proof log: twenty-four scripts / 175 checks. Full suite for this checkpoint is recorded with the
+commit.

@@ -24,6 +24,8 @@ from typing import ClassVar
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from fastapi.routing import APIRoute
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -931,6 +933,24 @@ def _with_v1_aliases(prefixes: tuple[str, ...]) -> tuple[str, ...]:
 _STARTUP_GATE_ALLOW_EFFECTIVE: tuple[str, ...] = _with_v1_aliases(_STARTUP_GATE_ALWAYS_ALLOW)
 
 
+def _exact_page_route_owns(app, path: str) -> bool:
+    """True when an exact HTML route is registered at *path* itself.
+
+    A `Mount` claims a whole prefix, so `/mobile` was gated as server-owned even
+    after the page was registered as an exact route at that path — the mount is
+    there for `/mobile/api/v2/ws/*`, and the page exists for the browser. An exact
+    HTML route at the requested path means a document is expected here; anything
+    *below* the path is still the mount's and still gated.
+    """
+    router = getattr(app, "router", app)
+    for route in getattr(router, "routes", ()):
+        if isinstance(route, APIRoute) and route.path == path:
+            response_class = getattr(route, "response_class", None)
+            if response_class is not None and issubclass(response_class, HTMLResponse):
+                return True
+    return False
+
+
 def _server_claims_path(app, path: str) -> bool:
     """True when a server route owns *path* — so the startup gate should hold it.
 
@@ -941,6 +961,8 @@ def _server_claims_path(app, path: str) -> bool:
     """
     if path in _STARTUP_GATE_FLOOR or path.startswith("/api/"):
         return True
+    if _exact_page_route_owns(app, path):
+        return False
     try:
         from core.page_routes import server_namespaces
 

@@ -48,18 +48,14 @@ APP_TSX = ROOT / "frontend" / "src" / "App.tsx"
 #: Keep this empty unless there is a reason a user could never arrive here from
 #: outside the app — every entry is a route somebody's bookmark or email link
 #: will eventually hit.
-_NOT_DIRECTLY_REACHABLE: frozenset[str] = frozenset(
-    {
-        # A genuine collision, not an oversight, and it needs an owner decision.
-        # `App.tsx` declares a `/mobile` page AND `core/router_registry.py`
-        # mounts the mobile API sub-application at `/mobile` — measured: one
-        # exact route, one Mount. Unlike `/kyc`, which nothing claimed, this
-        # path really is a server-side handler, so serving the SPA there would
-        # shadow a live API. Resolving it means renaming the page or moving the
-        # mount to `/api/mobile`; both are product choices. Tracked as F198.
-        "/mobile",
-    }
-)
+_NOT_DIRECTLY_REACHABLE: frozenset[str] = frozenset()
+# Empty on purpose, and it took work to get here. `/mobile` was the last entry:
+# `core/router_registry.py` mounts the mobile API sub-app at that prefix, and a
+# Mount registered before the SPA wins the whole path, so the page could never be
+# served. Resolved 2026-10-17 by registering the page as an exact route ahead of
+# the mount (the API keeps every path below /mobile/). A path that ever needs to
+# come back here is a page a user cannot reach — record it as a finding, not as
+# an exemption.
 
 
 def _declared_routes() -> list[str]:
@@ -166,16 +162,18 @@ def test_the_api_is_not_shadowed_by_the_spa_catchall(client: TestClient):
     assert "text/html" not in r.headers.get("content-type", ""), "an /api/ path was answered with the SPA shell"
 
 
-def test_the_mobile_collision_is_still_a_collision(client: TestClient):
-    """Pin the exemption above so it cannot quietly become permanent.
+def test_the_mobile_api_still_owns_its_own_paths(client: TestClient):
+    """The page took `/mobile`; it must not have taken the API with it.
 
-    If `/mobile` starts serving the SPA — because the mount moved, or the page
-    was renamed — this fails and says to delete the exemption. An exclusion list
-    nobody revisits is how a known defect becomes invisible.
+    The sub-app is mounted at `/mobile` for the WebSocket routes under
+    `/mobile/api/v2/ws/*`. The page is served by an exact route, so everything
+    below `/mobile/` must still reach the mount — the half of F198 that a
+    prefix-wide SPA route would silently break in the other direction.
     """
-    r = client.get("/mobile")
+    r = client.get("/mobile/api/v2/quotes/XAUUSD")
 
     assert "text/html" not in r.headers.get("content-type", ""), (
-        "/mobile now serves the SPA — the collision is resolved, so remove it from "
-        "_NOT_DIRECTLY_REACHABLE and close that half of F198"
+        "/mobile/api/v2/* answered with the SPA — the page route has taken the whole "
+        "prefix and the mobile API is shadowed in the other direction now"
     )
+

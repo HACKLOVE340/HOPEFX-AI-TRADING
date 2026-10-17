@@ -151,7 +151,7 @@ const targets = [
   { route: "/ml-ops",        test: "mlops-workspace",         first: "Pipeline health", ex: "/api/mlops/health" },
   { route: "/support",       test: "support-workspace",       first: "My tickets", ex: "/api/support/tickets" },
   { route: "/privacy",       test: "privacy-workspace",       first: "This session", ex: "/api/auth/me" },
-  { route: "/mobile-app",    test: "mobile-workspace",        first: "Pairing config", ex: "/api/mobile/config" },
+  { route: "/mobile",        test: "mobile-workspace",        first: "Pairing config", ex: "/api/mobile/config" },
 ];
 
 let n = 0;
@@ -180,6 +180,15 @@ for (const t of targets) {
   } catch (err) {
     check(`${id}a`, false, `${t.route} failed: ${String(err).slice(0, 220)}`);
   }
+}
+
+// ── M1: /mobile serves the page and the API keeps its own paths ─────────────
+try {
+  await page.goto(`${BASE}/mobile-app`, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForSelector("[data-testid='mobile-workspace'] canvas[role='application']", { timeout: 25000 });
+  check("M1", true, "the /mobile-app alias still serves the same page");
+} catch (err) {
+  check("M1", false, `/mobile-app alias lost: ${String(err).slice(0, 160)}`);
 }
 
 // ── W1: the board reuses the page's answer instead of asking again ───────────
