@@ -20,7 +20,14 @@ import { payloadTree, type DrillAction, type DrillNode } from './drill';
 import { exchangeDrill, latestExchange } from './provenance';
 import type { SpatialEdge, SpatialNode } from './SpatialScene';
 
-export type SourceState = 'loading' | 'error' | 'ready';
+/**
+ * What a source is doing.
+ *
+ * `refused` exists because an answer that says *no* is not a failure: `/api/auth/me` answers a
+ * stranger with `401 Not authenticated`, and that is the platform working correctly. Painting it as
+ * a risk (the language reserved for a read that did not complete) tells the reader something false.
+ */
+export type SourceState = 'loading' | 'error' | 'refused' | 'ready';
 
 export interface AutoSource {
   /** Stable slug — used for ids, so it must not change between renders. */
@@ -80,7 +87,7 @@ const sourcePrefix = (config: AutoBoardConfig, source: AutoSource): string => `a
  */
 function exchangeFor(source: AutoSource) {
   if (source.state === 'ready') return latestExchange(source.endpoint, (e) => e.ok);
-  if (source.state === 'error') return latestExchange(source.endpoint, (e) => !e.ok);
+  if (source.state === 'error' || source.state === 'refused') return latestExchange(source.endpoint, (e) => !e.ok);
   return null;
 }
 
@@ -99,15 +106,17 @@ export function sceneFromAuto(config: AutoBoardConfig): { nodes: readonly Spatia
     nodes.push({
       id: prefix,
       label: source.label,
-      kind: source.state === 'error' ? 'risk' : 'dept',
+      kind: source.state === 'error' ? 'risk' : source.state === 'refused' ? 'field' : 'dept',
       position: { x: hubX, y: 1.05, z: 0 },
       size: 11 + Math.min(6, Math.sqrt(Math.max(1, groupWeight(source.payload)))),
       metric:
         source.state === 'error'
           ? 'read failed'
-          : source.state === 'loading'
-            ? 'reading…'
-            : exchange
+          : source.state === 'refused'
+            ? `refused${exchange?.status ? ` · ${exchange.status}` : ''}`
+            : source.state === 'loading'
+              ? 'reading…'
+              : exchange
               ? `${exchange.status ?? '—'} · ${exchange.durationMs ?? '—'} ms · ${shapeSentence(source.payload)}`
               : shapeSentence(source.payload),
       measured: source.state === 'ready',
@@ -194,15 +203,17 @@ function sourceNode(config: AutoBoardConfig, source: AutoSource): DrillNode {
     subtitle:
       source.state === 'error'
         ? `read failed — ${error ?? 'no reason returned'}`
-        : source.state === 'loading'
-          ? 'still reading'
-          : `${source.endpoint} → ${shapeSentence(source.payload)}`,
+        : source.state === 'refused'
+          ? `refused — ${error ?? 'the server said no'}`
+          : source.state === 'loading'
+            ? 'still reading'
+            : `${source.endpoint} → ${shapeSentence(source.payload)}`,
     kind: source.state === 'error' ? 'risk' : 'dept',
     measured: source.state === 'ready',
     fields: [
       { key: 'endpoint', label: 'endpoint', value: source.endpoint, mono: true },
       { key: 'params', label: 'parameters', value: params.length ? params.map(([k, v]) => `${k}=${v}`).join('&') : null, mono: true },
-      { key: 'state', label: 'state', value: source.state, mono: true, tone: source.state === 'error' ? 'bad' : 'ok' },
+      { key: 'state', label: 'state', value: source.state, mono: true, tone: source.state === 'error' ? 'bad' : source.state === 'refused' ? 'warn' : 'ok' },
       { key: 'status', label: 'http status', value: exchange?.status ?? null, mono: true },
       { key: 'duration', label: 'duration', value: exchange?.durationMs ?? null, mono: true },
       { key: 'bytes', label: 'bytes', value: exchange?.bytes ?? null, mono: true },
@@ -272,8 +283,13 @@ export function describeAuto(config: AutoBoardConfig): string {
   const parts = config.sources.map((source) => {
     const exchange = exchangeFor(source);
     if (source.state === 'error') return `${source.label} failed`;
+    if (source.state === 'refused') return `${source.label} refused${exchange?.status ? ` (${exchange.status})` : ''}`;
     if (source.state === 'loading') return `${source.label} reading`;
     return `${source.label} ${shapeSentence(source.payload)}${exchange?.status ? ` (${exchange.status}, ${exchange.durationMs} ms)` : ''}`;
   });
-  return `${config.title}: ${parts.join(' · ')}. Every group opens to the exchange that produced it.`;
+  // The subtitle is where a page states the fact that is not a payload (the address that failed to
+  // resolve, the store a board is drawn from). It belongs in the scene's sentence, or a sighted
+  // reader never hears it.
+  const heading = config.subtitle ? `${config.title} — ${config.subtitle}` : config.title;
+  return `${heading}: ${parts.join(' · ')}. Every group opens to the exchange that produced it.`;
 }

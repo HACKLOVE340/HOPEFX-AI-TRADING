@@ -68,15 +68,15 @@ START_SH = ROOT / "start.sh"
 #:               is therefore dead. Resolving it means moving Swagger (it is a
 #:               published API surface, so moving it is not free) or renaming
 #:               the page.
-#:   /pricing  - `core/page_routes.py::pricing_page` renders templates/pricing.html
-#:               (22,572 bytes). The React PricingPage is built and dead. This
-#:               is a billing surface, so which one is authoritative is a
-#:               product call.
+#:   /pricing  - RESOLVED 2026-10-17: the legacy `templates/pricing.html` route was
+#:               removed under the owner's standing directive that every page be
+#:               the operational page. The React PricingPage (live catalogue, FAQ,
+#:               plan board) now serves both /pricing and /upgrade.
 #:   /status   - same shape as /pricing, via templates/status.html.
 #:
 #: `test_a_pinned_collision_is_still_a_collision` fails if any of these starts
 #: serving the shell, so a resolved one cannot sit here unnoticed.
-_SERVER_OWNED: frozenset[str] = frozenset({"/mobile", "/docs", "/pricing", "/status"})
+_SERVER_OWNED: frozenset[str] = frozenset({"/mobile", "/docs", "/status"})
 
 
 def _declared_routes() -> list[str]:

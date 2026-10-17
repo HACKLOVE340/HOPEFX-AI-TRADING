@@ -3971,3 +3971,74 @@ Still open: F-41, F-37, F-35, WP-07 and the remaining un-rebuilt high-count rout
 (`/this-page-does-not-exist` 7/1/8, `/upgrade` & `/pricing` 6/1/8, `/landing` & `/` 6/0/8,
 `/mobile` 5/2/7, `/login` 5/2/8, `/register` 4/2/7, `/2fa-setup` 4/3/8, `/privacy` 4/1/5,
 `/checkout` 4/1/7).
+
+### 0.61 2026-10-17 checkpoint (fifty-first) — the public pages, and the page that was never the page
+
+Six more routes now open on the same board: **`/pricing`**, **`/upgrade`**, **`/`**, **`/landing`**,
+**`/login`**, **`/register`** and **`/this-page-does-not-exist`**.
+
+**F-257 — `/pricing` was a Jinja template.** `core/page_routes.py` registered `GET /pricing`
+returning `templates/pricing.html` (22 572 bytes), so the built `PricingPage` — live catalogue, FAQ,
+plan board, checkout CTAs — was unreachable, while `/upgrade` rendered it. The two routes therefore
+showed different prices for the same plans. The legacy route is removed; `_SPA_ROUTES` already lists
+the path, so the shell is served. The pinned-collision test that had recorded this as *“a product
+call”* now records it as resolved, and the one remaining page collision — `/mobile`, where the
+mobile API v2 sub-app holds the path for its websockets — is written down with its trade-off rather
+than silently moved.
+
+**F-258 — `fetch` bypassed the ledger.** `/` and `/landing` read four public endpoints with raw
+`fetch`, which the axios interceptor never sees. `exchangeFetch()` records those reads with the same
+ledger and the same redaction (shape from a clone; body never kept), and preserves the exact call
+shape so a caller's spies still see what it passed. The landing board reads the prices snapshot and
+the platform result the page already shows — one `usePlatformStats` instance, shared by the stats bar
+and the board.
+
+**F-259 — a 401 was not a failure.** `/api/auth/me` answers a stranger `401 Not authenticated`; the
+board would have painted that as a red *“read failed”*. `SourceState` now has **refused** (the server
+answered, and the answer was no) beside **error** (the read did not complete). A refusal keeps its
+exchange — status, duration, body — so the drill reaches `detail: Not authenticated` at **L5/6**, and
+the scene sentence reads `This session refused (401)`. `sessionBoardConfig` + `useSessionAnswer` give
+`/login`, `/register` and the not-found page one honest read, through `exchangeFetch` rather than the
+axios 401 machinery (which exists to defend a session, not to be triggered by a public page).
+`describeAuto` now puts `config.subtitle` into the canvas sentence, so the address a 404 failed to
+resolve is heard as well as seen.
+
+**Proof.** `public-board-proof.mjs` **12/12** — P1 ink 270 `2/2`; P2 **L7/9** on *“Starter”*; P3
+`200 · 70 ms · 4796 bytes`; U1 the same board on `/upgrade`; L1 ink 370; L2 **L5/7** on `null`;
+A1 ink 125 `refused (401)`; A2 **L5/6** on `Not authenticated`; A3 `/register`; A4 the not-found path.
+Tests: **9** (`the_public_pages_keep_their_own_provenance.test.tsx`), **8**
+(`a_refusal_is_an_answer_not_a_failure.test.tsx`), **5** (pricing). `test_the_server_serves_the_app_it_claims.py`
+**6 passed**. tsc, eslint, build clean. Screenshots `live-evidence/{pricing,upgrade,landing,login,not-found}-workspace.png`.
+
+Still open: `/2fa-setup`, `/checkout`, `/privacy`, `/mobile` (blocked by the API mount), F-41, F-37,
+F-35, WP-07.
+
+### 0.62 2026-10-17 checkpoint (fifty-second) — checkout and the second factor
+
+Two authenticated surfaces joined the board in this pass.
+
+**`/checkout` (F-260).** The page kept `FALLBACK_PLANS` for a failed catalogue and warned the
+customer in a banner, but the card-provider read was `catch(() => {})` — a failure looked exactly
+like “disabled” — and a failed crypto-rate read degraded to `0`, with the derived amount quietly
+becoming `null`. The three answers are now kept as the server sent them, and `checkoutBoardConfig`
+will not launder a fallback: a failed catalogue is an error carrying the banner's sentence and the
+note *“the page is quoting its compiled-in fallback, not this catalogue”*; an unavailable rate is an
+error, never `usd_per_coin=0`; a provider that did not answer is an error, never `enabled=false`. The
+live rates endpoint currently returns **USDT only**, so the board states a two-coin gap the cards
+could not say.
+
+**`/2fa-setup` (F-261).** The enrolment state was read once and kept only as a banner. The obvious
+board — one built from the setup response — would have been worse than none: `/api/2fa/setup`
+returns the TOTP secret and `/api/2fa/backup-codes` returns the codes, and neither may enter the
+provenance ledger. The read is now a named callback the board's control repeats in place, and the
+board is built from **`/api/2fa/status` only** (`enabled`, `backup_codes_remaining`) with the note
+that the secret and the codes are never part of the record.
+
+**Proof.** `public-board-proof.mjs` **15/15** — adds C1 ink 338 `3/3 answered`, C2 **L7/9** on
+`price_usd_monthly`, T1 ink 183 `1/1 answered` with no `secret` in the sentence. Tests **6** new
+(`the_checkout_board_will_not_quote_a_fallback_price.test.tsx`). Full suite **4 823 · 4 796 passed ·
+0 failed · 27 skipped** (rc 0). tsc, eslint, build clean. Screenshots
+`live-evidence/{checkout,2fa}-workspace.png`.
+
+Still open: `/privacy` (no honest read yet), `/mobile` (blocked by the API mount), F-41, F-37, F-35,
+WP-07.

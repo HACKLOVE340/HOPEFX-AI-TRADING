@@ -12,6 +12,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useStore } from '../store';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { sessionBoardConfig, useSessionAnswer } from '../hub/spatial/sessionBoard';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import { authApi, prefetchCsrfToken } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { Activity, AlertCircle, Check, CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react';
@@ -264,6 +267,14 @@ const Register: React.FC = () => {
     boxShadow: focusField === field ? '0 0 0 3px rgb(var(--info-rgb) / 0.15)' : 'none',
   });
 
+  // Same read as the sign-in screen: who the platform thinks you are. A visitor creating an account
+  // is nobody yet, and the board says so instead of drawing an empty account as a measured one.
+  const session = useSessionAnswer();
+  const board = useMemo<AutoBoardConfig>(
+    () => sessionBoardConfig({ title: 'Session board', path: '/register', session, note: 'creating an account posts to /api/auth/register' }),
+    [session],
+  );
+
   return (
     <div style={s.page}>
       <AppBackground variant="auth" />
@@ -451,6 +462,11 @@ const Register: React.FC = () => {
           <Link to="/login" style={{ ...s.link, color: 'var(--link)' }}>Sign in →</Link>
         </div>
       </div>
+
+      <div style={{ width: '100%', maxWidth: 760, position: 'relative', zIndex: 1 }}>
+        <PayloadWorkspace config={board} testId="register-workspace" height={190} />
+      </div>
+
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     </div>
   );
@@ -461,7 +477,7 @@ const Register: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page: {
     position: 'relative',
-    minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16,
     background: 'var(--bg)',   /* F-116: was #070b14 — a fixed dark ground under the theme's
                                     ink, so in the light theme the sign-in card measured 1.07:1 */
     padding: 'clamp(12px, 4vw, 24px)',

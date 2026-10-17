@@ -10,10 +10,13 @@
  */
 
 import { BarChart3, Notebook, Radio, Shield, Zap } from 'lucide-react';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useStore, selectIsAuth } from '../store';
 import type { UserRole } from '../store';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { sessionBoardConfig, useSessionAnswer } from '../hub/spatial/sessionBoard';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 
 function dashboardForRole(role: UserRole | undefined, isAuth: boolean): string {
   if (!isAuth) return '/login';
@@ -30,6 +33,15 @@ const NotFound: React.FC = () => {
 
   const destination = dashboardForRole(user?.role, isAuth);
   const btnLabel    = isAuth ? 'Go to Dashboard' : 'Sign In';
+
+  // The one read a page that does not exist can still make honestly: who the platform thinks the
+  // visitor is. A stranger gets 401 — a refusal, stated as one — and a signed-in visitor gets the
+  // account. Everything on this page is a real answer or an explicit lack of one.
+  const session = useSessionAnswer();
+  const board = useMemo<AutoBoardConfig>(
+    () => sessionBoardConfig({ title: 'Route board', path: location.pathname, session }),
+    [session, location.pathname],
+  );
 
   return (
     <div
@@ -163,6 +175,10 @@ const NotFound: React.FC = () => {
           ))}
         </div>
       )}
+
+      <div style={{ width: '100%', maxWidth: 760, textAlign: 'left' }}>
+        <PayloadWorkspace config={board} testId="not-found-workspace" height={220} />
+      </div>
     </div>
   );
 };

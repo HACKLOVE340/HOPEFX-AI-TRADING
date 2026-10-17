@@ -20,8 +20,10 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import { useStore } from '../store';
 import { api, prefetchCsrfToken, resetCsrfCache } from '../hooks/useApi';
 import { PageHeader } from '../components/PageHeader';
@@ -154,8 +156,9 @@ const TwoFactorSetup: React.FC = () => {
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [featureDisabled, setFeatureDisabled] = useState(false);
 
-  // Fetch 2FA status on mount
-  useEffect(() => {
+  // Fetch 2FA status on mount — and again whenever the board's control asks. The secret and the
+  // backup codes are never part of this record: the board reads the enrolment state, not the key.
+  const fetchStatus = useCallback(() => {
     api.get<StatusData>('/2fa/status')
       .then(r => setStatus({ enabled: r.data.enabled ?? false, backup_codes_remaining: r.data.backup_codes_remaining ?? 0 }))
       .catch((err: unknown) => {
@@ -164,6 +167,8 @@ const TwoFactorSetup: React.FC = () => {
         else console.warn('[TwoFactorSetup] status fetch failed:', err);
       });
   }, []);
+
+  useEffect(() => { fetchStatus(); }, [fetchStatus]);
 
   const handleSetup = async () => {
     setLoading(true);
@@ -247,6 +252,22 @@ const TwoFactorSetup: React.FC = () => {
     setTimeout(() => setCopiedSecret(false), 2500);
   };
 
+  const board = useMemo<AutoBoardConfig>(() => ({
+    id: '2fa',
+    title: 'Security board',
+    sources: [
+      {
+        id: 'status',
+        label: 'Enrolment',
+        endpoint: '/api/2fa/status',
+        state: 'ready',
+        payload: status,
+        note: 'the secret and the backup codes are never part of this record',
+      },
+    ],
+    reload: fetchStatus,
+  }), [status, fetchStatus]);
+
   // ── Feature disabled state ────────────────────────────────────────────────
   if (featureDisabled) {
     return (
@@ -304,6 +325,8 @@ const TwoFactorSetup: React.FC = () => {
         </Link>
       }
     >
+
+      <PayloadWorkspace config={board} testId="2fa-workspace" height={210} />
 
       {/* Status banner */}
       <div style={{

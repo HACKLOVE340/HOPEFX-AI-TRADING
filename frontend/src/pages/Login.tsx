@@ -11,7 +11,7 @@
  *   user       → /dashboard
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useMemo } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useStore } from '../store';
 import { authApi, prefetchCsrfToken } from '../hooks/useApi';
@@ -19,6 +19,9 @@ import type { UserRole } from '../store';
 import { Eye, EyeOff, Activity, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { extractApiError, isSafeRedirectPath } from '../lib/utils';
 import AppBackground from '../components/AppBackground';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { sessionBoardConfig, useSessionAnswer } from '../hub/spatial/sessionBoard';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 
 // ── Error normaliser ──────────────────────────────────────────────────────────
 
@@ -168,6 +171,14 @@ const Login: React.FC = () => {
       : 'none',
   });
 
+  // A sign-in screen makes one honest read: the session answer. A stranger gets 401, stated as a
+  // refusal; a visitor who is already signed in gets the account. No figure is invented.
+  const session = useSessionAnswer();
+  const board = useMemo<AutoBoardConfig>(
+    () => sessionBoardConfig({ title: 'Session board', path: '/login', session, note: 'the sign-in form posts to /api/auth/login when you submit' }),
+    [session],
+  );
+
   return (
     <div style={s.page}>
       <AppBackground variant="auth" />
@@ -303,6 +314,10 @@ const Login: React.FC = () => {
           <a href="mailto:support@hopefx.io" style={s.link}>Support</a>
         </div>
       </div>
+
+      <div style={{ width: '100%', maxWidth: 760, position: 'relative', zIndex: 1 }}>
+        <PayloadWorkspace config={board} testId="login-workspace" height={190} />
+      </div>
     </div>
   );
 };
@@ -314,8 +329,10 @@ const s: Record<string, React.CSSProperties> = {
     position: 'relative',
     minHeight: '100vh',
     display: 'flex',
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 16,
     background: 'var(--bg)',   /* F-116: was #070b14 — a fixed dark ground under the theme's
                                     ink, so in the light theme the sign-in card measured 1.07:1 */
     /* Enough padding so card never touches screen edges on any phone */

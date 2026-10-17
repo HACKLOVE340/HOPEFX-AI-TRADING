@@ -365,20 +365,14 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
     # SuperAdminDashboard.tsx is the React component for /superadmin — it calls
     # /api/superadmin/* endpoints directly with the Bearer token in the header.
 
-    @app.get("/pricing", response_class=HTMLResponse, tags=["Monetization"])
-    async def pricing_page():
-        """Pricing tiers and subscription options."""
-        return _serve_template(
-            "pricing.html",
-            """<html>
-            <head><title>HOPEFX Pricing</title></head>
-            <body style="background:#0a0f1c;color:#ffffff;font-family:sans-serif;padding:40px;text-align:center;">
-                <h1>Pricing</h1>
-                <p>Pricing page template not found. Please ensure templates/pricing.html exists.</p>
-                <a href="/docs" style="color:#00d4aa;">Go to API Docs</a>
-            </body></html>""",
-        )
-
+    # /pricing used to be served here by `templates/pricing.html` (22,572 bytes). The React
+    # `PricingPage` is the billing surface now: it reads the live catalogue (`/api/pricing/plans`),
+    # the FAQ, and opens the plan board, and it is the page `/upgrade` already renders inside the
+    # shell. A Jinja page claiming the path meant the built page was unreachable and the two routes
+    # showed different prices. Removed 2026-10-17 under the standing owner directive that every page
+    # be the operational page and act in place; the SPA route below serves it. The collision was
+    # pinned in `tests/unit/test_the_server_serves_the_app_it_claims.py` and is unpinned there with
+    # the same reason.
     @app.get("/paper-trading", response_class=HTMLResponse, tags=["Trading"])
     async def paper_trading_dashboard():
         """Paper trading simulation dashboard."""

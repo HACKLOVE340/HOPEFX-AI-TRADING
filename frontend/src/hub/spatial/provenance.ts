@@ -205,6 +205,57 @@ export function latestExchange(prefix: string, match?: (exchange: Exchange) => b
   return null;
 }
 
+/**
+ * A `fetch` that leaves the same record as the axios interceptor.
+ *
+ * Public pages (landing, login, pricing) call the no-auth endpoints with `fetch`, which bypassed the
+ * interceptor entirely — so the board on those pages would have had to say *"no exchange was
+ * recorded"* about a request this very page had just made, which is false. This wrapper records the
+ * request before the network and the response after it, using the same ledger and the same redaction;
+ * the response is cloned once to read its shape, never to keep its body.
+ */
+export async function exchangeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const raw = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  let path = raw;
+  let params: Record<string, string> = {};
+  try {
+    const url = new URL(raw, 'http://ledger.invalid');
+    path = url.pathname;
+    params = Object.fromEntries(url.searchParams.entries());
+  } catch { /* an unparseable URL is recorded as given */ }
+  const config: ExchangeConfig = {
+    method: init?.method ?? 'GET',
+    url: path,
+    params: Object.keys(params).length ? params : undefined,
+  };
+  markExchangeStart(config);
+  try {
+    // Call shape is preserved: a caller's spies and any wrapper see the same arguments it passed.
+    const response = init === undefined ? await fetch(input) : await fetch(input, init);
+    // Types may be loose here: the app always gets a real Response, but tests substitute plain
+    // objects and a caller's own polyfill may too. Recording must never be the reason a page's read
+    // fails, so every observation is optional.
+    const contentType = response?.headers?.get?.('content-type') ?? '';
+    let data: unknown;
+    if (contentType.includes('json') && typeof response.clone === 'function') {
+      try { data = await response.clone().json(); } catch { data = undefined; }
+    }
+    markExchangeEnd(config, {
+      status: response.status,
+      data,
+      headers: {
+        'content-type': contentType,
+        'x-request-id': response?.headers?.get?.('x-request-id') ?? undefined,
+        'x-correlation-id': response?.headers?.get?.('x-correlation-id') ?? undefined,
+      },
+    }, response.ok ? undefined : new Error(`HTTP ${response.status}`));
+    return response;
+  } catch (error) {
+    markExchangeEnd(config, undefined, error);
+    throw error;
+  }
+}
+
 /** Test hook: empty the ledger so one file's traffic cannot answer another file's question. */
 export function resetExchangeLedger(): void {
   ledger.length = 0;

@@ -58,7 +58,11 @@ export const PayloadWorkspace: React.FC<{
           {config.sources.map((s) => s.label).join(' · ')}
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-micro)', color: 'var(--text-dim)' }}>
-          {config.sources.filter((s) => s.state === 'ready').length}/{config.sources.length} answered
+          {
+            // "Answered" is about whether the server spoke: a refusal is an answer, a failure and a
+            // read still in flight are not.
+            config.sources.filter((s) => s.state === 'ready' || s.state === 'refused').length
+          }/{config.sources.length} answered
         </span>
       </header>
       <div

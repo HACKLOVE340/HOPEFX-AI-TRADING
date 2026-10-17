@@ -9,7 +9,7 @@
  * Falls back to /api/billing/plans if /api/pricing/plans is unavailable.
  */
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { fmtPctRaw } from '../lib/utils';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -17,6 +17,8 @@ import { api, pricingApi } from '../hooks/useApi';
 import { useStore, selectIsAuth } from '../store';
 import { normalisePlan } from '../lib/subscription';
 import { PageHeader } from '../components/PageHeader';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { BarChart3, BookOpen, Check, CircleDot, ClipboardList, Handshake, Trophy, X } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -374,6 +376,39 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+/** The pricing board: the catalogue and the FAQ, read once by the page for both routes. */
+export function pricingBoardConfig({ plans, plansLoading, faq, annual }: {
+  plans?: { plans: PlanData[] } | null;
+  plansLoading: boolean;
+  faq?: Array<{ question: string; answer: string }> | null;
+  annual: boolean;
+}): AutoBoardConfig {
+  return {
+    id: 'pricing',
+    title: 'Plan board',
+    sources: [
+      {
+        id: 'plans',
+        label: 'Catalogue',
+        endpoint: '/api/pricing/plans',
+        params: { billing_cycle: annual ? 'annual' : 'monthly' },
+        state: plansLoading ? 'loading' : plans ? 'ready' : 'error',
+        error: plans ? null : 'the plan catalogue did not answer',
+        payload: plans,
+      },
+      {
+        id: 'faq',
+        label: 'FAQ',
+        endpoint: '/api/pricing/faq',
+        state: faq === undefined ? 'loading' : faq ? 'ready' : 'error',
+        error: faq === undefined ? null : faq ? null : 'the FAQ read did not answer — the page is showing its bundled fallback',
+        payload: faq,
+        note: faq === undefined ? null : faq ? null : 'bundled fallback shown on the page, not server copy',
+      },
+    ],
+  };
+}
+
 const PricingPage: React.FC = () => {
   const navigate = useNavigate();
   const isAuth   = useStore(selectIsAuth);
@@ -400,6 +435,14 @@ const PricingPage: React.FC = () => {
         .catch(() => null),
     staleTime: 30 * 60_000,
   });
+
+  // The board reads the same two answers the page shows: the catalogue and the FAQ. When the FAQ
+  // read fails the page renders its bundled fallback, and the board must say that, not present the
+  // fallback as the server's words.
+  const board = useMemo<AutoBoardConfig>(
+    () => pricingBoardConfig({ plans: plansData, plansLoading: isLoading, faq: faqData, annual }),
+    [plansData, isLoading, faqData, annual],
+  );
 
   const plans    = plansData?.plans ?? [];
   const faqItems = faqData ?? FAQ_FALLBACK;
@@ -438,6 +481,8 @@ const PricingPage: React.FC = () => {
           )
         }
       />
+
+      <PayloadWorkspace config={board} testId="pricing-workspace" height={250} />
 
       {/* Hero */}
       <div style={{ textAlign: 'center', marginBottom: 48 }}>

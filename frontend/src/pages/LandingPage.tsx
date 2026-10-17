@@ -13,6 +13,11 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
+// Public reads are instrumented: `exchangeFetch` leaves the same record as the axios interceptor,
+// so a board on this page can name the request that produced each figure instead of refusing.
+import { exchangeFetch } from '../hub/spatial/provenance';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import { Link } from 'react-router-dom';
 
 import { motion, AnimatePresence, useInView, useMotionValue, useSpring } from 'framer-motion';
@@ -187,10 +192,19 @@ function buildWsUrl(path: string): string {
   return `${proto}//${window.location.host}${path}`;
 }
 
+interface PublicPrices {
+  symbols?: string[];
+  prices?: Array<{ symbol: string; bid: number; ask: number; mid?: number; change_pct?: number }>;
+  count?: number;
+}
+
 function useLiveTicker() {
   const [ticks, setTicks] = useState<Record<string, TickerItem>>({});
   // The symbol universe, as the server reports it — see PUBLIC_SYMBOLS.
   const [symbols, setSymbols] = useState<string[]>(PUBLIC_SYMBOLS);
+  // The last answer exactly as /api/public/prices sent it. The board's numbers are read from this,
+  // not rebuilt from the tick map, so what it says is what the server said.
+  const [snapshot, setSnapshot] = useState<PublicPrices | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryDelay = useRef(2000);
@@ -248,12 +262,10 @@ function useLiveTicker() {
 
     const pollPrices = async () => {
       try {
-        const res = await fetch('/api/public/prices');
+        const res = await exchangeFetch('/api/public/prices');
         if (!res.ok) return;
-        const body = await res.json() as {
-          symbols?: string[];
-          prices?: Array<{ symbol: string; bid: number; ask: number; mid?: number; change_pct?: number }>;
-        };
+        const body = await res.json() as PublicPrices;
+        setSnapshot(body);
         // The symbol list is not price data, so it is read whether or not the
         // socket is up — otherwise a WS period would freeze the universe at
         // whatever it was when the socket connected.
@@ -291,7 +303,7 @@ function useLiveTicker() {
     };
   }, [connect]);
 
-  return { ticks, symbols };
+  return { ticks, symbols, snapshot };
 }
 
 // ── Pricing plans hook ────────────────────────────────────────────────────────
@@ -317,7 +329,7 @@ function usePricingPlans(annual: boolean) {
     const load = async () => {
       try {
         const cycle = annual ? 'annual' : 'monthly';
-        const res = await fetch(`/api/pricing/plans?billing_cycle=${cycle}`);
+        const res = await exchangeFetch(`/api/pricing/plans?billing_cycle=${cycle}`);
         if (!res.ok || cancelled) { clearTimeout(deadlineId); setError(true); setLoading(false); return; }
         const data = await res.json() as { plans: ApiPlan[] };
         if (!cancelled) {
@@ -1218,7 +1230,7 @@ function useLatestSignals() {
 
     const fetch_ = async () => {
       try {
-        const res = await fetch('/api/public/signals');
+        const res = await exchangeFetch('/api/public/signals');
         if (!res.ok || cancelled) return;
         const data = await res.json() as { signals?: SignalItem[] } | SignalItem[];
         const list = Array.isArray(data) ? data : (data.signals ?? []);
@@ -1305,7 +1317,7 @@ function usePlatformStats() {
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await fetch('/api/performance/public');
+        const res = await exchangeFetch('/api/performance/public');
         if (!res.ok || cancelled) { setError(true); return; }
         const data = await res.json() as PlatformStats;
         if (!cancelled) setStats(data);
@@ -1318,8 +1330,7 @@ function usePlatformStats() {
   return { stats, error };
 }
 
-function PlatformStatsBar() {
-  const { stats, error } = usePlatformStats();
+function PlatformStatsBar({ stats, error }: { stats: PlatformStats | null; error: boolean }) {
 
   // Skeleton while loading
   if (!stats && !error) {
@@ -1412,9 +1423,41 @@ function registerHref(): string {
   return ref ? `/register?ref=${encodeURIComponent(ref)}` : '/register';
 }
 
+/** The landing board: the two public answers the page already shows, with the request behind each. */
+export function landingBoardConfig({ prices, platform, platformError }: {
+  prices: PublicPrices | null;
+  platform: PlatformStats | null;
+  platformError: boolean;
+}): AutoBoardConfig {
+  return {
+    id: 'landing',
+    title: 'Public board',
+    sources: [
+      {
+        id: 'prices',
+        label: 'Live prices',
+        endpoint: '/api/public/prices',
+        state: prices ? 'ready' : 'loading',
+        payload: prices,
+        note: prices ? `${prices.symbols?.length ?? 0} symbols in the public universe` : 'no snapshot has arrived yet',
+      },
+      {
+        id: 'performance',
+        label: 'Platform results',
+        endpoint: '/api/performance/public',
+        state: platform ? 'ready' : platformError ? 'error' : 'loading',
+        error: platformError && !platform ? 'the public performance read did not answer' : null,
+        payload: platform,
+      },
+    ],
+  };
+}
+
 const LandingPage: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
-  const { ticks, symbols: publicSymbols } = useLiveTicker();
+  const { ticks, symbols: publicSymbols, snapshot } = useLiveTicker();
+  // One read, two readers: the stats bar and the board. Asking twice would let them disagree.
+  const platform = usePlatformStats();
 
   // Persist ?ref= on arrival so it survives the click through to /register, even
   // for links already shared in the wild that point at `/?ref=CODE`.
@@ -1459,6 +1502,11 @@ const LandingPage: React.FC = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const board = useMemo<AutoBoardConfig>(
+    () => landingBoardConfig({ prices: snapshot, platform: platform.stats, platformError: platform.error }),
+    [snapshot, platform.stats, platform.error],
+  );
+
   return (
     <div className="landing-root min-h-screen bg-base text-strong font-sans antialiased">
 
@@ -1468,7 +1516,11 @@ const LandingPage: React.FC = () => {
       {/* Live ticker — top of page, below nav */}
       <div className="pt-16">
         <TickerBar ticks={ticks} symbols={publicSymbols} />
-        <PlatformStatsBar />
+        <PlatformStatsBar stats={platform.stats} error={platform.error} />
+      </div>
+
+      <div className="px-4 pt-4">
+        <PayloadWorkspace config={board} testId="landing-workspace" height={250} />
       </div>
 
       {/* Hero */}

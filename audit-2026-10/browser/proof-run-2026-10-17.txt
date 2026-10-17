@@ -27,7 +27,11 @@ five-board-proof.mjs               12/12 checks passed (/journal, /research, /pe
                                         · re-run after the F-256 provenance narrowing
 auto-board-proof.mjs (re-run)      8/8  checks passed (unchanged sources, narrowed exchange lookup)
 
-120 checks, 0 failures across the twenty-one scripts. Screenshots for the new five are in
+public-board-proof.mjs             15/15 checks passed (/pricing, /upgrade, /, /landing, /login,
+                                        /register, /this-page-does-not-exist, /checkout, /2fa-setup)
+                                        · run after the legacy /pricing route was removed
+
+135 checks, 0 failures across the twenty-two scripts. Screenshots for the new five are in
 /home/user/live-evidence/ ({journal,research,performance,news,signals}-workspace.png). Screenshots for the last six are in /home/user/live-evidence/.
 The run followed the SpatialScene annotation-budget change (twelve plates on a wide canvas kept
 only ten names), which is why the four scene-dependent boards — wallet, P&L, console, replay —

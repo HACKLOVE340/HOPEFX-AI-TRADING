@@ -22,10 +22,12 @@
  *     constants are fallback-only while the request is in-flight.
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../hooks/useApi';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import QRCode from '../components/QRCode';
 import { useRefreshPlan } from '../hooks/usePlan';
 import { CrossLinkBar } from '../components/CrossLinkBar';
@@ -232,6 +234,49 @@ const ExpiryCountdown: React.FC<{ expiresAt: string }> = ({ expiresAt }) => {
 };
 // ── Main component ────────────────────────────────────────────────────────────
 
+/** The checkout board: the catalogue, the rates and the provider answer — all three real reads. */
+export function checkoutBoardConfig({ catalogue, catalogueLoading, catalogueError, rates, ratesError, flutterwave, flutterwaveError }: {
+  catalogue: unknown;
+  catalogueLoading: boolean;
+  catalogueError: string | null;
+  rates: unknown;
+  ratesError: string | null;
+  flutterwave: unknown;
+  flutterwaveError: string | null;
+}): AutoBoardConfig {
+  return {
+    id: 'checkout',
+    title: 'Checkout board',
+    sources: [
+      {
+        id: 'catalogue',
+        label: 'Catalogue',
+        endpoint: '/api/billing/plans',
+        state: catalogueLoading ? 'loading' : catalogueError ? 'error' : catalogue ? 'ready' : 'loading',
+        error: catalogueError,
+        payload: catalogue,
+        note: catalogueError ? 'the page is quoting its compiled-in fallback, not this catalogue' : null,
+      },
+      {
+        id: 'rates',
+        label: 'Crypto rates',
+        endpoint: '/api/payments/crypto/rates',
+        state: ratesError ? 'error' : rates ? 'ready' : 'loading',
+        error: ratesError,
+        payload: rates,
+      },
+      {
+        id: 'provider',
+        label: 'Card provider',
+        endpoint: '/api/billing/payments/flutterwave/status',
+        state: flutterwaveError ? 'error' : flutterwave ? 'ready' : 'loading',
+        error: flutterwaveError,
+        payload: flutterwave,
+      },
+    ],
+  };
+}
+
 const CryptoCheckout: React.FC = () => {
   const refreshPlan   = useRefreshPlan();
   const [searchParams] = useSearchParams();
@@ -259,6 +304,12 @@ const CryptoCheckout: React.FC = () => {
   const pollFailures = useRef(0);
   const [liveRates, setLiveRates]           = useState<Record<CryptoOption, number>>({ BTC: 0, ETH: 0, USDT: 1 });
   const [ratesErr, setRatesErr]             = useState<string | null>(null);
+  // The three answers exactly as the server sent them. The board reads these, not the derived
+  // numbers, so a fallback price or an unparsed rate can never be presented as a measured one.
+  const [catalogue, setCatalogue]           = useState<unknown>(null);
+  const [ratesAnswer, setRatesAnswer]       = useState<unknown>(null);
+  const [flutterwave, setFlutterwave]       = useState<unknown>(null);
+  const [flutterwaveErr, setFlutterwaveErr] = useState<string | null>(null);
   const [flwLoading, setFlwLoading]         = useState(false);
   const [flwEnabled, setFlwEnabled]         = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -267,6 +318,7 @@ const CryptoCheckout: React.FC = () => {
   useEffect(() => {
     api.get<{ plans: Array<{ id: string; name: string; price_usd_monthly: number; highlights?: string[]; features?: string[] }> }>('/billing/plans')
       .then(r => {
+        setCatalogue(r.data ?? null);
         const fetched: Plan[] = (r.data.plans ?? []).map(p => ({
           id: p.id,
           name: p.name,
@@ -300,12 +352,12 @@ const CryptoCheckout: React.FC = () => {
   // Fetch live rates + Flutterwave status + geo
   useEffect(() => {
     api.get('/payments/crypto/rates')
-      .then(r => setLiveRates(parseRates(r.data)))
+      .then(r => { setRatesAnswer(r.data ?? null); setLiveRates(parseRates(r.data)); })
       .catch(() => setRatesErr('Live rates unavailable — crypto amounts cannot be calculated.'));
 
     api.get<{ enabled: boolean }>('/billing/payments/flutterwave/status')
-      .then(r => setFlwEnabled(r.data.enabled))
-      .catch(() => {});
+      .then(r => { setFlutterwave(r.data ?? null); setFlwEnabled(r.data.enabled); })
+      .catch((err: unknown) => setFlutterwaveErr(extractApiError(err, 'the payment-provider read did not answer')));
 
     // Flutterwave used to be offered based on a call to ipapi.co, which sent the
     // customer's IP to a third party on checkout mount, with no consent, purely
@@ -413,13 +465,24 @@ const CryptoCheckout: React.FC = () => {
     { label: 'Upgrade', href: '/upgrade' },
     { label: 'Checkout' },
   ];
+  const board = useMemo<AutoBoardConfig>(
+    () => checkoutBoardConfig({
+      catalogue, catalogueLoading: plansLoading, catalogueError: catalogueErr,
+      rates: ratesAnswer, ratesError: ratesErr,
+      flutterwave, flutterwaveError: flutterwaveErr,
+    }),
+    [catalogue, plansLoading, catalogueErr, ratesAnswer, ratesErr, flutterwave, flutterwaveErr],
+  );
+
   // ── Step: Select ───────────────────────────────────────────────────────────
   if (step === 'select') {
-    return (
+  return (
       <PageShell title="Crypto Checkout" subtitle="Pay with Bitcoin, Ethereum, or USDT — no card required."
           breadcrumbs={breadcrumbs}
           actions={<Link to="/upgrade" style={st.headerLink}>← All Plans</Link>}
       >
+
+        <PayloadWorkspace config={board} testId="checkout-workspace" height={240} />
 
         {catalogueErr && <div style={st.warnBox} role="alert">{catalogueErr}</div>}
         {ratesErr && <div style={st.warnBox}>{ratesErr}</div>}
