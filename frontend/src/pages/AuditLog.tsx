@@ -14,6 +14,8 @@ import { useStore } from '../store';
 import { extractApiError } from '../lib/utils';
 import { openAuthenticatedWebSocket } from '../lib/ws';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { DataTable, type Column } from '../components/DataTable';
 import { Badge, type BadgeVariant } from '../components/Badge';
 import { Spinner } from '../components/Spinner';
@@ -229,6 +231,15 @@ const AuditLog: React.FC = () => {
     }
   };
 
+  const board = useLiveBoard({
+    id: 'audit',
+    title: 'Audit board',
+    sources: [
+      { id: 'events', label: 'Audit events', endpoint: '/api/admin/audit-log',
+        note: 'the filters above narrow this read; the record is the answer it received' },
+    ],
+  });
+
   return (
     <PageShell width="wide"
         title="Audit Log"
@@ -258,6 +269,10 @@ const AuditLog: React.FC = () => {
           </div>
         }
     >
+
+      <div style={{ marginBottom: 16 }}>
+        <PayloadWorkspace config={board} testId="audit-workspace" height={190} />
+      </div>
 
       {/* Filters */}
       <div style={s.filters}>

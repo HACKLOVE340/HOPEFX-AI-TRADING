@@ -4042,3 +4042,49 @@ that the secret and the codes are never part of the record.
 
 Still open: `/privacy` (no honest read yet), `/mobile` (blocked by the API mount), F-41, F-37, F-35,
 WP-07.
+
+### 0.63 2026-10-17 checkpoint (fifty-third) — the board stops needing wiring
+
+**The structural item (F-262).** Every board so far had to be built by hand: the page hoisted its
+payloads and wrote a `useMemo` around a builder. Nine pages got one; the remaining routes did not,
+and the reason was the plumbing rather than the idea. Two modules remove it.
+
+`hub/spatial/lastBodies.ts` keeps the body the page **already received** — written only by the
+response interceptor in `hooks/useApi.ts`, **GET only**, never `/auth/*` or payment-method paths,
+at most 48 paths and 512 KB each, oldest evicted first. The provenance ledger still stores no body;
+this cache never touches the network and cannot make a surface claim a payload it did not get.
+
+`hub/spatial/liveBoard.ts` turns a list of paths into the same board every other page has:
+`liveSource()` reads the held body, and when there is none it reads the **ledger** — 401/403 is
+`refused`, any other failure is `error` with the ledger's own sentence, an unasked path says *“not
+asked on this surface yet”*. `useLiveBoard(spec)` rebuilds when a body lands. A page now mounts a
+board in six lines and makes **no second request**: the proof counts one GET per endpoint (W1).
+
+Mounted in this pass, with no hand-written builder: `/security`, `/notifications`, `/kyc`, `/audit`,
+`/leaderboard`, `/ml-ops`, `/support`, `/privacy`, `/mobile-app`.
+
+**`/mobile` and `/mobile-app` (F-263).** `/mobile` is the mount of the mobile API v2 sub-app, pinned
+by `test_the_mobile_collision_is_still_a_collision`; the page could never be served there. It is now
+also routed at **`/mobile-app`** (App.tsx + `_SPA_ROUTES`), `/mobile` untouched. Mounting its board
+found a defect the page had: a failed `/api/mobile/sessions` was caught into `[]` and looked exactly
+like “no devices paired”. `sessionsFailed` keeps the difference and the board states it.
+
+**`/privacy` (F-264).** The policy page holds no figures and `/api/legal/privacy` is 404, so the
+honest read is the session: `useSessionAnswer()` → `/api/auth/me`, 401 ⇒ `refused`, with the note
+that the policy applies to the account this browser is signed in to. The hook itself was fixed:
+a dropped network used to leave `null` (an open question) forever; it now resolves to `status: 0`
+and is painted as a failed read, while 401/403 remains a refusal.
+
+**A rule the proof added (F-265).** Three of the nine descriptors named endpoints the pages do not
+call (`/notifications/unread-count`, `/kyc/documents`) or a path that does not exist
+(`/api/superadmin/audit` instead of `/api/admin/audit-log`). The first browser run caught them as
+`0/N answered` on an authenticated page. A board may only describe a read its page makes.
+
+**Proof.** `live-board-proof.mjs` **39/39** — nine routes, ink > 40 each, drill **L5** each, the
+record's own line (`200 · 141 ms · 102 bytes`; `/audit` `200 · 102 ms · 35293 bytes`), URL unchanged
+on every one, one request per endpoint, no page error. Proof log now **twenty-three scripts / 174
+checks**. Tests **6** new (`the_board_opens_the_body_the_page_already_received.test.tsx`), **3**
+(`the_mobile_board_separates_no_devices_from_a_failed_read.test.tsx`), **3**
+(`the_privacy_page_states_whose_policy_it_is.test.tsx`). Full suite at this checkpoint: **4 846 tests · 4 819 passed · 0 failed · 27 skipped** (rc 0).
+
+Still open: F-41, F-37, F-35, WP-07.

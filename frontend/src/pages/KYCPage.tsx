@@ -10,6 +10,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { kycApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { Badge } from '../components/Badge';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -227,6 +229,15 @@ const KYCPage: React.FC = () => {
   const missing = missingRequiredDocs(uploadedDocs);
   const canSubmitDocs = missing.length === 0;
 
+  const board = useLiveBoard({
+    id: 'kyc',
+    title: 'Verification board',
+    sources: [
+      { id: 'status', label: 'Verification status', endpoint: '/api/kyc/status',
+        note: 'the document list is inside this answer, not a separate read' },
+    ],
+  });
+
   return (
     <PageShell width="wide"
         title="Identity Verification (KYC)"
@@ -256,6 +267,10 @@ const KYCPage: React.FC = () => {
           </button>
         }
     >
+
+      <div style={{ marginBottom: 20 }}>
+        <PayloadWorkspace config={board} testId="kyc-workspace" height={200} />
+      </div>
 
       {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
 

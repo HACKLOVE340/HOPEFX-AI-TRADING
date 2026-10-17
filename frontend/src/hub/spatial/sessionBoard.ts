@@ -21,7 +21,14 @@ export interface SessionAnswer {
   readonly body: unknown;
 }
 
-/** Ask `/api/auth/me` once. `undefined` while in flight, `null` only if the network failed. */
+/**
+ * Ask `/api/auth/me` once.
+ *
+ * `null` means the question is still open (in flight). A network that never answered is *not* an
+ * open question, and it must not read as one: it resolves to `status: 0`, which the board paints as
+ * a failed read. Before this, a dropped connection spun "checking…" forever — the page could not
+ * tell "still asking" from "nobody answered", and neither could the reader.
+ */
 export function useSessionAnswer(): SessionAnswer | null {
   const [answer, setAnswer] = useState<SessionAnswer | null>(null);
   useEffect(() => {
@@ -31,7 +38,9 @@ export function useSessionAnswer(): SessionAnswer | null {
         const body = await res.clone().json().catch(() => null);
         if (alive) setAnswer({ status: res.status, ok: res.ok, body });
       })
-      .catch(() => { if (alive) setAnswer(null); });
+      .catch(() => {
+        if (alive) setAnswer({ status: 0, ok: false, body: null });
+      });
     return () => { alive = false; };
   }, []);
   return answer;
@@ -62,9 +71,11 @@ export function sessionBoardConfig({ title, path, session, note }: {
               : 'error'
           : 'loading',
         error: session && !session.ok
-          ? session.status === 401 || session.status === 403
-            ? `nobody is signed in — HTTP ${session.status} from /api/auth/me`
-            : `/api/auth/me answered HTTP ${session.status}`
+          ? session.status === 0
+            ? 'the request to /api/auth/me did not complete — the network never answered, which is not a signed-out answer'
+            : session.status === 401 || session.status === 403
+              ? `nobody is signed in — HTTP ${session.status} from /api/auth/me`
+              : `/api/auth/me answered HTTP ${session.status}`
           : null,
         payload: session?.body,
         note: note ?? null,

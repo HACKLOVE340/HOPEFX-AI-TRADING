@@ -341,7 +341,7 @@ export function performanceBoardConfig({ summary, equity, trades, weekly }: {
         state: boardState(trades),
         error: trades.isError ? 'the trade list did not answer' : null,
         payload: trades.data,
-        note: trades.data ? null : 'read when the overview or trades tab opens',
+        note: trades.data !== undefined || trades.isError ? null : 'read when the overview or trades tab opens',
       },
       {
         id: 'weekly',
@@ -350,7 +350,7 @@ export function performanceBoardConfig({ summary, equity, trades, weekly }: {
         state: boardState(weekly),
         error: weekly.isError ? 'the weekly read did not answer' : null,
         payload: weekly.data,
-        note: weekly.data ? null : 'read when the weekly tab opens',
+        note: weekly.data !== undefined || weekly.isError ? null : 'read when the weekly tab opens',
       },
     ],
   };

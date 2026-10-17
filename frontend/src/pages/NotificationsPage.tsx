@@ -11,6 +11,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, Bot, Check, CreditCard, Lock, Settings, Siren, TrendingUp, Users, Volume1, Volume2, Zap } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi } from '../hooks/useApi';
 import { useStore } from '../store';
@@ -137,6 +139,17 @@ const NotificationsPage: React.FC = () => {
 
   const unreadCount = items.filter(n => !n.read).length;
 
+  // The two reads this page makes, openable in place. The board holds what the page received;
+  // it does not ask again, so its count cannot drift from the list above it.
+  const board = useLiveBoard({
+    id: 'notifications',
+    title: 'Inbox board',
+    sources: [
+      { id: 'page', label: 'This page of the inbox', endpoint: '/api/notifications',
+        note: 'the unread badge is counted from this page, not from a second read' },
+    ],
+  });
+
   return (
     <PageShell
       title="Notifications"
@@ -200,6 +213,9 @@ const NotificationsPage: React.FC = () => {
         </div>
       )}
     >
+      <div style={{ marginBottom: 16 }}>
+        <PayloadWorkspace config={board} testId="notifications-workspace" height={190} />
+      </div>
       <ActionBanner message={err} ok={false} onDismiss={() => setErr('')} />
 
       {/* List */}

@@ -730,6 +730,10 @@ const AppShell: React.FC = () => {
             <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
             <Route path="/ai-assistant"    element={wrap(<AuthGuard><AIAssistant /></AuthGuard>)} />
             <Route path="/mobile"          element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
+            {/* `/mobile` is also the mount point of the mobile API v2 sub-app (its websocket paths live
+                under it), so a browser GET there is answered by the API. The page is served here, at a
+                real route, until that mount can move without breaking live clients (F198). */}
+            <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />
 
             {/* Admin */}

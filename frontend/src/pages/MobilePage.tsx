@@ -7,9 +7,11 @@
  *   GET    /api/mobile/sessions       — active mobile sessions
  *   DELETE /api/mobile/sessions/:id   — revoke mobile session
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../hooks/useApi';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { Badge } from '../components/Badge';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -171,9 +173,44 @@ const SessionRow: React.FC<{
 
 // ── Main component ────────────────────────────────────────────────────────────
 
+/** The mobile board: the pairing configuration and the devices actually paired to this account. */
+export function mobileBoardConfig({ config, sessions, sessionsFailed, loading, reload }: {
+  config: unknown;
+  sessions: unknown;
+  sessionsFailed: boolean;
+  loading: boolean;
+  reload: () => void;
+}): AutoBoardConfig {
+  return {
+    id: 'mobile',
+    title: 'Mobile board',
+    sources: [
+      {
+        id: 'config',
+        label: 'Pairing config',
+        endpoint: '/api/mobile/config',
+        state: loading ? 'loading' : config ? 'ready' : 'error',
+        error: loading || config ? null : 'the pairing configuration did not answer',
+        payload: config,
+      },
+      {
+        id: 'sessions',
+        label: 'Paired devices',
+        endpoint: '/api/mobile/sessions',
+        state: loading ? 'loading' : sessionsFailed ? 'error' : 'ready',
+        error: sessionsFailed ? 'the paired-device list did not answer — an unknown list is not an empty one' : null,
+        payload: sessionsFailed ? undefined : sessions,
+      },
+    ],
+    reload,
+  };
+}
+
 const MobilePage: React.FC = () => {
   const [config, setConfig]       = useState<MobileConfig | null>(null);
   const [sessions, setSessions]   = useState<MobileSession[]>([]);
+  // A failed sessions read used to look exactly like "no devices paired". Keep the difference.
+  const [sessionsFailed, setSessionsFailed] = useState(false);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
   const [revoking, setRevoking]   = useState<string | null>(null);
@@ -198,6 +235,7 @@ const MobilePage: React.FC = () => {
       ]);
       if (!mountedRef.current) return;
       if (cfgRes.status === 'fulfilled') setConfig(cfgRes.value.data);
+      setSessionsFailed(sessRes.status === 'rejected');
       if (sessRes.status === 'fulfilled') {
         const d = sessRes.value.data;
         setSessions(Array.isArray(d) ? d : (d.sessions ?? []));
@@ -239,6 +277,11 @@ const MobilePage: React.FC = () => {
     ? config!.features
     : DEFAULT_FEATURES;
 
+  const board = useMemo<AutoBoardConfig>(
+    () => mobileBoardConfig({ config, sessions, sessionsFailed, loading, reload: () => { void load(); } }),
+    [config, sessions, sessionsFailed, loading, load],
+  );
+
   return (
     <PageShell width="wide"
         title="Mobile App"
@@ -263,6 +306,8 @@ const MobilePage: React.FC = () => {
           </button>
         }
     >
+
+      <PayloadWorkspace config={board} testId="mobile-workspace" height={240} />
 
       {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
 

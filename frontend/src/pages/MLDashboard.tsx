@@ -17,6 +17,8 @@ import {
 import { mlOpsApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 
 interface Health {
   running?: boolean; retraining_state?: string; can_retrain?: boolean;
@@ -148,6 +150,16 @@ const MLDashboard: React.FC = () => {
    * the shell's `icon` slot — the same icon, in the place every other page puts
    * it — and both buttons became `actions`. Nothing it displayed is gone.
    */
+  const board = useLiveBoard({
+    id: 'mlops',
+    title: 'Pipeline board',
+    sources: [
+      { id: 'health', label: 'Pipeline health', endpoint: '/api/mlops/health' },
+      { id: 'shadow', label: 'Shadow model', endpoint: '/api/mlops/shadow' },
+      { id: 'retrains', label: 'Retrain history', endpoint: '/api/mlops/retrain/history' },
+    ],
+  });
+
   return (
     <PageShell
       title="ML-Ops"
@@ -183,6 +195,8 @@ const MLDashboard: React.FC = () => {
         </div>
       )}
     >
+
+      <PayloadWorkspace config={board} testId="mlops-workspace" height={210} />
       {msg && <div style={{ padding: '10px 14px', background: 'var(--raised)', border: '1px solid var(--accent-edge)', borderRadius: 8, color: 'var(--link)', marginBottom: 16 }}>{msg}</div>}
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading pipeline…</div>}
       {!loading && err && (

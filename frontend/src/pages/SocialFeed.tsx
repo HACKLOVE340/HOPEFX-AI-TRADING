@@ -60,7 +60,7 @@ export function signalBoardConfig({ feed, publishing, optedIn, loading, error, p
         label: 'Feed',
         endpoint: '/api/feed',
         params: { page, limit: 20 },
-        state: loading ? 'loading' : error ? 'error' : 'ready',
+        state: loading || (feed === undefined && !error) ? 'loading' : error ? 'error' : 'ready',
         error: error || null,
         payload: feed,
       },

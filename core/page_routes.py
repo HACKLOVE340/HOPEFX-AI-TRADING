@@ -481,6 +481,9 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             "/reset-password",
             "/onboarding",
             "/pricing",
+            # The /mobile page cannot live at /mobile: the mobile API v2 sub-app is mounted there.
+            # It is served at its own route until that mount moves (F198).
+            "/mobile-app",
             "/terms",
             "/risk-disclosure",
             "/privacy",

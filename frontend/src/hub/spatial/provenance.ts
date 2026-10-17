@@ -101,7 +101,8 @@ interface ExchangeConfig {
   __exchangeId?: number;
 }
 
-function pathOf(config: ExchangeConfig): string {
+/** The path axios called, without host or query — the same key the ledger and the body cache use. */
+export function exchangePath(config: ExchangeConfig): string {
   const url = config.url ?? '';
   const base = config.baseURL ?? '';
   // axios joins baseURL and url with a single slash; mirror that so the ledger shows the exact path.
@@ -117,7 +118,7 @@ export function markExchangeStart(config: ExchangeConfig, now = Date.now()): num
   ledger.push({
     id,
     method: (config.method ?? 'get').toUpperCase(),
-    path: pathOf(config),
+    path: exchangePath(config),
     query: redactQuery(config.params),
     status: null,
     ok: false,

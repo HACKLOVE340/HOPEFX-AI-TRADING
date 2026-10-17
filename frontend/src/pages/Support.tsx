@@ -23,6 +23,8 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import React, { useCallback, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bot, LifeBuoy, Plus, User, UserCheck } from 'lucide-react';
@@ -124,8 +126,21 @@ export default function Support(): React.ReactElement {
   const current = thread.data?.ticket ?? null;
   const resolved = current?.status === 'resolved';
 
+  // The list and the opened thread are the page's two reads. The thread's id is not known when
+  // the board is built, so it claims the newest read under the thread prefix.
+  const board = useLiveBoard({
+    id: 'support',
+    title: 'Support board',
+    sources: [
+      { id: 'tickets', label: 'My tickets', endpoint: '/api/support/tickets' },
+      { id: 'thread', label: 'Opened thread', endpoint: '/api/support/tickets/{id}', prefix: '/api/support/tickets/',
+        note: 'opens when a ticket is selected' },
+    ],
+  });
+
   return (
     <PageShell title="Support" width="standard">
+      <PayloadWorkspace config={board} testId="support-workspace" height={190} />
       <header style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
 
         <button

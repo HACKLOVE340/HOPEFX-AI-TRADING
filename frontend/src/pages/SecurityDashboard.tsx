@@ -19,6 +19,8 @@ import { GlobalAttackMap, type AttackLog, type AttackRecord } from '../component
 import { FixApprovalQueue } from '../components/FixApprovalQueue';
 import { MetricCard } from '../components/MetricCard';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { extractApiError } from '../lib/utils';
 import { AlertTriangle, Ban, BarChart3, ClipboardList, Globe, Lock, LockOpen, Siren } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -209,6 +211,22 @@ const SecurityDashboard: React.FC = () => {
     return acc;
   }, {});
 
+  // The four reads this page already makes, as records: the request that produced each figure,
+  // the body as it arrived, then the fields. `useLiveBoard` opens the bodies the page has already
+  // received — it makes no second request, so the numbers here cannot disagree with the panels.
+  const board = useLiveBoard({
+    id: 'security',
+    title: 'Security board',
+    subtitle: 'the four reads behind these panels',
+    sources: [
+      { id: 'attacks', label: 'Attack feed', endpoint: '/api/security/attacks' },
+      { id: 'lockdown', label: 'Lockdown state', endpoint: '/api/security/lockdown' },
+      { id: 'blocked', label: 'Blocked addresses', endpoint: '/api/security/blocked-ips' },
+      { id: 'alerts', label: 'Critical alerts', endpoint: '/api/security/alerts',
+        note: 'the alerts panel keeps the promise to retry; this record keeps what the server said' },
+    ],
+  });
+
   return (
     <PageShell width="wide"
         title="Security Operations"
@@ -226,6 +244,10 @@ const SecurityDashboard: React.FC = () => {
           </div>
         }
     >
+
+      <div style={{ marginBottom: 20 }}>
+        <PayloadWorkspace config={board} testId="security-workspace" height={240} />
+      </div>
 
       {/* Lockdown banner + toggle */}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>

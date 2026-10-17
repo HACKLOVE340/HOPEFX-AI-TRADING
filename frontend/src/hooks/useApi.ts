@@ -7,7 +7,8 @@
 import axios, { type AxiosInstance } from 'axios';
 import { useStore } from '../store';
 import { getApiBase } from '../lib/utils';
-import { markExchangeEnd, markExchangeStart } from '../hub/spatial/provenance';
+import { exchangePath, markExchangeEnd, markExchangeStart } from '../hub/spatial/provenance';
+import { recordBody } from '../hub/spatial/lastBodies';
 import type { HubChatContext } from '../hub/chatContext';
 
 // `?? '/api'` here resolved an empty VITE_API_URL to '' rather than '/api',
@@ -350,6 +351,12 @@ api.interceptors.response.use(
       { status: res.status, data: res.data, headers: res.headers },
       undefined,
     );
+    // Keep the body the page just received so a board on the same page can open it, with no second
+    // request and with exactly the numbers already on screen. GET only: a POST response can carry a
+    // token, and `lastBodies` refuses `/auth/*` regardless. The ledger still stores no body.
+    if ((res.config.method ?? 'get').toLowerCase() === 'get') {
+      recordBody(exchangePath(res.config as unknown as { url?: string; baseURL?: string }), res.data);
+    }
     return res;
   },
   async (err) => {

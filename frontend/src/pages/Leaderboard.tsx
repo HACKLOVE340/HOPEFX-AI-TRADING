@@ -12,6 +12,8 @@ import { AlertTriangle, BadgeCheck, BarChart3, BookOpen, Handshake, LineChart, M
 import { api } from '../hooks/useApi';
 import { extractApiError, fmtPctRaw, fmtRatio } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 
 /** Guarded sort value / integer formatter for possibly missing trader fields. */
 const sv = (v: number | null | undefined) => (Number.isFinite(v as number) ? (v as number) : 0);
@@ -148,6 +150,17 @@ const Leaderboard: React.FC = () => {
 
   const top3 = sorted.slice(0, 3);
 
+  // One read stands behind every figure on this page — the ranking for the chosen period. The
+  // board opens the answer it received; changing the period asks again, and the record changes.
+  const board = useLiveBoard({
+    id: 'leaderboard',
+    title: 'Ranking board',
+    sources: [
+      { id: 'ranking', label: 'Ranked traders', endpoint: '/api/leaderboard',
+        note: 'the period control above decides which ranking this is' },
+    ],
+  });
+
   return (
     <PageShell width="wide"
         title="Global Leaderboard"
@@ -176,6 +189,8 @@ const Leaderboard: React.FC = () => {
           </div>
         }
     >
+
+      <PayloadWorkspace config={board} testId="leaderboard-workspace" height={200} />
 
       {loading ? (
         <div className="space-y-3">

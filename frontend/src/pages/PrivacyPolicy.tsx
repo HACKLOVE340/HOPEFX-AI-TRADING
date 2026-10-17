@@ -4,8 +4,11 @@
  * Route: /privacy
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { sessionBoardConfig, useSessionAnswer } from '../hub/spatial/sessionBoard';
+import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import { Activity, ArrowLeft, Shield, Lock, Eye, Database, Globe, Mail } from 'lucide-react';
 
 interface Section {
@@ -127,6 +130,19 @@ const PrivacyPolicy: React.FC = () => {
     return () => { document.title = 'HOPEFX'; };
   }, []);
 
+  // The policy page holds no figures of its own. The one fact it can state honestly is whose
+  // account this browser is signed in to — because that is the account the policy applies to.
+  const session = useSessionAnswer();
+  const board = useMemo<AutoBoardConfig>(
+    () => sessionBoardConfig({
+      title: 'Privacy board',
+      path: '/privacy',
+      session,
+      note: 'this page holds no data of its own — the policy applies to the account this browser is signed in to',
+    }),
+    [session],
+  );
+
   return (
     <div style={s.page}>
       {/* Header */}
@@ -157,6 +173,10 @@ const PrivacyPolicy: React.FC = () => {
             HOPEFX is committed to protecting your privacy. This policy explains what data we collect,
             how we use it, and your rights regarding your personal information.
           </p>
+        </div>
+
+        <div style={{ marginBottom: 32 }}>
+          <PayloadWorkspace config={board} testId="privacy-workspace" height={200} />
         </div>
 
         {/* Sections */}

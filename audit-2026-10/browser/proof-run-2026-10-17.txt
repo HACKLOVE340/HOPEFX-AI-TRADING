@@ -36,3 +36,22 @@ public-board-proof.mjs             15/15 checks passed (/pricing, /upgrade, /, /
 The run followed the SpatialScene annotation-budget change (twelve plates on a wide canvas kept
 only ten names), which is why the four scene-dependent boards — wallet, P&L, console, replay —
 were re-run in the same pass rather than trusted from their original commits.
+
+live-board-proof.mjs               39/39 checks passed (/security, /notifications, /kyc, /audit,
+                                        /leaderboard, /ml-ops, /support, /privacy, /mobile-app)
+                                        · nine surfaces whose boards open the body the page already
+                                          received; L*b reaches L5 on every one, L*c reads the
+                                          exchange's own line (200 · N ms · N bytes), L*d holds the
+                                          URL, W1 counts one request per endpoint, X1 no page error
+                                        · first run 29/39: every depth row passed, and three board
+                                          descriptors named reads the pages do not make
+                                          (/notifications/unread-count, /kyc/documents) or a path
+                                          that does not exist (/api/superadmin/audit). Corrected to
+                                          /api/notifications, /api/kyc/status and
+                                          /api/admin/audit-log before the passing run.
+
+174 checks, 0 failures across the twenty-three scripts.
+
+Re-run after the F-265 corrections and the Performance/SocialFeed builder fixes, on the rebuilt
+shell in one pass: live-board **39/39**, five-board **12/12**, auto-board **8/8**, public-board
+**15/15** — 74 checks, 0 failures.
