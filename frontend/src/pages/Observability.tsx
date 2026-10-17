@@ -106,7 +106,7 @@ const Observability: React.FC = () => {
   });
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Observability"
       subtitle="Live telemetry: services, load and alerts — with the engine grid beneath."
       icon={Activity}

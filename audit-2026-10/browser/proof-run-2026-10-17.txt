@@ -76,3 +76,9 @@ live-board-proof.mjs (fifth run)   80/80 checks passed (adds /academy, /prop-fir
                                         /sub-accounts — nineteen routes in the sweep)
 
 208 checks, 0 failures across the twenty-four scripts.
+
+page-reads-proof.mjs (new)         30/30 checks passed — /wallet, /portfolio, /orders, /alerts,
+                                        /watchlist, /profile, /correlation each drill to L5;
+                                        /security keeps exactly one board (P7)
+
+238 checks, 0 failures across the twenty-five scripts.

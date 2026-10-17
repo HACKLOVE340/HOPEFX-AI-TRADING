@@ -321,7 +321,7 @@ const ResearchPage: React.FC = () => {
   }, [createMut]);
 
   return (
-    <PageShell
+    <PageShell reads={false}
       width="wide" title="Research"
       subtitle="AI-powered market analysis notebooks — enterprise tier"
       actions={<><button onClick={() => setShowCreate(true)}

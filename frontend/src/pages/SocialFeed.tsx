@@ -234,7 +234,7 @@ const SocialFeed: React.FC = () => {
   });
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Community signal feed"
         icon={Radio}
         subtitle="High-confidence AI signals shared by the community — 70% confidence and above."

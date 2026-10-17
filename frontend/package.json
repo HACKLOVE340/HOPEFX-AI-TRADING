@@ -24,7 +24,9 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "prove:hands": "node scripts/prove-hands.mjs",
-    "security:patches": "vitest run src/test/braces_depth_security.test.ts src/test/braces_upstream_compatibility.test.ts src/test/selector_parser_security.test.ts src/test/dependency_overrides_keep_glob_working.test.ts"
+    "security:patches": "vitest run src/test/braces_depth_security.test.ts src/test/braces_upstream_compatibility.test.ts src/test/selector_parser_security.test.ts src/test/dependency_overrides_keep_glob_working.test.ts",
+    "gen:reads": "node scripts/gen_page_reads.mjs",
+    "check:reads": "node scripts/gen_page_reads.mjs --check"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.0.1",

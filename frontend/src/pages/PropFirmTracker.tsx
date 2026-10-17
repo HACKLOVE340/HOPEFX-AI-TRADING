@@ -287,7 +287,7 @@ const PropFirmTracker: React.FC = () => {
   });
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Prop Firm Challenge Tracker"
       subtitle="Your challenge limits, and how close today has come to them."
       icon={Shield}

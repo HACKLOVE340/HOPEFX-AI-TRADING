@@ -52,6 +52,12 @@ export interface LiveBoardSpec {
   readonly sources: readonly LiveSourceSpec[];
 }
 
+/** A trailing slash is the same endpoint; the ledger and the table must agree on that. */
+function samePath(a: string, b: string): boolean {
+  const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+  return trim(a) === trim(b);
+}
+
 /** One source, described from the body cache and the ledger — and from nothing else. */
 export function liveSource(spec: LiveSourceSpec, boardNote?: string | null): AutoSource {
   const like = spec.prefix ? lastBodyLike(spec.prefix) : null;
@@ -69,7 +75,7 @@ export function liveSource(spec: LiveSourceSpec, boardNote?: string | null): Aut
   }
   const exchange = spec.prefix
     ? latestExchange(spec.prefix, (entry) => entry.path.startsWith(spec.prefix as string))
-    : latestExchange(spec.endpoint, (entry) => entry.path === spec.endpoint);
+    : latestExchange(spec.endpoint, (entry) => samePath(entry.path, spec.endpoint));
   if (exchange) {
     const status = exchange.status;
     if (status === 401 || status === 403) {

@@ -465,7 +465,7 @@ const Performance: React.FC = () => {
   }, [publicQ, equityQ]);
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Performance"
       icon={Trophy}
       subtitle="Live trading results — equity curve, drawdown, trade stats"

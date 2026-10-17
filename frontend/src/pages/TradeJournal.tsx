@@ -288,7 +288,7 @@ const TradeJournal: React.FC = () => {
   };
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Trade journal"
         icon={BookOpen}
         subtitle="Every trade logged automatically. Add notes, emotions and tags to find what you keep repeating."

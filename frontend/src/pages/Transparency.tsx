@@ -108,7 +108,7 @@ const Transparency: React.FC = () => {
   });
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Transparency"
       subtitle="Decisions the platform made, and the ones it refused."
       icon={ScanSearch}

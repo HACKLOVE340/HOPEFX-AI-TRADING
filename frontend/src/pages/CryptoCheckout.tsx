@@ -477,7 +477,7 @@ const CryptoCheckout: React.FC = () => {
   // ── Step: Select ───────────────────────────────────────────────────────────
   if (step === 'select') {
   return (
-      <PageShell title="Crypto Checkout" subtitle="Pay with Bitcoin, Ethereum, or USDT — no card required."
+      <PageShell reads={false} title="Crypto Checkout" subtitle="Pay with Bitcoin, Ethereum, or USDT — no card required."
           breadcrumbs={breadcrumbs}
           actions={<Link to="/upgrade" style={st.headerLink}>← All Plans</Link>}
       >
@@ -572,7 +572,7 @@ const CryptoCheckout: React.FC = () => {
   // ── Step: Address ───────────────────────────────────────────────────────────
   if (step === 'address' && depositInfo) {
     return (
-      <PageShell title="Send Payment" breadcrumbs={breadcrumbs}
+      <PageShell reads={false} title="Send Payment" breadcrumbs={breadcrumbs}
           actions={<button onClick={() => setStep('select')} style={st.backBtn}>← Back</button>}
       >
 
@@ -651,7 +651,7 @@ const CryptoCheckout: React.FC = () => {
     const confirmed = paymentStatus?.confirmations ?? 0;
     const pct = Math.min(100, required > 0 ? (confirmed / required) * 100 : 0);
     return (
-      <PageShell title="Confirming Payment" breadcrumbs={breadcrumbs}
+      <PageShell reads={false} title="Confirming Payment" breadcrumbs={breadcrumbs}
       >
 
         <StaleDataNotice
@@ -694,7 +694,7 @@ const CryptoCheckout: React.FC = () => {
   // ── Step: Complete ──────────────────────────────────────────────────────────
   if (step === 'complete') {
     return (
-      <PageShell title="Payment Confirmed" breadcrumbs={breadcrumbs}
+      <PageShell reads={false} title="Payment Confirmed" breadcrumbs={breadcrumbs}
       >
 
         <div style={{ ...st.card, textAlign: 'center', padding: '48px 32px' }}>
@@ -722,7 +722,7 @@ const CryptoCheckout: React.FC = () => {
   // Fallback: step='address' or 'confirming' but depositInfo not yet set
   // (can occur during the React batch-render between setDepositInfo + setStep)
   return (
-    <PageShell
+    <PageShell reads={false}
         title={step === 'confirming' ? 'Confirming Payment' : 'Send Payment'}
         breadcrumbs={breadcrumbs}
         actions={

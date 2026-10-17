@@ -42,6 +42,7 @@
  * is the wrong thing to offer — a checkout, a confirmation, a KYC step.
  */
 
+import { PageReads } from './PageReads';
 import React from 'react';
 import { useLocation } from 'react-router-dom';
 
@@ -129,6 +130,14 @@ export interface PageShellProps {
    */
   related?: boolean | RelatedLink[];
   className?: string;
+  /**
+   * The board this shell mounts from the reads the page made.
+   *
+   * `true` by default: a page that read an endpoint gets a record for it without writing anything,
+   * which is the only version of this that reaches every page. A page that already mounts a
+   * curated board passes `false` so one surface does not open the same exchange twice.
+   */
+  reads?: boolean;
 }
 
 export const PageShell: React.FC<PageShellProps> = ({
@@ -147,6 +156,7 @@ export const PageShell: React.FC<PageShellProps> = ({
   fills = false,
   related = true,
   className = '',
+  reads = true,
 }) => {
   const { pathname } = useLocation();
 
@@ -202,6 +212,8 @@ export const PageShell: React.FC<PageShellProps> = ({
           a single gap token, so vertical spacing is a property of the shell
           rather than a margin each section remembers differently. */}
       <div className={`flex flex-col gap-grid${fills ? ' flex-1 min-h-0' : ''}`}>{children}</div>
+
+      {reads && <PageReads testId="page-reads" />}
 
       {links.length > 0 && <RelatedPages links={links} />}
     </div>

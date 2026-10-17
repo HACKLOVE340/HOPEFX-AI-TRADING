@@ -246,7 +246,7 @@ const WalkForward: React.FC = () => {
 
   if (loading) {
     return (
-      <PageShell {...shell}>
+      <PageShell reads={false} {...shell}>
         <div style={s.loading}>Loading walk-forward results…</div>
       </PageShell>
     );
@@ -254,7 +254,7 @@ const WalkForward: React.FC = () => {
 
   if (apiError || !data) {
     return (
-      <PageShell {...shell}>
+      <PageShell reads={false} {...shell}>
         <div style={{ marginBottom: 16 }}><PayloadWorkspace config={board} testId="walk-forward-workspace" height={190} /></div>
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}><BarChart3 size="1em" aria-hidden /></div>
@@ -285,7 +285,7 @@ const WalkForward: React.FC = () => {
    */
 
   return (
-    <PageShell
+    <PageShell reads={false}
       {...shell}
       subtitle={`${data.strategy ?? '—'} · ${data.symbol ?? '—'} · ${(data.folds ?? []).length} folds`}
       actions={(

@@ -162,7 +162,7 @@ const Leaderboard: React.FC = () => {
   });
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Global Leaderboard"
         icon={Medal}
         subtitle="Top traders ranked by performance. Click a trader to copy their strategy."

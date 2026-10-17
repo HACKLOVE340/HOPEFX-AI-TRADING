@@ -283,7 +283,7 @@ const MobilePage: React.FC = () => {
   );
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Mobile App"
         subtitle="Trade on the go with the HOPEFX mobile app for iOS and Android."
         breadcrumbs={[

@@ -139,7 +139,7 @@ export default function Support(): React.ReactElement {
   });
 
   return (
-    <PageShell title="Support" width="standard">
+    <PageShell reads={false} title="Support" width="standard">
       <PayloadWorkspace config={board} testId="support-workspace" height={190} />
       <header style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
 

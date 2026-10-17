@@ -444,7 +444,7 @@ const Academy: React.FC = () => {
   });
 
   return (
-    <PageShell
+    <PageShell reads={false}
       // The graduation cap was in the title AND in `icon`. One of them is the
       // icon; the other rendered from a different font and could not take the
       // heading's colour.

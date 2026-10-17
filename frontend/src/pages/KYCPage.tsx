@@ -239,7 +239,7 @@ const KYCPage: React.FC = () => {
   });
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Identity Verification (KYC)"
         icon={IdCard}
         subtitle="Complete verification to unlock full trading features and higher withdrawal limits."

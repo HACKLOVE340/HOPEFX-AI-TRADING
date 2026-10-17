@@ -286,7 +286,7 @@ const CopyTrading: React.FC = () => {
   });
 
   return (
-    <PageShell
+    <PageShell reads={false}
       width="wide" title="Copy Trading Marketplace"
       subtitle="Mirror top traders automatically. Allocate capital and start earning."
       actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

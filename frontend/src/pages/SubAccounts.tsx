@@ -367,7 +367,7 @@ const SubAccounts: React.FC = () => {
   });
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Sub-Accounts & Teams"
         subtitle="Manage trading accounts and team access"
         actions={

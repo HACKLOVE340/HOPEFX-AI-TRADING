@@ -4183,3 +4183,30 @@ the distinction the console exists to make.
 `/prop-firm` ink 301 `3/4`, `/admin` ink 276 `4/4`, `/sub-accounts` ink 319 `2/2`
 (`200 · 678 ms · 39 bytes`), each drilling to **L5** and staying on its route. Full suite for this
 checkpoint is recorded with the commit.
+
+### 0.69 2026-10-17 checkpoint (fifty-ninth) — the board every page gets without writing one
+
+Seventy-nine of a hundred and sixteen routes had no board, and the reason was not the board: it was
+the wiring. `useLiveBoard` asks a page to name its endpoints, which is right for a page that knows
+them and is why thirty-three surfaces were wired by hand — and it is where the sweep stalled.
+
+The endpoints were never missing. `useApi.ts` maps 76 api groups to their paths, and every page
+names the methods it calls. `scripts/gen_page_reads.mjs` joins the two halves and writes
+`src/generated/pageReads.ts` — **90 routes**, GET only, no `/auth/`, no query strings, and no path
+named by more than 40 % of routes (that is the header's poll, not the page's subject). `PageReads`
+mounts inside `PageShell`, on by default, with `reads={false}` on the 28 pages that already draw a
+curated board.
+
+The first attempt — everything that arrived after the page mounted — **measured as wrong** and was
+discarded: on `/wallet` it drew the geopolitical ticker and the data-layer chip, shell polls named
+as the page's own feeds. The derived table replaced it.
+
+Two defects fell out of the work: `/alerts` declared `/api/alerts` while the page called
+`/api/alerts/`, so the board said *"not asked yet"* about a body it held (a trailing slash is not a
+different endpoint); and the table now has a regeneration test, because a generated file nobody
+regenerates is worse than none.
+
+**Proof.** `page-reads-proof.mjs` **30/30** on `/wallet`, `/portfolio`, `/orders`, `/alerts`,
+`/watchlist`, `/profile`, `/correlation`: each board paints, each drills to **L5**, each record states its
+exchange (`200 · 82 ms · 27 bytes` on `/profile`), no page navigated, and **P7** proves
+`/security` still draws exactly one board. Frontend suite re-run for the extra board on every page.

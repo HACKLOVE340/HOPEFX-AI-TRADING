@@ -237,7 +237,7 @@ export default function Backtest() {
   const positive = shown ? shown.total_return_pct >= 0 : true
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Backtest"
       icon={FlaskConical}
       subtitle="Run one strategy over a date range on this deployment's own price history — on any symbol the platform trades, one at a time or all of them pooled. A run that cannot happen is refused with the reason, never returned as a zero-filled result."

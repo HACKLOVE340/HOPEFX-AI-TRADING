@@ -394,7 +394,7 @@ const AdminPanel: React.FC = () => {
   });
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Admin Panel"
         subtitle="Platform operations, user management, and system health"
         actions={

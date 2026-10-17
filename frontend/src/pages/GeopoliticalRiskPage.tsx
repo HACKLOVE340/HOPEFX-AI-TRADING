@@ -394,7 +394,7 @@ const GeopoliticalRiskPage: React.FC = () => {
   }), [wmData, wmLoading, wmError, assessment]);
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Geopolitical Risk Intelligence"
         icon={Globe2}
         subtitle="Live conflict, sanctions, nuclear, infrastructure and instability data — XAU/USD safe-haven impact"

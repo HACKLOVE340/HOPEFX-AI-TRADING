@@ -161,7 +161,7 @@ const MLDashboard: React.FC = () => {
   });
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="ML-Ops"
       icon={Cpu}
       width="wide"

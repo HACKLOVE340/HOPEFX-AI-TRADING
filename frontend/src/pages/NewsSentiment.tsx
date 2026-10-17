@@ -100,7 +100,7 @@ const NewsSentiment: React.FC = () => {
   ];
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="News & Sentiment"
       subtitle="Headlines the model reads, and how it scores them."
       icon={Newspaper}

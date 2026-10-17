@@ -302,7 +302,7 @@ const TwoFactorSetup: React.FC = () => {
   }
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Two-Factor Authentication"
       icon={ShieldCheck}
       subtitle="Add an extra layer of security using an authenticator app."

@@ -228,7 +228,7 @@ const SecurityDashboard: React.FC = () => {
   });
 
   return (
-    <PageShell width="wide"
+    <PageShell reads={false} width="wide"
         title="Security Operations"
         subtitle="HOPEFXBrain — 24/7 autonomous threat monitoring"
         actions={

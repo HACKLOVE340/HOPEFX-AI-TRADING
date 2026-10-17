@@ -29,13 +29,18 @@ export interface HeldBody {
 const held = new Map<string, HeldBody>();
 const listeners = new Set<() => void>();
 
+
 /** Paths whose responses are never held, whatever the status. */
 const NEVER = ['/auth/', '/api/auth/', '/admin/secrets', '/api/admin/secrets', '/billing/payment-methods', '/api/billing/payment-methods'];
 
 /** Key a body by the exchange's own path — no host, no query — so it matches the ledger entry. */
 export function bodyKey(path: string): string {
   const withoutHost = path.replace(/^https?:\/\/[^/]+/i, '');
-  return (withoutHost.split('?')[0] ?? withoutHost) || '/';
+  const bare = (withoutHost.split('?')[0] ?? withoutHost) || '/';
+  // A trailing slash is not a different endpoint. `/alerts/` and `/alerts` are the same route, and
+  // a board that declared the second used to say "not asked yet" about the first — which the page
+  // had in fact just received.
+  return bare.length > 1 ? bare.replace(/\/+$/, '') : bare;
 }
 
 export function recordBody(path: string, body: unknown): void {
@@ -87,3 +92,4 @@ export function resetLastBodies(): void {
   held.clear();
   listeners.clear();
 }
+

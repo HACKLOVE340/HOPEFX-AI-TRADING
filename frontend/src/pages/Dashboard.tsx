@@ -1113,7 +1113,7 @@ const Dashboard: React.FC = () => {
   const chartPoints = React.useMemo(() => toChartPoints(shownCurve), [shownCurve]);
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Dashboard"
       subtitle="Real-time trading overview"
       icon={BarChart3}

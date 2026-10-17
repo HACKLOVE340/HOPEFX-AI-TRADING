@@ -327,7 +327,7 @@ const EconomicCalendar: React.FC = () => {
   }, {});
 
   return (
-    <PageShell
+    <PageShell reads={false}
       width="wide"
       icon={CalendarDays}
       title="Economic Calendar"

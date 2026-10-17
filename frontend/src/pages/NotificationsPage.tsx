@@ -151,7 +151,7 @@ const NotificationsPage: React.FC = () => {
   });
 
   return (
-    <PageShell
+    <PageShell reads={false}
       title="Notifications"
       icon={Bell}
       subtitle="Real-time alerts and updates"
