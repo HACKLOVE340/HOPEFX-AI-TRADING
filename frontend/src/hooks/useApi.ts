@@ -1665,6 +1665,13 @@ export const geopoliticalApi = {
 
 export const watchlistApi = {
   list:    ()                        => api.get('/watchlist'),
+  /** Alert rules, scoped to this account by the server. A rule carries the symbol it watches. */
+  alerts:  ()                        => api.get('/alerts/'),
+  createAlert: (payload: { name: string; symbol: string; conditions: { type: string; threshold: number }[]; notification_channels?: string[]; priority?: string }) =>
+    api.post('/alerts/', payload),
+  deleteAlert: (id: string)          => api.delete(`/alerts/${encodeURIComponent(id)}`),
+  pauseAlert:  (id: string)          => api.post(`/alerts/${encodeURIComponent(id)}/pause`),
+  resumeAlert: (id: string)          => api.post(`/alerts/${encodeURIComponent(id)}/resume`),
   add:     (symbol: string)          => api.post(`/watchlist/${encodeURIComponent(symbol)}`),
   remove:  (symbol: string)          => api.delete(`/watchlist/${encodeURIComponent(symbol)}`),
   prices:  ()                        => api.get('/watchlist/prices'),

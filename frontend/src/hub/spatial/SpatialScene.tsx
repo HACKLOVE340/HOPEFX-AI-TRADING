@@ -285,7 +285,9 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     // How many plates fit is a function of the canvas, not a constant. Eight labels on a 500px
     // panel is a wall of overlapping text; the same eight on 1200px is fine. Selected and hovered
     // always keep a slot.
-    const budget = size.w < 640 ? 3 : size.w < 900 ? 6 : 8;
+    // Four is the smallest board that is still a board: a watchlist of four symbols on a narrow
+    // panel labelled three of them and left the fourth unnamed. Collisions still drop a plate.
+    const budget = size.w < 640 ? 4 : size.w < 900 ? 6 : 8;
     const annotate: Placed[] = projected
       .filter((p) => p.node.id === selectedId || p.node.id === hovered)
       // Biggest first: the objects that carry the most measurement get the labels. Sorting by

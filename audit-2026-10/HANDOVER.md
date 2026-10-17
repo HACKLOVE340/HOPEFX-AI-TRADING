@@ -3418,3 +3418,43 @@ control never invents samples.
 the next piece of work, not something to leave implied.
 
 **Proof.** 10 frontend tests; `analytics-workspace-proof.mjs` **5/5**; build clean.
+
+### 0.44 2026-10-17 checkpoint (thirty-fifth) — the watchlist edits itself
+
+`/watchlist` was a table with four controls per row and **every one of them left the page**. The board
+above the table now does the work: add a symbol, remove it, set a threshold alert, and pause, resume or
+delete a rule — each one a call the payload confirms afterwards. The table stays underneath (Directive C)
+and now describes the same watchlist.
+
+**Depth, on this page.** A symbol opens to its quote and its rules; a rule opens to the payload; the walk
+continues `as recorded → conditions → 0 → threshold` — **L8/8**, verified with the inspector still on
+`/watchlist`. The rule record carries the payload's own `threshold`, `status` and `notifies via`, and the
+page states once, above the board, that an alert never places, closes or sizes an order.
+
+**What the page refuses to invent.** `/api/watchlist/prices` returns `[]` on this stack, so every symbol
+is drawn flat and dashed and labelled *no quote*; a record's price is `null`, never `0.00`. The board's
+caption says *"no quote for 4 — drawn flat and dashed, not a price"*. An alert naming a symbol that is not
+on the board is still shown and counted as off-board, because hiding it would make an orphaned rule
+invisible. An unmeasured 24h change is neutral, not red.
+
+**Two defects the live proof found (F-237), both repaired with failing-first tests.**
+1. The first symbol added to an untouched watchlist persisted only itself. `GET` answers with the four
+   `DEFAULT_SYMBOLS` while the table is empty; writing one symbol made the next read a one-row table.
+   The proof printed `4 → 1 (+AUDUSD)`. The add now seeds the visible defaults first and answers `409`
+   for a symbol already on the board — 3 backend tests, 2 failing before the fix.
+2. Beneath a board drawing four symbols the table said *"Your watchlist is empty"*, because rows were
+   built only from priced `items`. Rows now derive from `symbols` (price `NaN` → `—`), and proof W7
+   checks the table lists every symbol the payload has.
+
+**Proof.** `watchlist-workspace-proof.mjs` **7/7** (add/remove round-trip, alert create through the form,
+L8/8 walk, pause → paused, resume → active, delete → 0 rules, table = payload); new frontend tests **11**
+and the page's existing suite **58** — **69 passed** together; backend tests **3**; build clean. Screenshot reviewed at `live-evidence/watchlist-workspace.png`.
+
+**Cleanup.** The probe alerts used while learning this API were deleted; `/api/alerts/` is `[]` and the
+watchlist is back to its four symbols. The API was restarted to load the watchlist repair
+(`hopefx-api-c6c4a715`); the engine is in **standby**.
+
+**Next.** `/trading` is still a literal `<Navigate to="/trade" replace />`. Before touching it, reconcile
+the owner's no-redirect rule with `frontend/src/test/route_names_match_their_surfaces.test.tsx`, which
+pins that redirect as the intentional F-39 fix (`expect(routeLine('/trading')).toContain('to="/trade"')`).
+Do not break that test without a replacement decision.

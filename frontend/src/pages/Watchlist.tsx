@@ -15,6 +15,7 @@ import { watchlistApi } from '../hooks/useApi';
 import { useDataFreshness } from '../hooks/useDataFreshness';
 import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { StaleDataNotice } from '../components/ui/StaleDataNotice';
+import { WatchWorkspace } from '../components/system/WatchWorkspace';
 import { useStore, selectFeedLive } from '../store';
 import { extractApiError, toSlashSymbol } from '../lib/utils';
 import { Section } from '../components';
@@ -95,6 +96,10 @@ const WatchlistPage: React.FC = () => {
   const storePrices = useStore((s) => s.prices);
   const feedLive    = useStore(selectFeedLive);
 
+  // The symbols are the payload's own list; the priced rows are a subset of it. They are kept
+  // apart because the server publishes no quotes on a deployment without a feed — and a page that
+  // only rendered priced rows showed "your watchlist is empty" under a board drawing four symbols.
+  const [symbols,   setSymbols]   = useState<string[]>([]);
   const [items,     setItems]     = useState<WatchlistItem[]>([]);
   const [loading,   setLoading]   = useState(true);
   const [addSymbol, setAddSymbol] = useState('');
@@ -126,11 +131,11 @@ const WatchlistPage: React.FC = () => {
 
   const fetchWatchlist = useCallback(async () => {
     try {
-      const res = await watchlistApi.list() as { data: { items: Array<Omit<WatchlistItem, 'history'> & { history?: number[] }> } };
+      const res = await watchlistApi.list() as { data: { symbols?: string[]; items?: Array<Omit<WatchlistItem, 'history'> & { history?: number[] }> } };
       if (!mountedRef.current) return;
-      if (res.data.items?.length) {
-        setItems(res.data.items.map(normalise));
-      }
+      setSymbols(Array.isArray(res.data.symbols) ? res.data.symbols : []);
+      // Empty is an answer: the symbols exist, the quotes do not. Keep the rows and show "—".
+      setItems(Array.isArray(res.data.items) ? res.data.items.map(normalise) : []);
       if (mountedRef.current) markOk();
     } catch {
       // API unavailable. Keep whatever is on screen, but say so — rendering the
@@ -184,7 +189,24 @@ const WatchlistPage: React.FC = () => {
   // laid over the 5-second HTTP snapshot, so a stalled feed did not merely fail
   // to update the row — it overwrote a *current* polled price with a frozen one,
   // under the banner "Live prices refresh every 5 seconds".
-  const enrichedItems: WatchlistItem[] = items.map((item) => {
+  // One row per symbol the user has, priced or not. A symbol without a quote keeps its row and
+  // reads "—": dropping the row made the table disagree with the board and with the endpoint.
+  const rows: WatchlistItem[] = symbols.length || items.length
+    ? (symbols.length ? symbols : items.map((i) => i.symbol)).map((sym) => {
+        const priced = items.find((i) => i.symbol === sym);
+        return priced ?? {
+          symbol: sym,
+          bid: NaN,
+          ask: NaN,
+          mid: NaN,
+          change_pct: NaN,
+          timestamp: 0,
+          history: tickHistory[sym] ?? [],
+        };
+      })
+    : [];
+
+  const enrichedItems: WatchlistItem[] = rows.map((item) => {
     if (!feedLive) return item;
     const tick = storePrices[toSlashSymbol(item.symbol)] ?? storePrices[item.symbol];
     if (!tick) return item;
@@ -240,6 +262,7 @@ const WatchlistPage: React.FC = () => {
   const handleRemove = async (symbol: string) => {
     try {
       await watchlistApi.remove(symbol);
+      setSymbols((prev) => prev.filter((s) => s !== symbol));
       setItems((prev) => prev.filter((i) => i.symbol !== symbol));
     } catch (err: unknown) {
       const msg = extractApiError(err, `Failed to remove ${symbol}.`);
@@ -272,7 +295,17 @@ const WatchlistPage: React.FC = () => {
       key: 'change', header: '24h', align: 'right',
       sortValue: (r) => (Number.isFinite(r.change_pct) ? r.change_pct : 0),
       render: (r) => (
-        <span className={(r.change_pct ?? 0) >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}>
+        // An unmeasured change is neutral, not red. `NaN >= 0` is false, so a symbol with no quote
+        // used to be painted in the loss colour — a verdict the payload never gave.
+        <span
+          className={
+            Number.isFinite(r.change_pct)
+              ? r.change_pct >= 0
+                ? 'text-[var(--gain)]'
+                : 'text-[var(--loss)]'
+              : 'text-[var(--text-faint)]'
+          }
+        >
           {Number.isFinite(r.change_pct)
             ? `${r.change_pct >= 0 ? '+' : ''}${r.change_pct.toFixed(2)}%`
             : '—'}
@@ -351,6 +384,15 @@ const WatchlistPage: React.FC = () => {
 
 
       <div className="px-4 sm:px-6">
+        {/* The board works in place: add, remove, set, pause and delete are all here.
+            The table below stays — it is the same symbols in rows (Directive C). */}
+        <Section
+          title="Watch board"
+          description="Every mark is a symbol. Height is the size of its move; a dashed mark has no quote to draw."
+        >
+          <WatchWorkspace />
+        </Section>
+
         <Section
           title="Tracked symbols"
           description={`${enrichedItems.length} of ${availableSymbols.length} available instruments`}
@@ -366,7 +408,7 @@ const WatchlistPage: React.FC = () => {
                            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 <option value="">Add symbol…</option>
-                {availableSymbols.filter((r) => !items.find((i) => i.symbol === r.value)).map((r) => (
+                {availableSymbols.filter((r) => !rows.some((i) => i.symbol === r.value)).map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
               </select>
