@@ -3709,3 +3709,17 @@ the path stays `/settings`; the walk reaches L5/6 on `boolean · false`; the URL
 
 **State.** Stored theme is `dark`, plan `free`, practice broker, no credentials. Next: the remaining
 census pages, each rebuilt as an operating surface.
+
+### 0.53 2026-10-17 checkpoint (forty-fourth) — the superadmin's address serves the console
+
+`/superadmin` was `<Navigate to="/master-control" replace />`. It is not a typo alias: `Login.tsx`
+returns it for the role, `NotFound` and `Onboarding` default to it, and `AdminPanel` and
+`SystemReliability` link to it — so every superadmin arrival was rewritten before the first paint,
+and the census measured the dashboard twice while `/superadmin` was never measured at all.
+
+It now renders the same `SuperAdminDashboard` element under the existing `superAdminOnly` guard. One
+implementation, no second console, no redirect; F-240's replacement decision is unchanged. Proof
+`superadmin-in-place-proof.mjs` **4/4**: same h1 and 24-section count as `/master-control`, the path
+stays `/superadmin` at load and after settling, and the Users section opens at `?section=users` — 3
+users loaded, the kill switch and refresh controls on the same page, no route change. Route test
+**6 passed** (one new). Screenshot `live-evidence/superadmin-in-place.png`.

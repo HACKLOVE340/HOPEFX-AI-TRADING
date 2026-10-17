@@ -53,6 +53,17 @@ describe('route names and the surfaces behind them', () => {
     expect(routeLine('/ai-charts')).toContain('to="/ai-chart"');
   });
 
+  it('serves /superadmin with the master-control dashboard in place, not a redirect', () => {
+    // F-249: /superadmin was a literal <Navigate to="/master-control" replace />. It is the URL
+    // Login, NotFound and four in-app links send a superadmin to, so the address they arrived at
+    // was rewritten before the first paint and the census could not measure the page at all.
+    // Rendering the same element keeps one implementation and leaves the URL alone.
+    const line = routeLine('/superadmin');
+    expect(line).toContain('<SuperAdminDashboard />');
+    expect(line).not.toContain('Navigate');
+    expect(line).toContain('superAdminOnly');
+  });
+
   it('advertises the backtest page in the sidebar under its own feature key', () => {
     const entry = /path: '\/backtest'[^}]*}/.exec(NAV);
     expect(entry, 'no /backtest entry in navConfig.ts').not.toBeNull();

@@ -781,7 +781,7 @@ const AppShell: React.FC = () => {
 
             {/* Superadmin-only — /master-control canonical; /superadmin kept as alias */}
             <Route path="/master-control"      element={wrap(superAdminOnly(<SuperAdminDashboard />))} />
-            <Route path="/superadmin"          element={<Navigate to="/master-control" replace />} />
+            <Route path="/superadmin"          element={wrap(superAdminOnly(<SuperAdminDashboard />))} />
             {/* /reliability canonical; /system-reliability kept as alias */}
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
             <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
