@@ -148,11 +148,11 @@ const PrivacyPolicy: React.FC = () => {
       {/* Header */}
       <div style={s.header}>
         <div style={s.headerInner}>
-          <Link to="/" style={s.logoLink}>
+          <Link className="figure-door-link" to="/" style={s.logoLink}>
             <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
             <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
           </Link>
-          <Link to="/" style={s.backLink}>
+          <Link className="figure-door-link" to="/" style={s.backLink}>
             <ArrowLeft size={14} /> Back to home
           </Link>
         </div>
@@ -206,9 +206,9 @@ const PrivacyPolicy: React.FC = () => {
 
         {/* Footer links */}
         <div style={s.footerLinks}>
-          <Link to="/terms" style={s.footerLink}>Terms of Service</Link>
+          <Link className="figure-door-link" to="/terms" style={s.footerLink}>Terms of Service</Link>
           <span style={{ color: 'var(--text-faint)' }}>·</span>
-          <Link to="/risk-disclosure" style={s.footerLink}>Risk Disclosure</Link>
+          <Link className="figure-door-link" to="/risk-disclosure" style={s.footerLink}>Risk Disclosure</Link>
           <span style={{ color: 'var(--text-faint)' }}>·</span>
           <a href="mailto:privacy@hopefx.io" style={s.footerLink}>privacy@hopefx.io</a>
         </div>

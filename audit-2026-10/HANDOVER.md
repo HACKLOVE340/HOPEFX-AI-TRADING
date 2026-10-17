@@ -4088,3 +4088,21 @@ checks**. Tests **6** new (`the_board_opens_the_body_the_page_already_received.t
 (`the_privacy_page_states_whose_policy_it_is.test.tsx`). Full suite at this checkpoint: **4 846 tests · 4 819 passed · 0 failed · 27 skipped** (rc 0).
 
 Still open: F-41, F-37, F-35, WP-07.
+
+### 0.64 2026-10-17 checkpoint (fifty-fourth) — a door says where it goes
+
+F-35's instrument asks one question of a departure: did the control **name its destination**? The
+full census answered *no* for 220 of 226, and the first controls on most routes are the app's own
+navigation — every sidebar row labelled with the page it opens. The class that marks a declared door
+(`figure-door-link`) was on the figures only.
+
+It is now on every control whose own label names where it goes: the sidebar rows and its three footer
+links, the login/register/privacy links (*Create account*, *Forgot password*, *Terms*, *Privacy* …),
+and the 404's primary action plus its five quick links. The 404's *Go Back* is **left undeclared** —
+it does not say where it goes, and declaring it would be the lie the class exists to prevent. While
+there, `/login`'s *System Status* link now points at `/system-status` rather than `/status`, which is
+a `<Navigate>` alias: the click used to leave through a redirect.
+
+**Measured.** Scoped re-run of the census on five routes: undeclared **27 → 11** (48.2 % → 28.2 %),
+declared **3 → 15** (5.4 % → 38.5 %). The 404 alone: undeclared **7 → 1**, declared **0 → 6**. The
+full 96-route re-run, and the per-page departures that remain, are open under F-35.

@@ -184,7 +184,7 @@ const Login: React.FC = () => {
       <AppBackground variant="auth" />
       <div style={s.card}>
         {/* Logo */}
-        <Link to="/" style={s.logoLink}>
+        <Link className="figure-door-link" to="/" style={s.logoLink}>
           <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
           <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
@@ -222,7 +222,7 @@ const Login: React.FC = () => {
             <div style={s.field}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <label style={s.label} htmlFor="password" id="password-label">Password</label>
-                <Link to="/forgot-password" style={s.forgotLink}>Forgot password?</Link>
+                <Link className="figure-door-link" to="/forgot-password" style={s.forgotLink}>Forgot password?</Link>
               </div>
               <div style={{ position: 'relative' }}>
                 <input
@@ -305,11 +305,11 @@ const Login: React.FC = () => {
         )}
 
         <div style={s.footer}>
-          <Link to="/register" style={s.link}>Create account</Link>
+          <Link className="figure-door-link" to="/register" style={s.link}>Create account</Link>
           <span style={{ color: 'var(--text-faint)' }}>·</span>
-          <Link to="/forgot-password" style={s.link}>Forgot password</Link>
+          <Link className="figure-door-link" to="/forgot-password" style={s.link}>Forgot password</Link>
           <span style={{ color: 'var(--text-faint)' }}>·</span>
-          <Link to="/status" style={s.link}>System Status</Link>
+          <Link className="figure-door-link" to="/system-status" style={s.link}>System Status</Link>
           <span style={{ color: 'var(--text-faint)' }}>·</span>
           <a href="mailto:support@hopefx.io" style={s.link}>Support</a>
         </div>

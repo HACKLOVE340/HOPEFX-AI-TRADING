@@ -280,7 +280,7 @@ const Register: React.FC = () => {
       <AppBackground variant="auth" />
       <div style={s.card}>
         {/* Logo */}
-        <Link to="/" style={s.logoLink}>
+        <Link className="figure-door-link" to="/" style={s.logoLink}>
           <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
           <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
@@ -450,8 +450,8 @@ const Register: React.FC = () => {
 
             <p style={s.terms}>
               By registering you agree to our{' '}
-              <Link to="/terms" style={s.link}>Terms of Service</Link> and{' '}
-              <Link to="/privacy" style={s.link}>Privacy Policy</Link>.
+              <Link className="figure-door-link" to="/terms" style={s.link}>Terms of Service</Link> and{' '}
+              <Link className="figure-door-link" to="/privacy" style={s.link}>Privacy Policy</Link>.
               Paper trading is free — no credit card required.
             </p>
           </form>
@@ -459,7 +459,7 @@ const Register: React.FC = () => {
 
         <div style={s.footer}>
           Already have an account?{' '}
-          <Link to="/login" style={{ ...s.link, color: 'var(--link)' }}>Sign in →</Link>
+          <Link className="figure-door-link" to="/login" style={{ ...s.link, color: 'var(--link)' }}>Sign in →</Link>
         </div>
       </div>
 

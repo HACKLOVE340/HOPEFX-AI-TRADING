@@ -224,7 +224,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
 }) => (
   <NavLink
     to={locked ? '/upgrade' : item.path}
-    className="hopefx-navrow"
+    className="hopefx-navrow figure-door-link"
     title={collapsed ? (locked ? `${item.label} — upgrade to ${item.plan}` : item.label) : undefined}
     /* Collapsed: the visible label is gone and the icon is aria-hidden, so the
        link would otherwise have no accessible name at all (F170/F172). */
@@ -803,14 +803,14 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <NavLink to="/" onClick={onNavigate} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <NavLink to="/" onClick={onNavigate} className="figure-door-link" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <ArrowLeft size={12} strokeWidth={2} aria-hidden />
                   Landing
                 </NavLink>
-                <NavLink to="/docs" onClick={onNavigate} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none' }} title="Documentation">
+                <NavLink to="/docs" onClick={onNavigate} className="figure-door-link" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none' }} title="Documentation">
                   Docs
                 </NavLink>
-                <NavLink to="/system-status" onClick={onNavigate} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none' }} title="System status">
+                <NavLink to="/system-status" onClick={onNavigate} className="figure-door-link" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none' }} title="System status">
                   Status
                 </NavLink>
               </div>

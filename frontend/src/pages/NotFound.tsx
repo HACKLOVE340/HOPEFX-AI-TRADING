@@ -100,6 +100,7 @@ const NotFound: React.FC = () => {
       {/* Actions */}
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
         <button
+          className="figure-door-link"
           onClick={() => navigate(destination, { replace: true })}
           style={{
             background:   'var(--link)',
@@ -158,6 +159,7 @@ const NotFound: React.FC = () => {
           ].map(({ icon: Icon, label, path }) => (
             <button
               key={path}
+              className="figure-door-link"
               onClick={() => navigate(path)}
               style={{
                 background:   'rgb(var(--info-rgb) / 0.08)',
