@@ -3845,3 +3845,10 @@ control on the board; N5 URL stays `/nuclear`; N6 board score equals the endpoin
 (`a_nuclear_board_separates_two_risks.test.tsx`), plus four existing nuclear-adjacent suites: 49
 passed. tsc, eslint and build clean. Screenshots `live-evidence/nuclear-workspace.png` and
 `live-evidence/nuclear-empty-chart.png`.
+
+**Full suite, and one flake worth naming.** At `e25dffd38` the frontend suite is **4 749 tests ·
+4 722 passed · 0 failed · 27 skipped** (rc 0). One earlier parallel run on the same tree reported
+33 failures across five files — `trade_positions_are_operable` alone showed 13 — while every one of
+those files passed in isolation (23/23) and the next full run was clean. That run is recorded as a
+flake under load (worker memory), not as a repaired defect: nothing in the tree changed between the
+two runs except documentation.
