@@ -3886,3 +3886,6 @@ untracked census artifacts), `pip install -r requirements-ci.txt` minus `hdwalle
 with `.env`'s own password, and `uvicorn`. `npm ci` in `audit-2026-10/browser` cannot run — that
 directory has a `package.json` and no lockfile — so the harness is installed with `npm install`;
 recorded in the handover so the next session does not rediscover it.
+
+**Full suite after `/correlation`.** **4 763 tests · 4 736 passed · 0 failed · 27 skipped**, rc 0 —
+the fourteen new board tests plus the five F-189 guards are in that count.
