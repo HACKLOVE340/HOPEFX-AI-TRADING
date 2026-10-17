@@ -130,7 +130,8 @@ export const AlertsWorkspace: React.FC<{ height?: number }> = ({ height = 400 })
           emptyLabel="No rules yet — create one with the button above."
           onSelect={(id) => setRecordKey(id)}
         />
-        <DrilldownInspector root={tree} initialPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
+        <DrilldownInspector root={tree} initialPath={resolved}
+          focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
 
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: 'var(--text-faint)' }}>

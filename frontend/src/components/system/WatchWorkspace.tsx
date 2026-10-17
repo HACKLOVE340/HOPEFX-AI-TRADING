@@ -308,7 +308,8 @@ export const WatchWorkspace: React.FC<{ height?: number }> = ({ height = 420 }) 
           emptyLabel="No symbols yet — add one above."
           onSelect={(id) => setRecordKey(id)}
         />
-        <DrilldownInspector root={tree} initialPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
+        <DrilldownInspector root={tree} initialPath={resolved}
+          focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
 
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--text-faint)' }}>

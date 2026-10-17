@@ -208,6 +208,7 @@ export const DeskWorkspace: React.FC<{ height?: number }> = ({ height = 480 }) =
         <DrilldownInspector
           root={tree}
           initialPath={resolved}
+          focusPath={resolved}
           height={height}
           onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)}
         />

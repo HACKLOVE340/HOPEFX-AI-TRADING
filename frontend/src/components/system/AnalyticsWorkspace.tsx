@@ -153,7 +153,8 @@ export const AnalyticsWorkspace: React.FC<{ height?: number }> = ({ height = 440
           emptyLabel="No equity sample was published for this window — that is empty, not flat."
           onSelect={(id) => setRecordKey(id)}
         />
-        <DrilldownInspector root={tree} initialPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
+        <DrilldownInspector root={tree} initialPath={resolved}
+          focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
     </div>
   );

@@ -254,7 +254,8 @@ export const OperationsConsole: React.FC<{ height?: number }> = ({ height = 460 
           emptyLabel="Nothing reported — the control plane returned no records."
           onSelect={(id) => setRecordKey(id)}
         />
-        <DrilldownInspector root={tree} initialPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
+        <DrilldownInspector root={tree} initialPath={resolved}
+          focusPath={resolved} height={height} onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)} />
       </div>
 
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 11.5, color: 'var(--text-faint)' }}>

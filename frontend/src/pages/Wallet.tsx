@@ -17,6 +17,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../hooks/useApi';
 import { PageShell } from '../components/system/PageShell';
+import { Section } from '../components';
+import { WalletWorkspace } from '../components/system/WalletWorkspace';
 import { RelatedPages } from '../components';
 import { ArrowDownToLine, ArrowUpFromLine, BarChart3, Briefcase, Check, ClipboardList, CreditCard, Handshake, IdCard, Receipt, RefreshCw, Send, Settings, ShieldCheck, Star, Wallet as WalletIcon, Zap } from 'lucide-react';
 import { MetricCard } from '../components/MetricCard';
@@ -326,6 +328,16 @@ const Wallet: React.FC = () => {
       ]} className="mb-5" />
 
       {balanceErr && <ErrorBanner message={balanceErr} onDismiss={() => setBalanceErr('')} />}
+
+      {/* The statements as records: broker balance, ledger silence, plan features and methods.
+          Nothing here moves money; the only control is a re-read. The hero card and the
+          deposit/withdraw forms below stay (Directive C). */}
+      <Section
+        title="Wallet board"
+        description="The broker balance, the ledger behind it, the plan in force and the methods on file — each openable, none invented."
+      >
+        <WalletWorkspace />
+      </Section>
 
       {/* Balance hero card */}
       <div className="bg-terminal-surface border border-terminal-border rounded-xl p-4 sm:p-6 mb-4">

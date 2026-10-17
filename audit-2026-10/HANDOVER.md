@@ -3514,3 +3514,54 @@ the `Order side` control; the URL stays `/trading` after load and after the page
 
 **Next.** The census-worst pages: `/wallet` (7 undeclared departures), `/intelligence` (6), `/pnl` (6),
 `/replay` (6). Replay must be reconciled with issue #387 rather than duplicated.
+
+### 0.47 2026-10-17 checkpoint (thirty-eighth) — the wallet will not reconcile what was never compared
+
+`/wallet` was the census's worst page (seven undeclared departures). Every question it raises — is the
+balance real, what backs it, what does the plan grant, what is on file — was answered by leaving the
+page or not at all.
+
+**What the payload actually says.** `GET /api/billing/balance` → `{"balance": 100000.0, "frozen": 0.0,
+"pending": null, "currency": "USD", "balance_known": true, "source": "broker", "ledger_balance": null,
+"sources_agree": null}`. `GET /api/billing/transactions` → `{"transactions": [], "total": 0}`.
+`GET /api/billing/subscription` → tier and plan `free`, status `active`, features `["paper_trading"]`.
+`GET /api/billing/payment-methods` → `{"methods": []}`. The two figures a wallet exists to reconcile
+were published with **no comparison**: `sources_agree` is `null`, not `true`, and the ledger has no
+entries to compare against.
+
+**The board.** Four records on one scene: the broker balance (with `broker · not compared` as its
+metric), the plan (`free · active`), the ledger (`no entries · ledger silent`) and the methods
+(`none on file · no method`). Absence is drawn as a record, not as blank canvas — and the empty
+records are `measured: false`, so they render faint and are labelled "declared". **No edge is drawn
+between balance and ledger**, because an edge is an assertion and there was nothing to assert; the
+strip under the board says "not reconciled" and the Balance record renders `sources agree —` with the
+source note *"The ledger published no balance, so nothing was compared."* The ledger's floor states:
+*"A balance with no ledger entries is the broker's statement, not a reconciled ledger — and this page
+will not present it as one."*
+
+**Depth, in place.** `wallet → Plan → Features → paper_trading → as recorded` — **L5/5** — with the
+payload's unmeasured fields (`pending`, `ledger balance`, `sources agree`, `started`, `ends`) listed
+as *UNMEASURED* at the deepest record rather than as zeros. The only control is **Re-read**, which
+refetches the four statements and moves the read stamp; the hero, deposit/withdraw forms and tabs
+below it are untouched (Directive C).
+
+**A control that was dead on five surfaces.** The scene's `onSelect` set a record key, but
+`DrilldownInspector` treated its `initialPath` as a mount seed only — so clicking a node after mount
+changed nothing. `focusPath` is now a distinct, imperative prop applied when its path key changes;
+desk, watchlist, alerts, operations, analytics and the wallet all pass it. The five earlier proofs
+were re-run after the change: watchlist **7/7**, alerts **6/6**, desk **6/6**, analytics **5/5**,
+operations **6/6** — no regression.
+
+**Proof.** `wallet-workspace-proof.mjs` **6/6**: label repeats the payload ($100,000.00 · 0 ledger
+entries · free · 0 payment methods, ink 242); the ledger floor states the silence and the chip says
+"not reconciled"; the five-level walk lands on `as recorded` for `paper_trading`; Balance shows
+`sources agree —` with the reason; Re-read took `/billing/balance` reads 3 → 4 and the stamp
+08:52:53 → 08:53:05 without moving money; the figure appears 4× and the URL stays `/wallet`. Tests
+**6** new (reconcile, no edges, absence records, 5-level walk, floor text, focusPath) — the drill
+suite together **20 passed**; wallet-touching page suites **145 passed**; build clean. Screenshot
+reviewed at `live-evidence/wallet-workspace.png` after relaying the four nodes so every plate fits
+(the first layout dropped the methods label, leaving a dot whose record could not be read).
+
+**State.** `/api/billing/*` unchanged; watchlist at four symbols; `/api/alerts/` empty. API still
+`hopefx-api-c6c4a715`. Next: `/intelligence` (6), `/pnl` (6, engine not started), `/replay` (6, must
+be reconciled with issue #387 rather than duplicated), then the remaining alias routes.

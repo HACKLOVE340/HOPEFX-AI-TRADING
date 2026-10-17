@@ -23,6 +23,12 @@ export interface DrilldownInspectorProps {
   readonly initialPath?: readonly DrillNode[];
   /** Height of the level list, to line up with the scene beside it. */
   readonly height?: number;
+  /**
+   * A record to open *after mount*. `initialPath` is a seed; this is a control. The scene beside
+   * the inspector selects a node, and a selected node that does not open its record is a dead
+   * control — so the parent hands the resolved path back here and the inspector follows it.
+   */
+  readonly focusPath?: readonly DrillNode[];
 }
 
 const toneInk: Record<NonNullable<DrillField['tone']>, string> = {
@@ -44,6 +50,7 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
   onPathChange,
   initialPath,
   height = 420,
+  focusPath,
 }) => {
   const [path, setPath] = useState<readonly DrillNode[]>(initialPath?.length ? initialPath : [root]);
   const [loaded, setLoaded] = useState<Record<string, readonly DrillNode[]>>({});
@@ -83,6 +90,19 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
     setLoaded({});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initialPath is the mount seed
   }, [root]);
+
+  // Follow an explicit focus request from the scene. Keyed by the path's own identity so a parent
+  // echo of the path the reader is already on does not re-seat it (that echo fires every
+  // navigation), and so a poll that rebuilds the tree does not yank the reader mid-walk.
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusPath?.length) return;
+    const key = pathKey(focusPath);
+    if (focused.current === key) return;
+    focused.current = key;
+    const next = resolvePath(root, key);
+    if (next) setPath(next);
+  }, [root, focusPath]);
 
   useEffect(() => { onPathChange?.(path); }, [path, onPathChange]);
 
