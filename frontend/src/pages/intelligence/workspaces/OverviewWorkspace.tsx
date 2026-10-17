@@ -12,6 +12,7 @@
  */
 import React from 'react';
 import { RiskTransparencyStrip } from '../../../components/intelligence/RiskTransparencyStrip';
+import SourceMesh from '../../../components/intelligence/SourceMesh';
 import { MlSafetyStrip } from '../../../components/intelligence/MlSafetyStrip';
 import { SignalIntelligenceCard } from '../../../components/intelligence/SignalIntelligenceCard';
 import { EmptyState } from '../../../components/EmptyState';
@@ -115,6 +116,8 @@ const OverviewWorkspace: React.FC<{
   ];
 
   return <>
+    {/* The opening diagram: every polled source is a record, and each one opens in place. */}
+    <div style={{ marginBottom: 12 }}><SourceMesh /></div>
     <div role="status" style={{ ...panel, padding: '8px 12px', marginBottom: 12, color: 'var(--text-muted)', fontSize: 'var(--fs-micro)'}}>Data state: <strong style={{ color: sourceState === 'authoritative sources ready' ? 'var(--ok)' : 'var(--degraded)' }}>{sourceState}</strong>. Unavailable values are not substituted with mock data.</div>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
       <Metric name="Active signals" value={sourceState === 'authoritative sources ready' ? String(signals.length) : 'Unmeasured'} sub="from the active signal source" />

@@ -3565,3 +3565,36 @@ reviewed at `live-evidence/wallet-workspace.png` after relaying the four nodes s
 **State.** `/api/billing/*` unchanged; watchlist at four symbols; `/api/alerts/` empty. API still
 `hopefx-api-c6c4a715`. Next: `/intelligence` (6), `/pnl` (6, engine not started), `/replay` (6, must
 be reconciled with issue #387 rather than duplicated), then the remaining alias routes.
+
+### 0.48 2026-10-17 checkpoint (thirty-ninth) — the console opens on its sources
+
+`/intelligence` was second-worst in the census (six undeclared departures). `useAICommandCenter` polls
+**nine** authoritative slices, and the console showed five of them as coloured words on a strip. A
+degraded slice could not be interrogated: no endpoint, no age, no payload, no reason.
+
+**The mesh.** Full width above the workspaces, nine nodes. Size is the payload each returned (capped),
+a slice that did not answer is faint with `no answer` as its metric, and the strip under the board
+counts `9 sources · 9 ready · 0 degraded · read 09:03:19`. The record groups the slices **Ready /
+Degraded / Loading** and every source opens in place to its endpoint, last read, payload shape, error
+and the payload **exactly as returned**. No edge joins two sources: the console records no verified
+delegation between them, and the root record says `relations drawn 0` with the reason.
+
+**Proof.** `intelligence-mesh-proof.mjs` **5/5** — ink 442; the label counts `9 sources polled, 9
+ready, 0 degraded`; the walk reaches `Command center → Ready → ML health → as recorded → oos_accuracy`
+at **L5/8** with the payload's own `oos_accuracy = 0.5734`; all nine endpoints answered **200**, so
+there was no Degraded group to open (the refusal path is pinned in the unit suite); `Re-read all`
+took `/trading/prices` reads 2 → 3; the strip and the record both state that no relation is drawn.
+Tests **6** new, **26 passed** across the four console files (10 pre-existing skips). Screenshot
+reviewed at `live-evidence/intelligence-mesh.png` (dark and light tokens both coherent).
+
+**A limit stated, not hidden.** At nine nodes on a 1030 px canvas the plate pass places **eight**
+names; the ninth node is a dot until it is clicked (selection always wins a plate) and it is named in
+the record list above it. The pass was widened while doing this — budget 4/7/10 (was 4/6/8) and nine
+candidate slots (was three) — and the wallet, watchlist and alerts boards were re-run afterwards at
+**6/6, 7/7, 6/6**; desk **6/6** and analytics **5/5** re-ran clean. One operations run returned
+**5/6** between two **6/6** runs and its output was not captured; the pause/resume proof has an
+unresolved timing flake that is noted rather than papered over.
+
+**State.** All nine console endpoints answer 200; the engine is in **standby**; watchlist at four
+symbols; `/api/alerts/` empty. Next: `/pnl` (engine not started — every series empty, which the page
+must state) and `/replay` (reconcile with issue #387 rather than duplicate it).

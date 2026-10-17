@@ -293,7 +293,7 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     // always keep a slot.
     // Four is the smallest board that is still a board: a watchlist of four symbols on a narrow
     // panel labelled three of them and left the fourth unnamed. Collisions still drop a plate.
-    const budget = size.w < 640 ? 4 : size.w < 900 ? 6 : 8;
+    const budget = size.w < 640 ? 4 : size.w < 900 ? 7 : 10;
     const annotate: Placed[] = projected
       .filter((p) => p.node.id === selectedId || p.node.id === hovered)
       // Biggest first: the objects that carry the most measurement get the labels. Sorting by
@@ -318,6 +318,14 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
         { ax: p.screen.x + away * (p.radius + 14), ay: p.screen.y - (p.radius + 16) },
         { ax: p.screen.x + away * (p.radius + 14), ay: p.screen.y + (p.radius + 16) },
         { ax: p.screen.x - away * (p.radius + 14), ay: p.screen.y - (p.radius + 16) },
+        { ax: p.screen.x - away * (p.radius + 14), ay: p.screen.y + (p.radius + 16) },
+        { ax: p.screen.x - (p.radius + 14), ay: p.screen.y },
+        { ax: p.screen.x + (p.radius + 14), ay: p.screen.y },
+        // Two rings of distance: a label squeezed by its neighbour can usually sit one plate
+        // further out, and a plate that keeps its anchor is worth the extra leader line.
+        { ax: p.screen.x + away * (p.radius + 42), ay: p.screen.y - (p.radius + 40) },
+        { ax: p.screen.x + away * (p.radius + 42), ay: p.screen.y + (p.radius + 40) },
+        { ax: p.screen.x - (p.radius + 42), ay: p.screen.y + (p.radius + 40) },
       ];
       let ax = 0;
       let ay = 0;
