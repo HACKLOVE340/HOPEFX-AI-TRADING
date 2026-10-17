@@ -26,6 +26,7 @@ import { pnlApi } from '../hooks/useApi';
 import { useStore, useHasHydrated, selectIsAuth } from '../store';
 import { fmtPrice, fmtPctRaw, fmtDateTime, extractApiError, positionSide } from '../lib/utils';
 import { equityReading, readingProvenance, type ReadingTone } from '../lib/pnlFreshness';
+import { PnlWorkspace } from '../components/system/PnlWorkspace';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -94,13 +95,18 @@ const PAGE_SIZE = 25;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function fmtUSD(n: number): string {
+// A figure that is not a number is an absence, not a crash. The failure matrix hands this page a
+// payload that is not the endpoint's shape, and the old helpers called toLocaleString on it — one
+// malformed field took the whole page down, which is the opposite of what a P&L page is for.
+function fmtUSD(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     style: 'currency', currency: 'USD', minimumFractionDigits: 2,
   });
 }
 
-function fmtNum(n: number, decimals = 2): string {
+function fmtNum(n: number | null | undefined, decimals = 2): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -664,6 +670,10 @@ const PnLDashboard: React.FC = () => {
         <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300
                                    ring-1 ring-inset ring-red-500/30">{exportErr}</p>
       )}
+
+      {/* The record behind the dashes: measures and series, each openable. The engine has not
+          started, and this board says so rather than leaving four empty charts to imply a fault. */}
+      <PnlWorkspace />
 
       {/* Error */}
       {error && (

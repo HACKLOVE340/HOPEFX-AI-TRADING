@@ -3598,3 +3598,36 @@ unresolved timing flake that is noted rather than papered over.
 **State.** All nine console endpoints answer 200; the engine is in **standby**; watchlist at four
 symbols; `/api/alerts/` empty. Next: `/pnl` (engine not started — every series empty, which the page
 must state) and `/replay` (reconcile with issue #387 rather than duplicate it).
+
+### 0.49 2026-10-17 checkpoint (fortieth) — P&L that says the engine has not started
+
+Live: `/api/pnl/summary` → `equity: 0, starting_equity: 0, total_fills: 0, win_rate: null,
+sharpe_ratio: null`, note **"Engine not started. No closed trades in DB yet."**; equity curve,
+drawdown curve, trade log and open positions all `[]`. The page showed four "Not enough data"
+charts and eight dashes — true, but it did not distinguish a **null ratio** from an **empty series**,
+and it gave nothing to open.
+
+**The board.** Eight records above the charts: equity, return, win rate, Sharpe, max drawdown, fills,
+curve points, open positions. Size and tone follow the payload; `win rate · null` and `sharpe · null`
+are labelled `unmeasured`, the empty series are `0 points · empty`, `0 fills`, `0 open`. The root
+record carries the engine note verbatim. Walk: `P&L → Returns → Win rate → as recorded → win_rate` —
+**L5/6** — ending on `null — the source returned no value` with the reason; `P&L → Records → Trade log
+→ as recorded → entries` ends on **0** with *"Zero observations… nothing was extrapolated to fill the
+curve."* `Re-read` refetches all five endpoints; the four charts, the auditable trade log and the
+export controls below are untouched.
+
+**A crash found by the existing matrix (F-244).** After the board landed, `f1_runtime_failure_matrix`
+printed `?` for `PnLDashboard` in every state: `fmtUSD` called `toLocaleString` on a value the test
+double does not supply, and one malformed field took the whole page down. Both helpers now return
+`—` for a non-finite value. The row now reads `differs, differs, differs, IDENTICAL, IDENTICAL` like
+its peers; the matrix is **73 passed** and logs no unhandled error.
+
+**Proof.** `pnl-workspace-proof.mjs` **6/6** — ink 221; label repeats `$0.00`, `0 fills`,
+`0 open positions` and the note verbatim; L5/6 to the null; the empty series ends on zero
+observations; root at L1/6 lists Returns and Records; `Re-read` took `/pnl/summary` reads 2 → 3;
+`$0.00` appears seven times and the URL stays `/pnl`. Tests **5** new; page suites **125 passed**
+across four files; build clean. Screenshot reviewed at `live-evidence/pnl-workspace.png` — after
+switching the board to full width and a two-column layout, **all eight plates place**.
+
+**State.** Engine in **standby**; zero fills; win rate and Sharpe null by the engine's own note. Next:
+`/replay`, reconciled with issue #387 rather than duplicated.
