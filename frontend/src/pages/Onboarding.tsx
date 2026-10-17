@@ -16,6 +16,7 @@ import { useStore } from '../store';
 import { extractApiError } from '../lib/utils';
 import type { UserRole } from '../store';
 import { BarChart3, Check, Play, Shield, TrendingUp, X, Zap } from 'lucide-react';
+import { PageReads } from '../components/system/PageReads';
 function resolvePostOnboardingPath(role: UserRole | undefined): string {
   if (role === 'superadmin') return '/superadmin';
   if (role === 'admin') return '/audit';
@@ -127,6 +128,7 @@ const Step1Broker: React.FC<{ state: WizardState; setState: (s: WizardState) => 
           </a>
         </div>
       )}
+      <div style={{ marginTop: 18 }}><PageReads testId="onboarding-reads" height={180} /></div>
     </div>
   );
 };

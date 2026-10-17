@@ -82,3 +82,6 @@ page-reads-proof.mjs (new)         30/30 checks passed — /wallet, /portfolio, 
                                         /security keeps exactly one board (P7)
 
 238 checks, 0 failures across the twenty-five scripts.
+
+board-coverage-sweep.mjs (new)     98 routes · 96 show a board · 79 answered · 93 declare reads,
+                                        0 blind · 0 navigated away

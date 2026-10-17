@@ -36,6 +36,7 @@ import type { PriceTick } from '../store';
 import { assessBars } from '../lib/barQuality';
 import { toUTCSeconds as toUTC } from '../lib/chartTime';
 import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
+import { PageReads } from '../components/system/PageReads';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -1118,6 +1119,8 @@ function TradingPage() {
         {/* Right sidebar */}
         <RightSidebar rightTab={rightTab} setRightTab={setRightTab} />
       </div>
+      <div style={{ margin: '0 8px 12px' }}><PageReads testId="terminal-reads" height={200} /></div>
+
       <RelatedPages
         links={[
           { to: '/trade', label: 'Trading ticket', hint: 'Place an order', icon: Zap },

@@ -151,9 +151,12 @@ describe('Profile page reads the contract it is sent', () => {
     expect(screen.getByText(/Joined/)).toBeInTheDocument();
     expect(document.body.innerHTML).not.toMatch(/Invalid Date/);
 
-    // Counts, formatted, from the canonical names.
+    // Counts, formatted, from the canonical names — read from the count's own line, not from the
+    // document. A bare `getByText('7')` stopped being a statement about this page when the page
+    // grew a board: the inspector's header prints "7 records at this level", and the assertion
+    // matched that instead (2026-10-17). Scoped here so the test says what it means.
     expect(screen.getByText('1,234')).toBeInTheDocument();
-    expect(screen.getByText('7')).toBeInTheDocument();
+    expect(screen.getByText(/following$/)).toHaveTextContent('7');
 
     expect(document.querySelector('a[href*="undefined"]')).toBeNull();
   });

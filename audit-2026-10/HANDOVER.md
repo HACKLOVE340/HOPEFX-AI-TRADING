@@ -4209,4 +4209,32 @@ regenerates is worse than none.
 **Proof.** `page-reads-proof.mjs` **30/30** on `/wallet`, `/portfolio`, `/orders`, `/alerts`,
 `/watchlist`, `/profile`, `/correlation`: each board paints, each drills to **L5**, each record states its
 exchange (`200 · 82 ms · 27 bytes` on `/profile`), no page navigated, and **P7** proves
-`/security` still draws exactly one board. Frontend suite re-run for the extra board on every page.
+`/security` still draws exactly one board.
+
+**Suite.** The extra board on every page broke exactly one test and it was worth reading:
+`profile_reads_the_contract_it_is_sent` asserted `getByText('7')` for the account's following
+count, and the board's inspector header prints "7 records at this level" — the assertion had been
+a statement about the document, not about the profile. It is now scoped to the count's own line
+(`getByText(/following$/)` → `toHaveTextContent('7')`). Final: **4,825 passed · 27 skipped · 0
+failed (4,852), rc 0**, 517 s.
+
+### 0.70 2026-10-17 checkpoint (sixtieth) — the whole application, measured at once
+
+Every depth result so far was per surface. `board-coverage-sweep.mjs` asks the application instead:
+it signs in as superadmin, opens every route in `pageReads.ts` plus every curated route, and
+records whether a board mounted, whether it painted, how many sources answered, and whether the
+route stayed put.
+
+**98 routes · 96 show a board · 79 with at least one answered source · 93 declare reads and none of
+them is blind · 0 routes left their own URL.**
+
+The first run of the sweep was wrong and had to be fixed before it could be believed: it identified
+a board by `data-testid$='-workspace'`, so it missed the dashboard's desk (named `Desk — …`) and
+every route whose lazy chunk mounted after its seven-second poll, and reported eight "blind" routes
+of which six were false. It now looks for the accessible name every board carries
+(`… — spatial record view`), waits twelve seconds, and settles before reading ink.
+
+The two genuine gaps it found were pages that never used `PageShell` — `/terminal` and
+`/onboarding` — so the shell-mounted board could not reach them. Both now mount `PageReads` in their
+own layouts. The two routes still without a board declare nothing to draw: `/settings` (its sections
+are tab-lazy) and `/analytics` (it renders the Hub console, which draws its own scene).
