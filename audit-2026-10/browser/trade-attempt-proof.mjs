@@ -116,19 +116,34 @@ if (recordShown) {
     return name;
   });
   await sleep(600);
-  const deepest = await page.evaluate(() => {
+  const requestStep = await page.evaluate(() => {
     const section = document.querySelector("section[aria-label='What the platform did']");
     const btn = Array.from(section?.querySelectorAll("ul li > button") ?? []).find((b) => /Against this request/.test(b.textContent || ""));
     btn?.click();
     return Boolean(btn);
   });
+  await sleep(500);
+  const payloadStep = await page.evaluate(() => {
+    const section = document.querySelector("section[aria-label='What the platform did']");
+    const btn = Array.from(section?.querySelectorAll("ul li > button") ?? []).find((b) => /as recorded/.test(b.textContent || ""));
+    btn?.click();
+    return Boolean(btn);
+  });
+  await sleep(500);
+  const fieldStep = await page.evaluate(() => {
+    const section = document.querySelector("section[aria-label='What the platform did']");
+    const btn = Array.from(section?.querySelectorAll("ul li > button") ?? []).find((b) => /inputs_hash/.test(b.textContent || ""));
+    btn?.click();
+    return Boolean(btn);
+  });
   await sleep(600);
+  const deepest = requestStep && payloadStep && fieldStep;
   const trail = await page.evaluate(() => {
     const section = document.querySelector("section[aria-label='What the platform did']");
     return section ? section.innerText.replace(/\s+/g, " ") : "";
   });
   deep = trail.match(/L(\d+)\/(\d+)/);
-  check("T6 the gate opens, and the request it decided against is the floor",
+  check("T6 the gate opens, and the record ends in its own payload",
     Boolean(gateName) && deepest && deep?.[1] === deep?.[2],
     `gate "${gateName ?? "(none)"}" · L${deep?.[1]}/${deep?.[2]}`);
 }

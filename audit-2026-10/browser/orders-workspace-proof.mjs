@@ -94,20 +94,28 @@ const clickRow = (match) => page.evaluate((m) => {
 
 const gateClicked = await clickRow("kill_switch");
 await sleep(600);
-const deepest = await clickRow("Against this request");
+const requestClicked = await clickRow("Against this request");
+await sleep(600);
+// The record now ends in its own payload; the walk continues to the bytes, not to a summary.
+const requestBody = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "));
+const payloadClicked = await clickRow("as recorded");
+await sleep(600);
+// One more hop into the field itself: the walk ends at a value, not at a record of values.
+const fieldClicked = await clickRow("inputs_hash");
 await sleep(700);
+const deepest = requestClicked && payloadClicked && fieldClicked;
 
 const body = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "));
 const deepLevel = body.match(/L(\d+)\/(\d+)/);
 const refusal = decisions.find((d) => String(d.outcome) === "refused");
 const hash = (refusal?.inputs_hash ?? "").slice(0, 12);
-check("O3 the drill reaches the request the gate decided against",
-  gateClicked && deepest && deepLevel?.[1] === deepLevel?.[2] && /Against this request/.test(body),
-  `kill_switch clicked: ${gateClicked} · request clicked: ${deepest} · L${deepLevel?.[1]}/${deepLevel?.[2]}`);
+check("O3 the drill reaches the request and the payload behind it",
+  gateClicked && deepest && deepLevel?.[1] === deepLevel?.[2] && /as recorded|inputs_hash/.test(body),
+  `kill_switch: ${gateClicked} · request: ${requestClicked} · payload: ${payloadClicked} · field: ${fieldClicked} · L${deepLevel?.[1]}/${deepLevel?.[2]}`);
 check("O4 the deepest level carries the run's own hash, not a paraphrase", Boolean(hash) && body.includes(hash), `looking for ${hash}…`);
 check("O5 the gate's own words survive the drill",
-  /Trading halted|kill switch active/i.test(body),
-  (body.match(/Trading halted[^.]{0,80}/i) || ["(not found)"])[0]);
+  /Trading halted|kill switch active/i.test(requestBody),
+  (requestBody.match(/Trading halted[^.]{0,80}/i) || ["(not found)"])[0]);
 
 const strip = await page.evaluate(() => {
   const s = document.querySelector("section[aria-label='Order book — spatial record view']");

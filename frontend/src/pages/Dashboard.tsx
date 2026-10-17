@@ -23,6 +23,7 @@ import { ArrowUpRight, AlertTriangle, ArrowRight, BarChart3, BookOpen, Brain, Br
 import { createChart, AreaSeries, type IChartApi, type ISeriesApi, type UTCTimestamp, ColorType } from 'lightweight-charts';
 import { EmptyState, CrossLinkBar, Spinner } from '../components';
 import { RiskHeadroomPanel } from '../components/system/RiskHeadroomPanel';
+import { DeskWorkspace } from '../components/system/DeskWorkspace';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DataAge } from '../components/ui/DataAge';
 import { useFlashHighlight, useFlashMap } from '../hooks/useFlashHighlight';
@@ -1143,6 +1144,17 @@ const Dashboard: React.FC = () => {
         ]}
     >
 
+      {/* The desk as records, before the summary strip: figures, the limits that guard them, and
+          the gate runs behind them — one surface that opens in place instead of linking away. */}
+      <section aria-label="Desk — account, limits and decisions" className="mb-block rounded-md2 border border-edge bg-surface">
+        <header className="flex flex-wrap items-baseline justify-between gap-s1 border-b border-hairline px-card py-row">
+          <h2 className="text-title font-bold text-strong">The desk — account, limits, decisions</h2>
+          <span className="text-label text-dim">usage against each cap · a record ends in the payload</span>
+        </header>
+        <div className="p-card">
+          <DeskWorkspace height={480} />
+        </div>
+      </section>
 
       {/* The five figures this account lives by, pinned above everything else, with the
           window control that decides what "over the period" means. The research set this

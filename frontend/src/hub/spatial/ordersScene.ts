@@ -13,7 +13,7 @@
  *
  * Nothing here computes a verdict. Every gate, its decision and its words are the ledger's own.
  */
-import type { DrillField, DrillNode } from './drill';
+import { payloadTree, type DrillField, type DrillNode } from './drill';
 import type { SpatialEdge, SpatialNode } from './SpatialScene';
 
 export interface ApiOrder {
@@ -108,7 +108,26 @@ function requestRecord(order: ApiOrder | null, decision: ApiDecision, gate: ApiG
       { key: 'stop_loss', label: 'stop loss', value: null, source: 'not part of the stored decision row — the hash covers it, the ledger does not keep it' },
       { key: 'take_profit', label: 'take profit', value: null, source: 'not part of the stored decision row — the hash covers it, the ledger does not keep it' },
       { key: 'inputs_hash', label: 'inputs hash', value: decision.inputs_hash ?? null, mono: true },
+      { key: 'reason', label: 'what the gate said', value: gate.reason?.trim() || null, tone: gateTone(gate), source: gate.reason?.trim() ? undefined : 'the gate recorded no words' },
       { key: 'decided_at', label: 'decided', value: decision.decided_at ?? null, mono: true },
+    ],
+    // The payload is the last level, and it is not decoration: it is where the labels above can be
+    // checked against what the ledger stored. A reader who distrusts "inputs hash" can open the
+    // exact row it came from.
+    children: [
+      payloadTree(
+        'as recorded',
+        {
+          gate: gate.gate,
+          decision: gate.decision,
+          reason: gate.reason ?? '',
+          inputs_hash: decision.inputs_hash ?? null,
+          inputs_cover: decision.inputs_cover ?? null,
+          outcome: decision.outcome ?? null,
+          decided_at: decision.decided_at ?? null,
+        },
+        `${decision.decision_id}:${gate.gate}:raw`,
+      ),
     ],
     leafReason: refused
       ? gate.reason?.trim() ||

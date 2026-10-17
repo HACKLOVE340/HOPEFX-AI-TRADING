@@ -65,20 +65,21 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // A new root means a new record family — reset rather than showing a stranger's fields.
-  // Keyed on the root only: `initialPath` is echoed back by the parent on every navigation, and
-  // resetting the loaded-children cache on each echo would refetch a level the reader just opened.
+  // A rebuilt tree must not restore stale nodes — and must not throw the reader back to the root
+  // either. Both happened: the first position stored nodes, so a rebuilt tree restored copies whose
+  // children no longer existed; the first fix reset on every root identity, so a page that polls
+  // every few seconds reset the panel under the reader's hands (seen in the ticket's inline record,
+  // which returned to L1 mid-walk).
+  //
+  // The rule now: re-walk the CURRENT ids through the NEW tree. If the path still resolves, keep the
+  // place and swap in the fresh node objects; if it does not, fall back to the seed or the root.
+  // `initialPath` is the mount seed only — the parent echoes it back on every navigation, and
+  // re-seeding on each echo would undo the click that just happened.
+  const seeded = useRef(false);
   useEffect(() => {
-    // Seed from `initialPath` only when every id in it still resolves against THIS tree. After the
-    // tree is rebuilt (the capability matrix arriving after the directory), a seed from the previous
-    // tree would restore nodes whose children no longer exist — an agent that shows no capabilities
-    // even though the registry now returns them. Ids alone are not enough: the ids match, the shape
-    // does not, so the seed is re-walked and rejected unless it reaches the same place.
-    // Resolve to THIS tree's own node objects. The ids may match while the shape does not, and a
-    // restored node keeps whatever children it was built with — so the seed is re-walked and the
-    // fresh records are what gets stored, never the caller's copies.
-    const usable = (initialPath?.length && resolvePath(root, pathKey(initialPath))) || [root];
-    setPath(usable);
+    const seed = !seeded.current && initialPath?.length ? resolvePath(root, pathKey(initialPath)) : null;
+    if (seed) seeded.current = true;
+    setPath((current) => seed ?? resolvePath(root, pathKey(current)) ?? [root]);
     setLoaded({});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initialPath is the mount seed
   }, [root]);
@@ -90,6 +91,12 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
   const gaps = gapsIn(path);
   const size = useMemo(() => measure(root), [root]);
   const children = loaded[node.id] ?? node.children ?? [];
+  const parent = path.length > 1 ? path[path.length - 2] : null;
+  // Only records of the same kind: a limit offers its fellow limits, not every decision at the
+  // level, which turned a navigation aid into a wall of chips.
+  const siblings = (parent ? (loaded[parent.id] ?? parent.children ?? []) : []).filter(
+    (candidate) => candidate.kind === node.kind,
+  );
 
   const expand = useCallback(async (child: DrillNode) => {
     setPath((p) => descend(p, child));
@@ -302,6 +309,46 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
           ) : (
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', paddingTop: 6 }}>
               <span style={{ fontSize: 13, lineHeight: 1.6 }}>{node.leafReason ?? 'No fields were returned for this record.'}</span>
+            </div>
+          )}
+
+          {siblings.length > 1 && (
+            <div style={{ marginTop: 12, borderTop: '1px solid var(--hairline)', paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: 'var(--text-faint)', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 5 }}>
+                in this level
+              </div>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {siblings.map((sibling) => {
+                  const here = sibling.id === node.id;
+                  return (
+                    <button
+                      key={sibling.id}
+                      type="button"
+                      onClick={() => {
+                        if (!here) setPath([...path.slice(0, -1), sibling]);
+                      }}
+                      aria-current={here ? 'true' : undefined}
+                      title={sibling.subtitle}
+                      style={{
+                        border: `1px solid ${here ? 'var(--accent)' : 'var(--border)'}`,
+                        background: here ? 'var(--accent-soft, var(--surface))' : 'transparent',
+                        color: here ? 'var(--text-strong)' : 'var(--text-dim)',
+                        borderRadius: 999,
+                        padding: '2px 9px',
+                        fontSize: 11.5,
+                        fontWeight: here ? 800 : 600,
+                        cursor: here ? 'default' : 'pointer',
+                        maxWidth: 190,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {sibling.title}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 

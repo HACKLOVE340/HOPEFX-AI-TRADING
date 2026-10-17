@@ -3334,3 +3334,36 @@ present on a **409**; the record opens at **L3/3** inside the ticket). Frontend 
 the *refusal* path end to end and the populated order branch is proven at unit level. The Pages
 programme (F-41/F-37/F-35/WP-07) still covers every remaining page; `/orders` and `/trade` are two
 more surfaces, not the programme.
+
+### 0.41 2026-10-17 checkpoint (thirty-second) — the desk, and a drill that ends in the bytes
+
+**`/dashboard`** now opens with *the desk*: equity, margin and daily P&L as figures; the six limits
+as records with live usage where the endpoint supplies an exact reading; and the account's recent
+gate runs. Height is the used share of a stated cap. A limit with no exact pairing — `risk_per_trade_cap`
+today — is drawn flat and dashed with a usage record that says there was no reading, because a pillar
+lifted to look busy is the defect this audit keeps finding.
+
+It also **acts in place**: "Check a notional" computes capacity from equity × the size cap and the free
+position slots, and says whether a number fits. The line states what it is — arithmetic over the
+server's limits, not a gate decision — because the gates read market state this page does not.
+
+**Depth.** `payloadTree` moved into the drill module and every order/decision record now ends in
+`as recorded` → a field → a value. The tree's depth is no longer the depth of somebody's summary: it is
+the depth of the JSON. The browser walks it to **L6/6** on `/orders` (order → decision → gate → request
+→ payload → field) and **L5/5** inside the order ticket.
+
+**Two defects fixed while proving it.** The inspector reset the reader to the root whenever its tree was
+rebuilt — on a polling page, every few seconds (F-232). It now re-resolves the current path against the
+new tree and keeps the place when it still exists. And the scene annotated by depth rather than size,
+so the equity node went unnamed while a satellite got a plate; labels are biggest-first now, budgeted by
+canvas width and clamped inside it, with a lateral "in this level" strip for reading sideways (F-233).
+
+**Proof.** `desk-workspace-proof.mjs` **6/6** (payload counts, L4/6 to a value with a floor reason, a
+paired limit's live reading and basis, an unpaired limit stating its absence, the headroom verdict both
+ways, the halt badge from the payload). `orders` **6/6**, `trade` **6/6**, `registry` **5/5**, `portfolio`
+**2/2** (empty book). Frontend 30 across the drill/desk suites.
+
+**Still the programme, not a page.** F-41/F-37/F-35/WP-07 remain: `/trading`, `/operations`,
+`/analytics`, `/risk-calculator` and the rest. The mechanism now exists — one adapter, one scene, one
+inspector, payload depth — and the remaining pages are adapters over payloads the platform already
+serves.

@@ -282,9 +282,15 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
     // ── annotations ──────────────────────────────────────────────────────────
     // Labels are anchored to the projected 3D point with a leader line, and placed with a greedy
     // collision pass so two plates never overlap. The selected node always wins a slot.
+    // How many plates fit is a function of the canvas, not a constant. Eight labels on a 500px
+    // panel is a wall of overlapping text; the same eight on 1200px is fine. Selected and hovered
+    // always keep a slot.
+    const budget = size.w < 640 ? 3 : size.w < 900 ? 6 : 8;
     const annotate: Placed[] = projected
       .filter((p) => p.node.id === selectedId || p.node.id === hovered)
-      .concat(projected.slice().sort((a, b) => b.screen.depth - a.screen.depth).slice(0, projected.length > 24 ? 4 : 8));
+      // Biggest first: the objects that carry the most measurement get the labels. Sorting by
+    // depth labelled a satellite while the equity node sat unnamed.
+    .concat(projected.slice().sort((a, b) => b.radius - a.radius).slice(0, budget));
 
     const placedRects: { x: number; y: number; w: number; h: number }[] = [];
     const overlaps = (r: { x: number; y: number; w: number; h: number }) =>
@@ -322,6 +328,9 @@ export const SpatialScene: React.FC<SpatialSceneProps> = ({
         break;
       }
       if (!slot) continue;
+      // Keep the plate on the canvas. A label that runs off the edge is a label nobody can read.
+      if (rect.x + rect.w > size.w - 6) rect = { ...rect, x: size.w - 6 - rect.w };
+      if (rect.x < 6) rect = { ...rect, x: 6 };
       placedRects.push(rect);
 
       ctx.strokeStyle = ink.dim;

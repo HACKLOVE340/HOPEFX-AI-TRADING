@@ -168,3 +168,49 @@ export function childrenOf(node: DrillNode): readonly DrillNode[] {
 export function hasDeeper(node: DrillNode): boolean {
   return childrenOf(node).length > 0 || Boolean(node.loadChildren);
 }
+
+/**
+ * The payload, walked. Objects and arrays become records; a primitive becomes a record whose single
+ * field is the value and whose floor says the walk ends because a value is not a collection.
+ *
+ * This is what gives every other adapter unbounded depth: the labels above can be checked against
+ * the bytes the server actually sent, instead of being taken on trust.
+ */
+export function payloadTree(label: string, value: unknown, id: string, depth = 0): DrillNode {
+  const kind = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
+  const entries: [string, unknown][] = Array.isArray(value)
+    ? value.map((item, index) => [String(index), item])
+    : value && typeof value === 'object'
+      ? Object.entries(value as Record<string, unknown>)
+      : [];
+
+  if (entries.length === 0) {
+    return {
+      id,
+      title: label,
+      subtitle: kind === 'null' ? 'null — the source returned no value' : `${kind} · ${String(value)}`,
+      kind: 'value',
+      measured: value !== null && value !== undefined,
+      fields: [
+        {
+          key: 'value',
+          label: 'value',
+          value: value === null || value === undefined ? null : String(value),
+          mono: true,
+        },
+      ],
+      leafReason:
+        'The walk ends here: this is a value, not a collection. A null is the source not answering, not a zero.',
+    };
+  }
+
+  return {
+    id,
+    title: label,
+    subtitle: `${kind === 'array' ? `${entries.length} entries` : `${entries.length} fields`}`,
+    kind: 'record',
+    measured: true,
+    children: entries.map(([key, child]) => payloadTree(key, child, `${id}/${key}`, depth + 1)),
+  };
+}
+
