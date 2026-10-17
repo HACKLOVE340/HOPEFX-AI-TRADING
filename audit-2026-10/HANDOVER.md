@@ -4129,3 +4129,23 @@ both halves asserted rather than an exemption.
 `200 · 68 ms · 730 bytes`, URL unchanged) and **M1** proves `/mobile-app` still serves the same page.
 Proof log: twenty-four scripts / 175 checks. Full suite for this checkpoint is recorded with the
 commit.
+
+### 0.66 2026-10-17 checkpoint (fifty-sixth) — the two analysis pages
+
+`/backtest` reads three endpoints before it can draw its form — the run history, the strategy list
+and the symbol universe — and `/walk-forward` reads one that currently answers **404**. Neither page
+could open any of it, and the walk-forward page collapsed every failure into one sentence.
+
+Both now mount a `useLiveBoard` board from the bodies they already received: three sources on
+`/backtest`, one on `/walk-forward` claimed by **prefix** (the result id is not known when the board
+is built). The 404 is a **refused** source carrying `404 · 16 ms · 78 bytes` and the server's
+sentence, so "nothing has been run" and "the read failed" are no longer the same screen.
+
+The proof's exchange check was corrected in the same pass: a refusal's exchange sentence is on the
+source node itself, so `L*c` now reads the path plus its outcome rather than requiring a `GET` row to
+have been opened.
+
+**Proof.** `live-board-proof.mjs` **48/48** across **eleven** routes — `/backtest` ink 214
+`3/3 answered`, drill L5; `/walk-forward` ink 121 `1/1 answered` (refused 404), drill L5,
+`404 · 16 ms · 78 bytes`, URL unchanged on both. Full suite for this checkpoint is recorded with the
+commit.

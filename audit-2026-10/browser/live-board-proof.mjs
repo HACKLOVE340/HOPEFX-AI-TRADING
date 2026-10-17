@@ -150,6 +150,8 @@ const targets = [
   { route: "/leaderboard",   test: "leaderboard-workspace",   first: "Ranked traders", ex: "/api/leaderboard" },
   { route: "/ml-ops",        test: "mlops-workspace",         first: "Pipeline health", ex: "/api/mlops/health" },
   { route: "/support",       test: "support-workspace",       first: "My tickets", ex: "/api/support/tickets" },
+  { route: "/backtest",      test: "backtest-workspace",      first: "Run history", ex: "/api/backtesting/list" },
+  { route: "/walk-forward",  test: "walk-forward-workspace",  first: "Walk-forward result", ex: "/api/backtesting/walk-forward/latest" },
   { route: "/privacy",       test: "privacy-workspace",       first: "This session", ex: "/api/auth/me" },
   { route: "/mobile",        test: "mobile-workspace",        first: "Pairing config", ex: "/api/mobile/config" },
 ];
@@ -173,7 +175,9 @@ for (const t of targets) {
     const deepest = await boardText(t.test);
     const reached = (deep?.[0] ?? path.level?.[0] ?? 0);
     check(`${id}b`, reached >= 5, `${t.route} drill reached L${reached} · ${deepest.slice(-160)}`);
-    check(`${id}c`, /(GET|POST) \/api\//.test(exchangeText) && /\b(200|204|401|403|500|502)\b/.test(exchangeText) && /\d+(\.\d+)? (ms|s)/.test(exchangeText),
+    // The path and its outcome must be on the opened record. For a refusal the source node itself
+    // carries the exchange sentence ("404 · 16 ms · 78 bytes") and the row beneath it is the record.
+    check(`${id}c`, exchangeText.includes(t.ex) && /\b(200|204|401|403|404|500|502)\b/.test(exchangeText) && /\d+(\.\d+)? (ms|s)/.test(exchangeText),
       `${t.route} record states the exchange — ${(exchangeText.match(/\b\d{3} · [\d.]+ (?:ms|s)[^·|]*· [\d.]+ bytes/) ?? ["none"])[0]}`);
     check(`${id}d`, page.url() === opened, `${t.route} acted in place — ${new URL(page.url()).pathname}`);
     await page.screenshot({ path: `${OUT}/${t.test}.png` });

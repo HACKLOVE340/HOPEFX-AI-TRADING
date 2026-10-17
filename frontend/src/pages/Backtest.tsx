@@ -24,6 +24,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, FlaskConical, Layers, Play, RefreshCw, X } from 'lucide-react'
 import { PageShell } from '../components/system/PageShell'
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace'
+import { useLiveBoard } from '../hub/spatial/liveBoard'
 import { backtestApi, tradingApi } from '../hooks/useApi'
 import type { MultiSymbolBacktestResponse, SymbolSpec } from '../hooks/useApi'
 import { extractApiError } from '../lib/utils'
@@ -80,6 +82,20 @@ function Metric({ label, value, unit, tone }: { label: string; value: string; un
       <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>{unit}</div>
     </div>
   )
+}
+
+/** The page's three reads as one board. A component so the hook sits in a stable position. */
+function Board() {
+  const board = useLiveBoard({
+    id: 'backtest',
+    title: 'Backtest board',
+    sources: [
+      { id: 'runs', label: 'Run history', endpoint: '/api/backtesting/list' },
+      { id: 'strategies', label: 'Strategies', endpoint: '/api/backtesting/strategies' },
+      { id: 'universe', label: 'Symbol universe', endpoint: '/api/trading/symbols' },
+    ],
+  })
+  return <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="backtest-workspace" height={210} /></div>
 }
 
 export default function Backtest() {
@@ -227,6 +243,10 @@ export default function Backtest() {
       subtitle="Run one strategy over a date range on this deployment's own price history — on any symbol the platform trades, one at a time or all of them pooled. A run that cannot happen is refused with the reason, never returned as a zero-filled result."
       width="wide"
     >
+      {/* The reads this page already makes, openable where they are: the run history, the
+          strategy list the form is built from, and the symbol universe it offers. The board
+          opens the bodies the page received — it asks nothing a second time. */}
+      <Board />
       <div className="grid gap-s5" style={{ gridTemplateColumns: 'minmax(280px, 1fr) 2fr' }}>
         {/* ── the run form ─────────────────────────────────────────────── */}
         <section style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 14 }}>

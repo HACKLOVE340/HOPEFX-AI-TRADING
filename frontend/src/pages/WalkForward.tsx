@@ -14,6 +14,8 @@ import { useNavigate } from 'react-router-dom';
 import { createChart, LineSeries, type IChartApi, type UTCTimestamp } from 'lightweight-charts';
 import { BarChart3, Bot, LineChart } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { api } from '../hooks/useApi';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -230,6 +232,18 @@ const WalkForward: React.FC = () => {
    * Retry and the link to Backtesting all still render; they are now the BODY
    * of a page that has already said what it is.
    */
+  // The walk-forward read this page makes, as a record. The id is not known when the board is
+  // built, so it claims the newest read under the walk-forward prefix; a 404 ("no results yet")
+  // is a refusal with the server's own sentence, not an empty chart.
+  const board = useLiveBoard({
+    id: 'walk-forward',
+    title: 'Walk-forward board',
+    sources: [
+      { id: 'latest', label: 'Walk-forward result', endpoint: '/api/backtesting/walk-forward/latest',
+        prefix: '/api/backtesting/walk-forward/' },
+    ],
+  });
+
   if (loading) {
     return (
       <PageShell {...shell}>
@@ -241,6 +255,7 @@ const WalkForward: React.FC = () => {
   if (apiError || !data) {
     return (
       <PageShell {...shell}>
+        <div style={{ marginBottom: 16 }}><PayloadWorkspace config={board} testId="walk-forward-workspace" height={190} /></div>
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}><BarChart3 size="1em" aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 8 }}>
@@ -297,6 +312,7 @@ const WalkForward: React.FC = () => {
         </div>
       )}
     >
+      <div style={{ marginBottom: 16 }}><PayloadWorkspace config={board} testId="walk-forward-workspace" height={210} /></div>
       {/* Summary metrics */}
       <div style={s.metricsRow}>
         <MetricCard label="Avg Sharpe"    value={(data.avg_sharpe   ?? 0).toFixed(2)}   color={tokenColor('--link')} />
