@@ -3394,3 +3394,27 @@ look healthier than the server says it is.
 
 **Proof.** 7 frontend tests for the two-halt rule, the dashed modules and the disabled-with-reason
 controls; browser **6/6**; build clean; runtime invariants 0 errors.
+
+### 0.43 2026-10-17 checkpoint (thirty-fourth) — analytics says what it does not know
+
+`/analytics` was a hub of sixteen link cards; the pages behind it already returned everything a
+working surface needs. The hub now carries a workspace above its cards (the cards stay): the equity
+**line in space**, height being the sample's place in the observed range, every sample openable to
+`as recorded → field → value` at **L5/5**, and the trades as records.
+
+The rule it exists to hold is the audit's oldest: **a null ratio is unmeasured, not zero**. This
+account has no closed trades, so `win_rate` is `null`, and the page says *"win rate unmeasured"* and
+puts the reason on the field — *"no closed trades, so a win rate has no denominator. This is not 0%."*
+A trade row with no P&L is counted in its own field and excluded from the win rate rather than scored
+as a loss. The scene's only edge is the curve's own consecutiveness, because that is the one relation
+the payload states by construction.
+
+The window control re-counts honestly: every sample on this stack is inside 24h, so **1D equals ALL**,
+and the proof says that rather than demanding a difference that would be a lie. It asserts the
+control never invents samples.
+
+**Also found and recorded:** `/trading` in `App.tsx` is a literal `<Navigate to="/trade" replace />`
+— the exact case the owner's "not a redirect" rule names. It is logged as part of F-235's scope and is
+the next piece of work, not something to leave implied.
+
+**Proof.** 10 frontend tests; `analytics-workspace-proof.mjs` **5/5**; build clean.

@@ -31,6 +31,7 @@ import { useStore, selectUser } from '../store';
 import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
 import { OperationsConsole } from '../components/system/OperationsConsole';
+import { AnalyticsWorkspace } from '../components/system/AnalyticsWorkspace';
 
 /**
  * Cards for one hub, split into what this account can open and what it cannot.
@@ -91,6 +92,7 @@ const Hub: React.FC = () => {
   // The Operations hub is not a directory of operations — it operates. The console goes above the
   // cards, and the cards stay below: nothing was removed (Directive C).
   const isOperations = pathname === '/operations';
+  const isAnalytics = pathname === '/analytics';
 
   return (
     <PageShell
@@ -112,6 +114,18 @@ const Hub: React.FC = () => {
       >
         Ask Assistant about this Hub
       </button>
+
+      {isAnalytics && (
+        <section aria-label="Analytics — curve, samples and trades" className="mb-block rounded-md2 border border-edge bg-surface">
+          <header className="flex flex-wrap items-baseline justify-between gap-s1 border-b border-hairline px-card py-row">
+            <h2 className="text-title font-bold text-strong">What the curve is made of</h2>
+            <span className="text-label text-dim">every sample and every trade opens to the row the source sent</span>
+          </header>
+          <div className="p-card">
+            <AnalyticsWorkspace height={440} />
+          </div>
+        </section>
+      )}
 
       {isOperations && (
         <section aria-label="Operations — control plane" className="mb-block rounded-md2 border border-edge bg-surface">
