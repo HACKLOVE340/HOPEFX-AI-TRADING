@@ -88,6 +88,15 @@ const snapshot = (page) =>
       // State the page reports about itself. A range switch ("Weekly") that re-plots a
       // chart changes no text, no row and no canvas COUNT; its only document-level trace is
       // `aria-pressed`. Without this the click is indistinguishable from a dead one.
+      //
+      // A form field's VALUE is not in textContent. Four example-prompt buttons on
+      // /ai-strategy set the prompt box and were recorded as doing nothing at all --
+      // the same blind spot `aria-pressed` had before it was added here. Only
+      // user-editable values are read (never `type=hidden`, never a password).
+      fields_sig: [...root.querySelectorAll("input, textarea, select")]
+        .filter((el) => !["hidden", "password", "file", "submit", "button"].includes((el.getAttribute("type") || "").toLowerCase()))
+        .map((el) => `${el.tagName}:${el.id || el.getAttribute("name") || el.getAttribute("aria-label") || ""}=${String(el.value ?? "").slice(0, 80)}`)
+        .join("|"),
       state_sig: [...root.querySelectorAll("[aria-pressed],[aria-selected],[aria-checked],[data-state]")]
         .map((el) => `${el.tagName}:${el.getAttribute("aria-pressed") ?? el.getAttribute("aria-selected") ?? el.getAttribute("aria-checked") ?? el.getAttribute("data-state")}`)
         .join("|"),
@@ -350,6 +359,7 @@ async function main() {
           left_page: after.path !== before.path,
           to_path: after.path !== before.path ? after.path : null,
           text_changed: after.text !== before.text,
+          fields_changed: after.fields_sig !== before.fields_sig,
           char_delta: after.text.length - before.text.length,
           body_char_delta: after.body_chars - before.body_chars,
           node_delta: after.nodes - before.nodes,

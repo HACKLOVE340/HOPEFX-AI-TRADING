@@ -22,7 +22,7 @@ import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 import { useStore, selectTriggeredAlerts, selectFeedLive } from '../store';
 import { LiveFeedNotice } from '../components/ui/LiveFeedNotice';
 import { extractApiError, toSlashSymbol } from '../lib/utils';
-import { AlertTriangle, Bell, Eye, Pause, Trash2, X, Zap } from 'lucide-react';
+import { AlertTriangle, Bell, Eye, Pause, Play, Trash2, X, Zap } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 /** The board above listens for this; the page's own list is local state. */
@@ -347,16 +347,24 @@ const PriceAlerts: React.FC = () => {
             </Link>
             <button
               onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(alert.symbol) } } })}
+              aria-label={`Trade ${alert.name} — opens the Trade page`}
               style={{ background: 'rgb(var(--link-rgb) / 0.12)', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 6 }}
               title={`Trade ${alert.symbol}`}
             >
               <Zap size="1em" aria-hidden /> Trade
             </button>
+            {/* F-35: both controls named themselves only through `title`, and the
+                icon inside each is aria-hidden — so a screen reader announced two
+                unnamed buttons and the census could not say what they do. */}
             <button onClick={() => handleToggle(alert)} style={s.iconBtn}
+              aria-label={`${alert.status === 'paused' ? 'Resume' : 'Pause'} ${alert.name}`}
               title={alert.status === 'paused' ? 'Resume' : 'Pause'}>
-              {alert.status === 'paused' ? '▶' : <Pause size="1em" aria-hidden="true" />}
+              {alert.status === 'paused'
+                ? <Play size="1em" aria-hidden="true" />
+                : <Pause size="1em" aria-hidden="true" />}
             </button>
             <button onClick={() => handleDelete(alert.id)}
+              aria-label={`Delete ${alert.name}`}
               style={{ ...s.iconBtn, color: 'var(--loss)' }} title="Delete">
               <Trash2 size="1em" aria-hidden />
             </button>

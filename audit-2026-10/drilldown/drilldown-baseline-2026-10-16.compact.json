@@ -1,0 +1,571 @@
+{
+ "source": "drilldown-baseline-2026-10-16.json",
+ "role": "superadmin",
+ "when": "2026-10-16T21:18:56.211Z",
+ "routes": 28,
+ "clicks": 151,
+ "totals": {
+  "away_undeclared": 17,
+  "away_declared_class": 0,
+  "away_declared_name": 42,
+  "filtered_in_place": 0,
+  "in_place_answer": 60,
+  "dead": 32
+ },
+ "text_only_totals": {
+  "away_undeclared": 17,
+  "away_declared_class": 0,
+  "away_declared_name": 42,
+  "filtered_in_place": 0,
+  "in_place_answer": 60,
+  "dead": 32
+ },
+ "undeclared": [
+  {
+   "route": "/dashboard",
+   "label": "EQUITY $100,000.00 window has no history",
+   "tag": "a",
+   "to": "/wallet"
+  },
+  {
+   "route": "/dashboard",
+   "label": "DAILY P&L +$0.00 +0.00% of balance",
+   "tag": "a",
+   "to": "/journal"
+  },
+  {
+   "route": "/dashboard",
+   "label": "SHARPE \u2014",
+   "tag": "a",
+   "to": "/performance"
+  },
+  {
+   "route": "/dashboard",
+   "label": "NET EXPOSURE \u2014 no marked positions",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/dashboard",
+   "label": "UNREALISED \u2014 flat",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/home",
+   "label": "EQUITY $100,000.00 +0.00% over whole series",
+   "tag": "a",
+   "to": "/wallet"
+  },
+  {
+   "route": "/home",
+   "label": "DAILY P&L +$0.00 +0.00% of balance",
+   "tag": "a",
+   "to": "/journal"
+  },
+  {
+   "route": "/home",
+   "label": "SHARPE \u2014",
+   "tag": "a",
+   "to": "/performance"
+  },
+  {
+   "route": "/home",
+   "label": "NET EXPOSURE \u2014 no marked positions",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/home",
+   "label": "UNREALISED \u2014 flat",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/portfolio",
+   "label": "RETURN +0.00%",
+   "tag": "a",
+   "to": "/performance"
+  },
+  {
+   "route": "/positions/:id",
+   "label": "Open positions",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/positions/:id",
+   "label": "Closed trades",
+   "tag": "a",
+   "to": "/journal"
+  },
+  {
+   "route": "/watchlist",
+   "label": "Open the ticket",
+   "tag": "a",
+   "to": "/trade"
+  },
+  {
+   "route": "/bot",
+   "label": "Manual ticket \u2192",
+   "tag": "a",
+   "to": "/terminal"
+  },
+  {
+   "route": "/bot",
+   "label": "TRADES RECORDED \u2014 0 orders \u00b7 0 signals in view",
+   "tag": "a",
+   "to": "/pnl"
+  },
+  {
+   "route": "/nuclear",
+   "label": "Nuclear Risk",
+   "tag": "a",
+   "to": "/geopolitical"
+  }
+ ],
+ "dead": [
+  {
+   "route": "/trade",
+   "label": "XAU/USD No feed",
+   "tag": "button"
+  },
+  {
+   "route": "/portfolio",
+   "label": "Export CSV",
+   "tag": "button"
+  },
+  {
+   "route": "/portfolio",
+   "label": "1D",
+   "tag": "button"
+  },
+  {
+   "route": "/portfolio",
+   "label": "1W",
+   "tag": "button"
+  },
+  {
+   "route": "/portfolio",
+   "label": "ALL",
+   "tag": "button"
+  },
+  {
+   "route": "/orders",
+   "label": "Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/orders",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/orders",
+   "label": "Apply filters",
+   "tag": "button"
+  },
+  {
+   "route": "/positions/:id",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/ai",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/analytics",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/community",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/operations",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/watchlist",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/calendar",
+   "label": "Calendar",
+   "tag": "button"
+  },
+  {
+   "route": "/calendar",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/alerts",
+   "label": "Active Alerts (0)",
+   "tag": "button"
+  },
+  {
+   "route": "/alerts",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-chart",
+   "label": "BB",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-chart",
+   "label": "RSI",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-charts",
+   "label": "BB",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-charts",
+   "label": "RSI",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-charts",
+   "label": "5m",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-charts",
+   "label": "15m",
+   "tag": "button"
+  },
+  {
+   "route": "/nuclear",
+   "label": "1m",
+   "tag": "button"
+  },
+  {
+   "route": "/nuclear",
+   "label": "5m",
+   "tag": "button"
+  },
+  {
+   "route": "/geopolitical",
+   "label": "\u2197 worldmonitor.app",
+   "tag": "a"
+  },
+  {
+   "route": "/geopolitical",
+   "label": "Crisis Zones",
+   "tag": "button"
+  },
+  {
+   "route": "/journal",
+   "label": "Export CSV",
+   "tag": "button"
+  },
+  {
+   "route": "/journal",
+   "label": "All trades 0",
+   "tag": "button"
+  },
+  {
+   "route": "/journal",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/copy-trading",
+   "label": "Browse Traders",
+   "tag": "button"
+  }
+ ],
+ "per_route": [
+  {
+   "route": "/dashboard",
+   "clicks": 8,
+   "away_undeclared": 5,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/home",
+   "clicks": 8,
+   "away_undeclared": 5,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/trade",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 1
+  },
+  {
+   "route": "/portfolio",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 3,
+   "dead": 4
+  },
+  {
+   "route": "/orders",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 3
+  },
+  {
+   "route": "/positions/:id",
+   "clicks": 3,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/ai",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/analytics",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/community",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/account",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/operations",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/watchlist",
+   "clicks": 3,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/calendar",
+   "clicks": 4,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 2
+  },
+  {
+   "route": "/alerts",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 3,
+   "dead": 2
+  },
+  {
+   "route": "/system-status",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/status",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/ai-chart",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 2
+  },
+  {
+   "route": "/ai-charts",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 3,
+   "dead": 4
+  },
+  {
+   "route": "/ai-chart-dashboard",
+   "clicks": 7,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/terminal",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 6,
+   "dead": 0
+  },
+  {
+   "route": "/trading",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/bot",
+   "clicks": 8,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/nuclear",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 4,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 2
+  },
+  {
+   "route": "/geopolitical",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 4,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 2
+  },
+  {
+   "route": "/journal",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 3
+  },
+  {
+   "route": "/prop-firm",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 0
+  },
+  {
+   "route": "/copy-trading",
+   "clicks": 4,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 1
+  },
+  {
+   "route": "/risk-calculator",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  }
+ ]
+}

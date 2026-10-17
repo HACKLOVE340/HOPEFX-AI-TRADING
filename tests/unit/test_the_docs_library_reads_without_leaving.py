@@ -117,3 +117,22 @@ def test_a_missing_docs_directory_is_stated_not_faked(tmp_path, monkeypatch):
     payload = call(docs_library.catalogue())
     assert payload["documents"] == []
     assert "not present" in str(payload["reason"])
+
+
+def test_every_document_the_page_offers_exists():
+    """The cards must not advertise a guide this deployment cannot open.
+
+    `DocsPage` lists 29 markdown files by slug. A slug with no file behind it is
+    a control that opens a refusal — honest, but on a documentation page it is a
+    broken promise. This reads the page's own list rather than a copy of it.
+    """
+    import re
+    from pathlib import Path
+
+    page = Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "DocsPage.tsx"
+    slugs = re.findall(r"href: '([A-Za-z0-9._-]+\.md)', doc: true", page.read_text(encoding="utf-8"))
+    assert len(slugs) >= 25
+    missing = [slug for slug in slugs if not (docs_library.DOCS_DIR / slug).is_file()]
+    assert missing == []
+    catalogue = {entry["slug"] for entry in call(docs_library.catalogue())["documents"]}
+    assert set(slugs) <= catalogue

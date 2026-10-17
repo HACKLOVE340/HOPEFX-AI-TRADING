@@ -128,6 +128,11 @@ def _answered(click: dict) -> bool:
         return True
     if click.get("toggle_changed") is True:
         return True
+    # A control that fills a field has done something the reader can see. The
+    # value of an input is not part of textContent, so before this the example
+    # prompts on /ai-strategy measured as four dead buttons.
+    if click.get("fields_changed") is True:
+        return True
     for key in ("rows_delta", "dialogs_delta", "canvases_delta"):
         value = click.get(key)
         if isinstance(value, (int, float)) and value != 0:

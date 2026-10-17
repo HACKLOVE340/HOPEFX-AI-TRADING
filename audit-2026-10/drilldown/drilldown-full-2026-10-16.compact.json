@@ -1,0 +1,2080 @@
+{
+ "source": "drilldown-full-2026-10-16.json",
+ "role": "superadmin",
+ "when": "2026-10-16T21:42:47.567Z",
+ "routes": 96,
+ "clicks": 551,
+ "totals": {
+  "away_undeclared": 66,
+  "away_declared_class": 6,
+  "away_declared_name": 139,
+  "filtered_in_place": 0,
+  "in_place_answer": 201,
+  "dead": 139
+ },
+ "text_only_totals": {
+  "away_undeclared": 66,
+  "away_declared_class": 6,
+  "away_declared_name": 139,
+  "filtered_in_place": 0,
+  "in_place_answer": 201,
+  "dead": 139
+ },
+ "undeclared": [
+  {
+   "route": "/portfolio",
+   "label": "RETURN +0.00%",
+   "tag": "a",
+   "to": "/performance"
+  },
+  {
+   "route": "/positions/:id",
+   "label": "Open positions",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/positions/:id",
+   "label": "Closed trades",
+   "tag": "a",
+   "to": "/journal"
+  },
+  {
+   "route": "/watchlist",
+   "label": "Open the ticket",
+   "tag": "a",
+   "to": "/trade"
+  },
+  {
+   "route": "/bot",
+   "label": "Manual ticket \u2192",
+   "tag": "a",
+   "to": "/terminal"
+  },
+  {
+   "route": "/bot",
+   "label": "TRADES RECORDED \u2014 0 orders \u00b7 0 signals in view",
+   "tag": "a",
+   "to": "/pnl"
+  },
+  {
+   "route": "/nuclear",
+   "label": "Nuclear Risk",
+   "tag": "a",
+   "to": "/geopolitical"
+  },
+  {
+   "route": "/pnl",
+   "label": "Equity $0.00 Started $0.00",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/pnl",
+   "label": "Total Return +0.00% 0 fills",
+   "tag": "a",
+   "to": "/performance"
+  },
+  {
+   "route": "/pnl",
+   "label": "Sharpe Ratio \u2014 Need 30 more fills",
+   "tag": "a",
+   "to": "/performance"
+  },
+  {
+   "route": "/pnl",
+   "label": "Max Drawdown 0.00% Current: 0.00%",
+   "tag": "a",
+   "to": "/performance"
+  },
+  {
+   "route": "/pnl",
+   "label": "Win Rate \u2014 Need 30+ fills",
+   "tag": "a",
+   "to": "/journal"
+  },
+  {
+   "route": "/pnl",
+   "label": "Open Positions 0 Live",
+   "tag": "a",
+   "to": "/portfolio"
+  },
+  {
+   "route": "/correlation",
+   "label": "Connect a broker",
+   "tag": "button",
+   "to": "/settings"
+  },
+  {
+   "route": "/wallet",
+   "label": "Upgrade",
+   "tag": "a",
+   "to": "/pricing"
+  },
+  {
+   "route": "/checkout",
+   "label": "\u2190 All Plans",
+   "tag": "a",
+   "to": "/upgrade"
+  },
+  {
+   "route": "/upgrade",
+   "label": "Sign in",
+   "tag": "a",
+   "to": "/login"
+  },
+  {
+   "route": "/upgrade",
+   "label": "Current Plan",
+   "tag": "button",
+   "to": "/register?plan=free"
+  },
+  {
+   "route": "/upgrade",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/upgrade",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/upgrade",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/upgrade",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/docs",
+   "label": "Home",
+   "tag": "a",
+   "to": "/dashboard"
+  },
+  {
+   "route": "/settings",
+   "label": "Documentation",
+   "tag": "a",
+   "to": "/docs"
+  },
+  {
+   "route": "/2fa-setup",
+   "label": "API Keys",
+   "tag": "a",
+   "to": "/settings?tab=api-keys"
+  },
+  {
+   "route": "/kyc",
+   "label": "Security",
+   "tag": "a",
+   "to": "/settings?tab=security"
+  },
+  {
+   "route": "/mobile",
+   "label": "Security",
+   "tag": "a",
+   "to": "/settings?tab=security"
+  },
+  {
+   "route": "/admin",
+   "label": "View all \u2192",
+   "tag": "button",
+   "to": "/audit"
+  },
+  {
+   "route": "/security",
+   "label": "Dashboard",
+   "tag": "button",
+   "to": "/"
+  },
+  {
+   "route": "/security",
+   "label": "Leaflet",
+   "tag": "a",
+   "to": "/"
+  },
+  {
+   "route": "/auto-heal",
+   "label": "Dashboard",
+   "tag": "button",
+   "to": "/"
+  },
+  {
+   "route": "/observability",
+   "label": "CPU \u2014",
+   "tag": "a",
+   "to": "/system-status"
+  },
+  {
+   "route": "/observability",
+   "label": "MEMORY \u2014",
+   "tag": "a",
+   "to": "/system-status"
+  },
+  {
+   "route": "/observability",
+   "label": "REQ/S \u2014",
+   "tag": "a",
+   "to": "/system-status"
+  },
+  {
+   "route": "/reliability",
+   "label": "Super Admin",
+   "tag": "a",
+   "to": "/master-control"
+  },
+  {
+   "route": "/system-reliability",
+   "label": "Super Admin",
+   "tag": "a",
+   "to": "/master-control"
+  },
+  {
+   "route": "/this-page-does-not-exist",
+   "label": "Go to Dashboard",
+   "tag": "button",
+   "to": "/master-control"
+  },
+  {
+   "route": "/this-page-does-not-exist",
+   "label": "Go Back",
+   "tag": "button",
+   "to": "/master-control"
+  },
+  {
+   "route": "/",
+   "label": "Start free trial",
+   "tag": "a",
+   "to": "/register"
+  },
+  {
+   "route": "/",
+   "label": "Get started",
+   "tag": "a",
+   "to": "/register"
+  },
+  {
+   "route": "/",
+   "label": "Start trading",
+   "tag": "a",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/",
+   "label": "Start free trial",
+   "tag": "a",
+   "to": "/register"
+  },
+  {
+   "route": "/",
+   "label": "Contact sales",
+   "tag": "a",
+   "to": "/register?plan=enterprise"
+  },
+  {
+   "route": "/",
+   "label": "Contact sales",
+   "tag": "a",
+   "to": "/register?plan=enterprise"
+  },
+  {
+   "route": "/landing",
+   "label": "Start free trial",
+   "tag": "a",
+   "to": "/register"
+  },
+  {
+   "route": "/landing",
+   "label": "Get started",
+   "tag": "a",
+   "to": "/register"
+  },
+  {
+   "route": "/landing",
+   "label": "Start trading",
+   "tag": "a",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/landing",
+   "label": "Start free trial",
+   "tag": "a",
+   "to": "/register"
+  },
+  {
+   "route": "/landing",
+   "label": "Contact sales",
+   "tag": "a",
+   "to": "/register?plan=enterprise"
+  },
+  {
+   "route": "/landing",
+   "label": "Contact sales",
+   "tag": "a",
+   "to": "/register?plan=enterprise"
+  },
+  {
+   "route": "/login",
+   "label": "HOPEFX",
+   "tag": "a",
+   "to": "/"
+  },
+  {
+   "route": "/login",
+   "label": "Create account",
+   "tag": "a",
+   "to": "/register"
+  },
+  {
+   "route": "/register",
+   "label": "HOPEFX",
+   "tag": "a",
+   "to": "/"
+  },
+  {
+   "route": "/register",
+   "label": "Sign in \u2192",
+   "tag": "a",
+   "to": "/login"
+  },
+  {
+   "route": "/forgot-password",
+   "label": "HOPEFX",
+   "tag": "a",
+   "to": "/"
+  },
+  {
+   "route": "/forgot-password",
+   "label": "Back to sign in",
+   "tag": "a",
+   "to": "/login"
+  },
+  {
+   "route": "/reset-password",
+   "label": "HOPEFX",
+   "tag": "a",
+   "to": "/"
+  },
+  {
+   "route": "/reset-password",
+   "label": "Request new link",
+   "tag": "a",
+   "to": "/forgot-password"
+  },
+  {
+   "route": "/onboarding",
+   "label": "Skip",
+   "tag": "button",
+   "to": "/master-control"
+  },
+  {
+   "route": "/pricing",
+   "label": "Sign in",
+   "tag": "a",
+   "to": "/login"
+  },
+  {
+   "route": "/pricing",
+   "label": "Current Plan",
+   "tag": "button",
+   "to": "/register?plan=free"
+  },
+  {
+   "route": "/pricing",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/pricing",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/pricing",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/pricing",
+   "label": "Upgrade",
+   "tag": "button",
+   "to": "/register?plan=starter"
+  },
+  {
+   "route": "/privacy",
+   "label": "HOPEFX",
+   "tag": "a",
+   "to": "/"
+  }
+ ],
+ "dead": [
+  {
+   "route": "/orders",
+   "label": "Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/orders",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/orders",
+   "label": "Apply filters",
+   "tag": "button"
+  },
+  {
+   "route": "/ai",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/analytics",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/community",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/account",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/operations",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/calendar",
+   "label": "Calendar",
+   "tag": "button"
+  },
+  {
+   "route": "/calendar",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/alerts",
+   "label": "Active Alerts (0)",
+   "tag": "button"
+  },
+  {
+   "route": "/alerts",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-chart",
+   "label": "BB",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-chart",
+   "label": "RSI",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-charts",
+   "label": "BB",
+   "tag": "button"
+  },
+  {
+   "route": "/terminal",
+   "label": "4h",
+   "tag": "button"
+  },
+  {
+   "route": "/terminal",
+   "label": "1d",
+   "tag": "button"
+  },
+  {
+   "route": "/trading",
+   "label": "XAU/USD No feed",
+   "tag": "button"
+  },
+  {
+   "route": "/nuclear",
+   "label": "1m",
+   "tag": "button"
+  },
+  {
+   "route": "/nuclear",
+   "label": "5m",
+   "tag": "button"
+  },
+  {
+   "route": "/geopolitical",
+   "label": "\u2197 worldmonitor.app",
+   "tag": "a"
+  },
+  {
+   "route": "/geopolitical",
+   "label": "Crisis Zones",
+   "tag": "button"
+  },
+  {
+   "route": "/journal",
+   "label": "Export CSV",
+   "tag": "button"
+  },
+  {
+   "route": "/journal",
+   "label": "All trades 0",
+   "tag": "button"
+  },
+  {
+   "route": "/journal",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/prop-firm",
+   "label": "Live",
+   "tag": "button"
+  },
+  {
+   "route": "/prop-firm",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/copy-trading",
+   "label": "Browse Traders",
+   "tag": "button"
+  },
+  {
+   "route": "/copy-trading",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/risk-calc",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/intelligence",
+   "label": "Open command search",
+   "tag": "button"
+  },
+  {
+   "route": "/performance",
+   "label": "Weekly",
+   "tag": "button"
+  },
+  {
+   "route": "/performance",
+   "label": "Monthly",
+   "tag": "button"
+  },
+  {
+   "route": "/performance",
+   "label": "Yearly",
+   "tag": "button"
+  },
+  {
+   "route": "/performance",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/performance",
+   "label": "Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/performance",
+   "label": "Overview",
+   "tag": "button"
+  },
+  {
+   "route": "/performance",
+   "label": "Weekly",
+   "tag": "button"
+  },
+  {
+   "route": "/pnl",
+   "label": "Export CSV",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-strategy",
+   "label": "Generate",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-strategy",
+   "label": "Trend-following strategy: enter long when 20 EMA crosse\u2026",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-strategy",
+   "label": "Mean-reversion: sell when price is 2 standard deviation\u2026",
+   "tag": "button"
+  },
+  {
+   "route": "/walk-forward",
+   "label": "\u21bb Retry",
+   "tag": "button"
+  },
+  {
+   "route": "/walk-forward",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/feed",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/social",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/social-feed",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/marketplace",
+   "label": "Browse",
+   "tag": "button"
+  },
+  {
+   "route": "/affiliate",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/research",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/teams",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/replay",
+   "label": "New replay session",
+   "tag": "button"
+  },
+  {
+   "route": "/profile",
+   "label": "Change avatar",
+   "tag": "button"
+  },
+  {
+   "route": "/profile",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/profile/:id",
+   "label": "Retry",
+   "tag": "button"
+  },
+  {
+   "route": "/sub-accounts",
+   "label": "+ Sub-Account",
+   "tag": "button"
+  },
+  {
+   "route": "/sub-accounts",
+   "label": "+ Team",
+   "tag": "button"
+  },
+  {
+   "route": "/sub-accounts",
+   "label": "Create Sub-Account",
+   "tag": "button"
+  },
+  {
+   "route": "/sub-accounts",
+   "label": "Create Team",
+   "tag": "button"
+  },
+  {
+   "route": "/sub-accounts",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/elite",
+   "label": "Book a call",
+   "tag": "a"
+  },
+  {
+   "route": "/elite",
+   "label": "Submit Ticket",
+   "tag": "button"
+  },
+  {
+   "route": "/elite",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/checkout",
+   "label": "\u20bf Bitcoin BTC",
+   "tag": "button"
+  },
+  {
+   "route": "/upgrade",
+   "label": "Monthly",
+   "tag": "button"
+  },
+  {
+   "route": "/docs",
+   "label": "Installation",
+   "tag": "a"
+  },
+  {
+   "route": "/docs",
+   "label": "Quick Start",
+   "tag": "a"
+  },
+  {
+   "route": "/docs",
+   "label": "OANDA Paper Trading Setup",
+   "tag": "a"
+  },
+  {
+   "route": "/docs",
+   "label": "Setup Guide",
+   "tag": "a"
+  },
+  {
+   "route": "/docs",
+   "label": "Architecture Overview",
+   "tag": "a"
+  },
+  {
+   "route": "/docs",
+   "label": "Sample Strategies",
+   "tag": "a"
+  },
+  {
+   "route": "/docs",
+   "label": "Order Flow Guide",
+   "tag": "a"
+  },
+  {
+   "route": "/settings",
+   "label": "Save changes",
+   "tag": "button"
+  },
+  {
+   "route": "/settings",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/2fa-setup",
+   "label": "Google Authenticator (Android)",
+   "tag": "a"
+  },
+  {
+   "route": "/2fa-setup",
+   "label": "Google Authenticator (iOS)",
+   "tag": "a"
+  },
+  {
+   "route": "/2fa-setup",
+   "label": "Authy",
+   "tag": "a"
+  },
+  {
+   "route": "/notifications",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/notifications",
+   "label": "Unread (2)",
+   "tag": "button"
+  },
+  {
+   "route": "/support",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/kyc",
+   "label": "\u21bb Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/kyc",
+   "label": "Choose file\u2026",
+   "tag": "button"
+  },
+  {
+   "route": "/kyc",
+   "label": "Choose file\u2026",
+   "tag": "button"
+  },
+  {
+   "route": "/kyc",
+   "label": "Choose file\u2026",
+   "tag": "button"
+  },
+  {
+   "route": "/kyc",
+   "label": "Choose file\u2026",
+   "tag": "button"
+  },
+  {
+   "route": "/kyc",
+   "label": "Choose file\u2026",
+   "tag": "button"
+  },
+  {
+   "route": "/chat",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-assistant",
+   "label": "Attach image",
+   "tag": "button"
+  },
+  {
+   "route": "/mobile",
+   "label": "\u21bb Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/mobile",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/academy",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/admin",
+   "label": "INFO",
+   "tag": "button"
+  },
+  {
+   "route": "/admin",
+   "label": "WARNING",
+   "tag": "button"
+  },
+  {
+   "route": "/admin",
+   "label": "SUCCESS",
+   "tag": "button"
+  },
+  {
+   "route": "/admin",
+   "label": "ERROR",
+   "tag": "button"
+  },
+  {
+   "route": "/audit",
+   "label": "Search",
+   "tag": "button"
+  },
+  {
+   "route": "/audit",
+   "label": "Clear",
+   "tag": "button"
+  },
+  {
+   "route": "/audit",
+   "label": "Timestamp",
+   "tag": "button"
+  },
+  {
+   "route": "/audit-log",
+   "label": "Export CSV",
+   "tag": "button"
+  },
+  {
+   "route": "/audit-log",
+   "label": "Search",
+   "tag": "button"
+  },
+  {
+   "route": "/audit-log",
+   "label": "Clear",
+   "tag": "button"
+  },
+  {
+   "route": "/audit-log",
+   "label": "Timestamp",
+   "tag": "button"
+  },
+  {
+   "route": "/backtest",
+   "label": "refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/security",
+   "label": "+",
+   "tag": "a"
+  },
+  {
+   "route": "/security",
+   "label": "\u2212",
+   "tag": "a"
+  },
+  {
+   "route": "/auto-heal",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/ml-ops",
+   "label": "Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/ml-ops",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-core",
+   "label": "Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/ai-core",
+   "label": "AI Core",
+   "tag": "a"
+  },
+  {
+   "route": "/support-console",
+   "label": "Unassigned only",
+   "tag": "button"
+  },
+  {
+   "route": "/support-console",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/strategy-builder",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/transparency",
+   "label": "\u21bb Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/transparency",
+   "label": "All",
+   "tag": "button"
+  },
+  {
+   "route": "/transparency",
+   "label": "Win",
+   "tag": "button"
+  },
+  {
+   "route": "/transparency",
+   "label": "Loss",
+   "tag": "button"
+  },
+  {
+   "route": "/transparency",
+   "label": "Skipped",
+   "tag": "button"
+  },
+  {
+   "route": "/news",
+   "label": "\u21bb Refresh",
+   "tag": "button"
+  },
+  {
+   "route": "/whitelabel",
+   "label": "0 All",
+   "tag": "button"
+  },
+  {
+   "route": "/whitelabel",
+   "label": "0 Active",
+   "tag": "button"
+  },
+  {
+   "route": "/whitelabel",
+   "label": "0 Trial",
+   "tag": "button"
+  },
+  {
+   "route": "/whitelabel",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/reliability",
+   "label": "Components",
+   "tag": "button"
+  },
+  {
+   "route": "/system-reliability",
+   "label": "Components",
+   "tag": "button"
+  },
+  {
+   "route": "/this-page-does-not-exist",
+   "label": "Open support chat",
+   "tag": "button"
+  },
+  {
+   "route": "/login",
+   "label": "Show password",
+   "tag": "button"
+  },
+  {
+   "route": "/login",
+   "label": "Support",
+   "tag": "a"
+  },
+  {
+   "route": "/register",
+   "label": "Show password",
+   "tag": "button"
+  },
+  {
+   "route": "/register",
+   "label": "Show password",
+   "tag": "button"
+  },
+  {
+   "route": "/onboarding",
+   "label": "Paper Trading No broker needed \u2014 simulated fills, zero risk",
+   "tag": "button"
+  },
+  {
+   "route": "/pricing",
+   "label": "Monthly",
+   "tag": "button"
+  },
+  {
+   "route": "/terms",
+   "label": "Terms of Service",
+   "tag": "button"
+  },
+  {
+   "route": "/terms",
+   "label": "legal@hopefx.ai",
+   "tag": "a"
+  },
+  {
+   "route": "/terms",
+   "label": "Terms of Service",
+   "tag": "button"
+  },
+  {
+   "route": "/risk-disclosure",
+   "label": "Risk Disclosure",
+   "tag": "button"
+  },
+  {
+   "route": "/risk-disclosure",
+   "label": "legal@hopefx.ai",
+   "tag": "a"
+  },
+  {
+   "route": "/risk-disclosure",
+   "label": "Risk Disclosure",
+   "tag": "button"
+  },
+  {
+   "route": "/privacy",
+   "label": "privacy@hopefx.io",
+   "tag": "a"
+  }
+ ],
+ "per_route": [
+  {
+   "route": "/dashboard",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 3,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/home",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 3,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/trade",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/portfolio",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 7,
+   "dead": 0
+  },
+  {
+   "route": "/orders",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 3
+  },
+  {
+   "route": "/positions/:id",
+   "clicks": 3,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/ai",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/analytics",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/community",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/account",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/operations",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/watchlist",
+   "clicks": 3,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 0
+  },
+  {
+   "route": "/calendar",
+   "clicks": 4,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 2
+  },
+  {
+   "route": "/alerts",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 3,
+   "dead": 2
+  },
+  {
+   "route": "/system-status",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/status",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/ai-chart",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 2
+  },
+  {
+   "route": "/ai-charts",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 6,
+   "dead": 1
+  },
+  {
+   "route": "/ai-chart-dashboard",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 4,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/terminal",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 2
+  },
+  {
+   "route": "/trading",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 1
+  },
+  {
+   "route": "/bot",
+   "clicks": 8,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/nuclear",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 4,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 2
+  },
+  {
+   "route": "/geopolitical",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 4,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 2
+  },
+  {
+   "route": "/journal",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 3
+  },
+  {
+   "route": "/prop-firm",
+   "clicks": 7,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 3,
+   "dead": 2
+  },
+  {
+   "route": "/copy-trading",
+   "clicks": 4,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 2
+  },
+  {
+   "route": "/risk-calculator",
+   "clicks": 5,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 0
+  },
+  {
+   "route": "/risk-calc",
+   "clicks": 5,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/intelligence",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 6,
+   "dead": 1
+  },
+  {
+   "route": "/performance",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 7
+  },
+  {
+   "route": "/pnl",
+   "clicks": 8,
+   "away_undeclared": 6,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/ai-strategy",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 3
+  },
+  {
+   "route": "/correlation",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/indicators",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 4,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/pattern-detector",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/walk-forward",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 2
+  },
+  {
+   "route": "/ab-testing",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/tca",
+   "clicks": 0,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 0
+  },
+  {
+   "route": "/leaderboard",
+   "clicks": 0,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 0
+  },
+  {
+   "route": "/signals",
+   "clicks": 0,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 0
+  },
+  {
+   "route": "/feed",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 7,
+   "dead": 1
+  },
+  {
+   "route": "/social",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 7,
+   "dead": 1
+  },
+  {
+   "route": "/social-feed",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 7,
+   "dead": 1
+  },
+  {
+   "route": "/marketplace",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/affiliate",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/research",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/teams",
+   "clicks": 4,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/replay",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 6,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/profile",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 2
+  },
+  {
+   "route": "/profile/:id",
+   "clicks": 1,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/wallet",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 6,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 0
+  },
+  {
+   "route": "/sub-accounts",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 5
+  },
+  {
+   "route": "/elite",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 3
+  },
+  {
+   "route": "/checkout",
+   "clicks": 7,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 1
+  },
+  {
+   "route": "/upgrade",
+   "clicks": 8,
+   "away_undeclared": 6,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/docs",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 7
+  },
+  {
+   "route": "/settings",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 5,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 2
+  },
+  {
+   "route": "/2fa-setup",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 3
+  },
+  {
+   "route": "/notifications",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 4,
+   "dead": 2
+  },
+  {
+   "route": "/support",
+   "clicks": 1,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/kyc",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 6
+  },
+  {
+   "route": "/chat",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/ai-assistant",
+   "clicks": 4,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 1
+  },
+  {
+   "route": "/mobile",
+   "clicks": 7,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 4,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 2
+  },
+  {
+   "route": "/academy",
+   "clicks": 1,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/admin",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 4
+  },
+  {
+   "route": "/audit",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 3
+  },
+  {
+   "route": "/audit-log",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 4
+  },
+  {
+   "route": "/backtest",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 7,
+   "dead": 1
+  },
+  {
+   "route": "/security",
+   "clicks": 6,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 2
+  },
+  {
+   "route": "/auto-heal",
+   "clicks": 6,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 3,
+   "dead": 1
+  },
+  {
+   "route": "/observability",
+   "clicks": 8,
+   "away_undeclared": 3,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/ml-ops",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 2
+  },
+  {
+   "route": "/ai-core",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 6,
+   "dead": 2
+  },
+  {
+   "route": "/support-console",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 2
+  },
+  {
+   "route": "/strategy-builder",
+   "clicks": 2,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/transparency",
+   "clicks": 5,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 5
+  },
+  {
+   "route": "/news",
+   "clicks": 1,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/whitelabel",
+   "clicks": 7,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 4
+  },
+  {
+   "route": "/master-control",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 6,
+   "dead": 0
+  },
+  {
+   "route": "/superadmin",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 8,
+   "dead": 0
+  },
+  {
+   "route": "/reliability",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 1
+  },
+  {
+   "route": "/system-reliability",
+   "clicks": 8,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "in_place_answer": 5,
+   "dead": 1
+  },
+  {
+   "route": "/this-page-does-not-exist",
+   "clicks": 8,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 5,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  },
+  {
+   "route": "/",
+   "clicks": 8,
+   "away_undeclared": 6,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 0
+  },
+  {
+   "route": "/landing",
+   "clicks": 8,
+   "away_undeclared": 6,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 0
+  },
+  {
+   "route": "/login",
+   "clicks": 8,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 2
+  },
+  {
+   "route": "/register",
+   "clicks": 7,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 2,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 2
+  },
+  {
+   "route": "/forgot-password",
+   "clicks": 2,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 0
+  },
+  {
+   "route": "/reset-password",
+   "clicks": 2,
+   "away_undeclared": 2,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 0
+  },
+  {
+   "route": "/onboarding",
+   "clicks": 4,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 2,
+   "dead": 1
+  },
+  {
+   "route": "/pricing",
+   "clicks": 8,
+   "away_undeclared": 6,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "in_place_answer": 1,
+   "dead": 1
+  },
+  {
+   "route": "/terms",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 3
+  },
+  {
+   "route": "/risk-disclosure",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 3
+  },
+  {
+   "route": "/privacy",
+   "clicks": 5,
+   "away_undeclared": 1,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "in_place_answer": 0,
+   "dead": 1
+  }
+ ]
+}
