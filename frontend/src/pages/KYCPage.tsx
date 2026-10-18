@@ -147,6 +147,9 @@ const KYCPage: React.FC = () => {
     return () => { mountedRef.current = false; };
   }, []);
 
+  // The refresh's own answer. A status read that returns the same state used to
+  // be invisible, so the control looked inert (the census scored it dead).
+  const [readStamp, setReadStamp] = useState<{ n: number; at: string } | null>(null);
   const loadStatus = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -167,7 +170,12 @@ const KYCPage: React.FC = () => {
       // F6-01: do NOT fabricate 'not_started' here. We did not reach the server,
       // so we know nothing about this user's verification state.
       setKycState({ status: 'unknown', submitted_at: null, reviewed_at: null, rejection_reason: null, documents: [] });
-    } finally { if (mountedRef.current) setLoading(false); }
+    } finally {
+      if (mountedRef.current) {
+        setLoading(false);
+        setReadStamp((prev) => ({ n: (prev?.n ?? 0) + 1, at: new Date().toLocaleTimeString([], { hour12: false }) }));
+      }
+    }
   }, []);
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
@@ -254,17 +262,22 @@ const KYCPage: React.FC = () => {
           </Badge>
         }
         actions={
-          <button
-            onClick={loadStatus}
-            disabled={loading}
-            style={{
-              background: 'transparent', border: '1px solid var(--border-strong)',
-              borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer',
-              fontSize: 'var(--fs-body)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 6,
-            }}
-          >
-            {loading ? <Spinner size="sm" /> : '↻'} Refresh
-          </button>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+            <button
+              onClick={loadStatus}
+              disabled={loading}
+              style={{
+                background: 'transparent', border: '1px solid var(--border-strong)',
+                borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer',
+                fontSize: 'var(--fs-body)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 6,
+              }}
+            >
+              {loading ? <Spinner size="sm" /> : '↻'} Refresh
+            </button>
+            <span className="text-micro text-faint" data-testid="kyc-read-stamp" aria-live="polite">
+              {readStamp ? `read ${readStamp.n} · last at ${readStamp.at}` : 'not read yet'}
+            </span>
+          </span>
         }
     >
 

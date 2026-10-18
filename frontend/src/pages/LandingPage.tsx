@@ -535,6 +535,7 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
           </Link>
           <Link
             to={registerHref()}
+            aria-label="Start free trial — opens the register page"
             className="inline-flex items-center gap-1.5 text-sm font-semibold bg-accent text-on-accent px-4 py-2 rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-all duration-150 shadow-neon-blue"
           >
             Start free trial <ArrowRight size={14} />
@@ -581,6 +582,7 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
                 </Link>
                 <Link
                   to={registerHref()}
+                  aria-label="Start free trial — opens the register page"
                   className="flex items-center justify-center text-sm font-semibold bg-accent text-on-accent min-h-[44px] rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-colors"
                 >
                   Start free trial
@@ -654,6 +656,7 @@ function Hero() {
         >
           <Link
             to={registerHref()}
+            aria-label="Start free trial — opens the register page"
             className="inline-flex items-center justify-center gap-2 bg-accent text-on-accent font-bold text-base px-7 py-3.5 rounded-xl hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-all duration-150 shadow-neon-blue hover:shadow-lg hover:-translate-y-0.5 w-full xs:w-auto min-h-[48px]"
           >
             Start free trial <ArrowRight size={16} />
@@ -969,12 +972,19 @@ function PricingSection() {
                           ? 'bg-accent text-on-accent hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] shadow-neon-blue'
                           : 'border border-edge text-ink hover:border-edge-strong hover:text-white'
                       }`;
+                      // The label is the catalogue's own wording ("Start trading",
+                      // "Get started"), which names an action rather than a place,
+                      // so the door it opens is announced beside it (F-35's rule).
                       return plan.cta_href.startsWith('/') ? (
-                        <Link to={plan.cta_href} className={ctaClass}>
+                        <Link
+                          to={plan.cta_href}
+                          aria-label={`${plan.cta} — opens the register page`}
+                          className={ctaClass}
+                        >
                           {plan.cta}
                         </Link>
                       ) : (
-                        <a href={plan.cta_href} className={ctaClass}>
+                        <a href={plan.cta_href} aria-label={`${plan.cta} — opens the register page`} className={ctaClass}>
                           {plan.cta}
                         </a>
                       );

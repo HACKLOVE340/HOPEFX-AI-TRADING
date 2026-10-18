@@ -508,7 +508,7 @@ const Trade: React.FC = () => {
     title: 'Trade desk',
     subtitle: 'account → open positions → trade history, from the reads this page made',
     sources: [
-      { id: 'account', label: 'Account', endpoint: '/api/account' },
+      { id: 'account', label: 'Account', endpoint: '/api/trading/account' },
       { id: 'positions', label: 'Open positions', endpoint: '/api/trading/positions' },
       { id: 'trades', label: 'Trade history', endpoint: '/api/trading/trades' },
     ],

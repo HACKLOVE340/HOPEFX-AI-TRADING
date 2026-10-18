@@ -433,7 +433,7 @@ const MobilePage: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Related" links={[
-        { label: 'Security',      href: '/settings?tab=security', icon: ShieldCheck, color: 'var(--loss)' },
+        { label: 'Settings — Security', href: '/settings?tab=security', icon: ShieldCheck, color: 'var(--loss)' },
         { label: 'Notifications', href: '/notifications',         icon: Bell, color: 'var(--warn)' },
         { label: 'Profile',       href: '/profile',               icon: User, color: 'var(--focus)' },
         { label: 'Settings',      href: '/settings',              icon: Settings, color: 'var(--text-muted)' },

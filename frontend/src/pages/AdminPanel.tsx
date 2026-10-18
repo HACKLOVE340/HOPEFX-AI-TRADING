@@ -450,7 +450,12 @@ const AdminPanel: React.FC = () => {
           <div style={sectionStyle}>
             <div style={sectionHeader}>
               <span><Search size="1em" aria-hidden /> Recent Audit Events</span>
-              <button onClick={() => go('/audit')} style={{ background: 'transparent', border: 'none', color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600 }}>
+              {/* The label named an action, not the page it opens (F-35's rule). */}
+              <button
+                onClick={() => go('/audit')}
+                aria-label="View all — opens the Audit Log"
+                style={{ background: 'transparent', border: 'none', color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600 }}
+              >
                 View all →
               </button>
             </div>

@@ -150,7 +150,10 @@ def test_the_compactor_keeps_every_undeclared_door_and_every_dead_control(tmp_pa
         "dead": 1,
     }
     assert document["undeclared"] == [{"route": "/dashboard", "label": "EQUITY $100,000", "tag": "a", "to": "/wallet"}]
-    assert document["dead"] == [{"route": "/dashboard", "label": "Refresh", "tag": "button"}]
+    assert document["dead"] == [
+        {"route": "/dashboard", "label": "Refresh", "tag": "button", "asked_the_server": False}
+    ]
+    assert document["dead_with_request"] == 0
     # The raw text of the clicks is not copied: the compact artifact carries the
     # classification and the identities a finding cites, nothing else.
     assert "baseline" not in document["per_route"][0]

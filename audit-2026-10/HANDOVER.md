@@ -4414,3 +4414,46 @@ only confirmation a blocked download would lack; `/leaderboard`'s “Start Tradi
 positions+portfolio **16/16**; order book **15/15**; performance **19/19**. tsc and eslint clean on
 every touched page. Ratchets unchanged: sizes **1222/95**, colours **424/73**. The post-repair
 whole-app census (94 routes, in flight at this checkpoint) is F-35's next measurement.
+
+### 0.75 2026-10-18 checkpoint (sixty-fifth) — every door names its page, and the record pages are proven
+
+**The eight-route door census is clean.** F-35's remaining undeclared departures were
+concentrated on the routes a stranger sees first. Each was measured on the running build, repaired,
+rebuilt, and re-measured: **0 undeclared of 57 clicks**, 19 declared by name, was 10 undeclared of
+57. The fixes are the label and one false claim:
+
+* the three landing CTAs and the catalogue-driven plan CTAs now say `— opens the register page`;
+  the word matters, because the scorer declares a door only when the destination's own segment
+  appears in the name ("registration" is not "register";
+* `/mobile`'s `Security` is `Settings — Security`, `/admin`'s `View all →` is
+  `View all — opens the Audit Log`;
+* and `/pricing` no longer calls the free tier "Current plan" to someone who is not signed in —
+  `normalisePlan(undefined)` is `'free'`, which made a stranger's first screen assert a plan they
+  never chose, behind a button that left the page. `isActive` now requires a session.
+
+**The record pages are proven in a browser, not only in tests.** `record-pages-open-in-place-proof.mjs`
+runs eight checks on the running build and passes **8/8 with 1 skip**:
+
+* T1/T2/T3 — `/trade`'s desk board is painted (ink 311, 2/3 sources answered); Account → equity
+  shows the payload's own `100000` and the floor states why the walk ends; the same board walks
+  **six levels** (Account → `GET /api/trading/account` → Response → body as received → equity);
+* O1/P1 — `/orders` and `/performance` stamp every read, and a second press changes the stamp
+  (`read 1 · last at 02:32:45` → `read 2 · last at 02:32:46`) instead of appearing inert;
+* J1 — `/journal`'s Export CSV says what it wrote (`Exported CSV · 1 KB at 02:32:55`);
+* A1/A2 — a **self-cleaning fixture** alert created through `/api/alerts/` (with the CSRF cookie
+  echoed as the app's own client does), drilled `Alert → conditions → 0 → threshold` to **L5/8**
+  showing the payload's `2500`, then deleted again (`DELETE → 200`);
+* D1 skips by design: no order exists on this account and the proof will not place one, so the
+  order page and its gate panel are covered by `the_order_page_names_the_gate_that_decided_it`
+  (3/3) instead.
+
+`/trade`'s board had been naming `/api/account`; the page reads `/api/trading/account`. That is
+F-265's rule (a board may only name an endpoint the page actually asks) broken by the page that
+introduced five-level depth, which is exactly what the browser proof is for.
+
+**Measured at this checkpoint.** Door census 8 routes · 57 clicks · 0 undeclared · 19 declared ·
+30 in place · 8 dead; the 94-route census of the repaired build remains 14 undeclared · 99 dead
+(68 of them had asked the server). Unit: drilldown census **8/8**, docs library **24/24**,
+landing/pricing **79 + 23**, alerts naming **3/3**, order gate **3/3**, record pages **7/7**,
+order book **15/15**, performance **19/19**, positions+portfolio **16/16**. tsc and eslint clean;
+`npm run build` rc=0. Ratchets: sizes **1222/95**, colours **424/73**.

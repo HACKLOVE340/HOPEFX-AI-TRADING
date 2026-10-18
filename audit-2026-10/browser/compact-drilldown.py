@@ -51,6 +51,12 @@ def compact(source: Path) -> dict:
     pages = document.get("pages") or []
     totals = dict.fromkeys(BUCKETS, 0)
     strict = dict.fromkeys(BUCKETS, 0)
+    # A dead control is one that produced nothing visible. Two kinds hide in
+    # that: a control that did nothing at all, and one that asked the server and
+    # had not shown the answer by the time the probe looked (the wait is ~2.5 s;
+    # a model call can run for 120 s). The bucket stays as the standard defines
+    # it — this split is reported beside it, never used to re-score.
+    dead_with_request = 0
     rows: list[dict] = []
     undeclared: list[dict] = []
     dead: list[dict] = []
@@ -73,11 +79,15 @@ def compact(source: Path) -> dict:
                     }
                 )
             elif bucket == "dead":
+                asked = click.get("reqs_are_idle_only") is False
+                if asked:
+                    dead_with_request += 1
                 dead.append(
                     {
                         "route": page.get("route"),
                         "label": click.get("clicked_label"),
                         "tag": click.get("tag"),
+                        "asked_the_server": asked,
                     }
                 )
         for key, value in counts.items():
@@ -100,6 +110,7 @@ def compact(source: Path) -> dict:
         "text_only_totals": strict,
         "undeclared": undeclared,
         "dead": dead,
+        "dead_with_request": dead_with_request,
         "per_route": rows,
     }
 
@@ -114,7 +125,8 @@ def main(argv: list[str]) -> int:
     t = payload["totals"]
     print(
         f"{out}: {payload['routes']} routes · {payload['clicks']} clicks · "
-        f"undeclared {t['away_undeclared']} · dead {t['dead']} · "
+        f"undeclared {t['away_undeclared']} · dead {t['dead']} "
+        f"({payload['dead_with_request']} had asked the server) · "
         f"in place {t['in_place_answer']}"
     )
     return 0

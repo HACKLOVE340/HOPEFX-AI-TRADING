@@ -119,10 +119,12 @@ interface PlanCardProps {
   plan: PlanData;
   annual: boolean;
   isActive: boolean;
+  /** A stranger has no plan yet: their button opens registration, and says so. */
+  signedIn: boolean;
   onSelect: () => void;
 }
 
-function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
+function PlanCard({ plan, annual, isActive, signedIn, onSelect }: PlanCardProps) {
   const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
   const onAccent = PLAN_ON_ACCENT[plan.id] ?? 'var(--text)';
   const badge  = plan.badge ?? PLAN_BADGES[plan.id] ?? null;
@@ -178,7 +180,14 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 20 }}>
         {fmtPctRaw((plan.commission_rate ?? 0) * 100, 1)} commission per trade
       </div>
-      <button onClick={onSelect} style={{
+      <button
+        onClick={onSelect}
+        aria-label={
+          isActive
+            ? 'Current plan'
+            : `${isFree ? 'Get started' : 'Upgrade'} — opens ${signedIn ? 'checkout' : 'the register page'}`
+        }
+        style={{
         width: '100%', padding: '11px 0', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700,
         cursor: 'pointer', border: 'none', marginBottom: 24,
         // F-123: `accent + '22'` was hex-alpha string surgery on a token (it
@@ -531,7 +540,11 @@ const PricingPage: React.FC = () => {
                 key={plan.id}
                 plan={plan}
                 annual={annual}
-                isActive={normalisePlan(userPlan) === plan.id}
+                // A stranger has no plan: `normalisePlan(undefined)` is 'free', which
+                // made the free card claim "Current Plan" to someone with no account —
+                // a false statement and a door that did not say it was a door.
+                isActive={Boolean(isAuth) && normalisePlan(userPlan) === plan.id}
+                signedIn={Boolean(isAuth)}
                 onSelect={() => handleSelect(plan.id)}
               />
             ))}
