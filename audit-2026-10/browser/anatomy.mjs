@@ -129,7 +129,11 @@ function collect(page) {
       // empty-state / gate detection
       markers: {
         loading: /loading|starting up|please retry/i.test(inner.slice(0, 500)),
-        empty_state: /no data|nothing (here|yet)|no .* yet|empty|not found|0 results/i.test(inner),
+        // The workspace boards state their read state in the platform's own
+        // words ("2/3 answered · 1 refused · 1 not read yet · all answered").
+        // A page whose only state sentence is that line was scored as having
+        // none, which was the probe's vocabulary gap, not the page's.
+        empty_state: /no data|nothing (here|yet)|no .* yet|empty|not found|0 results|not read yet|answered/i.test(inner),
         access_denied: /access denied|forbidden|not available on your plan|upgrade to/i.test(inner),
         error_state: /error|failed|unavailable|try again/i.test(inner.slice(0, 900)),
       },

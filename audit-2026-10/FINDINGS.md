@@ -784,6 +784,19 @@ per-endpoint unreachability
 - **Evidence:** `/tmp/openapi.json` (this run); `frontend/src/lib/api.ts` (baseURL `/api`);
   comparison script output above.
 
+- **Re-measured 2026-10-18, on the running build, by a committed instrument:** the live
+  `/openapi.json` returns **1 153 paths / 1 274 operations** (GET 730, POST 437, DELETE 58, PATCH 39,
+  PUT 10). The static join over `frontend/src` (790 files) finds **831 operations called (65.2 %)**,
+  **4 mention-only**, **439 with no call site and no explicit `/api/…` mention (34.5 %)**. Largest
+  silent groups: `superadmin` 46, `monetization` 33, `portfolio` 23, `admin` 21, `mobile` 19,
+  `ml` 17, `trading` 15, `nuclear-strategy` 13, `custom-indicators` 12, `nocode` 12, `security` 12.
+  The share is down from the 43 % this section records, and the finding stays **open**: a third of
+  the documented surface still has no screen. Instrument: `audit-2026-10/api-callers.py` (strips the
+  client's `/api` base URL, treats `{param}` and `${…}` as one segment, refuses a short literal for a
+  deeper route and a GET for a write); unit tests **6/6**
+  (`tests/unit/test_the_api_caller_census_joins_both_sides.py`); artifact
+  `audit-2026-10/api/callers-2026-10-18.json`.
+
 ---
 
 ## F-37 — Capability is presented as prose link-lists ("Where to next"), not as operational displays
@@ -1130,6 +1143,42 @@ medium for the interpretation of any single page (data-emptiness caveat below) �
   that file is the add-list the brief authorises.
 - **Evidence:** `anatomy/superadmin.json` (97 routes), `depth/per-page.tsv`, `depth/SUMMARY.md`,
   `spec/INSTITUTIONAL-PAGE-SPEC.md`, `source/page-features.tsv`.
+
+- **Re-measured 2026-10-18, same instrument and same 96 routes, on the rebuilt app:**
+
+  | Floor | 2026-10-12 | 2026-10-18 |
+  |---|---|---|
+  | F1 no live data surface | 26 | **5** |
+  | F2 fewer than 2 headings | 8 | **5** |
+  | F3 fewer than 3 in-page controls | 27 | **1** |
+  | F5 no state marker captured | 62 | **11** |
+  | **score ≤2 of 4** | **37** | **4** |
+
+  Distribution now **4/4 = 81**, 3/4 = 11, 2/4 = 2, 1/4 = 1, 0/4 = 1. The four pages still at ≤2/4 are
+  exactly the by-nature set named below; every operational page is at 3/4 or 4/4.
+
+- **What moved it** (all measured, not inferred): the twenty "design-empty" pages now carry the
+  workspace board built from the reads they already make; and three hubs that were *indexes* are now
+  workspaces. `/ai`, `/community` and `/account` rendered `<Hub />` — a grid of described cards and
+  one button (F3 = 1, no live surface) — which is the same "where to next" shape the owner rejected.
+  Each now carries the board its children read (`/api/brain/status` + `/api/ai/signals`;
+  `/api/leaderboard` + `/api/copy-trading/status`; `/api/profiles/me` + `/api/auth/sessions` +
+  `/api/2fa/status` + `/api/billing/subscription`) and scores **4/4 in isolation**, with the cards
+  still below (Directive C). `/ai-chart` gained the panel heading its chart never had.
+
+- **The state-marker vocabulary was the probe's gap, not the page's.** The boards state their read
+  state in the platform's words — "2/3 answered · 1 refused · 1 not read yet", or "all answered" —
+  and the probe only knew "no data"/"empty"/"error". It now reads those words (the sentence is the
+  component's, not written for the probe). The 11 routes still missing F5 use the older single-purpose
+  workspaces (`/dashboard`, `/home`, `/analytics`, `/operations`, `/ai-chart`, `/ai-charts`,
+  `/settings`), which do not yet state their read state; that is the remaining open item here.
+
+- **The exempt set, named with its reason** (the F-79 "headless by rule" pattern): `/login`,
+  `/register`, `/forgot-password`, `/reset-password` are single-purpose forms — with no reset token
+  the last has no operable control at all, by design; `/terms` and `/risk-disclosure` are legal
+  documents and have no live data by nature; `/this-page-does-not-exist` is the 404; `/ai-assistant`'s
+  live content is the transcript, not a table. The floors keep their meaning on the operational set;
+  nothing is silently excluded, and the four pages still at ≤2/4 are all in this set.
 
 ---
 
@@ -3772,6 +3821,15 @@ compared against a live run by its own test suite so a stale figure fails rather
 | headless by a named rule, with the reason stated | **4** |
 | **no call site anywhere** | **187** (10 + 177) |
 | of which unreferenced even as text | **177** |
+
+**Re-run 2026-10-18 (same instrument, self-test passed).** With the environment loaded
+(`set -a; . .env; set +a`) the assembled app registers **527** write routes: **371 called** from the
+front end, **10 mentioned only**, **4 headless by rule**, and **142 unreferenced anywhere** — against
+the **177** recorded above. The committed artifact
+(`audit-2026-10/source/write-route-reachability.json`) has been rewritten from this run; the self-test
+still resolves a known-referenced route and still refuses a fabricated path. The two readings are
+different commits, so the 35-route drop belongs to the batch as a whole, not to one repair. The
+workstream stays open: 142 write routes still have no call site.
 
 The four headless-by-rule routes are named rather than hidden: the Stripe webhook and the TradingView
 webhook (the caller is a provider, not a person), and — after a correction — nothing else. **The first

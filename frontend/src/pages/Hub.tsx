@@ -32,6 +32,50 @@ import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
 import { OperationsConsole } from '../components/system/OperationsConsole';
 import { AnalyticsWorkspace } from '../components/system/AnalyticsWorkspace';
+import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
+import { useLiveBoard } from '../hub/spatial/liveBoard';
+import { api } from '../hooks/useApi';
+
+/**
+ * A hub that only lists its children is an index, not a workspace — the owner's
+ * complaint about "where to next" pages, measured by F-41 as one control and no
+ * live surface. Three of the five hubs now carry the same board every operational
+ * page carries, built from the reads their own children make, with the cards
+ * still below (Directive C: nothing removed).
+ */
+const HUB_BOARDS = {
+  ai: {
+    id: 'ai-hub',
+    title: 'AI hub — what the desk is running',
+    note: 'every figure below is the body the server sent for this account',
+    sources: [
+      { id: 'brain', label: 'Brain status', endpoint: '/api/brain/status', note: 'the model router the AI pages read' },
+      { id: 'signals', label: 'AI signals', endpoint: '/api/ai/signals', note: 'what the signal layer is emitting now' },
+    ],
+  },
+  community: {
+    id: 'community-hub',
+    title: 'Community — the ranking and the copying',
+    note: 'ranked from the same leaderboard the Leaderboard page shows',
+    sources: [
+      { id: 'ranking', label: 'Ranked traders', endpoint: '/api/leaderboard', note: 'the monthly ranking this hub opens on' },
+      { id: 'copying', label: 'Copy trading', endpoint: '/api/copy-trading/status', note: 'whether this account is copying anyone' },
+    ],
+  },
+  account: {
+    id: 'account-hub',
+    title: 'Account — what is stored right now',
+    note: 'the same reads the Settings board makes; nothing here saves',
+    sources: [
+      { id: 'profile', label: 'Profile', endpoint: '/api/profiles/me', note: 'the identity the platform holds' },
+      { id: 'sessions', label: 'Sessions', endpoint: '/api/auth/sessions', note: 'every device holding a session' },
+      { id: 'twofactor', label: 'Two-factor', endpoint: '/api/2fa/status', note: 'off is a setting, not an error, but it is silent' },
+      { id: 'plan', label: 'Subscription', endpoint: '/api/billing/subscription', note: 'the plan the gates read' },
+    ],
+  },
+} as const;
+
+const EMPTY_BOARD = { id: 'hub-none', title: 'Hub', sources: [] } as const;
 
 /**
  * Cards for one hub, split into what this account can open and what it cannot.
@@ -84,6 +128,22 @@ const Hub: React.FC = () => {
     return { open: o, locked: l };
   }, [items, user]);
 
+  // Hooks run before any return, so an unknown hub does not change the hook order.
+  const hubBoardSpec = hub ? HUB_BOARDS[hub.id as keyof typeof HUB_BOARDS] : undefined;
+  const hubBoard = useLiveBoard(hubBoardSpec ?? EMPTY_BOARD);
+
+  // One read per source, through the same client every page uses, so the board's
+  // proof is the exchange ledger rather than a second, private fetch.
+  React.useEffect(() => {
+    if (!hubBoardSpec) return;
+    for (const source of hubBoardSpec.sources) {
+      void api.get(source.endpoint.replace(/^\/api/, '')).catch(() => {
+        // A refusal or a failure is a state the board renders as such; the hub
+        // must not claim a figure it did not receive.
+      });
+    }
+  }, [hubBoardSpec]);
+
   // A URL naming a hub that does not exist is a 404's job, not a blank page's.
   if (!hub) return <Navigate to="/dashboard" replace />;
 
@@ -114,6 +174,22 @@ const Hub: React.FC = () => {
       >
         Ask Assistant about this Hub
       </button>
+
+      {hubBoardSpec && (
+        <section
+          aria-label={`${hubBoardSpec.title} — live board`}
+          className="mb-block rounded-md2 border border-edge bg-surface"
+          data-testid={`${hubBoardSpec.id}-workspace`}
+        >
+          <header className="flex flex-wrap items-baseline justify-between gap-s1 border-b border-hairline px-card py-row">
+            <h2 className="text-title font-bold text-strong">{hubBoardSpec.title}</h2>
+            <span className="text-label text-dim">{hubBoardSpec.note}</span>
+          </header>
+          <div className="p-card">
+            <PayloadWorkspace config={hubBoard} testId={`${hubBoardSpec.id}-board`} height={300} />
+          </div>
+        </section>
+      )}
 
       {isAnalytics && (
         <section aria-label="Analytics — curve, samples and trades" className="mb-block rounded-md2 border border-edge bg-surface">

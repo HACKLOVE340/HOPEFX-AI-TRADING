@@ -437,6 +437,12 @@ const ChartDashboard: React.FC = () => {
       <div style={d.body}>
         {/* Left: chart + bottom panels */}
         <div style={d.left}>
+          {/* The chart is the surface, but a surface still needs a name: the
+              page audit scored this route 2/4 because the only heading was the
+              footer's "where to next". */}
+          <h2 style={{ margin: '2px 10px 6px', fontSize: 'var(--fs-body)', fontWeight: 700, letterSpacing: '0.01em', color: 'var(--text-strong)' }}>
+            Live chart — price, AI annotations, levels
+          </h2>
           {/* Chart row */}
           <div style={d.chartRow}>
             <ChartContainer onChartClick={handleChartClick} />

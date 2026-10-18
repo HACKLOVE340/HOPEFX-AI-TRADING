@@ -1,31 +1,31 @@
 {
   "tool": "audit-2026-10/write_route_reachability.py",
-  "frontend_files_scanned": 706,
+  "frontend_files_scanned": 790,
   "write_routes_total": 527,
-  "called_from_the_frontend": 369,
-  "mentioned_but_never_called": 12,
+  "called_from_the_frontend": 371,
+  "mentioned_but_never_called": 10,
   "headless_by_rule": 4,
   "unreferenced_anywhere": 142,
-  "no_call_site": 154,
+  "no_call_site": 152,
   "denominator": "write routes of the assembled app (POST/PUT/PATCH/DELETE, deduplicated by method+path). 'called' means the path appears in front-end source with a call token (`.post(`/`.put(`/`.patch(`/`.delete(`/`fetch(`/`method: 'POST'`) that is still open at the path, or a `method: 'POST'` token within 300 characters; 'mentioned' means the path appears only as text (a comment or doc string), which is not evidence that a screen reaches it; 'headless_by_rule' means the route matched the named HEADLESS_BY_RULE list and is listed with its reason; the remainder is 'unreferenced_anywhere'. A call site is *not* proof the screen renders or the operator can use it \u2014 it is proof something in the front end calls it.",
   "called": [
     {
       "method": "DELETE",
       "path": "/api/v1/accounts/sub-accounts/{account_id}",
       "handler": "api/accounts.py:522",
-      "call_site": "frontend/src/hooks/useApi.ts:889"
+      "call_site": "frontend/src/hooks/useApi.ts:924"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/accounts/teams/{team_id}/members/{member_id}",
       "handler": "api/accounts.py:764",
-      "call_site": "frontend/src/hooks/useApi.ts:894"
+      "call_site": "frontend/src/hooks/useApi.ts:929"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/alerts/{alert_id}",
       "handler": "api/alerts.py:265",
-      "call_site": "frontend/src/hooks/useApi.ts:976"
+      "call_site": "frontend/src/hooks/useApi.ts:1011"
     },
     {
       "method": "DELETE",
@@ -49,85 +49,85 @@
       "method": "DELETE",
       "path": "/api/v1/billing/payment-methods/{payment_method_id}",
       "handler": "api/billing.py:1400",
-      "call_site": "frontend/src/hooks/useApi.ts:1846"
+      "call_site": "frontend/src/hooks/useApi.ts:1890"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/brain/strategies/{strategy_id}",
       "handler": "api/brain.py:905",
-      "call_site": "frontend/src/hooks/useApi.ts:2211"
+      "call_site": "frontend/src/hooks/useApi.ts:2255"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/chat/history",
       "handler": "api/chat.py:497",
-      "call_site": "frontend/src/hooks/useApi.ts:2073"
+      "call_site": "frontend/src/hooks/useApi.ts:2117"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/chat/rooms/{room_id}/messages/{msg_id}",
       "handler": "api/community_chat.py:364",
-      "call_site": "frontend/src/hooks/useApi.ts:1906"
+      "call_site": "frontend/src/hooks/useApi.ts:1950"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/chat/rooms/{room_id}/messages/{msg_id}/reactions/{emoji}",
       "handler": "api/community_chat.py:417",
-      "call_site": "frontend/src/hooks/useApi.ts:1910"
+      "call_site": "frontend/src/hooks/useApi.ts:1954"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/copy/{trader_id}",
       "handler": "api/social_feed.py:979",
-      "call_site": "frontend/src/hooks/useApi.ts:1750"
+      "call_site": "frontend/src/hooks/useApi.ts:1794"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/indicators/{ind_id}",
       "handler": "api/advanced_trading.py:779",
-      "call_site": "frontend/src/hooks/useApi.ts:2224"
+      "call_site": "frontend/src/hooks/useApi.ts:2268"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/mobile/sessions/{session_id}",
       "handler": "api/mobile.py:299",
-      "call_site": "frontend/src/pages/MobilePage.tsx:216"
+      "call_site": "frontend/src/pages/MobilePage.tsx:257"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/monetization/marketplace/subscriptions/{strategy_id}",
       "handler": "api/monetization.py:1010",
-      "call_site": "frontend/src/hooks/useApi.ts:1678"
+      "call_site": "frontend/src/hooks/useApi.ts:1722"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/notifications/{notif_id}",
       "handler": "api/notifications.py:281",
-      "call_site": "frontend/src/hooks/useApi.ts:1766"
+      "call_site": "frontend/src/hooks/useApi.ts:1810"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/profiles/{trader_id}/follow",
       "handler": "api/profiles.py:559",
-      "call_site": "frontend/src/hooks/useApi.ts:1756"
+      "call_site": "frontend/src/hooks/useApi.ts:1800"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/replay/sessions/{session_id}",
       "handler": "replay/router.py:253",
-      "call_site": "frontend/src/hooks/useApi.ts:1352"
+      "call_site": "frontend/src/hooks/useApi.ts:1387"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/research/notebooks/{notebook_id}",
       "handler": "research/__init__.py:784",
-      "call_site": "frontend/src/hooks/useApi.ts:1324"
+      "call_site": "frontend/src/hooks/useApi.ts:1359"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/risk/calculator/history/{calc_id}",
       "handler": "api/risk_calculator.py:300",
-      "call_site": "frontend/src/hooks/useApi.ts:2108"
+      "call_site": "frontend/src/hooks/useApi.ts:2152"
     },
     {
       "method": "DELETE",
@@ -145,187 +145,187 @@
       "method": "DELETE",
       "path": "/api/v1/signals/alerts/{alert_id}",
       "handler": "api/signals.py:1135",
-      "call_site": "frontend/src/hooks/useApi.ts:976"
+      "call_site": "frontend/src/hooks/useApi.ts:1011"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/alerting/fired/{event_id}/acknowledge",
       "handler": "api/superadmin/alerting.py:662",
-      "call_site": "frontend/src/hooks/useApi.ts:1216"
+      "call_site": "frontend/src/hooks/useApi.ts:1251"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/alerting/rules/{rule_id}",
       "handler": "api/superadmin/alerting.py:311",
-      "call_site": "frontend/src/hooks/useApi.ts:1202"
+      "call_site": "frontend/src/hooks/useApi.ts:1237"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/rate-limits/rules/{rule_id}",
       "handler": "api/superadmin/rate_limiting.py:178",
-      "call_site": "frontend/src/hooks/useApi.ts:1191"
+      "call_site": "frontend/src/hooks/useApi.ts:1226"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/rate-limits/{rule_id}",
       "handler": "api/superadmin/rate_limiting.py:178",
-      "call_site": "frontend/src/hooks/useApi.ts:1192"
+      "call_site": "frontend/src/hooks/useApi.ts:1227"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/reports/{report_id}",
       "handler": "api/superadmin/reporting.py:309",
-      "call_site": "frontend/src/hooks/useApi.ts:1226"
+      "call_site": "frontend/src/hooks/useApi.ts:1261"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/security/blocked-ips/{ip}",
       "handler": "api/superadmin/security.py:132",
-      "call_site": "frontend/src/hooks/useApi.ts:1089"
+      "call_site": "frontend/src/hooks/useApi.ts:1124"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/security/sessions/user/{target_user_id}",
       "handler": "api/superadmin/security.py:203",
-      "call_site": "frontend/src/hooks/useApi.ts:1092"
+      "call_site": "frontend/src/hooks/useApi.ts:1127"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/security/sessions/{session_id}",
       "handler": "api/superadmin/security.py:183",
-      "call_site": "frontend/src/hooks/useApi.ts:1091"
+      "call_site": "frontend/src/hooks/useApi.ts:1126"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/system/api-keys/{key_id}",
       "handler": "api/superadmin/system_health.py:529",
-      "call_site": "frontend/src/hooks/useApi.ts:1263"
+      "call_site": "frontend/src/hooks/useApi.ts:1298"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/users/{user_id}",
       "handler": "api/superadmin/users.py:330",
-      "call_site": "frontend/src/hooks/useApi.ts:1016"
+      "call_site": "frontend/src/hooks/useApi.ts:1051"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/superadmin/whitelabel/tenants/{tenant_id}",
       "handler": "api/superadmin/whitelabel.py:191",
-      "call_site": "frontend/src/hooks/useApi.ts:1160"
+      "call_site": "frontend/src/hooks/useApi.ts:1195"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/tca/records",
       "handler": "api/tca.py:190",
-      "call_site": "frontend/src/hooks/useApi.ts:1486"
+      "call_site": "frontend/src/hooks/useApi.ts:1521"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/teams/{team_id}",
       "handler": "teams/__init__.py:921",
-      "call_site": "frontend/src/hooks/useApi.ts:893"
+      "call_site": "frontend/src/hooks/useApi.ts:928"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/teams/{team_id}/members/{user_id}",
       "handler": "teams/__init__.py:826",
-      "call_site": "frontend/src/hooks/useApi.ts:894"
+      "call_site": "frontend/src/hooks/useApi.ts:929"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/trading/orders/{order_id}",
-      "handler": "api/trading.py:2761",
-      "call_site": "frontend/src/pages/Orders.tsx:189"
+      "handler": "api/trading.py:2827",
+      "call_site": "frontend/src/pages/Orders.tsx:211"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/trading/positions",
-      "handler": "api/trading.py:2538",
-      "call_site": "frontend/src/hooks/useApi.ts:529"
+      "handler": "api/trading.py:2604",
+      "call_site": "frontend/src/hooks/useApi.ts:555"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/trading/positions/{position_id}",
-      "handler": "api/trading.py:2447",
+      "handler": "api/trading.py:2513",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:386"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/watchlist/{symbol}",
-      "handler": "api/watchlist.py:346",
-      "call_site": "frontend/src/hooks/useApi.ts:1659"
+      "handler": "api/watchlist.py:389",
+      "call_site": "frontend/src/hooks/useApi.ts:1703"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}",
       "handler": "api/whitelabel_admin.py:291",
-      "call_site": "frontend/src/hooks/useApi.ts:1160"
+      "call_site": "frontend/src/hooks/useApi.ts:1195"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}/features/{feature}",
       "handler": "api/whitelabel_admin.py:337",
-      "call_site": "frontend/src/hooks/useApi.ts:1381"
+      "call_site": "frontend/src/hooks/useApi.ts:1416"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/accounts/sub-accounts/{account_id}",
       "handler": "api/accounts.py:489",
-      "call_site": "frontend/src/hooks/useApi.ts:889"
+      "call_site": "frontend/src/hooks/useApi.ts:924"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/accounts/teams/{team_id}/members/{member_id}",
       "handler": "api/accounts.py:781",
-      "call_site": "frontend/src/hooks/useApi.ts:894"
+      "call_site": "frontend/src/hooks/useApi.ts:929"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/admin/users/{user_id}",
       "handler": "api/admin.py:1251",
-      "call_site": "frontend/src/hooks/useApi.ts:1806"
+      "call_site": "frontend/src/hooks/useApi.ts:1850"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/ai-memory/{entry_id}",
       "handler": "api/ai_memory.py:90",
-      "call_site": "frontend/src/hooks/useApi.ts:862"
+      "call_site": "frontend/src/hooks/useApi.ts:897"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/copy/{trader_id}/allocation",
       "handler": "api/social_feed.py:997",
-      "call_site": "frontend/src/hooks/useApi.ts:1754"
+      "call_site": "frontend/src/hooks/useApi.ts:1798"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/indicators/{ind_id}",
       "handler": "api/advanced_trading.py:789",
-      "call_site": "frontend/src/hooks/useApi.ts:2224"
+      "call_site": "frontend/src/hooks/useApi.ts:2268"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/journal/trades/{trade_id}",
       "handler": "api/journal.py:413",
-      "call_site": "frontend/src/hooks/useApi.ts:2142"
+      "call_site": "frontend/src/hooks/useApi.ts:2186"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/monetization/affiliate/{affiliate_id}/payment-method",
       "handler": "api/monetization.py:1554",
-      "call_site": "frontend/src/hooks/useApi.ts:1732"
+      "call_site": "frontend/src/hooks/useApi.ts:1776"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/notifications/preferences",
       "handler": "api/notifications.py:294",
-      "call_site": "frontend/src/hooks/useApi.ts:1770"
+      "call_site": "frontend/src/hooks/useApi.ts:1814"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/notifications/{notif_id}/read",
       "handler": "api/notifications.py:252",
-      "call_site": "frontend/src/hooks/useApi.ts:1766"
+      "call_site": "frontend/src/hooks/useApi.ts:1810"
     },
     {
       "method": "PATCH",
@@ -337,181 +337,181 @@
       "method": "PATCH",
       "path": "/api/v1/superadmin/alerting/rules/{rule_id}",
       "handler": "api/superadmin/alerting.py:292",
-      "call_site": "frontend/src/hooks/useApi.ts:1202"
+      "call_site": "frontend/src/hooks/useApi.ts:1237"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/brokers/routing",
       "handler": "api/superadmin/broker_management.py:260",
-      "call_site": "frontend/src/hooks/useApi.ts:1154"
+      "call_site": "frontend/src/hooks/useApi.ts:1189"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/compliance/aml/alerts/{alert_id}",
       "handler": "api/superadmin/compliance.py:229",
-      "call_site": "frontend/src/hooks/useApi.ts:1129"
+      "call_site": "frontend/src/hooks/useApi.ts:1164"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/engine/config",
       "handler": "api/superadmin/platform.py:778",
-      "call_site": "frontend/src/hooks/useApi.ts:1053"
+      "call_site": "frontend/src/hooks/useApi.ts:1088"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/feature-flags/overrides/{target_user_id}/{flag_name}",
       "handler": "api/superadmin/feature_flags.py:95",
-      "call_site": "frontend/src/hooks/useApi.ts:1109"
+      "call_site": "frontend/src/hooks/useApi.ts:1144"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/feature-flags/{flag_name}",
       "handler": "api/superadmin/feature_flags.py:54",
-      "call_site": "frontend/src/hooks/useApi.ts:1106"
+      "call_site": "frontend/src/hooks/useApi.ts:1141"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/financial/chargebacks/{chargeback_id}",
       "handler": "api/superadmin/financial.py:280",
-      "call_site": "frontend/src/hooks/useApi.ts:1073"
+      "call_site": "frontend/src/hooks/useApi.ts:1108"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/financial/reconciliation/{recon_id}",
       "handler": "api/superadmin/financial.py:663",
-      "call_site": "frontend/src/hooks/useApi.ts:1082"
+      "call_site": "frontend/src/hooks/useApi.ts:1117"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/financial/tax-reports/{report_id}",
       "handler": "api/superadmin/financial.py:435",
-      "call_site": "frontend/src/hooks/useApi.ts:1078"
+      "call_site": "frontend/src/hooks/useApi.ts:1113"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/gdpr/retention-policies",
       "handler": "api/superadmin/gdpr.py:300",
-      "call_site": "frontend/src/hooks/useApi.ts:1177"
+      "call_site": "frontend/src/hooks/useApi.ts:1212"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/logs/levels",
       "handler": "api/superadmin/logs.py:150",
-      "call_site": "frontend/src/hooks/useApi.ts:1099"
+      "call_site": "frontend/src/hooks/useApi.ts:1134"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/platform/config",
       "handler": "api/superadmin/platform.py:561",
-      "call_site": "frontend/src/hooks/useApi.ts:1031"
+      "call_site": "frontend/src/hooks/useApi.ts:1066"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/rate-limits/rules/{rule_id}",
       "handler": "api/superadmin/rate_limiting.py:158",
-      "call_site": "frontend/src/hooks/useApi.ts:1191"
+      "call_site": "frontend/src/hooks/useApi.ts:1226"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/rate-limits/{rule_id}",
       "handler": "api/superadmin/rate_limiting.py:158",
-      "call_site": "frontend/src/hooks/useApi.ts:1192"
+      "call_site": "frontend/src/hooks/useApi.ts:1227"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/users/{user_id}",
       "handler": "api/superadmin/users.py:303",
-      "call_site": "frontend/src/hooks/useApi.ts:1016"
+      "call_site": "frontend/src/hooks/useApi.ts:1051"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/users/{user_id}/plan",
       "handler": "api/superadmin/users.py:380",
-      "call_site": "frontend/src/hooks/useApi.ts:1021"
+      "call_site": "frontend/src/hooks/useApi.ts:1056"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/users/{user_id}/role",
       "handler": "api/superadmin/users.py:354",
-      "call_site": "frontend/src/hooks/useApi.ts:1020"
+      "call_site": "frontend/src/hooks/useApi.ts:1055"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/whitelabel/tenants/{tenant_id}",
       "handler": "api/superadmin/whitelabel.py:128",
-      "call_site": "frontend/src/hooks/useApi.ts:1160"
+      "call_site": "frontend/src/hooks/useApi.ts:1195"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/teams/{team_id}/members/{user_id}",
       "handler": "teams/__init__.py:907",
-      "call_site": "frontend/src/hooks/useApi.ts:894"
+      "call_site": "frontend/src/hooks/useApi.ts:929"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/trading/orders/{order_id}",
-      "handler": "api/trading.py:2807",
-      "call_site": "frontend/src/pages/Orders.tsx:189"
+      "handler": "api/trading.py:2873",
+      "call_site": "frontend/src/pages/Orders.tsx:211"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/trading/positions/{position_id}",
-      "handler": "api/trading.py:2598",
+      "handler": "api/trading.py:2664",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:386"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/watchlist/order",
-      "handler": "api/watchlist.py:375",
-      "call_site": "frontend/src/hooks/useApi.ts:1662"
+      "handler": "api/watchlist.py:418",
+      "call_site": "frontend/src/hooks/useApi.ts:1706"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}",
       "handler": "api/whitelabel_admin.py:217",
-      "call_site": "frontend/src/hooks/useApi.ts:1160"
+      "call_site": "frontend/src/hooks/useApi.ts:1195"
     },
     {
       "method": "POST",
       "path": "/api/v1/2fa/backup-codes/regenerate",
       "handler": "api/two_factor.py:320",
-      "call_site": "frontend/src/hooks/useApi.ts:2122"
+      "call_site": "frontend/src/hooks/useApi.ts:2166"
     },
     {
       "method": "POST",
       "path": "/api/v1/2fa/disable",
       "handler": "api/two_factor.py:262",
-      "call_site": "frontend/src/hooks/useApi.ts:2119"
+      "call_site": "frontend/src/hooks/useApi.ts:2163"
     },
     {
       "method": "POST",
       "path": "/api/v1/2fa/setup",
       "handler": "api/two_factor.py:204",
-      "call_site": "frontend/src/hooks/useApi.ts:2117"
+      "call_site": "frontend/src/hooks/useApi.ts:2161"
     },
     {
       "method": "POST",
       "path": "/api/v1/2fa/verify",
       "handler": "api/two_factor.py:231",
-      "call_site": "frontend/src/hooks/useApi.ts:2118"
+      "call_site": "frontend/src/hooks/useApi.ts:2162"
     },
     {
       "method": "POST",
       "path": "/api/v1/accounts/sub-accounts",
       "handler": "api/accounts.py:414",
-      "call_site": "frontend/src/hooks/useApi.ts:888"
+      "call_site": "frontend/src/hooks/useApi.ts:923"
     },
     {
       "method": "POST",
       "path": "/api/v1/accounts/teams",
       "handler": "api/accounts.py:707",
-      "call_site": "frontend/src/hooks/useApi.ts:892"
+      "call_site": "frontend/src/hooks/useApi.ts:927"
     },
     {
       "method": "POST",
       "path": "/api/v1/accounts/teams/{team_id}/members",
       "handler": "api/accounts.py:744",
-      "call_site": "frontend/src/hooks/useApi.ts:893"
+      "call_site": "frontend/src/hooks/useApi.ts:928"
     },
     {
       "method": "POST",
@@ -523,13 +523,13 @@
       "method": "POST",
       "path": "/api/v1/admin/jobs/runs/{run_id}/cancel",
       "handler": "api/admin_jobs.py:357",
-      "call_site": "frontend/src/hooks/useApi.ts:2278"
+      "call_site": "frontend/src/hooks/useApi.ts:2322"
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/jobs/{job_id}/start",
       "handler": "api/admin_jobs.py:319",
-      "call_site": "frontend/src/hooks/useApi.ts:2276"
+      "call_site": "frontend/src/hooks/useApi.ts:2320"
     },
     {
       "method": "POST",
@@ -541,25 +541,25 @@
       "method": "POST",
       "path": "/api/v1/admin/kyc/decide",
       "handler": "api/admin.py:415",
-      "call_site": "frontend/src/hooks/useApi.ts:1821"
+      "call_site": "frontend/src/hooks/useApi.ts:1865"
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/pause",
       "handler": "api/admin.py:287",
-      "call_site": "frontend/src/hooks/useApi.ts:1818"
+      "call_site": "frontend/src/hooks/useApi.ts:1862"
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/settings",
       "handler": "api/admin.py:574",
-      "call_site": "frontend/src/hooks/useApi.ts:1816"
+      "call_site": "frontend/src/hooks/useApi.ts:1860"
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/settings/system",
       "handler": "api/admin.py:1607",
-      "call_site": "frontend/src/pages/AdminPanel.tsx:172"
+      "call_site": "frontend/src/pages/AdminPanel.tsx:174"
     },
     {
       "method": "POST",
@@ -571,121 +571,133 @@
       "method": "POST",
       "path": "/api/v1/admin/users/{user_id}/ban",
       "handler": "api/admin.py:1281",
-      "call_site": "frontend/src/hooks/useApi.ts:1808"
+      "call_site": "frontend/src/hooks/useApi.ts:1852"
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/users/{user_id}/reset-password",
       "handler": "api/admin.py:1336",
-      "call_site": "frontend/src/hooks/useApi.ts:1810"
+      "call_site": "frontend/src/hooks/useApi.ts:1854"
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/users/{user_id}/unban",
       "handler": "api/admin.py:1298",
-      "call_site": "frontend/src/hooks/useApi.ts:1809"
+      "call_site": "frontend/src/hooks/useApi.ts:1853"
     },
     {
       "method": "POST",
       "path": "/api/v1/advanced/ab-tests/run",
       "handler": "api/advanced_trading.py:261",
-      "call_site": "frontend/src/hooks/useApi.ts:925"
+      "call_site": "frontend/src/hooks/useApi.ts:960"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-core/explanation",
       "handler": "api/ai_core_actions.py:113",
-      "call_site": "frontend/src/hooks/useApi.ts:780"
+      "call_site": "frontend/src/hooks/useApi.ts:814"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-core/jobs",
       "handler": "api/ai_core_jobs.py:133",
-      "call_site": "frontend/src/hooks/useApi.ts:799"
+      "call_site": "frontend/src/hooks/useApi.ts:833"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-core/jobs/verify",
       "handler": "api/ai_core_jobs.py:123",
-      "call_site": "frontend/src/hooks/useApi.ts:795"
+      "call_site": "frontend/src/hooks/useApi.ts:829"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-core/jobs/{job_id}/cancel",
       "handler": "api/ai_core_jobs.py:270",
-      "call_site": "frontend/src/hooks/useApi.ts:801"
+      "call_site": "frontend/src/hooks/useApi.ts:835"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-core/review-tasks",
       "handler": "api/ai_core_actions.py:161",
-      "call_site": "frontend/src/hooks/useApi.ts:783"
+      "call_site": "frontend/src/hooks/useApi.ts:817"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-core/review-tasks/{task_id}/decision",
       "handler": "api/ai_core_actions.py:172",
-      "call_site": "frontend/src/hooks/useApi.ts:785"
+      "call_site": "frontend/src/hooks/useApi.ts:819"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-core/tools/{tool_name}",
       "handler": "api/ai_core_actions.py:283",
-      "call_site": "frontend/src/hooks/useApi.ts:786"
+      "call_site": "frontend/src/hooks/useApi.ts:820"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-memory/forget",
       "handler": "api/ai_memory.py:146",
-      "call_site": "frontend/src/hooks/useApi.ts:862"
+      "call_site": "frontend/src/hooks/useApi.ts:897"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-memory/long-term/{proposal_id}/approve",
       "handler": "api/ai_memory.py:123",
-      "call_site": "frontend/src/hooks/useApi.ts:859"
+      "call_site": "frontend/src/hooks/useApi.ts:894"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-memory/long-term/{proposal_id}/reject",
       "handler": "api/ai_memory.py:135",
-      "call_site": "frontend/src/hooks/useApi.ts:860"
+      "call_site": "frontend/src/hooks/useApi.ts:895"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-notifications/release",
       "handler": "api/ai_notifications.py:75",
-      "call_site": "frontend/src/hooks/useApi.ts:879"
+      "call_site": "frontend/src/hooks/useApi.ts:914"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-notifications/reviewed/{surface_id}",
       "handler": "api/ai_notifications.py:214",
-      "call_site": "frontend/src/hooks/useApi.ts:880"
+      "call_site": "frontend/src/hooks/useApi.ts:915"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-notifications/watches",
       "handler": "api/ai_notifications.py:187",
-      "call_site": "frontend/src/hooks/useApi.ts:877"
+      "call_site": "frontend/src/hooks/useApi.ts:912"
     },
     {
       "method": "POST",
       "path": "/api/v1/ai-notifications/{key}/acknowledge",
       "handler": "api/ai_notifications.py:67",
-      "call_site": "frontend/src/hooks/useApi.ts:878"
+      "call_site": "frontend/src/hooks/useApi.ts:913"
     },
     {
       "method": "POST",
       "path": "/api/v1/alerts/",
       "handler": "api/alerts.py:151",
-      "call_site": "frontend/src/hooks/useApi.ts:976"
+      "call_site": "frontend/src/hooks/useApi.ts:1011"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/{alert_id}/pause",
+      "handler": "api/alerts.py:279",
+      "call_site": "frontend/src/hooks/useApi.ts:1699"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/alerts/{alert_id}/resume",
+      "handler": "api/alerts.py:293",
+      "call_site": "frontend/src/hooks/useApi.ts:1700"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/activate-free-tier",
       "handler": "auth/router.py:1359",
-      "call_site": "frontend/src/hooks/useApi.ts:479"
+      "call_site": "frontend/src/hooks/useApi.ts:505"
     },
     {
       "method": "POST",
@@ -697,169 +709,169 @@
       "method": "POST",
       "path": "/api/v1/auth/forgot-password",
       "handler": "auth/router.py:1114",
-      "call_site": "frontend/src/hooks/useApi.ts:482"
+      "call_site": "frontend/src/hooks/useApi.ts:508"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/login",
       "handler": "auth/router.py:735",
-      "call_site": "frontend/src/hooks/useApi.ts:440"
+      "call_site": "frontend/src/hooks/useApi.ts:466"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/logout",
       "handler": "auth/router.py:982",
-      "call_site": "frontend/src/hooks/useApi.ts:455"
+      "call_site": "frontend/src/hooks/useApi.ts:481"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/refresh",
       "handler": "auth/router.py:864",
-      "call_site": "frontend/src/hooks/useApi.ts:245"
+      "call_site": "frontend/src/hooks/useApi.ts:252"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/register",
       "handler": "auth/router.py:613",
-      "call_site": "frontend/src/hooks/useApi.ts:475"
+      "call_site": "frontend/src/hooks/useApi.ts:501"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/reset-password",
       "handler": "auth/router.py:1148",
-      "call_site": "frontend/src/hooks/useApi.ts:485"
+      "call_site": "frontend/src/hooks/useApi.ts:511"
     },
     {
       "method": "POST",
       "path": "/api/v1/backtesting/multi-symbol",
       "handler": "api/backtesting.py:1132",
-      "call_site": "frontend/src/hooks/useApi.ts:594"
+      "call_site": "frontend/src/hooks/useApi.ts:628"
     },
     {
       "method": "POST",
       "path": "/api/v1/backtesting/replay/run",
       "handler": "api/backtesting.py:1420",
-      "call_site": "frontend/src/hooks/useApi.ts:1526"
+      "call_site": "frontend/src/hooks/useApi.ts:1561"
     },
     {
       "method": "POST",
       "path": "/api/v1/backtesting/replay/stress",
       "handler": "api/backtesting.py:1495",
-      "call_site": "frontend/src/hooks/useApi.ts:1527"
+      "call_site": "frontend/src/hooks/useApi.ts:1562"
     },
     {
       "method": "POST",
       "path": "/api/v1/backtesting/run",
       "handler": "api/backtesting.py:637",
-      "call_site": "frontend/src/hooks/useApi.ts:577"
+      "call_site": "frontend/src/hooks/useApi.ts:611"
     },
     {
       "method": "POST",
       "path": "/api/v1/backtesting/walk-forward/run",
       "handler": "api/backtesting.py:962",
-      "call_site": "frontend/src/hooks/useApi.ts:910"
+      "call_site": "frontend/src/hooks/useApi.ts:945"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/crypto/order",
       "handler": "api/billing.py:1972",
-      "call_site": "frontend/src/hooks/useApi.ts:2130"
+      "call_site": "frontend/src/hooks/useApi.ts:2174"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/crypto/order/{order_id}/cancel",
       "handler": "api/billing.py:2133",
-      "call_site": "frontend/src/hooks/useApi.ts:2132"
+      "call_site": "frontend/src/hooks/useApi.ts:2176"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/elite/custom-dev/request",
       "handler": "api/billing.py:1750",
-      "call_site": "frontend/src/hooks/useApi.ts:1632"
+      "call_site": "frontend/src/hooks/useApi.ts:1667"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/elite/support/ticket",
       "handler": "api/billing.py:1597",
-      "call_site": "frontend/src/hooks/useApi.ts:1624"
+      "call_site": "frontend/src/hooks/useApi.ts:1659"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/payment-methods",
       "handler": "api/billing.py:1372",
-      "call_site": "frontend/src/hooks/useApi.ts:1844"
+      "call_site": "frontend/src/hooks/useApi.ts:1888"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/payment-methods/{payment_method_id}/default",
       "handler": "api/billing.py:1880",
-      "call_site": "frontend/src/hooks/useApi.ts:1848"
+      "call_site": "frontend/src/hooks/useApi.ts:1892"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/payments/flutterwave/init",
       "handler": "api/billing.py:769",
-      "call_site": "frontend/src/pages/CryptoCheckout.tsx:388"
+      "call_site": "frontend/src/pages/CryptoCheckout.tsx:440"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/cancel",
       "handler": "api/billing.py:1827",
-      "call_site": "frontend/src/hooks/useApi.ts:1839"
+      "call_site": "frontend/src/hooks/useApi.ts:1883"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/change",
       "handler": "api/billing.py:1855",
-      "call_site": "frontend/src/hooks/useApi.ts:1841"
+      "call_site": "frontend/src/hooks/useApi.ts:1885"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/resume",
       "handler": "api/billing.py:1841",
-      "call_site": "frontend/src/hooks/useApi.ts:1840"
+      "call_site": "frontend/src/hooks/useApi.ts:1884"
     },
     {
       "method": "POST",
       "path": "/api/v1/brain/complete",
       "handler": "api/brain.py:1037",
-      "call_site": "frontend/src/hooks/useApi.ts:1586"
+      "call_site": "frontend/src/hooks/useApi.ts:1621"
     },
     {
       "method": "POST",
       "path": "/api/v1/brain/deploy-strategy",
       "handler": "api/brain.py:468",
-      "call_site": "frontend/src/hooks/useApi.ts:1446"
+      "call_site": "frontend/src/hooks/useApi.ts:1481"
     },
     {
       "method": "POST",
       "path": "/api/v1/brain/embed",
       "handler": "api/brain.py:1103",
-      "call_site": "frontend/src/hooks/useApi.ts:1587"
+      "call_site": "frontend/src/hooks/useApi.ts:1622"
     },
     {
       "method": "POST",
       "path": "/api/v1/brain/generate-strategy",
       "handler": "api/brain.py:305",
-      "call_site": "frontend/src/hooks/useApi.ts:1445"
+      "call_site": "frontend/src/hooks/useApi.ts:1480"
     },
     {
       "method": "POST",
       "path": "/api/v1/brain/strategies/{strategy_id}/activate",
       "handler": "api/brain.py:935",
-      "call_site": "frontend/src/hooks/useApi.ts:2213"
+      "call_site": "frontend/src/hooks/useApi.ts:2257"
     },
     {
       "method": "POST",
       "path": "/api/v1/brain/strategies/{strategy_id}/backtest",
       "handler": "api/brain.py:918",
-      "call_site": "frontend/src/hooks/useApi.ts:2212"
+      "call_site": "frontend/src/hooks/useApi.ts:2256"
     },
     {
       "method": "POST",
       "path": "/api/v1/brain/strategies/{strategy_id}/deactivate",
       "handler": "api/brain.py:949",
-      "call_site": "frontend/src/hooks/useApi.ts:2214"
+      "call_site": "frontend/src/hooks/useApi.ts:2258"
     },
     {
       "method": "POST",
@@ -871,55 +883,55 @@
       "method": "POST",
       "path": "/api/v1/calendar/auto-pause",
       "handler": "api/calendar.py:231",
-      "call_site": "frontend/src/hooks/useApi.ts:1003"
+      "call_site": "frontend/src/hooks/useApi.ts:1038"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat",
       "handler": "api/chat.py:147",
-      "call_site": "frontend/src/hooks/useApi.ts:2049"
+      "call_site": "frontend/src/hooks/useApi.ts:2093"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/dm/{target_user_id}",
       "handler": "api/community_chat.py:454",
-      "call_site": "frontend/src/hooks/useApi.ts:1915"
+      "call_site": "frontend/src/hooks/useApi.ts:1959"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/notices/seen",
       "handler": "api/chat.py:601",
-      "call_site": "frontend/src/hooks/useApi.ts:2079"
+      "call_site": "frontend/src/hooks/useApi.ts:2123"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms",
       "handler": "api/community_chat.py:299",
-      "call_site": "frontend/src/hooks/useApi.ts:1900"
+      "call_site": "frontend/src/hooks/useApi.ts:1944"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms/{room_id}/messages",
       "handler": "api/community_chat.py:326",
-      "call_site": "frontend/src/hooks/useApi.ts:1904"
+      "call_site": "frontend/src/hooks/useApi.ts:1948"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms/{room_id}/messages/{msg_id}/reactions",
       "handler": "api/community_chat.py:398",
-      "call_site": "frontend/src/hooks/useApi.ts:1908"
+      "call_site": "frontend/src/hooks/useApi.ts:1952"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms/{room_id}/read",
       "handler": "api/community_chat.py:434",
-      "call_site": "frontend/src/hooks/useApi.ts:1911"
+      "call_site": "frontend/src/hooks/useApi.ts:1955"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/stream",
       "handler": "api/chat.py:297",
-      "call_site": "frontend/src/hooks/useApi.ts:1970"
+      "call_site": "frontend/src/hooks/useApi.ts:2014"
     },
     {
       "method": "POST",
@@ -937,235 +949,235 @@
       "method": "POST",
       "path": "/api/v1/copy/{trader_id}",
       "handler": "api/social_feed.py:872",
-      "call_site": "frontend/src/hooks/useApi.ts:1750"
+      "call_site": "frontend/src/hooks/useApi.ts:1794"
     },
     {
       "method": "POST",
       "path": "/api/v1/devices/operative/jobs",
       "handler": "api/devices.py:409",
-      "call_site": "frontend/src/hooks/useApi.ts:2752"
+      "call_site": "frontend/src/hooks/useApi.ts:2796"
     },
     {
       "method": "POST",
       "path": "/api/v1/devices/operative/jobs/{job_id}/cancel",
       "handler": "api/devices.py:459",
-      "call_site": "frontend/src/hooks/useApi.ts:2753"
+      "call_site": "frontend/src/hooks/useApi.ts:2797"
     },
     {
       "method": "POST",
       "path": "/api/v1/explain/{signal_id}",
       "handler": "api/explain.py:362",
-      "call_site": "frontend/src/hooks/useApi.ts:1391"
+      "call_site": "frontend/src/hooks/useApi.ts:1426"
     },
     {
       "method": "POST",
       "path": "/api/v1/feed/opt-in",
       "handler": "api/social_feed.py:330",
-      "call_site": "frontend/src/hooks/useApi.ts:1746"
+      "call_site": "frontend/src/hooks/useApi.ts:1790"
     },
     {
       "method": "POST",
       "path": "/api/v1/feed/opt-out",
       "handler": "api/social_feed.py:339",
-      "call_site": "frontend/src/hooks/useApi.ts:1747"
+      "call_site": "frontend/src/hooks/useApi.ts:1791"
     },
     {
       "method": "POST",
       "path": "/api/v1/feed/{signal_id}/comment",
       "handler": "api/social_feed.py:297",
-      "call_site": "frontend/src/hooks/useApi.ts:1745"
+      "call_site": "frontend/src/hooks/useApi.ts:1789"
     },
     {
       "method": "POST",
       "path": "/api/v1/feed/{signal_id}/react",
       "handler": "api/social_feed.py:257",
-      "call_site": "frontend/src/hooks/useApi.ts:1742"
+      "call_site": "frontend/src/hooks/useApi.ts:1786"
     },
     {
       "method": "POST",
       "path": "/api/v1/geospatial/follow/{device_id}/start",
       "handler": "api/geospatial.py:867",
-      "call_site": "frontend/src/hooks/useApi.ts:2517"
+      "call_site": "frontend/src/hooks/useApi.ts:2561"
     },
     {
       "method": "POST",
       "path": "/api/v1/geospatial/follow/{device_id}/stop",
       "handler": "api/geospatial.py:908",
-      "call_site": "frontend/src/hooks/useApi.ts:2519"
+      "call_site": "frontend/src/hooks/useApi.ts:2563"
     },
     {
       "method": "POST",
       "path": "/api/v1/geospatial/location/{device_id}/observations",
       "handler": "api/geospatial.py:594",
-      "call_site": "frontend/src/hooks/useApi.ts:2504"
+      "call_site": "frontend/src/hooks/useApi.ts:2548"
     },
     {
       "method": "POST",
       "path": "/api/v1/geospatial/shares",
       "handler": "api/geospatial.py:788",
-      "call_site": "frontend/src/hooks/useApi.ts:2513"
+      "call_site": "frontend/src/hooks/useApi.ts:2557"
     },
     {
       "method": "POST",
       "path": "/api/v1/geospatial/shares/{share_id}/revoke",
       "handler": "api/geospatial.py:833",
-      "call_site": "frontend/src/hooks/useApi.ts:2514"
+      "call_site": "frontend/src/hooks/useApi.ts:2558"
     },
     {
       "method": "POST",
       "path": "/api/v1/geospatial/watches",
       "handler": "api/geospatial.py:712",
-      "call_site": "frontend/src/hooks/useApi.ts:2508"
+      "call_site": "frontend/src/hooks/useApi.ts:2552"
     },
     {
       "method": "POST",
       "path": "/api/v1/geospatial/watches/{watch_id}/evaluate",
       "handler": "api/geospatial.py:741",
-      "call_site": "frontend/src/hooks/useApi.ts:2509"
+      "call_site": "frontend/src/hooks/useApi.ts:2553"
     },
     {
       "method": "POST",
       "path": "/api/v1/indicators",
       "handler": "api/advanced_trading.py:759",
-      "call_site": "frontend/src/hooks/useApi.ts:2222"
+      "call_site": "frontend/src/hooks/useApi.ts:2266"
     },
     {
       "method": "POST",
       "path": "/api/v1/indicators/preview",
       "handler": "api/advanced_trading.py:730",
-      "call_site": "frontend/src/hooks/useApi.ts:2226"
+      "call_site": "frontend/src/hooks/useApi.ts:2270"
     },
     {
       "method": "POST",
       "path": "/api/v1/indicators/{ind_id}/apply",
       "handler": "api/advanced_trading.py:808",
-      "call_site": "frontend/src/hooks/useApi.ts:2228"
+      "call_site": "frontend/src/hooks/useApi.ts:2272"
     },
     {
       "method": "POST",
       "path": "/api/v1/journal/trades/{trade_id}/screenshot",
       "handler": "api/journal.py:769",
-      "call_site": "frontend/src/hooks/useApi.ts:2151"
+      "call_site": "frontend/src/hooks/useApi.ts:2195"
     },
     {
       "method": "POST",
       "path": "/api/v1/kyc/documents",
       "handler": "api/kyc.py:376",
-      "call_site": "frontend/src/hooks/useApi.ts:1889"
+      "call_site": "frontend/src/hooks/useApi.ts:1933"
     },
     {
       "method": "POST",
       "path": "/api/v1/kyc/submit",
       "handler": "api/kyc.py:328",
-      "call_site": "frontend/src/hooks/useApi.ts:1886"
+      "call_site": "frontend/src/hooks/useApi.ts:1930"
     },
     {
       "method": "POST",
       "path": "/api/v1/macro/store/update",
       "handler": "api/macro.py:317",
-      "call_site": "frontend/src/hooks/useApi.ts:1456"
+      "call_site": "frontend/src/hooks/useApi.ts:1491"
     },
     {
       "method": "POST",
       "path": "/api/v1/macro/wgc/refresh",
       "handler": "api/macro.py:427",
-      "call_site": "frontend/src/hooks/useApi.ts:1458"
+      "call_site": "frontend/src/hooks/useApi.ts:1493"
     },
     {
       "method": "POST",
       "path": "/api/v1/ml/predict/{symbol}",
       "handler": "api/ml.py:753",
-      "call_site": "frontend/src/hooks/useApi.ts:623"
+      "call_site": "frontend/src/hooks/useApi.ts:657"
     },
     {
       "method": "POST",
       "path": "/api/v1/ml/retrain",
       "handler": "api/ml.py:932",
-      "call_site": "frontend/src/hooks/useApi.ts:988"
+      "call_site": "frontend/src/hooks/useApi.ts:1023"
     },
     {
       "method": "POST",
       "path": "/api/v1/ml/rl/train",
       "handler": "api/ml.py:1410",
-      "call_site": "frontend/src/hooks/useApi.ts:991"
+      "call_site": "frontend/src/hooks/useApi.ts:1026"
     },
     {
       "method": "POST",
       "path": "/api/v1/ml/rl/walk-forward",
       "handler": "api/ml.py:1467",
-      "call_site": "frontend/src/hooks/useApi.ts:992"
+      "call_site": "frontend/src/hooks/useApi.ts:1027"
     },
     {
       "method": "POST",
       "path": "/api/v1/mlops/promote/{version_id}",
       "handler": "api/ml_ops.py:145",
-      "call_site": "frontend/src/hooks/useApi.ts:1429"
+      "call_site": "frontend/src/hooks/useApi.ts:1464"
     },
     {
       "method": "POST",
       "path": "/api/v1/mlops/retrain",
       "handler": "api/ml_ops.py:80",
-      "call_site": "frontend/src/hooks/useApi.ts:1428"
+      "call_site": "frontend/src/hooks/useApi.ts:1463"
     },
     {
       "method": "POST",
       "path": "/api/v1/mobile/push-token",
       "handler": "api/mobile.py:123",
-      "call_site": "frontend/src/pages/MobilePage.tsx:228"
+      "call_site": "frontend/src/pages/MobilePage.tsx:269"
     },
     {
       "method": "POST",
       "path": "/api/v1/monetization/affiliate/signup",
       "handler": "api/monetization.py:568",
-      "call_site": "frontend/src/hooks/useApi.ts:1723"
+      "call_site": "frontend/src/hooks/useApi.ts:1767"
     },
     {
       "method": "POST",
       "path": "/api/v1/monetization/affiliate/{affiliate_id}/withdraw",
       "handler": "api/monetization.py:1525",
-      "call_site": "frontend/src/hooks/useApi.ts:1728"
+      "call_site": "frontend/src/hooks/useApi.ts:1772"
     },
     {
       "method": "POST",
       "path": "/api/v1/monetization/marketplace/list",
       "handler": "api/monetization.py:707",
-      "call_site": "frontend/src/hooks/useApi.ts:1674"
+      "call_site": "frontend/src/hooks/useApi.ts:1718"
     },
     {
       "method": "POST",
       "path": "/api/v1/monetization/marketplace/purchase",
       "handler": "api/monetization.py:801",
-      "call_site": "frontend/src/hooks/useApi.ts:1671"
+      "call_site": "frontend/src/hooks/useApi.ts:1715"
     },
     {
       "method": "POST",
       "path": "/api/v1/monetization/marketplace/strategies/{strategy_id}/reviews",
       "handler": "api/monetization.py:942",
-      "call_site": "frontend/src/hooks/useApi.ts:1676"
+      "call_site": "frontend/src/hooks/useApi.ts:1720"
     },
     {
       "method": "POST",
       "path": "/api/v1/nocode/deploy",
       "handler": "api/nocode.py:144",
-      "call_site": "frontend/src/hooks/useApi.ts:1406"
+      "call_site": "frontend/src/hooks/useApi.ts:1441"
     },
     {
       "method": "POST",
       "path": "/api/v1/nocode/validate",
       "handler": "api/nocode.py:203",
-      "call_site": "frontend/src/hooks/useApi.ts:1404"
+      "call_site": "frontend/src/hooks/useApi.ts:1439"
     },
     {
       "method": "POST",
       "path": "/api/v1/notifications/mark-all-read",
       "handler": "api/notifications.py:260",
-      "call_site": "frontend/src/hooks/useApi.ts:1767"
+      "call_site": "frontend/src/hooks/useApi.ts:1811"
     },
     {
       "method": "POST",
       "path": "/api/v1/notifications/subscribe",
       "handler": "api/notifications.py:303",
-      "call_site": "frontend/src/hooks/useApi.ts:1771"
+      "call_site": "frontend/src/hooks/useApi.ts:1815"
     },
     {
       "method": "POST",
@@ -1177,151 +1189,151 @@
       "method": "POST",
       "path": "/api/v1/nuclear/hedge/activate",
       "handler": "api/nuclear.py:271",
-      "call_site": "frontend/src/hooks/useApi.ts:1183"
+      "call_site": "frontend/src/hooks/useApi.ts:1218"
     },
     {
       "method": "POST",
       "path": "/api/v1/nuclear/hedge/deactivate",
       "handler": "api/nuclear.py:294",
-      "call_site": "frontend/src/hooks/useApi.ts:1184"
+      "call_site": "frontend/src/hooks/useApi.ts:1219"
     },
     {
       "method": "POST",
       "path": "/api/v1/nuclear/resume",
       "handler": "api/nuclear.py:210",
-      "call_site": "frontend/src/hooks/useApi.ts:1182"
+      "call_site": "frontend/src/hooks/useApi.ts:1217"
     },
     {
       "method": "POST",
       "path": "/api/v1/online-learner/partial-fit",
       "handler": "api/online_learner.py:302",
-      "call_site": "frontend/src/hooks/useApi.ts:1466"
+      "call_site": "frontend/src/hooks/useApi.ts:1501"
     },
     {
       "method": "POST",
       "path": "/api/v1/online-learner/reset",
       "handler": "api/online_learner.py:424",
-      "call_site": "frontend/src/hooks/useApi.ts:1468"
+      "call_site": "frontend/src/hooks/useApi.ts:1503"
     },
     {
       "method": "POST",
       "path": "/api/v1/payments/crypto/address",
       "handler": "api/payments.py:266",
-      "call_site": "frontend/src/pages/CryptoCheckout.tsx:326"
+      "call_site": "frontend/src/pages/CryptoCheckout.tsx:378"
     },
     {
       "method": "POST",
       "path": "/api/v1/payments/deposit",
       "handler": "api/payments.py:655",
-      "call_site": "frontend/src/hooks/useApi.ts:1849"
+      "call_site": "frontend/src/hooks/useApi.ts:1893"
     },
     {
       "method": "POST",
       "path": "/api/v1/payments/withdraw",
       "handler": "api/payments.py:906",
-      "call_site": "frontend/src/hooks/useApi.ts:1850"
+      "call_site": "frontend/src/hooks/useApi.ts:1894"
     },
     {
       "method": "POST",
       "path": "/api/v1/pricing/estimate",
       "handler": "api/pricing.py:467",
-      "call_site": "frontend/src/hooks/useApi.ts:1570"
+      "call_site": "frontend/src/hooks/useApi.ts:1605"
     },
     {
       "method": "POST",
       "path": "/api/v1/profiles/me/avatar",
       "handler": "api/profiles.py:669",
-      "call_site": "frontend/src/hooks/useApi.ts:1782"
+      "call_site": "frontend/src/hooks/useApi.ts:1826"
     },
     {
       "method": "POST",
       "path": "/api/v1/profiles/{trader_id}/follow",
       "handler": "api/profiles.py:535",
-      "call_site": "frontend/src/hooks/useApi.ts:1756"
+      "call_site": "frontend/src/hooks/useApi.ts:1800"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions",
       "handler": "replay/router.py:71",
-      "call_site": "frontend/src/hooks/useApi.ts:1350"
+      "call_site": "frontend/src/hooks/useApi.ts:1385"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/orders",
       "handler": "replay/router.py:260",
-      "call_site": "frontend/src/hooks/useApi.ts:1368"
+      "call_site": "frontend/src/hooks/useApi.ts:1403"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/pause",
       "handler": "replay/router.py:108",
-      "call_site": "frontend/src/hooks/useApi.ts:1359"
+      "call_site": "frontend/src/hooks/useApi.ts:1394"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/play",
       "handler": "replay/router.py:100",
-      "call_site": "frontend/src/hooks/useApi.ts:1358"
+      "call_site": "frontend/src/hooks/useApi.ts:1393"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/resume",
       "handler": "replay/router.py:116",
-      "call_site": "frontend/src/hooks/useApi.ts:1360"
+      "call_site": "frontend/src/hooks/useApi.ts:1395"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/run",
       "handler": "replay/router.py:229",
-      "call_site": "frontend/src/hooks/useApi.ts:1353"
+      "call_site": "frontend/src/hooks/useApi.ts:1388"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/speed",
       "handler": "replay/router.py:136",
-      "call_site": "frontend/src/hooks/useApi.ts:1362"
+      "call_site": "frontend/src/hooks/useApi.ts:1397"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/step",
       "handler": "replay/router.py:197",
-      "call_site": "frontend/src/hooks/useApi.ts:1352"
+      "call_site": "frontend/src/hooks/useApi.ts:1387"
     },
     {
       "method": "POST",
       "path": "/api/v1/replay/sessions/{session_id}/stop",
       "handler": "replay/router.py:128",
-      "call_site": "frontend/src/hooks/useApi.ts:1361"
+      "call_site": "frontend/src/hooks/useApi.ts:1396"
     },
     {
       "method": "POST",
       "path": "/api/v1/research/notebooks",
       "handler": "research/__init__.py:670",
-      "call_site": "frontend/src/hooks/useApi.ts:1321"
+      "call_site": "frontend/src/hooks/useApi.ts:1356"
     },
     {
       "method": "POST",
       "path": "/api/v1/research/notebooks/{notebook_id}/run",
       "handler": "research/__init__.py:793",
-      "call_site": "frontend/src/hooks/useApi.ts:1324"
+      "call_site": "frontend/src/hooks/useApi.ts:1359"
     },
     {
       "method": "POST",
       "path": "/api/v1/risk/calculator/history",
       "handler": "api/risk_calculator.py:253",
-      "call_site": "frontend/src/hooks/useApi.ts:2107"
+      "call_site": "frontend/src/hooks/useApi.ts:2151"
     },
     {
       "method": "POST",
       "path": "/api/v1/risk/prop-firm/breach-alerts/{alert_id}/acknowledge",
       "handler": "api/prop_firm.py:315",
-      "call_site": "frontend/src/hooks/useApi.ts:2166"
+      "call_site": "frontend/src/hooks/useApi.ts:2210"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/approvals",
       "handler": "api/safe_agent_platform.py:1415",
-      "call_site": "frontend/src/hooks/useApi.ts:2680"
+      "call_site": "frontend/src/hooks/useApi.ts:2724"
     },
     {
       "method": "POST",
@@ -1333,19 +1345,19 @@
       "method": "POST",
       "path": "/api/v1/safe-platform/evals/run",
       "handler": "api/safe_agent_platform.py:762",
-      "call_site": "frontend/src/hooks/useApi.ts:2704"
+      "call_site": "frontend/src/hooks/useApi.ts:2748"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/generate",
       "handler": "api/safe_agent_platform.py:488",
-      "call_site": "frontend/src/hooks/useApi.ts:823"
+      "call_site": "frontend/src/hooks/useApi.ts:857"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/generate/{job_id}/cancel",
       "handler": "api/safe_agent_platform.py:616",
-      "call_site": "frontend/src/hooks/useApi.ts:826"
+      "call_site": "frontend/src/hooks/useApi.ts:860"
     },
     {
       "method": "POST",
@@ -1357,91 +1369,91 @@
       "method": "POST",
       "path": "/api/v1/safe-platform/models/route",
       "handler": "api/safe_agent_platform.py:951",
-      "call_site": "frontend/src/hooks/useApi.ts:2726"
+      "call_site": "frontend/src/hooks/useApi.ts:2770"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/proposals",
       "handler": "api/safe_agent_platform.py:1355",
-      "call_site": "frontend/src/hooks/useApi.ts:2677"
+      "call_site": "frontend/src/hooks/useApi.ts:2721"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/proposals/execute",
       "handler": "api/safe_agent_platform.py:1585",
-      "call_site": "frontend/src/hooks/useApi.ts:2693"
+      "call_site": "frontend/src/hooks/useApi.ts:2737"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/proposals/validate",
       "handler": "api/safe_agent_platform.py:1525",
-      "call_site": "frontend/src/hooks/useApi.ts:2688"
+      "call_site": "frontend/src/hooks/useApi.ts:2732"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/proposals/{proposal_id}/checkpoint",
       "handler": "api/safe_agent_platform.py:1485",
-      "call_site": "frontend/src/hooks/useApi.ts:2684"
+      "call_site": "frontend/src/hooks/useApi.ts:2728"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/proposals/{proposal_id}/rollback",
       "handler": "api/safe_agent_platform.py:1641",
-      "call_site": "frontend/src/hooks/useApi.ts:2697"
+      "call_site": "frontend/src/hooks/useApi.ts:2741"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/research/request",
       "handler": "api/safe_agent_platform.py:1119",
-      "call_site": "frontend/src/hooks/useApi.ts:2670"
+      "call_site": "frontend/src/hooks/useApi.ts:2714"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/supervisor/conflicts/resolve",
       "handler": "api/safe_agent_platform.py:1217",
-      "call_site": "frontend/src/hooks/useApi.ts:2734"
+      "call_site": "frontend/src/hooks/useApi.ts:2778"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/supervisor/tasks",
       "handler": "api/safe_agent_platform.py:979",
-      "call_site": "frontend/src/hooks/useApi.ts:2646"
+      "call_site": "frontend/src/hooks/useApi.ts:2690"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/supervisor/tasks/delegate",
       "handler": "api/safe_agent_platform.py:1086",
-      "call_site": "frontend/src/hooks/useApi.ts:2667"
+      "call_site": "frontend/src/hooks/useApi.ts:2711"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/supervisor/tasks/execute",
       "handler": "api/safe_agent_platform.py:1159",
-      "call_site": "frontend/src/hooks/useApi.ts:2659"
+      "call_site": "frontend/src/hooks/useApi.ts:2703"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/supervisor/tasks/plan",
       "handler": "api/safe_agent_platform.py:1036",
-      "call_site": "frontend/src/hooks/useApi.ts:2651"
+      "call_site": "frontend/src/hooks/useApi.ts:2695"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/supervisor/tasks/{task_id}/approve",
       "handler": "api/safe_agent_platform.py:1068",
-      "call_site": "frontend/src/hooks/useApi.ts:2655"
+      "call_site": "frontend/src/hooks/useApi.ts:2699"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/supervisor/tasks/{task_id}/cancel",
       "handler": "api/safe_agent_platform.py:1012",
-      "call_site": "frontend/src/hooks/useApi.ts:2663"
+      "call_site": "frontend/src/hooks/useApi.ts:2707"
     },
     {
       "method": "POST",
       "path": "/api/v1/safe-platform/upgrades/propose",
       "handler": "api/safe_agent_platform.py:1379",
-      "call_site": "frontend/src/hooks/useApi.ts:2738"
+      "call_site": "frontend/src/hooks/useApi.ts:2782"
     },
     {
       "method": "POST",
@@ -1459,67 +1471,67 @@
       "method": "POST",
       "path": "/api/v1/security/av/quarantine",
       "handler": "security/antivirus.py:923",
-      "call_site": "frontend/src/hooks/useApi.ts:1698"
+      "call_site": "frontend/src/hooks/useApi.ts:1742"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/av/scan",
       "handler": "security/antivirus.py:919",
-      "call_site": "frontend/src/hooks/useApi.ts:1697"
+      "call_site": "frontend/src/hooks/useApi.ts:1741"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/block-ip",
       "handler": "api/security_dashboard.py:709",
-      "call_site": "frontend/src/hooks/useApi.ts:1088"
+      "call_site": "frontend/src/hooks/useApi.ts:1123"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/fixes/approve",
       "handler": "api/security/fixes.py:228",
-      "call_site": "frontend/src/hooks/useApi.ts:1712"
+      "call_site": "frontend/src/hooks/useApi.ts:1756"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/fixes/decline",
       "handler": "api/security/fixes.py:424",
-      "call_site": "frontend/src/hooks/useApi.ts:1713"
+      "call_site": "frontend/src/hooks/useApi.ts:1757"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/fixes/scan",
       "handler": "api/security/fixes.py:479",
-      "call_site": "frontend/src/hooks/useApi.ts:1715"
+      "call_site": "frontend/src/hooks/useApi.ts:1759"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/heal/baseline/rebuild",
       "handler": "security/self_healer.py:2316",
-      "call_site": "frontend/src/hooks/useApi.ts:1694"
+      "call_site": "frontend/src/hooks/useApi.ts:1738"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/heal/scan/now",
       "handler": "security/self_healer.py:2320",
-      "call_site": "frontend/src/hooks/useApi.ts:1693"
+      "call_site": "frontend/src/hooks/useApi.ts:1737"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/lockdown",
       "handler": "api/security_dashboard.py:236",
-      "call_site": "frontend/src/hooks/useApi.ts:1826"
+      "call_site": "frontend/src/hooks/useApi.ts:1870"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/lockdown/clear",
       "handler": "api/security_dashboard.py:335",
-      "call_site": "frontend/src/pages/SecurityDashboard.tsx:102"
+      "call_site": "frontend/src/pages/SecurityDashboard.tsx:104"
     },
     {
       "method": "POST",
       "path": "/api/v1/security/unblock-ip",
       "handler": "api/security_dashboard.py:686",
-      "call_site": "frontend/src/hooks/useApi.ts:1827"
+      "call_site": "frontend/src/hooks/useApi.ts:1871"
     },
     {
       "method": "POST",
@@ -1579,349 +1591,349 @@
       "method": "POST",
       "path": "/api/v1/settings/trading",
       "handler": "api/settings_extended.py:233",
-      "call_site": "frontend/src/pages/Onboarding.tsx:364"
+      "call_site": "frontend/src/pages/Onboarding.tsx:369"
     },
     {
       "method": "POST",
       "path": "/api/v1/signals/alerts",
       "handler": "api/signals.py:1089",
-      "call_site": "frontend/src/hooks/useApi.ts:974"
+      "call_site": "frontend/src/hooks/useApi.ts:1009"
     },
     {
       "method": "POST",
       "path": "/api/v1/signals/generate",
       "handler": "api/signals.py:1036",
-      "call_site": "frontend/src/hooks/useApi.ts:973"
+      "call_site": "frontend/src/hooks/useApi.ts:1008"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/alerting/fired/{event_id}/acknowledge",
       "handler": "api/superadmin/alerting.py:579",
-      "call_site": "frontend/src/hooks/useApi.ts:1216"
+      "call_site": "frontend/src/hooks/useApi.ts:1251"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/alerting/rules",
       "handler": "api/superadmin/alerting.py:267",
-      "call_site": "frontend/src/hooks/useApi.ts:1200"
+      "call_site": "frontend/src/hooks/useApi.ts:1235"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/alerting/rules/{rule_id}/silence",
       "handler": "api/superadmin/alerting.py:326",
-      "call_site": "frontend/src/hooks/useApi.ts:1205"
+      "call_site": "frontend/src/hooks/useApi.ts:1240"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/auto-healing/approve/{patch_index}",
       "handler": "api/superadmin/auto_healing.py:462",
-      "call_site": "frontend/src/hooks/useApi.ts:1246"
+      "call_site": "frontend/src/hooks/useApi.ts:1281"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/auto-healing/baseline/rebuild",
       "handler": "api/superadmin/auto_healing.py:274",
-      "call_site": "frontend/src/hooks/useApi.ts:1240"
+      "call_site": "frontend/src/hooks/useApi.ts:1275"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/auto-healing/tests/reindex",
       "handler": "api/superadmin/auto_healing.py:248",
-      "call_site": "frontend/src/hooks/useApi.ts:1238"
+      "call_site": "frontend/src/hooks/useApi.ts:1273"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/auto-healing/tests/run",
       "handler": "api/superadmin/auto_healing.py:367",
-      "call_site": "frontend/src/hooks/useApi.ts:1239"
+      "call_site": "frontend/src/hooks/useApi.ts:1274"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/brokers/{broker_id}/disconnect",
       "handler": "api/superadmin/broker_management.py:154",
-      "call_site": "frontend/src/hooks/useApi.ts:1151"
+      "call_site": "frontend/src/hooks/useApi.ts:1186"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/brokers/{broker_id}/reconnect",
       "handler": "api/superadmin/broker_management.py:134",
-      "call_site": "frontend/src/hooks/useApi.ts:1150"
+      "call_site": "frontend/src/hooks/useApi.ts:1185"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/compliance/kyc/{user_id}/approve",
       "handler": "api/superadmin/compliance.py:98",
-      "call_site": "frontend/src/hooks/useApi.ts:1124"
+      "call_site": "frontend/src/hooks/useApi.ts:1159"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/compliance/kyc/{user_id}/reject",
       "handler": "api/superadmin/compliance.py:125",
-      "call_site": "frontend/src/hooks/useApi.ts:1126"
+      "call_site": "frontend/src/hooks/useApi.ts:1161"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/compliance/regulatory/trigger",
       "handler": "api/superadmin/compliance.py:365",
-      "call_site": "frontend/src/hooks/useApi.ts:1134"
+      "call_site": "frontend/src/hooks/useApi.ts:1169"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/compliance/sanctions/{hit_id}/clear",
       "handler": "api/superadmin/compliance.py:331",
-      "call_site": "frontend/src/hooks/useApi.ts:1131"
+      "call_site": "frontend/src/hooks/useApi.ts:1166"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/diagnostics/checks/{check_name}/run",
       "handler": "api/superadmin/diagnostics.py:340",
-      "call_site": "frontend/src/hooks/useApi.ts:1287"
+      "call_site": "frontend/src/hooks/useApi.ts:1322"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/diagnostics/remediate",
       "handler": "api/superadmin/diagnostics.py:260",
-      "call_site": "frontend/src/hooks/useApi.ts:1285"
+      "call_site": "frontend/src/hooks/useApi.ts:1320"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/diagnostics/run",
       "handler": "api/superadmin/diagnostics.py:154",
-      "call_site": "frontend/src/hooks/useApi.ts:1282"
+      "call_site": "frontend/src/hooks/useApi.ts:1317"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/kill-switch",
       "handler": "api/superadmin/platform.py:794",
-      "call_site": "frontend/src/hooks/useApi.ts:565"
+      "call_site": "frontend/src/hooks/useApi.ts:599"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/pause",
       "handler": "api/superadmin/platform.py:852",
-      "call_site": "frontend/src/hooks/useApi.ts:563"
+      "call_site": "frontend/src/hooks/useApi.ts:597"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/resume",
       "handler": "api/superadmin/platform.py:865",
-      "call_site": "frontend/src/hooks/useApi.ts:564"
+      "call_site": "frontend/src/hooks/useApi.ts:598"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/financial/payments/{payment_id}/refund",
       "handler": "api/superadmin/financial.py:155",
-      "call_site": "frontend/src/hooks/useApi.ts:1063"
+      "call_site": "frontend/src/hooks/useApi.ts:1098"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/financial/reconciliation/run",
       "handler": "api/superadmin/financial.py:527",
-      "call_site": "frontend/src/hooks/useApi.ts:1082"
+      "call_site": "frontend/src/hooks/useApi.ts:1117"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/financial/tax-reports",
       "handler": "api/superadmin/financial.py:368",
-      "call_site": "frontend/src/hooks/useApi.ts:1077"
+      "call_site": "frontend/src/hooks/useApi.ts:1112"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/gdpr/requests/{req_id}/process",
       "handler": "api/superadmin/gdpr.py:112",
-      "call_site": "frontend/src/hooks/useApi.ts:1171"
+      "call_site": "frontend/src/hooks/useApi.ts:1206"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/gdpr/users/{user_id}/erase",
       "handler": "api/superadmin/gdpr.py:202",
-      "call_site": "frontend/src/hooks/useApi.ts:1174"
+      "call_site": "frontend/src/hooks/useApi.ts:1209"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/gdpr/users/{user_id}/export",
       "handler": "api/superadmin/gdpr.py:151",
-      "call_site": "frontend/src/hooks/useApi.ts:1172"
+      "call_site": "frontend/src/hooks/useApi.ts:1207"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/health-engine/probe/{name}",
       "handler": "api/superadmin/health_engine_api.py:85",
-      "call_site": "frontend/src/hooks/useApi.ts:1293"
+      "call_site": "frontend/src/hooks/useApi.ts:1328"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/health-engine/register",
       "handler": "api/superadmin/health_engine_api.py:135",
-      "call_site": "frontend/src/hooks/useApi.ts:1296"
+      "call_site": "frontend/src/hooks/useApi.ts:1331"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/health-engine/run",
       "handler": "api/superadmin/health_engine_api.py:98",
-      "call_site": "frontend/src/hooks/useApi.ts:1294"
+      "call_site": "frontend/src/hooks/useApi.ts:1329"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/infra/cache/flush",
-      "handler": "api/superadmin/infrastructure.py:199",
-      "call_site": "frontend/src/hooks/useApi.ts:1118"
+      "handler": "api/superadmin/infrastructure.py:244",
+      "call_site": "frontend/src/hooks/useApi.ts:1153"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/ml/deploy",
       "handler": "api/superadmin/ml_ai.py:411",
-      "call_site": "frontend/src/hooks/useApi.ts:1044"
+      "call_site": "frontend/src/hooks/useApi.ts:1079"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/ml/retrain/{model_name}",
       "handler": "api/superadmin/ml_ai.py:391",
-      "call_site": "frontend/src/hooks/useApi.ts:1042"
+      "call_site": "frontend/src/hooks/useApi.ts:1077"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/ml/rl/control",
       "handler": "api/superadmin/ml_ai.py:504",
-      "call_site": "frontend/src/hooks/useApi.ts:1048"
+      "call_site": "frontend/src/hooks/useApi.ts:1083"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/ml/rollback/{model_name}",
       "handler": "api/superadmin/ml_ai.py:432",
-      "call_site": "frontend/src/hooks/useApi.ts:1045"
+      "call_site": "frontend/src/hooks/useApi.ts:1080"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/halt",
       "handler": "api/superadmin/nuclear_controls.py:192",
-      "call_site": "frontend/src/hooks/useApi.ts:1181"
+      "call_site": "frontend/src/hooks/useApi.ts:1216"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/hedge/activate",
       "handler": "api/superadmin/nuclear_controls.py:379",
-      "call_site": "frontend/src/hooks/useApi.ts:1183"
+      "call_site": "frontend/src/hooks/useApi.ts:1218"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/hedge/deactivate",
       "handler": "api/superadmin/nuclear_controls.py:413",
-      "call_site": "frontend/src/hooks/useApi.ts:1184"
+      "call_site": "frontend/src/hooks/useApi.ts:1219"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/resume",
       "handler": "api/superadmin/nuclear_controls.py:302",
-      "call_site": "frontend/src/hooks/useApi.ts:1182"
+      "call_site": "frontend/src/hooks/useApi.ts:1217"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/risk-override",
       "handler": "api/superadmin/nuclear_controls.py:439",
-      "call_site": "frontend/src/hooks/useApi.ts:1185"
+      "call_site": "frontend/src/hooks/useApi.ts:1220"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/platform/broadcast",
       "handler": "api/superadmin/platform.py:586",
-      "call_site": "frontend/src/hooks/useApi.ts:1037"
+      "call_site": "frontend/src/hooks/useApi.ts:1072"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/platform/maintenance",
       "handler": "api/superadmin/platform.py:572",
-      "call_site": "frontend/src/hooks/useApi.ts:1036"
+      "call_site": "frontend/src/hooks/useApi.ts:1071"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/platform/test-smtp",
       "handler": "api/superadmin/platform.py:897",
-      "call_site": "frontend/src/hooks/useApi.ts:1034"
+      "call_site": "frontend/src/hooks/useApi.ts:1069"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/rate-limits/rules",
       "handler": "api/superadmin/rate_limiting.py:133",
-      "call_site": "frontend/src/hooks/useApi.ts:1192"
+      "call_site": "frontend/src/hooks/useApi.ts:1227"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/reliability/history/record",
       "handler": "api/superadmin/reliability.py:1254",
-      "call_site": "frontend/src/hooks/useApi.ts:1279"
+      "call_site": "frontend/src/hooks/useApi.ts:1314"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/reliability/probe",
       "handler": "api/superadmin/reliability.py:786",
-      "call_site": "frontend/src/hooks/useApi.ts:1268"
+      "call_site": "frontend/src/hooks/useApi.ts:1303"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/reliability/self-test",
       "handler": "api/superadmin/reliability.py:1020",
-      "call_site": "frontend/src/hooks/useApi.ts:1274"
+      "call_site": "frontend/src/hooks/useApi.ts:1309"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/reliability/trace/test",
       "handler": "api/superadmin/reliability.py:828",
-      "call_site": "frontend/src/hooks/useApi.ts:1270"
+      "call_site": "frontend/src/hooks/useApi.ts:1305"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/reliability/validate-toggle",
       "handler": "api/superadmin/reliability.py:1068",
-      "call_site": "frontend/src/hooks/useApi.ts:1277"
+      "call_site": "frontend/src/hooks/useApi.ts:1312"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/reports/generate",
       "handler": "api/superadmin/reporting.py:201",
-      "call_site": "frontend/src/hooks/useApi.ts:1226"
+      "call_site": "frontend/src/hooks/useApi.ts:1261"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/risk/circuit-breakers/{name}/open",
       "handler": "api/superadmin/risk_management.py:240",
-      "call_site": "frontend/src/hooks/useApi.ts:1141"
+      "call_site": "frontend/src/hooks/useApi.ts:1176"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/risk/circuit-breakers/{name}/reset",
       "handler": "api/superadmin/risk_management.py:199",
-      "call_site": "frontend/src/hooks/useApi.ts:1140"
+      "call_site": "frontend/src/hooks/useApi.ts:1175"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/risk/stress-tests/run",
       "handler": "api/superadmin/risk_management.py:409",
-      "call_site": "frontend/src/hooks/useApi.ts:1144"
+      "call_site": "frontend/src/hooks/useApi.ts:1179"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/security-infra/antivirus/scan",
       "handler": "api/superadmin/security_infra.py:532",
-      "call_site": "frontend/src/hooks/useApi.ts:1248"
+      "call_site": "frontend/src/hooks/useApi.ts:1283"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/security-infra/hsm/keys/{key_id}/rotate",
       "handler": "api/superadmin/security_infra.py:510",
-      "call_site": "frontend/src/hooks/useApi.ts:1250"
+      "call_site": "frontend/src/hooks/useApi.ts:1285"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/security-infra/self-healer/scan",
       "handler": "api/superadmin/security_infra.py:121",
-      "call_site": "frontend/src/hooks/useApi.ts:1232"
+      "call_site": "frontend/src/hooks/useApi.ts:1267"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/security/block-ip",
       "handler": "api/superadmin/security.py:111",
-      "call_site": "frontend/src/hooks/useApi.ts:1088"
+      "call_site": "frontend/src/hooks/useApi.ts:1123"
     },
     {
       "method": "POST",
@@ -1945,25 +1957,25 @@
       "method": "POST",
       "path": "/api/v1/superadmin/system/backups/trigger",
       "handler": "api/superadmin/system_health.py:252",
-      "call_site": "frontend/src/hooks/useApi.ts:1257"
+      "call_site": "frontend/src/hooks/useApi.ts:1292"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/system/jobs/{job_id}/pause",
       "handler": "api/superadmin/system_health.py:395",
-      "call_site": "frontend/src/hooks/useApi.ts:1260"
+      "call_site": "frontend/src/hooks/useApi.ts:1295"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/system/jobs/{job_id}/resume",
       "handler": "api/superadmin/system_health.py:395",
-      "call_site": "frontend/src/hooks/useApi.ts:1261"
+      "call_site": "frontend/src/hooks/useApi.ts:1296"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/system/jobs/{job_id}/trigger",
       "handler": "api/superadmin/system_health.py:395",
-      "call_site": "frontend/src/hooks/useApi.ts:1259"
+      "call_site": "frontend/src/hooks/useApi.ts:1294"
     },
     {
       "method": "POST",
@@ -1975,253 +1987,253 @@
       "method": "POST",
       "path": "/api/v1/superadmin/users/bulk/ban",
       "handler": "api/superadmin/users.py:160",
-      "call_site": "frontend/src/hooks/useApi.ts:1025"
+      "call_site": "frontend/src/hooks/useApi.ts:1060"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/users/bulk/export",
       "handler": "api/superadmin/users.py:213",
-      "call_site": "frontend/src/hooks/useApi.ts:1027"
+      "call_site": "frontend/src/hooks/useApi.ts:1062"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/users/bulk/unban",
       "handler": "api/superadmin/users.py:188",
-      "call_site": "frontend/src/hooks/useApi.ts:1026"
+      "call_site": "frontend/src/hooks/useApi.ts:1061"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/users/{user_id}/ban",
       "handler": "api/superadmin/users.py:428",
-      "call_site": "frontend/src/hooks/useApi.ts:1022"
+      "call_site": "frontend/src/hooks/useApi.ts:1057"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/users/{user_id}/impersonate",
       "handler": "api/superadmin/users.py:509",
-      "call_site": "frontend/src/hooks/useApi.ts:1018"
+      "call_site": "frontend/src/hooks/useApi.ts:1053"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/users/{user_id}/reset-password",
       "handler": "api/superadmin/users.py:472",
-      "call_site": "frontend/src/hooks/useApi.ts:1019"
+      "call_site": "frontend/src/hooks/useApi.ts:1054"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/users/{user_id}/unban",
       "handler": "api/superadmin/users.py:452",
-      "call_site": "frontend/src/hooks/useApi.ts:1023"
+      "call_site": "frontend/src/hooks/useApi.ts:1058"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/whitelabel/tenants",
       "handler": "api/superadmin/whitelabel.py:88",
-      "call_site": "frontend/src/hooks/useApi.ts:1159"
+      "call_site": "frontend/src/hooks/useApi.ts:1194"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/whitelabel/tenants/{tenant_id}/activate",
       "handler": "api/superadmin/whitelabel.py:171",
-      "call_site": "frontend/src/hooks/useApi.ts:1162"
+      "call_site": "frontend/src/hooks/useApi.ts:1197"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/whitelabel/tenants/{tenant_id}/api-keys/rotate",
       "handler": "api/superadmin/whitelabel.py:229",
-      "call_site": "frontend/src/hooks/useApi.ts:1165"
+      "call_site": "frontend/src/hooks/useApi.ts:1200"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/whitelabel/tenants/{tenant_id}/suspend",
       "handler": "api/superadmin/whitelabel.py:151",
-      "call_site": "frontend/src/hooks/useApi.ts:1161"
+      "call_site": "frontend/src/hooks/useApi.ts:1196"
     },
     {
       "method": "POST",
       "path": "/api/v1/support/queue/{ticket_id}/claim",
       "handler": "api/support.py:323",
-      "call_site": "frontend/src/hooks/useApi.ts:664"
+      "call_site": "frontend/src/hooks/useApi.ts:698"
     },
     {
       "method": "POST",
       "path": "/api/v1/support/queue/{ticket_id}/release",
       "handler": "api/support.py:328",
-      "call_site": "frontend/src/hooks/useApi.ts:666"
+      "call_site": "frontend/src/hooks/useApi.ts:700"
     },
     {
       "method": "POST",
       "path": "/api/v1/support/queue/{ticket_id}/reply",
       "handler": "api/support.py:333",
-      "call_site": "frontend/src/hooks/useApi.ts:668"
+      "call_site": "frontend/src/hooks/useApi.ts:702"
     },
     {
       "method": "POST",
       "path": "/api/v1/support/queue/{ticket_id}/resolve",
       "handler": "api/support.py:343",
-      "call_site": "frontend/src/hooks/useApi.ts:670"
+      "call_site": "frontend/src/hooks/useApi.ts:704"
     },
     {
       "method": "POST",
       "path": "/api/v1/support/tickets",
       "handler": "api/support.py:189",
-      "call_site": "frontend/src/hooks/useApi.ts:675"
+      "call_site": "frontend/src/hooks/useApi.ts:709"
     },
     {
       "method": "POST",
       "path": "/api/v1/support/tickets/{ticket_id}/messages",
       "handler": "api/support.py:256",
-      "call_site": "frontend/src/hooks/useApi.ts:676"
+      "call_site": "frontend/src/hooks/useApi.ts:710"
     },
     {
       "method": "POST",
       "path": "/api/v1/teams",
       "handler": "teams/__init__.py:756",
-      "call_site": "frontend/src/hooks/useApi.ts:892"
+      "call_site": "frontend/src/hooks/useApi.ts:927"
     },
     {
       "method": "POST",
       "path": "/api/v1/teams/",
       "handler": "teams/__init__.py:756",
-      "call_site": "frontend/src/hooks/useApi.ts:893"
+      "call_site": "frontend/src/hooks/useApi.ts:928"
     },
     {
       "method": "POST",
       "path": "/api/v1/teams/{team_id}/members",
       "handler": "teams/__init__.py:888",
-      "call_site": "frontend/src/hooks/useApi.ts:893"
+      "call_site": "frontend/src/hooks/useApi.ts:928"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/ai-analysis",
-      "handler": "api/trading.py:4765",
+      "handler": "api/trading.py:4831",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:343"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/emergency-stop",
-      "handler": "api/trading.py:4004",
-      "call_site": "frontend/src/hooks/useApi.ts:545"
+      "handler": "api/trading.py:4070",
+      "call_site": "frontend/src/hooks/useApi.ts:579"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/orders",
-      "handler": "api/trading.py:1729",
+      "handler": "api/trading.py:1750",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:371"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/paper/start",
-      "handler": "api/trading.py:3952",
-      "call_site": "frontend/src/hooks/useApi.ts:570"
+      "handler": "api/trading.py:4018",
+      "call_site": "frontend/src/hooks/useApi.ts:604"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/paper/stop",
-      "handler": "api/trading.py:3982",
-      "call_site": "frontend/src/hooks/useApi.ts:571"
+      "handler": "api/trading.py:4048",
+      "call_site": "frontend/src/hooks/useApi.ts:605"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/position-size",
-      "handler": "api/trading.py:4464",
-      "call_site": "frontend/src/hooks/useApi.ts:1500"
+      "handler": "api/trading.py:4530",
+      "call_site": "frontend/src/hooks/useApi.ts:1535"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/positions/{position_id}/partial-close",
-      "handler": "api/trading.py:2659",
-      "call_site": "frontend/src/hooks/useApi.ts:526"
+      "handler": "api/trading.py:2725",
+      "call_site": "frontend/src/hooks/useApi.ts:552"
     },
     {
       "method": "POST",
       "path": "/api/v1/voice/stt",
       "handler": "api/voice.py:156",
-      "call_site": "frontend/src/hooks/useApi.ts:2097"
+      "call_site": "frontend/src/hooks/useApi.ts:2141"
     },
     {
       "method": "POST",
       "path": "/api/v1/voice/tts",
       "handler": "api/voice.py:111",
-      "call_site": "frontend/src/hooks/useApi.ts:2092"
+      "call_site": "frontend/src/hooks/useApi.ts:2136"
     },
     {
       "method": "POST",
       "path": "/api/v1/watchlist/{symbol}",
-      "handler": "api/watchlist.py:322",
-      "call_site": "frontend/src/hooks/useApi.ts:1659"
+      "handler": "api/watchlist.py:355",
+      "call_site": "frontend/src/hooks/useApi.ts:1703"
     },
     {
       "method": "POST",
       "path": "/api/v1/whitelabel/tenants",
       "handler": "api/whitelabel_admin.py:154",
-      "call_site": "frontend/src/hooks/useApi.ts:1159"
+      "call_site": "frontend/src/hooks/useApi.ts:1194"
     },
     {
       "method": "POST",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}/activate",
       "handler": "api/whitelabel_admin.py:255",
-      "call_site": "frontend/src/hooks/useApi.ts:1162"
+      "call_site": "frontend/src/hooks/useApi.ts:1197"
     },
     {
       "method": "POST",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}/api-key",
       "handler": "api/whitelabel_admin.py:364",
-      "call_site": "frontend/src/hooks/useApi.ts:1383"
+      "call_site": "frontend/src/hooks/useApi.ts:1418"
     },
     {
       "method": "POST",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}/features/{feature}",
       "handler": "api/whitelabel_admin.py:308",
-      "call_site": "frontend/src/hooks/useApi.ts:1381"
+      "call_site": "frontend/src/hooks/useApi.ts:1416"
     },
     {
       "method": "POST",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}/suspend",
       "handler": "api/whitelabel_admin.py:273",
-      "call_site": "frontend/src/hooks/useApi.ts:1161"
+      "call_site": "frontend/src/hooks/useApi.ts:1196"
     },
     {
       "method": "PUT",
       "path": "/api/v1/ai-notifications/policy",
       "handler": "api/ai_notifications.py:116",
-      "call_site": "frontend/src/hooks/useApi.ts:875"
+      "call_site": "frontend/src/hooks/useApi.ts:910"
     },
     {
       "method": "PUT",
       "path": "/api/v1/profiles/me",
       "handler": "api/profiles.py:438",
-      "call_site": "frontend/src/hooks/useApi.ts:1780"
+      "call_site": "frontend/src/hooks/useApi.ts:1824"
     },
     {
       "method": "PUT",
       "path": "/api/v1/replay/sessions/{session_id}/speed",
       "handler": "replay/router.py:136",
-      "call_site": "frontend/src/hooks/useApi.ts:1362"
+      "call_site": "frontend/src/hooks/useApi.ts:1397"
     },
     {
       "method": "PUT",
       "path": "/api/v1/superadmin/auto-healing/config",
       "handler": "api/superadmin/auto_healing.py:211",
-      "call_site": "frontend/src/hooks/useApi.ts:1236"
+      "call_site": "frontend/src/hooks/useApi.ts:1271"
     },
     {
       "method": "PUT",
       "path": "/api/v1/superadmin/financial/refund-policy",
       "handler": "api/superadmin/financial.py:191",
-      "call_site": "frontend/src/hooks/useApi.ts:1069"
+      "call_site": "frontend/src/hooks/useApi.ts:1104"
     },
     {
       "method": "PUT",
       "path": "/api/v1/superadmin/platform/config/full",
       "handler": "api/superadmin/platform.py:877",
-      "call_site": "frontend/src/hooks/useApi.ts:1032"
+      "call_site": "frontend/src/hooks/useApi.ts:1067"
     },
     {
       "method": "PUT",
       "path": "/api/v1/watchlist/order",
-      "handler": "api/watchlist.py:419",
-      "call_site": "frontend/src/hooks/useApi.ts:1662"
+      "handler": "api/watchlist.py:462",
+      "call_site": "frontend/src/hooks/useApi.ts:1706"
     }
   ],
   "mentioned_but_never_called_detail": [
@@ -2233,27 +2245,15 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/alerts/{alert_id}/pause",
-      "handler": "api/alerts.py:279",
-      "mention": "frontend/src/pages/PriceAlerts.tsx:10"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/alerts/{alert_id}/resume",
-      "handler": "api/alerts.py:293",
-      "mention": "frontend/src/pages/PriceAlerts.tsx:11"
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/auth/resend-verification",
       "handler": "auth/router.py:697",
-      "mention": "frontend/src/hooks/useApi.ts:156"
+      "mention": "frontend/src/hooks/useApi.ts:158"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/auth/activate-free-tier",
       "handler": "api/billing.py:651",
-      "mention": "frontend/src/hooks/useApi.ts:151"
+      "mention": "frontend/src/hooks/useApi.ts:153"
     },
     {
       "method": "POST",
@@ -2265,7 +2265,7 @@
       "method": "POST",
       "path": "/api/v1/journal/trades",
       "handler": "api/journal.py:303",
-      "mention": "frontend/src/hooks/useApi.ts:2139"
+      "mention": "frontend/src/generated/pageReads.ts:306"
     },
     {
       "method": "POST",
@@ -2277,7 +2277,7 @@
       "method": "POST",
       "path": "/api/v1/nocode/strategies",
       "handler": "nocode/router.py:106",
-      "mention": "frontend/src/hooks/useApi.ts:1400"
+      "mention": "frontend/src/hooks/useApi.ts:1435"
     },
     {
       "method": "POST",
@@ -2289,12 +2289,12 @@
       "method": "POST",
       "path": "/api/v1/superadmin/trading/interventions",
       "handler": "api/superadmin/trading_interventions.py:319",
-      "mention": "frontend/src/pages/StepUpAuthorization.tsx:399"
+      "mention": "frontend/src/generated/pageReads.ts:432"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/order",
-      "handler": "api/trading.py:1729",
+      "handler": "api/trading.py:1750",
       "mention": "frontend/src/test/security_fixes_api_contract.test.ts:8"
     }
   ],
@@ -2303,7 +2303,7 @@
       "method": "POST",
       "path": "/api/email/webhook",
       "handler": "core/email_webhook.py:68",
-      "mention": "frontend/src/hooks/useApi.ts:157",
+      "mention": "frontend/src/hooks/useApi.ts:159",
       "rule": "inbound provider webhook \u2014 the caller is the mail provider"
     },
     {
@@ -2410,7 +2410,7 @@
     {
       "method": "DELETE",
       "path": "/api/v1/trading/strategies/{strategy_id}",
-      "handler": "api/trading.py:4434",
+      "handler": "api/trading.py:4500",
       "mention": null
     },
     {
@@ -2944,25 +2944,25 @@
     {
       "method": "POST",
       "path": "/api/v1/portfolio/factor/attribute",
-      "handler": "api/portfolio.py:226",
+      "handler": "api/portfolio.py:240",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/portfolio/factor/var",
-      "handler": "api/portfolio.py:249",
+      "handler": "api/portfolio.py:263",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/portfolio/rebalancer/rebalance",
-      "handler": "api/portfolio.py:316",
+      "handler": "api/portfolio.py:330",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/portfolio/rebalancer/returns",
-      "handler": "api/portfolio.py:346",
+      "handler": "api/portfolio.py:360",
       "mention": null
     },
     {
@@ -3136,25 +3136,25 @@
     {
       "method": "POST",
       "path": "/api/v1/trading/positions/{position_id}/hedge",
-      "handler": "api/trading.py:2712",
+      "handler": "api/trading.py:2778",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies",
-      "handler": "api/trading.py:4396",
+      "handler": "api/trading.py:4462",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies/{strategy_id}/start",
-      "handler": "api/trading.py:4442",
+      "handler": "api/trading.py:4508",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies/{strategy_id}/stop",
-      "handler": "api/trading.py:4450",
+      "handler": "api/trading.py:4516",
       "mention": null
     },
     {

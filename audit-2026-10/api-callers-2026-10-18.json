@@ -1,0 +1,2648 @@
+{
+ "openapi": "http://127.0.0.1:8000/openapi.json",
+ "source": "frontend/src",
+ "totals": {
+  "routes": 1274,
+  "called": 831,
+  "mentioned_only": 4,
+  "silent": 439,
+  "write_routes": 544,
+  "silent_write_routes": 179
+ },
+ "silent": [
+  {
+   "method": "GET",
+   "route": "/accounts/sub-accounts/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/accounts/sub-accounts/{}/transfer",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/activity",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/broadcast",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/feature-flags",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/feature-flags/{}/disable",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/feature-flags/{}/enable",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/feature-flags/{}/override",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/logs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/maintenance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/maintenance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/monitoring",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/resume",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/risk-settings",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/settings-data",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/settings-data",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/settings-page",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/strategies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/system-info",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/system-metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/admin/users/{}/impersonate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/admin/users/{}/trades",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ai/signals",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/alerts/active",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/alerts/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/analysis/correlation",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/analysis/cot",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/auth/2fa/confirm",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/auth/2fa/disable",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/auth/2fa/setup",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/auth/csrf-token",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/auth/logout-all",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/auth/resend-verification",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/auth/verify-email",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/backtesting/reconciled/investigation",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/backtesting/reconciled/investigation/refresh",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/backtesting/shared/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/backtesting/{}/monte-carlo",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/backtesting/{}/monte-carlo",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/backtesting/{}/report.pdf",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/backtesting/{}/share",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/billing/affiliate/generate-link",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/billing/auth/activate-free-tier",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/billing/payments/flutterwave/verify",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/billing/stripe/payment-intent",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/billing/webhook/stripe",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/brain/analyze",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/brain/chat",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/brain/chat/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/brain/insights",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/brain/market-analysis",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/brain/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/broker/paper-clock",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/broker/stamp-oanda",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/calendar/events",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/calendar/fomc/regime",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/calendar/fomc/regime",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/calendar/fomc/regime",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/chaos/mutation/results",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/chaos/mutation/run",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/chaos/results",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/chaos/run",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/chaos/scenario/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/chaos/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/chat/stream",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/control-plane/configuration/apply",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/control-plane/startup/restart",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/control-plane/versions",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/control-plane/{}/health",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/copy-trading/copies/{}/pause",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/copy-trading/copies/{}/performance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/copy-trading/copies/{}/resume",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PATCH",
+   "route": "/copy-trading/copies/{}/risk",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/copy-trading/copies/{}/stop",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/copy-trading/masters",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/copy-trading/my-copies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/copy-trading/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/custom-indicators",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/custom-indicators",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/custom-indicators/builtin",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/custom-indicators/calculate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/custom-indicators/preview",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/custom-indicators/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PUT",
+   "route": "/custom-indicators/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PATCH",
+   "route": "/custom-indicators/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/custom-indicators/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/custom-indicators/{}/apply",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/custom-indicators/{}/deploy",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/custom-indicators/{}/test",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dashboard/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dashboard/{}/bias",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dashboard/{}/complete",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dashboard/{}/levels",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/data-layer/ml-features",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/decision/reset",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/decision/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/decision/tick",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/docs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dom",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dom/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dom/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dom/{}/analysis",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dom/{}/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dom/{}/imbalance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/dom/{}/visualization",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/evidence/panels",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/evidence/panels/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/explain/signal/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/explainability/counterfactual",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/explainability/explain",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/explainability/explanation/{}/chart",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/explainability/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/explainability/model/{}/performance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/feed/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/geospatial/layers/budget",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/components",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/deep",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/ready",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/startup",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/hyperopt/metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/hyperopt/run",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/hyperopt/status/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/hyperopt/strategies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/journal",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/kill-switch/activate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/kill-switch/deactivate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/kyc/upload",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/market-data/live",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/marketplace/items",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ml/ab-tests",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/ml/ab-tests",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/ml/ab-tests/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/ml/ab-tests/{}/result",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ml/anomaly/config",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/ml/anomaly/fit",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/ml/anomaly/flag",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ml/anomaly/report/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/ml/anomaly/reset",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/ml/anomaly/retrain",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/ml/anomaly/score",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ml/explain/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ml/model-card",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ml/model-drift",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ml/training-jobs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/ml/training-jobs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/ml/training-jobs/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/notification-prefs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PATCH",
+   "route": "/mobile/notification-prefs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/push-status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/register-push",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/mobile/register-push",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/test-push",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/activate-code",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/affiliate/referral",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/analytics/dashboard",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/analytics/growth",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/analytics/report",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/analytics/revenue",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/enterprise/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/license/validate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/marketplace/creators/stripe-account",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/marketplace/creators/{}/balance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/marketplace/creators/{}/payouts",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/marketplace/creators/{}/transactions",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/marketplace/payouts/process",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/marketplace/platform/revenue",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/marketplace/review",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/marketplace/sales",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/marketplace/submissions/creator/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/marketplace/submissions/pending",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/marketplace/submissions/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/marketplace/submissions/{}/approve",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/marketplace/submissions/{}/reject",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/marketplace/submit",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/partner/signup",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/partner/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/pricing",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/pricing/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/subscribe",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/subscription/{}/cancel",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/subscription/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/subscription/{}/limits",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/monetization/validate-code/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/webhook/stripe",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/monetization/white-label/create",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/news/sentiment",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nocode/blocks",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nocode/indicators",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nocode/strategies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nocode/strategies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nocode/strategies/from-template/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nocode/strategies/parse",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nocode/strategies/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PATCH",
+   "route": "/nocode/strategies/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/nocode/strategies/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nocode/strategies/{}/backtest",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nocode/strategies/{}/compile",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nocode/strategies/{}/export",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear-strategy/agent/start",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear-strategy/agent/stop",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/analyze",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear-strategy/analyze/force",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/backtest",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/cone",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/features",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/nuclear-strategy/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/regime",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/signal",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear-strategy/stream/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear/event",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear/hedge/activate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear/hedge/deactivate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear/kill_switch/activate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear/kill_switch/deactivate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear/resume",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/nuclear/set_risk",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear/snapshot",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/nuclear/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orderflow/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orderflow/{}/analysis",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orderflow/{}/delta",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orderflow/{}/footprint",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orderflow/{}/levels",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orderflow/{}/profile",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orders/advanced/active",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orders/advanced/health",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/orders/advanced/oco",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/orders/advanced/stop-limit",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/orders/advanced/trailing-stop",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/orders/advanced/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/orders/advanced/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/payments/crypto/status/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/payments/webhook",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/performance/metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/performance/weekly-report/generate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/allocator/correlation",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/allocator/pods",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/allocator/pods/register",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/allocator/pods/return",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/allocator/pods/update-metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PUT",
+   "route": "/portfolio/allocator/pods/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/allocator/recompute",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/allocator/registry",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/allocator/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/allocator/weights",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/factor/attribute",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/factor/exposures",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/factor/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/factor/var",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/rebalancer/rebalance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/portfolio/rebalancer/returns",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/rebalancer/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/rebalancer/weights",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/risk/factor-report",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/tick-feed/execution",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/tick-feed/last-tick",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/portfolio/tick-feed/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/profiles/avatar/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/prop-firm/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/replay/regimes",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PUT",
+   "route": "/replay/sessions/{}/speed",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/replay/sessions/{}/summary",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/replay/stress",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/replay/stress/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/research/notebooks/from-template/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/research/notebooks/{}/cells",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/research/notebooks/{}/cells/{}/execute",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/research/notebooks/{}/execute",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/research/notebooks/{}/export",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/risk/metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/safe-platform/diagnostics/runs/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/saved-views/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/scanner/criteria",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/scanner/criteria",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/scanner/criteria",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/scanner/opportunities",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/scanner/opportunities/top",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/scanner/results",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/scanner/results/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/scanner/scan",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/scanner/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/scanner/symbols",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/scanner/symbols",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/security/av/reconnect-clamd",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/security/heal/claude-queue",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/security/heal/claude-queue",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/security/heal/code-analysis/issues",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/security/heal/code-analysis/now",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/security/heal/diagnostics/now",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/security/heal/diagnostics/remediation-log",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/security/heal/diagnostics/report",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/security/heal/full-status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/security/heal/log-analysis/issues",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/security/heal/log-analysis/now",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/security/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/settings/preferences",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/social/copy/active",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/social/copy/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/social/copy/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/status/paper-trading",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/status/paper-trading/gate/fill",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/strategies/dynamic/activate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/strategies/dynamic/active",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/strategies/dynamic/deactivate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/strategies/dynamic/health",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/strategies/dynamic/list",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/strategies/dynamic/register",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/strategies/dynamic/versions",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/strategies/dynamic/{}/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/stream/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/stream/{}/bars/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/stream/{}/ticks",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/alerting/channels",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/alerting/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/alerting/rules/{}/test",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/auto-healing/audit-log",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/financial/fee-config",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PATCH",
+   "route": "/superadmin/financial/fee-config",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/financial/payouts",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/financial/wallets",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/ml/ab-tests",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/ml/drift",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/ml/explainability",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/ml/training-jobs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/rate-limits",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/rate-limits",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PATCH",
+   "route": "/superadmin/rate-limits/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/superadmin/rate-limits/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/rate-limits/{}/reset",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/reporting/reports",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/reporting/reports/generate",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/superadmin/reporting/reports/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/reporting/reports/{}/download",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/reporting/templates",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/security-infra/api-keys",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/security-infra/api-keys/{}/revoke",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/security-infra/certificates",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/security-infra/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/security-infra/waf/rules",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/security-infra/waf/rules",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/step-up/emulation/measurement",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/system-health/backups",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/system-health/backups/trigger",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/system-health/dependencies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/system-health/jobs",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/system-health/jobs/{}/run",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/system-health/resources",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/system-health/services",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/system/resources",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/trading/accounts",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/trading/accounts/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/trading/interventions/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/trading/interventions/{}/approve",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/trading/positions",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/system/health",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/teams/invitations/accept",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/teams/{}/activity",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/teams/{}/invite",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/teams/{}/members/{}/permissions",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PUT",
+   "route": "/teams/{}/members/{}/role",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/timesales/stats",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/timesales/{}/aggressor",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/timesales/{}/histogram",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/timesales/{}/large",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/timesales/{}/recent",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/timesales/{}/statistics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/timesales/{}/velocity",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/tracing/config",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/tracing/spans",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/tracing/test",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trades",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/balance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/depth/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/history",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/trading/positions/{}/hedge",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/risk-metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/strategies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/trading/strategies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/strategies/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "DELETE",
+   "route": "/trading/strategies/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/trading/strategies/{}/start",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/trading/strategies/{}/stop",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/stress-test",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/symbol/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/symbols/search",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/trading/trades/export",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/audit",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/best-execution",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/transparency/executions",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/latency/trend",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/orders/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/report",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/slippage",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/slippage/distribution",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/statement",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/summary",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/transparency/venues",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "PUT",
+   "route": "/watchlist/order",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/webhooks/tradingview",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/detailed",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/invariants",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/ledger",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/health/ready",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/hyperopt/metrics",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/hyperopt/run",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/hyperopt/status/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/hyperopt/strategies",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/kyc/applicants",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/kyc/applicants/{}/status",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/kyc/sanctions/screen",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/kyc/webhooks/onfido",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/kyc/webhooks/sumsub",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/api/v2/account",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/api/v2/auth/login",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/api/v2/auth/refresh",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/api/v2/auth/register",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/api/v2/news",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/api/v2/notifications/preferences",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/api/v2/notifications/preferences",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/api/v2/orders",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/api/v2/performance",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/api/v2/quotes/{}",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/api/v2/trades",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/mobile/api/v2/trades/{}/close",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/mobile/health",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/paper-trading",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/stream",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/ai-operations/permissions",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/ai-operations/permissions/review",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "POST",
+   "route": "/superadmin/ai-operations/recovery/assess",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/superadmin/ai-operations/recovery/latest",
+   "callers": [],
+   "mentioned": false
+  },
+  {
+   "method": "GET",
+   "route": "/ws/live/stats",
+   "callers": [],
+   "mentioned": false
+  }
+ ]
+}

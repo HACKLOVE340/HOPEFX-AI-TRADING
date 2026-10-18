@@ -4503,3 +4503,64 @@ unnamed new-tab link is undeclared, an already-pressed chip is not dead). Target
 touching every changed page: **186 passed across 10 files**. tsc and eslint clean; `npm run build`
 rc=0. Ratchets: sizes **1222/95**, colours **424/73**; correction register regenerated — 105
 findings · OPEN 2 · PARTIAL 6 · FIXED 92.
+
+### 0.77 2026-10-18 checkpoint (sixty-seventh) — three hubs became workspaces, and the API surface has a census
+
+**F-41 is re-measured on today's build, with the same instrument and the same 96 routes.** The page
+audit's floors were last read on 2026-10-12, before the board programme:
+
+| Floor | 2026-10-12 | 2026-10-18 |
+|---|---|---|
+| F1 no live data surface | 26 | **5** |
+| F2 fewer than 2 headings | 8 | **5** |
+| F3 fewer than 3 in-page controls | 27 | **1** |
+| F5 no state marker captured | 62 | **11** |
+| **score ≤2 of 4** | **37** | **4** |
+
+81 of 96 routes now score 4/4 (was 17). The four pages still at ≤2/4 are the by-nature set —
+`/forgot-password`, `/reset-password`, `/terms`, `/risk-disclosure` — and the remaining F1/F2/F3
+misses are the auth forms, the legal pages, the 404 and `/ai-assistant`, whose live content is the
+transcript. That set is now named with a reason, the way F-79 names its headless webhooks, instead of
+being silently excluded.
+
+**The last index-shaped pages were three hubs.** `/ai`, `/community` and `/account` rendered
+`<Hub />` — a grid of described cards and *one* button, which is the "where to next" shape the owner
+rejected and F-41 measured (F3 = 1, no live surface). Each now carries the same board every
+operational page carries, built from the reads its own children make:
+
+* `/ai` — `/api/brain/status`, `/api/ai/signals`;
+* `/community` — `/api/leaderboard`, `/api/copy-trading/status`;
+* `/account` — `/api/profiles/me`, `/api/auth/sessions`, `/api/2fa/status`, `/api/billing/subscription`.
+
+The cards stay below (Directive C). In isolation all three score **4/4**, and the drill census over
+them reads **0 dead, 0 undeclared of 15 clicks**. `/ai-chart` also gained the panel heading its chart
+never had — its only heading had been the footer's "where to next".
+
+**The board now says which state it is in.** The header printed `2/3 answered` and nothing else, so
+the page audit could not see a state marker even when one of the reads had failed. It now reads
+`2/3 answered · 1 refused · 1 not read yet`, or `all answered`, and the probe's vocabulary was
+extended to the words the component actually uses — the sentence is the component's, not written for
+the probe. Eleven routes still miss F5; they use the older single-purpose workspaces
+(`/dashboard`, `/home`, `/analytics`, `/operations`, `/ai-chart`, `/ai-charts`, `/settings`), which
+do not yet state their read state. That is the remaining item in F-41.
+
+**The API surface now has a census of its own** (F-36, F-79). `audit-2026-10/api-callers.py` joins the
+live `/openapi.json` against every request call in `frontend/src`:
+
+* **1 274 operations** over 1 153 paths; **831 called (65.2 %)**, 4 mention-only, **439 silent**
+  (34.5 % — down from the 43 % F-36 records);
+* **544 write operations**, 361 called, **179 silent**.
+
+The older write-only instrument was re-run too: **527 write routes, 371 called, 10 mention-only,
+4 headless by rule, 142 unreferenced anywhere** — against the 177 F-79 recorded. Its self-test still
+resolves a known-referenced route and still refuses a fabricated path. Neither finding closes: a
+third of the documented surface still has no screen.
+
+**Tests.** API-caller matcher **6/6** (`test_the_api_caller_census_joins_both_sides.py`); drill-down
+census **13/13**; full frontend suite **330 files / 4 863 passed / 27 skipped**; `npm run build` rc=0;
+tsc and eslint clean. Python suites need the environment loaded (`set -a; . .env; set +a`) — without
+it `SECURITY_JWT_SECRET` is unset and four GraphQL token tests fail for that reason alone, not on
+code.
+
+**Artifacts refreshed:** `anatomy/superadmin.json` (96 routes), `depth/per-page.tsv`,
+`depth/SUMMARY.md`, `api/callers-2026-10-18.json`, `source/write-route-reachability.json`.

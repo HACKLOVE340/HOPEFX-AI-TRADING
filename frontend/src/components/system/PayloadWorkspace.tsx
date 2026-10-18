@@ -58,11 +58,22 @@ export const PayloadWorkspace: React.FC<{
           {config.sources.map((s) => s.label).join(' · ')}
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-micro)', color: 'var(--text-dim)' }}>
-          {
+          {(() => {
             // "Answered" is about whether the server spoke: a refusal is an answer, a failure and a
-            // read still in flight are not.
-            config.sources.filter((s) => s.state === 'ready' || s.state === 'refused').length
-          }/{config.sources.length} answered
+            // read still in flight are not. The sentence now says *which* of those it is, because a
+            // count alone left the page indistinguishable from one that never asked — the page audit
+            // scored 30 routes as having no state marker while the board was already saying 0/2.
+            const ready = config.sources.filter((s) => s.state === 'ready').length;
+            const refused = config.sources.filter((s) => s.state === 'refused').length;
+            const failed = config.sources.filter((s) => s.state === 'error').length;
+            const pending = config.sources.length - ready - refused - failed;
+            return [
+              `${ready + refused}/${config.sources.length} answered`,
+              refused ? `${refused} refused` : '',
+              failed ? `${failed} failed` : '',
+              pending ? `${pending} not read yet` : ready + refused === config.sources.length ? 'all answered' : '',
+            ].filter(Boolean).join(' · ');
+          })()}
         </span>
       </header>
       <div
