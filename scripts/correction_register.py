@@ -66,6 +66,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -2969,7 +2970,14 @@ def _model_path(name: str) -> Path:
 
 
 def _model_training_time(path: Path) -> tuple[float | None, str]:
-    """Read the sha-bound model timestamp without importing the ML runtime."""
+    """When the selected model was trained, and why if that is unknown.
+
+    Mirrors ``ml.inference_engine._model_training_time``, which the engine uses
+    for its own staleness check. Only the registry's selected active or
+    authoritative entry is eligible. Matching historical entries are not:
+    taking the earliest of them measured an 86-day disagreement that the
+    engine never sees, and nothing else in the platform reads it.
+    """
     registry_path = _model_path("registry.json")
     if not registry_path.exists():
         return None, f"no provenance registry at {registry_path}"
@@ -2991,29 +2999,24 @@ def _model_training_time(path: Path) -> tuple[float | None, str]:
     except OSError as exc:
         return None, f"the model artifact could not be read ({exc})"
 
-    stamps: list[float] = []
-    matched = False
-    for entry in versions.values():
-        if not isinstance(entry, dict) or entry.get("sha256") != artifact_sha:
+    selected = registry.get("authoritative_version") or registry.get("active_version")
+    entry = versions.get(selected) if isinstance(selected, str) else None
+    if not isinstance(entry, dict):
+        return None, "the provenance registry selects no active or authoritative version"
+    if entry.get("sha256") != artifact_sha:
+        return None, f"the selected registry entry does not match this artifact's sha256 {artifact_sha[:12]}…"
+    for field_name in ("trained_at", "registered_at"):
+        raw = entry.get(field_name)
+        if not isinstance(raw, str) or not raw.strip():
             continue
-        matched = True
-        for field_name in ("trained_at", "registered_at"):
-            raw = entry.get(field_name)
-            if not isinstance(raw, str) or not raw.strip():
-                continue
-            try:
-                parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
-            except (TypeError, ValueError):
-                continue
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
-            stamps.append(parsed.timestamp())
-            break
-    if not matched:
-        return None, f"no registry entry matches this artifact's sha256 {artifact_sha[:12]}…"
-    if not stamps:
-        return None, "the matching registry entry records no usable trained_at/registered_at"
-    return min(stamps), ""
+        try:
+            parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp(), ""
+    return None, "the selected registry entry records no usable trained_at/registered_at"
 
 
 def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
@@ -3045,7 +3048,9 @@ def _p_meta_registry_agree() -> tuple[str, str]:
         meta, why = _model_metadata(_model_path("advanced_oos_meta.json"))
         if meta is None:
             return UNVERIFIED, f"could not compare the two records ({why})"
-        raw = meta.get("validated_at") or meta.get("trained_at")
+        # trained_at only. validated_at is when the model was checked, not when it
+        # was trained, and reading it first is the defect this probe exists to catch.
+        raw = meta.get("trained_at")
         if not raw:
             return UNVERIFIED, "the meta file states no trained_at timestamp — validation time is not training evidence"
         try:

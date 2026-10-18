@@ -80,7 +80,10 @@ def test_consequential_tool_is_refused_before_handler_when_audit_sink_is_down() 
 
     assert calls == [], "a consequential tool ran without durable audit acknowledgement"
     assert audit.sink_health()["state"] == "unhealthy"
-    assert bus.audit()[-1]["allowed"] is True
+    # The dispatch did not happen, so the ring must not record it as allowed.
+    # The refusal itself stays visible, labelled with why it was refused.
+    assert bus.audit()[-1]["allowed"] is False
+    assert "audit_not_durable" in bus.audit()[-1]["reason_codes"]
 
 
 def test_read_only_tool_keeps_explicit_low_impact_best_effort_on_sink_outage() -> None:

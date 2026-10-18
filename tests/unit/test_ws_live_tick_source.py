@@ -70,24 +70,35 @@ class TestFeedSourceLabel:
         assert ws_live._feed_source_label() == "simulated"
 
 
+class _Quote:
+    """The shape _make_tick reads from the canonical quote service."""
+
+    timestamp = 1791476000.0
+    mid = 1.1
+    paper_only = False
+
+    def to_dict(self):
+        return {"bid": 1.0999, "ask": 1.1001, "mid": 1.1}
+
+
 class TestMakeTickCarriesSource:
     def test_poll_tick_is_labelled_simulated(self, _clean_state, monkeypatch):
         ws_live, singleton = _clean_state
         singleton.price_engine = _FakeEngine(simulated=True)
-        monkeypatch.setattr(ws_live, "_get_live_price", lambda symbol: 3300.0)
+        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: _Quote())
 
-        tick = ws_live._make_tick("XAUUSD")
+        tick = ws_live._make_tick("EUR/USD")
 
         assert tick is not None
-        assert tick["data"]["mid"] == 3300.0
+        assert tick["data"]["mid"] == 1.1
         assert tick["data"]["source"] == "simulated"
 
     def test_poll_tick_from_a_live_feed_has_no_source_field(self, _clean_state, monkeypatch):
         ws_live, singleton = _clean_state
         singleton.price_engine = _FakeEngine(simulated=False)
-        monkeypatch.setattr(ws_live, "_get_live_price", lambda symbol: 3300.0)
+        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: _Quote())
 
-        tick = ws_live._make_tick("XAUUSD")
+        tick = ws_live._make_tick("EUR/USD")
 
         assert tick is not None
         assert "source" not in tick["data"]
@@ -116,10 +127,10 @@ class TestEventbusTickCarriesSource:
             async def one_shot(*channels):
                 yield {
                     "type": "tick",
-                    "symbol": "XAUUSD",
-                    "bid": 3300.0,
-                    "ask": 3300.3,
-                    "mid": 3300.15,
+                    "symbol": "EURUSD",
+                    "bid": 1.0999,
+                    "ask": 1.1001,
+                    "mid": 1.1,
                     "timestamp": 1791476000.0,
                     "source": "simulated",
                 }
@@ -139,4 +150,4 @@ class TestEventbusTickCarriesSource:
         assert msgs, "the tick must be broadcast"
         assert msgs[0]["type"] == "price_tick"
         assert msgs[0]["data"]["source"] == "simulated"
-        assert msgs[0]["data"]["mid"] == 3300.15
+        assert msgs[0]["data"]["mid"] == pytest.approx(1.1)

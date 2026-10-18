@@ -60,6 +60,23 @@ def _viewer(user: TokenPayload = Depends(require_role(_VIEWER_ROLE))) -> TokenPa
     return user
 
 
+#: The AI Hub is Super Admin only (owner decision, 2026-10-18; docs/ai/AI_HUB_DECISIONS.md D5).
+_HUB_ROLE = "superadmin"
+
+
+def _hub_operator(user: TokenPayload = Depends(require_role(_HUB_ROLE))) -> TokenPayload:
+    """Refuse everyone who is not the Super Admin, on the server.
+
+    `require_role` is rank-based and Super Admin is the top rank, so it admits
+    only that role. The exact-match check is a second line: it is what keeps a
+    future role inserted between admin and superadmin from inheriting the Hub
+    by rank alone. The UI hiding the Hub is never the control.
+    """
+    if user.role != _HUB_ROLE:
+        raise HTTPException(status_code=403, detail="The AI Hub is available to the Super Admin only.")
+    return user
+
+
 def _is_superadmin(user: TokenPayload) -> bool:
     """Exact match, not rank.
 
@@ -491,7 +508,7 @@ async def ai_core_capability_readiness(_: TokenPayload = Depends(_viewer)) -> di
 
 
 @router.get("/capabilities/app")
-async def ai_core_app_surface(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def ai_core_app_surface(_: TokenPayload = Depends(_hub_operator)) -> dict[str, Any]:
     """What the PLATFORM can do, derived from the running route table.
 
     The AI Hub specification asks (§4, §31) for the application to be a set of
@@ -565,7 +582,7 @@ async def ai_core_summary(user: TokenPayload = Depends(_viewer)) -> dict[str, An
 
 
 @router.get("/telemetry")
-async def ai_core_telemetry(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def ai_core_telemetry(_: TokenPayload = Depends(_hub_operator)) -> dict[str, Any]:
     """§22. What the platform can actually measure about itself, and what it cannot.
 
     The rule this endpoint exists to hold: **an unmeasured metric is absent,

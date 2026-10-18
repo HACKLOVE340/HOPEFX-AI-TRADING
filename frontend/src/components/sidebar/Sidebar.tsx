@@ -460,6 +460,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         group: h.group,
         plan: h.plan,
         adminOnly: h.adminOnly,
+        superAdminOnly: h.superAdminOnly,
       })),
     ],
     [],

@@ -622,7 +622,7 @@ export const useStore = create<AppStore>()(
 export const selectToken              = (s: AppStore) => s.token;
 export const selectUser               = (s: AppStore) => s.user;
 export const selectIsAuth             = (s: AppStore) => s.isAuthenticated;
-export const selectPrice              = (symbol: string) => (s: AppStore) => s.prices[symbol];
+export const selectPrice              = (symbol: string) => (s: AppStore) => s.prices?.[symbol];
 export const selectPriceHistory       = (symbol: string) => (s: AppStore) => s.priceHistory[symbol] ?? [];
 export const selectPositions          = (s: AppStore) => s.positions;
 export const selectSignals            = (s: AppStore) => s.signals;
@@ -676,7 +676,9 @@ export const selectKillSwitch         = (s: AppStore): boolean =>
  */
 export const selectFeedLive           = (s: AppStore): boolean =>
   s.wsStatus === 'connected' && !s.feedStale && s.lastDataAt != null
-  && s.prices['XAU/USD']?.paper_only !== true;
+  // A selector must not throw on a partial state: a missing price map means no
+  // paper-only flag has been seen, so it does not make the feed non-live.
+  && s.prices?.['XAU/USD']?.paper_only !== true;
 
 // Derived from the macro slice — true when a high-impact event blackout is active.
 // Used by OrderEntryForm to disable order submission with a clear UI message.

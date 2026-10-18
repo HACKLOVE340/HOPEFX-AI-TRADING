@@ -21,6 +21,11 @@ This decision changes terminology and ownership descriptions only. Existing
 routes, authentication, authorization, and permissions remain unchanged; no AI
 component receives a new ability to approve, execute, or grant access.
 
+> **Note, 2026-10-18 — partly superseded by D5.** The sentence "AI Assistant is
+> one conversational interface presented through the Hub" no longer describes
+> access. The AI Hub is open to the Super Admin alone, and the AI Assistant is a
+> trader and user surface at `/ai-assistant`. The terminology above stands.
+
 ## D1 — The five capabilities §3 says exist but do not
 
 **Decided: build them. There is no second prototype to merge.**
@@ -508,3 +513,57 @@ that something other than the code under test can also satisfy.** I3's pointer
 tests fired an event first; I4's concurrency test never reached the race; I5's
 consent test was satisfied by the next branch; I6's queried a shared DOM. None
 was found by reading.
+
+---
+
+## D5 — The AI Hub is the Super Admin's alone
+
+**Decided by the user on 2026-10-18 and approved as the first milestone.**
+
+Before this decision, `/ai` required only a logged-in session, and the presence
+overlay mounted and polled the AI endpoints for every authenticated user. The
+Hub reads `/api/ai-core/capabilities/app` and `/api/ai-core/telemetry`, which
+were admin-readable. The audit (`docs/audit/MASTER_REPOSITORY_TRUTH_AUDIT_COMPLETE_2026-10-18.md`)
+treats this as a boundary defect, not a presentation choice.
+
+**What changed.**
+
+- Server: `api/ai_core.py` `_hub_operator` requires the exact role `superadmin`,
+  and is applied to `/capabilities/app` and `/telemetry`. Admin and trader get
+  403. The rank dependency alone is not used, because `require_role` is rank-based
+  and an admin outranks the trader.
+- UI: `/ai` is `superAdminOnly`. The presence overlay mounts only for
+  `isSuperAdmin(hubUser.role)`, and its effects are gated, so a summon cannot
+  speak for another role. The AI Core Presence tab and its default are gated the
+  same way. The AI Hub hub item is `superAdminOnly` in `navConfig.ts` and
+  `Sidebar.tsx`.
+- Navigation: `/ai-core` moves to `operations`; the seven trader AI pages move to
+  `analytics`; `/ai-assistant` becomes top-level, because it is a trader surface.
+- Copy: the trader-facing assistant no longer says "AI Hub"; the assistant's
+  system prompt in `brain/llm_agent.py` no longer presents itself as the Hub and
+  tells the model never to direct a user to it. The prompt wording changed, so
+  the assistant's phrasing may shift. That is intended.
+
+**What was decided against.**
+
+- *Two-factor on the Hub endpoints.* `require_superadmin_2fa` exists in
+  `api/superadmin/_shared` but is not applied here. The owner did not ask for it
+  in this milestone. It is deferred and listed as open in
+  `docs/ai/MASTER_OUTSTANDING.md`, so it is not silently assumed.
+- *Hiding the route's existence from others.* `SuperAdminGuard` still shows
+  "SUPERADMIN ONLY / Access denied", which discloses that the page exists. Audit
+  §4.4 asks for less disclosure. That is a separate change and stays open.
+- *Redesigning the Hub for traders.* Not in scope. Any trader-facing AI page
+  needs `flow-prototype` approval first.
+
+**Verified by.** `tests/unit/test_ai_hub_is_superadmin_only.py` and
+`frontend/src/test/ai_hub_is_superadmin_only.test.tsx`, both registered in
+`docs/GATE_EVIDENCE.toml`. Each guard was reverted in a scratch copy and the
+tests were confirmed to fail.
+
+## Owner decisions, 2026-10-18
+
+- **Decision 1, approval-store design: approved as built.** The policy engine takes an explicitly injected durable store and fails closed when none is supplied. There is no silent default.
+- **Decision 3, revocation with Redis down: fail closed for every role.** A revoked token is never accepted during a Redis outage. Users are signed out during the outage. This is the chosen policy, not an open question.
+- **Decision 4, AIChart size ratchet: map the literal sizes to spacing tokens.** The 22-entry baseline stays. The gate must pass on the token change, not by raising the baseline.
+- **Decision 5, Super Admin 2FA: owner is enrolled. Scope is the existing Super Admin routes (`api/superadmin/*`, about 170 routes that share `_require_superadmin`); the AI Hub endpoints are excluded.** Status: the scope is decided but enforcement is NOT in this change. The code still uses role-only `_require_superadmin` on those routes. Enforcement needs the test tokens and the login flow updated first, so it is tracked as an open item in `docs/ai/MASTER_OUTSTANDING.md`.

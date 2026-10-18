@@ -4,8 +4,8 @@
   {
    "id": "ai",
    "path": "/ai",
-   "label": "AI",
-   "description": "Every model-facing surface: the assistant, the chart bot, strategy generation, pattern detection and the control plane."
+   "label": "AI Hub",
+   "description": "The AI control plane, for the Super Admin alone: the presence, and the platform-wide view of what the AI can see and do."
   },
   {
    "id": "analytics",
@@ -91,7 +91,7 @@
    "path": "/ai-assistant",
    "label": "AI Assistant",
    "group": "core",
-   "hub": "ai",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Ask about the book, a position, or a signal in plain language."
@@ -127,7 +127,7 @@
    "path": "/ai-chart",
    "label": "AI Chart Bot",
    "group": "trading",
-   "hub": "ai",
+   "hub": "analytics",
    "plan": "professional",
    "access": "user",
    "description": "The model annotates the chart: levels it sees, and why."
@@ -136,7 +136,7 @@
    "path": "/ai-chart-dashboard",
    "label": "AI Chart Dashboard",
    "group": "trading",
-   "hub": "ai",
+   "hub": "analytics",
    "plan": "professional",
    "access": "user",
    "description": "Every annotated chart at once, across timeframes."
@@ -154,7 +154,7 @@
    "path": "/nuclear",
    "label": "Nuclear AI",
    "group": "trading",
-   "hub": "ai",
+   "hub": "analytics",
    "plan": "professional",
    "access": "user",
    "description": "The high-conviction engine and what it is currently refusing."
@@ -208,7 +208,7 @@
    "path": "/strategy-builder",
    "label": "Strategy Builder",
    "group": "tools",
-   "hub": "ai",
+   "hub": "analytics",
    "plan": "professional",
    "access": "user",
    "description": "Compose entry, exit and sizing rules without writing code."
@@ -217,7 +217,7 @@
    "path": "/intelligence",
    "label": "AI Intelligence",
    "group": "analytics",
-   "hub": "ai",
+   "hub": "analytics",
    "plan": "professional",
    "access": "user",
    "description": "Regime, sentiment and flow read together rather than separately."
@@ -262,7 +262,7 @@
    "path": "/ai-strategy",
    "label": "AI Strategy",
    "group": "analytics",
-   "hub": "ai",
+   "hub": "analytics",
    "plan": "professional",
    "access": "user",
    "description": "Generate a strategy from a description, then see it backtested."
@@ -289,7 +289,7 @@
    "path": "/pattern-detector",
    "label": "Pattern Detector",
    "group": "analytics",
-   "hub": "ai",
+   "hub": "analytics",
    "plan": "professional",
    "access": "user",
    "description": "Recurring formations the model has found in this instrument."
@@ -559,7 +559,7 @@
    "path": "/ai-core",
    "label": "AI Core",
    "group": "admin",
-   "hub": "ai",
+   "hub": "operations",
    "plan": "",
    "access": "admin",
    "description": "Which model answered, what it cost, and what was refused."

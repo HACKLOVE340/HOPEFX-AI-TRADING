@@ -213,22 +213,24 @@ def test_capabilities_tell_the_ui_what_this_role_may_do() -> None:
 
 
 def test_app_surface_returns_versioned_sanitized_entries_to_authorized_callers() -> None:
-    response = _client("admin").get("/api/ai-core/capabilities/app")
+    # The AI Hub is Super Admin only (2026-10-18). This surface is the Hub's
+    # input, so the Super Admin is the only caller it admits; admins are refused
+    # here too. tests/unit/test_ai_hub_is_superadmin_only.py holds the full matrix.
+    response = _client("superadmin", sub="owner").get("/api/ai-core/capabilities/app")
     assert response.status_code == 200
     body = response.json()
 
     assert body["version"] == 1
     assert isinstance(body["capabilities"], list) and body["capabilities"]
     assert body["visible"] == len(body["capabilities"])
-    assert {"method", "path", "mode", "area", "summary", "auth", "tool", "invokable"} == set(
-        body["capabilities"][0]
-    )
+    assert {"method", "path", "mode", "area", "summary", "auth", "tool", "invokable"} == set(body["capabilities"][0])
     assert "schema" not in body and "parameters" not in body
     assert "api_key" not in response.text.lower()
     assert "secret_key" not in response.text.lower()
 
-    # The endpoint remains admin-gated; adding entries must not widen its role.
+    # Refused below Super Admin; adding entries must not widen its role.
     assert _client("trader").get("/api/ai-core/capabilities/app").status_code == 403
+    assert _client("admin").get("/api/ai-core/capabilities/app").status_code == 403
 
 
 def test_the_chain_panel_reports_the_resolved_chain_and_reachability(monkeypatch) -> None:

@@ -649,7 +649,19 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/research/QUANT_VALIDATION_RESEARCH_2026-10-09.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md"
 tier = "T3"
 owner = "hacklove340"
 state = "draft"

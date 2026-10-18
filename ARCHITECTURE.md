@@ -19,15 +19,16 @@ does not change routes, authentication, authorization, or any permission.
 1. **The human owner/superadmin is the ultimate authority.** AI systems may
    observe, analyse, explain, and propose within existing policy, but they
    cannot grant themselves or anyone else permission.
-2. **AI Hub is the platform coordinator and primary interface.** It organises
-   platform context, capability discovery, evidence, and navigation for the
-   operator-facing experience.
+2. **AI Hub is the platform coordinator and primary interface, for the Super
+   Admin alone.** It organises platform context, capability discovery, evidence,
+   and navigation for the operator-facing experience. No other role reaches it,
+   on the server or in the UI (AI_HUB_DECISIONS D5).
 3. **AI Core is a backend capability, model, and evidence service.** It feeds
    the Hub with model routing, capability metadata, telemetry, and evidence;
    it is not the ultimate authority or the primary product interface.
-4. **AI Assistant is one conversational interface.** It is an AI Hub surface
-   backed by AI Core, alongside other Hub surfaces; it is not a separate
-   authority or a replacement for the Hub.
+4. **AI Assistant is one conversational interface.** It is a trader and user
+   surface at `/ai-assistant`, backed by AI Core. It is not part of the AI Hub
+   and is not a separate authority.
 
 The existing `/ai-core`, `/ai-assistant`, and Hub routes and their auth guards
 remain unchanged. This hierarchy describes responsibility and presentation,

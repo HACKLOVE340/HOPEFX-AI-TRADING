@@ -35,7 +35,8 @@ import { ToastProvider } from './components/Toast';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
 import { KillSwitchHotkey } from './components/KillSwitchHotkey';
 import { CommandPalette } from './components/CommandPalette';
-import { useStore, selectIsAuth, useHasHydrated } from './store';
+import { useStore, selectIsAuth, selectUser, useHasHydrated } from './store';
+import { isSuperAdmin } from './lib/subscription';
 import { useWebSocket } from './hooks/useWebSocket';
 import { usePlan } from './hooks/usePlan';
 import { useBootstrapData } from './hooks/useOrchestratorData';
@@ -465,6 +466,7 @@ const AppShell: React.FC = () => {
   const [collapsed,    setCollapsed]    = useState(false);
   const [drawerOpen,   setDrawerOpen]   = useState(false);
   const isAuth   = useStore(selectIsAuth);
+  const hubUser  = useStore(selectUser);
   const hydrated = useHasHydrated();
 
   // Lock body scroll when mobile drawer is open
@@ -581,7 +583,7 @@ const AppShell: React.FC = () => {
                 entry, listing what used to be fifty more sidebar entries.
                 Content comes from navConfig, so a page cannot exist in the
                 app while being invisible in it. */}
-            <Route path="/ai"          element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
+            <Route path="/ai"          element={wrap(superAdminOnly(<Hub />))} />
             <Route path="/analytics"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
             <Route path="/community"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
             <Route path="/account"     element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
@@ -718,7 +720,7 @@ const AppShell: React.FC = () => {
         presence, and nothing at all when it cannot see the page: an assistant
         overlay must never be the reason a trading page fails to render, and
         must never claim to be watching something it cannot see. */}
-    {isAuth && <PresenceAnywhereMount />}
+    {isAuth && hubUser && isSuperAdmin(hubUser.role) && <PresenceAnywhereMount />}
     </>
   );
 };

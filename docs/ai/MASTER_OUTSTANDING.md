@@ -26,6 +26,23 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## AI Hub access boundary — 2026-10-18
+
+**Landed on this branch:** the AI Hub is Super Admin only, on the server and in
+the UI (AI_HUB_DECISIONS D5). Tests: `tests/unit/test_ai_hub_is_superadmin_only.py`
+and `frontend/src/test/ai_hub_is_superadmin_only.test.tsx`.
+
+**Still open, not assumed closed:**
+
+- Two-factor on Hub endpoints. `require_superadmin_2fa` exists in
+  `api/superadmin/_shared` and is not applied to `/api/ai-core/capabilities/app`
+  or `/telemetry`. Deferred by the owner's scope for this milestone.
+- `SuperAdminGuard` still discloses that the route exists (audit §4.4).
+- WebSocket AI job events: checked 2026-10-18. Each frame is addressed to the job's
+  own operator (`ai/jobs/progress.py:publish`), and `ai_jobs` is a private channel
+  that needs an explicit subscribe (`api/ws_live.py`). No cross-user leak found.
+  Whether a trader should see their own AI Assistant job updates is not decided.
+
 ## Cross-repository integration gates — 2026-10-10
 
 The control-plane/runner boundary now has local negative evidence. The shared
@@ -2145,7 +2162,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 214 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 212 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
@@ -8279,3 +8296,39 @@ resolved in `test_docs_freshness.py`, `test_execution_engine.py`, and
 file has one final newline. Changed-file Ruff lint, format check, and Python
 compilation pass. Full repository pre-commit and pytest remain unverified in
 this partial workspace.
+
+### 2026-10-18 queue — reusable agent research and ModelOpt (specification only)
+
+Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of every item below is **OPEN**. The specification is not evidence that any of it is installed, executable, tested, or deployed.
+
+| # | Milestone | Done when | Status |
+|---|---|---|---|
+| Q1 | Inspect the current branch, `AGENTS.md`, skill discovery, gateway, job queue and artefact registry; produce an evidence inventory (documented / installed / executable / tested / deployed) | Inventory committed under `docs/ai/research/` | OPEN |
+| Q2 | Research claim schema (`schemas/ai/claim_record.json`) and the verified macrocycle knowledge package, with pending items kept pending | Schema plus claim records committed; regression prompts preserve phase, 12–22 Ugi scope, library counts and pending palladium details | OPEN |
+| Q3 | Capability registry (`config/ai/capabilities.yaml`), discovery, and child-task inheritance of pinned versions; server-side enforcement of budgets and tools | Parent and child resolve the same pinned version; unauthorised execution denied server-side; `blocked` status for missing dependencies | OPEN |
+| Q4 | ModelOpt adapter behind an optional dependency boundary, compatibility-only mode (no weights loaded) | Compatibility report produced without loading weights; tests pass | APPROVED 2026-10-18 by owner; CPU-only hardware, so no GPU conversion yet |
+| Q5 | One real conversion on declared compatible hardware; matched baseline/candidate evaluation; canary; rollback; AI Hub status display | Recorded run with `optimization artifact record` fields; numerical thresholds set before the comparison | OPEN, blocked: needs a declared GPU host (owner has CPU only) |
+| Q6 | Repository references as local skills (see skills item below) | Each reference has URL, revision, licence, role, adapter, tests and readiness status | OPEN |
+| D5-2FA | Enforce `require_superadmin_2fa` on the existing Super Admin routes (`api/superadmin/*`, about 170 routes via `_require_superadmin`). AI Hub endpoints are excluded by owner choice (2026-10-18). Needs test tokens carrying `two_factor_verified` and a verified login flow first | Enforcement in code; tests prove a role-only token is refused with 403; login flow issues the verified claim; `AI_HUB_DECISIONS.md` D5 updated | OPEN |
+
+**Skills item (Q6), needs owner approval before any file is written** (per `manage-local-skills`). Candidate sources are the existing `.claude/skills/` collection (57 entries) and the upstream ModelOpt `.agents` skill collection. Upstream skills must be inspected and reviewed before they are installed, and they may not expand tool permissions.
+
+**Repository references tracked separately:** REA, OpenTerminal, NautilusTrader, manimgx, APEX-UI, TokenSpeed, and NVIDIA Model-Optimizer. None is certified by this item.
+
+**Safety boundary:** live trading remains off. Trading permissions and risk gates are not changed by any item in this queue.
+
+### 2026-10-18 evidence — AIChart spacing tokens and AI-operations route tests
+
+- **AIChart size ratchet (approved decision 4): closed.** The 24 counted numeric spacing utilities were replaced with design tokens of the same pixel value (`--sp-1`, `--sp-2`, `--sp-3`, `--sp-4`, and the existing `--pad-chip-y` for 2px). The ratchet now reads AIChart at zero, and the tree total fell 1275 → 1253. The baseline was banked only after `--check` showed no file rising. The token-reaching count rose 31 → 52, which is the direction the ratchet wants.
+- **`api/superadmin/ai_operations.py` coverage debt: closed.** The existing `tests/unit/test_ai_operations.py` tests `core.ai_operations`, a different module, so this router had 0% coverage. `tests/unit/test_superadmin_ai_operations_routes.py` (24 tests) exercises the real router: role refusal, live-order denial with and without approval flags, the paper-trading boundary, unknown tools, and the recovery endpoints. The gate measures 100%; the debt line was removed.
+- **Doc figure:** the coverage-debt count is now 212 (was 213), updated after the debt line removal. Doc metrics: 0 drifted.
+- **Also recorded:** the new specification in `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md` and its owner entry in `docs/REGISTRY.toml`.
+
+**Still open:** decision 5 (`require_superadmin_2fa` enforcement scope is not yet decided per route), the full pre-commit run on the final set, and the skills item Q6, which needs owner approval.
+
+### 2026-10-18 evidence — Q6 skills install, reference register, auth connect path
+
+- **Q6 (owner-approved): NVIDIA Model-Optimizer skills installed.** The full upstream tree at `d7cbff3486a3ffb1a357e32d9810da0bfc649709` (100 files, 16 skill folders) is vendored unmodified under `.claude/skills/_vendor/modelopt-d7cbff34/`. Sixteen HOPEFX adapters `modelopt-<name>/SKILL.md` each pass `manage-local-skills/scripts/validate-skill.mjs`. Scripts are not executable and not run; the upstream `.mcp.json` and sub-agent definitions are **not** installed. Provenance and deviations are recorded in `.claude/skills/README.md`.
+- **Reference register:** `docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md` records repository, licence, and default-branch pin for each reference. Entries are **metadata only**. Bops and REA are **blocked** on URLs from the owner: GitHub search returned unrelated projects for both. OpenBB redirects to `openbq-org/OpenBB`, and its licence is NOASSERTION.
+- **`auth/service.py` coverage 79% → 83%.** The real connect path of `_TokenBlacklist` was untested because the revocation tests stub it out. `tests/unit/test_token_blacklist_connect.py` (7 tests, injected fake `redis`) covers the healthy ping, environment handling, the fail-closed failed ping, back-off, reopening, and a missing library.
+- **Owner-approved decisions recorded earlier** remain in `docs/ai/AI_HUB_DECISIONS.md`.

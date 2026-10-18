@@ -94,7 +94,7 @@ const Hub: React.FC = () => {
       subtitle={hub.description}
       icon={hub.icon}
       breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: hub.label }]}
-      badge={<Tag tone="accent">{`${items.length} pages`}</Tag>}
+      badge={<Tag tone="accent">{hub.superAdminOnly ? 'Super Admin only' : `${items.length} pages`}</Tag>}
       /* A hub IS the "where to next" page; a second one at its foot would be
          the same grid twice. */
       related={false}
@@ -107,6 +107,22 @@ const Hub: React.FC = () => {
       >
         Ask Assistant about this Hub
       </button>
+
+      {hub.id === 'ai' && (
+        <Surface tone="quiet" title="The control plane" titleId="hub-control-plane">
+          <SurfaceBody>
+            {/* The AI Hub holds no trader pages. The Super Admin reaches the AI
+                control plane from here and from the presence on every page;
+                the platform's AI controls live on AI Core. */}
+            <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 12px', lineHeight: 1.6 }}>
+              The AI Hub is for the Super Admin alone. Its presence follows you across the platform, and the platform's AI controls are on AI Core.
+            </p>
+            <Link to="/ai-core" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
+              Open AI Core: presence, model chain, spend, calls and governance →
+            </Link>
+          </SurfaceBody>
+        </Surface>
+      )}
 
       {open.length > 0 && (
         <SubPageGrid items={toCards(open)} label={`${groupLabel} pages`} />

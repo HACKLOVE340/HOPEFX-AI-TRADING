@@ -67,6 +67,8 @@ EXCLUDE_PATH_PATTERNS=(
     '\.example\.yaml$'
     '\.example\.yml$'
     'values\.yaml$'
+    # Vendored upstream skills, kept verbatim (see .claude/skills/README.md).
+    '\.claude/skills/_vendor/'
 )
 
 # Credential key names to check

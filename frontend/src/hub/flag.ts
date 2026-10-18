@@ -2,7 +2,8 @@
  * hub/flag.ts — whether the existing AI Core route opens on the Hub presence.
  *
  * Decision D2, revised: AI Hub is the platform coordinator and primary
- * interface, hosted here on the existing AI Core route for this rollout. Every
+ * interface, hosted here on the existing AI Core route for this rollout, and
+ * open to the Super Admin alone (AI_HUB_DECISIONS D5). Every
  * tab that page already has —
  * Workbench, Overview, Model chain, Spend, Calls, Governance — stays exactly
  * where it was; what changes is which one you see first.

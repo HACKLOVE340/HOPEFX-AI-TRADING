@@ -41,6 +41,7 @@ import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { readLanes, subscribeLanes } from './floatingLanes';
 import type { Rect } from './spatial';
 import { useStore } from '../store';
+import { isSuperAdmin } from '../lib/subscription';
 import { loadPresenceSources, type PresenceSourceData } from './presenceSources';
 
 const SURFACE_URL = '/api/ai-core/capabilities/app';
@@ -76,6 +77,11 @@ function useReservedLanes(): Rect[] {
 
 export function PresenceAnywhereMount(): React.ReactElement | null {
   const location = useLocation();
+  // The AI Hub is Super Admin only (owner decision 2026-10-18, AI_HUB_DECISIONS D5).
+  // Decided here, before any request is made, so a trader's browser never asks the
+  // platform for the Hub's inputs. App.tsx also withholds the mount; this is the
+  // second line, so a future caller cannot reopen the Hub by mounting it directly.
+  const hubOpen = useStore((state) => (state.user ? isSuperAdmin(state.user.role) : false));
   const viewport = useViewportRect();
   const reducedMotion = usePrefersReducedMotion();
   const avoid = useReservedLanes();
@@ -100,12 +106,14 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   const [surfaceReason, setSurfaceReason] = useState('');
 
   useEffect(() => {
+    if (!hubOpen) return;
     let live = true;
     void loadPresenceSources().then((value) => { if (live) setSources(value); });
     return () => { live = false; };
-  }, []);
+  }, [hubOpen]);
 
   useEffect(() => {
+    if (!hubOpen) return;
     let live = true;
     (async () => {
       try {
@@ -139,7 +147,7 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
     return () => {
       live = false;
     };
-  }, []);
+  }, [hubOpen]);
 
   // Speech is a real measurement now, from the bus that exists for exactly
   // this. It used to be the literal `false` below, so the head's mouth stayed
@@ -176,7 +184,7 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
       signalsFromPresence(presence, { speaking: speech.speaking, micOpen: false }),
     ).severity,
   });
-  if (!visible) return null;
+  if (!hubOpen || !visible) return null;
   void summoned; // re-render trigger; visibility is read from the bus above.
 
   return (

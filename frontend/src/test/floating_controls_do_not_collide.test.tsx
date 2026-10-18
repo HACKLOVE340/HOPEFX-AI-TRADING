@@ -32,6 +32,15 @@ import {
 import { clearLanes, reserveLane, readLanes } from '../hub/floatingLanes';
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
 import { summonPresence } from '../hub/presenceSummons';
+import { useStore } from '../store';
+
+// The presence is the AI Hub, and the AI Hub is the Super Admin's alone (owner
+// decision 2026-10-18, AI_HUB_DECISIONS D5). These tests exercise the presence,
+// so they act as the Super Admin.
+const asSuperAdmin = () => useStore.setState({
+  isAuthenticated: true,
+  user: { id: 'u-owner', email: 'owner@example.test', role: 'superadmin', plan: 'enterprise' } as never,
+});
 import { dockFor } from '../hub/presenceDock';
 
 const VIEWPORT = { x: 0, y: 0, width: 1440, height: 1000 };
@@ -54,6 +63,7 @@ function overlaps(a: DOMRect | typeof VIEWPORT, b: typeof VIEWPORT): boolean {
 }
 
 beforeEach(() => {
+  asSuperAdmin();
   observerCallbacks.length = 0;
   clearLanes();
   localStorage.clear();

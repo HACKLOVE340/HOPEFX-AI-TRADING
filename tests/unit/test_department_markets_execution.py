@@ -90,7 +90,9 @@ def test_place_order_is_refused_even_with_approval_when_not_live():
             approved=approval,
             approval_context=binding,
         )
-    assert excinfo.value.reason_codes == ("human_approval_required",)
+    # The approval is bound and valid here, so the approval gate passes. The
+    # live-mode gate is the refusal that remains, and it must name itself.
+    assert excinfo.value.reason_codes == ("live_tool_requires_live_mode",)
 
 
 def test_place_order_in_live_mode_with_approval_still_has_no_handler():
@@ -118,7 +120,9 @@ def test_place_order_in_live_mode_with_approval_still_has_no_handler():
             approved=approval,
             approval_context=binding,
         )
-    assert excinfo.value.reason_codes == ("human_approval_required",)
+    # Both gates clear for a bound approval, so the refusal is the missing
+    # handler. See the next test, which asserts the same contract directly.
+    assert excinfo.value.reason_codes == ("tool_not_implemented",)
 
 
 def test_place_order_is_unimplemented_even_after_exact_bound_approval():

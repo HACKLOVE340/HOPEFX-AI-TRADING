@@ -133,13 +133,15 @@ export interface HubMeta {
   group: NavGroup;
   plan?: Plan;
   adminOnly?: boolean;
+  /** Only the Super Admin sees this hub or its route (owner decision 2026-10-18, D5). */
+  superAdminOnly?: boolean;
 }
 
 export const HUBS: HubMeta[] = [
   {
-    id: 'ai', path: '/ai', label: 'AI',
-    description: 'Every model-facing surface: the assistant, the chart bot, strategy generation, pattern detection and the control plane.',
-    icon: Brain, group: 'trading', plan: 'free',
+    id: 'ai', path: '/ai', label: 'AI Hub',
+    description: 'The AI control plane, for the Super Admin alone: the presence, and the platform-wide view of what the AI can see and do.',
+    icon: Brain, group: 'admin', superAdminOnly: true,
   },
   {
     id: 'analytics', path: '/analytics', label: 'Analytics',
@@ -196,16 +198,16 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/watchlist',    label: 'Watchlist',      icon: Eye, group: 'core',      plan: 'free',    featureKey: 'watchlist'    },
   { path: '/orders',       label: 'Orders',         icon: ClipboardList, group: 'core', plan: 'free', featureKey: 'trade'     },
   { path: '/calendar',     label: 'Economic Calendar', icon: Calendar, group: 'core',      plan: 'free',    featureKey: 'calendar', hub: 'analytics' },
-  { path: '/ai-assistant', label: 'AI Assistant',   icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'ai' },
+  { path: '/ai-assistant', label: 'AI Assistant',   icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard' },
   { path: '/alerts',       label: 'Price Alerts',   icon: Bell, group: 'core',      plan: 'starter', featureKey: 'alerts'       },
   { path: '/status',       label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status', hub: 'operations' },
   { path: '/docs',         label: 'Documentation',  icon: BookOpen, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'account' },
 
   // ── Trading ───────────────────────────────────────────────────────────────
-  { path: '/ai-chart',           label: 'AI Chart Bot',      icon: Brain, group: 'trading', plan: 'professional', featureKey: 'ai-chart', hub: 'ai' },
-  { path: '/ai-chart-dashboard', label: 'AI Chart Dashboard',icon: BarChart3, group: 'trading', plan: 'professional', featureKey: 'ai-chart', hub: 'ai' },
+  { path: '/ai-chart',           label: 'AI Chart Bot',      icon: Brain, group: 'trading', plan: 'professional', featureKey: 'ai-chart', hub: 'analytics' },
+  { path: '/ai-chart-dashboard', label: 'AI Chart Dashboard',icon: BarChart3, group: 'trading', plan: 'professional', featureKey: 'ai-chart', hub: 'analytics' },
   { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'starter',      featureKey: 'terminal'          },
-  { path: '/nuclear',            label: 'Nuclear AI',        icon: Radiation, group: 'trading', plan: 'professional', featureKey: 'nuclear', hub: 'ai' },
+  { path: '/nuclear',            label: 'Nuclear AI',        icon: Radiation, group: 'trading', plan: 'professional', featureKey: 'nuclear', hub: 'analytics' },
   { path: '/bot',                label: 'Bot Operations',    icon: Power, group: 'trading', plan: 'free', featureKey: 'trade' },
 
   // ── Tools ─────────────────────────────────────────────────────────────────
@@ -213,18 +215,18 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/prop-firm',        label: 'Prop Firm',       icon: Shield, group: 'tools', plan: 'professional', featureKey: 'prop-firm', hub: 'analytics' },
   { path: '/copy-trading',     label: 'Copy Trading',    icon: Repeat, group: 'tools', plan: 'professional', featureKey: 'copy-trading', hub: 'community' },
   { path: '/risk-calculator',  label: 'Risk Calculator', icon: Calculator, group: 'tools', plan: 'starter',      featureKey: 'risk-calculator', hub: 'analytics' },
-  { path: '/strategy-builder', label: 'Strategy Builder', icon: Puzzle, group: 'tools', plan: 'professional', featureKey: 'strategy-builder', hub: 'ai' },
+  { path: '/strategy-builder', label: 'Strategy Builder', icon: Puzzle, group: 'tools', plan: 'professional', featureKey: 'strategy-builder', hub: 'analytics' },
 
   // ── Analytics ─────────────────────────────────────────────────────────────
-  { path: '/intelligence', label: 'AI Intelligence', icon: Sparkles, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'ai' },
+  { path: '/intelligence', label: 'AI Intelligence', icon: Sparkles, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'analytics' },
   { path: '/performance',  label: 'Performance',    icon: Trophy, group: 'analytics', plan: 'free',         featureKey: 'performance', hub: 'analytics' },
   { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'analytics', plan: 'starter',      featureKey: 'performance', hub: 'analytics' },
   { path: '/transparency', label: 'Transparency',   icon: ScanSearch, group: 'analytics', plan: 'free', hub: 'analytics' },
   { path: '/news',         label: 'News & Sentiment', icon: Newspaper, group: 'analytics', plan: 'free', hub: 'analytics' },
-  { path: '/ai-strategy',  label: 'AI Strategy',    icon: Cpu, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'ai' },
+  { path: '/ai-strategy',  label: 'AI Strategy',    icon: Cpu, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'analytics' },
   { path: '/correlation',  label: 'Correlation',    icon: Link2, group: 'analytics', plan: 'professional', featureKey: 'correlation', hub: 'analytics' },
   { path: '/indicators',   label: 'Indicators',     icon: Ruler, group: 'analytics', plan: 'professional', featureKey: 'indicators', hub: 'analytics' },
-  { path: '/pattern-detector', label: 'Pattern Detector', icon: Search, group: 'analytics', plan: 'professional', featureKey: 'pattern-detector', hub: 'ai' },
+  { path: '/pattern-detector', label: 'Pattern Detector', icon: Search, group: 'analytics', plan: 'professional', featureKey: 'pattern-detector', hub: 'analytics' },
   { path: '/walk-forward', label: 'Walk-Forward',   icon: LineChart, group: 'analytics', plan: 'professional', featureKey: 'walk-forward', hub: 'analytics' },
   { path: '/ab-testing',   label: 'A/B Testing',    icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'ab-testing', hub: 'analytics' },
   { path: '/tca',          label: 'TCA',            icon: PieChart, group: 'analytics', plan: 'professional', featureKey: 'tca', hub: 'analytics' },
@@ -260,7 +262,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/auto-heal',  label: 'Auto-Heal',       icon: HeartPulse, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/observability', label: 'Observability', icon: SatelliteDish, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/ml-ops',        label: 'ML-Ops',        icon: Boxes, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'admin', adminOnly: true, hub: 'ai' },
+  { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/support-console', label: 'Support Console', icon: Headphones, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/whitelabel', label: 'Whitelabel',      icon: Tag, group: 'admin', adminOnly: true, hub: 'operations' },
 

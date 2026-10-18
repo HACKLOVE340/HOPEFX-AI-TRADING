@@ -122,7 +122,10 @@ describe('guards admit the right roles — F4', () => {
     as('admin');
     at('/master-control', <SuperAdminGuard><div>{GUARDED_TEXT}</div></SuperAdminGuard>);
     expect(screen.queryByText(GUARDED_TEXT)).toBeNull();
-    expect(screen.getByText(/insufficient privilege/i)).toBeTruthy();
+    // A non-superadmin gets the not-found page, not a notice that confirms the
+    // route exists (see superadmin_guard_does_not_disclose.test.tsx).
+    expect(screen.queryByText(/insufficient privilege/i)).toBeNull();
+    expect(screen.queryByText(/superadmin only/i)).toBeNull();
   });
 
   it('SuperAdminGuard admits a superadmin', () => {

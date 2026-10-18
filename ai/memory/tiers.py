@@ -168,10 +168,18 @@ def remember(
     value: Any,
     source: str,
     session_id: str | None = None,
+    tenant_id: str | None = None,
+    scope: str | None = None,
+    version: str = "memory-v1",
     require_durable: bool = False,
     **extra: Any,
 ) -> dict[str, Any]:
-    """Store one thing at one tier, and return the stored entry."""
+    """Store one thing at one tier, and return the stored entry.
+
+    `tenant_id`, `scope` and `version` were validated and scanned here without
+    being parameters, so every call raised NameError. They are now parameters,
+    with the same defaults `recall()` applies, and they are stored on the entry.
+    """
     if tier not in LIMITS:
         raise ValueError(f"unknown tier {tier!r}; a typo must not open a memory nobody reads")
     if not operator.strip():
@@ -225,6 +233,12 @@ def remember(
         "at": datetime.now(UTC).isoformat(),
         **extra,
     }
+    entry["tenant_id"] = tenant_id or operator
+    entry["scope"] = scope or f"{tier}:{session_id or 'operator'}"
+    entry["version"] = version
+    # The same content hash the evidence envelope verifies, so an entry can be
+    # checked against its value later without trusting the stored copy.
+    entry["digest"] = content_digest(value)
     if session_id is not None:
         entry["session_id"] = session_id
     if require_durable:
@@ -287,6 +301,12 @@ def _remember_approved_long_term(
         "at": datetime.now(UTC).isoformat(),
         "approved_by": approved_by,
         "approved_at": approved_at,
+        # Same provenance contract as remember(): tenant, scope, version and a
+        # content digest, so every tier entry is checkable the same way.
+        "tenant_id": operator,
+        "scope": "long_term:operator",
+        "version": "memory-v1",
+        "digest": content_digest(value),
     }
     if require_durable:
         _persist(entry, require_durable=True)

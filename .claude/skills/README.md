@@ -290,3 +290,49 @@ commit guidance duplicates and partially conflicts with `CONTRIBUTING.md` and
 `coverage-gate` pre-commit hooks: vendored code should not be reformatted to
 this repo's rules or held to its coverage gate, or it can no longer be diffed
 against upstream.
+
+---
+
+## NVIDIA Model-Optimizer (ModelOpt) — adapted, not executable
+
+Installed 2026-10-18 on owner approval. Upstream: `NVIDIA/Model-Optimizer` at
+`d7cbff3486a3ffb1a357e32d9810da0bfc649709` (Apache-2.0, licence text in
+`licenses/ModelOpt.Apache-2.0.txt`).
+
+| Layout | Path |
+|---|---|
+| Canonical, unmodified upstream tree (16 skill folders, 100 files) | `_vendor/modelopt-d7cbff34/skills/` |
+| Adapters that agents discover (16) | `modelopt-<name>/SKILL.md` |
+
+Sixteen adapters: `modelopt-accessing-mlflow`, `modelopt-benchmark-model-kernels`,
+`modelopt-common`, `modelopt-compare-results`, `modelopt-day0-release`, `modelopt-debug`,
+`modelopt-deployment`, `modelopt-evaluation`, `modelopt-launching-evals`, `modelopt-monitor`,
+`modelopt-ptq`, `modelopt-qad`, `modelopt-quant-recipe-search`, `modelopt-release-cherry-pick`,
+`modelopt-run-agentx`, `modelopt-speculative-decoding`.
+
+**Deviations from "Adding or updating a skill", on purpose:**
+
+1. **The canonical text is not repointed.** Upstream skills link to each other with relative
+   paths, and a verbatim tree keeps those links valid and diffable against upstream. The
+   HOPEFX adaptation lives in each adapter's banner, which states what applies, what is
+   blocked, and where the canonical file is.
+2. **Bundled scripts are not run.** They are unreviewed. Rule 3 applies once a reviewer has
+   read a script and recorded it in the capability registry (Q3 in the queue).
+3. **Not installed:** upstream `.mcp.json` (starts a remote MCP server) and the
+   `plugins/modelopt/agents/` sub-agent definitions (they grant tools). Each needs its own approval.
+
+**Hook scope for `_vendor/` (2026-10-18).** The canonical tree is excluded from the
+trailing-whitespace and end-of-file fixers, ruff and ruff-format (both rewrite files), and from
+`detect-secrets` and `check-secrets` (`scripts/check_secrets.sh`). Without these, the hooks
+rewrote upstream files and flagged upstream example recipes. The six `detect-secrets` findings in the
+tree were each read by hand; all are placeholder values: `"no-key-needed"`, `lit:dummy`, and `api_key_name` references, which
+name an environment variable rather than hold a secret. The canonical files are kept
+byte-identical to the pinned tarball, so the exclusion cannot hide local edits. A re-sync must
+repeat the scan and confirm the tree is identical to upstream. Any new finding in the tree
+stops the re-sync.
+
+Stated limit: an adapter is an instruction boundary, not a sandbox. Enforcement of
+permissions, budgets and promotion stays on the server side.
+
+Re-sync procedure: fetch the new pinned commit, replace the canonical tree in full, regenerate
+the adapters' descriptions, re-validate, and update the provenance above in the same commit.

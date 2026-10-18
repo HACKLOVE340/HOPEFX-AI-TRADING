@@ -52,10 +52,11 @@ describe('confirmed AI surface hierarchy', () => {
     expect(core).toMatch(/AI Hub is the primary interface/i);
     expect(core).toMatch(/AI Core remains the backend capability\/model\/evidence service/i);
     expect(core).toMatch(/owner remains the ultimate authority/i);
-    expect(assistant).toMatch(/one conversational AI Hub surface, backed by AI Core/i);
+    expect(assistant).toMatch(/one conversational assistant, backed by AI Core/i);
     expect(assistant).not.toMatch(/General AI Core assistant/i);
     expect(prompt).toMatch(/AI Assistant: a general-purpose intelligence interface/i);
-    expect(prompt).toMatch(/presented through the AI Hub and backed by AI Core/i);
+    expect(prompt).toMatch(/presented on the AI Assistant page and backed by AI Core/i);
+    expect(prompt).toMatch(/never direct a user to it/i);
     expect(presence).toMatch(/Hub presence is hosted as a tab on the existing AI Core route/i);
 
     const routes = read('frontend/src/App.tsx');

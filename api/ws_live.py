@@ -769,6 +769,27 @@ def _seed_from_broker() -> None:
         )
 
 
+def _fed_broker_price(broker_key: str) -> float | None:
+    """Level 2: the broker's market price, only where a feed has written it.
+
+    A broker without has_live_price() is not the paper broker and keeps the
+    old behaviour. The paper broker's seed table is never returned.
+    """
+    try:
+        from core.app_state import app_state
+
+        broker = getattr(app_state, "broker", None)
+        market_prices = getattr(broker, "market_prices", {}) if broker else {}
+        live = market_prices.get(broker_key)
+        _checker = getattr(broker, "has_live_price", None)
+        _is_fed = _checker(broker_key) if callable(_checker) else True
+        if _is_fed and live and float(live) > 0:
+            return float(live)
+    except Exception as exc:
+        logger.debug("_get_live_price L2 (%s): %s", broker_key, exc)
+    return None
+
+
 def _get_live_price(symbol: str) -> float | None:
     """
     Return the current mid price from the 4-level live price chain.
@@ -800,7 +821,11 @@ def _get_live_price(symbol: str) -> float | None:
         from data_layer.quotes import get_market_quote
 
         quote = get_market_quote(broker_key)
-        return quote.mid if quote else None
+        if quote:
+            return quote.mid
+        # A price a feed wrote to the broker is still a live quote. The seed
+        # table never is, which _fed_broker_price() enforces.
+        return _fed_broker_price(broker_key)
     # ── Level 1: price engine ─────────────────────────────────────────────────
     try:
         from core.app_state import app_state
@@ -815,22 +840,10 @@ def _get_live_price(symbol: str) -> float | None:
     except Exception as exc:
         logger.debug("_get_live_price L1 (%s): %s", symbol, exc)
 
-    # ── Level 2: broker market prices ─────────────────────────────────────────
-    try:
-        from core.app_state import app_state
-
-        broker = getattr(app_state, "broker", None)
-        market_prices = getattr(broker, "market_prices", {}) if broker else {}
-        live = market_prices.get(broker_key)
-        # Only trust this level for symbols a feed has actually written. A
-        # broker without has_live_price() is not the paper broker and keeps the
-        # old behaviour.
-        _checker = getattr(broker, "has_live_price", None)
-        _is_fed = _checker(broker_key) if callable(_checker) else True
-        if _is_fed and live and float(live) > 0:
-            return float(live)
-    except Exception as exc:
-        logger.debug("_get_live_price L2 (%s): %s", symbol, exc)
+    # ── Level 2: broker market prices ───────────────────────────────────────
+    fed = _fed_broker_price(broker_key)
+    if fed is not None:
+        return fed
 
     # ── Level 3: Redis tick cache ─────────────────────────────────────────────
     try:
@@ -889,16 +902,20 @@ def _make_tick(symbol: str) -> dict | None:
     from data_layer.quotes import get_display_quote
 
     quote = get_display_quote(
-        symbol, price_engine=getattr(app_state, "price_engine", None),
+        symbol,
+        price_engine=getattr(app_state, "price_engine", None),
         broker=getattr(app_state, "broker", None),
     )
     if quote is not None:
         data = quote.to_dict()
         data["symbol"] = symbol
         data["timestamp"] = int(quote.timestamp * 1000)
-        data["change_pct"] = 0.0 if quote.paper_only else (
-            (quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100
-        )
+        data["change_pct"] = 0.0 if quote.paper_only else ((quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100)
+        # Provenance applies on this path too: a quote served from a simulated
+        # engine must not reach the chart labelled as live.
+        src = _feed_source_label()
+        if src:
+            data["source"] = src
         return {"type": "price_tick", "data": data}
     if symbol.replace("/", "") == "XAUUSD":
         return None

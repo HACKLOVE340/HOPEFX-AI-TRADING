@@ -310,29 +310,42 @@ class ToolBus:
         }
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
+        # Only a consequential dispatch needs an acknowledged durable record.
+        # Refusals and read-only calls are explicitly low impact: best effort,
+        # but still present in the ring with an honest durability label.
+        high_impact = allowed and self._is_high_impact(tool)
+        call = {
+            "operator": operator,
+            "role": "tool",
+            "prompt": f"tool:{tool}",
+            "attempts": [{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
+            "served_by": "tool_bus" if allowed else None,
+            "model": None,
+            "latency_ms": 0.0,
+            "cost_usd": 0.0,
+            "tokens_in": 0,
+            "tokens_out": 0,
+        }
         try:
-            audit.record_call(
-                operator=operator,
-                role="tool",
-                prompt=f"tool:{tool}",
-                attempts=[{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
-                served_by="tool_bus" if allowed else None,
-                model=None,
-                latency_ms=0.0,
-                cost_usd=0.0,
-                tokens_in=0,
-                tokens_out=0,
-                # A consequential action cannot execute successfully without
-                # an acknowledged durable audit. Refusals remain observable in
-                # the in-process record even when storage is unavailable.
-                require_durable=self._is_high_impact(tool) and allowed,
-            )
+            # A consequential action cannot execute successfully without an
+            # acknowledged durable audit. The named entry points make the impact
+            # class explicit, so no call falls through to the legacy default.
+            if high_impact:
+                audit.record_high_impact_call(**call)
+            else:
+                audit.record_low_impact_call(**call)
         except audit.AuditPersistenceUnavailable:
             logger.error(
                 "ai.tools: durable audit unavailable for %s; consequential dispatch refused",
                 tool,
             )
             if allowed:
+                # The dispatch did not happen, so the ring must not say it did.
+                # Record the refusal itself so the attempt stays visible.
+                refused = {**entry, "allowed": False, "reason_codes": [*reason_codes, "audit_not_durable"]}
+                with self._audit_lock:
+                    self._audit.append(refused)
+                    del self._audit[:-_AUDIT_LIMIT]
                 raise
 
         # A successful high-impact entry is added only after the durable audit

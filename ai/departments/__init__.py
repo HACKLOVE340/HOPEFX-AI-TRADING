@@ -57,7 +57,9 @@ from . import (
 #: `memory/`, which had been a tuple of strings.
 #: Bumped again when the chat assistant's read-only tools landed (2026-10-02)
 #: and when bounded internal research was added (2026-10-11).
-PERMISSIONS_VERSION: Final = "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
+PERMISSIONS_VERSION: Final = (
+    "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
+)
 ACTION_VERSION: Final = "1.0.0"
 
 
@@ -633,6 +635,20 @@ def implemented_actions() -> tuple[DepartmentAction, ...]:
     return tuple(a for a in all_actions() if a.handler is not None)
 
 
+def default_approval_store():
+    """The durable approval store the tool bus uses in production.
+
+    `core` does not construct stores; this is the composition point. It reads the
+    same environment and clock the registry used before the injection, so
+    behaviour is unchanged.
+    """
+    import time as _time
+
+    from persistence.approval_store import DurableApprovalStore
+
+    return DurableApprovalStore.from_env(clock=_time.time)
+
+
 def permission_registry() -> ToolPermissionRegistry:
     """Built from the same table the bus registers from, so they cannot drift."""
     return ToolPermissionRegistry(
@@ -647,6 +663,7 @@ def permission_registry() -> ToolPermissionRegistry:
             for action in all_actions()
         ),
         version=PERMISSIONS_VERSION,
+        approval_store=default_approval_store(),
     )
 
 
@@ -679,6 +696,7 @@ __all__ = [
     "action_by_name",
     "all_actions",
     "build_tool_bus",
+    "default_approval_store",
     "directory",
     "implemented_actions",
     "permission_registry",

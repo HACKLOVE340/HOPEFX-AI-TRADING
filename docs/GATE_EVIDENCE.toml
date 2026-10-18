@@ -773,3 +773,19 @@ kind = "runtime_guard"
 runs = "ml/leakage_safe_evaluation.py:detect_contamination; ml/leakage_safe_evaluation.py:calibration_report; ml/leakage_safe_evaluation.py:compare_candidate_champion"
 evidence = "tests/unit/test_leakage_safe_evaluation.py::test_contamination_defect_injection_rejects_overlap_and_missing_purge_gap; tests/unit/test_leakage_safe_evaluation.py::test_calibration_floor_refuses_small_or_overconfident_evidence; tests/unit/test_leakage_safe_evaluation.py::test_quarantined_candidate_is_never_comparable_for_promotion"
 injected = "Inject overlapping row identities/timestamps, a missing purge gap, a future_return feature, insufficient or overconfident calibration evidence, a quarantined candidate, and a candidate that does not beat the champion. Each case refuses; the positive synthetic fixture records a byte hash and always returns promotion_decision=not_promoted."
+
+[[gate]]
+id = "ai_hub_superadmin_only_server"
+kind = "runtime_guard"
+runs = "api/ai_core.py:_hub_operator; api/ai_core.py:ai_core_app_surface; api/ai_core.py:ai_core_telemetry"
+evidence = "tests/unit/test_ai_hub_is_superadmin_only.py::test_hub_surface_refuses_everyone_but_superadmin;tests/unit/test_ai_hub_is_superadmin_only.py::test_a_role_ranked_above_superadmin_is_still_refused"
+injected = "Scratch copy, each mutation reverted after it ran. (S0) restored the pre-milestone api/ai_core.py from HEAD: 3 tests red. (S1) app surface gate changed from superadmin to admin: 2 red. (S2) telemetry gate changed to admin: 1 red. (S3) exact-role check removed from _hub_operator: 1 red, caught only by the test that gives a role ranked above superadmin a token, because rank alone refuses every role below the top rank."
+note = "Owner decision 2026-10-18, AI_HUB_DECISIONS D5. Two-factor on these endpoints is deferred and not covered here."
+
+[[gate]]
+id = "ai_hub_superadmin_only_ui"
+kind = "runtime_guard"
+runs = "frontend/src/App.tsx (/ai route, presence mount); frontend/src/hub/PresenceAnywhereMount.tsx (hubOpen gate); frontend/src/pages/AICore.tsx (Presence tab); frontend/src/components/sidebar/navConfig.ts (ai hub superAdminOnly)"
+evidence = "frontend/src/test/ai_hub_is_superadmin_only.test.tsx;frontend/src/test/presence_anywhere_overlay.test.tsx;frontend/src/test/ai_core_opens_on_presence.test.tsx"
+injected = "Scratch copy, each mutation reverted after it ran. (U1) /ai route not wrapped in superAdminOnly: 1 red. (U2) presence mount ungated (isAuth only): 2 red. (U3) ai hub nav item superAdminOnly false: 1 red. (U4) PresenceAnywhereMount hubOpen forced true: 3 red. (U5) AI Core Presence tab shown to every role: 1 red."
+note = "Owner decision 2026-10-18, AI_HUB_DECISIONS D5. The SuperAdminGuard disclosure gap (audit §4.4) is open and not covered here."

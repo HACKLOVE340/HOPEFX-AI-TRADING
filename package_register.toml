@@ -6,7 +6,7 @@
 domain = "intelligence"
 status = "canonical"
 tier = "core"
-imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "redis", "resilience", "risk", "security"]
+imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security"]
 forbidden_importers = []
 
 [package.analysis]
@@ -27,7 +27,7 @@ forbidden_importers = []
 domain = "product"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.audit]
@@ -135,11 +135,15 @@ tier = "supporting"
 imports = ["cache", "redis", "utils"]
 forbidden_importers = []
 
+# Reviewed 2026-10-18. data_layer -> data_feed is deliberate and narrow: quotes.py
+# reads the state of an already-running feed singleton (`_feed_instance`) and
+# never starts one, so a quote read has no side effect. Recorded here rather than
+# refactored, because the seam would add a provider interface with no behaviour change.
 [package.data_layer]
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["api", "brokers", "cache", "core", "execution", "ml", "news", "redis", "risk", "utils"]
+imports = ["api", "brokers", "cache", "core", "data_feed", "execution", "ml", "news", "redis", "risk", "utils"]
 forbidden_importers = []
 
 [package.database]
@@ -405,7 +409,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.tracing]
@@ -448,4 +452,23 @@ domain = "product"
 status = "canonical"
 tier = "supporting"
 imports = ["cache", "redis", "utils"]
+forbidden_importers = []
+
+# Registered 2026-10-18. Both packages existed unregistered. core no longer imports
+# persistence: the store is injected at the composition roots (ai, api). `migrations` holds only
+# versioned SQL and no Python imports. `persistence` is the durable adapter layer and
+# currently imports the standard library only.
+[package.migrations]
+domain = "persistence"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.persistence]
+domain = "persistence"
+status = "canonical"
+tier = "core"
+# Implements the approval contract declared by core and subclasses its error base.
+imports = ["core"]
 forbidden_importers = []

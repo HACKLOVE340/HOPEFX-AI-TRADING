@@ -122,9 +122,7 @@ class _TokenBlacklist:
                     exc,
                 )
         self._mem.add(jti)
-        raise TokenRevocationUnavailable(
-            "Token revocation state is unavailable; the token may still be active"
-        )
+        raise TokenRevocationUnavailable("Token revocation state is unavailable; the token may still be active")
 
     def is_revoked(self, jti: str) -> bool:
         """Whether this JTI has been revoked.
@@ -141,19 +139,16 @@ class _TokenBlacklist:
             except Exception as exc:
                 logger.error(
                     "Could not check token revocation against the shared store (%s); "
-                    "refusing to accept an unknown token state",
+                    "the token's revoked status is unknown, so the request is refused "
+                    "rather than treated as valid",
                     exc,
                 )
                 if jti in self._mem:
                     return True
-                raise TokenRevocationUnavailable(
-                    "Token revocation state is unavailable; refusing the request"
-                ) from exc
+                raise TokenRevocationUnavailable("Token revocation state is unavailable; refusing the request") from exc
         if jti in self._mem:
             return True
-        raise TokenRevocationUnavailable(
-            "Token revocation store is unavailable; refusing the request"
-        )
+        raise TokenRevocationUnavailable("Token revocation store is unavailable; refusing the request")
 
 
 _blacklist = _TokenBlacklist()
@@ -250,9 +245,7 @@ def encrypt_totp_secret(plain: str) -> str:
     """
     f = _get_fernet()
     if f is None:
-        raise RuntimeError(
-            "CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage"
-        )
+        raise RuntimeError("CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage")
     return f.encrypt(plain.encode()).decode()
 
 

@@ -15,9 +15,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-
-class ApprovalStorageError(RuntimeError):
-    """Base class for approval persistence failures."""
+from core.ai_tool_permissions import ApprovalStorageError
 
 
 class ApprovalStorageUnavailable(ApprovalStorageError):

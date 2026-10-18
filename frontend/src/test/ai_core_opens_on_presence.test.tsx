@@ -16,6 +16,15 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { useStore } from '../store';
+
+// The presence is the AI Hub, and the AI Hub is the Super Admin's alone (owner
+// decision 2026-10-18, AI_HUB_DECISIONS D5). These tests exercise the presence,
+// so they act as the Super Admin.
+const asSuperAdmin = () => useStore.setState({
+  isAuthenticated: true,
+  user: { id: 'u-owner', email: 'owner@example.test', role: 'superadmin', plan: 'enterprise' } as never,
+});
 
 const SUMMARY = {
   role: 'superadmin', is_superadmin: true,
@@ -27,6 +36,7 @@ const SUMMARY = {
 };
 
 async function renderCore() {
+  asSuperAdmin();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
   qc.setQueryData(['ai-core', 'summary'], SUMMARY);
   const { AICore } = await import('../pages/AICore');
@@ -63,6 +73,30 @@ describe('with the flag off — the behaviour everyone already has', () => {
     delete (import.meta.env as Record<string, unknown>).VITE_HUB_ENABLED;
     await renderCore();
     expect(screen.getByRole('tab', { name: 'Presence' })).toBeTruthy();
+  });
+});
+
+describe('the presence tab is the AI Hub, so it is the Super Admin\'s alone', () => {
+  it('an admin who is not Super Admin never sees the Presence tab, even with the flag on', async () => {
+    (import.meta.env as Record<string, unknown>).VITE_HUB_ENABLED = 'true';
+    (globalThis as any).__vitest_resetModules?.();
+    useStore.setState({
+      isAuthenticated: true,
+      user: { id: 'u-admin', email: 'admin@example.test', role: 'admin', plan: 'enterprise' } as never,
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
+    qc.setQueryData(['ai-core', 'summary'], { ...SUMMARY, role: 'admin', is_superadmin: false });
+    const { AICore } = await import('../pages/AICore');
+    render(
+      <MemoryRouter initialEntries={['/ai-core']}>
+        <QueryClientProvider client={qc}>
+          <AICore />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('tab', { name: 'Presence' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeTruthy();
+    expect(await screen.findByText(/Control plane at a glance/i)).toBeTruthy();
   });
 });
 

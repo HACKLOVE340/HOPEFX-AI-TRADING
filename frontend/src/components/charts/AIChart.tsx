@@ -104,9 +104,9 @@ function AIBadge({ result }: { result: AIResult }) {
   const dc = dirColor(result.direction);
   const cc = confColor(result.confidence);
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex items-center gap-[var(--sp-3)] flex-wrap">
       <span
-        className="text-[11px] font-bold uppercase px-1.5 py-0.5 rounded border"
+        className="text-[11px] font-bold uppercase px-[var(--sp-2)] py-[var(--pad-chip-y)] rounded border"
         style={{ color: dc, borderColor: `${dc}40`, backgroundColor: `${dc}15` }}
       >
         {result.direction === 'long' ? '▲ LONG' : result.direction === 'short' ? '▼ SHORT' : '◆ NEUTRAL'}
@@ -116,7 +116,7 @@ function AIBadge({ result }: { result: AIResult }) {
       </span>
       {result.regime && (
         <span
-          className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded"
+          className="text-[10px] font-semibold uppercase px-[var(--sp-2)] py-[var(--pad-chip-y)] rounded"
           style={{
             color:           regimeColor(result.regime),
             backgroundColor: `${regimeColor(result.regime)}15`,
@@ -434,7 +434,7 @@ export function AIChart({
     <div className={cn('flex flex-col bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden', className)}>
 
       {/* ── Header ─────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border)] flex-wrap">
+      <div className="flex items-center gap-[var(--sp-3)] px-[var(--sp-4)] py-[var(--sp-3)] border-b border-[var(--border)] flex-wrap">
 
         {showBranding && (
           <>
@@ -444,13 +444,13 @@ export function AIChart({
         )}
 
         <span className="text-[12px] font-bold text-slate-200">{symbol}</span>
-        <span className="text-[10px] text-slate-600 font-mono bg-[var(--border)] px-1.5 py-0.5 rounded">
+        <span className="text-[10px] text-slate-600 font-mono bg-[var(--border)] px-[var(--sp-2)] py-[var(--pad-chip-y)] rounded">
           {timeframe}
         </span>
 
         {/* OHLC stats */}
         {stats && (
-          <div className="flex items-center gap-3 text-[10px] tabular-nums">
+          <div className="flex items-center gap-[var(--sp-4)] text-[10px] tabular-nums">
             <span className="text-slate-600">O <span className="text-slate-400">{fmtPrice(stats.last.open)}</span></span>
             <span className="text-slate-600">H <span className="text-[var(--bull)]">{fmtPrice(stats.last.high)}</span></span>
             <span className="text-slate-600">L <span className="text-[var(--bear)]">{fmtPrice(stats.last.low)}</span></span>
@@ -472,7 +472,7 @@ export function AIChart({
           disabled={analyzing || loading}
           title={lastAnalyzedAt ? `Last: ${lastAnalyzedAt}` : 'Run AI analysis'}
           className={cn(
-            'flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold border transition-colors',
+            'flex items-center gap-[var(--sp-1)] px-[var(--sp-3)] py-[var(--sp-1)] rounded text-[10px] font-bold border transition-colors',
             'disabled:opacity-40 disabled:cursor-not-allowed',
             analyzing
               ? 'bg-accent-soft border-accent text-[var(--link)] animate-pulse'
@@ -485,14 +485,14 @@ export function AIChart({
 
       {/* ── AI error ───────────────────────────────────────────────── */}
       {aiError && (
-        <div className="px-3 py-1.5 text-[10px] text-[var(--bear)] bg-[var(--bear)]/5 border-b border-[var(--bear)]/10">
+        <div className="px-[var(--sp-4)] py-[var(--sp-2)] text-[10px] text-[var(--bear)] bg-[var(--bear)]/5 border-b border-[var(--bear)]/10">
           {aiError}
         </div>
       )}
 
       {/* ── Chart ──────────────────────────────────────────────────── */}
       {tick?.paper_only && (
-        <div role="status" className="px-3 py-1 text-[10px] text-amber-400">
+        <div role="status" className="px-[var(--sp-4)] py-[var(--sp-1)] text-[10px] text-amber-400">
           Paper reference {fmtPrice(tick.mid)} — not live spot. Chart OHLC values are dated historical bars, not this reference.
         </div>
       )}
@@ -505,7 +505,7 @@ export function AIChart({
           </div>
         )}
         {chartError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 z-20 bg-[#060d18]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-[var(--sp-1)] z-20 bg-[#060d18]">
             <span className="text-[var(--bear)] text-[11px]"><AlertTriangle size="1em" aria-hidden /> {chartError}</span>
             <span className="text-slate-600 text-[10px]">Connect a data feed or load historical data</span>
           </div>
@@ -516,15 +516,15 @@ export function AIChart({
       {/* Beside the chart, not over it: these bars are still worth looking at,
           and an overlay would hide the thing it describes. */}
       {barNotice && !chartError && (
-        <div role="status" className="px-2 pb-1 text-[10px] leading-snug text-[var(--warn)]">
+        <div role="status" className="px-[var(--sp-3)] pb-1 text-[10px] leading-snug text-[var(--warn)]">
           {barNotice}
         </div>
       )}
 
       {/* ── AI analysis text summary ────────────────────────────────── */}
       {aiResult?.reasoning && (
-        <div className="px-3 py-2 border-t border-[var(--border)] flex flex-col gap-1">
-          <div className="flex items-center gap-3 text-[10px] tabular-nums flex-wrap">
+        <div className="px-[var(--sp-4)] py-[var(--sp-3)] border-t border-[var(--border)] flex flex-col gap-[var(--sp-1)]">
+          <div className="flex items-center gap-[var(--sp-4)] text-[10px] tabular-nums flex-wrap">
             {aiResult.stop_loss && (
               <span className="text-slate-600">
                 SL <span className="text-[var(--bear)] font-semibold">{fmtPrice(aiResult.stop_loss)}</span>

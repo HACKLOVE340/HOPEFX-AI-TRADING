@@ -174,3 +174,28 @@ def _cme_fix_adapter_stub():
         sys.modules.pop("execution.fix_adapter", None)
     else:
         sys.modules["execution.fix_adapter"] = original
+
+
+@pytest.fixture(autouse=True)
+def _restore_position_manager_store():
+    """Put back the process-wide position manager's Redis store after each test.
+
+    Several tests assign ``position_manager._redis_store`` and did not restore
+    it. A later trade-executor test then resolved that leaked store, tried a
+    Redis socket that was never there, and refused its trade. Each test now
+    starts from whatever the singleton held before it, so no test sees another
+    test's store.
+    """
+    try:
+        from execution import position_manager as pm_module
+    except Exception:  # pragma: no cover - import failure is reported by the test itself
+        yield
+        return
+    manager = pm_module.position_manager
+    had_store = "_redis_store" in vars(manager)
+    saved = vars(manager).get("_redis_store")
+    yield
+    if had_store:
+        vars(manager)["_redis_store"] = saved
+    else:
+        vars(manager).pop("_redis_store", None)

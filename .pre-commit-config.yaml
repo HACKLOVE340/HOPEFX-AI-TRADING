@@ -11,9 +11,9 @@ repos:
       # which is exactly the pressure that gets people reaching for
       # `--no-verify` — the thing CLAUDE.md forbids.
       - id: trailing-whitespace
-        exclude: ^(frontend/package-lock\.json|dashboard/dist/|ml/saved_models/|tutorials/generated/)
+        exclude: ^(frontend/package-lock\.json|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/)
       - id: end-of-file-fixer
-        exclude: ^(frontend/package-lock\.json|dashboard/dist/|ml/saved_models/|tutorials/generated/)
+        exclude: ^(frontend/package-lock\.json|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/)
       - id: check-yaml
         # Helm templates use Go {{ }} syntax — not valid YAML.
         # config/ultimate_config.yaml and deployment/k8s_config.yaml have
@@ -43,10 +43,11 @@ repos:
     hooks:
       - id: ruff
         args: [--fix]
-        # Jupyter notebooks and lock files must not be modified by ruff
-        exclude: (\.ipynb$|package-lock\.json$)
+        # Jupyter notebooks and lock files must not be modified by ruff.
+        # Vendored upstream skills are kept byte-identical to their pinned source.
+        exclude: (\.ipynb$|package-lock\.json$|^\.claude/skills/_vendor/)
       - id: ruff-format
-        exclude: (\.ipynb$|package-lock\.json$)
+        exclude: (\.ipynb$|package-lock\.json$|^\.claude/skills/_vendor/)
 
 # mypy is run in CI (ci.yml) with --ignore-missing-imports on the canonical
 # packages. It is intentionally excluded from pre-commit because the codebase
@@ -95,7 +96,7 @@ repos:
           # source files and data (the identity each skill weight is bound to),
           # the same content that has ml/saved_models/ excluded.
           - "--exclude-files"
-          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|.*\\.ipynb|test-results\\.xml)"
+          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|\\.claude/skills/_vendor/.*|.*\\.ipynb|test-results\\.xml)"
         # Jupyter notebooks, lock files, markdown docs, and build artifacts are excluded.
         exclude: (\.ipynb$|package-lock\.json$|\.md$|dashboard/dist/|test-results\.xml$)
 

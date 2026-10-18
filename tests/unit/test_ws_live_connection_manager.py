@@ -255,39 +255,72 @@ def offline_price_chain(monkeypatch):
     monkeypatch.setattr("market_data.redis_cache.MarketDataCache", _NoRedis)
     monkeypatch.setattr("cache.redis_pool.get_sync_client", lambda: None)
     monkeypatch.setattr(ws_live, "_last_mid", {})
-    monkeypatch.setitem(ws_live._BROKER_KEY, "XAU/USD", "XAUUSD")
+    # Generic chain mechanics run on EUR/USD. Gold is canonical-only (see the
+    # gold tests below), so it must not be the symbol these levels are tested on.
+    monkeypatch.setitem(ws_live._BROKER_KEY, "EUR/USD", "EURUSD")
     return state
 
 
 def test_price_chain_prefers_the_price_engine_mid(offline_price_chain, monkeypatch):
     tick = SimpleNamespace(mid=2350.5, bid=0.0, ask=0.0)
     monkeypatch.setattr(offline_price_chain, "price_engine", _PriceEngine(tick), raising=False)
-    assert ws_live._get_live_price("XAU/USD") == 2350.5
+    assert ws_live._get_live_price("EUR/USD") == 2350.5
 
 
 def test_price_chain_derives_mid_from_bid_and_ask_when_mid_is_absent(offline_price_chain, monkeypatch):
     tick = SimpleNamespace(mid=None, bid=2350.0, ask=2352.0)
     monkeypatch.setattr(offline_price_chain, "price_engine", _PriceEngine(tick), raising=False)
-    assert ws_live._get_live_price("XAU/USD") == pytest.approx(2351.0)
+    assert ws_live._get_live_price("EUR/USD") == pytest.approx(2351.0)
 
 
 def test_paper_broker_seed_is_never_served_as_a_live_price(offline_price_chain, monkeypatch):
     # 3300.0 is the paper broker's hard-coded seed, not a quote.
-    broker = _Broker(prices={"XAUUSD": 3300.0}, fed=())
+    broker = _Broker(prices={"EURUSD": 3300.0}, fed=())
     monkeypatch.setattr(offline_price_chain, "broker", broker, raising=False)
-    assert ws_live._get_live_price("XAU/USD") is None
+    assert ws_live._get_live_price("EUR/USD") is None
 
 
 def test_fed_broker_price_is_served_at_level_two(offline_price_chain, monkeypatch):
-    broker = _Broker(prices={"XAUUSD": 2401.25}, fed={"XAUUSD"})
+    broker = _Broker(prices={"EURUSD": 2401.25}, fed={"EURUSD"})
     monkeypatch.setattr(offline_price_chain, "broker", broker, raising=False)
-    assert ws_live._get_live_price("XAU/USD") == 2401.25
+    assert ws_live._get_live_price("EUR/USD") == 2401.25
 
 
 def test_last_known_price_is_the_final_fallback(offline_price_chain, monkeypatch):
-    monkeypatch.setitem(ws_live._last_mid, "XAU/USD", 2399.0)
-    assert ws_live._get_live_price("XAU/USD") == 2399.0
+    monkeypatch.setitem(ws_live._last_mid, "EUR/USD", 2399.0)
+    assert ws_live._get_live_price("EUR/USD") == 2399.0
 
 
 def test_no_price_at_any_level_returns_none_rather_than_a_fabrication(offline_price_chain):
+    assert ws_live._get_live_price("EUR/USD") is None
+
+
+# ── Gold: the canonical quote is authoritative ───────────────────────────
+
+
+class _Quote:
+    def __init__(self, mid):
+        self.mid = mid
+
+
+def test_gold_never_falls_through_to_the_legacy_caches(offline_price_chain, monkeypatch):
+    """Gold must not be served from the price engine or the last-known cache.
+
+    Those held the removed GC=F spot swap, so a stale gold number from either
+    would be a wrong price, not a missing one."""
+    from data_layer import quotes
+
+    monkeypatch.setattr(quotes, "get_market_quote", lambda _key: None)
+    offline_price_chain.price_engine = _PriceEngine(SimpleNamespace(mid=2350.5))
+    monkeypatch.setitem(ws_live._last_mid, "XAU/USD", 2399.0)
+
     assert ws_live._get_live_price("XAU/USD") is None
+
+
+def test_gold_prefers_the_canonical_quote_over_everything_else(offline_price_chain, monkeypatch):
+    from data_layer import quotes
+
+    monkeypatch.setattr(quotes, "get_market_quote", lambda _key: _Quote(2410.0))
+    offline_price_chain.price_engine = _PriceEngine(SimpleNamespace(mid=2350.5))
+
+    assert ws_live._get_live_price("XAU/USD") == 2410.0

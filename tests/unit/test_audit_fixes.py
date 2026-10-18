@@ -216,7 +216,14 @@ class TestImpersonateToken:
         resp = self._call_impersonate("user-abc", secret=secret)
         assert resp.status_code == 200
 
-        with patch.dict(os.environ, {"SECURITY_JWT_SECRET": secret}):
+        # This test is about the token's shape. Revocation is checked on every
+        # decode and, with no Redis in this process, fails closed by design, so
+        # the shared store is isolated here. Revocation itself is covered by
+        # test_token_revocation_survives_redis.py.
+        with (
+            patch.dict(os.environ, {"SECURITY_JWT_SECRET": secret}),
+            patch("auth.service.is_access_token_revoked", return_value=False),
+        ):
             from auth.jwt import decode_access_token
 
             payload = decode_access_token(resp.json()["access_token"])

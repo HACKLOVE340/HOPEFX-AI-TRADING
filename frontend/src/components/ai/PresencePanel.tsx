@@ -8,6 +8,8 @@
  * The first attempt at this built a separate `/hub` page, which was wrong: it
  * produced a second AI screen beside the AI screen. §4 asks for the AI Hub to
  * be the primary interface, with AI Core providing its backend capabilities.
+ * Since 2026-10-18 the Hub is the Super Admin's alone (AI_HUB_DECISIONS D5), so
+ * the presence is gated where it renders, not only where it is linked.
  * So the Hub presence is hosted as a tab on the existing AI Core route, and it
  * is the tab that opens first — every other tab
  * (Workbench, Overview, Model chain, Spend, Calls, Governance) is exactly where

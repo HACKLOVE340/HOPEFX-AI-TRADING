@@ -246,7 +246,6 @@ analytics/portfolio.py
 api/accounts.py
 api/advanced_orders.py
 api/advanced_trading.py
-api/ai_core.py
 api/ai_notifications.py
 api/alerts.py
 api/analysis.py
@@ -301,7 +300,6 @@ api/settings.py
 api/settings_extended.py
 api/settings_new_endpoints.py
 api/status.py
-api/superadmin/ai_operations.py
 api/superadmin/alerting.py
 api/superadmin/audit.py
 api/superadmin/auto_healing.py

@@ -34,6 +34,8 @@ import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
 import { hubEnabled } from '../hub/flag';
+import { useStore, selectUser } from '../store';
+import { isSuperAdmin } from '../lib/subscription';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
 import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
@@ -206,7 +208,7 @@ const REFETCH_MS = 30_000;
 type Tab = 'Presence' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
 
 const TABS: { key: Tab; label: string }[] = [
-  // First, and the default when the flag is on: AI Hub is the primary interface
+  // First, and the default when the flag is on for the Super Admin: AI Hub is the primary interface
   // and its presence is hosted on this existing AI Core route for the rollout.
   // AI Core remains the backend capability/model/evidence service; nothing below
   // it moved or was removed — what changed is which one opens.
@@ -232,7 +234,16 @@ export const AICore: React.FC = () => {
   //
   // Every other tab is untouched and one click away, which is what makes this
   // reading of §4 cost nothing.
-  const [tab, setTab] = useState<Tab>(hubEnabled() ? 'Presence' : 'Overview');
+  // The Presence tab IS the AI Hub. Owner decision 2026-10-18 (AI_HUB_DECISIONS D5):
+  // the Hub is the Super Admin's alone, so for every other operator this page
+  // has no Presence tab and never opens on one. The server refuses the Hub's
+  // inputs to them too; this only keeps the page honest about what it offers.
+  const hubOperator = useStore((state) => {
+    const user = selectUser(state);
+    return user ? isSuperAdmin(user.role) : false;
+  });
+  const tabs = TABS.filter(({ key }) => key !== 'Presence' || hubOperator);
+  const [tab, setTab] = useState<Tab>(hubEnabled() && hubOperator ? 'Presence' : 'Overview');
 
   const summary = useQuery<Summary>({
     queryKey: ['ai-core', 'summary'],
@@ -310,7 +321,7 @@ export const AICore: React.FC = () => {
 
       {/* Tabs. Native buttons so keyboard order matches visual order. */}
       <div role="tablist" aria-label="AI Core workspaces" style={{ display: 'flex', gap: 8, margin: '14px 0', ...scrollBox }}>
-        {TABS.map(({ key, label: text }) => (
+        {tabs.map(({ key, label: text }) => (
           <button
             key={key}
             type="button"

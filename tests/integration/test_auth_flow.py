@@ -100,6 +100,36 @@ def db_engine():
     engine.dispose()
 
 
+class _InMemoryRevocationStore:
+    """The two Redis calls the token blacklist makes, honouring TTL, in process.
+
+    CI for this file has no Redis. Without a store the blacklist correctly
+    fails closed (503 on every authenticated call), so the flow tests would
+    exercise the outage path instead of logout and rotation. This double
+    stands in for the shared store only; the fail-closed behaviour itself is
+    covered by ``test_token_revocation_survives_redis.py``.
+    """
+
+    def __init__(self):
+        self._expiry: dict[str, float] = {}
+
+    def setex(self, key, ttl_seconds, _value):
+        import time
+
+        self._expiry[key] = time.monotonic() + float(ttl_seconds)
+
+    def exists(self, key):
+        import time
+
+        expires = self._expiry.get(key)
+        if expires is None:
+            return 0
+        if time.monotonic() >= expires:
+            del self._expiry[key]
+            return 0
+        return 1
+
+
 @pytest.fixture()
 def session_factory(db_engine):
     return sessionmaker(bind=db_engine, autocommit=False, autoflush=False)
@@ -139,6 +169,10 @@ def client(session_factory):
 
     # Patch email-verification flag on the freshly imported module.
     _svc_mod._REQUIRE_EMAIL_VERIFICATION = True
+    # Shared revocation store: in-process, per test. The blacklist object is
+    # created by the fresh import above, so this cannot leak to other files.
+    _svc_mod._blacklist._redis = _InMemoryRevocationStore()
+    _svc_mod._blacklist._try_connect = lambda: None
 
     # Wire a fresh AuthService backed by the per-test SQLite engine.
     fresh_service = _svc_mod.AuthService(session_factory=session_factory)

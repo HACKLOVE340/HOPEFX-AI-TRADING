@@ -29,6 +29,7 @@ is the one moment nobody is told (F248).
 from __future__ import annotations
 
 import logging
+import sys
 
 import pytest
 
@@ -54,6 +55,18 @@ class _RedisThatBreaksAfterWorking:
 
     def ping(self):
         return True
+
+
+def _revocation_error(bl):
+    """The exception class from the module that produced ``bl``.
+
+    ``test_auth_flow`` evicts and re-imports ``auth.service`` to get a clean
+    singleton. A class imported once at collection time is then a different
+    object from the one the re-imported blacklist raises, and ``pytest.raises``
+    silently fails to match it. Resolving through the blacklist's own module
+    keeps the assertion about the object actually raised.
+    """
+    return sys.modules[type(bl).__module__].TokenRevocationUnavailable
 
 
 @pytest.fixture
@@ -82,16 +95,16 @@ class TestTheHarnessIsLive:
 
 
 class TestAReadFailureIsAnnounced:
-    def test_a_revoked_token_currently_reads_as_valid_when_redis_breaks(self, blacklist):
-        """Pinned as observed behaviour, not endorsed. If this ever starts
-        failing closed, that is a deliberate change and this test says so."""
+    def test_a_revoked_token_fails_closed_when_redis_breaks(self, blacklist):
+        """Fail closed is the implemented policy. The earlier version of this
+        test pinned the fail-open read it replaced, which let a token revoked
+        by another worker pass as valid."""
         bl, fake = blacklist
         bl.revoke("jti-abc", 60)
         fake.fail = True
 
-        assert bl.is_revoked("jti-abc") is False, (
-            "revocation now fails closed — a policy change; update this test and the owner task"
-        )
+        with pytest.raises(_revocation_error(bl)):
+            bl.is_revoked("jti-abc")
 
     def test_the_failure_is_logged_above_debug(self, blacklist, caplog):
         bl, fake = blacklist
@@ -99,7 +112,8 @@ class TestAReadFailureIsAnnounced:
         fake.fail = True
 
         caplog.set_level(logging.INFO, logger="auth.service")
-        bl.is_revoked("jti-abc")
+        with pytest.raises(_revocation_error(bl)):
+            bl.is_revoked("jti-abc")
 
         loud = [r for r in caplog.records if r.levelno >= logging.ERROR]
         assert loud, "a revocation check silently failed open and logged nothing above DEBUG"
@@ -110,7 +124,8 @@ class TestAReadFailureIsAnnounced:
         fake.fail = True
 
         caplog.set_level(logging.INFO, logger="auth.service")
-        bl.is_revoked("jti-abc")
+        with pytest.raises(_revocation_error(bl)):
+            bl.is_revoked("jti-abc")
 
         text = " ".join(r.getMessage().lower() for r in caplog.records if r.levelno >= logging.ERROR)
         assert "revok" in text and ("valid" in text or "not check" in text or "unchecked" in text), (
@@ -124,7 +139,8 @@ class TestAWriteFailureIsAnnounced:
         fake.fail = True
 
         caplog.set_level(logging.INFO, logger="auth.service")
-        bl.revoke("jti-xyz", 60)
+        with pytest.raises(_revocation_error(bl)):
+            bl.revoke("jti-xyz", 60)
 
         loud = [r for r in caplog.records if r.levelno >= logging.ERROR]
         assert loud, "a revocation that reached only this process logged nothing above DEBUG"
@@ -135,6 +151,9 @@ class TestAWriteFailureIsAnnounced:
         bl, fake = blacklist
         fake.fail = True
 
-        bl.revoke("jti-xyz", 60)
+        with pytest.raises(_revocation_error(bl)):
+            bl.revoke("jti-xyz", 60)
 
+        # The write failed, so the token is refused here. The local set is
+        # the only authority this worker still has for that JTI.
         assert bl.is_revoked("jti-xyz") is True
