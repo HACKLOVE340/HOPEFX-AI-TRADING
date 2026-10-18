@@ -189,6 +189,16 @@ class ToolBus:
         """
         reason_codes: list[str] = []
 
+        # A temporary chat child may only narrow the department's grant.
+        # Context comes from the server-side turn, never from tool parameters.
+        from ai.assistant.subagents import enforce_tool_scope
+
+        try:
+            enforce_tool_scope(tool, operator)
+        except (PermissionError, TimeoutError) as exc:
+            self._record_refusal(tool, operator, ("chat_scope_refused",), agent, department)
+            raise ToolDenied(("chat_scope_refused",), str(exc)) from exc
+
         # Gate 1 -- may this tool be used at all, at this risk tier?
         binding: dict[str, Any] = {}
         if isinstance(approved, ApprovalRef) and type(approval_context) is ApprovalInvocationContext:
@@ -343,6 +353,13 @@ class ToolBus:
         # handler so a sink outage cannot become an unaudited action.
         success_reasons = ("permission_granted", "approval_consumed") if approval_consumed else ("permission_granted",)
         self._record(tool, operator, True, success_reasons)
+        # Audit/permission work can outlive the turn. Recheck at dispatch,
+        # without debiting the tool allowance a second time.
+        try:
+            enforce_tool_scope(tool, operator, charge=False)
+        except (PermissionError, TimeoutError) as exc:
+            self._record_refusal(tool, operator, ("chat_scope_refused",), agent, department)
+            raise ToolDenied(("chat_scope_refused",), str(exc)) from exc
         if registered.wants_operator:
             value = registered.handler(**context, operator=operator)
         else:
@@ -457,3 +474,4 @@ class ToolBus:
 
 
 __all__ = ["ToolBus", "ToolDenied", "ToolResult"]
+

@@ -66,6 +66,7 @@ from . import (
 PERMISSIONS_VERSION: Final = (
     "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
     "+model-intelligence-2026-10-16"
+    "+temporary-chat-children-2026-10-17"
 )
 ACTION_VERSION: Final = "1.0.0"
 
@@ -575,6 +576,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         actions=(
             _action(
                 "assistant",
+                "delegate",
+                ToolRisk.READ_ONLY,
+                "Temporary child research session, narrowed tools and shared turn limits.",
+                assistant_ops.delegate,
+            ),
+            _action(
+                "assistant",
                 "market_chart",
                 ToolRisk.READ_ONLY,
                 "Recent candles for an instrument, with the date of the last bar and whether it is stale.",
@@ -854,3 +862,4 @@ __all__ = [
     "implemented_actions",
     "permission_registry",
 ]
+

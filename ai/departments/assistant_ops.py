@@ -22,6 +22,8 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from ai.assistant.subagents import delegate
+
 #: Timeframes the chart tool accepts — the ones `/api/trading/ohlcv` maps.
 CHART_TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w")
 _SYMBOL = re.compile(r"^[A-Za-z]{3,6}[/_]?[A-Za-z]{3,6}$")
@@ -217,9 +219,11 @@ def _as_datetime(value: Any) -> datetime | None:
 __all__ = [
     "CHART_TIMEFRAMES",
     "account_balance",
+    "delegate",
     "internal_research",
     "market_chart",
     "platform_status",
     "recent_incidents",
     "risk_status",
 ]
+
