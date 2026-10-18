@@ -4457,3 +4457,49 @@ introduced five-level depth, which is exactly what the browser proof is for.
 landing/pricing **79 + 23**, alerts naming **3/3**, order gate **3/3**, record pages **7/7**,
 order book **15/15**, performance **19/19**, positions+portfolio **16/16**. tsc and eslint clean;
 `npm run build` rc=0. Ratchets: sizes **1222/95**, colours **424/73**.
+
+### 0.76 2026-10-18 checkpoint (sixty-sixth) — the census stops inventing dead controls, and the last dead controls answer
+
+**The instrument had three blind spots; all three were in it, not in the pages.** F-35's successors
+were found by reading the repair's own numbers, and each one had been mislabelling a real control:
+
+* a `target=_blank` link never changes `page.url()`, so the three external app links on `/2fa-setup`
+  were recorded as in-place answers. The probe now reads `target` and the **absolute** href from the
+  element it actually clicks, and the scorer treats such a link as a departure — declared only when
+  the name says it opens something ("— opens Google Play in a new tab");
+* four `/kyc` pickers all announced "Choose file…", and **all four clicks resolved back to the
+  first button**, so three controls were never measured. Controls now carry a stable ordinal among
+  same-named siblings, and the probe clicks the ordinal it enumerated;
+* an **already-selected** chip (`Monthly`, `All`, `INFO`, the current breadcrumb) cannot change the
+  page by being pressed again. It is now recorded and scored as `already_in_state`, its own column,
+  so `dead` still means "a control that could have acted and did not". The fix on the pages is the
+  same fact stated properly: every one of those toggles now carries `aria-pressed`, and the current
+  breadcrumb carries `aria-current="page"`.
+
+**The product repairs that closed the rest of the dead list.** The scene on `/orders` and `/kyc` did
+not open its record — `PayloadWorkspace` handed the selection to `DrilldownInspector` as a mount
+seed only, never as `focusPath`, so a node click changed a highlight and nothing else. `/orders`
+"Apply filters" and "Clear filters" now print what was applied and that the list was re-read. Both
+Refresh buttons (`/mobile`, `/admin`) stamp `read N · last at HH:MM:SS`; the image picker,
+microphone and five document pickers say that the picker/OS was opened and that nothing is uploaded
+or sent until a file is chosen; the five KYC pickers are named per document. The billing cycle,
+billing range, tenant filter, broadcast type and leaderboard range announce their state.
+
+**Measured on the rebuilt app (`drilldown-repaired-2026-10-18.compact.json`):** 10 routes · 76
+clicks · **0 undeclared (0.0 %)** · **0 dead (0.0 %)** · 6 already-in-state · 19 declared doors · 51
+in place. Contrast with the 94-route census of the repaired build: 14 undeclared, 99 dead (68 had
+asked the server). `/kyc` and `/orders` score **0 dead of 19 clicks**; `/admin` 0 of 6.
+
+**The record pages are still proven in a browser.** `record-pages-open-in-place-proof.mjs` passes
+**8/8 with 1 skip** on this build: T1 ink 314 with 2/3 sources answered; T2 Account → equity shows
+the payload's `100000` and the floor's reason at L3/6; T3 walks six levels (Account →
+`GET /api/trading/account` → Response → body as received → equity); O1 `read 1 → read 2`;
+P1 `not re-read yet → read 1`; J1 `Exported CSV · 1 KB at HH:MM:SS`; A1 drills `Alert → conditions →
+0 → threshold` to L5/8 showing `2500`; A2 removes the fixture (`DELETE → 200`); D1 skips by design
+(no order; the gate panel is unit-covered 3/3).
+
+**Tests.** Drill-down census unit **13/13** (three new cases: a `_blank` link is a departure, an
+unnamed new-tab link is undeclared, an already-pressed chip is not dead). Targeted frontend batch
+touching every changed page: **186 passed across 10 files**. tsc and eslint clean; `npm run build`
+rc=0. Ratchets: sizes **1222/95**, colours **424/73**; correction register regenerated — 105
+findings · OPEN 2 · PARTIAL 6 · FIXED 92.

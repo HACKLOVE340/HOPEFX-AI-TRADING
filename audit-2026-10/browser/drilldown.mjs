@@ -129,6 +129,15 @@ const enumerate = (page) =>
         disabled: el.disabled === true || el.getAttribute("aria-disabled") === "true",
       });
     });
+    // Controls that share a name ("Choose file…" ×4 on /kyc) need a stable
+    // identity that does not depend on DOM index: after a restore the index can
+    // shift, and every duplicate used to resolve back to the first one.
+    const seen = new Map();
+    for (const item of out) {
+      const key = `${item.label}|${item.tag}`;
+      item.ord = seen.get(key) ?? 0;
+      seen.set(key, item.ord + 1);
+    }
     return out;
   });
 
@@ -182,21 +191,45 @@ async function recoverSession(page, route, creds, row) {
   return await settleMain(page);
 }
 
-async function clickByIndex(page, idx) {
-  return page.evaluate((i) => {
-    const el = document.querySelectorAll("button, a[href], [role=button], [role=tab]")[i];
+async function clickByIndex(page, idx, wantedOrd, wantedLabel, wantedTag) {
+  return page.evaluate((i, ord, wantLabel, wantTag) => {
+    const els = [...document.querySelectorAll("button, a[href], [role=button], [role=tab]")];
+    let el = null;
+    if (ord !== null && ord !== undefined) {
+      const clean = (s) => (s ?? "").replace(/\s+/g, " ").trim();
+      const same = els.filter((n) => {
+        const r = n.getBoundingClientRect();
+        const visible = r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== "hidden";
+        const label = clean(n.getAttribute("aria-label") || n.innerText || n.value);
+        return visible && label && label === wantLabel && n.tagName.toLowerCase() === wantTag;
+      });
+      el = same[ord] ?? null;
+    }
+    el = el ?? els[i];
     if (!el) return null;
     el.scrollIntoView({ block: "center" });
     const info = {
       tag: el.tagName.toLowerCase(),
       label: (el.getAttribute("aria-label") || el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60),
       href: el.getAttribute("href"),
+      raw_index: [...document.querySelectorAll("button, a[href], [role=button], [role=tab]")].indexOf(el),
       cls: (el.className ?? "").toString().slice(0, 60),
       in_main: !!el.closest("main"),
+      // A link with target=_blank never changes page.url(), so the census used
+      // to score it as producing no result at all. Both facts are read here,
+      // from the element that is actually clicked, and carried into the record.
+      opens_new_tab: (el.getAttribute("target") || "").toLowerCase() === "_blank",
+      absolute_href: el.tagName === "A" && el.href ? String(el.href) : null,
+      // A chip that is already the selected range cannot change the page by
+      // being pressed again. That is a real state, not a blind control, and it
+      // is recorded so the reading can say so instead of calling it dead.
+      already_in_state: ["aria-pressed", "aria-selected", "data-state"]
+        .some((a) => el.getAttribute(a) === "true" || el.getAttribute(a) === "active")
+        || ["true", "page", "step", "location", "date", "time"].includes(el.getAttribute("aria-current") || ""),
     };
     el.click();
     return info;
-  }, idx);
+  }, idx, wantedOrd ?? null, wantedLabel ?? null, wantedTag ?? null);
 }
 
 async function main() {
@@ -301,7 +334,13 @@ async function main() {
           attempts += 1;
           if (!before) before = await snapshot(page);
           const fresh = await enumerate(page);
+          // Two controls with the same name (the four "Choose file…" pickers on
+          // /kyc) used to resolve to the first one every time, so three real
+          // controls were never clicked and four rows described one button. The
+          // enumeration index is kept when the fresh DOM still has the same
+          // control there, which makes the duplicate rows genuinely distinct.
           match =
+            fresh.find((f) => f.idx === c.idx && f.label === c.label && f.tag === c.tag) ??
             fresh.find((f) => f.label === c.label && f.tag === c.tag) ??
             fresh.find((f) => f.label === c.label) ??
             fresh.find((f) => c.href && f.href === c.href) ??
@@ -322,7 +361,7 @@ async function main() {
         }
 
         reqs = [];
-        const clicked = await clickByIndex(page, match.idx);
+        const clicked = await clickByIndex(page, match.idx, match.ord, match.label, match.tag);
         if (!clicked) {
           row.skipped.push({ label: c.label, tag: c.tag, href: c.href, reason: "click-target-missing" });
           trace.kind = "no-click-target";
@@ -352,6 +391,10 @@ async function main() {
           clicked_label: clicked.label,
           clicked_href: clicked.href,
           clicked_cls: clicked.cls,
+          opens_new_tab: clicked.opens_new_tab,
+          absolute_href: clicked.absolute_href,
+          already_in_state: clicked.already_in_state,
+          clicked_index: clicked.raw_index,
           clicked_in_main: clicked.in_main,
           label_matches_click: clicked.label === c.label,
           path_after2: after2.path,

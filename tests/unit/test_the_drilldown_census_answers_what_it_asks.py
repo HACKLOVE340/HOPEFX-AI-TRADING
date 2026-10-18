@@ -108,6 +108,44 @@ def test_a_filter_that_rewrites_its_own_query_is_not_a_departure() -> None:
     assert scorer.classify(click, _page("/orders")) == "in_place_answer"
 
 
+def test_a_chip_that_is_already_pressed_is_not_called_dead() -> None:
+    """Clicking the selected range cannot change the page; that is the state, not a defect."""
+    click = _click(clicked_label="Monthly", already_in_state=True)
+    assert scorer.classify(click, _page("/leaderboard")) == "already_in_state"
+
+
+def test_a_pressed_chip_that_does_change_the_page_is_an_answer() -> None:
+    click = _click(clicked_label="Monthly", already_in_state=True, text_changed=True)
+    assert scorer.classify(click, _page("/leaderboard")) == "in_place_answer"
+
+
+def test_a_link_to_another_site_counts_as_leaving_even_in_a_new_tab() -> None:
+    """`target=_blank` never moves `page.url()`, so the old reading said "in place"."""
+    click = _click(
+        tag="a",
+        clicked_label="Google Authenticator (Android) — opens Google Play in a new tab",
+        absolute_href="https://play.google.com/store/apps/details?id=x",
+        opens_new_tab=True,
+        text_changed=False,
+    )
+    assert scorer.classify(click, _page("/2fa-setup")) == "away_declared_name"
+
+
+def test_a_new_tab_link_that_does_not_say_where_it_goes_is_undeclared() -> None:
+    click = _click(
+        tag="a",
+        clicked_label="Google Authenticator (Android)",
+        absolute_href="https://play.google.com/store/apps/details?id=x",
+        opens_new_tab=True,
+    )
+    assert scorer.classify(click, _page("/2fa-setup")) == "away_undeclared"
+
+
+def test_an_internal_link_with_no_new_tab_is_scored_the_old_way() -> None:
+    click = _click(tag="a", clicked_label="Authy", absolute_href=None, opens_new_tab=False)
+    assert scorer.classify(click, _page("/2fa-setup")) == "dead"
+
+
 def test_the_compactor_keeps_every_undeclared_door_and_every_dead_control(tmp_path: Path) -> None:
     source = tmp_path / "census.json"
     source.write_text(
@@ -146,6 +184,7 @@ def test_the_compactor_keeps_every_undeclared_door_and_every_dead_control(tmp_pa
         "away_declared_class": 0,
         "away_declared_name": 0,
         "filtered_in_place": 0,
+        "already_in_state": 0,
         "in_place_answer": 1,
         "dead": 1,
     }
@@ -165,8 +204,14 @@ def test_every_committed_compact_artifact_agrees_with_the_scorer(tmp_path: Path)
     assert artifacts, "no compact drill-down artifact is committed"
     for artifact in artifacts:
         document = json.loads(artifact.read_text(encoding="utf-8"))
-        assert set(document["totals"]) == set(scorer.BUCKETS), artifact.name
+        # An artifact records the bucket set that existed when it was measured;
+        # a column added later cannot be back-filled, because that run never
+        # looked at those controls. New artifacts carry every current bucket,
+        # old ones are a subset — and nothing may appear that the rule cannot
+        # produce.
+        assert set(document["totals"]) <= set(scorer.BUCKETS), artifact.name
+        assert {"away_undeclared", "in_place_answer", "dead"} <= set(document["totals"]), artifact.name
         assert sum(document["totals"].values()) == document["clicks"], artifact.name
         assert len(document["per_route"]) == document["routes"], artifact.name
         for row in document["per_route"]:
-            assert sum(row[key] for key in scorer.BUCKETS) == row["clicks"], (artifact.name, row["route"])
+            assert sum(row[key] for key in document["totals"]) == row["clicks"], (artifact.name, row["route"])

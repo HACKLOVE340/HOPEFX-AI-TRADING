@@ -175,6 +175,10 @@ const Leaderboard: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap">
             {(['monthly', 'quarterly', 'all'] as const).map((p) => (
               <button key={p} onClick={() => setPeriod(p)}
+                // Announced state: the selected range is a real state, and it was
+                // carried only by two class names, so a keyboard or screen-reader
+                // user could not tell which window the table was ranked over.
+                aria-pressed={period === p}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all ${
                   period === p
                     ? 'bg-[var(--raised)] border-[var(--link)] text-[var(--link)]'

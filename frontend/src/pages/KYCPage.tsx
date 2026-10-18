@@ -137,6 +137,10 @@ const KYCPage: React.FC = () => {
   const [submitOk, setSubmitOk]     = useState(false);
   const [uploads, setUploads]       = useState<Record<string, File>>({});
   const [uploading, setUploading]   = useState<string | null>(null);
+  // The picker is the operating system's dialog, so the page cannot show what it
+  // contains — but it can say that the picker was opened and that nothing has
+  // left the device. Without this, the button produced no visible result at all.
+  const [pickerNote, setPickerNote] = useState<string | null>(null);
   const [uploadedDocs, setUploadedDocs] = useState<string[]>([]);
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -285,6 +289,12 @@ const KYCPage: React.FC = () => {
         <PayloadWorkspace config={board} testId="kyc-workspace" height={200} />
       </div>
 
+      {pickerNote && (
+        <p role="status" data-testid="kyc-picker-note" style={{ margin: '0 0 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+          {pickerNote}
+        </p>
+      )}
+
       {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
 
       {loading && !kycState ? (
@@ -430,7 +440,16 @@ const KYCPage: React.FC = () => {
                           style={{ display: 'none' }}
                         />
                         <button
-                          onClick={() => fileRefs.current[doc.id]?.click()}
+                          // Five pickers all announced "Choose file…" and nothing
+                          // else: which document each one uploads was visible on
+                          // screen and absent from the accessible name.
+                          aria-label={`Choose file for ${doc.label}`}
+                          onClick={() => {
+                            setPickerNote(
+                              `File picker opened for ${doc.label ?? doc.id} — nothing is uploaded until you choose a file and press Upload.`,
+                            );
+                            fileRefs.current[doc.id]?.click();
+                          }}
                           style={{
                             background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8,
                             color: hasFile ? 'var(--text-strong)' : 'var(--text-muted)', cursor: 'pointer',

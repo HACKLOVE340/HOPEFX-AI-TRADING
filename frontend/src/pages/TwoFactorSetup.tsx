@@ -369,15 +369,18 @@ const TwoFactorSetup: React.FC = () => {
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
             <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2"
-              target="_blank" rel="noopener noreferrer" style={s.appLink}>
+              target="_blank" rel="noopener noreferrer" style={s.appLink}
+              aria-label="Google Authenticator (Android) — opens Google Play in a new tab">
               Google Authenticator (Android)
             </a>
             <a href="https://apps.apple.com/app/google-authenticator/id388497605"
-              target="_blank" rel="noopener noreferrer" style={s.appLink}>
+              target="_blank" rel="noopener noreferrer" style={s.appLink}
+              aria-label="Google Authenticator (iOS) — opens the App Store in a new tab">
               Google Authenticator (iOS)
             </a>
             <a href="https://authy.com/download/"
-              target="_blank" rel="noopener noreferrer" style={s.appLink}>
+              target="_blank" rel="noopener noreferrer" style={s.appLink}
+              aria-label="Authy — opens authy.com in a new tab">
               Authy
             </a>
           </div>

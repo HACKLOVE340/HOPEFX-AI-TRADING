@@ -368,6 +368,9 @@ const WhitelabelAdmin: React.FC = () => {
           return (
             <button
               key={f}
+              // The active filter was carried by a border colour alone. A pressed
+              // state is how the same fact reaches a screen reader and a keyboard.
+              aria-pressed={filter === f}
               style={{ ...s.statCard, ...(filter === f ? { border: '1px solid var(--info)' } : {}) }}
               onClick={() => setFilter(f)}
             >

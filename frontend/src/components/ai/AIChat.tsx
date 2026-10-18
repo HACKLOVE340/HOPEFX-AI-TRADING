@@ -133,6 +133,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
   const [speakReplies, setSpeakReplies] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
+  // Two controls hand off to the operating system or the browser's permission
+  // prompt, and the page could not say so: the census recorded both as dead.
+  // A line of status is the honest answer — it does not claim a file or a
+  // recording exists, only that the request was made.
+  const [pickerNote, setPickerNote] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef  = useRef<HTMLTextAreaElement | null>(null);
   const fileRef   = useRef<HTMLInputElement | null>(null);
@@ -603,6 +608,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
             ))}
           </div>
         )}
+        {pickerNote && (
+          <div role="status" style={{ marginBottom: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+            {pickerNote}
+          </div>
+        )}
         {attachError && (
           <div role="alert" style={{ marginBottom: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
             {attachError}
@@ -630,7 +640,10 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           />
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
+            onClick={() => {
+              setPickerNote('Image picker opened — nothing is sent until you attach the file and send the message.');
+              fileRef.current?.click();
+            }}
             disabled={sending || attachments.length >= MAX_ATTACHMENTS}
             title="Attach image"
             aria-label="Attach image"
@@ -659,7 +672,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           {voice.sttSupported && (
             <button
               type="button"
-              onClick={toggleMic}
+              onClick={() => {
+                setPickerNote(
+                  voice.listening
+                    ? 'Listening stopped.'
+                    : 'Microphone requested — your browser may ask for permission before it records.',
+                );
+                toggleMic();
+              }}
               title={voice.listening ? 'Stop listening' : 'Speak your message'}
               aria-label={voice.listening ? 'Stop listening' : 'Speak your message'}
               aria-pressed={voice.listening}

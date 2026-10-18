@@ -235,7 +235,11 @@ export const DrilldownInspector: React.FC<DrilldownInspectorProps> = ({
                   {position > 0 && !narrow && <span style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-label)', flexShrink: 0 }}>/</span>}
                   <button
                     type="button"
-                    onClick={() => setPath(path.slice(0, index + 1))}
+                    onClick={() => { if (!last) setPath(path.slice(0, index + 1)); }}
+                    // The record being read is a current location, not a door to
+                    // itself. Saying so also tells a reader (and the census) that
+                    // pressing it is not supposed to change anything.
+                    aria-current={last ? 'page' : undefined}
                     title={crumb.title}
                     style={{
                       background: 'transparent',

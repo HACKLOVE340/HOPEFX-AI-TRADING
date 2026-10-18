@@ -277,7 +277,10 @@ const MaintenanceBroadcastPanel: React.FC = () => {
         </div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
           {(['info', 'warning', 'success', 'error'] as const).map(t => (
-            <button key={t} onClick={() => setBroadcast(b => ({ ...b, type: t }))} style={{
+            <button key={t} onClick={() => setBroadcast(b => ({ ...b, type: t }))}
+              // The chosen message type was carried by colour alone; pressing the
+              // already-chosen one therefore looked like a control that did nothing.
+              aria-pressed={broadcast.type === t} style={{
               flex: 1, padding: '5px 0', borderRadius: 5, cursor: 'pointer', fontSize: 'var(--fs-micro)', fontWeight: 700,
               border: `1px solid ${broadcast.type === t ? BROADCAST_COLORS[t] : 'var(--border-strong)'}`,
               background: broadcast.type === t ? `${BROADCAST_COLORS[t]}20` : 'transparent',
@@ -330,6 +333,7 @@ const AdminPanel: React.FC = () => {
     return () => { mountedRef.current = false; };
   }, []);
 
+  const [readStamp, setReadStamp] = useState({ n: 0, at: '' });
   const load = useCallback(async () => {
     setError(null);
     try {
@@ -398,12 +402,21 @@ const AdminPanel: React.FC = () => {
         title="Admin Panel"
         subtitle="Platform operations, user management, and system health"
         actions={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <button
-            onClick={load}
+            onClick={() => {
+              // The fetch may return the same records; the read still happened.
+              setReadStamp((s) => ({ n: s.n + 1, at: new Date().toLocaleTimeString() }));
+              void load();
+            }}
             style={{ background: 'var(--accent-soft)', border: '1px solid var(--focus)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
           >
             ↻ Refresh
           </button>
+          <span data-testid="admin-read-stamp" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', whiteSpace: 'nowrap' }}>
+            {readStamp.n ? `read ${readStamp.n} · last at ${readStamp.at}` : 'not re-read yet'}
+          </span>
+          </span>
         }
     >
 

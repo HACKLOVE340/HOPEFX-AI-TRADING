@@ -80,6 +80,12 @@ export const PayloadWorkspace: React.FC<{
         <DrilldownInspector
           root={tree}
           initialPath={resolved}
+          // Selecting a node in the scene must open that record here. Every
+          // other workspace passes the selection through `focusPath`; this one
+          // passed only the mount seed, so clicking a node on /orders or /kyc
+          // changed the highlight and nothing else — the census read it as a
+          // dead control, and it was one.
+          focusPath={resolved}
           onPathChange={(path) => setRecordKey(path[path.length - 1]?.id ?? null)}
           height={height}
         />

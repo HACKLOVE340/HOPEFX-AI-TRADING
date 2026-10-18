@@ -212,6 +212,9 @@ const MobilePage: React.FC = () => {
   // A failed sessions read used to look exactly like "no devices paired". Keep the difference.
   const [sessionsFailed, setSessionsFailed] = useState(false);
   const [loading, setLoading]     = useState(true);
+  // A refresh that re-reads the same records changes nothing on screen, which
+  // made it indistinguishable from a dead button. The stamp is the read itself.
+  const [readStamp, setReadStamp] = useState({ n: 0, at: '' });
   const [error, setError]         = useState('');
   const [revoking, setRevoking]   = useState<string | null>(null);
   const [pushToken, setPushToken] = useState('');
@@ -293,8 +296,14 @@ const MobilePage: React.FC = () => {
         ]}
         badge={<Badge variant="info" style={{ fontSize: 'var(--fs-label)'}}><Smartphone size="1em" aria-hidden /> Available Now</Badge>}
         actions={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <button
-            onClick={load}
+            onClick={() => {
+              // Stamped at the request: the response may carry the same records,
+              // but the read was issued and the person pressed a working control.
+              setReadStamp((s) => ({ n: s.n + 1, at: new Date().toLocaleTimeString() }));
+              void load();
+            }}
             disabled={loading}
             style={{
               background: 'transparent', border: '1px solid var(--border-strong)',
@@ -304,6 +313,10 @@ const MobilePage: React.FC = () => {
           >
             {loading ? <Spinner size="sm" /> : '↻'} Refresh
           </button>
+          <span data-testid="mobile-read-stamp" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', whiteSpace: 'nowrap' }}>
+            {readStamp.n ? `read ${readStamp.n} · last at ${readStamp.at}` : 'not re-read yet'}
+          </span>
+          </span>
         }
     >
 

@@ -111,6 +111,10 @@ const Orders: React.FC = () => {
   );
   const [counts, setCounts] = useState<{ count: number; total: number | null; unfiltered: number | null } | null>(null);
   const [appliedFilters, setAppliedFilters] = useState<Record<string, string>>({});
+  // Submitting the form with nothing set used to be indistinguishable from a
+  // dead button: the request repeated the same query and no text appeared. The
+  // page now says what it did and what came back.
+  const [filterNote, setFilterNote] = useState<string | null>(null);
   const [scopeView, setScopeView] = useState<{ id: string; name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   // Distinct from `loading`: true once a first read has finished either way. The board is hidden
@@ -217,6 +221,7 @@ const Orders: React.FC = () => {
   const when = (r: OrderRow) => r.created_at ?? r.timestamp ?? '';
 
   const clearFilters = () => {
+    setFilterNote('Filters cleared — every condition was removed and the list was re-read.');
     setTab('all');
     setSymbolDraft('');
     setSymbol('');
@@ -364,7 +369,13 @@ const Orders: React.FC = () => {
         className="mb-grid flex flex-wrap items-center gap-s2"
         onSubmit={(e) => {
           e.preventDefault();
-          setSymbol(symbolDraft.trim().toUpperCase());
+          const next = symbolDraft.trim().toUpperCase();
+          setFilterNote(
+            next
+              ? `Filter applied — the server is returning orders for ${next}.`
+              : 'Filter applied — no condition was set, so the server is returning every order.',
+          );
+          setSymbol(next);
           setPage(0);
         }}
       >
@@ -432,6 +443,12 @@ const Orders: React.FC = () => {
         appliedViewId={appliedView?.view_id ?? null}
         onApplyView={applyView}
       />
+
+      {filterNote && (
+        <p role="status" data-testid="orders-filter-note" className="mb-row text-label text-dim">
+          {filterNote}
+        </p>
+      )}
 
       {/* The applied row renders the SERVER'S echo (applied_filters, scope),
           not the local inputs — what the person sees beside the counts is what

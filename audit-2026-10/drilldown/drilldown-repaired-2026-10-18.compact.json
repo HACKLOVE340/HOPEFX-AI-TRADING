@@ -1,0 +1,140 @@
+{
+ "source": "final-census.json",
+ "role": "superadmin",
+ "when": "2026-10-18T04:15:15.918Z",
+ "routes": 10,
+ "clicks": 76,
+ "totals": {
+  "away_undeclared": 0,
+  "away_declared_class": 0,
+  "away_declared_name": 19,
+  "filtered_in_place": 0,
+  "already_in_state": 6,
+  "in_place_answer": 51,
+  "dead": 0
+ },
+ "text_only_totals": {
+  "away_undeclared": 0,
+  "away_declared_class": 0,
+  "away_declared_name": 19,
+  "filtered_in_place": 0,
+  "already_in_state": 0,
+  "in_place_answer": 49,
+  "dead": 8
+ },
+ "undeclared": [],
+ "dead": [],
+ "dead_with_request": 0,
+ "per_route": [
+  {
+   "route": "/",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "already_in_state": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/landing",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "already_in_state": 0,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/pricing",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "already_in_state": 1,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/upgrade",
+   "clicks": 8,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "already_in_state": 1,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/leaderboard",
+   "clicks": 9,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "already_in_state": 1,
+   "in_place_answer": 5,
+   "dead": 0
+  },
+  {
+   "route": "/mobile",
+   "clicks": 7,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 3,
+   "filtered_in_place": 0,
+   "already_in_state": 0,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/admin",
+   "clicks": 6,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 1,
+   "filtered_in_place": 0,
+   "already_in_state": 1,
+   "in_place_answer": 4,
+   "dead": 0
+  },
+  {
+   "route": "/superadmin",
+   "clicks": 3,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "already_in_state": 0,
+   "in_place_answer": 3,
+   "dead": 0
+  },
+  {
+   "route": "/kyc",
+   "clicks": 9,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "already_in_state": 0,
+   "in_place_answer": 9,
+   "dead": 0
+  },
+  {
+   "route": "/orders",
+   "clicks": 10,
+   "away_undeclared": 0,
+   "away_declared_class": 0,
+   "away_declared_name": 0,
+   "filtered_in_place": 0,
+   "already_in_state": 2,
+   "in_place_answer": 8,
+   "dead": 0
+  }
+ ]
+}

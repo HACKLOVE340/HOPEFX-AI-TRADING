@@ -504,12 +504,12 @@ const PricingPage: React.FC = () => {
         </p>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12,
           background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 30, padding: '6px 8px' }}>
-          <button onClick={() => setAnnual(false)} style={{
+          <button onClick={() => setAnnual(false)} aria-pressed={!annual} style={{
             padding: '6px 18px', borderRadius: 24, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
             fontWeight: 600, background: !annual ? 'var(--surface-hover)' : 'transparent',
             color: !annual ? 'var(--text)' : 'var(--text-muted)',
           }}>Monthly</button>
-          <button onClick={() => setAnnual(true)} style={{
+          <button onClick={() => setAnnual(true)} aria-pressed={annual} style={{
             padding: '6px 18px', borderRadius: 24, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
             fontWeight: 600, background: annual ? 'var(--surface-hover)' : 'transparent',
             color: annual ? 'var(--text)' : 'var(--text-muted)',

@@ -10,6 +10,9 @@ is the distinction a reader of the numbers needs to judge the repair:
     the figures' ``figure-door-link`` (kept so nothing that was reachable before became unreachable),
     or any control whose own accessible name is the destination (``Leaderboard`` →
     ``/leaderboard``, ``Trade`` → ``/trade``). Navigation is what it says it does.
+  * ``already_in_state``  — stayed, changed nothing, and the control was *already* in the state the
+    click asks for (a selected range chip re-pressed). Its own bucket, so ``dead`` keeps meaning
+    "a control that could have acted on this page and did not".
   * ``in_place_answer``   — stayed, and something on the page changed.
   * ``dead``              — stayed, and nothing changed: a control that does nothing at all.
 
@@ -52,6 +55,7 @@ BUCKETS = (
     "away_declared_class",
     "away_declared_name",
     "filtered_in_place",
+    "already_in_state",
     "in_place_answer",
     "dead",
 )
@@ -92,8 +96,12 @@ def _named_door(click: dict) -> bool:
       label itself says "home" or "landing" (a brand logo's announced name). "HOPEFX" alone
       does not declare it.
     """
-    to_path = str(click.get("to_path") or "")
     label = re.sub(r"\s+", " ", str(click.get("clicked_label") or "")).strip().lower()
+    # A link that opens another site has no internal route to name. The honest
+    # declaration is the verb: "… — opens Google Play" says the click leaves.
+    if click.get("opens_new_tab") is True and click.get("absolute_href"):
+        return "opens" in [w for w in re.split(r"[^a-z0-9]+", label) if w]
+    to_path = str(click.get("to_path") or "")
     if not label or len(label) > 60:
         return False
     label_words = [w for w in re.split(r"[^a-z0-9]+", label) if w]
@@ -148,6 +156,11 @@ def _departed(click: dict, page: dict) -> bool:
     it names the previous page and the click after the restore looks like a departure from
     somewhere it was never made.
     """
+    # A `target=_blank` link to another site left the application even though the
+    # measured tab never moved. Counted as a departure, and declared only when its
+    # name says where it goes — the same rule as any other door.
+    if click.get("opens_new_tab") is True and click.get("absolute_href"):
+        return True
     if click.get("left_page") is not True:
         return False
     baseline = (page.get("baseline") or {}).get("path")
@@ -163,6 +176,11 @@ def classify(click: dict, page: dict | None = None) -> str:
         return "away_declared_name" if _named_door(click) else "away_undeclared"
     if click.get("left_page") is True and not _answered(click):
         return "filtered_in_place"
+    # The control was already in the state the click asks for: pressing it again
+    # is not supposed to change anything. Kept as its own column so the dead
+    # count still means "a control that could have acted and did not".
+    if click.get("already_in_state") is True and not _answered(click):
+        return "already_in_state"
     return "in_place_answer" if _answered(click) else "dead"
 
 
