@@ -1,4 +1,5 @@
 # Gate injection evidence — Group 2 Rule 1.
+# Temporary chat-agent controls added 2026-10-18; see runtime rows below.
 
 [[gate]]
 id = "shared_support_ticket_ownership"
@@ -1042,3 +1043,26 @@ kind = "runtime_guard"
 runs = "frontend/src/hooks/useVoice.ts:cancelSpeak; speak; speakWebSpeech"
 evidence = "frontend/src/test/voice_speech_ownership.test.ts"
 injected = "Delay cloud availability or TTS response, then cancel or unmount; late results must not start audio or fallback. Isolated Node hook harness reproduced delayed-probe playback before the patch and passed after it. React/Vitest cases are included but unexecuted in the authoring workspace because registry dependency download was blocked; full browser and physical audio proof remain open."
+
+
+
+[[gate]]
+id = "temporary_chat_scope_and_admission"
+kind = "runtime_guard"
+runs = "ai/assistant/subagents.py:ChatTree.delegate; enforce_tool_scope; ai/tools/bus.py:ToolBus.invoke"
+evidence = "tests/unit/test_chat_subagents.py"
+injected = "Request foreign-user and out-of-scope tools directly through ToolBus; request recursive/shared-memory/trading tools and a fourth child. Assert refusal before reads or child model spend. Separate concurrent users retain distinct roots and results."
+
+[[gate]]
+id = "temporary_chat_shared_limits_and_cancellation"
+kind = "runtime_guard"
+runs = "ai/assistant/subagents.py:TurnBudget; scoped_turn; ChatTree.close"
+evidence = "tests/unit/test_chat_subagents.py"
+injected = "Race ten threads against two model claims; exhaust tool/model limits across parent/child; expire or close the tree; cancel a parent with an active child. Inject a slow factory and close during audit. Assert no extra spend, blocked handler or persisted late answer. Factory-lock and post-audit regressions failed before fixes."
+
+[[gate]]
+id = "temporary_chat_deadline_acceptance_and_dispatch"
+kind = "runtime_guard"
+runs = "ai/assistant/agentic.py:converse_with_tools; converse_with_tools_stream; brain/llm_agent.py:_call_gateway; _stream_gateway"
+evidence = "tests/unit/test_chat_subagents.py"
+injected = "Block the event loop past the deadline during a final model reply; close the bound scope during provider preparation. Both buffered and streaming paths refuse late history/output and prevent gateway worker dispatch. Both regressions failed before fixes. Already-running synchronous I/O termination is not claimed."

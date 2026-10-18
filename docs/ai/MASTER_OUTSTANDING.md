@@ -1,5 +1,12 @@
 # What is left to build, fix or pick
 
+> **2026-10-18 — temporary chat subagents:** The authenticated buffered/streaming
+> chat path can now create bounded leaf children with isolated histories,
+> narrowed read-only tools, shared limits and cancellation. See
+> [TEMPORARY_CHAT_AGENTS.md](TEMPORARY_CHAT_AGENTS.md) for the contract and executed
+> evidence. Deployed-provider/browser/VPS proof remains open; this does not close
+> persistent background-agent, cross-worker recovery, trading, or live-signal gates.
+
 **Tier:** T2 — canonical reference · **Owner:** hacklove340 · **Status:** living; §B baseline measured 2026-09-08; dated evidence continued through 2026-10-10
 
 > **Updated the same day** when the complete Group 4 document (Volumes I–XX)
@@ -8372,3 +8379,4 @@ The adjacent display-only chat-context fix is Group 0 and referenced here, not r
 Evidence and scope limits: `audit-2026-10/FINDINGS.md` F-45 / F-144…148 and the linked JSON files.
 The live and generated audit list agree at **92 records / 83 fixed / 9 not closed**. This does
 not replace the wider build/owner backlog above or retire any DEV/GEO/EXT/120-proposal row.
+

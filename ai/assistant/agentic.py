@@ -47,6 +47,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any
 
+from ai.assistant.subagents import check_active, claim_model, current_scope, scoped_turn
+
 logger = logging.getLogger(__name__)
 
 #: Tool calls per turn. Each is followed by a model call, so a turn costs at
@@ -63,6 +65,18 @@ class ChatTool:
 
 
 CHAT_TOOLS: dict[str, ChatTool] = {
+    "delegate": ChatTool(
+        action="assistant.delegate",
+        description=(
+            "Assign a focused research task to a temporary child with fresh context. "
+            "At most three children per turn; they cannot delegate. Results return to you. "
+            "Use only when a separate investigation helps; it shares your deadline and budget."
+        ),
+        params={
+            "goal": (str, "self-contained task, 1-2000 characters; include only needed context"),
+            "tools": (str, "comma-separated permitted tool names; empty means no tools"),
+        },
+    ),
     "market_chart": ChatTool(
         action="assistant.market_chart",
         description=(
@@ -125,6 +139,9 @@ def protocol_text() -> str:
         "You cannot place, change or cancel orders or settings; tell the user where in the app to do it.",
     ]
     for name, tool in CHAT_TOOLS.items():
+        scope = current_scope()
+        if scope is not None and tool.action not in scope.allowed:
+            continue
         params = ", ".join(f"{p} ({t.__name__}: {d})" for p, (t, d) in tool.params.items()) or "none"
         lines.append(f"- {name}: {tool.description} Params: {params}.")
     return "\n".join(lines)
@@ -150,7 +167,9 @@ def resolve(name: str) -> ChatTool | None:
     key = (name or "").strip()
     if key.startswith("assistant."):
         key = key.split(".", 1)[1]
-    return CHAT_TOOLS.get(key)
+    tool = CHAT_TOOLS.get(key)
+    scope = current_scope()
+    return tool if tool and (scope is None or tool.action in scope.allowed) else None
 
 
 def clean_params(tool: ChatTool, raw: dict[str, Any]) -> dict[str, Any]:
@@ -225,6 +244,7 @@ def _refuse(turn: _Turn, name: str, why: str) -> None:
     )
 
 
+@scoped_turn
 async def converse_with_tools(
     agent: Any,
     message: str,
@@ -258,6 +278,7 @@ async def converse_with_tools(
         with pending_lock:
             if cancelled.is_set():
                 raise TimeoutError("chat turn was cancelled")
+            claim_model()
             coro = agent.chat(
                 message,
                 images,
@@ -358,6 +379,7 @@ async def converse_with_tools(
     final = turn.final
     if final is None:
         final_context = "\n\n".join(part for part in (extra_context, _FINAL) if part)
+        claim_model()
         final = await agent.chat(
             message, images, extra_context=final_context, scratch=tuple(turn.scratch), persist=False
         )
@@ -369,10 +391,12 @@ async def converse_with_tools(
         final = _TOOL_CALL.sub("", final).strip() or (
             "I looked up what I could (shown below) but could not finish an answer from it."
         )
+    check_active()
     agent.remember_exchange(message, final, images=len(images))
     return final, [o.as_dict() for o in turn.outcomes]
 
 
+@scoped_turn
 async def converse_with_tools_stream(
     agent: Any,
     message: str,
@@ -404,6 +428,7 @@ async def converse_with_tools_stream(
     marker = "<tool_call>"
 
     async def consume(final: bool, remaining_seconds: float | None) -> tuple[str, bool]:
+        claim_model()
         held = ""
         direct = False
         pieces: list[str] = []
@@ -417,6 +442,7 @@ async def converse_with_tools_stream(
             persist=False,
             timeout_s=available,
         ):
+            check_active()
             pieces.append(piece)
             if direct:
                 await emit(piece)
@@ -441,6 +467,7 @@ async def converse_with_tools_stream(
     def emit_from_thread(text: str, remaining_seconds: float | None = None) -> None:
         if not text:
             return
+        check_active()
         fut = asyncio.run_coroutine_threadsafe(emit(text), loop)
         fut.result(timeout=max(0.1, remaining_seconds or call_timeout))
 
@@ -560,6 +587,7 @@ async def converse_with_tools_stream(
         final = _TOOL_CALL.sub("", final).strip() or (
             "I looked up what I could (shown below) but could not finish an answer from it."
         )
+    check_active()
     agent.remember_exchange(message, final, images=len(images))
     return final, [o.as_dict() for o in turn.outcomes]
 
@@ -591,3 +619,4 @@ __all__ = [
     "protocol_text",
     "resolve",
 ]
+

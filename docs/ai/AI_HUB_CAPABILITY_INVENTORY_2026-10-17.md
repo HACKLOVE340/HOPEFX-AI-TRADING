@@ -50,12 +50,18 @@
 
 ## Agent execution, tools, and result panels
 
+**2026-10-18 extension:** Temporary child sessions are implemented and tested in
+the existing chat path. [Contract and evidence](TEMPORARY_CHAT_AGENTS.md).
+This supersedes the backend-test limitation below only for the focused suites
+listed in that evidence; the original inventory's broader runtime limits remain.
+
 | Capability | Classification and source | Runtime path / dependency | Verification and remaining work |
 |---|---|---|---|
 | Canonical agent/action registration | **Implemented source foundation, runtime reachability partly unknown.** `ai/departments/__init__.py`, `ai/hub/capabilities.py`. | Agents and actions are represented by existing department registry; use it rather than a second hardcoded visual roster. | Baseline `scripts/backlog_report.py` reported 240 capability rows and 7 evidence discrepancies; some imports were unavailable in the sandbox. A registry declaration alone does not prove production invocation. |
 | ToolBus / permission boundary | **Implemented, source and tests exist.** `ai/tools/bus.py`, `core/ai_tool_permissions.py`, `api/ai_core_actions.py`. | Invocation is allowlisted and permission-gated; governed writes/approvals are separate from what can be displayed/discovered. | Relevant test files exist but Python `pytest` was not installed in this sandbox, so backend tests were not run here. No authority broadening or live trading was attempted. |
 | Agent event transport | **Implemented foundation, end-to-end product path partial.** `ai/bus/agent_bus.py`, `ai/bus/lifecycle.py`, `core/event_bus.py`. | Typed task events, in-process delivery and optional Redis fanout; production cross-worker receive requires startup wiring/Redis. | No real AI Hub request/task stream was run. Event-store persistence includes an unfinished database write path; reconnect/history recovery must not be assumed. |
 | Bounded job execution | **Implemented source, private external runner blocked.** `ai/jobs/runner.py`, `api/ai_core_jobs.py`, `ai/job_runner_client.py`. | Local runner can bound, cancel and report status; remote bridge requires `AI_JOB_RUNNER_URL` and `AI_JOB_RUNNER_SECRET`. | Handover states private runner is not reviewed/deployed and bridge returns 503 until configured. No URL, secret, image, or deployment was invented or enabled. |
+| Temporary chat subagents | **Implemented, focused automated proof; deployed runtime unverified.** `ai/assistant/subagents.py`, `ai/assistant/agentic.py`, `brain/llm_agent.py`. | Authenticated parent → `assistant.delegate` via ToolBus → isolated child loop → fenced findings → parent answer. Existing lineage bounds; same operator and platform policy; scoped tools; shared deadline/call limits. | Fifteen new tests cover success, both chat modes, isolation, scope refusal, budgets, cancellation and late dispatch/acceptance. Three children per turn, no recursive children, no permanent registry or independent background execution. |
 | End-to-end authorized task to result panel | **Not demonstrated / acceptance still open.** Candidate components include `ai/agent/orchestrator.py`, ToolBus, runner, scoped event channels and `SurfaceView.tsx`. | Must use existing coordinator, permissions, jobs, event and schema/panel systems. | No complete request → authorized tool → streamed progress → verified result panel → cancel/reconnect/restore flow was executed in this task. A real authorized read-only task demonstration remains the first agent integration gate. |
 
 ## Verification executed in this task
@@ -90,3 +96,4 @@
 ## Handover
 
 Continue on `arena/340fc2bc-hopefx-ai-trading`; do not merge to `main`, deploy, enable live trading, promote models, or provision an external provider/runner. Read this inventory alongside `docs/ai/ACTIVE_PRESENCE_VOICE_HANDOFF.md`, `docs/audit/APEX_UI_AI_HUB_COMPOSITION_DIRECTIVE_2026-10-16.md`, `docs/ai/BOPS_CAPABILITY_MAP_2026-10-16.md`, the Stage B artifact linked above, the completed 75-source research catalogue, and the current dated `audit-2026-10/HANDOVER.md`. The voice lifecycle fixes and automated suite are verified; a read-only Stage B prototype exists and passes browser automation but remains unapproved for production. Explicit prototype approval and real device/provider proof remain pending. No production UI redesign has been made.
+

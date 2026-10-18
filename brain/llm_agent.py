@@ -837,6 +837,22 @@ class LLMAgent:
 
     # ── public ────────────────────────────────────────────────────────────────
 
+    def fork_for_task(self, *, timeout_s: float) -> LLMAgent:
+        """A temporary chat child with fresh history and the same gateway identity.
+
+        The assistant runtime owns lifetime and tool scope. No history, image,
+        scratch result, credential or mutable model response is copied here.
+        Platform knowledge (including the reference policy) remains available.
+        """
+        return LLMAgent(
+            backend="gateway",
+            model=self.model,
+            operator=self.operator,
+            timeout_s=min(self.timeout_s, timeout_s),
+            platform_context=self._platform_context,
+            enable_rag=self._enable_rag,
+        )
+
     async def generate_strategy(
         self,
         prompt: str,
@@ -1378,6 +1394,11 @@ class LLMAgent:
         def worker() -> None:
             stream = None
             try:
+                from ai.assistant.subagents import check_active
+
+                check_active()
+                if cancelled.is_set():
+                    return
                 stream = client.stream_sync(request, operator=self.operator, on_complete=on_complete)
                 for piece in stream:
                     if cancelled.is_set():
@@ -1478,8 +1499,15 @@ class LLMAgent:
             request = ModelRequest(role=role, prompt=prompt, timeout_s=self.timeout_s, images=tuple(images))
         except ValueError as exc:
             return "", f"LLM call refused: {exc}"
+        def dispatch() -> Any:
+            from ai.assistant.subagents import check_active
+
+            # Provider preparation and executor queueing may outlive this turn.
+            check_active()
+            return client.call_sync(request, operator=self.operator)
+
         try:
-            response = await asyncio.to_thread(client.call_sync, request, operator=self.operator)
+            response = await asyncio.to_thread(dispatch)
         except GuardrailViolation as exc:
             # An answer, not an outage: never retried on a second vendor.
             return "", f"Guardrail refused the prompt: {exc}"
@@ -1585,3 +1613,4 @@ def create_agent(
         candle_fetcher=candle_fetcher,
         **kwargs,
     )
+
