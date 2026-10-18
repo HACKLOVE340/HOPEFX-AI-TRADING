@@ -405,6 +405,12 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ML_RETRAIN_2026-10-12.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/MOBILE_GUIDE.md"
 tier = "T2"
 subject = "mobile"
@@ -465,6 +471,13 @@ path = "docs/QUICKSTART.md"
 tier = "T2"
 subject = "quickstart"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/QUOTE_PROVIDER_REMEDIATION.md"
+tier = "T2"
+subject = "quote_provider_remediation"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1552,6 +1565,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/2026-10-10-cross-repository-integration-gates.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
 tier = "T3"
 owner = "hacklove340"
@@ -1655,11 +1674,23 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/HOPEFX_NEXT_AI_ENGINEERING_PROMPT_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/LANDING_PLAN.md"
 tier = "T2"
 subject = "landing_plan"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/audit/MASTER_REPOSITORY_TRUTH_AUDIT_COMPLETE_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md"
@@ -1714,6 +1745,12 @@ path = "docs/audit/TODO.md"
 tier = "T2"
 subject = "todo"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/TRUTH_REPORT_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
