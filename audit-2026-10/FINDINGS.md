@@ -1151,10 +1151,10 @@ medium for the interpretation of any single page (data-emptiness caveat below) �
   | F1 no live data surface | 26 | **5** |
   | F2 fewer than 2 headings | 8 | **5** |
   | F3 fewer than 3 in-page controls | 27 | **1** |
-  | F5 no state marker captured | 62 | **11** |
+  | F5 no state marker captured | 62 | **4** |
   | **score ≤2 of 4** | **37** | **4** |
 
-  Distribution now **4/4 = 81**, 3/4 = 11, 2/4 = 2, 1/4 = 1, 0/4 = 1. The four pages still at ≤2/4 are
+  Distribution now **4/4 = 88**, 3/4 = 4, 2/4 = 2, 1/4 = 1, 0/4 = 1. The four pages still at ≤2/4 are
   exactly the by-nature set named below; every operational page is at 3/4 or 4/4.
 
 - **What moved it** (all measured, not inferred): the twenty "design-empty" pages now carry the
@@ -1169,9 +1169,14 @@ medium for the interpretation of any single page (data-emptiness caveat below) �
 - **The state-marker vocabulary was the probe's gap, not the page's.** The boards state their read
   state in the platform's words — "2/3 answered · 1 refused · 1 not read yet", or "all answered" —
   and the probe only knew "no data"/"empty"/"error". It now reads those words (the sentence is the
-  component's, not written for the probe). The 11 routes still missing F5 use the older single-purpose
-  workspaces (`/dashboard`, `/home`, `/analytics`, `/operations`, `/ai-chart`, `/ai-charts`,
-  `/settings`), which do not yet state their read state; that is the remaining open item here.
+  component's, not written for the probe). The seven routes still missing F5 in the first re-measure
+  (`/dashboard`, `/home`, `/analytics`, `/operations`, `/ai-chart`, `/ai-charts`, `/settings`) used the
+  older single-purpose workspaces, which printed their data and not their read state. Each now says
+  it: the analytics and operations consoles print `read n/3 sources · all answered · 1 failed · not
+  read yet`, the settings strip appends `all answered` or the number still unread, the dashboard's
+  feed badge adds `feed answered` / `no tick yet`, and the chart's stream bar says `all streams
+  answered` or that the stream failed. Re-captured, all seven score 4/4 — F5 now fails only on the
+  four by-nature pages above.
 
 - **The exempt set, named with its reason** (the F-79 "headless by rule" pattern): `/login`,
   `/register`, `/forgot-password`, `/reset-password` are single-purpose forms — with no reset token

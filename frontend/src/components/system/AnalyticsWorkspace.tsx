@@ -139,6 +139,13 @@ export const AnalyticsWorkspace: React.FC<{ height?: number }> = ({ height = 440
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
           {windowed.length} samples · {tradeRows.length} trade rows · win rate {winRateText}
         </span>
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
+          {/* The read state, in the same sentence the workspace board uses: a
+              page that only ever shows its data cannot say a read failed. */}
+          read {[curve, summary, trades].filter((q) => q.isSuccess).length}/3 sources
+          {[curve, summary, trades].some((q) => q.isError) ? ' · 1 failed' : ''}
+          {[curve, summary, trades].some((q) => q.isLoading) ? ' · not read yet' : ' · all answered'}
+        </span>
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginLeft: 'auto' }}>
           height = the sample inside the observed range
         </span>

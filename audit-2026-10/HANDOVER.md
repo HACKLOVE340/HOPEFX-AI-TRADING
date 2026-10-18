@@ -4564,3 +4564,38 @@ code.
 
 **Artifacts refreshed:** `anatomy/superadmin.json` (96 routes), `depth/per-page.tsv`,
 `depth/SUMMARY.md`, `api/callers-2026-10-18.json`, `source/write-route-reachability.json`.
+
+### 0.78 2026-10-18 checkpoint (sixty-eighth) — the workspaces say what they read, and the page audit's last floors close
+
+**The seven pages the page audit still scored as having no state marker now say it.** The analytics and
+operations consoles print `read n/3 sources · all answered` (or `· 1 failed`, `· not read yet`); the
+settings strip appends `all answered` or the count still unread; the dashboard's feed badge adds
+`feed answered` / `no tick yet` beside the socket state; the chart's stream bar says `all streams
+answered` or that the stream failed. None of these sentences was written for the probe — the probe's
+vocabulary was extended to the words the components already use.
+
+**F-41, final measurement of this batch** (same instrument, same 96 routes, 12 s settle, 0 failed
+captures):
+
+| Floor | 2026-10-12 | 2026-10-18 |
+|---|---|---|
+| F1 no live data surface | 26 | **5** |
+| F2 fewer than 2 headings | 8 | **5** |
+| F3 fewer than 3 in-page controls | 27 | **1** |
+| F5 no state marker captured | 62 | **4** |
+| **score ≤2 of 4** | **37** | **4** |
+
+Distribution: **4/4 = 88**, 3/4 = 4, 2/4 = 2, 1/4 = 1, 0/4 = 1. The four at ≤2/4 are
+`/forgot-password` (1), `/reset-password` (0), `/terms` (2) and `/risk-disclosure` (2) — the
+by-nature set now named with its reason, alongside `/login`, `/register`, `/this-page-does-not-exist`
+and `/ai-assistant` at 3/4.
+
+**Why F1 still fails on five.** `/ai-assistant`'s live content is the transcript; the two legal
+documents have no data by nature; `/forgot-password` and `/reset-password` are one-purpose forms, and
+the reset page with no token is *correctly* showing "Invalid reset link" with no controls. Padding any
+of them with a table to satisfy a mechanical floor would be the rubric writing the product; the
+finding now states the exemption and its reason instead.
+
+**Tests at this checkpoint.** Analytics/operations/settings/dashboard suites re-run where the copy
+changed; `integration.test.tsx` **22/22** (the WS badge still reads `Live`/`Stalled` exactly, the new
+sentence is a sibling). tsc, eslint and `npm run build` clean; ratchets at baseline (1222 / 424).

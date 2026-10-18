@@ -1,73 +1,73 @@
 route	score	chars	btn	lnk	inp	frm	tbl	trows	canv	charts	tabs	cards	li	heads	markers	api	api_fail	gated	element	F1_live	F2_sections	F3_operable	F5_states	F4_drilldown
-/dashboard	3	3533	29	54	1	1	2	9	8	4	0	3	19	Dashboard; The desk — account, limits, decisions; LIVE EQUITY CURVE; OPEN POSITIONS; ACTIVE SIGNALS; MARKET REGIME — XAU/USD; RISK SNAPSHOT; ML MODEL 		50	0	dashboard	Dashboard	True	True	True	False	pending
-/home	3	3531	29	54	1	1	2	9	8	4	0	3	19	Dashboard; The desk — account, limits, decisions; LIVE EQUITY CURVE; OPEN POSITIONS; ACTIVE SIGNALS; MARKET REGIME — XAU/USD; RISK SNAPSHOT; ML MODEL 		50	0		Navigate->/dashboard	True	True	True	False	pending
-/trade	4	3580	45	19	9	1	2	6	2	2	0	0	8	Trade; WHERE TO NEXT	empty_state,error_state	45	0	trade	Trade	True	True	True	True	pending
+/dashboard	4	3545	29	54	1	1	2	9	8	4	0	3	19	Dashboard; The desk — account, limits, decisions; LIVE EQUITY CURVE; OPEN POSITIONS; ACTIVE SIGNALS; MARKET REGIME — XAU/USD; RISK SNAPSHOT; ML MODEL 	empty_state	50	0	dashboard	Dashboard	True	True	True	True	pending
+/home	4	3547	29	54	1	1	2	9	8	4	0	3	19	Dashboard; The desk — account, limits, decisions; LIVE EQUITY CURVE; OPEN POSITIONS; ACTIVE SIGNALS; MARKET REGIME — XAU/USD; RISK SNAPSHOT; ML MODEL 	empty_state	50	0		Navigate->/dashboard	True	True	True	True	pending
+/trade	4	3580	45	19	9	1	2	6	2	2	0	0	8	Trade; WHERE TO NEXT	empty_state,error_state	46	0	trade	Trade	True	True	True	True	pending
 /portfolio	4	3042	27	42	6	0	2	7	1	2	0	0	11	Portfolio; WHERE TO NEXT	empty_state	46	0	portfolio	Portfolio	True	True	True	True	pending
 /orders	4	1918	17	4	3	1	2	8	1	0	4	8	5	Orders; Order book — spatial record view; WHERE TO NEXT	empty_state	46	0	trade	Orders	True	True	True	True	pending
 /positions/:id	4	1251	6	9	0	0	1	3	1	1	0	0	5	Position; WHERE TO NEXT	empty_state,error_state	44	0	portfolio	PositionDetail	True	True	True	True	pending
 /ai	4	2059	8	15	0	0	1	3	1	2	0	13	5	AI; AI hub — what the desk is running; WHERE TO NEXT	empty_state	46	0		AuthGuard	True	True	True	True	pending
-/analytics	3	2750	13	21	0	0	1	12	1	3	0	19	6	Analytics; What the curve is made of; WHERE TO NEXT		46	0		AuthGuard	True	True	True	False	pending
+/analytics	4	2782	13	21	0	0	1	12	1	3	0	19	6	Analytics; What the curve is made of; WHERE TO NEXT	empty_state	46	0		AuthGuard	True	True	True	True	pending
 /community	4	1629	8	11	0	0	1	3	1	1	0	9	5	Community; Community — the ranking and the copying; WHERE TO NEXT	empty_state	46	0		AuthGuard	True	True	True	True	pending
-/account	4	1943	10	16	0	0	1	3	1	1	0	16	7	Account; Account — what is stored right now; WHERE TO NEXT	empty_state	46	0		AuthGuard	True	True	True	True	pending
-/operations	3	2975	33	20	0	0	1	8	1	1	0	17	29	Operations; Control plane — operated here; WHERE TO NEXT		42	0		Hub	True	True	True	False	pending
-/watchlist	4	2681	40	9	5	2	3	13	2	1	0	0	15	Watchlist; WATCH BOARD; TRACKED SYMBOLS; WHERE TO NEXT	empty_state	45	0	watchlist	WatchlistPage	True	True	True	True	pending
-/calendar	4	1245	13	4	0	0	1	3	1	2	0	0	6	Economic Calendar; WHERE TO NEXT	empty_state,error_state	44	0	calendar	EconomicCalendar	True	True	True	True	pending
+/account	4	1943	10	16	0	0	1	3	1	1	0	16	7	Account; Account — what is stored right now; WHERE TO NEXT	empty_state	47	0		AuthGuard	True	True	True	True	pending
+/operations	4	3009	33	20	0	0	1	8	1	1	0	17	29	Operations; Control plane — operated here; WHERE TO NEXT	empty_state	45	0		Hub	True	True	True	True	pending
+/watchlist	4	2681	40	9	5	2	3	13	2	1	0	0	15	Watchlist; WATCH BOARD; TRACKED SYMBOLS; WHERE TO NEXT	empty_state	47	0	watchlist	WatchlistPage	True	True	True	True	pending
+/calendar	4	1245	13	4	0	0	1	3	1	2	0	0	6	Economic Calendar; WHERE TO NEXT	empty_state,error_state	45	0	calendar	EconomicCalendar	True	True	True	True	pending
 /alerts	4	1864	14	4	0	0	2	9	1	0	0	0	6	Price Alerts; ALERT BOARD; WHERE TO NEXT	empty_state	48	0	alerts	PriceAlerts	True	True	True	True	pending
-/system-status	4	2702	12	5	0	0	1	3	1	1	0	0	11	System Status; TRADING READINESS; WHERE TO NEXT	empty_state	10	0		StatusPage	True	True	True	True	pending
-/status	4	2717	12	5	0	0	1	3	1	1	0	0	11	System Status; TRADING READINESS; WHERE TO NEXT	empty_state	10	0		Navigate->/system-status	True	True	True	True	pending
-/ai-chart	3	2421	25	6	1	0	1	2	7	2	0	1	4	Live chart — price, AI annotations, levels; WHERE TO NEXT		56	3	ai-chart	ChartDashboard	True	True	True	False	pending
-/ai-charts	3	2452	25	6	1	0	1	2	7	2	0	1	4	Live chart — price, AI annotations, levels; WHERE TO NEXT		55	3		Navigate->/ai-chart	True	True	True	False	pending
-/ai-chart-dashboard	4	3666	46	16	0	0	7	15	43	6	0	0	12	AI Chart Dashboard; WHERE TO NEXT	empty_state	48	6	ai-chart	AIChartDashboard	True	True	True	True	pending
+/system-status	4	2705	12	5	0	0	1	3	1	1	0	0	11	System Status; TRADING READINESS; WHERE TO NEXT	empty_state	10	0		StatusPage	True	True	True	True	pending
+/status	4	2711	12	5	0	0	1	3	1	1	0	0	11	System Status; TRADING READINESS; WHERE TO NEXT	empty_state	10	0		Navigate->/system-status	True	True	True	True	pending
+/ai-chart	4	2475	25	6	1	0	1	2	7	2	0	1	4	Live chart — price, AI annotations, levels; WHERE TO NEXT	empty_state	56	3	ai-chart	ChartDashboard	True	True	True	True	pending
+/ai-charts	4	2475	25	6	1	0	1	2	7	2	0	1	4	Live chart — price, AI annotations, levels; WHERE TO NEXT	empty_state	56	3		Navigate->/ai-chart	True	True	True	True	pending
+/ai-chart-dashboard	4	3666	46	16	0	0	7	15	43	6	0	0	12	AI Chart Dashboard; WHERE TO NEXT	empty_state	53	6	ai-chart	AIChartDashboard	True	True	True	True	pending
 /terminal	4	3034	47	7	9	1	2	5	8	1	0	0	9	HOPEFX TERMINAL; WHERE TO NEXT	empty_state	50	1	terminal	TradingTerminal	True	True	True	True	pending
-/trading	4	3733	45	19	9	1	2	6	2	3	0	0	8	Trade; WHERE TO NEXT	empty_state	46	0		Navigate->/ai-chart	True	True	True	True	pending
-/bot	4	4236	23	9	1	0	1	3	1	1	0	0	9	Bot Operations; WHERE TO NEXT	empty_state	68	0	trade	BotOperations	True	True	True	True	pending
+/trading	4	3733	45	19	9	1	2	6	2	3	0	0	8	Trade; WHERE TO NEXT	empty_state	47	0		Navigate->/ai-chart	True	True	True	True	pending
+/bot	4	4237	23	9	1	0	1	3	1	1	0	0	9	Bot Operations; WHERE TO NEXT	empty_state	68	0	trade	BotOperations	True	True	True	True	pending
 /nuclear	4	3205	17	18	0	0	3	10	15	2	0	0	14	Nuclear AI Dashboard; WHERE TO NEXT	empty_state	45	0	nuclear	NuclearDashboard	True	True	True	True	pending
-/geopolitical	4	2939	33	25	0	0	1	3	1	4	0	0	10	Geopolitical Risk Intelligence; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	44	0	geopolitical	GeopoliticalRiskPage	True	True	True	True	pending
-/journal	4	1558	15	9	1	0	1	3	1	1	5	0	11	Trade journal; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	45	0	journal	TradeJournal	True	True	True	True	pending
+/geopolitical	4	2939	33	25	0	0	1	3	1	4	0	0	10	Geopolitical Risk Intelligence; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	43	0	geopolitical	GeopoliticalRiskPage	True	True	True	True	pending
+/journal	4	1558	15	9	1	0	1	3	1	1	5	0	11	Trade journal; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	46	0	journal	TradeJournal	True	True	True	True	pending
 /prop-firm	4	1508	15	4	0	0	1	3	1	2	4	0	8	Prop Firm Challenge Tracker; WHERE TO NEXT	empty_state,error_state	44	0	prop-firm	PropFirmTracker	True	True	True	True	pending
-/copy-trading	4	1157	10	4	1	0	1	3	1	0	0	0	6	Copy Trading Marketplace; WHERE TO NEXT	empty_state,error_state	43	0	copy-trading	CopyTrading	True	True	True	True	pending
+/copy-trading	4	1157	10	4	1	0	1	3	1	0	0	0	6	Copy Trading Marketplace; WHERE TO NEXT	empty_state,error_state	45	0	copy-trading	CopyTrading	True	True	True	True	pending
 /risk-calculator	4	2268	8	10	7	0	1	3	1	2	0	0	6	Risk / Reward Calculator; WHERE TO NEXT	empty_state	48	3	risk-calculator	RiskCalculator	True	True	True	True	pending
-/risk-calc	4	2268	8	10	7	0	1	3	1	2	0	0	6	Risk / Reward Calculator; WHERE TO NEXT	empty_state	44	2		Navigate->/risk-calculator	True	True	True	True	pending
-/intelligence	4	4507	39	27	1	0	2	8	2	0	0	0	10	Command center; XAUUSD session surface; What the brain is considering now; WHERE TO NEXT	empty_state	54	0	ai-strategy	AIIntelligence	True	True	True	True	pending
+/risk-calc	4	2268	8	10	7	0	1	3	1	2	0	0	6	Risk / Reward Calculator; WHERE TO NEXT	empty_state	48	3		Navigate->/risk-calculator	True	True	True	True	pending
+/intelligence	4	4507	39	27	1	0	2	8	2	0	0	0	10	Command center; XAUUSD session surface; What the brain is considering now; WHERE TO NEXT	empty_state	55	0	ai-strategy	AIIntelligence	True	True	True	True	pending
 /performance	4	1976	17	24	0	0	1	3	1	5	3	0	13	Performance; Equity Curve; WHERE TO NEXT	empty_state,error_state	47	0	performance	Performance	True	True	True	True	pending
 /pnl	4	2497	21	20	0	0	2	16	2	3	0	0	11	P&L breakdown; Equity Curve; Drawdown Curve; Auditable Trade Log; WHERE TO NEXT	empty_state	49	0	performance	PnLDashboard	True	True	True	True	pending
 /ai-strategy	4	2892	16	10	3	0	1	3	1	1	2	0	11	AI Strategy Generator; WHERE TO NEXT	empty_state	46	0	ai-strategy	AIStrategyGenerator	True	True	True	True	pending
 /correlation	4	2505	24	4	0	0	2	9	2	2	0	0	11	Correlation & Sentiment; WHERE TO NEXT	empty_state	45	0	correlation	CorrelationDashboard	True	True	True	True	pending
 /indicators	4	1681	14	17	5	0	2	5	8	4	0	0	5	Custom Indicator Builder; WHERE TO NEXT	empty_state	46	0	indicators	CustomIndicators	True	True	True	True	pending
 /pattern-detector	4	6909	36	8	2	0	1	3	1	1	0	0	9	Pattern Detector; WHERE TO NEXT; WHERE TO NEXT	empty_state	45	0	pattern-detector	PatternDetector	True	True	True	True	pending
-/walk-forward	4	1247	8	4	0	0	1	3	1	4	0	0	5	Walk-Forward Validation; WHERE TO NEXT	empty_state,error_state	44	1	walk-forward	WalkForward	True	True	True	True	pending
-/ab-testing	4	1708	9	8	4	0	1	3	1	3	0	0	9	Strategy A/B Testing; WHERE TO NEXT; WHERE TO NEXT	empty_state	45	0	ab-testing	ABTesting	True	True	True	True	pending
-/tca	4	1758	15	8	3	0	1	3	1	4	0	0	11	Transaction Cost Analysis; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	43	0	tca	TCADashboard	True	True	True	True	pending
+/walk-forward	4	1247	8	4	0	0	1	3	1	4	0	0	5	Walk-Forward Validation; WHERE TO NEXT	empty_state,error_state	43	1	walk-forward	WalkForward	True	True	True	True	pending
+/ab-testing	4	1708	9	8	4	0	1	3	1	3	0	0	9	Strategy A/B Testing; WHERE TO NEXT; WHERE TO NEXT	empty_state	44	0	ab-testing	ABTesting	True	True	True	True	pending
+/tca	4	1758	15	8	3	0	1	3	1	4	0	0	11	Transaction Cost Analysis; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	47	0	tca	TCADashboard	True	True	True	True	pending
 /leaderboard	4	1407	9	23	0	0	1	3	1	2	0	0	9	Global Leaderboard; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	4	0		Leaderboard	True	True	True	True	pending
-/signals	4	1591	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	42	0	signals	SocialFeed	True	True	True	True	pending
-/feed	4	1591	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	44	0		Navigate->/signals	True	True	True	True	pending
-/social	4	1591	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	43	0		Navigate->/signals	True	True	True	True	pending
-/social-feed	4	1591	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	46	0		Navigate->/signals	True	True	True	True	pending
-/marketplace	4	3229	19	4	2	0	1	3	1	0	0	0	8	Strategy Marketplace; Golden Cross Trend; RSI Mean Reversion; MACD Momentum; Bollinger Breakout; ML Gold Predictor; Nuclear Scalper; Swing Gold Pro; M	empty_state	6	0		Marketplace	True	True	True	True	pending
+/signals	4	1591	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	46	0	signals	SocialFeed	True	True	True	True	pending
+/feed	4	1591	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	46	0		Navigate->/signals	True	True	True	True	pending
+/social	4	1591	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	46	0		Navigate->/signals	True	True	True	True	pending
+/social-feed	4	1592	27	11	1	0	1	3	1	1	0	0	11	Community signal feed; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	46	0		Navigate->/signals	True	True	True	True	pending
+/marketplace	4	3230	19	4	2	0	1	3	1	0	0	0	8	Strategy Marketplace; Golden Cross Trend; RSI Mean Reversion; MACD Momentum; Bollinger Breakout; ML Gold Predictor; Nuclear Scalper; Swing Gold Pro; M	empty_state	6	0		Marketplace	True	True	True	True	pending
 /affiliate	4	1330	10	4	0	0	1	3	1	0	0	0	8	Affiliate Program; Earn by referring traders; WHERE TO NEXT	empty_state	45	0	affiliate	Affiliate	True	True	True	True	pending
 /research	4	1299	9	8	0	0	1	3	1	2	0	0	10	Research; WHERE TO NEXT; WHERE TO NEXT	empty_state,error_state	46	0	research	ResearchPage	True	True	True	True	pending
 /teams	4	1131	11	4	0	0	1	3	1	0	0	0	7	Teams; WHERE TO NEXT	empty_state,error_state	44	0	teams	TeamsPage	True	True	True	True	pending
 /replay	4	1658	10	14	0	0	2	10	1	3	0	0	5	Market Replay; WHERE TO NEXT	empty_state	45	0	replay	ReplayPage	True	True	True	True	pending
-/profile	4	1238	11	5	1	0	1	3	1	0	0	0	6	superadmin; WHERE TO NEXT	empty_state	46	0	profile	Profile	True	True	True	True	pending
+/profile	4	1238	11	5	1	0	1	3	1	0	0	0	6	superadmin; WHERE TO NEXT	empty_state	45	0	profile	Profile	True	True	True	True	pending
 /profile/:id	4	989	8	4	0	0	1	3	1	0	0	0	6	Profile; WHERE TO NEXT	empty_state,error_state	4	1		Profile	True	True	True	True	pending
 /wallet	4	2541	27	23	0	0	2	12	2	1	0	4	17	Wallet & Payments; WALLET BOARD; WHERE TO NEXT; WHERE TO NEXT	empty_state	51	0	wallet	Wallet	True	True	True	True	pending
-/sub-accounts	4	1296	12	4	0	0	1	3	1	1	0	0	6	Sub-Accounts & Teams; Sub-Accounts; Teams; WHERE TO NEXT	empty_state,error_state	42	0	sub-accounts	SubAccounts	True	True	True	True	pending
-/elite	4	2037	13	5	10	2	1	3	1	0	0	1	7	Elite Hub; WHERE TO NEXT	empty_state	41	0	elite	EliteDashboard	True	True	True	True	pending
+/sub-accounts	4	1296	12	4	0	0	1	3	1	1	0	0	6	Sub-Accounts & Teams; Sub-Accounts; Teams; WHERE TO NEXT	empty_state,error_state	45	0	sub-accounts	SubAccounts	True	True	True	True	pending
+/elite	4	2037	13	5	10	2	1	3	1	0	0	1	7	Elite Hub; WHERE TO NEXT	empty_state	46	0	elite	EliteDashboard	True	True	True	True	pending
 /checkout	4	1601	12	12	0	0	1	3	1	2	0	1	18	Crypto Checkout; 1. Choose a plan; 2. Choose cryptocurrency; WHERE TO NEXT	empty_state,error_state	46	0		AuthGuard	True	True	True	True	pending
 /upgrade	4	3004	23	11	0	0	1	3	1	1	0	0	2	Pricing; Simple, transparent pricing; Commission rates by plan; Frequently asked questions	empty_state,error_state	5	0		PricingPage	True	True	True	True	pending
 /docs	4	2109	42	22	1	0	1	3	1	2	0	1	38	HOPEFX Documentation; Frequently Asked Questions; WHERE TO NEXT	empty_state	3	0		DocsPage	True	True	True	True	pending
-/settings	3	2868	76	5	8	0	1	11	1	2	0	3	8	Settings; Profile; WHERE TO NEXT		56	0	settings	Settings	True	True	True	False	pending
+/settings	4	2883	76	5	8	0	1	11	1	2	0	3	8	Settings; Profile; WHERE TO NEXT	empty_state	56	0	settings	Settings	True	True	True	True	pending
 /2fa-setup	4	1096	8	11	0	0	1	3	1	1	0	0	1	Two-Factor Authentication; Enable Two-Factor Authentication	empty_state,error_state	44	0		AuthGuard	True	True	True	True	pending
 /notifications	4	1194	14	4	0	0	1	3	1	0	0	0	5	Notifications; WHERE TO NEXT	empty_state,error_state	44	0		AuthGuard	True	True	True	True	pending
 /support	4	1126	8	4	0	0	1	3	1	0	0	1	6	Support; MY TICKETS; WHERE TO NEXT	empty_state,error_state	44	0		AuthGuard	True	True	True	True	pending
 /kyc	4	2007	18	11	5	0	1	3	1	0	0	2	5	Identity Verification (KYC); Upload Documents; WHERE TO NEXT	empty_state,error_state	44	0		AuthGuard	True	True	True	True	pending
 /chat	4	1056	10	4	1	0	1	3	1	0	0	0	6	Chat; Chat; WHERE TO NEXT	empty_state,error_state	45	0		AuthGuard	True	True	True	True	pending
-/ai-assistant	3	2715	12	9	2	0	0	0	0	0	0	0	8	AI Assistant; AI Assistant; WHERE TO NEXT	empty_state	45	0		AuthGuard	False	True	True	True	pending
+/ai-assistant	3	2715	12	9	2	0	0	0	0	0	0	0	8	AI Assistant; AI Assistant; WHERE TO NEXT	empty_state	44	0		AuthGuard	False	True	True	True	pending
 /mobile	4	1715	10	14	1	0	1	3	1	1	0	1	6	Mobile App; Mobile Features; Push Notifications; Active Mobile Sessions; WHERE TO NEXT	empty_state,error_state	45	0		AuthGuard	True	True	True	True	pending
 /academy	4	3941	22	6	0	0	1	3	1	0	0	0	6	HOPEFX Academy; WHERE TO NEXT	empty_state,error_state	44	0		AuthGuard	True	True	True	True	pending
 /admin	4	5701	23	2	3	0	1	3	1	0	0	0	6	Admin Panel; WHERE TO NEXT	empty_state,error_state	47	0		AdminPanel	True	True	True	True	pending
-/audit	4	22093	15	2	2	0	2	47	1	0	0	0	3	Audit Log; WHERE TO NEXT	empty_state,error_state	40	0		AuditLog	True	True	True	True	pending
-/audit-log	4	22093	15	2	2	0	2	47	1	0	0	0	3	Audit Log; WHERE TO NEXT	empty_state,error_state	40	0		Navigate->/audit	True	True	True	True	pending
+/audit	4	25111	15	2	2	0	2	53	1	0	0	0	3	Audit Log; WHERE TO NEXT	empty_state,error_state	44	0		AuditLog	True	True	True	True	pending
+/audit-log	4	25111	15	2	2	0	2	53	1	0	0	0	3	Audit Log; WHERE TO NEXT	empty_state,error_state	44	0		Navigate->/audit	True	True	True	True	pending
 /backtest	4	2891	30	4	7	0	1	3	1	2	0	0	7	Backtest; Run; Runs on this deployment; All available symbols; METALS; FOREX; CRYPTO; INDICES; COMMODITIES; WHERE TO NEXT	empty_state,error_state	46	0	backtest	Backtest	True	True	True	True	pending
 /security	4	1328	14	6	0	0	1	3	1	1	0	0	6	Security Operations; WHERE TO NEXT	empty_state,error_state	48	0		SecurityDashboard	True	True	True	True	pending
 /auto-heal	4	1422	15	2	0	0	1	3	1	1	0	0	7	Auto-Heal & Antivirus; WHERE TO NEXT	empty_state,error_state	49	0		AutoHealDashboard	True	True	True	True	pending
@@ -79,11 +79,11 @@ route	score	chars	btn	lnk	inp	frm	tbl	trows	canv	charts	tabs	cards	li	heads	mark
 /transparency	4	1444	13	7	0	0	1	3	1	1	0	0	10	Transparency; Recent Decisions; Audit Log; WHERE TO NEXT	empty_state,error_state	6	0		Transparency	True	True	True	True	pending
 /news	4	1058	8	4	0	0	1	3	1	1	0	0	6	News & Sentiment; WHERE TO NEXT	empty_state,error_state	5	0		NewsSentiment	True	True	True	True	pending
 /whitelabel	4	1185	13	2	0	0	1	3	1	1	0	0	3	Whitelabel Tenants; WHERE TO NEXT	empty_state	44	0		WhitelabelAdmin	True	True	True	True	pending
-/master-control	4	3577	65	13	1	0	3	20	2	2	0	0	10	Super Admin; WHERE TO NEXT	empty_state	56	0		SuperAdminDashboard	True	True	True	True	pending
-/superadmin	4	3838	65	15	1	0	3	20	2	3	0	0	12	Super Admin; WHERE TO NEXT	empty_state	55	0		Navigate->/master-control	True	True	True	True	pending
-/reliability	4	2513	29	14	0	0	0	0	0	1	0	0	2	System Reliability Dashboard; System Reliability Dashboard; WHERE TO NEXT	error_state	48	0		SystemReliability	True	True	True	True	pending
-/system-reliability	4	2516	29	14	0	0	0	0	0	1	0	0	2	System Reliability Dashboard; System Reliability Dashboard; WHERE TO NEXT	error_state	45	0		Navigate->/reliability	True	True	True	True	pending
-/this-page-does-not-exist	3	740	13	0	0	0	1	3	1	1	0	0	1	Page not found	empty_state,error_state	41	0			True	False	True	True	pending
+/master-control	4	3581	65	13	1	0	3	20	2	2	0	0	10	Super Admin; WHERE TO NEXT	empty_state	56	0		SuperAdminDashboard	True	True	True	True	pending
+/superadmin	4	3772	65	15	1	0	3	20	2	3	0	0	12	Super Admin; WHERE TO NEXT	empty_state	56	0		Navigate->/master-control	True	True	True	True	pending
+/reliability	4	2514	29	14	0	0	0	0	0	1	0	0	2	System Reliability Dashboard; System Reliability Dashboard; WHERE TO NEXT	error_state	49	0		SystemReliability	True	True	True	True	pending
+/system-reliability	4	2512	29	14	0	0	0	0	0	1	0	0	2	System Reliability Dashboard; System Reliability Dashboard; WHERE TO NEXT	error_state	49	0		Navigate->/reliability	True	True	True	True	pending
+/this-page-does-not-exist	3	740	13	0	0	0	1	3	1	1	0	0	1	Page not found	empty_state,error_state	44	0			True	False	True	True	pending
 /	4	5523	9	41	0	0	1	3	1	2	0	1	38	Trade gold & forex with institutional-grade AI; Everything you need to trade smarter; AI Signal Engine; Strategy Marketplace; Institutional Risk Mgmt;	empty_state,error_state	7	0		LandingPage	True	True	True	True	pending
 /landing	4	5523	9	41	0	0	1	3	1	2	0	1	38	Trade gold & forex with institutional-grade AI; Everything you need to trade smarter; AI Signal Engine; Strategy Marketplace; Institutional Risk Mgmt;	empty_state,error_state	7	0		LandingPage	True	True	True	True	pending
 /login	3	379	8	6	2	1	1	3	1	1	0	0	1		empty_state,error_state	1	0		Login	True	False	True	True	pending

@@ -187,6 +187,14 @@ export const OperationsConsole: React.FC<{ height?: number }> = ({ height = 460 
           engine {state}
         </span>
 
+        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
+          {/* What was actually read, so a still screen is not mistaken for a
+              page that never asked. */}
+          read {[dashboard, engine, metrics].filter((q) => q.isSuccess).length}/3 sources
+          {[dashboard, engine, metrics].some((q) => q.isError) ? ' · 1 failed' : ''}
+          {[dashboard, engine, metrics].some((q) => q.isLoading) ? ' · not read yet' : ' · all answered'}
+        </span>
+
         <button
           type="button"
           onClick={() => void pause()}

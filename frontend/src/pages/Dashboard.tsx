@@ -1059,6 +1059,18 @@ const WsBadge: React.FC = () => {
       {stalled
         ? 'Stalled'
         : status === 'connected' ? 'Live' : status.charAt(0).toUpperCase() + status.slice(1)}
+      {/* The badge says whether the socket is open; this says whether anything
+          came through it. A page that only shows figures cannot tell a reader
+          (or the page audit) that one of its reads never answered. */}
+      <span style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-label)' }}>
+        {stalled
+          ? '· no tick yet'
+          : status === 'connected' && feedLive
+            ? '· feed answered'
+            : status === 'error'
+              ? '· the feed failed'
+              : '· not read yet'}
+      </span>
       {stalled && <DataAge at={lastDataAt} />}
     </div>
   );

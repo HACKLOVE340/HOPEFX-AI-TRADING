@@ -1,15 +1,15 @@
 {
   "role": "superadmin",
   "base": "http://127.0.0.1:8000",
-  "startedAt": "2026-10-18T05:34:58.796Z",
+  "startedAt": "2026-10-18T06:07:17.740Z",
   "routes": [
     {
       "route": "/dashboard",
       "path": "/dashboard",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 3533,
-      "chars_textContent": 5167,
-      "text_head": "HOPEFX PAPER ‹ OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · just now Landing Docs Status Dashboard Dashboard Stalled 1s ago Real-time trading overview New trade The desk — account, limits, decisions usage against each cap · a record ends in the payload figure limit at cap / refused height = used share of the cap · dashed = no usage reading trading not halted Check a notional Capacity right now: $2,000. A number above checks it against the size cap and the free slots. + − ⌂ zoom 100%",
+      "chars_innerText": 3545,
+      "chars_textContent": 5178,
+      "text_head": "HOPEFX PAPER ‹ OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 1m ago Landing Docs Status Dashboard Dashboard Stalled · no tick yet 2s ago Real-time trading overview New trade The desk — account, limits, decisions usage against each cap · a record ends in the payload figure limit at cap / refused height = used share of the cap · dashed = no usage reading trading not halted Check a notional Capacity right now: $2,000. A number above checks it against the size cap and the free slots. + −",
       "doc_height": 900,
       "counts_content": {
         "buttons": 29,
@@ -97,7 +97,7 @@
       ],
       "markers": {
         "loading": false,
-        "empty_state": false,
+        "empty_state": true,
         "access_denied": false,
         "error_state": false
       },
@@ -111,9 +111,9 @@
       "route": "/home",
       "path": "/dashboard",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 3531,
-      "chars_textContent": 5165,
-      "text_head": "HOPEFX PAPER ‹ OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 1m ago Landing Docs Status Dashboard Dashboard Stalled 3s ago Real-time trading overview New trade The desk — account, limits, decisions usage against each cap · a record ends in the payload figure limit at cap / refused height = used share of the cap · dashed = no usage reading trading not halted Check a notional Capacity right now: $2,000. A number above checks it against the size cap and the free slots. + − ⌂ zoom 100% ·",
+      "chars_innerText": 3547,
+      "chars_textContent": 5180,
+      "text_head": "HOPEFX PAPER ‹ OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 1m ago Landing Docs Status Dashboard Dashboard Stalled · no tick yet just now Real-time trading overview New trade The desk — account, limits, decisions usage against each cap · a record ends in the payload figure limit at cap / refused height = used share of the cap · dashed = no usage reading trading not halted Check a notional Capacity right now: $2,000. A number above checks it against the size cap and the free slots. +",
       "doc_height": 900,
       "counts_content": {
         "buttons": 29,
@@ -201,7 +201,7 @@
       ],
       "markers": {
         "loading": false,
-        "empty_state": false,
+        "empty_state": true,
         "access_denied": false,
         "error_state": false
       },
@@ -217,7 +217,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3580,
       "chars_textContent": 5000,
-      "text_head": "HOPEFX PAPER ‹ RECENT Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 1m ago Landing Docs Status Dashboard Trade Trade Real-time execution — market, limit and stop orders Watchlist Portfolio Risk Calc Close All BALANCE $100,000.00 EQUITY $100,000.00 FREE MARGIN $100,000.00 UNREALIZED P&L +$0.00 MARGIN LEVEL — Stalled Trade desk Account · Open positions · Trade history 2/3 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Account 9f O",
+      "text_head": "HOPEFX PAPER ‹ RECENT Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 1m ago Landing Docs Status Dashboard Trade Trade Real-time execution — market, limit and stop orders Watchlist Portfolio Risk Calc Close All BALANCE $100,000.00 EQUITY $100,000.00 FREE MARGIN $100,000.00 UNREALIZED P&L +$0.00 MARGIN LEVEL — Stalled Trade desk Account · Open positions · Trade history 2/3 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Account 9f O",
       "doc_height": 900,
       "counts_content": {
         "buttons": 45,
@@ -313,7 +313,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 45,
+        "calls": 46,
         "failed": []
       },
       "screenshot": null
@@ -324,7 +324,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3042,
       "chars_textContent": 4487,
-      "text_head": "HOPEFX PAPER ‹ RECENT Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 1m ago Landing Docs Status Dashboard Portfolio Portfolio Balances, equity curve, allocation, and trade history Export CSV The live feed isn't delivering — balances and P&L are not arriving right now. Anything below is the last thing we received and may have moved since. figures as of 1s ago BALANCE $100,000.00 EQUITY $100,000.00 FREE MARGIN $100,000.00 MARGIN USED $0.00 UNREALIZED P&L +$0.00 DAILY P&L",
+      "text_head": "HOPEFX PAPER ‹ RECENT Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 2m ago Landing Docs Status Dashboard Portfolio Portfolio Balances, equity curve, allocation, and trade history Export CSV The live feed isn't delivering — balances and P&L are not arriving right now. Anything below is the last thing we received and may have moved since. figures as of 3s ago BALANCE $100,000.00 EQUITY $100,000.00 FREE MARGIN $100,000.00 MARGIN USED $0.00 UNREALIZED P&L +$0.00 DAILY P&L",
       "doc_height": 900,
       "counts_content": {
         "buttons": 27,
@@ -418,7 +418,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1918,
       "chars_textContent": 3478,
-      "text_head": "HOPEFX PAPER ‹ RECENT Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 1m ago Landing Docs Status Orders Account-scoped open, filled and cancelled orders. Results are shown in bounded pages. Refresh 0 shown · 0 match this scope · 0 in the account read 1 · last at 05:35:53 All Open Filled Cancelled Symbol Side any buy sell Apply filters Clear filters Order book — spatial record view order → decision → gate → the request it decided against order permitted refused",
+      "text_head": "HOPEFX PAPER ‹ RECENT Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 2m ago Landing Docs Status Orders Account-scoped open, filled and cancelled orders. Results are shown in bounded pages. Refresh 0 shown · 0 match this scope · 0 in the account read 1 · last at 06:08:11 All Open Filled Cancelled Symbol Side any buy sell Apply filters Clear filters Order book — spatial record view order → decision → gate → the request it decided against order permitted refused",
       "doc_height": 900,
       "counts_content": {
         "buttons": 17,
@@ -503,7 +503,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1251,
       "chars_textContent": 2831,
-      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 1m ago Landing Docs Status Dashboard Portfolio Position Position That position is not open No open position matches :id. It may have closed since the link was made, or it may not belong to this account. Open positions Closed trades Reads on this page Trading positions 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Trading positions 9f Re",
+      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 2m ago Landing Docs Status Dashboard Portfolio Position Position That position is not open No open position matches :id. It may have closed since the link was made, or it may not belong to this account. Open positions Closed trades Reads on this page Trading positions 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Trading positions 9f Re",
       "doc_height": 900,
       "counts_content": {
         "buttons": 6,
@@ -575,7 +575,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2059,
       "chars_textContent": 3620,
-      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 2m ago Landing Docs Status Dashboard AI AI 10 PAGES Every model-facing surface: the assistant, the chart bot, strategy generation, pattern detection and the control plane. Ask Assistant about this Hub AI hub — what the desk is running every figure below is the body the server sent for this account AI hub — what the desk is running Brain status · AI signals 2/2 answered · all answered ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 2m ago Landing Docs Status Dashboard AI AI 10 PAGES Every model-facing surface: the assistant, the chart bot, strategy generation, pattern detection and the control plane. Ask Assistant about this Hub AI hub — what the desk is running every figure below is the body the server sent for this account AI hub — what the desk is running Brain status · AI signals 2/2 answered · all answered ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -648,9 +648,9 @@
       "route": "/analytics",
       "path": "/analytics",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2750,
-      "chars_textContent": 4274,
-      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 2m ago Landing Docs Status Dashboard Analytics Analytics 16 PAGES What happened and what is about to: performance, P&L, execution quality, correlation, calendar and research. Ask Assistant about this Hub What the curve is made of every sample and every trade opens to the row the source sent 1D 7D 30D ALL 186 samples · 0 trade rows · win rate unmeasured height = the sample inside the o",
+      "chars_innerText": 2782,
+      "chars_textContent": 4305,
+      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 2m ago Landing Docs Status Dashboard Analytics Analytics 16 PAGES What happened and what is about to: performance, P&L, execution quality, correlation, calendar and research. Ask Assistant about this Hub What the curve is made of every sample and every trade opens to the row the source sent 1D 7D 30D ALL 217 samples · 0 trade rows · win rate unmeasured read 3/3 sources · all answered ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 13,
@@ -714,7 +714,7 @@
       ],
       "markers": {
         "loading": false,
-        "empty_state": false,
+        "empty_state": true,
         "access_denied": false,
         "error_state": false
       },
@@ -730,7 +730,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1629,
       "chars_textContent": 3198,
-      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 2m ago Landing Docs Status Dashboard Community Community 6 PAGES Other traders — leaderboard, marketplace, copy trading, teams and chat. Ask Assistant about this Hub Community — the ranking and the copying ranked from the same leaderboard the Leaderboard page shows Community — the ranking and the copying Ranked traders · Copy trading 2/2 answered · all answered + − ⌂ zoom 100% · drag ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 3m ago Landing Docs Status Dashboard Community Community 6 PAGES Other traders — leaderboard, marketplace, copy trading, teams and chat. Ask Assistant about this Hub Community — the ranking and the copying ranked from the same leaderboard the Leaderboard page shows Community — the ranking and the copying Ranked traders · Copy trading 2/2 answered · all answered + − ⌂ zoom 100% · drag ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -805,7 +805,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1943,
       "chars_textContent": 3499,
-      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 2m ago Landing Docs Status Dashboard Account Account 11 PAGES You, your money and your plan: profile, wallet, verification, billing, and how to learn the product. Ask Assistant about this Hub Account — what is stored right now the same reads the Settings board makes; nothing here saves Account — what is stored right now Profile · Sessions · Two-factor · Subscription 3/4 answered · 1 n",
+      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 3m ago Landing Docs Status Dashboard Account Account 11 PAGES You, your money and your plan: profile, wallet, verification, billing, and how to learn the product. Ask Assistant about this Hub Account — what is stored right now the same reads the Settings board makes; nothing here saves Account — what is stored right now Profile · Sessions · Two-factor · Subscription 3/4 answered · 1 n",
       "doc_height": 900,
       "counts_content": {
         "buttons": 10,
@@ -871,7 +871,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 46,
+        "calls": 47,
         "failed": []
       },
       "screenshot": null
@@ -880,9 +880,9 @@
       "route": "/operations",
       "path": "/operations",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2975,
-      "chars_textContent": 4465,
-      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 2m ago Landing Docs Status Dashboard Operations Operations 14 PAGES Running the platform rather than trading on it: admin, audit, security, observability and ML-Ops. Ask Assistant about this Hub Control plane — operated here pause and resume are the same calls the order path reads ENGINE STANDBY Pause trading Resume Both actions are confirmed and audited; neither closes a position. A ",
+      "chars_innerText": 3009,
+      "chars_textContent": 4498,
+      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 3m ago Landing Docs Status Dashboard Operations Operations 14 PAGES Running the platform rather than trading on it: admin, audit, security, observability and ML-Ops. Ask Assistant about this Hub Control plane — operated here pause and resume are the same calls the order path reads ENGINE STANDBY read 3/3 sources · all answered Pause trading Resume Both actions are confirmed and audite",
       "doc_height": 900,
       "counts_content": {
         "buttons": 33,
@@ -966,12 +966,12 @@
       ],
       "markers": {
         "loading": false,
-        "empty_state": false,
+        "empty_state": true,
         "access_denied": false,
         "error_state": false
       },
       "api": {
-        "calls": 42,
+        "calls": 45,
         "failed": []
       },
       "screenshot": null
@@ -982,7 +982,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2681,
       "chars_textContent": 4172,
-      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 3m ago Landing Docs Status Watchlist Prices are not updating right now. Select a row to open the chart. WATCH BOARD Every mark is a symbol. Height is the size of its move; a dashed mark has no quote to draw. Add a symbol Add Symbol XAUUSD EURUSD GBPUSD BTCUSD Condition price rises above price falls below crosses above crosses below Threshold Set alert An alert notifies. It never place",
+      "text_head": "HOPEFX PAPER ‹ RECENT Orders Portfolio Trade Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 3m ago Landing Docs Status Watchlist Prices are not updating right now. Select a row to open the chart. WATCH BOARD Every mark is a symbol. Height is the size of its move; a dashed mark has no quote to draw. Add a symbol Add Symbol XAUUSD EURUSD GBPUSD BTCUSD Condition price rises above price falls below crosses above crosses below Threshold Set alert An alert notifies. It never place",
       "doc_height": 900,
       "counts_content": {
         "buttons": 40,
@@ -1089,7 +1089,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 45,
+        "calls": 47,
         "failed": []
       },
       "screenshot": null
@@ -1100,7 +1100,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1245,
       "chars_textContent": 2819,
-      "text_head": "HOPEFX PAPER ‹ RECENT Watchlist Orders Portfolio Trade OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 3m ago Landing Docs Status Economic Calendar Upcoming market-moving events. Red = high impact on gold/USD. Auto-pause trading OFF Enable to auto-pause before high-impact events Calendar board Upcoming · Auto-pause 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Upcoming 9f Auto-pause 9f Calendar board L1/7 Calendar board next 168 hours so",
+      "text_head": "HOPEFX PAPER ‹ RECENT Watchlist Orders Portfolio Trade OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 3m ago Landing Docs Status Economic Calendar Upcoming market-moving events. Red = high impact on gold/USD. Auto-pause trading OFF Enable to auto-pause before high-impact events Calendar board Upcoming · Auto-pause 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Upcoming 9f Auto-pause 9f Calendar board L1/7 Calendar board next 168 hours so",
       "doc_height": 900,
       "counts_content": {
         "buttons": 13,
@@ -1168,7 +1168,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 44,
+        "calls": 45,
         "failed": []
       },
       "screenshot": null
@@ -1179,7 +1179,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1864,
       "chars_textContent": 3425,
-      "text_head": "HOPEFX PAPER ‹ RECENT Economic Calendar Watchlist Orders Portfolio OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 3m ago Landing Docs Status Price Alerts Get notified via Discord, Telegram, or email when price conditions are met. + Create Alert ALERT BOARD Every rule is a mark. Height is how often it has fired; a mark without height has never fired. No rules yet — create one with the button above. FLOOR No alert rules on this account yet. Create one above — it notifies; it never place",
+      "text_head": "HOPEFX PAPER ‹ RECENT Economic Calendar Watchlist Orders Portfolio OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 4m ago Landing Docs Status Price Alerts Get notified via Discord, Telegram, or email when price conditions are met. + Create Alert ALERT BOARD Every rule is a mark. Height is how often it has fired; a mark without height has never fired. No rules yet — create one with the button above. FLOOR No alert rules on this account yet. Create one above — it notifies; it never place",
       "doc_height": 900,
       "counts_content": {
         "buttons": 14,
@@ -1259,9 +1259,9 @@
       "route": "/system-status",
       "path": "/system-status",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2702,
-      "chars_textContent": 4227,
-      "text_head": "HOPEFX PAPER ‹ RECENT Price Alerts Economic Calendar Watchlist Orders OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 3m ago Landing Docs Status System Status Live component health, incidents and 30-day uptime Partial degradation — some services affected Uptime: 3h 7m · Checked: Oct 18, 05:37 AM UTC Dashboard TRADING READINESS Live trading is blocked [paper_clock] Paper clock incomplete: 0.0/30 days elapsed. 30.0 days remaining. STATISTICAL CONFIDENCE 0 / 250 trades 0.0% of the sample needed for a stabl",
+      "chars_innerText": 2705,
+      "chars_textContent": 4230,
+      "text_head": "HOPEFX PAPER ‹ RECENT Price Alerts Economic Calendar Watchlist Orders OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 4m ago Landing Docs Status System Status Live component health, incidents and 30-day uptime Partial degradation — some services affected Uptime: 3h 40m · Checked: Oct 18, 06:10 AM UTC Dashboard TRADING READINESS Live trading is blocked [paper_clock] Paper clock incomplete: 0.0/30 days elapsed. 30.0 days remaining. STATISTICAL CONFIDENCE 0 / 250 trades 0.0% of the sample needed for a stab",
       "doc_height": 900,
       "counts_content": {
         "buttons": 12,
@@ -1338,9 +1338,9 @@
       "route": "/status",
       "path": "/system-status",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2717,
-      "chars_textContent": 4242,
-      "text_head": "HOPEFX PAPER ‹ RECENT System Status Price Alerts Economic Calendar Watchlist OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 3m ago Landing Docs Status System Status Live component health, incidents and 30-day uptime Partial degradation — some services affected Uptime: 3h 8m · Checked: Oct 18, 05:38 AM UTC Dashboard TRADING READINESS Live trading is blocked [paper_clock] Paper clock incomplete: 0.0/30 days elapsed. 30.0 days remaining. STATISTICAL CONFIDENCE 0 / 250 trades 0.0% of the sample needed for ",
+      "chars_innerText": 2711,
+      "chars_textContent": 4236,
+      "text_head": "HOPEFX PAPER ‹ RECENT System Status Price Alerts Economic Calendar Watchlist OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 4m ago Landing Docs Status System Status Live component health, incidents and 30-day uptime Partial degradation — some services affected Uptime: 3h 40m · Checked: Oct 18, 06:10 AM UTC Dashboard TRADING READINESS Live trading is blocked [paper_clock] Paper clock incomplete: 0.0/30 days elapsed. 30.0 days remaining. STATISTICAL CONFIDENCE 0 / 250 trades 0.0% of the sample needed for",
       "doc_height": 900,
       "counts_content": {
         "buttons": 12,
@@ -1417,9 +1417,9 @@
       "route": "/ai-chart",
       "path": "/ai-chart",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2421,
-      "chars_textContent": 4148,
-      "text_head": "HOPEFX PAPER ‹ RECENT System Status Price Alerts Economic Calendar Watchlist OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 4m ago Landing Docs Status AI AI Chart Bot The model annotates the live chart: levels it sees, patterns it names, and what it means — over the platform's real OHLCV. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODEL_NAMES=llama3, o",
+      "chars_innerText": 2475,
+      "chars_textContent": 4201,
+      "text_head": "HOPEFX PAPER ‹ RECENT System Status Price Alerts Economic Calendar Watchlist OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 4m ago Landing Docs Status AI AI Chart Bot The model annotates the live chart: levels it sees, patterns it names, and what it means — over the platform's real OHLCV. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODEL_NAMES=llama3, o",
       "doc_height": 900,
       "counts_content": {
         "buttons": 25,
@@ -1494,7 +1494,7 @@
       ],
       "markers": {
         "loading": false,
-        "empty_state": false,
+        "empty_state": true,
         "access_denied": false,
         "error_state": false
       },
@@ -1512,9 +1512,9 @@
       "route": "/ai-charts",
       "path": "/ai-chart",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2452,
-      "chars_textContent": 4178,
-      "text_head": "HOPEFX PAPER ‹ RECENT System Status Price Alerts Economic Calendar Watchlist OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 4m ago Landing Docs Status AI AI Chart Bot The model annotates the live chart: levels it sees, patterns it names, and what it means — over the platform's real OHLCV. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODEL_NAMES=llama3, o",
+      "chars_innerText": 2475,
+      "chars_textContent": 4201,
+      "text_head": "HOPEFX PAPER ‹ RECENT System Status Price Alerts Economic Calendar Watchlist OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 4m ago Landing Docs Status AI AI Chart Bot The model annotates the live chart: levels it sees, patterns it names, and what it means — over the platform's real OHLCV. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODEL_NAMES=llama3, o",
       "doc_height": 900,
       "counts_content": {
         "buttons": 25,
@@ -1589,12 +1589,12 @@
       ],
       "markers": {
         "loading": false,
-        "empty_state": false,
+        "empty_state": true,
         "access_denied": false,
         "error_state": false
       },
       "api": {
-        "calls": 55,
+        "calls": 56,
         "failed": [
           "503 /api/trading/ohlcv/XAU%2FUSD",
           "503 /api/trading/ohlcv/XAU%2FUSD",
@@ -1609,7 +1609,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3666,
       "chars_textContent": 6413,
-      "text_head": "HOPEFX PAPER ‹ RECENT AI Chart Bot System Status Price Alerts Economic Calendar OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 4m ago Landing Docs Status AI Chart Dashboard AI AI Chart Dashboard Multi-symbol AI chart grid — each pane requests live OHLCV and the model's analysis for its instrument; failures say so per pane. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=t",
+      "text_head": "HOPEFX PAPER ‹ RECENT AI Chart Bot System Status Price Alerts Economic Calendar OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 5m ago Landing Docs Status AI Chart Dashboard AI AI Chart Dashboard Multi-symbol AI chart grid — each pane requests live OHLCV and the model's analysis for its instrument; failures say so per pane. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=t",
       "doc_height": 900,
       "counts_content": {
         "buttons": 46,
@@ -1707,14 +1707,14 @@
         "error_state": false
       },
       "api": {
-        "calls": 48,
+        "calls": 53,
         "failed": [
-          "503 /api/trading/ohlcv/XAU%2FUSD",
           "503 /api/trading/ohlcv/XAG%2FUSD",
+          "503 /api/trading/ohlcv/XAU%2FUSD",
           "503 /api/trading/ohlcv/EUR%2FUSD",
+          "503 /api/trading/ohlcv/GBP%2FUSD",
           "503 /api/trading/ohlcv/USD%2FCHF",
-          "503 /api/trading/ohlcv/USD%2FJPY",
-          "503 /api/trading/ohlcv/GBP%2FUSD"
+          "503 /api/trading/ohlcv/USD%2FJPY"
         ]
       },
       "screenshot": null
@@ -1725,7 +1725,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3034,
       "chars_textContent": 4659,
-      "text_head": "HOPEFX PAPER ‹ RECENT AI Chart Bot System Status Price Alerts Economic Calendar OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 4m ago Landing Docs Status HOPEFX TERMINAL XAU/USD XAG/USD EUR/USD GBP/USD USD/JPY USD/CHF AUD/USD NZD/USD USD/CAD BTC/USD ETH/USD US30 US500 NAS100 USOIL UKOIL XPT/USD Awaiting price… 1m 5m 15m 1h 4h 1d Balance $100,000.00 Equity $100,000.00 P&L +$0.00 Journal Risk Calc ● STALLED ORDER ENTRY ⊞ ▲ BuyB ▼ SellS Market Limit Stop QUANTITY (LOTS) Min 0.01 lot STOP",
+      "text_head": "HOPEFX PAPER ‹ RECENT AI Chart Bot System Status Price Alerts Economic Calendar OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 5m ago Landing Docs Status HOPEFX TERMINAL XAU/USD XAG/USD EUR/USD GBP/USD USD/JPY USD/CHF AUD/USD NZD/USD USD/CAD BTC/USD ETH/USD US30 US500 NAS100 USOIL UKOIL XPT/USD Awaiting price… 1m 5m 15m 1h 4h 1d Balance $100,000.00 Equity $100,000.00 P&L +$0.00 Journal Risk Calc ● STALLED ORDER ENTRY ⊞ ▲ BuyB ▼ SellS Market Limit Stop QUANTITY (LOTS) Min 0.01 lot STOP",
       "doc_height": 900,
       "counts_content": {
         "buttons": 47,
@@ -1834,7 +1834,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3733,
       "chars_textContent": 5150,
-      "text_head": "HOPEFX PAPER ‹ RECENT Terminal AI Chart Bot System Status Price Alerts OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 5m ago Landing Docs Status Dashboard Trade Trade Real-time execution — market, limit and stop orders Watchlist Portfolio Risk Calc Close All BALANCE $100,000.00 EQUITY $100,000.00 FREE MARGIN $100,000.00 UNREALIZED P&L +$0.00 MARGIN LEVEL — Stalled Trade desk Account · Open positions · Trade history 2/3 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · z",
+      "text_head": "HOPEFX PAPER ‹ RECENT Terminal AI Chart Bot System Status Price Alerts OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 5m ago Landing Docs Status Dashboard Trade Trade Real-time execution — market, limit and stop orders Watchlist Portfolio Risk Calc Close All BALANCE $100,000.00 EQUITY $100,000.00 FREE MARGIN $100,000.00 UNREALIZED P&L +$0.00 MARGIN LEVEL — Stalled Trade desk Account · Open positions · Trade history 2/3 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · z",
       "doc_height": 900,
       "counts_content": {
         "buttons": 45,
@@ -1930,7 +1930,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 46,
+        "calls": 47,
         "failed": []
       },
       "screenshot": null
@@ -1939,9 +1939,9 @@
       "route": "/bot",
       "path": "/bot",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 4236,
-      "chars_textContent": 5715,
-      "text_head": "HOPEFX PAPER ‹ RECENT Terminal AI Chart Bot System Status Price Alerts OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 5m ago Landing Docs Status Bot Operations The trading pipeline end to end — feed, signals, risk gate, broker, execution, book. Terminal — manual ticket → Signal feed → Refresh ENGINE Standby mode paper · up 3h 9m PRICE FEED — no tick yet AUTO-TRADE Off signals published, not auto-executed RISK GATE Blocked Paper clock (30 days) OPEN POSITIONS 0 equity $100,000.00 TRADE",
+      "chars_innerText": 4237,
+      "chars_textContent": 5716,
+      "text_head": "HOPEFX PAPER ‹ RECENT Terminal AI Chart Bot System Status Price Alerts OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 5m ago Landing Docs Status Bot Operations The trading pipeline end to end — feed, signals, risk gate, broker, execution, book. Terminal — manual ticket → Signal feed → Refresh ENGINE Standby mode paper · up 3h 41m PRICE FEED — no tick yet AUTO-TRADE Off signals published, not auto-executed RISK GATE Blocked Paper clock (30 days) OPEN POSITIONS 0 equity $100,000.00 TRAD",
       "doc_height": 900,
       "counts_content": {
         "buttons": 23,
@@ -2030,7 +2030,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3205,
       "chars_textContent": 5106,
-      "text_head": "HOPEFX PAPER ‹ RECENT Bot Operations Terminal AI Chart Bot System Status OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 5m ago Landing Docs Status Dashboard Analytics Geopolitical Nuclear AI Nuclear AI Dashboard WS UP · NO DATA Real-time nuclear risk intelligence · geopolitical threat scoring · XAU/USD safe-haven impact Geopolitical Correlation Research Trade XAU Risk board supervisor · world monitor · gauge · socket · chart 7 received · 7 applied · 0 dropped + − ⌂ zoom 100% · drag · ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Bot Operations Terminal AI Chart Bot System Status OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 5m ago Landing Docs Status Dashboard Analytics Geopolitical Nuclear AI Nuclear AI Dashboard WS UP · NO DATA Real-time nuclear risk intelligence · geopolitical threat scoring · XAU/USD safe-haven impact Geopolitical Correlation Research Trade XAU Risk board supervisor · world monitor · gauge · socket · chart 7 received · 7 applied · 0 dropped + − ⌂ zoom 100% · drag · ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 17,
@@ -2115,7 +2115,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2939,
       "chars_textContent": 4450,
-      "text_head": "HOPEFX PAPER ‹ RECENT Nuclear AI Bot Operations Terminal AI Chart Bot OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 5m ago Landing Docs Status Dashboard Analytics Geopolitical Risk Geopolitical Risk Intelligence Live conflict, sanctions, nuclear, infrastructure and instability data — XAU/USD safe-haven impact Research Correlation Nuclear AI Trade XAU/USD Geopolitical board World monitor · Assessment 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk es",
+      "text_head": "HOPEFX PAPER ‹ RECENT Nuclear AI Bot Operations Terminal AI Chart Bot OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 6m ago Landing Docs Status Dashboard Analytics Geopolitical Risk Geopolitical Risk Intelligence Live conflict, sanctions, nuclear, infrastructure and instability data — XAU/USD safe-haven impact Research Correlation Nuclear AI Trade XAU/USD Geopolitical board World monitor · Assessment 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk es",
       "doc_height": 900,
       "counts_content": {
         "buttons": 33,
@@ -2204,7 +2204,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 44,
+        "calls": 43,
         "failed": []
       },
       "screenshot": null
@@ -2215,7 +2215,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1558,
       "chars_textContent": 3112,
-      "text_head": "HOPEFX PAPER ‹ RECENT Geopolitical Research Nuclear AI Bot Operations Terminal OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 5m ago Landing Docs Status Trade journal Every trade logged automatically. Add notes, emotions and tags to find what you keep repeating. Export CSV All trades 0 Stats & tags Mistakes 0 Emotions Weekly review Journal board Trades · Statistics · Mistakes 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Trades 9f Stati",
+      "text_head": "HOPEFX PAPER ‹ RECENT Geopolitical Research Nuclear AI Bot Operations Terminal OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 6m ago Landing Docs Status Trade journal Every trade logged automatically. Add notes, emotions and tags to find what you keep repeating. Export CSV All trades 0 Stats & tags Mistakes 0 Emotions Weekly review Journal board Trades · Statistics · Mistakes 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Trades 9f Stati",
       "doc_height": 900,
       "counts_content": {
         "buttons": 15,
@@ -2286,7 +2286,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 45,
+        "calls": 46,
         "failed": []
       },
       "screenshot": null
@@ -2297,7 +2297,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1508,
       "chars_textContent": 3071,
-      "text_head": "HOPEFX PAPER ‹ RECENT Trade Journal Geopolitical Research Nuclear AI Bot Operations OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 6m ago Landing Docs Status Prop Firm Challenge Tracker Your challenge limits, and how close today has come to them. Risk Calc Trade Live History Alerts Daily Prop-firm board Challenge status · Trade history · Breach alerts · Daily statistics 1/4 answered · 3 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Challenge status 9f",
+      "text_head": "HOPEFX PAPER ‹ RECENT Trade Journal Geopolitical Research Nuclear AI Bot Operations OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 6m ago Landing Docs Status Prop Firm Challenge Tracker Your challenge limits, and how close today has come to them. Risk Calc Trade Live History Alerts Daily Prop-firm board Challenge status · Trade history · Breach alerts · Daily statistics 1/4 answered · 3 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Challenge status 9f",
       "doc_height": 900,
       "counts_content": {
         "buttons": 15,
@@ -2378,7 +2378,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1157,
       "chars_textContent": 2738,
-      "text_head": "HOPEFX PAPER ‹ RECENT Prop Firm Trade Journal Geopolitical Research Nuclear AI OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 6m ago Landing Docs Status Copy Trading Marketplace Mirror top traders automatically. Allocate capital and start earning. Browse Traders Active Sessions (0) Leaderboard Copy-trading board Leaders · Active sessions 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Leaders 9f Active sessions 9f Copy-trading board L1/5 ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Prop Firm Trade Journal Geopolitical Research Nuclear AI OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 6m ago Landing Docs Status Copy Trading Marketplace Mirror top traders automatically. Allocate capital and start earning. Browse Traders Active Sessions (0) Leaderboard Copy-trading board Leaders · Active sessions 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Leaders 9f Active sessions 9f Copy-trading board L1/5 ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 10,
@@ -2443,7 +2443,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 43,
+        "calls": 45,
         "failed": []
       },
       "screenshot": null
@@ -2454,7 +2454,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2268,
       "chars_textContent": 3814,
-      "text_head": "HOPEFX PAPER ‹ RECENT Copy Trading Prop Firm Trade Journal Geopolitical Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 6m ago Landing Docs Status Dashboard Trade Risk Calculator Risk / Reward Calculator Calculate position size, pip value, and margin before every trade. History Trade Journal Prop Firm Couldn't load the live price. What you see below may be out of date — it is not live. Check your broker directly before acting on it. TRADE SETUP Symbol Gold vs US Dollar (XAU/US",
+      "text_head": "HOPEFX PAPER ‹ RECENT Copy Trading Prop Firm Trade Journal Geopolitical Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 6m ago Landing Docs Status Dashboard Trade Risk Calculator Risk / Reward Calculator Calculate position size, pip value, and margin before every trade. History Trade Journal Prop Firm Couldn't load the live price. What you see below may be out of date — it is not live. Check your broker directly before acting on it. TRADE SETUP Symbol Gold vs US Dollar (XAU/US",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -2532,7 +2532,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2268,
       "chars_textContent": 3814,
-      "text_head": "HOPEFX PAPER ‹ RECENT Copy Trading Prop Firm Trade Journal Geopolitical Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 6m ago Landing Docs Status Dashboard Trade Risk Calculator Risk / Reward Calculator Calculate position size, pip value, and margin before every trade. History Trade Journal Prop Firm Couldn't load the live price. What you see below may be out of date — it is not live. Check your broker directly before acting on it. TRADE SETUP Symbol Gold vs US Dollar (XAU/US",
+      "text_head": "HOPEFX PAPER ‹ RECENT Copy Trading Prop Firm Trade Journal Geopolitical Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 7m ago Landing Docs Status Dashboard Trade Risk Calculator Risk / Reward Calculator Calculate position size, pip value, and margin before every trade. History Trade Journal Prop Firm Couldn't load the live price. What you see below may be out of date — it is not live. Check your broker directly before acting on it. TRADE SETUP Symbol Gold vs US Dollar (XAU/US",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -2595,8 +2595,9 @@
         "error_state": false
       },
       "api": {
-        "calls": 44,
+        "calls": 48,
         "failed": [
+          "503 /api/risk/live-price/XAU_USD",
           "503 /api/risk/live-price/XAU_USD",
           "503 /api/risk/live-price/XAU_USD"
         ]
@@ -2609,7 +2610,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 4507,
       "chars_textContent": 5957,
-      "text_head": "HOPEFX PAPER ‹ RECENT Risk Calculator Copy Trading Prop Firm Trade Journal OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 6m ago Landing Docs Status Command center AI AI Command Center One console for measured intelligence: live sources, the model's output, and honest absences — never a fabricated number. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODE",
+      "text_head": "HOPEFX PAPER ‹ RECENT Risk Calculator Copy Trading Prop Firm Trade Journal OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 7m ago Landing Docs Status Command center AI AI Command Center One console for measured intelligence: live sources, the model's output, and honest absences — never a fabricated number. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODE",
       "doc_height": 900,
       "counts_content": {
         "buttons": 39,
@@ -2674,7 +2675,7 @@
         "Market data source ready",
         "Model evidence degraded · OOS 57.3%",
         "Risk policy paper-safe (measured)",
-        "Human approval 18 pending · required",
+        "Human approval 19 pending · required",
         "Settlement ops reconciliation source not connected",
         "Live capital locked by paper mode (measured)",
         "Configure required controls",
@@ -2706,7 +2707,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 54,
+        "calls": 55,
         "failed": []
       },
       "screenshot": null
@@ -2717,7 +2718,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1976,
       "chars_textContent": 3506,
-      "text_head": "HOPEFX PAPER ‹ RECENT AI Intelligence Risk Calculator Copy Trading Prop Firm OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 7m ago Landing Docs Status Dashboard Analytics Performance Performance Live trading results — equity curve, drawdown, trade stats Weekly Monthly Yearly All Refresh not re-read yet Overview Trades Weekly Performance board Summary · Equity curve · Trades · This week 3/4 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Sum",
+      "text_head": "HOPEFX PAPER ‹ RECENT AI Intelligence Risk Calculator Copy Trading Prop Firm OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 7m ago Landing Docs Status Dashboard Analytics Performance Performance Live trading results — equity curve, drawdown, trade stats Weekly Monthly Yearly All Refresh not re-read yet Overview Trades Weekly Performance board Summary · Equity curve · Trades · This week 3/4 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Sum",
       "doc_height": 900,
       "counts_content": {
         "buttons": 17,
@@ -2801,7 +2802,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2497,
       "chars_textContent": 3976,
-      "text_head": "HOPEFX PAPER ‹ RECENT Performance AI Intelligence Risk Calculator Copy Trading OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 7m ago Landing Docs Status Dashboard Analytics P&L Dashboard P&L breakdown Real fills from the live engine — no synthetic data ● LIVE $0.00 · 10s ago Export CSV Updated 5:41:28 AM + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear RECORDS 105 Returns 1f Records 1f P&L L1/6 P&L $0.00 · 0 fills · 0 curve points equity $0.00 starting equity $0.00 t",
+      "text_head": "HOPEFX PAPER ‹ RECENT Performance AI Intelligence Risk Calculator Copy Trading OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 7m ago Landing Docs Status Dashboard Analytics P&L Dashboard P&L breakdown Real fills from the live engine — no synthetic data ● LIVE $0.00 · 10s ago Export CSV Updated 6:13:43 AM + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear RECORDS 105 Returns 1f Records 1f P&L L1/6 P&L $0.00 · 0 fills · 0 curve points equity $0.00 starting equity $0.00 t",
       "doc_height": 900,
       "counts_content": {
         "buttons": 21,
@@ -2842,7 +2843,7 @@
       },
       "button_labels": [
         "Export CSV",
-        "Updated 5:41:28 AM",
+        "Updated 6:13:43 AM",
         "+",
         "−",
         "⌂",
@@ -2892,7 +2893,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2892,
       "chars_textContent": 4443,
-      "text_head": "HOPEFX PAPER ‹ RECENT P&L Dashboard Performance AI Intelligence Risk Calculator OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 7m ago Landing Docs Status AI Strategy Generator Describe your trading idea in plain English. The AI generates Python strategy code, runs a backtest, and lets you deploy it to paper trading in one click. Patterns A/B Test Generate History AI AI Strategy Generator Model-assisted strategy drafting — generated code runs a real backtest where the engine has data, ",
+      "text_head": "HOPEFX PAPER ‹ RECENT P&L Dashboard Performance AI Intelligence Risk Calculator OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 7m ago Landing Docs Status AI Strategy Generator Describe your trading idea in plain English. The AI generates Python strategy code, runs a backtest, and lets you deploy it to paper trading in one click. Patterns A/B Test Generate History AI AI Strategy Generator Model-assisted strategy drafting — generated code runs a real backtest where the engine has data, ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 16,
@@ -2974,7 +2975,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2505,
       "chars_textContent": 4046,
-      "text_head": "HOPEFX PAPER ‹ RECENT AI Strategy P&L Dashboard Performance AI Intelligence OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 7m ago Landing Docs Status Correlation & Sentiment Rolling correlations between gold, FX, equities, and macro indicators. Window: 14d 30d 60d 90d Generate Strategy Correlation board request · universe · COT · insights window 30d · 0 measured · 5 without history + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Correlation request 6f Window 3f Univ",
+      "text_head": "HOPEFX PAPER ‹ RECENT AI Strategy P&L Dashboard Performance AI Intelligence OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 8m ago Landing Docs Status Correlation & Sentiment Rolling correlations between gold, FX, equities, and macro indicators. Window: 14d 30d 60d 90d Generate Strategy Correlation board request · universe · COT · insights window 30d · 0 measured · 5 without history + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Correlation request 6f Window 3f Univ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 24,
@@ -3065,7 +3066,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1681,
       "chars_textContent": 3444,
-      "text_head": "HOPEFX PAPER ‹ RECENT Correlation AI Strategy P&L Dashboard Performance OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 7m ago Landing Docs Status Dashboard AI Strategy Custom Indicators Custom Indicator Builder Define indicator formulas using EMA, SMA, RSI. Preview on chart. Save for use in strategies. AI Charts AI Strategy Walk-Forward Patterns FORMULA EDITOR Syntax: FUNC · data · number · operator Auto-preview EMA 20/50 Ratio RSI(14) SMA(20) EMA(9) MACD Signal Bollinger %B Formula E",
+      "text_head": "HOPEFX PAPER ‹ RECENT Correlation AI Strategy P&L Dashboard Performance OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 8m ago Landing Docs Status Dashboard AI Strategy Custom Indicators Custom Indicator Builder Define indicator formulas using EMA, SMA, RSI. Preview on chart. Save for use in strategies. AI Charts AI Strategy Walk-Forward Patterns FORMULA EDITOR Syntax: FUNC · data · number · operator Auto-preview EMA 20/50 Ratio RSI(14) SMA(20) EMA(9) MACD Signal Bollinger %B Formula E",
       "doc_height": 900,
       "counts_content": {
         "buttons": 14,
@@ -3146,7 +3147,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 6909,
       "chars_textContent": 8076,
-      "text_head": "HOPEFX PAPER ‹ RECENT Indicators Correlation AI Strategy P&L Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 8m ago Landing Docs Status Pattern Detector AI-powered chart pattern recognition for XAU/USD and major instruments AI Chart AI Strategy Risk Calc Symbol XAU/USD XAG/USD EUR/USD GBP/USD USD/JPY USD/CHF AUD/USD NZD/USD USD/CAD BTC/USD ETH/USD US30 US500 NAS100 USOIL UKOIL XPT/USD Timeframe 1m 5m 15m 1h 4h 1d Min Confidence: 50% Scan Found 27 patterns on XAU/USD / 1d Doub",
+      "text_head": "HOPEFX PAPER ‹ RECENT Indicators Correlation AI Strategy P&L Dashboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 8m ago Landing Docs Status Pattern Detector AI-powered chart pattern recognition for XAU/USD and major instruments AI Chart AI Strategy Risk Calc Symbol XAU/USD XAG/USD EUR/USD GBP/USD USD/JPY USD/CHF AUD/USD NZD/USD USD/CAD BTC/USD ETH/USD US30 US500 NAS100 USOIL UKOIL XPT/USD Timeframe 1m 5m 15m 1h 4h 1d Min Confidence: 50% Scan Found 27 patterns on XAU/USD / 1d Doub",
       "doc_height": 900,
       "counts_content": {
         "buttons": 36,
@@ -3249,7 +3250,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1247,
       "chars_textContent": 2830,
-      "text_head": "HOPEFX PAPER ‹ RECENT Pattern Detector Indicators Correlation AI Strategy OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 8m ago Landing Docs Status Walk-Forward Validation Out-of-sample validation across rolling folds Walk-forward board Walk-forward result 0/1 answered · 1 failed + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Walk-forward result declared Walk-forward board L1/5 Walk-forward board 0 of 1 sources answered · 1 failed sources 1 answered 0 failed 1 No w",
+      "text_head": "HOPEFX PAPER ‹ RECENT Pattern Detector Indicators Correlation AI Strategy OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 8m ago Landing Docs Status Walk-Forward Validation Out-of-sample validation across rolling folds Walk-forward board Walk-forward result 0/1 answered · 1 failed + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Walk-forward result declared Walk-forward board L1/5 Walk-forward board 0 of 1 sources answered · 1 failed sources 1 answered 0 failed 1 No w",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -3312,7 +3313,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 44,
+        "calls": 43,
         "failed": [
           "404 /api/backtesting/walk-forward/latest"
         ]
@@ -3325,7 +3326,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1708,
       "chars_textContent": 3245,
-      "text_head": "HOPEFX PAPER ‹ RECENT Walk-Forward Pattern Detector Indicators Correlation OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 8m ago Landing Docs Status Strategy A/B Testing Run two strategies in parallel on paper. Auto-select winner after N days. AI Strategy Walk-Forward NEW TEST Strategy A MovingAverageCrossover RSIStrategy MACDStrategy BollingerBands SMCICTStrategy EMAcrossover MeanReversion Breakout Stochastic Strategy B MovingAverageCrossover RSIStrategy MACDStrategy BollingerBands S",
+      "text_head": "HOPEFX PAPER ‹ RECENT Walk-Forward Pattern Detector Indicators Correlation OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 8m ago Landing Docs Status Strategy A/B Testing Run two strategies in parallel on paper. Auto-select winner after N days. AI Strategy Walk-Forward NEW TEST Strategy A MovingAverageCrossover RSIStrategy MACDStrategy BollingerBands SMCICTStrategy EMAcrossover MeanReversion Breakout Stochastic Strategy B MovingAverageCrossover RSIStrategy MACDStrategy BollingerBands S",
       "doc_height": 900,
       "counts_content": {
         "buttons": 9,
@@ -3390,7 +3391,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 45,
+        "calls": 44,
         "failed": []
       },
       "screenshot": null
@@ -3401,7 +3402,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1758,
       "chars_textContent": 3297,
-      "text_head": "HOPEFX PAPER ‹ RECENT A/B Testing Walk-Forward Pattern Detector Indicators OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 8m ago Landing Docs Status Transaction Cost Analysis Signal-price vs fill-price slippage across all brokers and sessions P&L impact Refresh ↓ CSV Flush Records Cost analysis board Report · Records · Statistics 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Report 9f Records 9f Statistics 9f Cost analysis board L1/6 Co",
+      "text_head": "HOPEFX PAPER ‹ RECENT A/B Testing Walk-Forward Pattern Detector Indicators OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 9m ago Landing Docs Status Transaction Cost Analysis Signal-price vs fill-price slippage across all brokers and sessions P&L impact Refresh ↓ CSV Flush Records Cost analysis board Report · Records · Statistics 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Report 9f Records 9f Statistics 9f Cost analysis board L1/6 Co",
       "doc_height": 900,
       "counts_content": {
         "buttons": 15,
@@ -3472,7 +3473,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 43,
+        "calls": 47,
         "failed": []
       },
       "screenshot": null
@@ -3483,7 +3484,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1407,
       "chars_textContent": 2969,
-      "text_head": "HOPEFX PAPER ‹ RECENT TCA A/B Testing Walk-Forward Pattern Detector OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 8m ago Landing Docs Status Dashboard Community Leaderboard Global Leaderboard Top traders ranked by performance. Click a trader to copy their strategy. Monthly Quarterly All Time Copy Trading Signals Ranking board Ranked traders 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Ranked traders 9f Ranking board L1/5 Ranking board 1 of 1 sources an",
+      "text_head": "HOPEFX PAPER ‹ RECENT TCA A/B Testing Walk-Forward Pattern Detector OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 9m ago Landing Docs Status Dashboard Community Leaderboard Global Leaderboard Top traders ranked by performance. Click a trader to copy their strategy. Monthly Quarterly All Time Copy Trading Signals Ranking board Ranked traders 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Ranked traders 9f Ranking board L1/5 Ranking board 1 of 1 sources an",
       "doc_height": 900,
       "counts_content": {
         "buttons": 9,
@@ -3559,7 +3560,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1591,
       "chars_textContent": 3137,
-      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 9m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 R",
+      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 9m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 R",
       "doc_height": 900,
       "counts_content": {
         "buttons": 27,
@@ -3642,7 +3643,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 42,
+        "calls": 46,
         "failed": []
       },
       "screenshot": null
@@ -3653,7 +3654,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1591,
       "chars_textContent": 3137,
-      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 9m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 R",
+      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 9m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 R",
       "doc_height": 900,
       "counts_content": {
         "buttons": 27,
@@ -3736,7 +3737,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 44,
+        "calls": 46,
         "failed": []
       },
       "screenshot": null
@@ -3747,7 +3748,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1591,
       "chars_textContent": 3137,
-      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 9m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 R",
+      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 9m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 R",
       "doc_height": 900,
       "counts_content": {
         "buttons": 27,
@@ -3830,7 +3831,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 43,
+        "calls": 46,
         "failed": []
       },
       "screenshot": null
@@ -3839,9 +3840,9 @@
       "route": "/social-feed",
       "path": "/signals",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 1591,
-      "chars_textContent": 3137,
-      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 9m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 R",
+      "chars_innerText": 1592,
+      "chars_textContent": 3138,
+      "text_head": "HOPEFX PAPER ‹ RECENT Leaderboard TCA A/B Testing Walk-Forward OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 10m ago Landing Docs Status Community signal feed High-confidence AI signals shared by the community — 70% confidence and above. Share my signals Signal board Feed · Publishing 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Feed 9f Publishing 9f Signal board L1/6 Signal board 2 of 2 sources answered sources 2 answered 2 failed 0 ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 27,
@@ -3933,9 +3934,9 @@
       "route": "/marketplace",
       "path": "/marketplace",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 3229,
-      "chars_textContent": 4734,
-      "text_head": "HOPEFX PAPER ‹ RECENT Signal Feed Leaderboard TCA A/B Testing OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 9m ago Landing Docs Status Strategy Marketplace 8 strategies · 0 subscribers Build Your Own Strategy Browse My Listings Most popular Highest rated Newest Price: low → high Price: high → low All Trend Following Mean Reversion Smart Money Macro Breakout Swing Trend Following trend moving-average Free Golden Cross Trend Classic moving-average crossover for XAU/USD. Goes long when the fast MA crosse",
+      "chars_innerText": 3230,
+      "chars_textContent": 4735,
+      "text_head": "HOPEFX PAPER ‹ RECENT Signal Feed Leaderboard TCA A/B Testing OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 10m ago Landing Docs Status Strategy Marketplace 8 strategies · 0 subscribers Build Your Own Strategy Browse My Listings Most popular Highest rated Newest Price: low → high Price: high → low All Trend Following Mean Reversion Smart Money Macro Breakout Swing Trend Following trend moving-average Free Golden Cross Trend Classic moving-average crossover for XAU/USD. Goes long when the fast MA cross",
       "doc_height": 900,
       "counts_content": {
         "buttons": 19,
@@ -4028,7 +4029,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1330,
       "chars_textContent": 2896,
-      "text_head": "HOPEFX PAPER ‹ RECENT Marketplace Signal Feed Leaderboard TCA OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 10m ago Landing Docs Status Affiliate Program Refer traders and earn recurring commission Earn by referring traders Share your referral link and earn recurring commissions. Commissions range from 10% (Bronze) to 25% (Platinum). Bronze 10% commission Silver 15% commission Gold 20% commission Platinum 25% commission Join the affiliate program Reads on this page Monetization affil",
+      "text_head": "HOPEFX PAPER ‹ RECENT Marketplace Signal Feed Leaderboard TCA OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 10m ago Landing Docs Status Affiliate Program Refer traders and earn recurring commission Earn by referring traders Share your referral link and earn recurring commissions. Commissions range from 10% (Bronze) to 25% (Platinum). Bronze 10% commission Silver 15% commission Gold 20% commission Platinum 25% commission Join the affiliate program Reads on this page Monetization affil",
       "doc_height": 900,
       "counts_content": {
         "buttons": 10,
@@ -4105,7 +4106,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1299,
       "chars_textContent": 2872,
-      "text_head": "HOPEFX PAPER ‹ RECENT Affiliate Marketplace Signal Feed Leaderboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 10m ago Landing Docs Status Research AI-powered market analysis notebooks — enterprise tier + New Notebook Research board Notebooks · Templates 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Notebooks 9f Templates 9f Research board L1/8 Research board 2 of 2 sources answered sources 2 answered 2 failed 0 No research notebook",
+      "text_head": "HOPEFX PAPER ‹ RECENT Affiliate Marketplace Signal Feed Leaderboard OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 10m ago Landing Docs Status Research AI-powered market analysis notebooks — enterprise tier + New Notebook Research board Notebooks · Templates 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Notebooks 9f Templates 9f Research board L1/8 Research board 2 of 2 sources answered sources 2 answered 2 failed 0 No research notebook",
       "doc_height": 900,
       "counts_content": {
         "buttons": 9,
@@ -4181,7 +4182,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1131,
       "chars_textContent": 2711,
-      "text_head": "HOPEFX PAPER ‹ RECENT Research Affiliate Marketplace Signal Feed OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 10m ago Landing Docs Status Teams Collaborative trading with shared strategies and P&L — enterprise tier Leaderboard Copy Trading + New Team No teams yet Create a team to collaborate with other traders Reads on this page Teams performance · Teams · Teams 1/3 answered · 2 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Teams performance declare",
+      "text_head": "HOPEFX PAPER ‹ RECENT Research Affiliate Marketplace Signal Feed OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 11m ago Landing Docs Status Teams Collaborative trading with shared strategies and P&L — enterprise tier Leaderboard Copy Trading + New Team No teams yet Create a team to collaborate with other traders Reads on this page Teams performance · Teams · Teams 1/3 answered · 2 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Teams performance declare",
       "doc_height": 900,
       "counts_content": {
         "buttons": 11,
@@ -4258,7 +4259,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1658,
       "chars_textContent": 3210,
-      "text_head": "HOPEFX PAPER ‹ RECENT Teams Research Affiliate Marketplace OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 10m ago Landing Docs Status Dashboard Analytics Market Replay Market Replay Bar-by-bar historical replay with live strategy testing — enterprise tier AI Charts Walk-Forward AI Strategy + New Session No replay session exists yet — create one below. RECORDS 1 FLOOR No replay session exists yet. Create one with the form below; this record will open it in place. Replay L1/1 Replay 0 s",
+      "text_head": "HOPEFX PAPER ‹ RECENT Teams Research Affiliate Marketplace OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 11m ago Landing Docs Status Dashboard Analytics Market Replay Market Replay Bar-by-bar historical replay with live strategy testing — enterprise tier AI Charts Walk-Forward AI Strategy + New Session No replay session exists yet — create one below. RECORDS 1 FLOOR No replay session exists yet. Create one with the form below; this record will open it in place. Replay L1/1 Replay 0 s",
       "doc_height": 900,
       "counts_content": {
         "buttons": 10,
@@ -4335,7 +4336,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1238,
       "chars_textContent": 2803,
-      "text_head": "HOPEFX PAPER ‹ RECENT Market Replay Teams Research Affiliate OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 11m ago Landing Docs Status superadmin @superadmin S @superadmin 0 followers 0 following Joined 10/18/2026 Trade Leaderboard View Public ProfileEdit Profile Total Trades — Win Rate — Avg Win — Avg Loss — Avg P&L — Sharpe Ratio — Total P&L — Not measured yet — this profile has no recorded closed trades. Reads on this page Profiles signals · Profiles strategies 2/2 answered · all ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Market Replay Teams Research Affiliate OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 11m ago Landing Docs Status superadmin @superadmin S @superadmin 0 followers 0 following Joined 10/18/2026 Trade Leaderboard View Public ProfileEdit Profile Total Trades — Win Rate — Avg Win — Avg Loss — Avg P&L — Sharpe Ratio — Total P&L — Not measured yet — this profile has no recorded closed trades. Reads on this page Profiles signals · Profiles strategies 2/2 answered · all ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 11,
@@ -4401,7 +4402,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 46,
+        "calls": 45,
         "failed": []
       },
       "screenshot": null
@@ -4412,7 +4413,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 989,
       "chars_textContent": 2575,
-      "text_head": "HOPEFX PAPER ‹ RECENT Profile Market Replay Teams Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 11m ago Landing Docs Status Profile Trader profile not foundRetry Reads on this page Profiles signals · Profiles strategies 0/2 answered · 2 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Profiles signals declared Profiles strategies declared Reads on this page L1/3 Reads on this page 2 feeds this page calls sources 2 answered 0 failed 0 WHERE TO NEXT All account Yo",
+      "text_head": "HOPEFX PAPER ‹ RECENT Profile Market Replay Teams Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 11m ago Landing Docs Status Profile Trader profile not foundRetry Reads on this page Profiles signals · Profiles strategies 0/2 answered · 2 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Profiles signals declared Profiles strategies declared Reads on this page L1/3 Reads on this page 2 feeds this page calls sources 2 answered 0 failed 0 WHERE TO NEXT All account Yo",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -4488,7 +4489,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2541,
       "chars_textContent": 4041,
-      "text_head": "HOPEFX PAPER ‹ RECENT Profile Market Replay Teams Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 11m ago Landing Docs Status Dashboard Account Wallet Wallet & Payments Manage your balance, transactions, subscriptions, and payment methods Trade Pricing Affiliate KYC Settings Pricing Portfolio WALLET BOARD The broker balance, the ledger behind it, the plan in force and the methods on file — each openable, none invented. + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc",
+      "text_head": "HOPEFX PAPER ‹ RECENT Profile Market Replay Teams Research OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 11m ago Landing Docs Status Dashboard Account Wallet Wallet & Payments Manage your balance, transactions, subscriptions, and payment methods Trade Pricing Affiliate KYC Settings Pricing Portfolio WALLET BOARD The broker balance, the ledger behind it, the plan in force and the methods on file — each openable, none invented. + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc",
       "doc_height": 900,
       "counts_content": {
         "buttons": 27,
@@ -4584,7 +4585,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1296,
       "chars_textContent": 2862,
-      "text_head": "HOPEFX PAPER ‹ RECENT Wallet Profile Market Replay Teams OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 11m ago Landing Docs Status Sub-Accounts & Teams Manage trading accounts and team access Trade + Sub-Account + Team Accounts board Sub-accounts · Teams 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Sub-accounts 9f Teams 9f Accounts board L1/6 Accounts board 2 of 2 sources answered sources 2 answered 2 failed 0 TOTAL BALANCE $0.00 TOTA",
+      "text_head": "HOPEFX PAPER ‹ RECENT Wallet Profile Market Replay Teams OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 12m ago Landing Docs Status Sub-Accounts & Teams Manage trading accounts and team access Trade + Sub-Account + Team Accounts board Sub-accounts · Teams 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Sub-accounts 9f Teams 9f Accounts board L1/6 Accounts board 2 of 2 sources answered sources 2 answered 2 failed 0 TOTAL BALANCE $0.00 TOTA",
       "doc_height": 900,
       "counts_content": {
         "buttons": 12,
@@ -4653,7 +4654,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 42,
+        "calls": 45,
         "failed": []
       },
       "screenshot": null
@@ -4664,7 +4665,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2037,
       "chars_textContent": 3576,
-      "text_head": "HOPEFX PAPER ‹ RECENT Sub-Accounts Wallet Profile Market Replay OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 11m ago Landing Docs Status Elite Hub Elite Dashboard Walk-Forward AI Strategy Leaderboard Dedicated support · Custom development · Sub-accounts · White-label Your Dedicated Account Manager HopeFX Elite Support elite@hopefx.io +1-800-HOPEFX-1 Book a call #elite-support RESPONSE SLA urgent 1 hour high 4 hours normal 24 hours Support hours: 24/7 for urgent; Mon–Fri 08:00–20:00 ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Sub-Accounts Wallet Profile Market Replay OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 12m ago Landing Docs Status Elite Hub Elite Dashboard Walk-Forward AI Strategy Leaderboard Dedicated support · Custom development · Sub-accounts · White-label Your Dedicated Account Manager HopeFX Elite Support elite@hopefx.io +1-800-HOPEFX-1 Book a call #elite-support RESPONSE SLA urgent 1 hour high 4 hours normal 24 hours Support hours: 24/7 for urgent; Mon–Fri 08:00–20:00 ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 13,
@@ -4732,7 +4733,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 41,
+        "calls": 46,
         "failed": []
       },
       "screenshot": null
@@ -4743,7 +4744,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1601,
       "chars_textContent": 3144,
-      "text_head": "HOPEFX PAPER ‹ RECENT Elite Hub Sub-Accounts Wallet Profile OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 12m ago Landing Docs Status Dashboard Upgrade Checkout Crypto Checkout Pay with Bitcoin, Ethereum, or USDT — no card required. ← Pricing & plans Checkout board Catalogue · Crypto rates · Card provider 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Catalogue 9f Crypto rates 9f Card provider 9f Checkout board L1/9 Checkout board 3 of ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Elite Hub Sub-Accounts Wallet Profile OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 12m ago Landing Docs Status Dashboard Upgrade Checkout Crypto Checkout Pay with Bitcoin, Ethereum, or USDT — no card required. ← Pricing & plans Checkout board Catalogue · Crypto rates · Card provider 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Catalogue 9f Crypto rates 9f Card provider 9f Checkout board L1/9 Checkout board 3 of ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 12,
@@ -4823,7 +4824,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3004,
       "chars_textContent": 4438,
-      "text_head": "HOPEFX PAPER ‹ RECENT Elite Hub Sub-Accounts Wallet Profile OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 12m ago Landing Docs Status Home Pricing Pricing Simple, transparent pricing. No hidden fees. Login Plan board Catalogue · FAQ 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Catalogue 9f FAQ 9f Plan board L1/9 Plan board 2 of 2 sources answered sources 2 answered 2 failed 0 Simple, transparent pricing From paper trading to institutional-grade executi",
+      "text_head": "HOPEFX PAPER ‹ RECENT Elite Hub Sub-Accounts Wallet Profile OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 12m ago Landing Docs Status Home Pricing Pricing Simple, transparent pricing. No hidden fees. Login Plan board Catalogue · FAQ 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Catalogue 9f FAQ 9f Plan board L1/9 Plan board 2 of 2 sources answered sources 2 answered 2 failed 0 Simple, transparent pricing From paper trading to institutional-grade executi",
       "doc_height": 900,
       "counts_content": {
         "buttons": 23,
@@ -4914,7 +4915,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2109,
       "chars_textContent": 3631,
-      "text_head": "HOPEFX PAPER ‹ RECENT Upgrade Plan Elite Hub Sub-Accounts Wallet OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 12m ago Landing Docs Status Dashboard Documentation HOPEFX Documentation AI-powered gold and forex trading platform. Automated strategies, real-time signals, and institutional-grade risk management. ML model: 66.4% OOS accuracy · 108 API endpoints · 2,560+ tests Getting Started Installation Quick Start OANDA Paper Trading Setup Setup Guide Architecture Overview Trading & Strategies Sample Str",
+      "text_head": "HOPEFX PAPER ‹ RECENT Upgrade Plan Elite Hub Sub-Accounts Wallet OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 12m ago Landing Docs Status Dashboard Documentation HOPEFX Documentation AI-powered gold and forex trading platform. Automated strategies, real-time signals, and institutional-grade risk management. ML model: 66.4% OOS accuracy · 108 API endpoints · 2,560+ tests Getting Started Installation Quick Start OANDA Paper Trading Setup Setup Guide Architecture Overview Trading & Strategies Sample Str",
       "doc_height": 900,
       "counts_content": {
         "buttons": 42,
@@ -5019,9 +5020,9 @@
       "route": "/settings",
       "path": "/settings",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2868,
-      "chars_textContent": 4449,
-      "text_head": "HOPEFX PAPER ‹ RECENT Documentation Upgrade Plan Elite Hub Sub-Accounts OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 12m ago Landing Docs Status Settings SUPER ADMIN — Full Platform Control Manage your account, trading preferences, integrations, and platform configuration. Trade Journal Wallet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Account 2f Access 2f Desk 2f Preferences 3f Settings L1/6 Settings 12 sources · 3 need attention · practice only sources read",
+      "chars_innerText": 2883,
+      "chars_textContent": 4464,
+      "text_head": "HOPEFX PAPER ‹ RECENT Documentation Upgrade Plan Elite Hub Sub-Accounts OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 13m ago Landing Docs Status Settings SUPER ADMIN — Full Platform Control Manage your account, trading preferences, integrations, and platform configuration. Trade Journal Wallet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Account 2f Access 2f Desk 2f Preferences 3f Settings L1/6 Settings 12 sources · 3 need attention · practice only sources read",
       "doc_height": 900,
       "counts_content": {
         "buttons": 76,
@@ -5112,7 +5113,7 @@
       ],
       "markers": {
         "loading": false,
-        "empty_state": false,
+        "empty_state": true,
         "access_denied": false,
         "error_state": false
       },
@@ -5128,7 +5129,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1096,
       "chars_textContent": 2674,
-      "text_head": "HOPEFX PAPER ‹ RECENT Settings Documentation Upgrade Plan Elite Hub OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 12m ago Landing Docs Status Dashboard Settings 2FA Setup Two-Factor Authentication Add an extra layer of security using an authenticator app. ← Settings Security board Enrolment 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Enrolment 9f Security board L1/6 Security board 1 of 1 sources answered sources 1 answered 1 failed 0",
+      "text_head": "HOPEFX PAPER ‹ RECENT Settings Documentation Upgrade Plan Elite Hub OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 13m ago Landing Docs Status Dashboard Settings 2FA Setup Two-Factor Authentication Add an extra layer of security using an authenticator app. ← Settings Security board Enrolment 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Enrolment 9f Security board L1/6 Security board 1 of 1 sources answered sources 1 answered 1 failed 0",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -5202,7 +5203,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1194,
       "chars_textContent": 2770,
-      "text_head": "HOPEFX PAPER ‹ RECENT Settings Documentation Upgrade Plan Elite Hub OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 13m ago Landing Docs Status Notifications 2 Real-time alerts and updates Spoken alerts off Settings All Unread (2) Mark all read Inbox board This page of the inbox 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear This page of the inbox 9f Inbox board L1/8 Inbox board 1 of 1 sources answered sources 1 answered 1 failed 0 Paper ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Settings Documentation Upgrade Plan Elite Hub OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 13m ago Landing Docs Status Notifications 2 Real-time alerts and updates Spoken alerts off Settings All Unread (2) Mark all read Inbox board This page of the inbox 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear This page of the inbox 9f Inbox board L1/8 Inbox board 1 of 1 sources answered sources 1 answered 1 failed 0 Paper ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 14,
@@ -5282,7 +5283,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1126,
       "chars_textContent": 2706,
-      "text_head": "HOPEFX PAPER ‹ RECENT Notifications 2 Settings Documentation Upgrade Plan OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 13m ago Landing Docs Status Support Support board My tickets · Opened thread 1/2 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear My tickets 9f Opened thread declared Support board L1/6 Support board 1 of 2 sources answered sources 2 answered 1 failed 0 New ticket MY TICKETS No tickets yet. Ask us anything about your accou",
+      "text_head": "HOPEFX PAPER ‹ RECENT Notifications 2 Settings Documentation Upgrade Plan OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 13m ago Landing Docs Status Support Support board My tickets · Opened thread 1/2 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear My tickets 9f Opened thread declared Support board L1/6 Support board 1 of 2 sources answered sources 2 answered 1 failed 0 New ticket MY TICKETS No tickets yet. Ask us anything about your accou",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -5357,7 +5358,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2007,
       "chars_textContent": 3546,
-      "text_head": "HOPEFX PAPER ‹ RECENT Support Notifications 2 Settings Documentation OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 13m ago Landing Docs Status Home Profile KYC Verification Identity Verification (KYC) NOT STARTED Complete verification to unlock full trading features and higher withdrawal limits. ↻ Refresh read 1 · last at 05:47:39 Verification board Verification status 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Verification status 9",
+      "text_head": "HOPEFX PAPER ‹ RECENT Support Notifications 2 Settings Documentation OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 13m ago Landing Docs Status Home Profile KYC Verification Identity Verification (KYC) NOT STARTED Complete verification to unlock full trading features and higher withdrawal limits. ↻ Refresh read 1 · last at 06:19:51 Verification board Verification status 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Verification status 9",
       "doc_height": 900,
       "counts_content": {
         "buttons": 18,
@@ -5442,7 +5443,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1056,
       "chars_textContent": 2633,
-      "text_head": "HOPEFX PAPER ‹ RECENT KYC Verification Support Notifications 2 Settings OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 13m ago Landing Docs Status Chat Chat General Signals Gold / XAUUSD Support General General trading discussion Trade Signals No messages yet. Be the first to say something! Send Reads on this page Chat rooms · Rooms messages 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Chat rooms 9f Rooms messages 9f Reads on this page",
+      "text_head": "HOPEFX PAPER ‹ RECENT KYC Verification Support Notifications 2 Settings OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 14m ago Landing Docs Status Chat Chat General Signals Gold / XAUUSD Support General General trading discussion Trade Signals No messages yet. Be the first to say something! Send Reads on this page Chat rooms · Rooms messages 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Chat rooms 9f Rooms messages 9f Reads on this page",
       "doc_height": 900,
       "counts_content": {
         "buttons": 10,
@@ -5519,7 +5520,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2715,
       "chars_textContent": 4280,
-      "text_head": "HOPEFX PAPER ‹ RECENT Chat KYC Verification Support Notifications 2 OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 13m ago Landing Docs Status AI Assistant AI AI Assistant Conversational AI — answered by the model route shown beside this banner, or told plainly when no model can answer. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODEL_NAMES=llama3, or ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Chat KYC Verification Support Notifications 2 OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 14m ago Landing Docs Status AI Assistant AI AI Assistant Conversational AI — answered by the model route shown beside this banner, or told plainly when no model can answer. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODEL_NAMES=llama3, or ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 12,
@@ -5585,7 +5586,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 45,
+        "calls": 44,
         "failed": []
       },
       "screenshot": null
@@ -5596,7 +5597,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1715,
       "chars_textContent": 3270,
-      "text_head": "HOPEFX PAPER ‹ RECENT AI Assistant Chat KYC Verification Support OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 14m ago Landing Docs Status Home Account Mobile App Mobile App AVAILABLE NOW Trade on the go with the HOPEFX mobile app for iOS and Android. ↻ Refresh not re-read yet Mobile board Pairing config · Paired devices 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Pairing config 9f Paired devices 9f Mobile board L1/7 Mobile board 2 o",
+      "text_head": "HOPEFX PAPER ‹ RECENT AI Assistant Chat KYC Verification Support OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 14m ago Landing Docs Status Home Account Mobile App Mobile App AVAILABLE NOW Trade on the go with the HOPEFX mobile app for iOS and Android. ↻ Refresh not re-read yet Mobile board Pairing config · Paired devices 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Pairing config 9f Paired devices 9f Mobile board L1/7 Mobile board 2 o",
       "doc_height": 900,
       "counts_content": {
         "buttons": 10,
@@ -5675,7 +5676,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3941,
       "chars_textContent": 5433,
-      "text_head": "HOPEFX PAPER ‹ RECENT Mobile App AI Assistant Chat KYC Verification OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 14m ago Landing Docs Status Dashboard Academy HOPEFX Academy Free Step-by-step video tutorials — from your first backtest to production deployment Course board Tutorial catalogue · Open episode 1/2 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Tutorial catalogue 9f Open episode declared Course board L1/9 Course board 1 of 2 s",
+      "text_head": "HOPEFX PAPER ‹ RECENT Mobile App AI Assistant Chat KYC Verification OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 14m ago Landing Docs Status Dashboard Academy HOPEFX Academy Free Step-by-step video tutorials — from your first backtest to production deployment Course board Tutorial catalogue · Open episode 1/2 answered · 1 not read yet + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Tutorial catalogue 9f Open episode declared Course board L1/9 Course board 1 of 2 s",
       "doc_height": 900,
       "counts_content": {
         "buttons": 22,
@@ -5763,7 +5764,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 5701,
       "chars_textContent": 7220,
-      "text_head": "HOPEFX PAPER ‹ RECENT Academy Mobile App AI Assistant Chat OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 14m ago Landing Docs Status Admin Panel Platform operations, user management, and system health ↻ Refresh not re-read yet Admin board Platform overview · Audit events · Admin alerts · Maintenance state 4/4 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Platform overview 9f Audit events 9f Admin alerts 9f Maintenance state 9f Admin board ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Academy Mobile App AI Assistant Chat OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 14m ago Landing Docs Status Admin Panel Platform operations, user management, and system health ↻ Refresh not re-read yet Admin board Platform overview · Audit events · Admin alerts · Maintenance state 4/4 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Platform overview 9f Audit events 9f Admin alerts 9f Maintenance state 9f Admin board ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 23,
@@ -5850,15 +5851,15 @@
       "route": "/audit",
       "path": "/audit",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 22093,
-      "chars_textContent": 23464,
-      "text_head": "HOPEFX PAPER ‹ RECENT Admin Panel Academy Mobile App AI Assistant OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 14m ago Landing Docs Status Audit Log 43 events total Audit Progress Security Auto-Heal Export CSV Audit board Audit events 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Audit events 9f Audit board L1/8 Audit board 1 of 1 sources answered sources 1 answered 1 failed 0 Search Clear Timestamp User Event DETAIL IP — system MODEL",
+      "chars_innerText": 25111,
+      "chars_textContent": 26452,
+      "text_head": "HOPEFX PAPER ‹ RECENT Admin Panel Academy Mobile App AI Assistant OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 15m ago Landing Docs Status Audit Log 49 events total Audit Progress Security Auto-Heal Export CSV Audit board Audit events 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Audit events 9f Audit board L1/8 Audit board 1 of 1 sources answered sources 1 answered 1 failed 0 Search Clear Timestamp User Event DETAIL IP — system MODEL",
       "doc_height": 900,
       "counts_content": {
         "buttons": 15,
         "links": 2,
         "tables": 2,
-        "table_rows": 47,
+        "table_rows": 53,
         "canvases": 1,
         "svg": 13,
         "inputs": 2,
@@ -5878,7 +5879,7 @@
         "buttons": 46,
         "links": 25,
         "tables": 2,
-        "table_rows": 47,
+        "table_rows": 53,
         "canvases": 1,
         "svg": 66,
         "inputs": 3,
@@ -5929,7 +5930,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 40,
+        "calls": 44,
         "failed": []
       },
       "screenshot": null
@@ -5938,15 +5939,15 @@
       "route": "/audit-log",
       "path": "/audit",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 22093,
-      "chars_textContent": 23464,
-      "text_head": "HOPEFX PAPER ‹ RECENT Admin Panel Academy Mobile App AI Assistant OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 14m ago Landing Docs Status Audit Log 43 events total Audit Progress Security Auto-Heal Export CSV Audit board Audit events 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Audit events 9f Audit board L1/8 Audit board 1 of 1 sources answered sources 1 answered 1 failed 0 Search Clear Timestamp User Event DETAIL IP — system MODEL",
+      "chars_innerText": 25111,
+      "chars_textContent": 26452,
+      "text_head": "HOPEFX PAPER ‹ RECENT Admin Panel Academy Mobile App AI Assistant OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 15m ago Landing Docs Status Audit Log 49 events total Audit Progress Security Auto-Heal Export CSV Audit board Audit events 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Audit events 9f Audit board L1/8 Audit board 1 of 1 sources answered sources 1 answered 1 failed 0 Search Clear Timestamp User Event DETAIL IP — system MODEL",
       "doc_height": 900,
       "counts_content": {
         "buttons": 15,
         "links": 2,
         "tables": 2,
-        "table_rows": 47,
+        "table_rows": 53,
         "canvases": 1,
         "svg": 13,
         "inputs": 2,
@@ -5966,7 +5967,7 @@
         "buttons": 46,
         "links": 25,
         "tables": 2,
-        "table_rows": 47,
+        "table_rows": 53,
         "canvases": 1,
         "svg": 66,
         "inputs": 3,
@@ -6017,7 +6018,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 40,
+        "calls": 44,
         "failed": []
       },
       "screenshot": null
@@ -6028,7 +6029,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 2891,
       "chars_textContent": 4917,
-      "text_head": "HOPEFX PAPER ‹ RECENT Audit Log Admin Panel Academy Mobile App OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 15m ago Landing Docs Status Backtest Run one strategy over a date range on this deployment's own price history — on any symbol the platform trades, one at a time or all of them pooled. A run that cannot happen is refused with the reason, never returned as a zero-filled result. Backtest board Run history · Strategies · Symbol universe 3/3 answered · all answered + − ⌂ zoom 100%",
+      "text_head": "HOPEFX PAPER ‹ RECENT Audit Log Admin Panel Academy Mobile App OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 15m ago Landing Docs Status Backtest Run one strategy over a date range on this deployment's own price history — on any symbol the platform trades, one at a time or all of them pooled. A run that cannot happen is refused with the reason, never returned as a zero-filled result. Backtest board Run history · Strategies · Symbol universe 3/3 answered · all answered + − ⌂ zoom 100%",
       "doc_height": 900,
       "counts_content": {
         "buttons": 30,
@@ -6132,7 +6133,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1328,
       "chars_textContent": 3601,
-      "text_head": "HOPEFX PAPER ‹ RECENT Backtest Audit Log Admin Panel Academy OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 15m ago Landing Docs Status Security Operations HOPEFXBrain — 24/7 autonomous threat monitoring Dashboard Audit Log Security board Attack feed · Lockdown state · Blocked addresses · Critical alerts 4/4 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Attack feed 9f Lockdown state 9f Blocked addresses 9f Critical alerts 9f Security board ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Backtest Audit Log Admin Panel Academy OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 15m ago Landing Docs Status Security Operations HOPEFXBrain — 24/7 autonomous threat monitoring Dashboard Audit Log Security board Attack feed · Lockdown state · Blocked addresses · Critical alerts 4/4 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Attack feed 9f Lockdown state 9f Blocked addresses 9f Critical alerts 9f Security board ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 14,
@@ -6212,7 +6213,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1422,
       "chars_textContent": 2973,
-      "text_head": "HOPEFX PAPER ‹ RECENT Security Operations Backtest Audit Log Admin Panel OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 15m ago Landing Docs Status Auto-Heal & Antivirus Code integrity monitor · Self-healing engine · Malware scanner Security Dashboard Integrity Scan Rebuild Baseline AV Full Scan SELF-HEALER BASELINE FILES 0 DRIFT EVENTS 0 PATCHES APPLIED 0 PATCHES FAILED 0 ANTIVIRUS TOTAL THREATS 0 CRITICAL 0 HIGH 0 YARA OFF ClamAV OFF File Integrity Drift 0 No drift detected — all fi",
+      "text_head": "HOPEFX PAPER ‹ RECENT Security Operations Backtest Audit Log Admin Panel OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 15m ago Landing Docs Status Auto-Heal & Antivirus Code integrity monitor · Self-healing engine · Malware scanner Security Dashboard Integrity Scan Rebuild Baseline AV Full Scan SELF-HEALER BASELINE FILES 0 DRIFT EVENTS 0 PATCHES APPLIED 0 PATCHES FAILED 0 ANTIVIRUS TOTAL THREATS 0 CRITICAL 0 HIGH 0 YARA OFF ClamAV OFF File Integrity Drift 0 No drift detected — all fi",
       "doc_height": 900,
       "counts_content": {
         "buttons": 15,
@@ -6293,7 +6294,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 3749,
       "chars_textContent": 6438,
-      "text_head": "HOPEFX PAPER ‹ RECENT Auto-Heal Security Operations Backtest Audit Log OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 15m ago Landing Docs Status Observability Live telemetry: services, load and alerts — with the engine grid beneath. ↻ Refresh Telemetry board Metrics · Services · Alerts 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Metrics 9f Services 9f Alerts 9f Telemetry board L1/8 Telemetry board 3 of 3 sources answered sources 3 an",
+      "text_head": "HOPEFX PAPER ‹ RECENT Auto-Heal Security Operations Backtest Audit Log OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 16m ago Landing Docs Status Observability Live telemetry: services, load and alerts — with the engine grid beneath. ↻ Refresh Telemetry board Metrics · Services · Alerts 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Metrics 9f Services 9f Alerts 9f Telemetry board L1/8 Telemetry board 3 of 3 sources answered sources 3 an",
       "doc_height": 900,
       "counts_content": {
         "buttons": 84,
@@ -6401,7 +6402,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1244,
       "chars_textContent": 2811,
-      "text_head": "HOPEFX PAPER ‹ RECENT Observability Auto-Heal Security Operations Backtest OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 15m ago Landing Docs Status ML-Ops Pipeline health, drift checks and retraining Refresh Trigger Retrain Pipeline board Pipeline health · Shadow model · Retrain history 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Pipeline health 9f Shadow model 9f Retrain history 9f Pipeline board L1/8 Pipeline board 3 of 3 sources ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Observability Auto-Heal Security Operations Backtest OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 16m ago Landing Docs Status ML-Ops Pipeline health, drift checks and retraining Refresh Trigger Retrain Pipeline board Pipeline health · Shadow model · Retrain history 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Pipeline health 9f Shadow model 9f Retrain history 9f Pipeline board L1/8 Pipeline board 3 of 3 sources ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 10,
@@ -6479,7 +6480,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 10614,
       "chars_textContent": 12248,
-      "text_head": "HOPEFX PAPER ‹ RECENT ML-Ops Observability Auto-Heal Security Operations OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 16m ago Landing Docs Status AI Core Which model answers, what it cost, what was refused, and why — read live from the gateway. Refresh AI AI Core The model gateway: which route answers, what it cost, what was refused — read live, with the generation workbench beside it. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fi",
+      "text_head": "HOPEFX PAPER ‹ RECENT ML-Ops Observability Auto-Heal Security Operations OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 16m ago Landing Docs Status AI Core Which model answers, what it cost, what was refused, and why — read live from the gateway. Refresh AI AI Core The model gateway: which route answers, what it cost, what was refused — read live, with the generation workbench beside it. No AI model can answer right now. No AI model is reachable on this deployment. Any one of these fi",
       "doc_height": 900,
       "counts_content": {
         "buttons": 30,
@@ -6574,8 +6575,8 @@
       "api": {
         "calls": 56,
         "failed": [
-          "503 /api/ai-core/jobs/catalog",
-          "503 /api/ai-core/jobs"
+          "503 /api/ai-core/jobs",
+          "503 /api/ai-core/jobs/catalog"
         ]
       },
       "screenshot": null
@@ -6586,7 +6587,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1127,
       "chars_textContent": 2708,
-      "text_head": "HOPEFX PAPER ‹ RECENT Support AI Core ML-Ops Observability OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 16m ago Landing Docs Status Support console polling · socket quiet Refresh WAITING ON A PERSON 0 Unassigned only Nothing is waiting. Every escalated ticket has been answered. Pick a ticket to read it. Opening one does not claim it. Escalations reach this queue from the triage floor. The AI cannot resolve what the floor escalated. Reads on this page Support queue · Support queue 1/",
+      "text_head": "HOPEFX PAPER ‹ RECENT Support AI Core ML-Ops Observability OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 16m ago Landing Docs Status Support console polling · socket quiet Refresh WAITING ON A PERSON 0 Unassigned only Nothing is waiting. Every escalated ticket has been answered. Pick a ticket to read it. Opening one does not claim it. Escalations reach this queue from the triage floor. The AI cannot resolve what the floor escalated. Reads on this page Support queue · Support queue 1/",
       "doc_height": 900,
       "counts_content": {
         "buttons": 9,
@@ -6662,7 +6663,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1070,
       "chars_textContent": 2655,
-      "text_head": "HOPEFX PAPER ‹ RECENT Support AI Core ML-Ops Observability OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 16m ago Landing Docs Status Strategy Builder Show node catalogue No templates available. Reads on this page Nocode templates · Nocode node types 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Nocode templates 9f Nocode node types 9f Reads on this page L1/10 Reads on this page 2 feeds this page calls sources 2 answered 2 failed 0 WHER",
+      "text_head": "HOPEFX PAPER ‹ RECENT Support AI Core ML-Ops Observability OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 16m ago Landing Docs Status Strategy Builder Show node catalogue No templates available. Reads on this page Nocode templates · Nocode node types 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Nocode templates 9f Nocode node types 9f Reads on this page L1/10 Reads on this page 2 feeds this page calls sources 2 answered 2 failed 0 WHER",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -6736,7 +6737,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1444,
       "chars_textContent": 3002,
-      "text_head": "HOPEFX PAPER ‹ RECENT Strategy Builder Support AI Core ML-Ops OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 16m ago Landing Docs Status Transparency Decisions the platform made, and the ones it refused. ↻ Refresh Transparency board Decision counts · Decisions · Audit trail 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Decision counts 9f Decisions 9f Audit trail 9f Transparency board L1/6 Transparency board 3 of 3 sources answered sources 3 answered 3 fa",
+      "text_head": "HOPEFX PAPER ‹ RECENT Strategy Builder Support AI Core ML-Ops OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 17m ago Landing Docs Status Transparency Decisions the platform made, and the ones it refused. ↻ Refresh Transparency board Decision counts · Decisions · Audit trail 3/3 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Decision counts 9f Decisions 9f Audit trail 9f Transparency board L1/6 Transparency board 3 of 3 sources answered sources 3 answered 3 fa",
       "doc_height": 900,
       "counts_content": {
         "buttons": 13,
@@ -6817,7 +6818,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1058,
       "chars_textContent": 2635,
-      "text_head": "HOPEFX PAPER ‹ RECENT Transparency Strategy Builder Support AI Core OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build 7e39bcc84 · 16m ago Landing Docs Status News & Sentiment Headlines the model reads, and how it scores them. ↻ Refresh News board Sentiment · Feed 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Sentiment 9f Feed 9f News board L1/6 News board 2 of 2 sources answered sources 2 answered 2 failed 0 SENTIMENT 0.0 BULLISH 0% BEARISH 0% ARTICLES 1 No recent news",
+      "text_head": "HOPEFX PAPER ‹ RECENT Transparency Strategy Builder Support AI Core OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations Sign in build d5373fde5 · 17m ago Landing Docs Status News & Sentiment Headlines the model reads, and how it scores them. ↻ Refresh News board Sentiment · Feed 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Sentiment 9f Feed 9f News board L1/6 News board 2 of 2 sources answered sources 2 answered 2 failed 0 SENTIMENT 0.0 BULLISH 0% BEARISH 0% ARTICLES 1 No recent news",
       "doc_height": 900,
       "counts_content": {
         "buttons": 8,
@@ -6891,7 +6892,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 1185,
       "chars_textContent": 2765,
-      "text_head": "HOPEFX PAPER ‹ RECENT News & Sentiment Transparency Strategy Builder Support OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 17m ago Landing Docs Status Whitelabel Tenants Manage prop-firm and reseller branded deployments. Trade Performance + New Tenant 0 All 0 Active 0 Trial 0 Suspended No tenants yet. Click \"+ New Tenant\" to create one. ℹ Prop firm partnerships: Each tenant gets a branded dashboard, their own API key, and configurable feature flags. Email FTMO / The5ers / Funded Next",
+      "text_head": "HOPEFX PAPER ‹ RECENT News & Sentiment Transparency Strategy Builder Support OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 17m ago Landing Docs Status Whitelabel Tenants Manage prop-firm and reseller branded deployments. Trade Performance + New Tenant 0 All 0 Active 0 Trial 0 Suspended No tenants yet. Click \"+ New Tenant\" to create one. ℹ Prop firm partnerships: Each tenant gets a branded dashboard, their own API key, and configurable feature flags. Email FTMO / The5ers / Funded Next",
       "doc_height": 900,
       "counts_content": {
         "buttons": 13,
@@ -6968,9 +6969,9 @@
       "route": "/master-control",
       "path": "/master-control",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 3577,
-      "chars_textContent": 5347,
-      "text_head": "HOPEFX PAPER ‹ RECENT Whitelabel News & Sentiment Transparency Strategy Builder OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 17m ago Landing Docs Status Home Admin Panel Super Admin Super Admin MASTER CONTROL Full platform control · superadmin·24 sections ENGINE STOPPED · paper · 0 pos PAPER + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live-trading gate 7f Engine 8f Kill switch 8f Accounts 4f Alerting 6f Brokers 6f Feature flags 4f Master control L1/6 Master co",
+      "chars_innerText": 3581,
+      "chars_textContent": 5351,
+      "text_head": "HOPEFX PAPER ‹ RECENT Whitelabel News & Sentiment Transparency Strategy Builder OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 17m ago Landing Docs Status Home Admin Panel Super Admin Super Admin MASTER CONTROL Full platform control · superadmin·24 sections ENGINE STOPPED · paper · 0 pos PAPER + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live-trading gate 7f Engine 8f Kill switch 8f Accounts 4f Alerting 6f Brokers 6f Feature flags 4f Master control L1/6 Master co",
       "doc_height": 900,
       "counts_content": {
         "buttons": 65,
@@ -7082,9 +7083,9 @@
       "route": "/superadmin",
       "path": "/superadmin",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 3838,
-      "chars_textContent": 5604,
-      "text_head": "HOPEFX PAPER ‹ RECENT Master Control Whitelabel News & Sentiment Transparency OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 17m ago Landing Docs Status Home Admin Panel Super Admin Super Admin MASTER CONTROL Full platform control · superadmin·24 sections ENGINE STOPPED · paper · 0 pos PAPER + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live-trading gate 7f Engine 8f Kill switch 8f Accounts 4f Alerting 6f Brokers 6f Feature flags 4f Master control L1/6 Master cont",
+      "chars_innerText": 3772,
+      "chars_textContent": 5540,
+      "text_head": "HOPEFX PAPER ‹ RECENT Master Control Whitelabel News & Sentiment Transparency OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 17m ago Landing Docs Status Home Admin Panel Super Admin Super Admin MASTER CONTROL Full platform control · superadmin·24 sections ENGINE STOPPED · paper · 0 pos PAPER + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live-trading gate 7f Engine 8f Kill switch 8f Accounts 4f Alerting 6f Brokers 6f Feature flags 4f Master control L1/6 Master cont",
       "doc_height": 900,
       "counts_content": {
         "buttons": 65,
@@ -7092,7 +7093,7 @@
         "tables": 3,
         "table_rows": 20,
         "canvases": 2,
-        "svg": 85,
+        "svg": 83,
         "inputs": 1,
         "forms": 0,
         "dialogs": 0,
@@ -7112,7 +7113,7 @@
         "tables": 3,
         "table_rows": 20,
         "canvases": 2,
-        "svg": 138,
+        "svg": 136,
         "inputs": 2,
         "forms": 0,
         "dialogs": 0,
@@ -7187,7 +7188,7 @@
         "error_state": false
       },
       "api": {
-        "calls": 55,
+        "calls": 56,
         "failed": []
       },
       "screenshot": null
@@ -7196,9 +7197,9 @@
       "route": "/reliability",
       "path": "/reliability",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2513,
-      "chars_textContent": 4070,
-      "text_head": "HOPEFX PAPER ‹ RECENT Master Control Whitelabel News & Sentiment Transparency OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 17m ago Landing Docs Status Home Admin Panel Super Admin System Reliability System Reliability Dashboard LIVE Real-time end-to-end connectivity, OTel tracing, self-test suite, environment audit, and system metrics for every platform component. Super Admin Status System Reliability Dashboard Real-time connectivity status for every platform component. Auto-refresh",
+      "chars_innerText": 2514,
+      "chars_textContent": 4071,
+      "text_head": "HOPEFX PAPER ‹ RECENT Master Control Whitelabel News & Sentiment Transparency OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 18m ago Landing Docs Status Home Admin Panel Super Admin System Reliability System Reliability Dashboard LIVE Real-time end-to-end connectivity, OTel tracing, self-test suite, environment audit, and system metrics for every platform component. Super Admin Status System Reliability Dashboard Real-time connectivity status for every platform component. Auto-refresh",
       "doc_height": 900,
       "counts_content": {
         "buttons": 29,
@@ -7281,7 +7282,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 48,
+        "calls": 49,
         "failed": []
       },
       "screenshot": null
@@ -7290,9 +7291,9 @@
       "route": "/system-reliability",
       "path": "/reliability",
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
-      "chars_innerText": 2516,
-      "chars_textContent": 4073,
-      "text_head": "HOPEFX PAPER ‹ RECENT Master Control Whitelabel News & Sentiment Transparency OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 18m ago Landing Docs Status Home Admin Panel Super Admin System Reliability System Reliability Dashboard LIVE Real-time end-to-end connectivity, OTel tracing, self-test suite, environment audit, and system metrics for every platform component. Super Admin Status System Reliability Dashboard Real-time connectivity status for every platform component. Auto-refresh",
+      "chars_innerText": 2512,
+      "chars_textContent": 4069,
+      "text_head": "HOPEFX PAPER ‹ RECENT Master Control Whitelabel News & Sentiment Transparency OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 18m ago Landing Docs Status Home Admin Panel Super Admin System Reliability System Reliability Dashboard LIVE Real-time end-to-end connectivity, OTel tracing, self-test suite, environment audit, and system metrics for every platform component. Super Admin Status System Reliability Dashboard Real-time connectivity status for every platform component. Auto-refresh",
       "doc_height": 900,
       "counts_content": {
         "buttons": 29,
@@ -7375,7 +7376,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 45,
+        "calls": 49,
         "failed": []
       },
       "screenshot": null
@@ -7386,7 +7387,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 740,
       "chars_textContent": 2333,
-      "text_head": "HOPEFX PAPER ‹ RECENT Reliability Master Control Whitelabel News & Sentiment OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build 7e39bcc84 · 18m ago Landing Docs Status 404 Page not found /this-page-does-not-exist does not exist. Go to Dashboard Dashboard Trade Signals Journal Performance Risk Calc Route board This session 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear This session 9f Route board L1/6 Route board /this-page-does-not-exist · /api/auth/me ",
+      "text_head": "HOPEFX PAPER ‹ RECENT Reliability Master Control Whitelabel News & Sentiment OVERVIEW Dashboard Trade Portfolio Watchlist Orders Price Alerts TRADING Terminal Bot Operations AI TOOLS Trade Journal ANALYTICS Analytics COMMUNITY Signal Feed Community ACCOUNT Settings Account ADMIN Operations superadmin ADMIN Sign out build d5373fde5 · 18m ago Landing Docs Status 404 Page not found /this-page-does-not-exist does not exist. Go to Dashboard Dashboard Trade Signals Journal Performance Risk Calc Route board This session 1/1 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear This session 9f Route board L1/6 Route board /this-page-does-not-exist · /api/auth/me ",
       "doc_height": 900,
       "counts_content": {
         "buttons": 13,
@@ -7453,7 +7454,7 @@
         "error_state": true
       },
       "api": {
-        "calls": 41,
+        "calls": 44,
         "failed": []
       },
       "screenshot": null
@@ -7464,7 +7465,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 5523,
       "chars_textContent": 5618,
-      "text_head": "HOPEFX Features How it works Pricing Marketplace Geo Risk Status Docs Log in Start free trial XAU/USD EUR/USD GBP/USD USD/JPY XAG/USD BTC/USD USD/CHF AUD/USD Closed trades 0 Equity samples 200 Win rate — Avg return 0.00% Max drawdown 0.0% Live data Public board Live prices · Platform results 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live prices 9f Platform results 9f Public board L1/7 Public board 2 of 2 sources answered sources 2 answered 2 failed 0 AI-Powered Trading Platform Trade gold & forex with institutional-grade AI HOPEFX combines machine learning, macro data feeds, and automated risk management to execute strategies that adapt to",
+      "text_head": "HOPEFX Features How it works Pricing Marketplace Geo Risk Status Docs Log in Start free trial XAU/USD EUR/USD GBP/USD USD/JPY XAG/USD BTC/USD USD/CHF AUD/USD Closed trades 0 Equity samples 232 Win rate — Avg return 0.00% Max drawdown 0.0% Live data Public board Live prices · Platform results 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live prices 9f Platform results 9f Public board L1/7 Public board 2 of 2 sources answered sources 2 answered 2 failed 0 AI-Powered Trading Platform Trade gold & forex with institutional-grade AI HOPEFX combines machine learning, macro data feeds, and automated risk management to execute strategies that adapt to",
       "doc_height": 5482,
       "counts_content": {
         "buttons": 9,
@@ -7561,7 +7562,7 @@
       "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
       "chars_innerText": 5523,
       "chars_textContent": 5618,
-      "text_head": "HOPEFX Features How it works Pricing Marketplace Geo Risk Status Docs Log in Start free trial XAU/USD EUR/USD GBP/USD USD/JPY XAG/USD BTC/USD USD/CHF AUD/USD Closed trades 0 Equity samples 200 Win rate — Avg return 0.00% Max drawdown 0.0% Live data Public board Live prices · Platform results 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live prices 9f Platform results 9f Public board L1/7 Public board 2 of 2 sources answered sources 2 answered 2 failed 0 AI-Powered Trading Platform Trade gold & forex with institutional-grade AI HOPEFX combines machine learning, macro data feeds, and automated risk management to execute strategies that adapt to",
+      "text_head": "HOPEFX Features How it works Pricing Marketplace Geo Risk Status Docs Log in Start free trial XAU/USD EUR/USD GBP/USD USD/JPY XAG/USD BTC/USD USD/CHF AUD/USD Closed trades 0 Equity samples 232 Win rate — Avg return 0.00% Max drawdown 0.0% Live data Public board Live prices · Platform results 2/2 answered · all answered + − ⌂ zoom 100% · drag · orbit wheel · zoom ← → · walk esc · clear Live prices 9f Platform results 9f Public board L1/7 Public board 2 of 2 sources answered sources 2 answered 2 failed 0 AI-Powered Trading Platform Trade gold & forex with institutional-grade AI HOPEFX combines machine learning, macro data feeds, and automated risk management to execute strategies that adapt to",
       "doc_height": 5482,
       "counts_content": {
         "buttons": 9,
@@ -8323,6 +8324,6 @@
       "screenshot": null
     }
   ],
-  "finishedAt": "2026-10-18T05:54:50.611Z",
+  "finishedAt": "2026-10-18T06:26:58.872Z",
   "consoleErrors": []
 }

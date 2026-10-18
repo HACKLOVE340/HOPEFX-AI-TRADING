@@ -135,8 +135,12 @@ const WSStatusBar = memo(({ status }: { status: string }) => {
     <div style={{ ...wsb.bar, borderColor: `${color}33` }}>
       <div style={{ ...wsb.dot, background: color, boxShadow: status === 'connected' ? `0 0 6px ${color}` : 'none' }} />
       <span style={{ ...wsb.label, color }}>{label}</span>
-      {status === 'connected' && (
-        <span style={wsb.sub}>MarketDataOrchestrator · XAUUSD</span>
+      {status === 'connected' ? (
+        <span style={wsb.sub}>MarketDataOrchestrator · XAUUSD · all streams answered</span>
+      ) : status === 'error' ? (
+        <span style={wsb.sub}>the stream failed — nothing below is live</span>
+      ) : (
+        <span style={wsb.sub}>not read yet — the stream has not answered</span>
       )}
     </div>
   );

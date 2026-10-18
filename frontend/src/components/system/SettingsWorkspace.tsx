@@ -169,7 +169,8 @@ export const SettingsWorkspace: React.FC<{ onOpenTab: (tab: string) => void; hei
 
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
         <span data-testid="settings-strip">
-          {settled}/{SOURCES} sources · {String(attention)} need attention · two-factor {tf ? 'on' : 'off'} · {plan} · {channelCount}/4 channels
+          {settled}/{SOURCES} sources{settled === SOURCES ? ' · all answered' : ` · ${SOURCES - settled} not read yet`} ·{' '}
+          {String(attention)} need attention · two-factor {tf ? 'on' : 'off'} · {plan} · {channelCount}/4 channels
         </span>
         <span>read {readAt ? new Date(readAt).toLocaleTimeString('en-GB', { hour12: false }) : '—'}</span>
         <button
