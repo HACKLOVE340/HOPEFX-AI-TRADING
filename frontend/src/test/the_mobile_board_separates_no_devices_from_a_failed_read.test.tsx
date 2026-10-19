@@ -1,5 +1,5 @@
 /**
- * `/mobile` is the mobile API; the page lives at `/mobile-app` until that mount can move.
+ * `/mobile` is the canonical browser page; `/mobile-app` is a compatibility alias.
  *
  * The page reads two answers: the pairing configuration and the devices paired to this account.
  * A failed sessions read used to leave `[]` in state — identical to "no devices paired" — which on a

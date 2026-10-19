@@ -12,6 +12,7 @@ export const CANONICAL_ALIASES: Record<string, string> = {
   '/social-feed': '/signals',
   '/audit-log': '/audit',
   '/system-reliability': '/reliability',
+  '/mobile-app': '/mobile',
 };
 
 const PUBLIC_INDEXABLE = new Set([

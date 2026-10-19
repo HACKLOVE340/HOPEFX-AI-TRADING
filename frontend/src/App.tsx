@@ -720,7 +720,7 @@ const AppShell: React.FC = () => {
             {/* /upgrade = canonical in-app Upgrade Plan. Public /pricing lives in
                 the public route group below so logged-out visitors get the clean
                 pricing page (no app shell) the landing footer links to. */}
-            <Route path="/upgrade"         element={wrap(<PricingPage />)} />
+            <Route path="/upgrade"         element={wrap(<AuthGuard><PricingPage /></AuthGuard>)} />
             {/* /docs inside AppShell so sidebar stays visible for logged-in users */}
             <Route path="/docs"            element={wrap(<DocsPage />)} />
             <Route path="/settings"        element={wrap(gated('settings',     <Settings />))} />
@@ -731,10 +731,9 @@ const AppShell: React.FC = () => {
             <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
             <Route path="/ai-assistant"    element={wrap(<AuthGuard><AIAssistant /></AuthGuard>)} />
             <Route path="/mobile"          element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
-            {/* `/mobile` is also the mount point of the mobile API v2 sub-app (its websocket paths live
-                under it), so a browser GET there is answered by the API. The page is served here, at a
-                real route, until that mount can move without breaking live clients (F198). */}
-            <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
+            {/* /mobile is the canonical browser page; preserve /mobile-app only
+                as a query/hash-preserving compatibility alias. */}
+            <Route path="/mobile-app"      element={<CanonicalRedirect to="/mobile" />} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />
 
             {/* Admin */}
@@ -780,7 +779,7 @@ const AppShell: React.FC = () => {
             <Route path="/support-console" element={wrap(adminOnly(<SupportConsole />))} />
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />
             <Route path="/transparency"  element={wrap(<Transparency />)} />
-            <Route path="/news"          element={wrap(<NewsSentiment />)} />
+            <Route path="/news"          element={wrap(<AuthGuard><NewsSentiment /></AuthGuard>)} />
             {/* Whitelabel is a tenant/platform control plane, not an Admin
                 workspace. Keep the route guard aligned with navConfig and the
                 backend's Superadmin policy. */}
@@ -841,7 +840,7 @@ const App: React.FC = () => (
                 <Route path="/register"        element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password"  element={<ResetPassword />} />
-                <Route path="/onboarding"      element={<Onboarding />} />
+                <Route path="/onboarding"      element={<AuthGuard><Onboarding /></AuthGuard>} />
                 {/* Public pages — no auth required */}
                 {/* /pricing = public marketing pricing page for unauthenticated visitors */}
                 {/* /upgrade = authenticated plan upgrade page (inside AppShell) */}

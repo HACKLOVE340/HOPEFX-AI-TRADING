@@ -75,6 +75,15 @@ describe('routes', () => {
     expect(nav).toMatch(/path: '\/step-up'[^}]*adminOnly: true/);
     expect(stepUpRoute).toContain('adminOnly');
   });
+
+  it('protects authenticated workflows and keeps mobile ownership canonical', () => {
+    const route = (path: string) => new RegExp(`<Route path="${path}"[\\s\\S]*?/>`).exec(APP_TSX)?.[0] ?? '';
+    expect(route('/news')).toContain('AuthGuard');
+    expect(route('/upgrade')).toContain('AuthGuard');
+    expect(route('/onboarding')).toContain('AuthGuard');
+    expect(route('/mobile-app')).toContain('CanonicalRedirect');
+    expect(readFileSync(join(SRC, 'components/RouteMetadata.tsx'), 'utf8')).toContain("'/mobile-app': '/mobile'");
+  });
 });
 
 describe('feature gates', () => {

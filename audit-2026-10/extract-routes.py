@@ -23,7 +23,7 @@ PATH_RE = re.compile(r"path=\{?[\"'](?P<p>[^\"']+)[\"']\}?")
 GATED_RE = re.compile(r"gated\(\s*['\"](?P<k>[^'\"]+)")
 # Components may carry JSX props, e.g. `<IntelligenceWorkspace workspace="Ask AI" />`.
 COMPONENT_RE = re.compile(r"<(?P<c>[A-Z][A-Za-z0-9_]*)\b[^>]*?/?>")
-NAVIGATE_RE = re.compile(r"<Navigate\s+to=\{?[\"'](?P<to>[^\"']+)[\"']")
+REDIRECT_RE = re.compile(r"<(?:Navigate|CanonicalRedirect)\s+to=\{?[\"'](?P<to>[^\"']+)[\"']")
 
 
 def iter_route_tags(text: str):
@@ -68,9 +68,9 @@ def main() -> int:
         path = path_match.group("p")
         gate = GATED_RE.search(body)
         gated = gate.group("k") if gate else ""
-        navigate = NAVIGATE_RE.search(body)
-        if navigate:
-            element = f"Navigate->{navigate.group('to')}"
+        redirect = REDIRECT_RE.search(body)
+        if redirect:
+            element = f"CanonicalRedirect->{redirect.group('to')}"
             kind = "redirect"
         else:
             component = COMPONENT_RE.search(body)

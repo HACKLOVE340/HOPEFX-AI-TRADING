@@ -1,6 +1,6 @@
 path	gated_key	element	route_kind	src_line
 /dashboard	dashboard	Dashboard	page	586
-/home		Navigate->/dashboard	redirect	587
+/home		CanonicalRedirect->/dashboard	redirect	587
 /trade	trade	Trade	page	588
 /portfolio	portfolio	Portfolio	page	589
 /orders	trade	Orders	page	590
@@ -18,9 +18,9 @@ path	gated_key	element	route_kind	src_line
 /alerting/fired/:eventId		AlertIncident	page	619
 /alerting/rules/:ruleId/incidents		AlertRuleIncidents	page	620
 /system-status		StatusPage	page	622
-/status		Navigate->/system-status	redirect	623
+/status		CanonicalRedirect->/system-status	redirect	623
 /ai-chart	ai-chart	ChartDashboard	page	627
-/ai-charts		Navigate->/ai-chart	redirect	628
+/ai-charts		CanonicalRedirect->/ai-chart	redirect	628
 /ai-chart-dashboard	ai-chart	AIChartDashboard	page	630
 /terminal	terminal	TradingTerminal	page	632
 /trading	trade	Trade	page	638
@@ -32,7 +32,7 @@ path	gated_key	element	route_kind	src_line
 /prop-firm	prop-firm	PropFirmTracker	page	648
 /copy-trading	copy-trading	CopyTrading	page	649
 /risk-calculator	risk-calculator	RiskCalculator	page	651
-/risk-calc		Navigate->/risk-calculator	redirect	652
+/risk-calc		CanonicalRedirect->/risk-calculator	redirect	652
 /intelligence	ai-strategy	AIIntelligence	page	659
 /intelligence/ask		IntelligenceWorkspace	page	663
 /intelligence/signals		IntelligenceWorkspace	page	664
@@ -65,9 +65,9 @@ path	gated_key	element	route_kind	src_line
 /tca	tca	TCADashboard	page	692
 /leaderboard		Leaderboard	page	699
 /signals	signals	SocialFeed	page	701
-/feed		Navigate->/signals	redirect	702
-/social		Navigate->/signals	redirect	703
-/social-feed		Navigate->/signals	redirect	704
+/feed		CanonicalRedirect->/signals	redirect	702
+/social		CanonicalRedirect->/signals	redirect	703
+/social-feed		CanonicalRedirect->/signals	redirect	704
 /marketplace		Marketplace	page	705
 /affiliate	affiliate	Affiliate	page	706
 /research	research	ResearchPage	page	709
@@ -79,7 +79,7 @@ path	gated_key	element	route_kind	src_line
 /sub-accounts	sub-accounts	SubAccounts	page	717
 /elite	elite	EliteDashboard	page	718
 /checkout		AuthGuard	page	719
-/upgrade		PricingPage	page	723
+/upgrade		AuthGuard	page	723
 /docs		DocsPage	page	725
 /settings	settings	Settings	page	726
 /2fa-setup		AuthGuard	page	727
@@ -89,40 +89,40 @@ path	gated_key	element	route_kind	src_line
 /chat		AuthGuard	page	731
 /ai-assistant		AuthGuard	page	732
 /mobile		AuthGuard	page	733
-/mobile-app		AuthGuard	page	737
-/academy		AuthGuard	page	738
-/admin		AdminPanel	page	741
-/audit		AuditLog	page	742
-/audit-progress		AuditProgress	page	745
-/geospatial		Geospatial	page	751
-/ai-operations		AIOperations	page	758
-/step-up		StepUpAuthorization	page	762
-/audit-log		Navigate->/audit	redirect	763
-/backtest	backtest	Backtest	page	769
-/security		SecurityDashboard	page	770
-/auto-heal		AutoHealDashboard	page	771
-/observability		Observability	page	777
-/ml-ops		MLDashboard	page	778
-/ai-core		AICore	page	779
-/support-console		SupportConsole	page	780
-/strategy-builder	strategy-builder	StrategyBuilder	page	781
-/transparency		Transparency	page	782
-/news		NewsSentiment	page	783
-/whitelabel		WhitelabelAdmin	page	787
-/master-control		SuperAdminDashboard	page	790
-/superadmin		SuperAdminDashboard	page	791
-/reliability		SystemReliability	page	793
-/system-reliability		Navigate->/reliability	redirect	794
-*		AuthGuard	page	804
-/		LandingPage	page	838
-/landing		LandingPage	page	839
-/login		Login	page	840
-/register		Register	page	841
-/forgot-password		ForgotPassword	page	842
-/reset-password		ResetPassword	page	843
-/onboarding		Onboarding	page	844
-/pricing		PricingPage	page	848
-/terms		TermsAndRiskDisclosure	page	854
-/risk-disclosure		TermsAndRiskDisclosure	page	855
-/privacy		PrivacyPolicy	page	856
-/*		AppShell	page	857
+/mobile-app		CanonicalRedirect->/mobile	redirect	736
+/academy		AuthGuard	page	737
+/admin		AdminPanel	page	740
+/audit		AuditLog	page	741
+/audit-progress		AuditProgress	page	744
+/geospatial		Geospatial	page	750
+/ai-operations		AIOperations	page	757
+/step-up		StepUpAuthorization	page	761
+/audit-log		CanonicalRedirect->/audit	redirect	762
+/backtest	backtest	Backtest	page	768
+/security		SecurityDashboard	page	769
+/auto-heal		AutoHealDashboard	page	770
+/observability		Observability	page	776
+/ml-ops		MLDashboard	page	777
+/ai-core		AICore	page	778
+/support-console		SupportConsole	page	779
+/strategy-builder	strategy-builder	StrategyBuilder	page	780
+/transparency		Transparency	page	781
+/news		AuthGuard	page	782
+/whitelabel		WhitelabelAdmin	page	786
+/master-control		SuperAdminDashboard	page	789
+/superadmin		SuperAdminDashboard	page	790
+/reliability		SystemReliability	page	792
+/system-reliability		CanonicalRedirect->/reliability	redirect	793
+*		AuthGuard	page	803
+/		LandingPage	page	837
+/landing		LandingPage	page	838
+/login		Login	page	839
+/register		Register	page	840
+/forgot-password		ForgotPassword	page	841
+/reset-password		ResetPassword	page	842
+/onboarding		AuthGuard	page	843
+/pricing		PricingPage	page	847
+/terms		TermsAndRiskDisclosure	page	853
+/risk-disclosure		TermsAndRiskDisclosure	page	854
+/privacy		PrivacyPolicy	page	855
+/*		AppShell	page	856
