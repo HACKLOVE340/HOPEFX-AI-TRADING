@@ -17,7 +17,6 @@ import {
   BrowserRouter,
   Routes,
   Route,
-  Navigate,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -36,6 +35,7 @@ import { ConfirmDialogProvider } from './components/ConfirmDialog';
 import { KillSwitchHotkey } from './components/KillSwitchHotkey';
 import { CommandPalette } from './components/CommandPalette';
 import RouteMetadata from './components/RouteMetadata';
+import CanonicalRedirect from './components/CanonicalRedirect';
 import { useStore, selectIsAuth, useHasHydrated } from './store';
 import { useWebSocket } from './hooks/useWebSocket';
 import { usePlan } from './hooks/usePlan';
@@ -584,7 +584,7 @@ const AppShell: React.FC = () => {
                 /observability, which is named for exactly that and was
                 rendering 395 characters. /home redirects so nothing breaks. */}
             <Route path="/dashboard"    element={wrap(gated('dashboard',    <Dashboard />))} />
-            <Route path="/home"         element={<Navigate to="/dashboard" replace />} />
+            <Route path="/home"         element={<CanonicalRedirect to="/dashboard" />} />
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
             <Route path="/orders"       element={wrap(gated('trade',        <Orders />))} />
@@ -620,12 +620,12 @@ const AppShell: React.FC = () => {
             <Route path="/alerting/rules/:ruleId/incidents"   element={wrap(superAdminOnly(<AlertRuleIncidents />))} />
             {/* /system-status is the canonical route; /status kept as backward-compat alias */}
             <Route path="/system-status" element={wrap(<StatusPage />)} />
-            <Route path="/status"        element={<Navigate to="/system-status" replace />} />
+            <Route path="/status"        element={<CanonicalRedirect to="/system-status" />} />
 
             {/* Trading */}
             {/* /ai-chart = AI Chart Bot (canonical); /ai-charts kept as alias */}
             <Route path="/ai-chart"           element={wrap(gated('ai-chart',     <ChartDashboard />))} />
-            <Route path="/ai-charts"          element={<Navigate to="/ai-chart" replace />} />
+            <Route path="/ai-charts"          element={<CanonicalRedirect to="/ai-chart" />} />
             {/* /ai-chart-dashboard = AI Chart Dashboard (full AI analysis view) */}
             <Route path="/ai-chart-dashboard" element={wrap(gated('ai-chart',     <AIChartDashboard />))} />
             {/* /terminal = classic trading terminal */}
@@ -649,7 +649,7 @@ const AppShell: React.FC = () => {
             <Route path="/copy-trading"      element={wrap(gated('copy-trading',    <CopyTrading />))} />
             {/* /risk-calculator = canonical; /risk-calc kept as alias */}
             <Route path="/risk-calculator"   element={wrap(gated('risk-calculator', <RiskCalculator />))} />
-            <Route path="/risk-calc"         element={<Navigate to="/risk-calculator" replace />} />
+            <Route path="/risk-calc"         element={<CanonicalRedirect to="/risk-calculator" />} />
 
             {/* Analytics — the AI Command Center is ONE console with one route
                 per workspace (owner directive C: stop cramming megapages).
@@ -699,9 +699,9 @@ const AppShell: React.FC = () => {
             <Route path="/leaderboard"  element={wrap(<Leaderboard />)} />
             {/* /signals = canonical Signal Feed; /feed and /social kept as aliases */}
             <Route path="/signals"      element={wrap(gated('signals',      <SocialFeed />))} />
-            <Route path="/feed"         element={<Navigate to="/signals" replace />} />
-            <Route path="/social"       element={<Navigate to="/signals" replace />} />
-            <Route path="/social-feed"  element={<Navigate to="/signals" replace />} />
+            <Route path="/feed"         element={<CanonicalRedirect to="/signals" />} />
+            <Route path="/social"       element={<CanonicalRedirect to="/signals" />} />
+            <Route path="/social-feed"  element={<CanonicalRedirect to="/signals" />} />
             <Route path="/marketplace"  element={wrap(<Marketplace />)} />
             <Route path="/affiliate"    element={wrap(gated('affiliate',    <Affiliate />))} />
 
@@ -760,7 +760,7 @@ const AppShell: React.FC = () => {
                 surface; challenge, proof and intervention APIs remain
                 superadmin+2FA protected. */}
             <Route path="/step-up"       element={wrap(adminOnly(<StepUpAuthorization />))} />
-            <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
+            <Route path="/audit-log"    element={<CanonicalRedirect to="/audit" />} />
             {/* A backtest is an operation, not a redirect. `/backtest` used to send the
                 reader to `/ai-strategy`, which generates a strategy and displays the backtest
                 the generator happened to run — it cannot run one. Four pages link here
@@ -791,7 +791,7 @@ const AppShell: React.FC = () => {
             <Route path="/superadmin"          element={wrap(superAdminOnly(<SuperAdminDashboard />))} />
             {/* /reliability canonical; /system-reliability kept as alias */}
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
-            <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
+            <Route path="/system-reliability"  element={<CanonicalRedirect to="/reliability" />} />
 
             {/* Fallback — runs the SAME session-restore path as every other route.
                 Reading isAuth here directly made a full page load of an unknown
