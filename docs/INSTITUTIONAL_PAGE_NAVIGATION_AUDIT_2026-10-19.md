@@ -202,3 +202,7 @@ The current Arena branch now has a reproducible route inventory generated from `
 Sensitive route policy is executable: Whitelabel is guarded as Superadmin-only in both navigation metadata and `App.tsx`; Step-Up is visible to Admin and Superadmin, but the Admin presentation is read-only while challenge, proof, enrolment, and intervention APIs remain Superadmin plus 2FA protected. A regression test now checks this parity.
 
 Deep-link metadata is now route-aware. Compatibility aliases advertise their canonical owners, authenticated and staff routes are marked `noindex, nofollow`, and public routes retain indexable metadata. The metadata controller also updates the browser title and Open Graph URL for each route. This prevents every SPA page from claiming the landing page as its canonical URL.
+
+## Implementation checkpoint: control-plane ownership
+
+Superadmin Settings query tabs remain backward-compatible, but the Settings page no longer renders duplicate Superadmin control panels. Existing `?tab=sa-*` links resolve to an explicit ownership notice with a direct link to the matching Master Control section. The Settings sidebar hides the duplicated SA groups for Superadmin users, while account, preference, trading-desk, and bounded Admin settings remain in Settings. This makes Master Control the sole authoritative Superadmin shell without breaking saved links.

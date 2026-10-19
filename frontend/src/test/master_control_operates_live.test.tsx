@@ -204,11 +204,10 @@ describe.skipIf(!LIVE)('Master Control and Orders operate live', () => {
     expect(badRequests).toEqual([]);
   }, 3 * 60 * 1000);
 
-  it('Settings: every one of the 53 tabs renders its section live as superadmin', async () => {
-    // The Settings shell lazy-loads the SAME 24 sa-* section components the
-    // Master Control walk proves, plus 15 user tabs and 14 control-plane tabs.
-    // The shell's own wiring — URL ?tab= addressing, isKnownTab validation,
-    // role/plan gating, lazy chunks — is what this walk exercises.
+  it('Settings: every legacy tab remains addressable, with SA tabs owned by Master Control', async () => {
+    // User and professional tabs render in Settings. Legacy sa-* ids remain
+    // addressable for bookmarks, but resolve to an ownership notice rather than
+    // creating a second Superadmin control plane beside Master Control.
     const TABS = [
       // user-facing
       'profile', 'security', 'broker', 'trading', 'appearance', 'notifications',
@@ -251,8 +250,8 @@ describe.skipIf(!LIVE)('Master Control and Orders operate live', () => {
         } else if (!window.location.pathname.startsWith('/settings')) {
           broken.push(`${tab}: redirected to ${window.location.pathname}`);
         } else if (text.length < 400) {
-          // the shell alone (nav + header) is already >400 chars; a section
-          // that rendered null or blank cannot hide behind it
+          // The shell or the Master Control ownership notice is already >400
+          // chars; a section that rendered null or blank cannot hide behind it.
           broken.push(`${tab}: section rendered blank (${text.length} chars)`);
         } else if (new URLSearchParams(window.location.search).get('tab') !== tab) {
           broken.push(`${tab}: the URL lost the tab parameter`);

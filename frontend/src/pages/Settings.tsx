@@ -6,7 +6,8 @@
  *                   integrations, appearance, notifications, accessibility,
  *                   privacy, danger
  *   admin+:         system, admin
- *   superadmin:     all 24 SA tabs below
+ *   superadmin:     platform controls are owned by Master Control; legacy
+ *                   ?tab= links resolve to a safe ownership notice
  *
  * Subscription gates (non-admin):
  *   starter+:      integrations
@@ -40,32 +41,19 @@ const AccessibilitySection     = lazy(() => import('./settings/AccessibilitySect
 const AdminSettingsSection     = lazy(() => import('./settings/AdminSettingsSection'));
 const DangerSection            = lazy(() => import('./settings/DangerSection'));
 
-// ── Superadmin sections (all 24) ──────────────────────────────────────────────
-const SAOverviewSection        = lazy(() => import('./superadmin/OverviewSection'));
-const SAUsersSection           = lazy(() => import('./superadmin/UsersSection'));
-const SAPlatformSection        = lazy(() => import('./superadmin/PlatformSection'));
-const SAMLAISection            = lazy(() => import('./superadmin/MLAISection'));
-const SATradingEngineSection   = lazy(() => import('./superadmin/TradingEngineSection'));
-const SARiskSection            = lazy(() => import('./superadmin/RiskManagementSection'));
-const SAFinancialSection       = lazy(() => import('./superadmin/FinancialSection'));
-const SASecuritySection        = lazy(() => import('./superadmin/SecuritySection'));
-const SASecurityInfraSection   = lazy(() => import('./superadmin/SecurityInfraSection'));
-const SALogsSection            = lazy(() => import('./superadmin/LogsSection'));
-const SAAuditTrailSection      = lazy(() => import('./superadmin/AuditTrailSection'));
-const SAFeatureFlagsSection    = lazy(() => import('./superadmin/FeatureFlagsSection'));
-const SAAlertingSection        = lazy(() => import('./superadmin/AlertingSection'));
-const SARateLimitingSection    = lazy(() => import('./superadmin/RateLimitingSection'));
-const SABrokerMgmtSection      = lazy(() => import('./superadmin/BrokerManagementSection'));
-const SAComplianceSection      = lazy(() => import('./superadmin/ComplianceSection'));
-const SAGDPRSection            = lazy(() => import('./superadmin/GDPRSection'));
-const SANuclearSection         = lazy(() => import('./superadmin/NuclearControlsSection'));
-const SAReportingSection       = lazy(() => import('./superadmin/ReportingSection'));
-const SAWhitelabelSection      = lazy(() => import('./superadmin/WhiteLabelSection'));
-const SASystemHealthSection    = lazy(() => import('./superadmin/SystemHealthSection'));
-const SAAutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSection'));
-const PlatformConfigSection    = lazy(() => import('./settings/PlatformConfiguration'));
-const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
 const ProfessionalControlPlane = lazy(() => import('./settings/ProfessionalControlPlane'));
+
+/** Legacy Settings tab ids retained for shared links, but owned by Master Control. */
+const MASTER_CONTROL_SECTIONS: Record<string, string> = {
+  'sa-overview': 'overview', 'sa-users': 'users', 'sa-feature-flags': 'feature-flags',
+  'sa-audit-trail': 'audit-trail', 'sa-logs': 'logs', 'sa-platform': 'platform',
+  'platform-config': 'platform', 'sa-rate-limiting': 'rate-limiting', 'sa-alerting': 'alerting',
+  'sa-whitelabel': 'whitelabel', 'sa-reporting': 'reporting', 'sa-trading-engine': 'trading-engine',
+  'sa-ml-ai': 'ml-ai', 'sa-risk': 'risk-management', 'sa-broker-mgmt': 'broker-management',
+  'sa-nuclear': 'nuclear-controls', 'sa-financial': 'financial', 'sa-compliance': 'compliance',
+  'sa-gdpr': 'gdpr', 'sa-security': 'security', 'sa-security-infra': 'security-infra',
+  'sa-auto-healing': 'auto-healing', 'sa-system-health': 'system-health', 'sa-reliability': 'reliability',
+};
 
 // ── Tab definitions ───────────────────────────────────────────────────────────
 
@@ -246,6 +234,22 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
   </div>
 );
 
+const MasterControlNotice: React.FC<{ section: string; onOpen: () => void }> = ({ section, onOpen }) => (
+  <div style={{ padding: '40px 32px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14 }}>
+    <div style={{ color: 'var(--loss)', fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+      Master Control owns this surface
+    </div>
+    <h2 style={{ margin: '8px 0 10px', color: 'var(--text-strong)', fontSize: 'var(--fs-head)' }}>Superadmin control moved to the control plane</h2>
+    <p style={{ margin: '0 0 20px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
+      This Settings URL remains valid for bookmarks and integrations, but the authoritative workspace is Master Control.
+      Open the preserved section there to keep one audited owner for platform-wide operations.
+    </p>
+    <button type="button" onClick={onOpen} style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid var(--accent-edge)', background: 'var(--accent-soft)', color: 'var(--link)', fontWeight: 700, cursor: 'pointer' }}>
+      Open Master Control — {section}
+    </button>
+  </div>
+);
+
 // Plan ranking comes from lib/subscription — this file used to declare a
 // second, identical copy. Two tables mean two things to keep in step, and the
 // one that drifts silently gates the wrong tabs.
@@ -319,36 +323,16 @@ const Settings: React.FC = () => {
       case 'system':            return admin      ? <SystemSection />          : null;
       case 'performance':       return admin      ? <PerformanceSection />     : null;
       case 'admin':             return admin      ? <AdminSettingsSection />   : null;
-      // SA — Overview
-      case 'sa-overview':       return superAdmin ? <SAOverviewSection />      : null;
-      // SA — Users & Access
-      case 'sa-users':          return superAdmin ? <SAUsersSection />         : null;
-      case 'sa-feature-flags':  return superAdmin ? <SAFeatureFlagsSection />  : null;
-      case 'sa-audit-trail':    return superAdmin ? <SAAuditTrailSection />    : null;
-      case 'sa-logs':           return superAdmin ? <SALogsSection />          : null;
-      // SA — Platform
-      case 'sa-platform':       return superAdmin ? <SAPlatformSection />      : null;
-      case 'platform-config':   return superAdmin ? <PlatformConfigSection />  : null;
-      case 'sa-rate-limiting':  return superAdmin ? <SARateLimitingSection />  : null;
-      case 'sa-alerting':       return superAdmin ? <SAAlertingSection />      : null;
-      case 'sa-whitelabel':     return superAdmin ? <SAWhitelabelSection />    : null;
-      case 'sa-reporting':      return superAdmin ? <SAReportingSection />     : null;
-      // SA — Trading Engine
-      case 'sa-trading-engine': return superAdmin ? <SATradingEngineSection /> : null;
-      case 'sa-ml-ai':          return superAdmin ? <SAMLAISection />          : null;
-      case 'sa-risk':           return superAdmin ? <SARiskSection />          : null;
-      case 'sa-broker-mgmt':    return superAdmin ? <SABrokerMgmtSection />    : null;
-      case 'sa-nuclear':        return superAdmin ? <SANuclearSection />       : null;
-      // SA — Finance & Compliance
-      case 'sa-financial':      return superAdmin ? <SAFinancialSection />     : null;
-      case 'sa-compliance':     return superAdmin ? <SAComplianceSection />    : null;
-      case 'sa-gdpr':           return superAdmin ? <SAGDPRSection />          : null;
-      // SA — Security & Infra
-      case 'sa-security':       return superAdmin ? <SASecuritySection />      : null;
-      case 'sa-security-infra': return superAdmin ? <SASecurityInfraSection /> : null;
-      case 'sa-auto-healing':   return superAdmin ? <SAAutoHealingSection />   : null;
-      case 'sa-system-health':  return superAdmin ? <SASystemHealthSection />  : null;
-      case 'sa-reliability':    return superAdmin ? <SystemReliabilitySection /> : null;
+      // Superadmin controls have one authoritative shell: Master Control. These
+      // legacy Settings ids remain deep-linkable but no longer duplicate writes.
+      case 'sa-overview': case 'sa-users': case 'sa-feature-flags': case 'sa-audit-trail': case 'sa-logs':
+      case 'sa-platform': case 'platform-config': case 'sa-rate-limiting': case 'sa-alerting': case 'sa-whitelabel': case 'sa-reporting':
+      case 'sa-trading-engine': case 'sa-ml-ai': case 'sa-risk': case 'sa-broker-mgmt': case 'sa-nuclear':
+      case 'sa-financial': case 'sa-compliance': case 'sa-gdpr': case 'sa-security': case 'sa-security-infra':
+      case 'sa-auto-healing': case 'sa-system-health': case 'sa-reliability': {
+        const section = MASTER_CONTROL_SECTIONS[activeTab] ?? 'overview';
+        return superAdmin ? <MasterControlNotice section={section} onOpen={() => navigate(`/master-control?section=${section}`)} /> : null;
+      }
       // Danger
       case 'danger':            return <DangerSection />;
       default:                  return <ProfileSection />;
@@ -375,6 +359,10 @@ const Settings: React.FC = () => {
         badge={superAdmin ? <span style={S.saBadge}>SUPER ADMIN — Full Platform Control</span> : undefined}
         actions={(
           <div style={{ display: 'flex', gap: 8 }}>
+              {superAdmin && <button onClick={() => navigate('/master-control')}
+                style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                <Shield size="1em" aria-hidden /> Master Control
+              </button>}
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Zap size="1em" aria-hidden /> Trade
@@ -457,6 +445,10 @@ const Settings: React.FC = () => {
             )}
 
             {TAB_GROUPS.map((group) => {
+              // Superadmin controls belong to Master Control. Keep their ids in
+              // the tab registry so old links resolve to the compatibility
+              // notice, but do not present a second control-plane sidebar.
+              if (superAdmin && group.label.startsWith('SA —')) return null;
               const visibleTabs = group.tabs.filter((t) => {
                 // Two independent passes: visibility, THEN the query (audit #23).
                 // The role checks used to `return` outright, so the search box
