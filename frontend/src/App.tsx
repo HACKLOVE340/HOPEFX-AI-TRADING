@@ -755,11 +755,10 @@ const AppShell: React.FC = () => {
                 inside it need a superadmin with a verified second factor, which the
                 backend enforces and the page states before the click. */}
             <Route path="/ai-operations" element={wrap(adminOnly(<AIOperations />))} />
-            {/* Step-up authorization: the operator's side of the mechanism that
-                replaces the session as proof of presence. Superadmin-only, because
-                every route behind it requires a superadmin with a verified second
-                factor — the page would render nothing but 403s for anyone else. */}
-            <Route path="/step-up"       element={wrap(superAdminOnly(<StepUpAuthorization />))} />
+            {/* Step-up authorization: Admins receive a bounded read-only landing
+                surface; challenge, proof and intervention APIs remain
+                superadmin+2FA protected. */}
+            <Route path="/step-up"       element={wrap(adminOnly(<StepUpAuthorization />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
             {/* A backtest is an operation, not a redirect. `/backtest` used to send the
                 reader to `/ai-strategy`, which generates a strategy and displays the backtest

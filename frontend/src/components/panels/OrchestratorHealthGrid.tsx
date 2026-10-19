@@ -335,7 +335,7 @@ function OrchestratorHealthGridInner() {
 
         {/* Every list above leads somewhere — the grid is a doorway, not a wall */}
         <div className="flex items-center gap-s4 pt-row border-t border-[var(--border)]">
-          <Link to="/status" className="text-label font-semibold text-[var(--link)] no-underline">
+          <Link to="/system-status" className="text-label font-semibold text-[var(--link)] no-underline">
             Full status report →
           </Link>
           <Link to="/news" className="text-label text-slate-400 no-underline hover:text-[var(--link)]">

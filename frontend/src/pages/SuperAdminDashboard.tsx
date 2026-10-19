@@ -52,8 +52,8 @@ const SA_CROSS_LINKS = [
   { label: 'Security Dashboard', href: '/security',           icon: Shield, color: 'var(--warn)' },
   { label: 'Auto-Heal',          href: '/auto-heal',          icon: Stethoscope, color: 'var(--gain)' },
   { label: 'Whitelabel Admin',   href: '/whitelabel',         icon: Tag, color: 'var(--warn)' },
-  { label: 'System Reliability', href: '/system-reliability', icon: Microscope, color: 'var(--info)' },
-  { label: 'System Status',      href: '/status',             icon: CircleDot, color: 'var(--gain)' },
+  { label: 'System Reliability', href: '/reliability',    icon: Microscope, color: 'var(--info)' },
+  { label: 'System Status',      href: '/system-status',  icon: CircleDot, color: 'var(--gain)' },
   { label: 'Docs',               href: '/docs',               icon: BookOpen, color: 'var(--text-muted)' },
 ];
 interface TabDef { id: SuperAdminTab; label: string; icon: React.ReactNode; description: string; accent: string; group: 'core'|'compliance'|'risk'|'ops'; }

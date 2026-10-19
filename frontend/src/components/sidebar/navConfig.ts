@@ -85,6 +85,13 @@ import {
 } from 'lucide-react';
 
 import type { Plan } from '../../lib/subscription';
+import {
+  hasFeatureAccess,
+  isAdmin,
+  isSuperAdmin,
+  normalisePlan,
+} from '../../lib/subscription';
+import type { UserRole } from '../../store';
 
 export interface NavItem {
   path: string;
@@ -135,6 +142,30 @@ export interface HubMeta {
   group: NavGroup;
   plan?: Plan;
   adminOnly?: boolean;
+  superAdminOnly?: boolean;
+}
+
+/**
+ * Navigation is a discoverability layer, not the security boundary. Keep the
+ * sidebar, hubs, search, favorites, and recents consistent with route guards.
+ */
+export function canSeeNavItem(item: NavItem | HubMeta, role: UserRole): boolean {
+  if (item.superAdminOnly) return isSuperAdmin(role);
+  if (item.adminOnly) return isAdmin(role);
+  return true;
+}
+
+export function canOpenNavItem(
+  item: NavItem | HubMeta,
+  role: UserRole,
+  rawPlan: string | null | undefined,
+): boolean {
+  if (!canSeeNavItem(item, role)) return false;
+  if (isAdmin(role)) return true;
+  if ('featureKey' in item && item.featureKey) {
+    return hasFeatureAccess(role, normalisePlan(rawPlan), item.featureKey);
+  }
+  return true;
 }
 
 export const HUBS: HubMeta[] = [
@@ -200,7 +231,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/calendar',     label: 'Economic Calendar', icon: Calendar, group: 'core',      plan: 'free',    featureKey: 'calendar', hub: 'analytics' },
   { path: '/ai-assistant', label: 'AI Assistant',   icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'ai' },
   { path: '/alerts',       label: 'Price Alerts',   icon: Bell, group: 'core',      plan: 'starter', featureKey: 'alerts'       },
-  { path: '/status',       label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status', hub: 'operations' },
+  { path: '/system-status', label: 'System Status', icon: Activity, group: 'core', plan: 'free', featureKey: 'status', hub: 'operations' },
   { path: '/docs',         label: 'Documentation',  icon: BookOpen, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'account' },
 
   // ── Trading ───────────────────────────────────────────────────────────────
@@ -263,10 +294,8 @@ export const NAV_ITEMS: NavItem[] = [
   // length — it is reachable from the Operations hub, by name in search, and from the
   // Audit Log page's own header.
   { path: '/audit-progress', label: 'Audit Progress', icon: Microscope, group: 'admin', adminOnly: true, hub: 'operations' },
-  // Step-up authorization (F-84): the operator's side of the proof that replaces
-  // a session as evidence of presence. Same treatment as Audit Progress — named in
-  // search, reachable from the Operations hub, and not one more line in a sidebar
-  // column that is already 68 entries long.
+  // Step-up authorization (F-84): Admins may open the bounded read-only page;
+  // challenge/proof/intervention APIs remain Superadmin + 2FA protected.
   { path: '/step-up', label: 'Step-Up Authorization', icon: Fingerprint, group: 'admin', adminOnly: true, hub: 'operations' },
   // The map and location surface (api/geospatial.py, devices/location.py,
   // devices/maplayers.py). Same treatment as Audit Progress and Step-Up: named in
@@ -276,16 +305,16 @@ export const NAV_ITEMS: NavItem[] = [
   // The supervised-agent operations surface. Same treatment as the three above:
   // named in search, reachable from the AI hub (it is the operator's side of the
   // agent programme), and not one more line in the sidebar column.
-  { path: '/ai-operations', label: 'AI Operations', icon: Bot, group: 'admin', adminOnly: true, hub: 'ai' },
+  { path: '/ai-operations', label: 'AI Operations', icon: Bot, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/admin',      label: 'Admin Panel',     icon: Wrench, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/audit',      label: 'Audit Log',       icon: ScrollText, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/security',   label: 'Security Operations', icon: ShieldCheck, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/auto-heal',  label: 'Auto-Heal',       icon: HeartPulse, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/observability', label: 'Observability', icon: SatelliteDish, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/ml-ops',        label: 'ML-Ops',        icon: Boxes, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'admin', adminOnly: true, hub: 'ai' },
+  { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/support-console', label: 'Support Console', icon: Headphones, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/whitelabel', label: 'Whitelabel',      icon: Tag, group: 'admin', adminOnly: true, hub: 'operations' },
+  { path: '/whitelabel', label: 'Whitelabel',      icon: Tag, group: 'admin', superAdminOnly: true, hub: 'operations' },
 
   // ── Super Admin (superadmin only) ─────────────────────────────────────────
   { path: '/master-control', label: 'Master Control', icon: Gauge, group: 'superadmin', superAdminOnly: true, hub: 'operations' },

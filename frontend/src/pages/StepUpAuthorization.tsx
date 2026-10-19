@@ -56,6 +56,7 @@ import {
 } from 'lucide-react';
 
 import { api } from '../hooks/useApi';
+import { useStore, selectUser } from '../store';
 import { PageShell } from '../components/system/PageShell';
 import { Badge, type BadgeVariant } from '../components/Badge';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -345,6 +346,7 @@ const CopyButton: React.FC<{ value: string; label: string }> = ({ value, label }
 // ── Page ────────────────────────────────────────────────────────────────────
 
 const StepUpAuthorization: React.FC = () => {
+  const user = useStore(selectUser);
   const [status, setStatus] = useState<StepUpStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
@@ -417,9 +419,17 @@ const StepUpAuthorization: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // Admins receive a bounded read-only landing surface. The actual Step-Up
+    // API remains superadmin+2FA protected because its proof can authorize
+    // superadmin trading interventions. Do not turn a UI visibility decision
+    // into a privilege escalation.
+    if (user?.role === 'admin') {
+      setLoadingStatus(false);
+      return;
+    }
     void loadStatus();
     void loadQueue();
-  }, [loadStatus, loadQueue]);
+  }, [loadStatus, loadQueue, user?.role]);
 
   // ── Actions ──────────────────────────────────────────────────────────────
 
@@ -610,6 +620,25 @@ const StepUpAuthorization: React.FC = () => {
     subtitle:
       'Prove the operator is present for one named operation — a challenge bound to that operation, answered with frames and the account\'s second factor, spent once',
   };
+
+  if (user?.role === 'admin') {
+    return (
+      <PageShell {...shell}>
+        <Card step="1" title="Limited administrator access" icon={<ShieldAlert size={16} />}>
+          <p style={styles.prose}>
+            Administrators can view this authorization area, but Step-Up proofs and
+            intervention execution remain restricted to Superadmin accounts with
+            verified two-factor authentication. No privileged Step-Up API calls are
+            made from this read-only administrator view.
+          </p>
+          <div style={styles.warning} role="status">
+            Superadmin authorization is required for challenge, verification, enrolment,
+            and intervention operations.
+          </div>
+        </Card>
+      </PageShell>
+    );
+  }
 
   if (loadingStatus && !status) {
     return (

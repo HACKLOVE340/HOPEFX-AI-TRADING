@@ -15,7 +15,7 @@ import { CircleDot, Microscope, Search, Shield, Stethoscope, Wrench, Zap } from 
 import { StatusDot } from '../components/ui/StatusDot';
 const SR_CROSS_LINKS = [
   { label: 'Super Admin',         href: '/superadmin',         icon: Zap, color: 'var(--loss)' },
-  { label: 'System Status',       href: '/status',             icon: CircleDot, color: 'var(--gain)' },
+  { label: 'System Status',       href: '/system-status',      icon: CircleDot, color: 'var(--gain)' },
   { label: 'Auto-Heal',           href: '/auto-heal',          icon: Stethoscope, color: 'var(--gain)' },
   { label: 'Security Dashboard',  href: '/security',           icon: Shield, color: 'var(--warn)' },
   { label: 'Audit Log',           href: '/audit',              icon: Search, color: 'var(--ai-model)' },
@@ -61,7 +61,7 @@ const SystemReliability: React.FC = () => (
                 style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 30%, transparent)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Zap size="1em" aria-hidden /> Super Admin
               </Link>
-              <Link to="/status"
+              <Link to="/system-status"
                 style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 30%, transparent)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <StatusDot status="ok" /> Status
               </Link>

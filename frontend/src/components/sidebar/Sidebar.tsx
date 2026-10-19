@@ -18,8 +18,15 @@ import {
 } from '../../store';
 import { ChevronDown, Star, Search, X, History, Power, LogIn, ArrowLeft } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
-import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
-import { NAV_ITEMS, NAV_GROUPS, HUBS, topLevelItems } from './navConfig';
+import { isAdmin, isSuperAdmin, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
+import {
+  NAV_ITEMS,
+  NAV_GROUPS,
+  HUBS,
+  canOpenNavItem,
+  canSeeNavItem,
+  topLevelItems,
+} from './navConfig';
 import type { NavItem } from './navConfig';
 import { authApi, notificationsApi } from '../../hooks/useApi';
 import BuildStamp from '../system/BuildStamp';
@@ -464,6 +471,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         group: h.group,
         plan: h.plan,
         adminOnly: h.adminOnly,
+        superAdminOnly: h.superAdminOnly,
       })),
     ],
     [],
@@ -475,19 +483,18 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
   const filteredItems = useMemo(() => {
     if (!searchLower) return null;
     return NAV_ITEMS.filter((item) => {
-      if (item.superAdminOnly && !superAdmin) return false;
-      if (item.adminOnly && !admin) return false;
+      if (!canSeeNavItem(item, user?.role ?? 'user')) return false;
       return item.label.toLowerCase().includes(searchLower) ||
              item.path.toLowerCase().includes(searchLower);
     });
-  }, [searchLower, admin, superAdmin]);
+  }, [searchLower, user?.role]);
 
   // Per-item access/state helpers shared by all render paths.
   const isLocked = (item: NavItem) =>
-    !admin && item.featureKey
-      ? !hasFeatureAccess(user?.role ?? 'user', plan, item.featureKey)
-      : false;
-  const isActive = (item: NavItem) => location.pathname.startsWith(item.path);
+    canSeeNavItem(item, user?.role ?? 'user') &&
+    !canOpenNavItem(item, user?.role ?? 'user', plan);
+  const isActive = (item: NavItem) =>
+    location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
   // Resolve pinned paths back to nav items the user is actually allowed to see.
@@ -497,11 +504,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
       .map((p) => NAV_ITEMS.find((i) => i.path === p))
       .filter((i): i is NavItem => {
         if (!i) return false;
-        if (i.superAdminOnly) return superAdmin;
-        if (i.adminOnly)      return admin;
-        return true;
+        return canSeeNavItem(i, user?.role ?? 'user');
       });
-  }, [favorites, admin, superAdmin]);
+  }, [favorites, user?.role]);
 
   // Recently-visited items: exclude the current page and anything already
   // pinned (to avoid duplication with Favorites), cap at 4.
@@ -511,12 +516,10 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
       .map((p) => NAV_ITEMS.find((i) => i.path === p))
       .filter((i): i is NavItem => {
         if (!i) return false;
-        if (i.superAdminOnly) return superAdmin;
-        if (i.adminOnly)      return admin;
-        return true;
+        return canSeeNavItem(i, user?.role ?? 'user');
       })
       .slice(0, 4);
-  }, [recentPaths, location.pathname, favoriteSet, admin, superAdmin]);
+  }, [recentPaths, location.pathname, favoriteSet, user?.role]);
 
   return (
     <aside ref={asideRef} style={{

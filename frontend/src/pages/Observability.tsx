@@ -86,11 +86,11 @@ const Observability: React.FC = () => {
     : alerts.filter((a) => (a.severity ?? 'info').toLowerCase() === sevFilter);
 
   const tiles: { label: string; value: string; to: string; hint: string }[] = [
-    { label: 'CPU', value: formatTelemetryMetric(metrics, 'cpu_percent', (value) => `${value.toFixed(1)}%`), to: '/status', hint: 'component health' },
-    { label: 'Memory', value: formatTelemetryMetric(metrics, 'memory_percent', (value) => `${value.toFixed(1)}%`), to: '/status', hint: 'component health' },
-    { label: 'Req/s', value: formatTelemetryMetric(metrics, 'request_rate', (value) => value.toFixed(1)), to: '/status', hint: 'API health' },
-    { label: 'Error rate', value: formatTelemetryMetric(metrics, 'error_rate', (value) => `${(value * 100).toFixed(2)}%`), to: '/status', hint: 'API health' },
-    { label: 'Connections', value: formatTelemetryMetric(metrics, 'active_connections'), to: '/status', hint: 'live sockets' },
+    { label: 'CPU', value: formatTelemetryMetric(metrics, 'cpu_percent', (value) => `${value.toFixed(1)}%`), to: '/system-status', hint: 'component health' },
+    { label: 'Memory', value: formatTelemetryMetric(metrics, 'memory_percent', (value) => `${value.toFixed(1)}%`), to: '/system-status', hint: 'component health' },
+    { label: 'Req/s', value: formatTelemetryMetric(metrics, 'request_rate', (value) => value.toFixed(1)), to: '/system-status', hint: 'API health' },
+    { label: 'Error rate', value: formatTelemetryMetric(metrics, 'error_rate', (value) => `${(value * 100).toFixed(2)}%`), to: '/system-status', hint: 'API health' },
+    { label: 'Connections', value: formatTelemetryMetric(metrics, 'active_connections'), to: '/system-status', hint: 'live sockets' },
   ];
 
   // The three telemetry reads behind the panels, openable where they are. The board holds the
@@ -117,7 +117,7 @@ const Observability: React.FC = () => {
         </button>
       }
       related={[
-        { to: '/status', label: 'System Status', hint: 'The operator-facing health report', icon: Activity },
+        { to: '/system-status', label: 'System Status', hint: 'The operator-facing health report', icon: Activity },
         { to: '/transparency', label: 'Transparency', hint: 'Decision-level audit behind the numbers', icon: Activity },
       ]}
     >
@@ -204,7 +204,7 @@ const Observability: React.FC = () => {
                           <div><span style={{ color: 'var(--text-muted)' }}>Version</span><br />v{s.version ?? '—'}</div>
                           <div><span style={{ color: 'var(--text-muted)' }}>Last heartbeat</span><br />{s.last_heartbeat ?? '—'}</div>
                           <div style={{ gridColumn: '1 / -1' }}>
-                            <Link to="/status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--link)', fontWeight: 600 }}>
+                            <Link to="/system-status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--link)', fontWeight: 600 }}>
                               <ExternalLink size={13} aria-hidden /> Full status report
                             </Link>
                           </div>

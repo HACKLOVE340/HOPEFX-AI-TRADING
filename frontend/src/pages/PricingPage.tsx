@@ -608,7 +608,7 @@ const PricingPage: React.FC = () => {
         { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
         { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: 'var(--warn)' },
         { label: 'Docs',         href: '/docs',       icon: BookOpen, color: 'var(--text-muted)' },
-        { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
+        { label: 'Status',       href: '/system-status', icon: CircleDot, color: 'var(--gain)' },
         { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
       ]} style={{ marginBottom: 32 }} />
 

@@ -123,7 +123,7 @@ const SECTIONS: DocSection[] = [
     title: 'Platform Status',
     color: 'var(--accent)',
     entries: [
-      { label: 'System Status',  href: '/status' },
+      { label: 'System Status',  href: '/system-status' },
       { label: 'Terms of Service', href: '/terms' },
       { label: 'Privacy Policy', href: '/privacy' },
     ],
@@ -631,7 +631,7 @@ const DocsPage: React.FC = () => {
           { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
           { label: 'Trade',        href: '/trade',      icon: Zap, color: 'var(--gain)' },
           { label: 'Pricing',      href: '/pricing',    icon: Banknote, color: 'var(--warn)' },
-          { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
+          { label: 'Status',       href: '/system-status', icon: CircleDot, color: 'var(--gain)' },
           { label: 'AI Strategy',  href: '/ai-strategy',icon: Bot, color: 'var(--ai-model)' },
           { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
         ]} />
@@ -651,7 +651,7 @@ const DocsPage: React.FC = () => {
               { label: 'Pricing', to: '/pricing' },
               { label: 'Terms',   to: '/terms' },
               { label: 'Privacy', to: '/privacy' },
-              { label: 'Status',  to: '/status' },
+              { label: 'Status',  to: '/system-status' },
               { label: 'Dashboard', to: '/dashboard' },
               { label: 'Trade',   to: '/trade' },
             ].map(l => (

@@ -28,8 +28,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { ArrowRight, CreditCard, Search as SearchIcon, Sparkles, Star, StarOff } from 'lucide-react';
 import { useStore, type UserRole } from '../store';
-import { isAdmin, isSuperAdmin } from '../lib/subscription';
-import { NAV_ITEMS, NAV_GROUPS, type NavItem } from './sidebar/navConfig';
+import { NAV_ITEMS, NAV_GROUPS, canSeeNavItem, type NavItem } from './sidebar/navConfig';
 import { askPresence } from '../hub/presenceSummons';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -109,12 +108,10 @@ const GROUP_LABEL: Record<string, string> = Object.fromEntries(
 );
 
 export function visibleNavItems(role: UserRole | undefined): NavItem[] {
-  const admin      = role ? isAdmin(role) : false;
-  const superAdmin = role ? isSuperAdmin(role) : false;
+  // Anonymous users receive a public-safe customer catalog. Staff-only
+  // destinations remain hidden; route guards remain authoritative.
   return NAV_ITEMS.filter((item) => {
-    if (item.superAdminOnly && !superAdmin) return false;
-    if (item.adminOnly && !admin) return false;
-    return true;
+    return canSeeNavItem(item, role ?? 'user');
   });
 }
 

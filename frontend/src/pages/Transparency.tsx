@@ -118,7 +118,7 @@ const Transparency: React.FC = () => {
         { to: '/intelligence', label: 'AI Intelligence'
 , hint: 'The models behind these decisions, and how they score', icon: ScanSearch },
         { to: '/performance', label: 'Performance', hint: 'What the decided trades actually returned', icon: ScanSearch },
-        { to: '/status', label: 'System Status', hint: 'Platform health while these decisions were made', icon: ScanSearch },
+        { to: '/system-status', label: 'System Status', hint: 'Platform health while these decisions were made', icon: ScanSearch },
       ]}
     >
 

@@ -25,10 +25,15 @@ import { PageShell } from '../components/system/PageShell';
 import { Surface, SurfaceBody } from '../components/system/Surface';
 import { SubPageGrid, type SubPage } from '../components/system/SubPageGrid';
 import { Tag } from '../components/system/Data';
-import { hubByPath, itemsInHub, NAV_GROUPS } from '../components/sidebar/navConfig';
+import {
+  canOpenNavItem,
+  canSeeNavItem,
+  hubByPath,
+  itemsInHub,
+  NAV_GROUPS,
+} from '../components/sidebar/navConfig';
 import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
-import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
 import { OperationsConsole } from '../components/system/OperationsConsole';
 import { AnalyticsWorkspace } from '../components/system/AnalyticsWorkspace';
@@ -117,13 +122,11 @@ const Hub: React.FC = () => {
     // independent answers to "can this account open this page" is one answer
     // too many: they drift, and the one the user sees becomes a coin toss.
     const role = user?.role ?? 'user';
-    const plan = normalisePlan(user?.plan);
-    const admin = isAdmin(role);
     const o: typeof items = [];
     const l: typeof items = [];
     for (const item of items) {
-      const allowed = admin || !item.featureKey || hasFeatureAccess(role, plan, item.featureKey);
-      (allowed ? o : l).push(item);
+      if (!canSeeNavItem(item, role)) continue;
+      (canOpenNavItem(item, role, user?.plan) ? o : l).push(item);
     }
     return { open: o, locked: l };
   }, [items, user]);
