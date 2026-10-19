@@ -35,6 +35,7 @@ import { ToastProvider } from './components/Toast';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
 import { KillSwitchHotkey } from './components/KillSwitchHotkey';
 import { CommandPalette } from './components/CommandPalette';
+import RouteMetadata from './components/RouteMetadata';
 import { useStore, selectIsAuth, useHasHydrated } from './store';
 import { useWebSocket } from './hooks/useWebSocket';
 import { usePlan } from './hooks/usePlan';
@@ -780,7 +781,10 @@ const AppShell: React.FC = () => {
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />
             <Route path="/transparency"  element={wrap(<Transparency />)} />
             <Route path="/news"          element={wrap(<NewsSentiment />)} />
-            <Route path="/whitelabel"   element={wrap(adminOnly(<WhitelabelAdmin />))} />
+            {/* Whitelabel is a tenant/platform control plane, not an Admin
+                workspace. Keep the route guard aligned with navConfig and the
+                backend's Superadmin policy. */}
+            <Route path="/whitelabel"   element={wrap(superAdminOnly(<WhitelabelAdmin />))} />
 
             {/* Superadmin-only — /master-control canonical; /superadmin kept as alias */}
             <Route path="/master-control"      element={wrap(superAdminOnly(<SuperAdminDashboard />))} />
@@ -827,6 +831,7 @@ const App: React.FC = () => (
             trading screen to stop trading. Renders nothing; it only binds. */}
         <KillSwitchHotkey />
         <BrowserRouter>
+          <RouteMetadata />
           <ErrorBoundary>
             <Suspense fallback={<PageFallback />}>
               <Routes>

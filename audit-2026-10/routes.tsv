@@ -1,107 +1,128 @@
-path	gated_key	element	src_line
-/dashboard	dashboard	Dashboard	581
-/home		Navigate->/dashboard	582
-/trade	trade	Trade	583
-/portfolio	portfolio	Portfolio	584
-/orders	trade	Orders	585
-/orders/:id	trade	OrderDetail	589
-/positions/:id	portfolio	PositionDetail	594
-/ai		AuthGuard	600
-/analytics		AuthGuard	601
-/community		AuthGuard	602
-/account		AuthGuard	603
-/operations		Hub	604
-/watchlist	watchlist	WatchlistPage	605
-/calendar	calendar	EconomicCalendar	606
-/alerts	alerts	PriceAlerts	607
-/alerts/:id	alerts	AlertDetail	610
-/alerting/fired/:eventId		AlertIncident	614
-/alerting/rules/:ruleId/incidents		AlertRuleIncidents	615
-/system-status		StatusPage	617
-/status		Navigate->/system-status	618
-/ai-chart	ai-chart	ChartDashboard	622
-/ai-charts		Navigate->/ai-chart	623
-/ai-chart-dashboard	ai-chart	AIChartDashboard	625
-/terminal	terminal	TradingTerminal	627
-/trading		Navigate->/ai-chart	629
-/bot	trade	BotOperations	630
-/nuclear	nuclear	NuclearDashboard	631
-/geopolitical	geopolitical	GeopoliticalRiskPage	632
-/journal	journal	TradeJournal	635
-/journal/:id	journal	TradeDetail	639
-/prop-firm	prop-firm	PropFirmTracker	640
-/copy-trading	copy-trading	CopyTrading	641
-/risk-calculator	risk-calculator	RiskCalculator	643
-/risk-calc		Navigate->/risk-calculator	644
-/intelligence	ai-strategy	AIIntelligence	647
-/performance	performance	Performance	648
-/pnl	performance	PnLDashboard	649
-/ai-strategy	ai-strategy	AIStrategyGenerator	650
-/correlation	correlation	CorrelationDashboard	651
-/indicators	indicators	CustomIndicators	652
-/pattern-detector	pattern-detector	PatternDetector	653
-/walk-forward	walk-forward	WalkForward	654
-/ab-testing	ab-testing	ABTesting	655
-/tca	tca	TCADashboard	656
-/leaderboard		Leaderboard	663
-/signals	signals	SocialFeed	665
-/feed		Navigate->/signals	666
-/social		Navigate->/signals	667
-/social-feed		Navigate->/signals	668
-/marketplace		Marketplace	669
-/affiliate	affiliate	Affiliate	670
-/research	research	ResearchPage	673
-/teams	teams	TeamsPage	674
-/replay	replay	ReplayPage	675
-/profile	profile	Profile	678
-/profile/:id		Profile	679
-/wallet	wallet	Wallet	680
-/sub-accounts	sub-accounts	SubAccounts	681
-/elite	elite	EliteDashboard	682
-/checkout		AuthGuard	683
-/upgrade		PricingPage	687
-/docs		DocsPage	689
-/settings	settings	Settings	690
-/2fa-setup		AuthGuard	691
-/notifications		AuthGuard	692
-/support		AuthGuard	693
-/kyc		AuthGuard	694
-/chat		AuthGuard	695
-/ai-assistant		AuthGuard	696
-/mobile		AuthGuard	697
-/academy		AuthGuard	698
-/admin		AdminPanel	701
-/audit		AuditLog	702
-/audit-progress		AuditProgress	705
-/geospatial		Geospatial	711
-/ai-operations		AIOperations	718
-/step-up		StepUpAuthorization	723
-/audit-log		Navigate->/audit	724
-/backtest	backtest	Backtest	730
-/security		SecurityDashboard	731
-/auto-heal		AutoHealDashboard	732
-/observability		Observability	738
-/ml-ops		MLDashboard	739
-/ai-core		AICore	740
-/support-console		SupportConsole	741
-/strategy-builder	strategy-builder	StrategyBuilder	742
-/transparency		Transparency	743
-/news		NewsSentiment	744
-/whitelabel		WhitelabelAdmin	745
-/master-control		SuperAdminDashboard	748
-/superadmin		Navigate->/master-control	749
-/reliability		SystemReliability	751
-/system-reliability		Navigate->/reliability	752
-*		AuthGuard	762
-/		LandingPage	795
-/landing		LandingPage	796
-/login		Login	797
-/register		Register	798
-/forgot-password		ForgotPassword	799
-/reset-password		ResetPassword	800
-/onboarding		Onboarding	801
-/pricing		PricingPage	805
-/terms		TermsAndRiskDisclosure	811
-/risk-disclosure		TermsAndRiskDisclosure	812
-/privacy		PrivacyPolicy	813
-/*		AppShell	814
+path	gated_key	element	route_kind	src_line
+/dashboard	dashboard	Dashboard	page	586
+/home		Navigate->/dashboard	redirect	587
+/trade	trade	Trade	page	588
+/portfolio	portfolio	Portfolio	page	589
+/orders	trade	Orders	page	590
+/orders/:id	trade	OrderDetail	page	594
+/positions/:id	portfolio	PositionDetail	page	599
+/ai		AuthGuard	page	605
+/analytics		AuthGuard	page	606
+/community		AuthGuard	page	607
+/account		AuthGuard	page	608
+/operations		Hub	page	609
+/watchlist	watchlist	WatchlistPage	page	610
+/calendar	calendar	EconomicCalendar	page	611
+/alerts	alerts	PriceAlerts	page	612
+/alerts/:id	alerts	AlertDetail	page	615
+/alerting/fired/:eventId		AlertIncident	page	619
+/alerting/rules/:ruleId/incidents		AlertRuleIncidents	page	620
+/system-status		StatusPage	page	622
+/status		Navigate->/system-status	redirect	623
+/ai-chart	ai-chart	ChartDashboard	page	627
+/ai-charts		Navigate->/ai-chart	redirect	628
+/ai-chart-dashboard	ai-chart	AIChartDashboard	page	630
+/terminal	terminal	TradingTerminal	page	632
+/trading	trade	Trade	page	638
+/bot	trade	BotOperations	page	638
+/nuclear	nuclear	NuclearDashboard	page	639
+/geopolitical	geopolitical	GeopoliticalRiskPage	page	640
+/journal	journal	TradeJournal	page	643
+/journal/:id	journal	TradeDetail	page	647
+/prop-firm	prop-firm	PropFirmTracker	page	648
+/copy-trading	copy-trading	CopyTrading	page	649
+/risk-calculator	risk-calculator	RiskCalculator	page	651
+/risk-calc		Navigate->/risk-calculator	redirect	652
+/intelligence	ai-strategy	AIIntelligence	page	659
+/intelligence/ask		IntelligenceWorkspace	page	663
+/intelligence/signals		IntelligenceWorkspace	page	664
+/intelligence/model-health		IntelligenceWorkspace	page	665
+/intelligence/agents		IntelligenceWorkspace	page	666
+/intelligence/strategy-lab		IntelligenceWorkspace	page	667
+/intelligence/markets		IntelligenceWorkspace	page	668
+/intelligence/replay		IntelligenceWorkspace	page	669
+/intelligence/visualizations		IntelligenceWorkspace	page	670
+/intelligence/hologram		IntelligenceWorkspace	page	671
+/intelligence/vision		IntelligenceWorkspace	page	672
+/intelligence/risk		IntelligenceWorkspace	page	673
+/intelligence/approvals		IntelligenceWorkspace	page	674
+/intelligence/operations		IntelligenceWorkspace	page	675
+/intelligence/capabilities		IntelligenceWorkspace	page	676
+/intelligence/tools		IntelligenceWorkspace	page	677
+/intelligence/jobs		IntelligenceWorkspace	page	678
+/intelligence/memory		IntelligenceWorkspace	page	679
+/intelligence/usage		IntelligenceWorkspace	page	680
+/intelligence/actions		IntelligenceWorkspace	page	681
+/intelligence/evals		IntelligenceWorkspace	page	682
+/performance	performance	Performance	page	684
+/pnl	performance	PnLDashboard	page	685
+/ai-strategy	ai-strategy	AIStrategyGenerator	page	686
+/correlation	correlation	CorrelationDashboard	page	687
+/indicators	indicators	CustomIndicators	page	688
+/pattern-detector	pattern-detector	PatternDetector	page	689
+/walk-forward	walk-forward	WalkForward	page	690
+/ab-testing	ab-testing	ABTesting	page	691
+/tca	tca	TCADashboard	page	692
+/leaderboard		Leaderboard	page	699
+/signals	signals	SocialFeed	page	701
+/feed		Navigate->/signals	redirect	702
+/social		Navigate->/signals	redirect	703
+/social-feed		Navigate->/signals	redirect	704
+/marketplace		Marketplace	page	705
+/affiliate	affiliate	Affiliate	page	706
+/research	research	ResearchPage	page	709
+/teams	teams	TeamsPage	page	710
+/replay	replay	ReplayPage	page	711
+/profile	profile	Profile	page	714
+/profile/:id		Profile	page	715
+/wallet	wallet	Wallet	page	716
+/sub-accounts	sub-accounts	SubAccounts	page	717
+/elite	elite	EliteDashboard	page	718
+/checkout		AuthGuard	page	719
+/upgrade		PricingPage	page	723
+/docs		DocsPage	page	725
+/settings	settings	Settings	page	726
+/2fa-setup		AuthGuard	page	727
+/notifications		AuthGuard	page	728
+/support		AuthGuard	page	729
+/kyc		AuthGuard	page	730
+/chat		AuthGuard	page	731
+/ai-assistant		AuthGuard	page	732
+/mobile		AuthGuard	page	733
+/mobile-app		AuthGuard	page	737
+/academy		AuthGuard	page	738
+/admin		AdminPanel	page	741
+/audit		AuditLog	page	742
+/audit-progress		AuditProgress	page	745
+/geospatial		Geospatial	page	751
+/ai-operations		AIOperations	page	758
+/step-up		StepUpAuthorization	page	762
+/audit-log		Navigate->/audit	redirect	763
+/backtest	backtest	Backtest	page	769
+/security		SecurityDashboard	page	770
+/auto-heal		AutoHealDashboard	page	771
+/observability		Observability	page	777
+/ml-ops		MLDashboard	page	778
+/ai-core		AICore	page	779
+/support-console		SupportConsole	page	780
+/strategy-builder	strategy-builder	StrategyBuilder	page	781
+/transparency		Transparency	page	782
+/news		NewsSentiment	page	783
+/whitelabel		WhitelabelAdmin	page	787
+/master-control		SuperAdminDashboard	page	790
+/superadmin		SuperAdminDashboard	page	791
+/reliability		SystemReliability	page	793
+/system-reliability		Navigate->/reliability	redirect	794
+*		AuthGuard	page	804
+/		LandingPage	page	838
+/landing		LandingPage	page	839
+/login		Login	page	840
+/register		Register	page	841
+/forgot-password		ForgotPassword	page	842
+/reset-password		ResetPassword	page	843
+/onboarding		Onboarding	page	844
+/pricing		PricingPage	page	848
+/terms		TermsAndRiskDisclosure	page	854
+/risk-disclosure		TermsAndRiskDisclosure	page	855
+/privacy		PrivacyPolicy	page	856
+/*		AppShell	page	857

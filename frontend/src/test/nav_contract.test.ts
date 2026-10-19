@@ -62,8 +62,18 @@ describe('routes', () => {
     expect(
       duplicates,
       'A path registered twice is matched by whichever <Routes> group comes ' +
-        'first; the other registration is dead code that looks live.',
+      'first; the other registration is dead code that looks live.',
     ).toEqual([]);
+  });
+
+  it('keeps sensitive route guards aligned with navigation policy', () => {
+    const nav = readFileSync(join(SRC, 'components/sidebar/navConfig.ts'), 'utf8');
+    const whitelabelRoute = /<Route path="\/whitelabel"[\s\S]*?\/>/.exec(APP_TSX)?.[0] ?? '';
+    const stepUpRoute = /<Route path="\/step-up"[\s\S]*?\/>/.exec(APP_TSX)?.[0] ?? '';
+    expect(nav).toMatch(/path: '\/whitelabel'[^}]*superAdminOnly: true/);
+    expect(whitelabelRoute).toContain('superAdminOnly');
+    expect(nav).toMatch(/path: '\/step-up'[^}]*adminOnly: true/);
+    expect(stepUpRoute).toContain('adminOnly');
   });
 });
 
