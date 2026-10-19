@@ -13,8 +13,9 @@ import { useNavigate } from 'react-router-dom';
 import { chatApi } from '../hooks/useApi';
 import { useStore, selectUser } from '../store';
 import { openAuthenticatedWebSocket } from '../lib/ws';
+import { extractApiError } from '../lib/utils';
 import { useToast } from '../components/Toast';
-import { Headphones, Lock, MessagesSquare, RadioTower, Zap } from 'lucide-react';
+import { AlertTriangle, Headphones, Lock, MessagesSquare, RadioTower, Repeat, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 interface ChatRoom {
@@ -50,6 +51,18 @@ const RoomIcon: React.FC<{ type: string }> = ({ type }) => {
   return <Icon size="1em" aria-hidden />;
 };
 
+function responseStatus(error: unknown): number | undefined {
+  const candidate = error as { response?: { status?: number }; status?: number } | null;
+  return candidate?.response?.status ?? candidate?.status;
+}
+
+function readErrorMessage(error: unknown, resource: string): string {
+  const status = responseStatus(error);
+  if (status === 401 || status === 403) return `You do not have access to ${resource}.`;
+  if (status === 404) return `This ${resource} could not be found.`;
+  return extractApiError(error, `Unable to load ${resource}.`);
+}
+
 const ChatPage: React.FC = () => {
   const navigate = useNavigate();
   const user = useStore(selectUser);
@@ -63,50 +76,65 @@ const ChatPage: React.FC = () => {
   const [sending, setSending]       = useState(false);
   const [loadingRooms, setLoadingRooms] = useState(true);
   const [loadingMsgs, setLoadingMsgs]   = useState(false);
+  const [roomsError, setRoomsError]     = useState<unknown | null>(null);
+  const [messagesError, setMessagesError] = useState<unknown | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef  = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
+  const messageRequestRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
 
-  // Load rooms
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      setLoadingRooms(true);
-      try {
-        const res = await chatApi.rooms();
-        if (!mounted) return;
-        const d = res.data as ChatRoom[] | { rooms?: ChatRoom[] };
-        const r = Array.isArray(d) ? d : (d.rooms ?? []);
-        setRooms(r);
-        // Bind rather than index: r.length > 0 does not narrow r[0] (audit #38).
-        const firstRoom = r[0];
-        if (firstRoom) setActiveRoom(firstRoom);
-      } catch { if (mounted) setRooms([]); }
-      finally { if (mounted) setLoadingRooms(false); }
-    })();
-    return () => { mounted = false; };
+  // Load rooms. A failed read is not a successful empty room list.
+  const loadRooms = useCallback(async () => {
+    setLoadingRooms(true);
+    setRoomsError(null);
+    try {
+      const res = await chatApi.rooms();
+      if (!mountedRef.current) return;
+      const d = res.data as ChatRoom[] | { rooms?: ChatRoom[] };
+      const r = Array.isArray(d) ? d : (d.rooms ?? []);
+      setRooms(r);
+      setActiveRoom(current => current && r.some(room => room.id === current.id) ? current : (r[0] ?? null));
+    } catch (error) {
+      if (mountedRef.current) setRoomsError(error);
+    } finally {
+      if (mountedRef.current) setLoadingRooms(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadRooms();
+  }, [loadRooms]);
 
   // Load messages when room changes
   const loadMessages = useCallback(async (roomId: string) => {
+    const requestId = ++messageRequestRef.current;
     setLoadingMsgs(true);
+    setMessagesError(null);
+    setMessages([]);
     try {
       const res = await chatApi.messages(roomId, { limit: 50 });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestId !== messageRequestRef.current) return;
       const d = res.data as ChatMessage[] | { messages?: ChatMessage[] };
       setMessages(Array.isArray(d) ? d : (d.messages ?? []));
-    } catch { if (mountedRef.current) setMessages([]); }
-    finally { if (mountedRef.current) setLoadingMsgs(false); }
+    } catch (error) {
+      if (mountedRef.current && requestId === messageRequestRef.current) setMessagesError(error);
+    } finally {
+      if (mountedRef.current && requestId === messageRequestRef.current) setLoadingMsgs(false);
+    }
   }, []);
 
   useEffect(() => {
-    if (!activeRoom) return;
+    if (!activeRoom) {
+      setMessages([]);
+      setMessagesError(null);
+      return;
+    }
     loadMessages(activeRoom.id);
   }, [activeRoom, loadMessages]);
 
@@ -175,6 +203,18 @@ const ChatPage: React.FC = () => {
         </div>
         <div style={{ overflowY: 'auto', flex: 1 }}>
           {loadingRooms && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 16 }}>Loading rooms…</div>}
+          {roomsError !== null && (
+            <div role="alert" style={{ padding: 16, color: 'var(--loss)', fontSize: 'var(--fs-body)' }}>
+              <div><AlertTriangle size="1em" aria-hidden /> {readErrorMessage(roomsError, 'chat rooms')}</div>
+              <button type="button" onClick={() => void loadRooms()} disabled={loadingRooms}
+                style={{ marginTop: 10, padding: '6px 10px', background: 'var(--surface-hover)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer', fontSize: 'var(--fs-body)' }}>
+                <Repeat size="1em" aria-hidden /> Retry rooms
+              </button>
+            </div>
+          )}
+          {!loadingRooms && !roomsError && rooms.length === 0 && (
+            <div style={{ padding: 16, color: 'var(--text-muted)', fontSize: 'var(--fs-body)' }}>No chat rooms available yet.</div>
+          )}
           {rooms.map(room => (
             <div
               key={room.id}
@@ -235,7 +275,16 @@ const ChatPage: React.FC = () => {
         {/* Messages */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {loadingMsgs && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center' }}>Loading messages…</div>}
-          {!loadingMsgs && messages.length === 0 && (
+          {messagesError !== null && activeRoom && (
+            <div role="alert" style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)', textAlign: 'center', marginTop: 40 }}>
+              <div><AlertTriangle size="1em" aria-hidden /> {readErrorMessage(messagesError, 'messages')}</div>
+              <button type="button" onClick={() => void loadMessages(activeRoom.id)} disabled={loadingMsgs}
+                style={{ marginTop: 10, padding: '7px 12px', background: 'var(--surface-hover)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer', fontSize: 'var(--fs-body)' }}>
+                <Repeat size="1em" aria-hidden /> Retry messages
+              </button>
+            </div>
+          )}
+          {!loadingMsgs && !messagesError && activeRoom && messages.length === 0 && (
             <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', marginTop: 40 }}>
               No messages yet. Be the first to say something!
             </div>
@@ -291,7 +340,17 @@ const ChatPage: React.FC = () => {
           </div>
         )}
 
-        {!activeRoom && !loadingRooms && (
+        {!activeRoom && !loadingRooms && roomsError !== null && (
+          <div role="alert" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--loss)', padding: 24, textAlign: 'center' }}>
+            Chat rooms could not be loaded. Use Retry rooms to try again.
+          </div>
+        )}
+        {!activeRoom && !loadingRooms && roomsError === null && rooms.length === 0 && (
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)' }}>
+            No chat rooms are available yet.
+          </div>
+        )}
+        {!activeRoom && !loadingRooms && roomsError === null && rooms.length > 0 && (
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)' }}>
             Select a room to start chatting
           </div>

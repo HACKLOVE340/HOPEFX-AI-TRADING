@@ -16,7 +16,9 @@ import { BarChart3, Bot, LineChart } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
 import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
 import { useLiveBoard } from '../hub/spatial/liveBoard';
-import { api } from '../hooks/useApi';
+import { api, backtestApi } from '../hooks/useApi';
+import { extractApiError } from '../lib/utils';
+import { BUILTIN_SYMBOLS } from '../hooks/useTradeableSymbols';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -45,6 +47,7 @@ interface WalkForwardData {
   avg_accuracy: number;
   avg_drawdown: number;
   monte_carlo?: MonteCarloResult;
+  status?: string;
 }
 
 interface MonteCarloResult {
@@ -60,6 +63,34 @@ interface MonteCarloResult {
 // Guarded numeric formatters — backend stats can arrive as NaN/undefined.
 const nf = (v: number | null | undefined, d = 1) => (Number.isFinite(v as number) ? (v as number).toFixed(d) : '—');
 const nInt = (v: number | null | undefined) => (Number.isFinite(v as number) ? (v as number).toLocaleString() : '—');
+
+interface RunOutcome {
+  kind: 'success' | 'refusal' | 'error';
+  message: string;
+  code?: string;
+  remedy: string[];
+}
+
+function parseRunOutcome(error: unknown, fallback: string): RunOutcome {
+  const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  const detail = response?.data?.detail;
+  const objectDetail = detail && typeof detail === 'object' ? detail as Record<string, unknown> : null;
+  const status = response?.status;
+  return {
+    kind: status === 401 || status === 403 || status === 404 || status === 409 || status === 422 || Boolean(objectDetail?.error)
+      ? 'refusal'
+      : 'error',
+    message: typeof detail === 'string'
+      ? detail
+      : typeof objectDetail?.message === 'string'
+        ? objectDetail.message
+        : extractApiError(error, fallback),
+    code: typeof objectDetail?.error === 'string' ? objectDetail.error : undefined,
+    remedy: Array.isArray(objectDetail?.remedy)
+      ? objectDetail.remedy.filter((item): item is string => typeof item === 'string')
+      : [],
+  };
+}
 
 // Resolved per use (canvas-bound series colours — see LineChart.defaultColors).
 const foldColors = (): string[] => [
@@ -162,8 +193,22 @@ const WalkForward: React.FC = () => {
   const [data, setData]            = useState<WalkForwardData | null>(null);
   const [loading, setLoading]      = useState(true);
   const [apiError, setApiError]    = useState<string | null>(null);
+  const [readState, setReadState]  = useState<'loading' | 'result' | 'empty' | 'error' | 'denied' | 'not-found'>('loading');
   const [visibleFolds, setVisible] = useState<Set<number>>(new Set());
   const [inputId, setInputId]      = useState('');
+  const tradeable = { symbols: BUILTIN_SYMBOLS, failed: false };
+  const [strategies, setStrategies] = useState<string[]>([]);
+  const [strategiesLoading, setStrategiesLoading] = useState(true);
+  const [strategiesError, setStrategiesError] = useState<string | null>(null);
+  const [strategy, setStrategy] = useState('');
+  const [symbol, setSymbol] = useState('XAUUSD');
+  const [capital, setCapital] = useState('10000');
+  const [dataFrequency, setDataFrequency] = useState('1d');
+  const [nSplits, setNSplits] = useState('5');
+  const [trainRatio, setTrainRatio] = useState('0.7');
+  const [purgeDays, setPurgeDays] = useState('5');
+  const [runOutcome, setRunOutcome] = useState<RunOutcome | null>(null);
+  const [running, setRunning] = useState(false);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -174,6 +219,7 @@ const WalkForward: React.FC = () => {
   const load = useCallback(async (id?: string) => {
     setLoading(true);
     setApiError(null);
+    setReadState('loading');
     try {
       const endpoint = id
         ? `/backtesting/walk-forward/${id}`
@@ -182,13 +228,19 @@ const WalkForward: React.FC = () => {
       if (!mountedRef.current) return;
       setData(res.data);
       setVisible(new Set((res.data.folds ?? []).map((f: FoldResult) => f.fold)));
+      setReadState((res.data.folds ?? []).length === 0 ? 'empty' : 'result');
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 404) {
         setApiError('No walk-forward results yet. Run a backtest first via the Backtesting page.');
+        setReadState('not-found');
+      } else if (status === 401 || status === 403) {
+        setApiError('Walk-forward results are not available for this account or plan.');
+        setReadState('denied');
       } else {
         setApiError('Failed to load walk-forward results. Check your connection.');
+        setReadState('error');
       }
       setData(null);
     } finally {
@@ -197,6 +249,99 @@ const WalkForward: React.FC = () => {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const loadStrategies = useCallback(async () => {
+    setStrategiesLoading(true);
+    setStrategiesError(null);
+    try {
+      const res = await backtestApi.strategies();
+      const available = Array.isArray(res.data?.strategies) ? res.data.strategies.filter((item: unknown): item is string => typeof item === 'string') : [];
+      setStrategies(available);
+      setStrategy((current) => available.includes(current) ? current : (available[0] ?? ''));
+    } catch (err) {
+      setStrategiesError(extractApiError(err, 'The strategy registry could not be read.'));
+      setStrategies([]);
+    } finally {
+      if (mountedRef.current) setStrategiesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadStrategies(); }, [loadStrategies]);
+  const pollRun = useCallback(async (runId: string) => {
+    setReadState('loading');
+    setLoading(true);
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      try {
+        const res = await api.get(`/backtesting/walk-forward/${encodeURIComponent(runId)}`);
+        if (!mountedRef.current) return;
+        const next = res.data as WalkForwardData;
+        if (next.status === 'running' || next.status === 'queued') {
+          await new Promise((resolve) => window.setTimeout(resolve, 700));
+          continue;
+        }
+        if (next.status === 'refused') {
+          setRunOutcome({ kind: 'refusal', message: 'The server refused this walk-forward run.', remedy: [] });
+          setReadState('empty');
+          setLoading(false);
+          return;
+        }
+        if (next.status === 'failed' || next.status === 'error') {
+          setRunOutcome({ kind: 'error', message: 'The walk-forward engine failed before producing a result.', remedy: [] });
+          setReadState('error');
+          setLoading(false);
+          return;
+        }
+        setApiError(null);
+        setData(next);
+        setVisible(new Set((next.folds ?? []).map((f) => f.fold)));
+        setReadState((next.folds ?? []).length === 0 ? 'empty' : 'result');
+        setRunOutcome({ kind: 'success', message: 'Walk-forward run completed and the result is shown below.', remedy: [] });
+        setLoading(false);
+        return;
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setRunOutcome(parseRunOutcome(err, 'The run was accepted, but its result could not be read.'));
+        setApiError('The run was accepted, but its result could not be read.');
+        setReadState('error');
+        setLoading(false);
+        return;
+      }
+    }
+    if (mountedRef.current) {
+      setRunOutcome({ kind: 'error', message: 'The run is still pending. Retry the result read when the engine is available.', remedy: [] });
+      setApiError('The walk-forward run did not finish within the wait window.');
+      setReadState('error');
+      setLoading(false);
+    }
+  }, []);
+
+  const run = async () => {
+    if (!strategy || !symbol) {
+      setRunOutcome({ kind: 'refusal', message: 'Choose a registered strategy and traded symbol before running.', remedy: [] });
+      return;
+    }
+    setRunning(true);
+    setRunOutcome(null);
+    try {
+      const res = await api.post('/backtesting/walk-forward/run', {
+        strategy,
+        symbol,
+        initial_capital: Number(capital),
+        data_frequency: dataFrequency,
+        n_splits: Number(nSplits),
+        train_ratio: Number(trainRatio),
+        purge_days: Number(purgeDays),
+      });
+      const runId = typeof res.data?.run_id === 'string' ? res.data.run_id : '';
+      if (!runId) throw new Error('The server accepted the request without returning a run id.');
+      setRunOutcome({ kind: 'success', message: `Run ${runId} accepted. Waiting for fold results…`, remedy: [] });
+      await pollRun(runId);
+    } catch (err) {
+      if (mountedRef.current) setRunOutcome(parseRunOutcome(err, 'The walk-forward run could not be started.'));
+    } finally {
+      if (mountedRef.current) setRunning(false);
+    }
+  };
 
   const toggleFold = (fold: number) => {
     setVisible((prev) => {
@@ -216,6 +361,42 @@ const WalkForward: React.FC = () => {
     width: 'wide' as const,
     subtitle: 'Out-of-sample validation across rolling folds',
   };
+
+  const runPanel = (
+    <div style={s.runCard}>
+      <div style={{ ...s.cardTitle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <span>Run walk-forward validation</span>
+        <div style={s.searchRow}>
+          <input aria-label="Run ID" style={s.searchInput} placeholder="Run ID…" value={inputId} onChange={(e) => setInputId(e.target.value)} />
+          <button style={s.btn} onClick={() => load(inputId || undefined)}>Load</button>
+        </div>
+      </div>
+      <div style={s.runGrid}>
+        <label><span style={s.label}>Strategy</span><select aria-label="Walk-forward strategy" style={s.control} value={strategy} onChange={(e) => setStrategy(e.target.value)} disabled={strategiesLoading || strategies.length === 0}>
+          {strategies.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select></label>
+        <label><span style={s.label}>Symbol</span><select aria-label="Walk-forward symbol" style={s.control} value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+          {tradeable.symbols.map((item) => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}
+        </select></label>
+        <label><span style={s.label}>Capital</span><input aria-label="Initial capital" style={s.control} type="number" min="1" value={capital} onChange={(e) => setCapital(e.target.value)} /></label>
+        <label><span style={s.label}>Data frequency</span><select aria-label="Data frequency" style={s.control} value={dataFrequency} onChange={(e) => setDataFrequency(e.target.value)}><option value="1d">1d</option><option value="1h">1h</option><option value="15m">15m</option></select></label>
+        <label><span style={s.label}>Folds</span><input aria-label="Number of folds" style={s.control} type="number" min="2" max="20" value={nSplits} onChange={(e) => setNSplits(e.target.value)} /></label>
+        <label><span style={s.label}>Train ratio</span><input aria-label="Train ratio" style={s.control} type="number" min="0.01" max="0.99" step="0.05" value={trainRatio} onChange={(e) => setTrainRatio(e.target.value)} /></label>
+        <label><span style={s.label}>Purge days</span><input aria-label="Purge days" style={s.control} type="number" min="0" max="90" value={purgeDays} onChange={(e) => setPurgeDays(e.target.value)} /></label>
+      </div>
+      {strategiesError && <div style={s.inlineError}>{strategiesError} <button style={s.linkButton} onClick={() => void loadStrategies()}>Retry strategy registry</button></div>}
+      {tradeable.failed && <div style={s.inlineNotice}>The symbol catalogue could not be read; showing the hook’s documented fallback universe.</div>}
+      <button style={{ ...s.runBtn, opacity: running || strategiesLoading || !strategy ? 0.6 : 1 }} disabled={running || strategiesLoading || !strategy} onClick={() => void run()}>
+        {running ? 'Running walk-forward…' : runOutcome?.kind === 'error' ? 'Retry walk-forward run' : 'Run walk-forward'}
+      </button>
+      {runOutcome && <div style={{ ...s.outcome, borderColor: runOutcome.kind === 'success' ? 'var(--gain)' : runOutcome.kind === 'refusal' ? 'var(--warn)' : 'var(--loss)', color: runOutcome.kind === 'success' ? 'var(--gain)' : runOutcome.kind === 'refusal' ? 'var(--warn)' : 'var(--loss)' }}>
+        <strong>{runOutcome.kind === 'success' ? 'Run accepted/result' : runOutcome.kind === 'refusal' ? 'Run refused' : 'Run error'}</strong>
+        <div>{runOutcome.message}</div>
+        {runOutcome.code && <div style={{ fontSize: 'var(--fs-micro)' }}>Code: {runOutcome.code}</div>}
+        {runOutcome.remedy.length > 0 && <ul style={{ margin: '6px 0 0 18px' }}>{runOutcome.remedy.map((item) => <li key={item}>{item}</li>)}</ul>}
+      </div>}
+    </div>
+  );
 
   /*
    * One shell, outliving the branches.
@@ -247,6 +428,7 @@ const WalkForward: React.FC = () => {
   if (loading) {
     return (
       <PageShell reads={false} {...shell}>
+        {runPanel}
         <div style={s.loading}>Loading walk-forward results…</div>
       </PageShell>
     );
@@ -256,22 +438,36 @@ const WalkForward: React.FC = () => {
     return (
       <PageShell reads={false} {...shell}>
         <div style={{ marginBottom: 16 }}><PayloadWorkspace config={board} testId="walk-forward-workspace" height={190} /></div>
+        {runPanel}
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}><BarChart3 size="1em" aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 8 }}>
-            {apiError ?? 'No walk-forward data available.'}
+            {readState === 'denied' ? 'Walk-forward access denied.' : apiError ?? 'No walk-forward data available.'}
           </div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
             Go to the Backtesting page and run a walk-forward analysis to see results here.
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
-            <button onClick={() => load()} style={{ background: 'var(--link)', border: 'none', color: 'var(--accent-ink)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
+            <button onClick={() => void load()} style={{ background: 'var(--link)', border: 'none', color: 'var(--accent-ink)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               ↻ Retry
             </button>
             <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               <BarChart3 size="1em" aria-hidden /> Go to Backtesting
             </button>
           </div>
+        </div>
+      </PageShell>
+    );
+  }
+
+  if (readState === 'empty') {
+    return (
+      <PageShell reads={false} {...shell}>
+        <div style={{ marginBottom: 16 }}><PayloadWorkspace config={board} testId="walk-forward-workspace" height={190} /></div>
+        {runPanel}
+        <div style={s.emptyCard}>
+          <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)' }}>Walk-forward completed without fold results.</div>
+          <div style={{ color: 'var(--text-muted)', marginTop: 6 }}>The server returned a successful empty result; no chart or metrics are being fabricated.</div>
         </div>
       </PageShell>
     );
@@ -300,19 +496,11 @@ const WalkForward: React.FC = () => {
           >
             <Bot size="1em" aria-hidden /> Generate Strategy
           </button>
-          <div style={s.searchRow}>
-            <input aria-label="Run ID"
-              style={s.searchInput}
-              placeholder="Run ID…"
-              value={inputId}
-              onChange={(e) => setInputId(e.target.value)}
-            />
-            <button style={s.btn} onClick={() => load(inputId || undefined)}>Load</button>
-          </div>
         </div>
       )}
     >
       <div style={{ marginBottom: 16 }}><PayloadWorkspace config={board} testId="walk-forward-workspace" height={210} /></div>
+      {runPanel}
       {/* Summary metrics */}
       <div style={s.metricsRow}>
         <MetricCard label="Avg Sharpe"    value={(data.avg_sharpe   ?? 0).toFixed(2)}   color={tokenColor('--link')} />
@@ -433,6 +621,16 @@ const s: Record<string, React.CSSProperties> = {
   // and nothing had read them since that migration. They were counted as size
   // and colour debt with nothing to convert.
   loading: { color: 'var(--text-dim)', padding: 48, textAlign: 'center' },
+  runCard: { background: 'var(--raised)', borderRadius: 12, padding: 20, border: '1px solid var(--border-strong)', marginBottom: 24 },
+  runGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 14 },
+  label: { display: 'block', color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginBottom: 5 },
+  control: { width: '100%', boxSizing: 'border-box', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 7, color: 'var(--text)', padding: '8px 10px', fontSize: 'var(--fs-body)' },
+  runBtn: { background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', padding: '9px 16px', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' },
+  outcome: { marginTop: 12, border: '1px solid', borderRadius: 8, padding: '9px 12px', fontSize: 'var(--fs-body)' },
+  inlineError: { color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 10 },
+  inlineNotice: { color: 'var(--warn)', fontSize: 'var(--fs-micro)', marginBottom: 10 },
+  linkButton: { background: 'transparent', border: 'none', color: 'var(--link)', cursor: 'pointer', font: 'inherit', padding: 0, textDecoration: 'underline' },
+  emptyCard: { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 24, marginBottom: 24 },
   searchRow: { display: 'flex', gap: 8 },
   searchInput: {
     background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8,

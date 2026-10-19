@@ -37,6 +37,25 @@ interface Alert {
 
 type AttackFeedStatus = 'active' | 'unwired' | 'unknown';
 type AttackFeed = { log: AttackLog; total: number | null; status: AttackFeedStatus };
+type SecuritySourceKey = 'attacks' | 'lockdown' | 'blocked' | 'alerts';
+type SecuritySourceState = { loading: boolean; loaded: boolean; error: string | null };
+const initialSecuritySourceStates: Record<SecuritySourceKey, SecuritySourceState> = {
+  attacks: { loading: true, loaded: false, error: null },
+  lockdown: { loading: true, loaded: false, error: null },
+  blocked: { loading: true, loaded: false, error: null },
+  alerts: { loading: true, loaded: false, error: null },
+};
+
+const SecuritySourceNotice: React.FC<{ label: string; state: SecuritySourceState; onRetry: () => void }> = ({ label, state, onRetry }) => {
+  if (state.loading && !state.loaded) return <div role="status" style={{ color: 'var(--text-muted)', padding: 16 }}>Loading {label.toLowerCase()}…</div>;
+  if (!state.error) return null;
+  return (
+    <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 7, color: 'var(--loss)' }}>
+      <span>{label} unavailable: {state.error}</span>
+      <button onClick={onRetry} style={{ padding: '4px 10px', background: 'transparent', border: '1px solid var(--loss)', borderRadius: 5, color: 'var(--loss)', cursor: 'pointer', fontWeight: 700 }}>Retry {label}</button>
+    </div>
+  );
+};
 
 // ── API helpers ───────────────────────────────────────────────────────────────
 
@@ -90,14 +109,10 @@ async function fetchBlockedIPs(): Promise<string[]> {
 }
 
 async function fetchAlerts(): Promise<Alert[]> {
-  try {
-    const { data } = await api.get<Alert[] | { alerts?: Alert[] }>('/security/alerts');
-    if (!data) return [];
-    if (Array.isArray(data)) return data;
-    return (data as { alerts?: Alert[] }).alerts ?? [];
-  } catch {
-    return [];
-  }
+  const { data } = await api.get<Alert[] | { alerts?: Alert[] }>('/security/alerts');
+  if (!data) return [];
+  if (Array.isArray(data)) return data;
+  return (data as { alerts?: Alert[] }).alerts ?? [];
 }
 
 async function clearLockdown(): Promise<void> {
@@ -115,7 +130,8 @@ const SecurityDashboard: React.FC = () => {
   const [blockedIPs, setBlockedIPs] = useState<string[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [sourceStates, setSourceStates] = useState(initialSecuritySourceStates);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [clearingLockdown, setClearingLockdown] = useState(false);
   const [togglingLockdown, setTogglingLockdown] = useState(false);
   const [unblockingIp, setUnblockingIp]         = useState<string | null>(null);
@@ -127,31 +143,29 @@ const SecurityDashboard: React.FC = () => {
     return () => { mountedRef.current = false; };
   }, []);
 
-  const loadAll = useCallback(async () => {
+  const readSource = useCallback(async <T,>(key: SecuritySourceKey, request: () => Promise<T>, onSuccess: (value: T) => void) => {
+    setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: true, error: null } }));
     try {
-      const [a, l, b, al] = await Promise.all([
-        fetchAttacks(),
-        fetchLockdown(),
-        fetchBlockedIPs(),
-        fetchAlerts(),
-      ]);
+      const value = await request();
       if (!mountedRef.current) return;
-      setAttacks(a.log);
-      setAttackFeedStatus(a.status);
-      setAttackTotal(a.total);
-      setLockdown(l);
-      setBlockedIPs(b);
-      setAlerts(al);
-      setError(null);
+      onSuccess(value);
+      setSourceStates((current) => ({ ...current, [key]: { loading: false, loaded: true, error: null } }));
     } catch (err) {
       if (!mountedRef.current) return;
-      // Keep the retry promise, but lead with what the server actually said
-      // rather than replacing it (F189).
-      setError(`${extractApiError(err, 'Failed to load security data')} — retrying in 15 s.`);
-    } finally {
-      if (mountedRef.current) setLoading(false);
+      setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: false, loaded: true, error: extractApiError(err, 'request failed') } }));
     }
   }, []);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    await Promise.all([
+      readSource('attacks', fetchAttacks, (value) => { setAttacks(value.log); setAttackFeedStatus(value.status); setAttackTotal(value.total); }),
+      readSource('lockdown', fetchLockdown, setLockdown),
+      readSource('blocked', fetchBlockedIPs, setBlockedIPs),
+      readSource('alerts', fetchAlerts, setAlerts),
+    ]);
+    if (mountedRef.current) setLoading(false);
+  }, [readSource]);
 
   useEffect(() => {
     loadAll();
@@ -164,8 +178,9 @@ const SecurityDashboard: React.FC = () => {
     try {
       await clearLockdown();
       setLockdown({ lockdown_active: false });
-    } catch {
-      setError('Failed to clear lockdown');
+      setActionMessage('Lockdown cleared successfully.');
+    } catch (err) {
+      setActionMessage(`Clear lockdown refused or failed: ${extractApiError(err, 'request failed')}`);
     } finally {
       setClearingLockdown(false);
     }
@@ -177,8 +192,9 @@ const SecurityDashboard: React.FC = () => {
       const { adminApi } = await import('../hooks/useApi');
       await adminApi.lockdown(!lockdown.lockdown_active);
       setLockdown({ lockdown_active: !lockdown.lockdown_active });
-    } catch {
-      setError('Failed to toggle lockdown');
+      setActionMessage(`Lockdown ${lockdown.lockdown_active ? 'disabled' : 'enabled'} successfully.`);
+    } catch (err) {
+      setActionMessage(`Lockdown change refused or failed: ${extractApiError(err, 'request failed')}`);
     } finally {
       setTogglingLockdown(false);
     }
@@ -191,8 +207,11 @@ const SecurityDashboard: React.FC = () => {
       const { adminApi } = await import('../hooks/useApi');
       await adminApi.unblockIp(ip);
       setBlockedIPs(prev => prev.filter(b => b !== ip));
-    } catch {
-      setUnblockErr(`Failed to unblock ${ip}`);
+      setActionMessage(`${ip} unblocked successfully.`);
+    } catch (err) {
+      const message = `Unblock ${ip} refused or failed: ${extractApiError(err, 'request failed')}`;
+      setUnblockErr(message);
+      setActionMessage(message);
     } finally {
       setUnblockingIp(null);
     }
@@ -201,8 +220,8 @@ const SecurityDashboard: React.FC = () => {
   // Derived stats
   const observedAttackIPs = Object.keys(attacks).length;
   const highSeverity = Object.values(attacks).filter(a => a.severity >= 0.7).length;
-  const attackCountKnown = !error && attackFeedStatus === 'active' && attackTotal !== null;
-  const attackCountDetail = error ? 'Data unavailable'
+  const attackCountKnown = !sourceStates.attacks.error && sourceStates.attacks.loaded && attackFeedStatus === 'active' && attackTotal !== null;
+  const attackCountDetail = sourceStates.attacks.error ? 'Data unavailable'
     : attackFeedStatus === 'unwired' ? 'Feed not connected'
     : !attackCountKnown ? 'Count unavailable'
     : highSeverity > 0 ? `${highSeverity} high severity` : undefined;
@@ -253,7 +272,7 @@ const SecurityDashboard: React.FC = () => {
 
       {/* Lockdown banner + toggle */}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        {lockdown.lockdown_active && (
+        {sourceStates.lockdown.loaded && !sourceStates.lockdown.error && lockdown.lockdown_active && (
           <div style={{ ...lockdownBannerStyle, flex: 1 }}>
             <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)'}}>
               <AlertTriangle size="1em" aria-hidden /> FULL LOCKDOWN ACTIVE — Trading paused, IPs blocked
@@ -265,7 +284,7 @@ const SecurityDashboard: React.FC = () => {
         )}
         <button
           onClick={handleToggleLockdown}
-          disabled={togglingLockdown}
+          disabled={togglingLockdown || !sourceStates.lockdown.loaded || Boolean(sourceStates.lockdown.error)}
           style={{
             background: lockdown.lockdown_active ? 'var(--gain)' : 'var(--loss)',
             border: `1px solid ${lockdown.lockdown_active ? 'rgb(var(--gain-rgb) / .12)' : 'var(--loss)'}`,
@@ -279,9 +298,7 @@ const SecurityDashboard: React.FC = () => {
       </div>
 
       {/* Error banner */}
-      {error && (
-        <div style={errorBannerStyle}>{error}</div>
-      )}
+      {actionMessage && <div role="status" style={errorBannerStyle}>{actionMessage}</div>}
 
       {/* KPI strip
           When the fetch failed these counters hold their initial values, which
@@ -300,24 +317,24 @@ const SecurityDashboard: React.FC = () => {
         />
         <MetricCard
           label="Lockdown"
-          value={error ? '—' : lockdown.lockdown_active ? 'ACTIVE' : 'Clear'}
-          delta={error ? 'Status unknown' : lockdown.lockdown_active ? 'Trading paused' : 'All systems go'}
-          deltaPositive={!error && !lockdown.lockdown_active}
+          value={!sourceStates.lockdown.loaded || sourceStates.lockdown.error ? '—' : lockdown.lockdown_active ? 'ACTIVE' : 'Clear'}
+          delta={sourceStates.lockdown.error ? 'Data unavailable' : !sourceStates.lockdown.loaded ? 'Status pending' : lockdown.lockdown_active ? 'Trading paused' : 'All systems go'}
+          deltaPositive={sourceStates.lockdown.loaded && !sourceStates.lockdown.error && !lockdown.lockdown_active}
           icon={<Lock size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
           label="Blocked IPs"
-          value={error ? '—' : blockedIPs.length}
-          delta={error ? 'Data unavailable' : undefined}
+          value={!sourceStates.blocked.loaded || sourceStates.blocked.error ? '—' : blockedIPs.length}
+          delta={sourceStates.blocked.error ? 'Data unavailable' : undefined}
           icon={<Ban size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
           label="Critical Alerts"
-          value={error ? '—' : alerts.length}
-          delta={error ? 'Data unavailable' : alerts.length > 0 ? 'Requires review' : undefined}
-          deltaPositive={!error && alerts.length === 0}
+          value={!sourceStates.alerts.loaded || sourceStates.alerts.error ? '—' : alerts.length}
+          delta={sourceStates.alerts.error ? 'Data unavailable' : alerts.length > 0 ? 'Requires review' : undefined}
+          deltaPositive={sourceStates.alerts.loaded && !sourceStates.alerts.error && alerts.length === 0}
           icon={<Siren size={18} aria-hidden />}
           loading={loading}
         />
@@ -337,7 +354,8 @@ const SecurityDashboard: React.FC = () => {
       {/* Main grid: map + fix queue */}
       <div style={mainGridStyle}>
         <div style={{ gridColumn: 'span 2' }}>
-          <GlobalAttackMap attacks={attacks} loading={loading} height={400} />
+          <SecuritySourceNotice label="Attack feed" state={sourceStates.attacks} onRetry={() => void loadAll()} />
+          {sourceStates.attacks.loaded && !sourceStates.attacks.error && <GlobalAttackMap attacks={attacks} loading={sourceStates.attacks.loading} height={400} />}
         </div>
         <div style={{ gridColumn: 'span 2' }}>
           <FixApprovalQueue />
@@ -350,16 +368,17 @@ const SecurityDashboard: React.FC = () => {
         <div style={panelStyle}>
           <div style={panelHeaderStyle}>
             <span style={panelTitleStyle}>Blocked IPs</span>
-            <span style={panelCountStyle}>{blockedIPs.length}</span>
+            <span style={panelCountStyle}>{sourceStates.blocked.loaded && !sourceStates.blocked.error ? blockedIPs.length : '—'}</span>
           </div>
+          <SecuritySourceNotice label="Blocked addresses" state={sourceStates.blocked} onRetry={() => void loadAll()} />
           {unblockErr && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '6px 10px', margin: '0 0 8px' }}>
               {unblockErr}
             </div>
           )}
-          {blockedIPs.length === 0 ? (
+          {sourceStates.blocked.loaded && !sourceStates.blocked.error && blockedIPs.length === 0 ? (
             <div style={emptyStyle}>No IPs currently blocked</div>
-          ) : (
+          ) : sourceStates.blocked.loaded && !sourceStates.blocked.error ? (
             <div style={ipListStyle}>
               {blockedIPs.map(ip => (
                 <div key={ip} style={{ ...ipRowStyle, justifyContent: 'space-between' }}>
@@ -381,18 +400,19 @@ const SecurityDashboard: React.FC = () => {
                 </div>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Critical alerts */}
         <div style={panelStyle}>
           <div style={panelHeaderStyle}>
             <span style={panelTitleStyle}>Critical Alerts</span>
-            <span style={panelCountStyle}>{alerts.length}</span>
+            <span style={panelCountStyle}>{sourceStates.alerts.loaded && !sourceStates.alerts.error ? alerts.length : '—'}</span>
           </div>
-          {alerts.length === 0 ? (
+          <SecuritySourceNotice label="Critical alerts" state={sourceStates.alerts} onRetry={() => void loadAll()} />
+          {sourceStates.alerts.loaded && !sourceStates.alerts.error && alerts.length === 0 ? (
             <div style={emptyStyle}>No critical alerts</div>
-          ) : (
+          ) : sourceStates.alerts.loaded && !sourceStates.alerts.error ? (
             <div style={ipListStyle}>
               {alerts.slice(0, 20).map((alert, i) => (
                 <div key={i} style={alertRowStyle}>
@@ -407,7 +427,7 @@ const SecurityDashboard: React.FC = () => {
                 </div>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </PageShell>

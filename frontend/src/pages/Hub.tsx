@@ -18,8 +18,9 @@
  * cannot be added to the app while being invisible in it.
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { PageShell } from '../components/system/PageShell';
 import { Surface, SurfaceBody } from '../components/system/Surface';
@@ -98,6 +99,232 @@ function toCards(items: ReturnType<typeof itemsInHub>): SubPage[] {
   }));
 }
 
+type AccountProfile = {
+  username?: string | null;
+  display_name?: string | null;
+  verified?: boolean | null;
+};
+
+type AccountSession = {
+  session_id?: string | null;
+  ip_address?: string | null;
+  device_info?: string | null;
+  last_seen_at?: string | null;
+  is_current?: boolean | null;
+};
+
+type AccountSessionsResponse = { sessions?: AccountSession[] } | AccountSession[];
+type AccountTwoFactor = { enabled?: boolean | null; backup_codes_remaining?: number | null };
+type AccountSubscription = {
+  tier?: string | null;
+  plan?: string | null;
+  status?: string | null;
+  auto_renew?: boolean | null;
+  end_date?: string | null;
+};
+type AccountUnread = number | { count?: number; unread_count?: number };
+
+type AccountQuery<T> = {
+  data: T | undefined;
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  refetch: () => Promise<unknown>;
+};
+
+type AccountAction = {
+  kind: 'idle' | 'pending' | 'success' | 'refused' | 'error';
+  message: string;
+  key?: string;
+};
+
+function errorStatus(error: unknown): number | undefined {
+  const response = (error as { response?: { status?: number } } | null)?.response;
+  return response?.status;
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  const response = (error as { response?: { data?: { detail?: string } } } | null)?.response;
+  return response?.data?.detail || (error instanceof Error ? error.message : fallback);
+}
+
+function accountSessions(data: AccountSessionsResponse | undefined): AccountSession[] | undefined {
+  if (Array.isArray(data)) return data;
+  return data?.sessions;
+}
+
+function unreadCount(data: AccountUnread | undefined): number | undefined {
+  if (typeof data === 'number') return data;
+  if (data && typeof data === 'object') return data.unread_count ?? data.count;
+  return undefined;
+}
+
+function isEmptyObject(value: unknown): boolean {
+  return value == null || (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
+}
+
+function AccountReadCard<T>({
+  label,
+  endpoint,
+  query,
+  empty,
+  children,
+}: {
+  label: string;
+  endpoint: string;
+  query: AccountQuery<T>;
+  empty: (data: T | undefined) => boolean;
+  children: React.ReactNode;
+}) {
+  const status = errorStatus(query.error);
+  const refused = status === 401 || status === 403;
+  const notFound = status === 404;
+  return (
+    <article style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, background: 'var(--surface)', minWidth: 0 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline', marginBottom: 8 }}>
+        <strong style={{ color: 'var(--text-strong)' }}>{label}</strong>
+        <code style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>{endpoint}</code>
+      </div>
+      {query.isPending && <p role="status" style={{ color: 'var(--text-muted)', margin: 0 }}>Loading {label.toLowerCase()}…</p>}
+      {query.isError && (
+        <div role="alert" style={{ color: refused || notFound ? 'var(--warn)' : 'var(--loss)' }}>
+          <p style={{ margin: '0 0 8px' }}>
+            {refused ? `${label} access was denied.` : notFound ? `${label} was not found.` : `${label} could not be read: ${errorMessage(query.error, 'request failed')}`}
+          </p>
+          <button type="button" onClick={() => void query.refetch()} style={accountButton}>
+            Retry {label}
+          </button>
+        </div>
+      )}
+      {!query.isPending && !query.isError && empty(query.data) && (
+        <p style={{ color: 'var(--text-muted)', margin: 0 }}>No {label.toLowerCase()} data was returned. This is an empty result, not a failed read.</p>
+      )}
+      {!query.isPending && !query.isError && !empty(query.data) && children}
+    </article>
+  );
+}
+
+const accountButton: React.CSSProperties = {
+  border: '1px solid var(--border-strong)', borderRadius: 6, background: 'transparent',
+  color: 'var(--text-strong)', padding: '5px 9px', cursor: 'pointer', fontSize: 'var(--fs-label)',
+};
+
+/**
+ * The account hub owns these reads rather than presenting another directory.
+ * Each source keeps its own loading, empty, denied/not-found, and retry state;
+ * mutations stay on this page and report success/refusal/error explicitly.
+ */
+function AccountWorkspace() {
+  const queryClient = useQueryClient();
+  const [action, setAction] = useState<AccountAction>({ kind: 'idle', message: '' });
+  const profile = useQuery<AccountProfile>({ queryKey: ['account-hub', 'profile'], queryFn: async () => (await api.get<AccountProfile>('/profiles/me')).data, retry: false });
+  const sessions = useQuery<AccountSessionsResponse>({ queryKey: ['account-hub', 'sessions'], queryFn: async () => (await api.get<AccountSessionsResponse>('/auth/sessions')).data, retry: false });
+  const twoFactor = useQuery<AccountTwoFactor>({ queryKey: ['account-hub', 'two-factor'], queryFn: async () => (await api.get<AccountTwoFactor>('/2fa/status')).data, retry: false });
+  const subscription = useQuery<AccountSubscription>({ queryKey: ['account-hub', 'subscription'], queryFn: async () => (await api.get<AccountSubscription>('/billing/subscription')).data, retry: false });
+  const notifications = useQuery<AccountUnread>({ queryKey: ['account-hub', 'notifications'], queryFn: async () => (await api.get<AccountUnread>('/notifications/unread-count')).data, retry: false });
+  const sessionRows = accountSessions(sessions.data);
+  const unread = unreadCount(notifications.data);
+
+  const retryAll = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['account-hub'] });
+  }, [queryClient]);
+
+  const runAction = useCallback(async (key: string, operation: () => Promise<unknown>, success: string) => {
+    setAction({ kind: 'pending', message: 'Working…', key });
+    try {
+      await operation();
+      setAction({ kind: 'success', message: success, key });
+    } catch (error: unknown) {
+      const status = errorStatus(error);
+      setAction({
+        kind: status === 401 || status === 403 ? 'refused' : 'error',
+        message: status === 401 || status === 403 ? 'The server refused that account action.' : errorMessage(error, 'The account action failed. Retry when ready.'),
+        key,
+      });
+    }
+  }, []);
+
+  const revokeSession = useCallback((session: AccountSession) => {
+    const id = session.session_id;
+    if (!id) {
+      setAction({ kind: 'refused', message: 'This session has no server id, so it cannot be revoked safely.', key: 'session' });
+      return;
+    }
+    if (session.is_current) {
+      setAction({ kind: 'refused', message: 'The current session stays active here; use sign out from the account menu instead.', key: `session:${id}` });
+      return;
+    }
+    void runAction(`session:${id}`, async () => {
+      await api.delete(`/auth/sessions/${encodeURIComponent(id)}`);
+      await queryClient.invalidateQueries({ queryKey: ['account-hub', 'sessions'] });
+    }, 'Session revoked.');
+  }, [queryClient, runAction]);
+
+  const markAllRead = useCallback(() => {
+    if (!unread) {
+      setAction({ kind: 'refused', message: 'There are no unread notifications to mark as read.', key: 'notifications' });
+      return;
+    }
+    void runAction('notifications', async () => {
+      await api.post('/notifications/mark-all-read');
+      await queryClient.invalidateQueries({ queryKey: ['account-hub', 'notifications'] });
+    }, 'All notifications were marked as read.');
+  }, [queryClient, runAction, unread]);
+
+  return (
+    <section aria-label="Account and security workspace" data-testid="account-workspace" style={{ marginBottom: 18 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <div>
+          <h2 style={{ margin: 0, color: 'var(--text-strong)', fontSize: 'var(--fs-title)' }}>Account and security</h2>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>Live identity, access, subscription, and notification summaries owned by this page.</p>
+        </div>
+        <button type="button" onClick={() => void retryAll()} style={accountButton}>Re-read account</button>
+      </div>
+      {action.kind !== 'idle' && (
+        <p role={action.kind === 'error' || action.kind === 'refused' ? 'alert' : 'status'} style={{ color: action.kind === 'success' ? 'var(--gain)' : action.kind === 'pending' ? 'var(--text-muted)' : action.kind === 'refused' ? 'var(--warn)' : 'var(--loss)', margin: '0 0 10px' }}>
+          {action.message}
+        </p>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10 }}>
+        <AccountReadCard label="Profile" endpoint="/api/profiles/me" query={profile} empty={isEmptyObject}>
+          <p style={{ margin: 0, color: 'var(--text-strong)' }}>{profile.data?.display_name || profile.data?.username || 'Unnamed account'}</p>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>{profile.data?.verified ? 'Verified profile' : 'Profile not verified'}</p>
+          <Link to="/settings?tab=profile" style={{ display: 'inline-block', marginTop: 10, color: 'var(--link)' }}>Open profile settings</Link>
+        </AccountReadCard>
+	        <AccountReadCard label="Two-factor" endpoint="/api/2fa/status" query={twoFactor} empty={isEmptyObject}>
+	          <p style={{ margin: 0, color: twoFactor.data?.enabled === true ? 'var(--gain)' : twoFactor.data?.enabled === false ? 'var(--warn)' : 'var(--text-muted)' }}>{twoFactor.data?.enabled === true ? 'Enabled' : twoFactor.data?.enabled === false ? 'Disabled — password is the only factor' : 'Status not stated'}</p>
+	          <p style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>{typeof twoFactor.data?.backup_codes_remaining === 'number' ? `${twoFactor.data.backup_codes_remaining} backup codes remaining` : 'Backup codes not reported'}</p>
+          <Link to="/2fa-setup" style={{ display: 'inline-block', marginTop: 10, color: 'var(--link)' }}>Manage two-factor</Link>
+        </AccountReadCard>
+        <AccountReadCard label="Subscription" endpoint="/api/billing/subscription" query={subscription} empty={isEmptyObject}>
+          <p style={{ margin: 0, color: 'var(--text-strong)' }}>{subscription.data?.tier || subscription.data?.plan || 'Plan not stated'}</p>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>{subscription.data?.status || 'Status not stated'}{subscription.data?.auto_renew === false ? ' · renewal off' : ''}</p>
+          <Link to="/settings?tab=billing" style={{ display: 'inline-block', marginTop: 10, color: 'var(--link)' }}>Open billing settings</Link>
+        </AccountReadCard>
+	        <AccountReadCard label="Notifications" endpoint="/api/notifications/unread-count" query={notifications} empty={(data) => unreadCount(data) == null || unreadCount(data) === 0}>
+          <p style={{ margin: 0, color: 'var(--text-strong)' }}>{unread} unread notification{unread === 1 ? '' : 's'}</p>
+          <button type="button" onClick={markAllRead} disabled={!unread || (action.kind === 'pending' && action.key === 'notifications')} style={{ ...accountButton, marginTop: 10, opacity: unread ? 1 : 0.6 }}>
+            Mark all as read
+          </button>
+        </AccountReadCard>
+        <AccountReadCard label="Active sessions" endpoint="/api/auth/sessions" query={sessions} empty={(data) => (accountSessions(data)?.length ?? 0) === 0}>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {sessionRows?.map((session, index) => {
+              const id = session.session_id || `row-${index}`;
+              return (
+                <div key={id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', borderTop: index ? '1px solid var(--hairline)' : undefined, paddingTop: index ? 8 : 0 }}>
+                  <span style={{ color: 'var(--text-muted)', minWidth: 0 }}>{session.device_info || session.ip_address || 'Device not named'}{session.is_current ? ' · current' : ''}</span>
+                  <button type="button" onClick={() => revokeSession(session)} disabled={session.is_current || (action.kind === 'pending' && action.key === `session:${session.session_id}`)} style={{ ...accountButton, opacity: session.is_current ? 0.6 : 1 }}>Revoke</button>
+                </div>
+              );
+            })}
+          </div>
+        </AccountReadCard>
+      </div>
+    </section>
+  );
+}
+
 
 const Hub: React.FC = () => {
   const { pathname } = useLocation();
@@ -132,7 +359,7 @@ const Hub: React.FC = () => {
   }, [items, user]);
 
   // Hooks run before any return, so an unknown hub does not change the hook order.
-  const hubBoardSpec = hub ? HUB_BOARDS[hub.id as keyof typeof HUB_BOARDS] : undefined;
+  const hubBoardSpec = hub && hub.id !== 'account' ? HUB_BOARDS[hub.id as keyof typeof HUB_BOARDS] : undefined;
   const hubBoard = useLiveBoard(hubBoardSpec ?? EMPTY_BOARD);
 
   // One read per source, through the same client every page uses, so the board's
@@ -177,6 +404,8 @@ const Hub: React.FC = () => {
       >
         Ask Assistant about this Hub
       </button>
+
+      {hub.id === 'account' && <AccountWorkspace />}
 
       {hubBoardSpec && (
         <section

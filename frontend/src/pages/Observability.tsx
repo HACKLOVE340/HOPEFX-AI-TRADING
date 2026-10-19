@@ -28,12 +28,30 @@ interface Service {
 interface Alert {
   id?: string; severity?: string; message?: string; service?: string; timestamp?: string;
 }
+type SourceKey = 'metrics' | 'services' | 'alerts';
+type SourceState = { loading: boolean; loaded: boolean; error: string | null };
+const initialSourceStates: Record<SourceKey, SourceState> = {
+  metrics: { loading: true, loaded: false, error: null },
+  services: { loading: true, loaded: false, error: null },
+  alerts: { loading: true, loaded: false, error: null },
+};
 
 const SEV_COLOR: Record<string, string> = {
   critical: 'var(--loss)', warning: 'var(--warn)', info: 'var(--link)',
 };
 
 const SEV_FILTERS = ['all', 'critical', 'warning', 'info'] as const;
+
+const SourceNotice: React.FC<{ label: string; state: SourceState; onRetry: () => void }> = ({ label, state, onRetry }) => {
+  if (state.loading && !state.loaded) return <div role="status" style={{ color: 'var(--text-muted)', padding: 12 }}>Loading {label.toLowerCase()}…</div>;
+  if (!state.error) return null;
+  return (
+    <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 7, color: 'var(--loss)' }}>
+      <span>{label} unavailable: {state.error}</span>
+      <button onClick={onRetry} style={{ padding: '4px 10px', background: 'transparent', border: '1px solid var(--loss)', borderRadius: 5, color: 'var(--loss)', cursor: 'pointer', fontWeight: 700 }}>Retry {label}</button>
+    </div>
+  );
+};
 
 function fmtUptime(s?: number): string {
   if (!s || s <= 0) return '—';
@@ -48,31 +66,40 @@ const Observability: React.FC = () => {
   const [services, setServices] = useState<Service[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState('');
+  const [sourceStates, setSourceStates] = useState(initialSourceStates);
+  const [allSourcesFailed, setAllSourcesFailed] = useState(false);
   const [sevFilter, setSevFilter] = useState<(typeof SEV_FILTERS)[number]>('all');
   const [openService, setOpenService] = useState<string | null>(null);
   const [openAlert, setOpenAlert] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
-  const load = useCallback(async () => {
-    setErr('');
-    const [m, s, a] = await Promise.allSettled([
-      observabilityApi.metrics(),
-      observabilityApi.services(),
-      observabilityApi.alerts(),
-    ]);
-    if (!mountedRef.current) return;
-    if (m.status === 'fulfilled') setMetrics(normaliseMetricsPayload(m.value.data));
-    else setMetrics(null);
-    if (s.status === 'fulfilled') setServices(s.value.data?.services ?? []);
-    else setServices([]);
-    if (a.status === 'fulfilled') setAlerts(a.value.data?.alerts ?? []);
-    else setAlerts([]);
-    if (m.status === 'rejected' && s.status === 'rejected' && a.status === 'rejected') {
-      setErr(extractApiError(m.reason, 'Failed to load observability data.'));
+  const readSource = useCallback(async <T,>(key: SourceKey, request: () => Promise<{ data: T }>, onSuccess: (data: T) => void): Promise<boolean> => {
+    setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: true, error: null } }));
+    try {
+      const response = await request();
+      if (!mountedRef.current) return false;
+      onSuccess(response.data);
+      setSourceStates((current) => ({ ...current, [key]: { loading: false, loaded: true, error: null } }));
+      return true;
+    } catch (error) {
+      if (!mountedRef.current) return false;
+      setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: false, loaded: true, error: extractApiError(error, 'request failed') } }));
+      return false;
     }
-    setLoading(false);
   }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const results = await Promise.all([
+      readSource('metrics', observabilityApi.metrics, (data) => setMetrics(normaliseMetricsPayload(data))),
+      readSource('services', observabilityApi.services, (data) => setServices(data?.services ?? [])),
+      readSource('alerts', observabilityApi.alerts, (data) => setAlerts(data?.alerts ?? [])),
+    ]);
+    if (mountedRef.current) {
+      setAllSourcesFailed(results.every((result) => !result));
+      setLoading(false);
+    }
+  }, [readSource]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -144,12 +171,14 @@ const Observability: React.FC = () => {
       </div>
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading telemetry…</div>}
-      {!loading && err && (
-        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
-      )}
-
       {!loading && (
         <>
+          {allSourcesFailed && (
+            <div role="alert" style={{ padding: '10px 12px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>
+              <div>Failed to load observability data.</div>
+              <div style={{ marginTop: 4, fontSize: 'var(--fs-label)' }}>Use the source-specific retry controls below.</div>
+            </div>
+          )}
           {metrics && metrics.availability === 'unavailable' && (
             <div role="status" style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--warn)', borderRadius: 8, color: 'var(--text-dim)', marginBottom: 16 }}>
               Telemetry is unavailable{metrics.unavailable_reason ? `: ${metrics.unavailable_reason.split('_').join(' ')}` : ''}. Values are not shown as zero.
@@ -173,9 +202,10 @@ const Observability: React.FC = () => {
           {/* Services */}
           <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Services</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
-            {services.length === 0 ? (
+            <SourceNotice label="Services" state={sourceStates.services} onRetry={() => void load()} />
+            {sourceStates.services.loaded && !sourceStates.services.error && services.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No service data.</div>
-            ) : (
+            ) : sourceStates.services.loaded && !sourceStates.services.error ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {services.map((s) => {
                   const open = openService === s.name;
@@ -214,17 +244,18 @@ const Observability: React.FC = () => {
                   );
                 })}
               </div>
-            )}
+            ) : null}
           </div>
 
           {/* Alerts */}
           <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Recent Alerts</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
-            {shownAlerts.length === 0 ? (
+            <SourceNotice label="Alerts" state={sourceStates.alerts} onRetry={() => void load()} />
+            {sourceStates.alerts.loaded && !sourceStates.alerts.error && shownAlerts.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>
                 {alerts.length === 0 ? 'No active alerts.' : 'No alerts at this severity.'}
               </div>
-            ) : (
+            ) : sourceStates.alerts.loaded && !sourceStates.alerts.error ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {shownAlerts.map((a, i) => {
                   const id = a.id ?? String(i);
@@ -258,7 +289,7 @@ const Observability: React.FC = () => {
                   );
                 })}
               </div>
-            )}
+            ) : null}
           </div>
         </>
       )}

@@ -22,7 +22,6 @@ import { PageShell } from '../components/system/PageShell';
 import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
 import { useLiveBoard } from '../hub/spatial/liveBoard';
 import { Spinner } from '../components/Spinner';
-import { ErrorBanner } from '../components/ErrorBanner';
 import { AlertTriangle, Check, CircleDot, RadioTower, Search, Settings, Shield, Stethoscope, Tag, Wrench, Zap } from 'lucide-react';
 // ── Maintenance / Broadcast types ─────────────────────────────────────────────
 
@@ -30,6 +29,8 @@ interface MaintenanceStatus {
   maintenance_mode: boolean;
   maintenance_message: string;
 }
+
+type MaintenanceReadState = 'loading' | 'ready' | 'error';
 
 interface BroadcastForm {
   title: string;
@@ -71,6 +72,13 @@ interface AdminAlert {
   created_at: string;
   resolved: boolean;
 }
+type AdminSourceKey = 'overview' | 'audit' | 'alerts';
+type AdminSourceState = { loading: boolean; loaded: boolean; error: string | null };
+const initialAdminSourceStates: Record<AdminSourceKey, AdminSourceState> = {
+  overview: { loading: true, loaded: false, error: null },
+  audit: { loading: true, loaded: false, error: null },
+  alerts: { loading: true, loaded: false, error: null },
+};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -102,6 +110,17 @@ const eventColor = (type: string) => {
   if (t.includes('warn') || t.includes('withdraw')) return 'var(--warn)';
   if (t.includes('trade') || t.includes('signal')) return 'var(--focus)';
   return 'var(--text-muted)';
+};
+
+const AdminSourceNotice: React.FC<{ label: string; state: AdminSourceState; onRetry: () => void }> = ({ label, state, onRetry }) => {
+  if (state.loading && !state.loaded) return <div role="status" style={{ color: 'var(--text-muted)', padding: 16 }}>Loading {label.toLowerCase()}…</div>;
+  if (!state.error) return null;
+  return (
+    <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 14px', color: 'var(--loss)', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 7 }}>
+      <span>{label} unavailable: {state.error}</span>
+      <button onClick={onRetry} style={{ padding: '4px 10px', background: 'transparent', border: '1px solid var(--loss)', borderRadius: 5, color: 'var(--loss)', cursor: 'pointer', fontWeight: 700 }}>Retry {label}</button>
+    </div>
+  );
 };
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -150,18 +169,28 @@ const QuickAction: React.FC<{
 
 const MaintenanceBroadcastPanel: React.FC = () => {
   const [maint, setMaint] = useState<MaintenanceStatus>({ maintenance_mode: false, maintenance_message: '' });
+  const [maintenanceRead, setMaintenanceRead] = useState<MaintenanceReadState>('loading');
   const [broadcast, setBroadcast] = useState<BroadcastForm>({ title: '', body: '', type: 'info' });
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
-  useEffect(() => {
-    api.get<MaintenanceStatus>('/admin/settings/system')
-      .then(r => setMaint({
-        maintenance_mode: Boolean(r.data.maintenance_mode),
-        maintenance_message: String(r.data.maintenance_message ?? ''),
-      }))
-      .catch(() => {/* non-fatal */});
+  const readMaintenance = useCallback(async () => {
+    setMaintenanceRead('loading');
+    try {
+      const response = await api.get<MaintenanceStatus>('/admin/settings/system');
+      setMaint({
+        maintenance_mode: Boolean(response.data.maintenance_mode),
+        maintenance_message: String(response.data.maintenance_message ?? ''),
+      });
+      setMaintenanceRead('ready');
+    } catch {
+      setMaintenanceRead('error');
+    }
   }, []);
+
+  useEffect(() => {
+    void readMaintenance();
+  }, [readMaintenance]);
 
   const flash = (msg: string) => {
     setStatusMsg(msg);
@@ -211,23 +240,27 @@ const MaintenanceBroadcastPanel: React.FC = () => {
   return (
     <div style={{ margin: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
       {/* Maintenance mode */}
-      <div style={{ background: 'var(--raised)', border: `1px solid ${maint.maintenance_mode ? 'var(--warn)' : 'var(--border-strong)'}`, borderRadius: 10, padding: 20 }}>
+      <div style={{ background: 'var(--raised)', border: `1px solid ${maintenanceRead === 'ready' && maint.maintenance_mode ? 'var(--warn)' : 'var(--border-strong)'}`, borderRadius: 10, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div>
             <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Wrench size="1em" aria-hidden /> Maintenance Mode</div>
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>
-              {maint.maintenance_mode
+              {maintenanceRead === 'loading'
+                ? 'Loading current platform state…'
+                : maintenanceRead === 'error'
+                ? 'Current platform state unavailable'
+                : maint.maintenance_mode
                 ? <><AlertTriangle size="1em" aria-hidden /> ACTIVE — users see downtime page</>
                 : 'Platform is live'}
             </div>
           </div>
           <div style={{
             padding: '3px 10px', borderRadius: 20, fontSize: 'var(--fs-label)', fontWeight: 700,
-            background: maint.maintenance_mode ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'color-mix(in srgb, var(--gain) 13%, var(--surface))',
-            color: maint.maintenance_mode ? 'var(--warn)' : 'var(--gain)',
-            border: `1px solid ${maint.maintenance_mode ? 'rgb(var(--warn-rgb) / 0.25)' : 'rgb(var(--gain-rgb) / 0.25)'}`,
+            background: maintenanceRead === 'ready' && maint.maintenance_mode ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'color-mix(in srgb, var(--text-muted) 13%, var(--surface))',
+            color: maintenanceRead === 'ready' && maint.maintenance_mode ? 'var(--warn)' : 'var(--text-muted)',
+            border: `1px solid ${maintenanceRead === 'ready' && maint.maintenance_mode ? 'rgb(var(--warn-rgb) / 0.25)' : 'rgb(var(--border-strong) / 0.5)'}`,
           }}>
-            {maint.maintenance_mode ? 'ON' : 'OFF'}
+            {maintenanceRead === 'ready' ? (maint.maintenance_mode ? 'ON' : 'OFF') : '—'}
           </div>
         </div>
         <div style={{ marginBottom: 12 }}>
@@ -239,7 +272,14 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             placeholder="We're performing scheduled maintenance. Back shortly."
           />
         </div>
-        <button
+        {maintenanceRead === 'loading' && <div role="status" style={{ color: 'var(--text-muted)', marginTop: 10 }}>Reading maintenance state…</div>}
+        {maintenanceRead === 'error' && (
+          <div role="alert" style={{ color: 'var(--loss)', marginTop: 10 }}>
+            Could not read the current maintenance state. Controls are disabled until it is verified.
+            <button type="button" onClick={() => void readMaintenance()} style={{ display: 'block', marginTop: 8, padding: '5px 10px', borderRadius: 5, border: '1px solid var(--loss)', background: 'transparent', color: 'var(--loss)', cursor: 'pointer', fontWeight: 700 }}>Retry maintenance read</button>
+          </div>
+        )}
+        {maintenanceRead === 'ready' && <button
           onClick={toggleMaintenance}
           disabled={saving}
           style={{
@@ -255,7 +295,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           {maint.maintenance_mode
             ? <><Check size="1em" aria-hidden /> Disable Maintenance Mode</>
             : <><Wrench size="1em" aria-hidden /> Enable Maintenance Mode</>}
-        </button>
+        </button>}
       </div>
 
       {/* Broadcast */}
@@ -325,7 +365,7 @@ const AdminPanel: React.FC = () => {
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [alerts, setAlerts] = useState<AdminAlert[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [sourceStates, setSourceStates] = useState(initialAdminSourceStates);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -334,26 +374,27 @@ const AdminPanel: React.FC = () => {
   }, []);
 
   const [readStamp, setReadStamp] = useState({ n: 0, at: '' });
-  const load = useCallback(async () => {
-    setError(null);
+  const readSource = useCallback(async <T,>(key: AdminSourceKey, request: () => Promise<{ data: T }>, onSuccess: (data: T) => void) => {
+    setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: true, error: null } }));
     try {
-      const [ovRes, auditRes, alertsRes] = await Promise.allSettled([
-        api.get<AdminOverview>('/admin/overview'),
-        api.get<{ events: AuditEvent[] }>('/admin/audit-log?limit=8'),
-        api.get<{ alerts: AdminAlert[] }>('/admin/alerts'),
-      ]);
+      const response = await request();
       if (!mountedRef.current) return;
-      if (ovRes.status === 'fulfilled') setOverview(ovRes.value.data);
-      if (auditRes.status === 'fulfilled') setAuditEvents(auditRes.value.data.events ?? []);
-      if (alertsRes.status === 'fulfilled') setAlerts(alertsRes.value.data.alerts ?? []);
-      if (ovRes.status === 'rejected') setError('Failed to load admin overview.');
+      onSuccess(response.data);
+      setSourceStates((current) => ({ ...current, [key]: { loading: false, loaded: true, error: null } }));
     } catch (err: unknown) {
       if (!mountedRef.current) return;
-      setError(extractApiError(err, 'Unknown error'));
-    } finally {
-      if (mountedRef.current) setLoading(false);
+      setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: false, loaded: true, error: extractApiError(err, 'request failed') } }));
     }
   }, []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    await Promise.all([
+      readSource('overview', () => api.get<AdminOverview>('/admin/overview'), setOverview),
+      readSource('audit', () => api.get<{ events: AuditEvent[] }>('/admin/audit-log?limit=8'), (data) => setAuditEvents(data.events ?? [])),
+      readSource('alerts', () => api.get<{ alerts: AdminAlert[] }>('/admin/alerts'), (data) => setAlerts(data.alerts ?? [])),
+    ]);
+    if (mountedRef.current) setLoading(false);
+  }, [readSource]);
 
   useEffect(() => {
     load();
@@ -421,13 +462,12 @@ const AdminPanel: React.FC = () => {
     >
 
       <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="admin-workspace" height={210} /></div>
-      {error && <div style={{ padding: '0 24px 16px' }}><ErrorBanner message={error} /></div>}
-
       {loading && !overview ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
       ) : (
         <>
           {/* KPI Grid */}
+          <div style={{ padding: '0 24px 16px' }}><AdminSourceNotice label="Platform overview" state={sourceStates.overview} onRetry={() => void load()} /></div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16, padding: '0 24px 24px' }}>
             <KpiCard label="Total Users"      value={overview ? overview.total_users.toLocaleString() : '—'}          sub={overview ? `${overview.active_users_24h} active (24h)` : undefined}                                accent='var(--link)' />
             <KpiCard label="Trades Today"     value={overview ? overview.total_trades_today.toLocaleString() : '—'}    sub={overview ? `${overview.open_positions} open positions` : undefined}                              accent="var(--gain)" />
@@ -438,7 +478,8 @@ const AdminPanel: React.FC = () => {
           </div>
 
           {/* Active Alerts */}
-          {activeAlerts.length > 0 && (
+          <div style={{ padding: '0 24px 16px' }}><AdminSourceNotice label="Admin alerts" state={sourceStates.alerts} onRetry={() => void load()} /></div>
+          {sourceStates.alerts.loaded && !sourceStates.alerts.error && activeAlerts.length > 0 && (
             <div style={sectionStyle}>
               <div style={sectionHeader}>
                 <span><AlertTriangle size="1em" aria-hidden /> Active Alerts</span>
@@ -472,9 +513,10 @@ const AdminPanel: React.FC = () => {
                 View all →
               </button>
             </div>
-            {auditEvents.length === 0 ? (
+            <AdminSourceNotice label="Audit events" state={sourceStates.audit} onRetry={() => void load()} />
+            {sourceStates.audit.loaded && !sourceStates.audit.error && auditEvents.length === 0 ? (
               <div style={{ padding: '24px 20px', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No recent audit events.</div>
-            ) : auditEvents.map(ev => (
+            ) : sourceStates.audit.loaded && !sourceStates.audit.error ? auditEvents.map(ev => (
               <div key={ev.event_id} style={rowStyle}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: eventColor(ev.event_type), flexShrink: 0 }} />
                 <span style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: eventColor(ev.event_type), minWidth: 160, flexShrink: 0 }}>{ev.event_type}</span>
@@ -482,7 +524,7 @@ const AdminPanel: React.FC = () => {
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{ev.ip_address}</span>
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(ev.created_at)}</span>
               </div>
-            ))}
+            )) : null}
           </div>
 
           {/* Maintenance Mode + Broadcast */}

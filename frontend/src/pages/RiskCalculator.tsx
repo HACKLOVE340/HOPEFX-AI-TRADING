@@ -16,6 +16,7 @@ import { AlertTriangle, BarChart3, BookOpen, Briefcase, Calculator, CheckCircle2
 import { EmptyState } from '../components';
 import { useStore, selectAccount, selectFeedLive } from '../store';
 import { riskCalcApi } from '../hooks/useApi';
+import { extractApiError } from '../lib/utils';
 import { useDataFreshness } from '../hooks/useDataFreshness';
 import { StaleDataNotice } from '../components/ui/StaleDataNotice';
 import {
@@ -47,6 +48,15 @@ export interface CalcResult {
   marginRequired: number;
   maxLoss: number;
   breakEvenWinRate: number;
+}
+
+type ReadPhase = 'loading' | 'success' | 'error';
+
+function readFailureMessage(label: string, error: unknown): string {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (status === 401 || status === 403) return `${label} access was denied.`;
+  if (status === 404) return `${label} was not found.`;
+  return `${label} unavailable — ${extractApiError(error, 'check your connection')}`;
 }
 
 interface SavedCalc {
@@ -262,6 +272,8 @@ const RiskCalculator: React.FC = () => {
 
   const [livePrice, setLivePrice]   = useState<number | null>(null);
   const [livePriceAge, setLivePriceAge] = useState<number>(0);
+  const [livePriceError, setLivePriceError] = useState<unknown>(null);
+  const [priceRetry, setPriceRetry] = useState(0);
   // F1-01: the price fetch below fell back to store prices invisibly, while
   // that price is the input to position sizing.
   const freshness = useDataFreshness('the live price');
@@ -270,8 +282,11 @@ const RiskCalculator: React.FC = () => {
   // and an effect that lists it therefore re-runs on its own failure, refetches,
   // fails again, and loops (the 138-request loop the hook's own comment records).
   // `markFailed` is useCallback(..., []) and so is stable for the page's life.
-  const { markFailed } = freshness;
+  const { markFailed, markOk } = freshness;
   const [history, setHistory]       = useState<SavedCalc[]>([]);
+  const [historyPhase, setHistoryPhase] = useState<ReadPhase>('loading');
+  const [historyError, setHistoryError] = useState<unknown>(null);
+  const [historyAction, setHistoryAction] = useState<{ text: string; ok: boolean } | null>(null);
   const [saving, setSaving]         = useState(false);
   // {text, ok} rather than a string: the colour below used to be decided by
   // saveMsg.startsWith of the success checkmark character, so that character
@@ -301,11 +316,14 @@ const RiskCalculator: React.FC = () => {
         const price = d.mid ?? d.price ?? (d.bid && d.ask ? (d.bid + d.ask) / 2 : null);
         if (price && mounted) {
           setLivePrice(price);
+          setLivePriceError(null);
+          markOk();
           setLivePriceAge(0);
           // Only auto-fill entry if user hasn't typed one
           setState(prev => prev.entryPrice === '' ? { ...prev, entryPrice: price.toFixed(price < 10 ? 5 : 2) } : prev);
         }
-      } catch {
+      } catch (error) {
+        setLivePriceError(error);
         // F1-01: this silently fell back to store prices while the page went on
         // computing a position size from them. The number the trader sizes
         // against must never look current when the fetch failed.
@@ -320,7 +338,7 @@ const RiskCalculator: React.FC = () => {
       if (priceTimerRef.current) clearInterval(priceTimerRef.current);
       if (ageTimerRef.current)   clearInterval(ageTimerRef.current);
     };
-  }, [state.symbol, markFailed]);
+  }, [state.symbol, markFailed, markOk, priceRetry]);
 
   // Fallback: use store prices if API unavailable.
   //
@@ -344,11 +362,18 @@ const RiskCalculator: React.FC = () => {
 
   // Load history
   const loadHistory = useCallback(async () => {
+    setHistoryPhase('loading');
+    setHistoryError(null);
     try {
       const res = await riskCalcApi.history();
       const d = res.data as SavedCalc[] | { history?: SavedCalc[] };
       setHistory(Array.isArray(d) ? d : (d.history ?? []));
-    } catch { setHistory([]); }
+      setHistoryPhase('success');
+    } catch (error) {
+      // Preserve the last successful list; a failed read is not an empty history.
+      setHistoryError(error);
+      setHistoryPhase('error');
+    }
   }, []);
 
   useEffect(() => { loadHistory(); }, [loadHistory]);
@@ -377,15 +402,21 @@ const RiskCalculator: React.FC = () => {
       setSaveMsg({ text: 'Saved', ok: true });
       setCalcLabel('');
       await loadHistory();
-    } catch { setSaveMsg({ text: 'Save failed', ok: false }); }
+    } catch (error) {
+      setSaveMsg({ text: `Save failed — ${readFailureMessage('Calculation save', error)}`, ok: false });
+    }
     finally { setSaving(false); setTimeout(() => setSaveMsg(null), 3000); }
   };
 
   const handleDeleteHistory = async (id: string) => {
+    setHistoryAction(null);
     try {
       await riskCalcApi.deleteCalc(id);
       setHistory(prev => prev.filter(h => h.id !== id));
-    } catch { /* non-fatal */ }
+      setHistoryAction({ text: 'Calculation deleted.', ok: true });
+    } catch (error) {
+      setHistoryAction({ text: `Delete failed — ${readFailureMessage('Calculation delete', error)}`, ok: false });
+    }
   };
 
   const loadFromHistory = (h: SavedCalc) => {
@@ -443,6 +474,12 @@ const RiskCalculator: React.FC = () => {
     >
 
       <StaleDataNotice failed={freshness.failed} what={freshness.what} />
+      {freshness.failed && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 12px', marginBottom: 12, borderRadius: 6, background: 'color-mix(in srgb, var(--loss) 9%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 10%, var(--surface))', color: 'var(--loss)', fontSize: 'var(--fs-body)' }}>
+          <span>Live price failed — {readFailureMessage('Live price', livePriceError)}</span>
+          <button type="button" onClick={() => setPriceRetry((v) => v + 1)} style={{ ...s.retryButton }}>Retry live price</button>
+        </div>
+      )}
       {instruments.source === 'builtin' && !instruments.loading && (
         <div
           role="status"
@@ -614,9 +651,21 @@ const RiskCalculator: React.FC = () => {
         <div style={{ marginTop: 24, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div style={s.cardTitle}>Saved Calculations</div>
-            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}><X size="1em" aria-hidden /></button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {historyPhase === 'loading' && <span role="status" style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>Loading history…</span>}
+              {historyPhase === 'success' && <span role="status" style={{ color: 'var(--gain)', fontSize: 'var(--fs-label)' }}>History loaded</span>}
+              <button type="button" onClick={() => { void loadHistory(); }} disabled={historyPhase === 'loading'} style={s.retryButton}>Refresh</button>
+              <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}><X size="1em" aria-hidden /></button>
+            </div>
           </div>
-          {history.length === 0 ? (
+          {historyPhase === 'error' && (
+            <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', marginBottom: 10, borderRadius: 7, background: 'color-mix(in srgb, var(--loss) 9%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 10%, var(--surface))', color: 'var(--loss)', fontSize: 'var(--fs-body)' }}>
+              <span>{readFailureMessage('Saved calculation history', historyError)} Existing successful history is preserved.</span>
+              <button type="button" onClick={() => { void loadHistory(); }} style={s.retryButton}>Retry history</button>
+            </div>
+          )}
+          {historyAction && <div role="status" style={{ color: historyAction.ok ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-label)', marginBottom: 8 }}>{historyAction.text}</div>}
+          {historyPhase === 'success' && history.length === 0 ? (
             <EmptyState
               icon={Calculator}
               title="No saved calculations yet"
@@ -757,6 +806,7 @@ const s: Record<string, React.CSSProperties> = {
     letterSpacing: '0.05em',
     marginBottom: 16,
   },
+  retryButton: { padding: '5px 10px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 600, cursor: 'pointer' },
   label: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, marginTop: 12 },
   inputWrap: {
     display: 'flex',

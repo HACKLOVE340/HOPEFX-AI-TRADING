@@ -89,6 +89,18 @@ function StatCard({ label, value, color }: { label: string; value: string; color
   );
 }
 
+function responseStatus(error: unknown): number | undefined {
+  const candidate = error as { response?: { status?: number }; status?: number } | null;
+  return candidate?.response?.status ?? candidate?.status;
+}
+
+function readErrorMessage(error: unknown, resource: string): string {
+  const status = responseStatus(error);
+  if (status === 401 || status === 403) return `You do not have access to this ${resource}.`;
+  if (status === 404) return `This ${resource} could not be found.`;
+  return extractApiError(error, `Unable to load ${resource}.`);
+}
+
 // ── Team detail panel ─────────────────────────────────────────────────────────
 
 function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
@@ -99,15 +111,14 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
   const [inviteRole, setInviteRole]   = useState('trader');
   const [tab, setTab]                 = useState<'members' | 'performance'>('members');
 
-  const { data: perfData } = useQuery({
+  const { data: perfData, isLoading: perfLoading, isError: perfIsError, error: perfError, refetch: refetchPerf } = useQuery({
     queryKey: ['team-perf', team.team_id],
     queryFn: () => teamsApi.getPerformance(team.team_id).then(r => r.data as TeamPerformance),
   });
 
-  const { data: detailData } = useQuery({
+  const { data: detailData, isLoading: detailLoading, isError: detailIsError, error: detailError, refetch: refetchDetail } = useQuery({
     queryKey: ['team-detail', team.team_id],
     queryFn: () => teamsApi.get(team.team_id).then(r => r.data as Team),
-    initialData: team,
   });
 
   const inviteMut = useMutation({
@@ -115,6 +126,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['team-detail', team.team_id] });
       setInviteEmail('');
+      toast.success('Invitation sent.');
     },
     onError: (err: unknown) => {
       console.error('[TeamsPage] invite error:', err);
@@ -123,7 +135,10 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
 
   const removeMut = useMutation({
     mutationFn: (uid: string) => teamsApi.removeMember(team.team_id, uid),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['team-detail', team.team_id] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['team-detail', team.team_id] });
+      toast.success('Member removed.');
+    },
     onError: (err: unknown) => {
       console.error('[TeamsPage] removeMember error:', err);
       toast.error(extractApiError(err, 'Failed to remove member.'));
@@ -133,6 +148,34 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
   const members = detailData?.members ?? [];
   const perf    = perfData;
   const isOwner = detailData?.owner_id === currentUser?.id;
+
+  if (detailLoading) {
+    return (
+      <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
+        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{team.name}</div>
+        <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '24px 0 8px' }}>Loading team details…</div>
+      </div>
+    );
+  }
+
+  if (detailIsError || !detailData) {
+    return (
+      <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{team.name}</div>
+            <div role="alert" style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)', marginTop: 10 }}>
+              <AlertTriangle size="1em" aria-hidden /> {readErrorMessage(detailError, 'team details')}
+            </div>
+          </div>
+          <button type="button" onClick={() => refetchDetail()} disabled={detailLoading}
+            style={{ padding: '8px 14px', background: 'var(--surface-hover)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer', fontSize: 'var(--fs-body)' }}>
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
@@ -231,7 +274,21 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
         </div>
       )}
 
-      {tab === 'performance' && perf && (
+      {tab === 'performance' && perfLoading && (
+        <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 30 }}>Loading performance…</div>
+      )}
+
+      {tab === 'performance' && perfIsError && (
+        <div role="alert" style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 30 }}>
+          <div><AlertTriangle size="1em" aria-hidden /> {readErrorMessage(perfError, 'performance data')}</div>
+          <button type="button" onClick={() => refetchPerf()} disabled={perfLoading}
+            style={{ marginTop: 10, padding: '7px 12px', background: 'var(--surface-hover)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer', fontSize: 'var(--fs-body)' }}>
+            Retry performance
+          </button>
+        </div>
+      )}
+
+      {tab === 'performance' && !perfLoading && !perfIsError && perf && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
             <StatCard label="Total P&L" value={`$${fmtPrice(perf.total_pnl)}`}
@@ -246,7 +303,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
         </div>
       )}
 
-      {tab === 'performance' && !perf && (
+      {tab === 'performance' && !perfLoading && !perfIsError && !perf && (
         <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 30 }}>
           No performance data available yet
         </div>
@@ -267,7 +324,7 @@ const TeamsPage: React.FC = () => {
   const [newName, setNewName]       = useState('');
   const [newDesc, setNewDesc]       = useState('');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError: listIsError, error: listError, refetch: refetchList } = useQuery({
     queryKey: ['teams'],
     queryFn: () => teamsApi.list().then(r => r.data as { teams: Team[]; total: number }),
     refetchInterval: 15_000,
@@ -281,6 +338,7 @@ const TeamsPage: React.FC = () => {
       setNewName('');
       setNewDesc('');
       setSelected(res.data as Team);
+      toast.success('Team created.');
     },
     onError: (err: unknown) => {
       console.error('[TeamsPage] createTeam error:', err);
@@ -289,7 +347,11 @@ const TeamsPage: React.FC = () => {
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => teamsApi.delete(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['teams'] }); setSelected(null); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['teams'] });
+      setSelected(null);
+      toast.success('Team deleted.');
+    },
     onError: (err: unknown) => {
       console.error('[TeamsPage] deleteTeam error:', err);
       toast.error(extractApiError(err, 'Failed to delete team.'));
@@ -358,8 +420,19 @@ const TeamsPage: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: selected ? '280px 1fr' : '1fr', gap: 20 }}>
         {/* Team list */}
         <div>
-          {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 20, textAlign: 'center' }}>Loading…</div>}
-          {!isLoading && teams.length === 0 && (
+          {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 20, textAlign: 'center' }}>Loading teams…</div>}
+          {listIsError && (
+            <div role="alert" style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 12, padding: 24, textAlign: 'center' }}>
+              <div style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 12 }}>
+                <AlertTriangle size="1em" aria-hidden /> {readErrorMessage(listError, 'teams')}
+              </div>
+              <button type="button" onClick={() => refetchList()} disabled={isLoading}
+                style={{ padding: '8px 14px', background: 'var(--surface-hover)', color: 'var(--text)', border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer', fontSize: 'var(--fs-body)' }}>
+                Retry teams
+              </button>
+            </div>
+          )}
+          {!isLoading && !listIsError && teams.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 32, marginBottom: 12 }}><Users size="1em" aria-hidden /></div>

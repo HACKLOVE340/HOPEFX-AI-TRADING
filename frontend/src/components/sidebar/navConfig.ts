@@ -186,7 +186,7 @@ export const HUBS: HubMeta[] = [
   },
   {
     id: 'account', path: '/account', label: 'Account',
-    description: 'You, your money and your plan: profile, wallet, verification, billing, and how to learn the product.',
+    description: 'Identity and access at a glance: profile, sessions, two-factor, plan, wallet, and account tools.',
     icon: UserCircle, group: 'account', plan: 'free',
   },
   {

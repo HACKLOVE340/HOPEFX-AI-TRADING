@@ -17,7 +17,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -169,6 +169,23 @@ afterEach(() => {
 // ── /bot ────────────────────────────────────────────────────────────────────
 
 describe('Bot Operations answers "Trades recorded" in place', () => {
+  it('keeps successful book panels during a gate failure and retries that read in place', async () => {
+    const user = userEvent.setup();
+    gateMock.mockRejectedValueOnce(new Error('gate temporarily unavailable'));
+    wrap(<BotOperations />);
+
+    const alertText = await screen.findByText(/risk gate unavailable/i);
+    const alert = alertText.parentElement as HTMLElement;
+    expect(within(alert).getByRole('button', { name: /Retry risk gate/i })).toBeTruthy();
+    // The orders read succeeded independently; its real empty result remains
+    // visible rather than being replaced by a page-level outage state.
+    expect(screen.getByText(/No orders\. With auto-trade off/i)).toBeTruthy();
+
+    await user.click(within(alert).getByRole('button', { name: /Retry risk gate/i }));
+    await waitFor(() => expect(gateMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/risk gate unavailable/i)).toBeNull());
+  });
+
   it('is a button, not a link, and opens the records on the same page', async () => {
     const user = userEvent.setup();
     wrap(<BotOperations />);

@@ -20,7 +20,7 @@ import { PageShell } from '../components/system/PageShell';
 import React, { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CrossLinkBar } from '../components';
-import { AlertTriangle, Banknote, BarChart3, BookOpen, Briefcase, Check, ChevronRight, Download, Eye, Inbox, LineChart, NotebookPen, Radar, Shield, TrendingUp, Trophy, X, Zap } from 'lucide-react';
+import { Banknote, BarChart3, BookOpen, Briefcase, Check, ChevronRight, Download, Eye, Inbox, LineChart, NotebookPen, Radar, Shield, TrendingUp, Trophy, X, Zap } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/Toast';
 import { useQuery } from '@tanstack/react-query';
@@ -66,6 +66,41 @@ import { cn, fmtPrice, fmtPnl, fmtDateTime, extractApiError, positionSide } from
 function measured(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
+
+type QueryState = {
+  isLoading: boolean;
+  isFetching?: boolean;
+  isError: boolean;
+  error: unknown;
+  refetch: () => Promise<unknown>;
+};
+
+function queryFailureMessage(label: string, error: unknown): string {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (status === 401 || status === 403) return `${label} access was denied.`;
+  if (status === 404) return `${label} was not found.`;
+  return `${label} unavailable — ${extractApiError(error, 'check your connection')}`;
+}
+
+/** A failed read is not an empty portfolio. Keep the last successful panel
+ * visible, but put the read's state and its retry beside the panel it owns. */
+const QueryStateNotice: React.FC<{ label: string; query: QueryState; empty?: React.ReactNode }> = ({ label, query, empty }) => {
+  if (query.isLoading) {
+    return <div role="status" className="flex items-center justify-between gap-3 px-4 py-3 text-[12px] text-slate-400 bg-[var(--raised)] border border-[var(--border)] rounded-lg">
+      <span>Loading {label}…</span>
+    </div>;
+  }
+  if (query.isError) {
+    return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[12px] text-[var(--bear)] bg-[var(--raised)] border border-[var(--bear)]/30 rounded-lg">
+      <span>{queryFailureMessage(label, query.error)}</span>
+      <button type="button" onClick={() => { void query.refetch(); }} className="min-h-touch rounded border border-[var(--bear)]/50 px-3 py-1.5 font-semibold hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">Retry {label}</button>
+    </div>;
+  }
+  if (query.isFetching) {
+    return <div role="status" className="text-[11px] text-slate-500">Refreshing {label}…</div>;
+  }
+  return empty ? <>{empty}</> : null;
+};
 
 /**
  * Formats a number that is ALREADY a percentage. This is deliberately not
@@ -151,8 +186,7 @@ const StatTile: React.FC<StatTileProps> = ({ label, value, positive, sub, to, to
 
 // ── Account summary ───────────────────────────────────────────────────────────
 
-const AccountSummary: React.FC = () => {
-  useAccount();
+const AccountSummary: React.FC<{ query: QueryState }> = ({ query }) => {
   const account = useStore(selectAccount);
   // Every tile below is a socket-fed number. When the feed stalls they freeze
   // at their last value and read exactly like current ones — unrealized P&L
@@ -160,15 +194,18 @@ const AccountSummary: React.FC = () => {
   // (F1-02). The age says how long ago these were true.
   const lastDataAt = useStore((s) => s.lastDataAt);
 
-  if (!account) {
+  if (query.isLoading && !account) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div role="status" aria-label="Loading account" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="h-20 rounded-lg bg-[var(--surface)] border border-[var(--border)] animate-pulse" />
         ))}
       </div>
     );
   }
+
+  if (query.isError && !account) return <QueryStateNotice label="Account" query={query} />;
+  if (!account) return <QueryStateNotice label="Account" query={query} empty={<EmptyState compact icon={Inbox} title="No account returned" description="The account read completed, but this user has no portfolio balance to display yet." />} />;
 
   const balance    = measured(account.balance);
   const equity     = measured(account.equity) ?? balance;
@@ -182,6 +219,7 @@ const AccountSummary: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-2">
+    {query.isError && <QueryStateNotice label="Account" query={query} />}
     <div className="flex items-center justify-end">
       <DataAge at={lastDataAt} label="figures as of" />
     </div>
@@ -210,8 +248,7 @@ const AccountSummary: React.FC = () => {
 
 // ── Performance metrics ───────────────────────────────────────────────────────
 
-const PerformanceMetrics: React.FC = () => {
-  usePerformanceSummary();
+const PerformanceMetrics: React.FC<{ query: QueryState }> = ({ query }) => {
   const perf = useStore(selectPerformanceSummary);
 
   // Every field is `number | null` — null means "not measured", and it stays
@@ -258,8 +295,13 @@ const PerformanceMetrics: React.FC = () => {
     { label: 'CVaR 95%',       value: cvar == null ? '—' : fmtPct(-Math.abs(cvar) * 100), measured: cvar != null, positive: cvar == null ? null : false, to: '/risk-calculator', toHint: 'the Risk Calculator' },
   ];
 
+  if (query.isLoading && !perf) return <Panel title="Performance"><QueryStateNotice label="performance" query={query} /></Panel>;
+  if (query.isError && !perf) return <Panel title="Performance"><QueryStateNotice label="Performance" query={query} /></Panel>;
+  if (!perf) return <Panel title="Performance"><QueryStateNotice label="Performance" query={query} empty={<EmptyState compact icon={Inbox} title="No performance result" description="Performance becomes measurable after the first completed trade." />} /></Panel>;
+
   return (
     <Panel title="Performance">
+      <QueryStateNotice label="performance" query={query} />
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {metrics.map(({ label, value, positive, to, toHint, measured: isMeasured }) => (
           <StatTile key={label} label={label} value={value} positive={positive} to={to} toHint={toHint} measured={isMeasured} />
@@ -287,7 +329,7 @@ type TradeFilter = 'all' | 'long' | 'short' | 'win' | 'loss';
 
 const TradeHistory: React.FC = () => {
   const navigate = useNavigate();
-  const { data: trades, isLoading, isError, error: tradesError } = useQuery<TradeRecord[]>({
+  const { data: trades, isLoading, isError, isFetching, error: tradesError, refetch: refetchTrades } = useQuery<TradeRecord[]>({
     queryKey: ['trades', 'history'],
     queryFn:  async () => {
       const res = await tradingApi.trades(100);
@@ -389,10 +431,13 @@ const TradeHistory: React.FC = () => {
       {isLoading && <PanelSkeleton rows={5} />}
 
       {isError && (
-        <div className="px-4 py-6 text-center text-[12px] text-red-400">
-          Could not load trade history — {extractApiError(tradesError, 'check your connection')}
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-3 px-4 py-6 text-center text-[12px] text-red-400">
+          <span>Could not load trade history — {extractApiError(tradesError, 'check your connection')}</span>
+          <button type="button" onClick={() => { void refetchTrades(); }} className="min-h-touch rounded border border-[var(--bear)]/50 px-3 py-1.5 font-semibold hover:bg-[var(--raised)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">Retry trade history</button>
         </div>
       )}
+
+      {!isLoading && !isError && isFetching && <div role="status" className="px-4 py-2 text-[11px] text-slate-500">Refreshing trade history…</div>}
 
       {!isLoading && !isError && filtered.length === 0 && (
         <EmptyState
@@ -706,10 +751,14 @@ const AllocationBreakdown: React.FC = () => {
 
 const Portfolio: React.FC = () => {
   const equityQuery = useEquityCurve();
-  usePositions();
+  const accountQuery = useAccount();
+  const performanceQuery = usePerformanceSummary();
+  const positionsQuery = usePositions();
+  const positions = useStore(selectPositions);
   const equityHistory = useStore(selectEquityCurve);
   const feedLive = useStore(selectFeedLive);
   const toast = useToast();
+  const [exportState, setExportState] = useState<{ kind: 'idle' | 'loading' | 'success' | 'refusal' | 'error'; message?: string }>({ kind: 'idle' });
 
   const equityPoints = useMemo(() =>
     (equityHistory ?? []).map((p) => ({ t: new Date(p.timestamp).getTime() / 1000, v: p.equity })),
@@ -717,11 +766,16 @@ const Portfolio: React.FC = () => {
   );
 
   const handleExport = async () => {
+    setExportState({ kind: 'loading', message: 'Exporting trade history…' });
     try {
       const res = await tradingApi.trades(1000);
       const raw = res.data as TradeRecord[] | { trades: TradeRecord[] };
       const trades = Array.isArray(raw) ? raw : (raw?.trades ?? []);
-      if (trades.length === 0) { toast.warning('No trades to export.'); return; }
+      if (trades.length === 0) {
+        setExportState({ kind: 'refusal', message: 'Export refused: there are no completed trades to export.' });
+        toast.warning('No trades to export.');
+        return;
+      }
       const headers = ['id','symbol','side','quantity','entry_price','exit_price','pnl','opened_at','closed_at'];
       const csv = [
         headers.join(','),
@@ -734,8 +788,11 @@ const Portfolio: React.FC = () => {
       const a    = document.createElement('a');
       a.href = url; a.download = `hopefx-trades-${new Date().toISOString().slice(0,10)}.csv`;
       a.click(); URL.revokeObjectURL(url);
+      setExportState({ kind: 'success', message: `Export complete: ${trades.length} trade${trades.length === 1 ? '' : 's'} downloaded.` });
       toast.success('Trade history exported.');
-    } catch {
+    } catch (err) {
+      const message = extractApiError(err, 'please try again');
+      setExportState({ kind: 'error', message: `Export failed — ${message}` });
       toast.error('Export failed. Please try again.');
     }
   };
@@ -754,13 +811,15 @@ const Portfolio: React.FC = () => {
           // only the control that acts on this page.
           <button
             onClick={handleExport}
+            disabled={exportState.kind === 'loading'}
+            aria-busy={exportState.kind === 'loading'}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-[11px]
                        font-semibold bg-accent-soft text-[var(--link)] ring-1 ring-inset ring-accent
                        cursor-pointer transition-colors duration-150 hover:bg-[rgb(var(--info-rgb)/0.3)]
                        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             <Download size={13} strokeWidth={1.75} aria-hidden />
-            Export CSV
+            {exportState.kind === 'loading' ? 'Exporting…' : 'Export CSV'}
           </button>
         }
       width="standard" related={[
@@ -772,24 +831,21 @@ const Portfolio: React.FC = () => {
           { to: '/watchlist',       label: 'Watchlist',       hint: 'Instruments you are following',       icon: Radar },
         ]}
     >
-
-
-
+      {exportState.kind !== 'idle' && <div role={exportState.kind === 'error' ? 'alert' : 'status'} className={cn(
+        'mb-3 rounded-lg border px-4 py-3 text-[12px]',
+        exportState.kind === 'success' ? 'border-[var(--bull)]/30 text-[var(--bull)] bg-[var(--raised)]' :
+        exportState.kind === 'refusal' ? 'border-[var(--warn)]/30 text-[var(--warn)] bg-[var(--raised)]' :
+        exportState.kind === 'error' ? 'border-[var(--bear)]/30 text-[var(--bear)] bg-[var(--raised)]' :
+        'border-[var(--border)] text-slate-400 bg-[var(--raised)]',
+      )}>{exportState.message}</div>}
       {/* Balances, P&L and allocation below are all last-received values. Say
           so when they have stopped being refreshed (F1-02). */}
       <LiveFeedNotice live={feedLive} what="balances and P&amp;L" />
 
-      <AccountSummary />
+      <AccountSummary query={accountQuery} />
 
-      {equityQuery.isError && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--raised)] border border-[var(--bear)]/30 text-[var(--bear)] text-[12px]">
-          <span><AlertTriangle size="1em" aria-hidden /></span>
-          <span>
-            Equity curve unavailable — {extractApiError(equityQuery.error, 'check your connection')}
-          </span>
-        </div>
-      )}
-      <EquityCurveChart />
+      <QueryStateNotice label="equity curve" query={equityQuery} empty={equityHistory.length === 0 ? <div className="text-[12px] text-slate-500">No equity observations yet. The curve will appear after the first account snapshot.</div> : undefined} />
+      {!equityQuery.isLoading && (!equityQuery.isError || equityHistory.length > 0) && equityHistory.length > 0 && <EquityCurveChart />}
 
       {/* Drawdown chart */}
       {equityPoints.length >= 2 && (
@@ -802,13 +858,14 @@ const Portfolio: React.FC = () => {
           four levels deep (position → prices → protection → why nothing stops it). It sits above
           the table rather than replacing it — the table is for scanning, this is for inspecting. */}
       <Panel title="Open Positions — spatial record view">
-        <PositionsWorkspace />
+        <QueryStateNotice label="positions" query={positionsQuery} />
+        {!positionsQuery.isLoading && (!positionsQuery.isError || positions.length > 0) && <PositionsWorkspace />}
       </Panel>
 
-      <PerformanceMetrics />
+      <PerformanceMetrics query={performanceQuery} />
       <SymbolPnLSparklines />
       <AllocationBreakdown />
-      <PositionsTable />
+      {!positionsQuery.isLoading && <PositionsTable />}
       <TradeHistory />
 
       <CrossLinkBar title="Related" links={[

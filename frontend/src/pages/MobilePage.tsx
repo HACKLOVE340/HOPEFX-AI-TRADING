@@ -17,6 +17,7 @@ import { Badge } from '../components/Badge';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Spinner } from '../components/Spinner';
 import { EmptyState } from '../components/EmptyState';
+import { extractApiError } from '../lib/utils';
 import { BarChart3, Bell, Check, Download, Settings, ShieldCheck, Smartphone, User, Zap } from 'lucide-react';
 interface MobileConfig {
   ios_version: string;
@@ -37,16 +38,26 @@ interface MobileSession {
   is_current?: boolean;
 }
 
-const DEFAULT_FEATURES = [
-  'Live price alerts',
-  'One-tap trade execution',
-  'Real-time P&L tracking',
-  'AI signal notifications',
-  'Biometric authentication',
-  'Portfolio overview',
-  'Copy trading management',
-  'Secure 2FA push approval',
-];
+type MobileReadState = 'loading' | 'ready' | 'empty' | 'error' | 'refused' | 'not-found';
+
+function responseStatus(error: unknown): number | undefined {
+  return (error as { response?: { status?: number } })?.response?.status;
+}
+
+function failedReadState(error: unknown): Exclude<MobileReadState, 'loading' | 'ready' | 'empty'> {
+  const status = responseStatus(error);
+  if (status === 401 || status === 403) return 'refused';
+  if (status === 404) return 'not-found';
+  return 'error';
+}
+
+function failedReadMessage(error: unknown, resource: string): string {
+  const state = failedReadState(error);
+  if (state === 'refused') return `You are not allowed to read ${resource}.`;
+  if (state === 'not-found') return `${resource} is not available on this instance.`;
+  return extractApiError(error, `Unable to read ${resource}.`);
+}
+
 
 // ── Platform download card ────────────────────────────────────────────────────
 
@@ -174,13 +185,19 @@ const SessionRow: React.FC<{
 // ── Main component ────────────────────────────────────────────────────────────
 
 /** The mobile board: the pairing configuration and the devices actually paired to this account. */
-export function mobileBoardConfig({ config, sessions, sessionsFailed, loading, reload }: {
+export function mobileBoardConfig({ config, sessions, sessionsFailed, loading, configState, sessionsState, configError, sessionsError, reload }: {
   config: unknown;
   sessions: unknown;
-  sessionsFailed: boolean;
-  loading: boolean;
+  sessionsFailed?: boolean;
+  loading?: boolean;
+  configState?: MobileReadState;
+  sessionsState?: MobileReadState;
+  configError?: string;
+  sessionsError?: string;
   reload: () => void;
 }): AutoBoardConfig {
+  const configReadState = loading ? 'loading' : configState ?? (config ? 'ready' : 'error');
+  const sessionsReadState = loading ? 'loading' : sessionsState ?? (sessionsFailed ? 'error' : 'ready');
   return {
     id: 'mobile',
     title: 'Mobile board',
@@ -189,17 +206,17 @@ export function mobileBoardConfig({ config, sessions, sessionsFailed, loading, r
         id: 'config',
         label: 'Pairing config',
         endpoint: '/api/mobile/config',
-        state: loading ? 'loading' : config ? 'ready' : 'error',
-        error: loading || config ? null : 'the pairing configuration did not answer',
-        payload: config,
+        state: configReadState === 'loading' ? 'loading' : configReadState === 'refused' ? 'refused' : configReadState === 'ready' ? 'ready' : 'error',
+        error: configReadState === 'ready' ? null : configError || 'the pairing configuration did not answer',
+        payload: configReadState === 'ready' ? config : undefined,
       },
       {
         id: 'sessions',
         label: 'Paired devices',
         endpoint: '/api/mobile/sessions',
-        state: loading ? 'loading' : sessionsFailed ? 'error' : 'ready',
-        error: sessionsFailed ? 'the paired-device list did not answer — an unknown list is not an empty one' : null,
-        payload: sessionsFailed ? undefined : sessions,
+        state: sessionsReadState === 'loading' ? 'loading' : sessionsReadState === 'refused' ? 'refused' : sessionsReadState === 'ready' || sessionsReadState === 'empty' ? 'ready' : 'error',
+        error: sessionsReadState === 'ready' || sessionsReadState === 'empty' ? null : sessionsError || 'the paired-device list did not answer — an unknown list is not an empty one',
+        payload: sessionsReadState === 'ready' || sessionsReadState === 'empty' ? sessions : undefined,
       },
     ],
     reload,
@@ -209,18 +226,20 @@ export function mobileBoardConfig({ config, sessions, sessionsFailed, loading, r
 const MobilePage: React.FC = () => {
   const [config, setConfig]       = useState<MobileConfig | null>(null);
   const [sessions, setSessions]   = useState<MobileSession[]>([]);
-  // A failed sessions read used to look exactly like "no devices paired". Keep the difference.
-  const [sessionsFailed, setSessionsFailed] = useState(false);
+  const [configState, setConfigState] = useState<MobileReadState>('loading');
+  const [sessionsState, setSessionsState] = useState<MobileReadState>('loading');
+  const [configError, setConfigError] = useState('');
+  const [sessionsError, setSessionsError] = useState('');
   const [loading, setLoading]     = useState(true);
   // A refresh that re-reads the same records changes nothing on screen, which
   // made it indistinguishable from a dead button. The stamp is the read itself.
   const [readStamp, setReadStamp] = useState({ n: 0, at: '' });
-  const [error, setError]         = useState('');
   const [revoking, setRevoking]   = useState<string | null>(null);
   const [pushToken, setPushToken] = useState('');
   const [tokenMsg, setTokenMsg]   = useState('');
   const [tokenOk, setTokenOk]     = useState(false);
   const [registering, setRegistering] = useState(false);
+  const [revokeMessage, setRevokeMessage] = useState<{ level: 'success' | 'error'; message: string } | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -230,38 +249,54 @@ const MobilePage: React.FC = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
-    try {
-      const [cfgRes, sessRes] = await Promise.allSettled([
-        api.get<MobileConfig>('/mobile/config'),
-        api.get<MobileSession[] | { sessions?: MobileSession[] }>('/mobile/sessions'),
-      ]);
-      if (!mountedRef.current) return;
-      if (cfgRes.status === 'fulfilled') setConfig(cfgRes.value.data);
-      setSessionsFailed(sessRes.status === 'rejected');
-      if (sessRes.status === 'fulfilled') {
-        const d = sessRes.value.data;
-        setSessions(Array.isArray(d) ? d : (d.sessions ?? []));
-      }
-    } catch {
-      if (!mountedRef.current) return;
-      setError('Failed to load mobile configuration.');
-    } finally { if (mountedRef.current) setLoading(false); }
+    setConfigState('loading');
+    setSessionsState('loading');
+    setConfigError('');
+    setSessionsError('');
+    const [cfgRes, sessRes] = await Promise.allSettled([
+      api.get<MobileConfig>('/mobile/config'),
+      api.get<MobileSession[] | { sessions?: MobileSession[] }>('/mobile/sessions'),
+    ]);
+    if (!mountedRef.current) return;
+    if (cfgRes.status === 'fulfilled') {
+      setConfig(cfgRes.value.data);
+      setConfigState('ready');
+    } else {
+      setConfigState(failedReadState(cfgRes.reason));
+      setConfigError(failedReadMessage(cfgRes.reason, 'mobile app configuration'));
+    }
+    if (sessRes.status === 'fulfilled') {
+      const d = sessRes.value.data;
+      setSessions(Array.isArray(d) ? d : (d.sessions ?? []));
+      setSessionsState('ready');
+    } else {
+      setSessionsState(failedReadState(sessRes.reason));
+      setSessionsError(failedReadMessage(sessRes.reason, 'active mobile sessions'));
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
   const handleRevoke = async (sessionId: string) => {
     setRevoking(sessionId);
+    setRevokeMessage(null);
     try {
       await api.delete(`/mobile/sessions/${sessionId}`);
       setSessions(prev => prev.filter(s => s.session_id !== sessionId));
-    } catch { /* non-fatal */ }
+      setRevokeMessage({ level: 'success', message: 'Mobile session revoked.' });
+    } catch (err: unknown) {
+      setRevokeMessage({ level: 'error', message: failedReadMessage(err, 'this mobile session') });
+    }
     finally { setRevoking(null); }
   };
 
   const handleRegisterPushToken = async () => {
-    if (!pushToken.trim()) return;
+    if (!pushToken.trim()) {
+      setTokenMsg('Enter a push token before registering.');
+      setTokenOk(false);
+      return;
+    }
     setRegistering(true);
     setTokenMsg('');
     setTokenOk(false);
@@ -270,19 +305,19 @@ const MobilePage: React.FC = () => {
       setTokenMsg('Push token registered successfully.');
       setTokenOk(true);
       setPushToken('');
-    } catch {
-      setTokenMsg('Failed to register push token. Please try again.');
+    } catch (err: unknown) {
+      setTokenMsg(failedReadMessage(err, 'push-token registration'));
       setTokenOk(false);
     } finally { setRegistering(false); }
   };
 
-  const features: string[] = Array.isArray(config?.features) && config!.features.length > 0
-    ? config!.features
-    : DEFAULT_FEATURES;
+  const features: string[] = configState === 'ready' && Array.isArray(config?.features)
+    ? config.features
+    : [];
 
   const board = useMemo<AutoBoardConfig>(
-    () => mobileBoardConfig({ config, sessions, sessionsFailed, loading, reload: () => { void load(); } }),
-    [config, sessions, sessionsFailed, loading, load],
+    () => mobileBoardConfig({ config, sessions, configState, sessionsState, configError, sessionsError, reload: () => { void load(); } }),
+    [config, sessions, configState, sessionsState, configError, sessionsError, load],
   );
 
   return (
@@ -322,33 +357,32 @@ const MobilePage: React.FC = () => {
 
       <PayloadWorkspace config={board} testId="mobile-workspace" height={240} />
 
-      {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
-
-      {/* Download cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 28 }}>
-        <PlatformCard
-          platform="ios"
-          version={config?.ios_version ?? ''}
-          url={config?.ios_url ?? ''}
-          qr={config?.qr_ios ?? ''}
-          loading={loading}
-        />
-        <PlatformCard
-          platform="android"
-          version={config?.android_version ?? ''}
-          url={config?.android_url ?? ''}
-          qr={config?.qr_android ?? ''}
-          loading={loading}
-        />
-      </div>
+      {/* Pairing configuration: failed config must not become N/A download cards. */}
+      {configState === 'loading' && (
+        <div style={styles.readState} role="status"><Spinner size="sm" /> Reading mobile app configuration…</div>
+      )}
+      {configState !== 'loading' && configState !== 'ready' && (
+        <div style={styles.readStateError} role="alert">
+          <ErrorBanner message={configError} style={{ flex: 1 }} />
+          <button type="button" onClick={() => { void load(); }} disabled={loading} style={styles.retryButton}>Retry</button>
+        </div>
+      )}
+      {configState === 'ready' && config && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 28 }}>
+          <PlatformCard platform="ios" version={config.ios_version ?? ''} url={config.ios_url ?? ''} qr={config.qr_ios ?? ''} loading={false} />
+          <PlatformCard platform="android" version={config.android_version ?? ''} url={config.android_url ?? ''} qr={config.qr_android ?? ''} loading={false} />
+        </div>
+      )}
 
       {/* Features */}
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 24 }}>
+      {configState === 'ready' && <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 24 }}>
         <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
           <span><Zap size="1em" aria-hidden /></span> Mobile Features
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
-          {features.map(f => (
+          {features.length === 0 ? (
+            <EmptyState icon={Smartphone} title="No feature metadata returned" description="The app configuration answered, but it did not include feature details." compact />
+          ) : features.map(f => (
             <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               <span style={{
                 width: 20, height: 20, borderRadius: '50%',
@@ -360,7 +394,7 @@ const MobilePage: React.FC = () => {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Push token registration */}
       <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 24 }}>
@@ -425,6 +459,11 @@ const MobilePage: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0', color: 'var(--text-muted)', gap: 10 }}>
             <Spinner size="sm" /> Loading sessions…
           </div>
+        ) : sessionsState !== 'ready' && sessionsState !== 'empty' ? (
+          <div style={styles.readStateError} role="alert">
+            <ErrorBanner message={sessionsError} style={{ flex: 1 }} />
+            <button type="button" onClick={() => { void load(); }} disabled={loading} style={styles.retryButton}>Retry</button>
+          </div>
         ) : sessions.length === 0 ? (
           <EmptyState
             icon={Smartphone}
@@ -443,6 +482,7 @@ const MobilePage: React.FC = () => {
             ))}
           </div>
         )}
+        {revokeMessage && <ErrorBanner level={revokeMessage.level} message={revokeMessage.message} style={{ marginTop: 12 }} />}
       </div>
 
       <CrossLinkBar title="Related" links={[
@@ -454,6 +494,23 @@ const MobilePage: React.FC = () => {
       ]} />
     </PageShell>
   );
+};
+
+const styles: Record<string, React.CSSProperties> = {
+  readState: {
+    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+    padding: '20px 16px', marginBottom: 24, color: 'var(--text-muted)',
+    background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10,
+  },
+  readStateError: {
+    display: 'flex', alignItems: 'stretch', gap: 10, marginBottom: 24,
+  },
+  retryButton: {
+    alignSelf: 'center', minHeight: 44, padding: '0 16px', flexShrink: 0,
+    background: 'var(--surface-hover)', border: '1px solid var(--border-strong)',
+    borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer',
+    fontSize: 'var(--fs-body)', fontWeight: 600,
+  },
 };
 
 export default MobilePage;

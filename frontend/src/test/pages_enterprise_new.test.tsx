@@ -42,6 +42,11 @@ vi.mock('../hooks/useApi', () => ({
     removeMember:   vi.fn().mockResolvedValue({ data: {} }),
     delete:         vi.fn().mockResolvedValue({ data: {} }),
   },
+  chatApi: {
+    rooms:         vi.fn().mockResolvedValue({ data: { rooms: [] } }),
+    messages:      vi.fn().mockResolvedValue({ data: { messages: [] } }),
+    sendMessage:   vi.fn().mockResolvedValue({ data: {} }),
+  },
   replayApi: {
     listSessions:   vi.fn().mockResolvedValue({ data: { sessions: [] } }),
     createSession:  vi.fn().mockResolvedValue({ data: { session_id: 'r-1', symbol: 'XAUUSD', timeframe: 'H1', start_date: '2024-01-01', end_date: '2024-06-30', current_bar: 0, total_bars: 1000, status: 'created', current_price: 2050.0, equity: 10000, pnl: 0, trades: [], bars: [] } }),
@@ -287,6 +292,60 @@ describe('TeamsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Alpha Traders')).toBeInTheDocument();
     });
+  });
+
+  it('distinguishes a team list read failure from a successful empty list and offers retry', async () => {
+    const { teamsApi } = useApiModule as any;
+    teamsApi.list
+      .mockRejectedValueOnce(new Error('teams unavailable'))
+      .mockResolvedValueOnce({ data: { teams: [], total: 0 } });
+    const TeamsPage = (await import('../pages/TeamsPage')).default;
+    render(wrap(<TeamsPage />));
+    await waitFor(() => expect(screen.getByRole('button', { name: /retry teams/i })).toBeInTheDocument());
+    expect(screen.queryByText(/no teams yet/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /retry teams/i }));
+    await waitFor(() => expect(screen.getByText(/no teams yet/i)).toBeInTheDocument());
+  });
+});
+
+// ── ChatPage ──────────────────────────────────────────────────────────────────
+
+describe('ChatPage read states', () => {
+  beforeEach(() => {
+    const { chatApi } = useApiModule as any;
+    chatApi.rooms.mockReset();
+    chatApi.messages.mockReset();
+    chatApi.sendMessage.mockReset();
+    chatApi.rooms.mockResolvedValue({ data: { rooms: [] } });
+    chatApi.messages.mockResolvedValue({ data: { messages: [] } });
+    chatApi.sendMessage.mockResolvedValue({ data: {} });
+  });
+
+  it('distinguishes a room read failure from a successful empty room list and offers retry', async () => {
+    const { chatApi } = useApiModule as any;
+    chatApi.rooms
+      .mockRejectedValueOnce(new Error('rooms unavailable'))
+      .mockResolvedValueOnce({ data: { rooms: [] } });
+    const ChatPage = (await import('../pages/ChatPage')).default;
+    render(wrap(<ChatPage />));
+    await waitFor(() => expect(screen.getByRole('button', { name: /retry rooms/i })).toBeInTheDocument());
+    expect(screen.queryByText(/no chat rooms available yet/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /retry rooms/i }));
+    await waitFor(() => expect(screen.getByText(/no chat rooms available yet/i)).toBeInTheDocument());
+  });
+
+  it('distinguishes a message read failure from a successful empty message history and offers retry', async () => {
+    const { chatApi } = useApiModule as any;
+    chatApi.rooms.mockResolvedValue({ data: { rooms: [{ id: 'room-1', name: 'Community', description: '', type: 'community', unread_count: 0 }] } });
+    chatApi.messages
+      .mockRejectedValueOnce(new Error('messages unavailable'))
+      .mockResolvedValueOnce({ data: { messages: [] } });
+    const ChatPage = (await import('../pages/ChatPage')).default;
+    render(wrap(<ChatPage />));
+    await waitFor(() => expect(screen.getByRole('button', { name: /retry messages/i })).toBeInTheDocument());
+    expect(screen.queryByText(/no messages yet/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /retry messages/i }));
+    await waitFor(() => expect(screen.getByText(/no messages yet/i)).toBeInTheDocument());
   });
 });
 

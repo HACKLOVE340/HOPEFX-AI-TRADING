@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { RelatedPages } from '../components';
 import { BarChart3, Bot, FlaskConical, LineChart, Sparkles, TrendingUp } from 'lucide-react';
 import { api } from '../hooks/useApi';
+import { backtestApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { useTradeableSymbols } from '../hooks/useTradeableSymbols';
 
@@ -34,11 +35,34 @@ interface StratResult {
   win_rate: number;
 }
 
-const STRATEGIES = [
-  'MovingAverageCrossover','RSIStrategy','MACDStrategy',
-  'BollingerBands','SMCICTStrategy','EMAcrossover',
-  'MeanReversion','Breakout','Stochastic',
-];
+interface RunOutcome {
+  kind: 'success' | 'refusal' | 'error';
+  message: string;
+  code?: string;
+  remedy: string[];
+}
+
+function runOutcome(error: unknown): RunOutcome {
+  const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  const detail = response?.data?.detail;
+  const objectDetail = detail && typeof detail === 'object' ? detail as Record<string, unknown> : null;
+  const message = typeof detail === 'string'
+    ? detail
+    : typeof objectDetail?.message === 'string'
+      ? objectDetail.message
+      : extractApiError(error, 'Failed to start A/B test. Check strategy names and try again.');
+  const status = response?.status;
+  return {
+    kind: status === 401 || status === 403 || status === 404 || status === 409 || status === 422 || Boolean(objectDetail?.error)
+      ? 'refusal'
+      : 'error',
+    message,
+    code: typeof objectDetail?.error === 'string' ? objectDetail.error : undefined,
+    remedy: Array.isArray(objectDetail?.remedy)
+      ? objectDetail.remedy.filter((item): item is string => typeof item === 'string')
+      : [],
+  };
+}
 
 const MetricRow: React.FC<{ label: string; a: string; b: string; winner: string; stratA: string; stratB: string }> = ({
   label, a, b, winner, stratA, stratB,
@@ -55,15 +79,18 @@ const MetricRow: React.FC<{ label: string; a: string; b: string; winner: string;
 const ABTesting: React.FC = () => {
   const navigate = useNavigate();
   const [tests, setTests]       = useState<ABResult[]>([]);
-  const [stratA, setStratA]     = useState('MovingAverageCrossover');
-  const [stratB, setStratB]     = useState('RSIStrategy');
+  const [strategies, setStrategies] = useState<string[]>([]);
+  const [strategiesLoading, setStrategiesLoading] = useState(true);
+  const [strategiesError, setStrategiesError] = useState<string | null>(null);
+  const [stratA, setStratA]     = useState('');
+  const [stratB, setStratB]     = useState('');
   // The A/B symbol picker offers every traded symbol, not four of them.
   const tradeable = useTradeableSymbols();
-  const [symbol, setSymbol]     = useState('XAU/USD');
+  const [symbol, setSymbol]     = useState('');
   const [days, setDays]         = useState('30');
   const [running, setRunning]   = useState(false);
   const [loadingTests, setLoadingTests] = useState(true);
-  const [runError, setRunError] = useState<string | null>(null);
+  const [runOutcomeState, setRunOutcome] = useState<RunOutcome | null>(null);
   const [loadErr, setLoadErr]   = useState<string | null>(null);
   const [selected, setSelected] = useState<ABResult | null>(null);
 
@@ -81,11 +108,38 @@ const ABTesting: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const loadStrategies = useCallback(async () => {
+    setStrategiesLoading(true);
+    setStrategiesError(null);
+    try {
+      const res = await backtestApi.strategies();
+      const available = Array.isArray(res.data?.strategies) ? res.data.strategies.filter((item: unknown): item is string => typeof item === 'string') : [];
+      setStrategies(available);
+      setStratA((current) => available.includes(current) ? current : (available[0] ?? ''));
+      setStratB((current) => available.includes(current) ? current : (available[1] ?? available[0] ?? ''));
+    } catch (err) {
+      setStrategiesError(extractApiError(err, 'Failed to load the available strategy registry.'));
+      setStrategies([]);
+    } finally {
+      setStrategiesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); void loadStrategies(); }, [load, loadStrategies]);
+
+  useEffect(() => {
+    const first = tradeable.symbols[0]?.pair;
+    if (first && !tradeable.pairs.includes(symbol)) setSymbol(first);
+  }, [tradeable.pairs, tradeable.symbols, symbol]);
 
   const run = async () => {
     setRunning(true);
-    setRunError(null);
+    setRunOutcome(null);
+    if (!stratA || !stratB) {
+      setRunOutcome({ kind: 'refusal', message: 'Choose two strategies from the server registry before running a test.', remedy: [] });
+      setRunning(false);
+      return;
+    }
     try {
       const res = await api.post('/advanced/ab-tests/run', {
         strategy_a: stratA, strategy_b: stratB,
@@ -93,8 +147,9 @@ const ABTesting: React.FC = () => {
       });
       setTests(prev => [res.data, ...prev]);
       setSelected(res.data);
+      setRunOutcome({ kind: 'success', message: `A/B test ${res.data?.test_id ? `(${res.data.test_id}) ` : ''}completed.`, remedy: [] });
     } catch (err) {
-      setRunError(extractApiError(err, 'Failed to start A/B test. Check strategy names and try again.'));
+      setRunOutcome(runOutcome(err));
     } finally {
       setRunning(false);
     }
@@ -123,13 +178,15 @@ const ABTesting: React.FC = () => {
         {/* Config */}
         <div style={s.card}>
           <div style={s.cardTitle}>New Test</div>
+          {strategiesError && <div style={s.errorBox}><div>{strategiesError}</div><button style={s.retryBtn} onClick={() => void loadStrategies()}>↻ Retry strategy registry</button></div>}
+          {strategiesLoading && <div style={{ color: 'var(--text-muted)', marginBottom: 10 }}>Loading available strategies…</div>}
           <label style={s.label}>Strategy A</label>
           <select style={s.select} value={stratA} onChange={e => setStratA(e.target.value)}>
-            {STRATEGIES.map(s => <option key={s} value={s}>{s}</option>)}
+            {strategies.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <label style={s.label}>Strategy B</label>
           <select style={s.select} value={stratB} onChange={e => setStratB(e.target.value)}>
-            {STRATEGIES.map(s => <option key={s} value={s}>{s}</option>)}
+            {strategies.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <label style={s.label}>Symbol</label>
           <select style={s.select} value={symbol} onChange={e => setSymbol(e.target.value)}>
@@ -137,11 +194,17 @@ const ABTesting: React.FC = () => {
           </select>
           <label id="abtesting-duration-days-label" htmlFor="abtesting-duration-days" style={s.label}>Duration (days)</label>
           <input id="abtesting-duration-days" aria-labelledby="abtesting-duration-days-label" style={s.input} type="number" value={days} onChange={e => setDays(e.target.value)} min="1" max="365" />
-          <button style={{ ...s.btn, marginTop:16, opacity: running ? 0.6 : 1 }} onClick={run} disabled={running}>
+          <button style={{ ...s.btn, marginTop:16, opacity: running || strategiesLoading || strategies.length < 2 || !symbol ? 0.6 : 1 }} onClick={run} disabled={running || strategiesLoading || strategies.length < 2 || !symbol}>
             {running ? 'Running…' : 'Run A/B Test'}
           </button>
-          {runError && (
-            <div style={s.errorBox}>{runError}</div>
+          {runOutcomeState && (
+            <div style={{ ...s.errorBox, color: runOutcomeState.kind === 'success' ? 'var(--gain)' : 'var(--loss)', borderColor: runOutcomeState.kind === 'success' ? 'var(--gain)' : 'var(--loss)' }}>
+              <strong>{runOutcomeState.kind === 'success' ? 'Run succeeded' : runOutcomeState.kind === 'refusal' ? 'Run refused' : 'Run failed'}</strong>
+              <div>{runOutcomeState.message}</div>
+              {runOutcomeState.code && <div style={{ fontSize: 'var(--fs-micro)', marginTop: 4 }}>Code: {runOutcomeState.code}</div>}
+              {runOutcomeState.remedy.length > 0 && <ul style={{ margin: '6px 0 0 18px' }}>{runOutcomeState.remedy.map((item) => <li key={item}>{item}</li>)}</ul>}
+              {runOutcomeState.kind === 'error' && <button style={s.retryBtn} onClick={() => void run()}>↻ Retry A/B test</button>}
+            </div>
           )}
         </div>
 
@@ -176,6 +239,12 @@ const ABTesting: React.FC = () => {
               winner={sel.winner} stratA={sel.strategy_a.strategy} stratB={sel.strategy_b.strategy} />
           </div>
         )}
+        {!sel && !loadingTests && !loadErr && (
+          <div style={s.card}>
+            <div style={s.cardTitle}>Results</div>
+            <div style={{ color: 'var(--text-muted)' }}>No A/B test result yet. Configure two registered strategies and run a test here.</div>
+          </div>
+        )}
       </div>
 
       {/* History */}
@@ -186,13 +255,16 @@ const ABTesting: React.FC = () => {
       )}
       {loadErr && (
         <div style={{ ...s.card }}>
-          <div style={s.errorBox}>{loadErr}</div>
+          <div style={s.errorBox}>
+            <div>{loadErr}</div>
+            <button style={s.retryBtn} onClick={() => void load()}>↻ Retry test history</button>
+          </div>
         </div>
       )}
-      {!loadErr && tests.length > 1 && (
+      {!loadErr && !loadingTests && (
         <div style={s.card}>
           <div style={s.cardTitle}>Test History</div>
-          {tests.map(t => (
+          {tests.length === 0 ? <div style={{ color: 'var(--text-muted)' }}>No A/B tests have been run yet.</div> : tests.map(t => (
             <div key={t.test_id} style={{ ...s.histRow, background: sel?.test_id === t.test_id ? 'var(--surface)' : 'transparent' }}
               onClick={() => setSelected(t)}>
               <span style={{ fontSize: 'var(--fs-body)'}}>{t.strategy_a.strategy} vs {t.strategy_b.strategy}</span>
@@ -232,6 +304,10 @@ const s: Record<string, React.CSSProperties> = {
   errorBox: {
     background:'rgb(var(--loss-rgb) / 0.10)', border:'1px solid var(--loss)', borderRadius:6,
     padding:'8px 12px', marginTop:12, fontSize: 'var(--fs-body)', color:'var(--loss)',
+  },
+  retryBtn: {
+    background:'transparent', border:'1px solid currentColor', borderRadius:6,
+    color:'inherit', padding:'5px 9px', marginTop:8, cursor:'pointer', fontSize:'var(--fs-micro)',
   },
 };
 

@@ -26,11 +26,11 @@ import { PayloadWorkspace } from '../components/system/PayloadWorkspace';
 import type { AutoBoardConfig } from '../hub/spatial/autoScene';
 import { useStore } from '../store';
 import { api, prefetchCsrfToken, resetCsrfCache } from '../hooks/useApi';
-import { PageHeader } from '../components/PageHeader';
 import QRCode from '../components/QRCode';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { extractApiError } from '../lib/utils';
-import { AlertTriangle, ArrowDownToLine, BarChart3, Camera, CheckCircle2, Key, Lock, LockOpen, Settings, ShieldCheck, User, Wrench } from 'lucide-react';
+import { Spinner } from '../components/Spinner';
+import { AlertTriangle, ArrowDownToLine, BarChart3, Camera, CheckCircle2, Key, Lock, LockOpen, Settings, ShieldCheck, User } from 'lucide-react';
 // ── CSRF retry helper ─────────────────────────────────────────────────────────
 
 async function withCsrfRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -63,6 +63,8 @@ interface StatusData {
   enabled: boolean;
   backup_codes_remaining: number;
 }
+
+type StatusReadState = 'loading' | 'ready' | 'error' | 'refused' | 'not-found';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -147,25 +149,43 @@ const TwoFactorSetup: React.FC = () => {
 
   const [step, setStep]               = useState<Step>('idle');
   const [setupData, setSetupData]     = useState<SetupData | null>(null);
-  const [status, setStatus]           = useState<StatusData>({ enabled: false, backup_codes_remaining: 0 });
+  const [status, setStatus]           = useState<StatusData | null>(null);
+  const [statusState, setStatusState] = useState<StatusReadState>('loading');
+  const [statusError, setStatusError] = useState('');
   const [code, setCode]               = useState('');
   const [disableCode, setDisableCode] = useState('');
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [error, setError]             = useState('');
   const [loading, setLoading]         = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
-  const [featureDisabled, setFeatureDisabled] = useState(false);
+  const [copiedBackupCodes, setCopiedBackupCodes] = useState(false);
 
   // Fetch 2FA status on mount — and again whenever the board's control asks. The secret and the
   // backup codes are never part of this record: the board reads the enrolment state, not the key.
-  const fetchStatus = useCallback(() => {
-    api.get<StatusData>('/2fa/status')
-      .then(r => setStatus({ enabled: r.data.enabled ?? false, backup_codes_remaining: r.data.backup_codes_remaining ?? 0 }))
-      .catch((err: unknown) => {
-        const s = (err as { response?: { status?: number } })?.response?.status;
-        if (s === 404) setFeatureDisabled(true);
-        else console.warn('[TwoFactorSetup] status fetch failed:', err);
-      });
+  const fetchStatus = useCallback(async () => {
+    setStatusState('loading');
+    setStatusError('');
+    try {
+      const response = await api.get<StatusData>('/2fa/status');
+      setStatus({ enabled: response.data.enabled ?? false, backup_codes_remaining: response.data.backup_codes_remaining ?? 0 });
+      setStatusState('ready');
+    } catch (err: unknown) {
+      const responseStatus = (err as { response?: { status?: number } })?.response?.status;
+      const state: StatusReadState = responseStatus === 404
+        ? 'not-found'
+        : responseStatus === 401 || responseStatus === 403
+          ? 'refused'
+          : 'error';
+      setStatusState(state);
+      setStatusError(
+        state === 'not-found'
+          ? 'Two-factor authentication is not available on this instance.'
+          : state === 'refused'
+            ? 'You are not allowed to read two-factor authentication status.'
+            : extractApiError(err, 'Unable to read two-factor authentication status.'),
+      );
+      console.warn('[TwoFactorSetup] status fetch failed:', err);
+    }
   }, []);
 
   useEffect(() => { fetchStatus(); }, [fetchStatus]);
@@ -193,7 +213,8 @@ const TwoFactorSetup: React.FC = () => {
         api.post<{ success: boolean; message?: string }>('/2fa/verify', { code })
       );
       if (res.data.success) {
-        setStatus(s => ({ ...s, enabled: true }));
+        setStatus(s => ({ ...(s ?? { backup_codes_remaining: 0 }), enabled: true }));
+        setStatusState('ready');
         setStep('active');
         setCode('');
       } else {
@@ -212,7 +233,7 @@ const TwoFactorSetup: React.FC = () => {
     try {
       const res = await api.get<{ codes: string[]; warning?: string }>('/2fa/backup-codes');
       setBackupCodes(res.data.codes ?? []);
-      setStatus(s => ({ ...s, backup_codes_remaining: res.data.codes?.length ?? 0 }));
+      setStatus(s => ({ ...(s ?? { enabled: true }), backup_codes_remaining: res.data.codes?.length ?? 0 }));
       setStep('backup');
     } catch (e) {
       setError(extractApiError(e, 'Failed to generate backup codes.'));
@@ -231,6 +252,7 @@ const TwoFactorSetup: React.FC = () => {
       );
       if (res.data.success) {
         setStatus({ enabled: false, backup_codes_remaining: 0 });
+        setStatusState('ready');
         setStep('idle');
         setDisableCode('');
         setSetupData(null);
@@ -247,10 +269,28 @@ const TwoFactorSetup: React.FC = () => {
 
   const handleCopySecret = async () => {
     if (!setupData) return;
-    await copyToClipboard(setupData.secret);
-    setCopiedSecret(true);
-    setTimeout(() => setCopiedSecret(false), 2500);
+    try {
+      await copyToClipboard(setupData.secret);
+      setCopiedSecret(true);
+      setError('');
+      setTimeout(() => setCopiedSecret(false), 2500);
+    } catch (e) {
+      setError(extractApiError(e, 'Copy failed. Please copy the secret manually.'));
+    }
   };
+
+  const handleCopyBackupCodes = async () => {
+    try {
+      await copyToClipboard(backupCodes.join('\n'));
+      setCopiedBackupCodes(true);
+      setError('');
+      setTimeout(() => setCopiedBackupCodes(false), 2500);
+    } catch (e) {
+      setError(extractApiError(e, 'Copy failed. Please copy the backup codes manually.'));
+    }
+  };
+
+  const statusEnabled = statusState === 'ready' && status?.enabled === true;
 
   const board = useMemo<AutoBoardConfig>(() => ({
     id: '2fa',
@@ -260,46 +300,14 @@ const TwoFactorSetup: React.FC = () => {
         id: 'status',
         label: 'Enrolment',
         endpoint: '/api/2fa/status',
-        state: 'ready',
-        payload: status,
+        state: statusState === 'ready' ? 'ready' : statusState === 'loading' ? 'loading' : statusState === 'refused' ? 'refused' : 'error',
+        error: statusState === 'ready' ? null : statusError || 'the 2FA status did not answer',
+        payload: statusState === 'ready' ? status : undefined,
         note: 'the secret and the backup codes are never part of this record',
       },
     ],
     reload: fetchStatus,
-  }), [status, fetchStatus]);
-
-  // ── Feature disabled state ────────────────────────────────────────────────
-  if (featureDisabled) {
-    return (
-      <div style={s.page}>
-        <PageHeader
-          title="Two-Factor Authentication"
-          subtitle="Secure your account with TOTP authentication."
-          breadcrumbs={[
-            { label: 'Dashboard', href: '/dashboard' },
-            { label: 'Settings', href: '/settings' },
-            { label: '2FA Setup' },
-          ]}
-        />
-        <div style={{ ...s.card, textAlign: 'center', padding: '48px 32px' }}>
-          <div style={{ fontSize: 40, marginBottom: 16 }}><Wrench size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>
-            2FA is not available
-          </div>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 24 }}>
-            Two-factor authentication is not enabled on this instance.
-            Contact your administrator to enable it.
-          </div>
-          <Link to="/settings" style={{
-            display: 'inline-block', padding: '10px 24px', background: 'var(--surface-hover)',
-            color: 'var(--text)', borderRadius: 8, textDecoration: 'none', fontSize: 'var(--fs-body)', fontWeight: 600,
-          }}>
-            Back to Settings
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  }), [status, statusError, statusState, fetchStatus]);
 
   return (
     <PageShell reads={false}
@@ -328,37 +336,60 @@ const TwoFactorSetup: React.FC = () => {
 
       <PayloadWorkspace config={board} testId="2fa-workspace" height={210} />
 
-      {/* Status banner */}
-      <div style={{
-        ...s.statusBanner,
-        background: status.enabled ? 'var(--gain)' : 'var(--raised)',
-        border: '1px solid ' + (status.enabled ? 'rgb(var(--gain-rgb) / .12)' : 'var(--border-strong)'),
-      }}>
-        <span style={{ fontSize: 'var(--fs-head)'}}>{status.enabled ? <Lock size="1em" aria-label="Two-factor enabled" /> : <LockOpen size="1em" aria-label="Two-factor disabled" />}</span>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 600, color: status.enabled ? 'var(--gain)' : 'var(--text-dim)' }}>
-            2FA is {status.enabled ? 'ENABLED' : 'DISABLED'}
-          </div>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
-            {status.enabled
-              ? 'Your account is protected with TOTP authentication.'
-              : 'Enable 2FA to protect your account from unauthorized access.'}
+      {/* Status banner: an unanswered security read is never presented as disabled. */}
+      {statusState === 'loading' && (
+        <div style={{ ...s.statusBanner, background: 'var(--raised)', border: '1px solid var(--border-strong)' }} role="status">
+          <Spinner size="sm" />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600, color: 'var(--text-dim)' }}>Reading 2FA status…</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>The security state is not known until the account responds.</div>
           </div>
         </div>
-        {status.enabled && status.backup_codes_remaining > 0 && (
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'right' }}>
-            <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>{status.backup_codes_remaining}</div>
-            <div>backup codes</div>
+      )}
+      {statusState === 'ready' && status && (
+        <div style={{
+          ...s.statusBanner,
+          background: statusEnabled ? 'var(--gain)' : 'var(--raised)',
+          border: '1px solid ' + (statusEnabled ? 'rgb(var(--gain-rgb) / .12)' : 'var(--border-strong)'),
+        }}>
+          <span style={{ fontSize: 'var(--fs-head)'}}>{statusEnabled ? <Lock size="1em" aria-label="Two-factor enabled" /> : <LockOpen size="1em" aria-label="Two-factor disabled" />}</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600, color: statusEnabled ? 'var(--gain)' : 'var(--text-dim)' }}>
+              2FA is {statusEnabled ? 'ENABLED' : 'DISABLED'}
+            </div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
+              {statusEnabled
+                ? 'Your account is protected with TOTP authentication.'
+                : 'Enable 2FA to protect your account from unauthorized access.'}
+            </div>
           </div>
-        )}
-      </div>
+          {statusEnabled && status.backup_codes_remaining > 0 && (
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'right' }}>
+              <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>{status.backup_codes_remaining}</div>
+              <div>backup codes</div>
+            </div>
+          )}
+        </div>
+      )}
+      {statusState !== 'loading' && statusState !== 'ready' && (
+        <div style={{ ...s.statusBanner, background: 'var(--raised)', border: '1px solid var(--loss)' }} role="alert">
+          <AlertTriangle size="1.2em" aria-hidden />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600, color: 'var(--loss)' }}>
+              {statusState === 'not-found' ? '2FA is not available' : statusState === 'refused' ? '2FA status access denied' : '2FA status unavailable'}
+            </div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{statusError}</div>
+          </div>
+          <button type="button" onClick={() => { void fetchStatus(); }} style={s.retryBtn}>Retry</button>
+        </div>
+      )}
 
       {error && (
         <div style={s.errorBox} role="alert">{error}</div>
       )}
 
       {/* ── IDLE ── */}
-      {!status.enabled && step === 'idle' && (
+      {statusState === 'ready' && !statusEnabled && step === 'idle' && (
         <div style={s.card}>
           <h2 style={s.cardTitle}>Enable Two-Factor Authentication</h2>
           <p style={s.cardText}>
@@ -501,12 +532,10 @@ const TwoFactorSetup: React.FC = () => {
               <ArrowDownToLine size="1em" aria-hidden /> Download codes
             </button>
             <button
-              onClick={async () => {
-                await copyToClipboard(backupCodes.join('\n'));
-              }}
+              onClick={handleCopyBackupCodes}
               style={{ ...s.btnSecondary, flex: 1 }}
             >
-              Copy all
+              {copiedBackupCodes ? 'Copied' : 'Copy all'}
             </button>
           </div>
           <button onClick={() => setStep('idle')} style={{ ...s.btnSecondary, marginTop: 8, width: '100%' }}>
@@ -516,7 +545,7 @@ const TwoFactorSetup: React.FC = () => {
       )}
 
       {/* ── DISABLE 2FA ── */}
-      {status.enabled && step !== 'active' && step !== 'backup' && (
+      {statusState === 'ready' && statusEnabled && step !== 'active' && step !== 'backup' && (
         <div style={{ ...s.card, border: '1px solid var(--loss)', marginTop: 8 }}>
           <h2 style={{ ...s.cardTitle, color: 'var(--loss)' }}>Disable 2FA</h2>
           <p style={s.cardText}>
@@ -532,7 +561,7 @@ const TwoFactorSetup: React.FC = () => {
           >
             {loading ? 'Disabling…' : 'Disable 2FA'}
           </button>
-          {status.enabled && (
+          {statusEnabled && (
             <button onClick={handleGetBackupCodes} disabled={loading}
               style={{ ...s.btnSecondary, marginTop: 8 }}>
               {loading ? 'Loading…' : 'View / Regenerate Backup Codes'}
@@ -582,6 +611,8 @@ const s: Record<string, React.CSSProperties> = {
     letterSpacing: 3, fontFamily: 'monospace' },
   errorBox:     { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  retryBtn:     { background: 'var(--surface-hover)', border: '1px solid var(--border-strong)', borderRadius: 7,
+    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 14px' },
   appLink:      { fontSize: 'var(--fs-body)', color: 'var(--link)', textDecoration: 'none',
     padding: '4px 10px', border: '1px solid var(--accent-edge)', borderRadius: 6,
     background: 'var(--surface)' },

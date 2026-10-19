@@ -7,15 +7,22 @@
  */
 export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
   "/2fa-setup": [
-    "/api/2fa/status",
-    "/api/2fa/backup-codes"
+    "/api/2fa/backup-codes",
+    "/api/2fa/status"
   ],
   "/ab-testing": [
-    "/api/advanced/ab-tests"
+    "/api/advanced/ab-tests",
+    "/api/backtesting/strategies"
   ],
   "/academy": [
     "/api/tutorials",
     "/api/tutorials/{param}"
+  ],
+  "/account": [
+    "/api/profiles/me",
+    "/api/notifications/unread-count",
+    "/api/2fa/status",
+    "/api/billing/subscription"
   ],
   "/admin": [
     "/api/admin/settings/system",
@@ -28,6 +35,12 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/monetization/affiliate/{param}/referrals",
     "/api/monetization/affiliate/{param}/commissions",
     "/api/monetization/affiliate/leaderboard"
+  ],
+  "/ai": [
+    "/api/profiles/me",
+    "/api/notifications/unread-count",
+    "/api/2fa/status",
+    "/api/billing/subscription"
   ],
   "/ai-chart-dashboard": [
     "/api/trading/ohlcv/{param}",
@@ -66,6 +79,12 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/alerts/{param}",
     "/api/alerts/history/triggers"
   ],
+  "/analytics": [
+    "/api/profiles/me",
+    "/api/notifications/unread-count",
+    "/api/2fa/status",
+    "/api/billing/subscription"
+  ],
   "/audit": [
     "/api/admin/audit-log/export",
     "/api/admin/audit-log"
@@ -103,6 +122,12 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/payments/crypto/status",
     "/api/billing/plans"
   ],
+  "/community": [
+    "/api/profiles/me",
+    "/api/notifications/unread-count",
+    "/api/2fa/status",
+    "/api/billing/subscription"
+  ],
   "/copy-trading": [
     "/api/copy/active",
     "/api/leaderboard"
@@ -138,169 +163,169 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/actions": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/agents": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/approvals": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/ask": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/capabilities": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/evals": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/hologram": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/jobs": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/markets": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/memory": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/model-health": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/operations": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/replay": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/risk": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/signals": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/strategy-lab": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/tools": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/usage": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/vision": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/intelligence/visualizations": [
     "/api/signals/active",
     "/api/signals/analytics",
     "/api/safe-platform/generate/jobs",
-    "/api/backtesting/strategies",
-    "/api/ai-core/capabilities/registry",
-    "/api/ai-core/capabilities/app"
+    "/api/trading/risk",
+    "/api/trading/risk-limits",
+    "/api/ai-core/capabilities/registry"
   ],
   "/journal": [
     "/api/journal/trades",
@@ -337,10 +362,6 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/mobile/config",
     "/api/mobile/sessions"
   ],
-  "/mobile-app": [
-    "/api/mobile/config",
-    "/api/mobile/sessions"
-  ],
   "/news": [
     "/api/sentiment/latest",
     "/api/news/feed"
@@ -348,13 +369,14 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
   "/notifications": [
     "/api/notifications"
   ],
-  "/observability": [
-    "/api/observability/metrics",
-    "/api/observability/services",
-    "/api/observability/alerts"
-  ],
   "/onboarding": [
     "/api/settings/trading"
+  ],
+  "/operations": [
+    "/api/profiles/me",
+    "/api/notifications/unread-count",
+    "/api/2fa/status",
+    "/api/billing/subscription"
   ],
   "/orders": [
     "/api/trading/orders"
@@ -491,12 +513,16 @@ export const PAGE_READS: Readonly<Record<string, readonly string[]>> = {
     "/api/pricing/faq",
     "/api/billing/plans"
   ],
+  "/walk-forward": [
+    "/api/backtesting/walk-forward/{param}",
+    "/api/backtesting/strategies"
+  ],
   "/wallet": [
     "/api/billing/stripe/config",
     "/api/billing/balance",
     "/api/billing/transactions",
-    "/api/billing/subscription",
-    "/api/billing/payment-methods"
+    "/api/billing/payment-methods",
+    "/api/billing/subscription"
   ],
   "/watchlist": [
     "/api/watchlist",

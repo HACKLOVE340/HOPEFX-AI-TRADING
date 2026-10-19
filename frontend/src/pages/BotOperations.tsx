@@ -97,6 +97,36 @@ interface PositionRow {
   stop_loss?: number | null; take_profit?: number | null;
 }
 
+type ReadPhase = 'idle' | 'loading' | 'loaded' | 'error' | 'denied' | 'not-found';
+type ReadKey = 'engine' | 'gate' | 'kill' | 'prices' | 'superStatus' | 'account' | 'positions' | 'orders' | 'trades' | 'signals';
+interface ReadState { phase: ReadPhase; error?: unknown }
+
+const INITIAL_READ_STATES: Record<ReadKey, ReadState> = {
+  engine: { phase: 'idle' }, gate: { phase: 'idle' }, kill: { phase: 'idle' }, prices: { phase: 'idle' },
+  superStatus: { phase: 'idle' }, account: { phase: 'idle' }, positions: { phase: 'idle' }, orders: { phase: 'idle' },
+  trades: { phase: 'idle' }, signals: { phase: 'idle' },
+};
+
+function readPhaseForError(error: unknown): ReadPhase {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (status === 401 || status === 403) return 'denied';
+  if (status === 404) return 'not-found';
+  return 'error';
+}
+
+function ReadNotice({ label, state, retry }: { label: string; state: ReadState; retry: () => void }) {
+  if (state.phase === 'idle' || state.phase === 'loaded') return null;
+  if (state.phase === 'loading') return <div role="status" style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', padding: '8px 0' }}>Loading {label}…</div>;
+  const message = state.phase === 'denied'
+    ? `${label} access was denied.`
+    : state.phase === 'not-found'
+      ? `${label} was not found.`
+      : `${label} unavailable — ${extractApiError(state.error, 'check your connection')}`;
+  return <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', color: state.phase === 'error' ? 'var(--loss)' : 'var(--warn)', fontSize: 'var(--fs-label)', padding: '8px 0' }}>
+    <span>{message}</span>
+    <button type="button" onClick={retry} style={{ padding: '5px 9px', borderRadius: 7, border: '1px solid var(--border)', background: 'transparent', color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-label)' }}>Retry {label}</button>
+  </div>;
+}
 // ── Small helpers ────────────────────────────────────────────────────────────
 
 const GATE_STAGE_LABELS: Record<string, string> = {
@@ -235,9 +265,11 @@ export default function BotOperations() {
   const [orders, setOrders] = useState<TradeRow[]>([]);
   const [trades, setTrades] = useState<TradeRow[]>([]);
   const [signals, setSignals] = useState<LiveSignal[]>([]);
+  const [readStates, setReadStates] = useState<Record<ReadKey, ReadState>>(INITIAL_READ_STATES);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [actionState, setActionState] = useState<{ kind: 'success' | 'refusal' | 'error'; message: string } | null>(null);
   const [pauseReason, setPauseReason] = useState('');
   // F-35: the trades count is answered here, from the same rows the book panel
   // reads. Turning it into a link made understanding a number a navigation.
@@ -246,41 +278,52 @@ export default function BotOperations() {
   // read time makes the action visible without inventing a result.
   const [lastReadAt, setLastReadAt] = useState<string | null>(null);
 
+  const markRead = useCallback((key: ReadKey, state: ReadState) => {
+    setReadStates((current) => ({ ...current, [key]: state }));
+  }, []);
+
+  const loadRead = useCallback(async (key: ReadKey) => {
+    markRead(key, { phase: 'loading' });
+    try {
+      const response = key === 'engine' ? await signalsApi.engine()
+        : key === 'gate' ? await botApi.gate()
+        : key === 'kill' ? await botApi.killSwitchStatus()
+        : key === 'prices' ? await tradingApi.prices()
+        : key === 'superStatus' ? await botApi.engineStatus()
+        : key === 'account' ? await tradingApi.account()
+        : key === 'positions' ? await tradingApi.positions()
+        : key === 'orders' ? await tradingApi.orders({ limit: 20 })
+        : key === 'trades' ? await tradingApi.trades({ limit: 20 })
+        : await signalsApi.latest();
+      const data = response?.data;
+      if (key === 'engine') setEngine((data?.engine ?? data ?? null) as EngineState);
+      if (key === 'gate') setGate(data as GateReport);
+      if (key === 'kill') setKill(data as KillSwitchStatus);
+      if (key === 'prices') setPrices((data ?? {}) as Record<string, PriceTick>);
+      if (key === 'superStatus') setSuperStatus(data as EngineStatus);
+      if (key === 'account') setAccount(data as PaperAccount);
+      if (key === 'positions') setPositions((data?.positions ?? data ?? []) as PositionRow[]);
+      if (key === 'orders') setOrders((data?.orders ?? []) as TradeRow[]);
+      if (key === 'trades') setTrades((data?.trades ?? []) as TradeRow[]);
+      if (key === 'signals') setSignals((data?.signals ?? data ?? []) as LiveSignal[]);
+      markRead(key, { phase: 'loaded' });
+    } catch (err) {
+      // Do not clear a successful panel when its refresh fails. The notice names
+      // the stale read and gives it an endpoint-local retry.
+      markRead(key, { phase: readPhaseForError(err), error: err });
+    }
+  }, [markRead]);
+
   const loadStatus = useCallback(async () => {
-    const results = await Promise.allSettled([
-      signalsApi.engine(),
-      botApi.gate(),
-      botApi.killSwitchStatus(),
-      tradingApi.prices(),
-      canControlEngine ? botApi.engineStatus() : Promise.resolve(null),
-    ]);
-    const [eng, gt, ks, px, ss] = results;
-    if (eng.status === 'fulfilled') setEngine((eng.value?.data?.engine ?? eng.value?.data ?? null) as EngineState);
-    if (gt.status === 'fulfilled')  setGate(gt.value?.data as GateReport);
-    if (ks.status === 'fulfilled')  setKill(ks.value?.data as KillSwitchStatus);
-    if (px.status === 'fulfilled')  setPrices((px.value?.data ?? {}) as Record<string, PriceTick>);
-    if (ss.status === 'fulfilled' && ss.value) setSuperStatus(ss.value.data as EngineStatus);
-    // Only surface an error when everything failed — a single degraded call is
-    // reported by its own panel's empty state instead.
-    const failed = results.filter((r) => r.status === 'rejected').length;
-    setError(failed === results.length ? 'The API is not answering — status unavailable.' : null);
-  }, [canControlEngine]);
+    const keys: ReadKey[] = canControlEngine ? ['engine', 'gate', 'kill', 'prices', 'superStatus'] : ['engine', 'gate', 'kill', 'prices'];
+    if (!canControlEngine) markRead('superStatus', { phase: 'denied' });
+    await Promise.all(keys.map((key) => loadRead(key)));
+    setError(null);
+  }, [canControlEngine, loadRead, markRead]);
 
   const loadBook = useCallback(async () => {
-    const results = await Promise.allSettled([
-      tradingApi.account(),
-      tradingApi.positions(),
-      tradingApi.orders({ limit: 20 }),
-      tradingApi.trades({ limit: 20 }),
-      signalsApi.latest(),
-    ]);
-    const [acc, pos, ord, trd, sig] = results;
-    if (acc.status === 'fulfilled') setAccount(acc.value?.data as PaperAccount);
-    if (pos.status === 'fulfilled') setPositions((pos.value?.data ?? []) as PositionRow[]);
-    if (ord.status === 'fulfilled') setOrders((ord.value?.data?.orders ?? []) as TradeRow[]);
-    if (trd.status === 'fulfilled') setTrades((trd.value?.data?.trades ?? []) as TradeRow[]);
-    if (sig.status === 'fulfilled') setSignals((sig.value?.data?.signals ?? []) as LiveSignal[]);
-  }, []);
+    await Promise.all((['account', 'positions', 'orders', 'trades', 'signals'] as ReadKey[]).map((key) => loadRead(key)));
+  }, [loadRead]);
 
   useEffect(() => { void loadStatus(); void loadBook(); }, [loadStatus, loadBook]);
   usePoll(() => { void loadStatus(); }, 5_000);
@@ -324,17 +367,25 @@ export default function BotOperations() {
   const run = useCallback(async (label: string, fn: () => Promise<unknown>) => {
     setBusy(label);
     setNote(null);
+    setActionState(null);
     try {
       await fn();
+      setActionState({ kind: 'success', message: `${label} succeeded.` });
       setNote(`${label} — done.`);
       await loadStatus();
       await loadBook();
     } catch (err) {
-      setNote(`${label} — ${extractApiError(err, 'the server refused the request')}`);
+      const message = extractApiError(err, 'the server refused the request');
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const kind = status === 401 || status === 403 || status === 409 ? 'refusal' : 'error';
+      setActionState({ kind, message: `${label} ${kind === 'refusal' ? 'refused' : 'failed'} — ${message}` });
+      setNote(`${label} — ${message}`);
     } finally {
       setBusy(null);
     }
   }, [loadStatus, loadBook]);
+
+  const retryRead = useCallback((key: ReadKey) => { void loadRead(key); }, [loadRead]);
 
   const row: React.CSSProperties = {
     display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', gap: 8,
@@ -389,6 +440,23 @@ export default function BotOperations() {
       {note && (
         <div style={{ ...dim, marginBottom: 12 }} role="status">{note}</div>
       )}
+      {actionState && (
+        <div role={actionState.kind === 'error' ? 'alert' : 'status'} style={{ marginBottom: 12, color: actionState.kind === 'success' ? 'var(--bull)' : actionState.kind === 'refusal' ? 'var(--warn)' : 'var(--loss)', fontSize: 'var(--fs-body)' }}>
+          {actionState.message}
+        </div>
+      )}
+      <div style={{ display: 'grid', gap: 4, marginBottom: 12 }} aria-label="Bot read status">
+        <ReadNotice label="signal engine" state={readStates.engine} retry={() => retryRead('engine')} />
+        <ReadNotice label="price feed" state={readStates.prices} retry={() => retryRead('prices')} />
+        <ReadNotice label="risk gate" state={readStates.gate} retry={() => retryRead('gate')} />
+        <ReadNotice label="kill-switch status" state={readStates.kill} retry={() => retryRead('kill')} />
+        <ReadNotice label="engine control status" state={readStates.superStatus} retry={() => retryRead('superStatus')} />
+        <ReadNotice label="paper account" state={readStates.account} retry={() => retryRead('account')} />
+        <ReadNotice label="positions" state={readStates.positions} retry={() => retryRead('positions')} />
+        <ReadNotice label="orders" state={readStates.orders} retry={() => retryRead('orders')} />
+        <ReadNotice label="trades" state={readStates.trades} retry={() => retryRead('trades')} />
+        <ReadNotice label="signals" state={readStates.signals} retry={() => retryRead('signals')} />
+      </div>
 
       {/* ── Headline numbers ─────────────────────────────────────────────── */}
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 20 }}>
@@ -581,7 +649,8 @@ export default function BotOperations() {
                 </div>
               </div>
             ))}
-            {!gate?.checks && <div style={dim}>Gate status unavailable — the endpoint did not answer.</div>}
+            {!gate?.checks && readStates.gate.phase === 'loaded' && <div style={dim}>The gate returned no individual checks.</div>}
+            {!gate && readStates.gate.phase === 'loaded' && <div style={dim}>No gate result was returned.</div>}
             {gate && !gate.allowed && (
               <div style={{ ...dim, marginTop: 8 }}>
                 A blocked gate stops <strong>live</strong> auto-execution. Paper trading and manual orders are unaffected.
@@ -614,7 +683,7 @@ export default function BotOperations() {
         <Panel title="Signals" subtitle="What the model is publishing" headerRight={
           <Link to="/signals" style={{ ...dim, color: 'var(--link)', textDecoration: 'none' }}>Signal feed →</Link>
         }>
-          {signals.length === 0 && (
+          {readStates.signals.phase === 'loaded' && signals.length === 0 && (
             <Empty
               icon={<Clock size="1em" aria-hidden />}
               text="No signals published yet. The engine publishes every interval once the model and feed are ready."
@@ -637,7 +706,7 @@ export default function BotOperations() {
         <Panel title="Orders & fills" subtitle="What the broker has been asked to do" headerRight={
           <Link to="/pnl" style={{ ...dim, color: 'var(--link)', textDecoration: 'none' }}>P&L →</Link>
         }>
-          {orders.length === 0 && (
+          {readStates.orders.phase === 'loaded' && orders.length === 0 && (
             <Empty
               icon={<CircleSlash size="1em" aria-hidden />}
               text="No orders. With auto-trade off, the bot analyses and publishes; execution waits for a decision."
@@ -654,7 +723,7 @@ export default function BotOperations() {
         </Panel>
 
         <Panel title="Open positions" subtitle="Live exposure">
-          {positions.length === 0 && (
+          {readStates.positions.phase === 'loaded' && positions.length === 0 && (
             <Empty icon={<CircleSlash size="1em" aria-hidden />} text="Flat. No open positions on this account." />
           )}
           {positions.map((p, i) => (
@@ -675,7 +744,7 @@ export default function BotOperations() {
         <Panel title="Trade history" subtitle="Settled trades" headerRight={
           <Link to="/journal" style={{ ...dim, color: 'var(--link)', textDecoration: 'none' }}>Journal →</Link>
         }>
-          {trades.length === 0 && (
+          {readStates.trades.phase === 'loaded' && trades.length === 0 && (
             <Empty
               icon={<Clock size="1em" aria-hidden />}
               text="Nothing settled yet. This is the same table the landing page counts — when it fills, that number moves."

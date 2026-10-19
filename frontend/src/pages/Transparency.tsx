@@ -37,6 +37,22 @@ const OUTCOME_COLOR: Record<string, string> = {
 
 const OUTCOME_FILTERS = ['all', 'win', 'loss', 'skipped'] as const;
 
+type SourcePhase = 'loading' | 'success' | 'error';
+interface SourceState { phase: SourcePhase; error?: unknown }
+
+function sourceFailureMessage(label: string, error: unknown): string {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (status === 401 || status === 403) return `${label} access was denied.`;
+  if (status === 404) return `${label} was not found.`;
+  return `${label} unavailable — ${extractApiError(error, 'check your connection')}`;
+}
+
+const SourceStateNotice: React.FC<{ label: string; source: SourceState; retry: () => void }> = ({ label, source, retry }) => {
+  if (source.phase === 'loading') return <div role="status" style={{ color: 'var(--text-muted)', padding: 12 }}>Loading {label}…</div>;
+  if (source.phase === 'error') return <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, color: 'var(--loss)', padding: 12, background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', borderRadius: 7 }}><span>{sourceFailureMessage(label, source.error)} No empty result is inferred.</span><button type="button" onClick={retry} style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'var(--raised)', color: 'var(--link)', cursor: 'pointer', fontWeight: 600 }}>Retry {label}</button></div>;
+  return null;
+};
+
 const rowBtn: React.CSSProperties = {
   display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer',
   background: 'var(--surface)', border: '1px solid transparent', borderRadius: 8,
@@ -54,6 +70,10 @@ const Transparency: React.FC = () => {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [sourceStates, setSourceStates] = useState<Record<'stats' | 'decisions' | 'audit', SourceState>>({
+    stats: { phase: 'loading' }, decisions: { phase: 'loading' }, audit: { phase: 'loading' },
+  });
+  const [refreshState, setRefreshState] = useState<{ phase: 'idle' | 'loading' | 'success' | 'error'; text?: string }>({ phase: 'idle' });
   const [filter, setFilter] = useState<(typeof OUTCOME_FILTERS)[number]>('all');
   const [openDecision, setOpenDecision] = useState<string | null>(null);
   const [openAudit, setOpenAudit] = useState<number | null>(null);
@@ -61,19 +81,60 @@ const Transparency: React.FC = () => {
 
   const load = useCallback(async () => {
     setErr('');
+    setLoading(true);
+    setRefreshState((previous) => ({ phase: previous.phase === 'idle' ? 'idle' : 'loading', text: 'Refreshing transparency sources…' }));
+    setSourceStates({ stats: { phase: 'loading' }, decisions: { phase: 'loading' }, audit: { phase: 'loading' } });
     const [s, d, a] = await Promise.allSettled([
       transparencyApi.stats(),
       transparencyApi.decisions({ limit: 50 }),
       transparencyApi.auditLog({ limit: 50 }),
     ]);
     if (!mountedRef.current) return;
-    if (s.status === 'fulfilled') setStats(s.value.data ?? null);
-    if (d.status === 'fulfilled') setDecisions(d.value.data?.decisions ?? []);
-    if (a.status === 'fulfilled') setAudit(a.value.data?.entries ?? []);
-    if (s.status === 'rejected' && d.status === 'rejected' && a.status === 'rejected') {
+    if (s.status === 'fulfilled') {
+      setStats(s.value.data ?? null);
+      setSourceStates((prev) => ({ ...prev, stats: { phase: 'success' } }));
+    } else setSourceStates((prev) => ({ ...prev, stats: { phase: 'error', error: s.reason } }));
+    if (d.status === 'fulfilled') {
+      setDecisions(d.value.data?.decisions ?? []);
+      setSourceStates((prev) => ({ ...prev, decisions: { phase: 'success' } }));
+    } else setSourceStates((prev) => ({ ...prev, decisions: { phase: 'error', error: d.reason } }));
+    if (a.status === 'fulfilled') {
+      setAudit(a.value.data?.entries ?? []);
+      setSourceStates((prev) => ({ ...prev, audit: { phase: 'success' } }));
+    } else setSourceStates((prev) => ({ ...prev, audit: { phase: 'error', error: a.reason } }));
+    const allFailed = s.status === 'rejected' && d.status === 'rejected' && a.status === 'rejected';
+    const anyFailed = s.status === 'rejected' || d.status === 'rejected' || a.status === 'rejected';
+    if (allFailed) {
       setErr(extractApiError(s.reason, 'Failed to load transparency data.'));
+      setRefreshState({ phase: 'error', text: 'Refresh failed for every source.' });
+    } else if (anyFailed) {
+      setRefreshState({ phase: 'error', text: 'Refresh completed with one or more source failures.' });
+    } else {
+      setRefreshState({ phase: 'success', text: 'Transparency sources refreshed.' });
     }
     setLoading(false);
+  }, []);
+
+  const retrySource = useCallback(async (source: 'stats' | 'decisions' | 'audit') => {
+    setSourceStates((previous) => ({ ...previous, [source]: { phase: 'loading' } }));
+    try {
+      if (source === 'stats') {
+        const response = await transparencyApi.stats();
+        if (!mountedRef.current) return;
+        setStats(response.data ?? null);
+      } else if (source === 'decisions') {
+        const response = await transparencyApi.decisions({ limit: 50 });
+        if (!mountedRef.current) return;
+        setDecisions(response.data?.decisions ?? []);
+      } else {
+        const response = await transparencyApi.auditLog({ limit: 50 });
+        if (!mountedRef.current) return;
+        setAudit(response.data?.entries ?? []);
+      }
+      setSourceStates((previous) => ({ ...previous, [source]: { phase: 'success' } }));
+    } catch (error) {
+      if (mountedRef.current) setSourceStates((previous) => ({ ...previous, [source]: { phase: 'error', error } }));
+    }
   }, []);
 
   useEffect(() => {
@@ -92,7 +153,7 @@ const Transparency: React.FC = () => {
     { label: 'Avg confidence', value: Number.isFinite(stats?.avg_confidence) ? `${((stats!.avg_confidence as number) * ((stats!.avg_confidence as number) <= 1 ? 100 : 1)).toFixed(0)}%` : '—' },
     { label: 'Avg exec', value: Number.isFinite(stats?.avg_execution_ms) ? `${(stats!.avg_execution_ms as number).toFixed(0)}ms` : '—' },
     { label: 'Skip rate', value: Number.isFinite(stats?.skip_rate) ? `${(stats!.skip_rate as number).toFixed(1)}%` : '—' },
-    { label: 'Wins / losses', value: stats?.wins != null || stats?.losses != null ? `${stats?.wins ?? 0} / ${stats?.losses ?? 0}` : '—' },
+    { label: 'Wins / losses', value: stats?.wins != null || stats?.losses != null ? `${stats?.wins != null ? stats.wins : '—'} / ${stats?.losses != null ? stats.losses : '—'}` : '—' },
   ];
 
   // The three reads behind this page, openable in place: the counts, the decisions and the audit
@@ -113,7 +174,7 @@ const Transparency: React.FC = () => {
       subtitle="Decisions the platform made, and the ones it refused."
       icon={ScanSearch}
       width="standard"
-      actions={<button onClick={load} style={{ padding: '6px 14px', background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
+      actions={<button onClick={() => { void load(); }} style={{ padding: '6px 14px', background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
       related={[
         { to: '/intelligence', label: 'AI Intelligence'
 , hint: 'The models behind these decisions, and how they score', icon: ScanSearch },
@@ -123,13 +184,15 @@ const Transparency: React.FC = () => {
     >
 
       <div style={{ marginBottom: 18 }}><PayloadWorkspace config={board} testId="transparency-workspace" height={210} /></div>
-      {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading decisions…</div>}
+      {loading && <div role="status" style={{ color: 'var(--text-muted)', padding: 20 }}>Loading decisions…</div>}
+      {refreshState.text && refreshState.phase !== 'loading' && <div role={refreshState.phase === 'error' ? 'alert' : 'status'} style={{ color: refreshState.phase === 'error' ? 'var(--loss)' : 'var(--gain)', fontSize: 'var(--fs-label)', marginBottom: 10 }}>{refreshState.text}</div>}
       {!loading && err && (
         <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {!loading && (
         <>
+          <SourceStateNotice label="decision statistics" source={sourceStates.stats} retry={() => { void retrySource('stats'); }} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 20 }}>
             {tiles.map((t) => (
               <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
@@ -161,9 +224,11 @@ const Transparency: React.FC = () => {
             </div>
           </div>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
-            {shownDecisions.length === 0 ? (
+            {sourceStates.decisions.phase !== 'success' ? (
+              <SourceStateNotice label="decisions" source={sourceStates.decisions} retry={() => { void retrySource('decisions'); }} />
+            ) : shownDecisions.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>
-                {decisions.length === 0 ? 'No decisions recorded yet.' : 'No decisions with this outcome.'}
+                {decisions.length === 0 ? (<> <span>No decisions recorded yet.</span><span style={{ display: 'block', fontSize: 'var(--fs-label)', marginTop: 4 }}>The decisions source returned successfully with no rows.</span></>) : 'No decisions with this outcome.'}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -216,8 +281,10 @@ const Transparency: React.FC = () => {
 
           <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Audit Log</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
-            {audit.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: 8 }}>No audit entries.</div>
+            {sourceStates.audit.phase !== 'success' ? (
+              <SourceStateNotice label="audit log" source={sourceStates.audit} retry={() => { void retrySource('audit'); }} />
+            ) : audit.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', padding: 8 }}><span>No audit entries.</span><span style={{ display: 'block', fontSize: 'var(--fs-label)', marginTop: 4 }}>The audit source returned successfully with no rows.</span></div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {audit.map((e, i) => {

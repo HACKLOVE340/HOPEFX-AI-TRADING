@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { securityHealingApi } from '../hooks/useApi';
+import { extractApiError } from '../lib/utils';
 import { MetricCard } from '../components/MetricCard';
 import { PageShell } from '../components/system/PageShell';
 import { FixApprovalQueue } from '../components/FixApprovalQueue';
@@ -67,6 +68,21 @@ interface Threat {
   quarantined: boolean;
   quarantine_path: string | null;
 }
+type HealSourceKey = 'healStatus' | 'drift' | 'patches' | 'avStatus' | 'threats';
+type HealSourceState = { loading: boolean; loaded: boolean; error: string | null };
+const initialHealSourceStates: Record<HealSourceKey, HealSourceState> = {
+  healStatus: { loading: true, loaded: false, error: null },
+  drift: { loading: true, loaded: false, error: null },
+  patches: { loading: true, loaded: false, error: null },
+  avStatus: { loading: true, loaded: false, error: null },
+  threats: { loading: true, loaded: false, error: null },
+};
+const HealSourceNotice: React.FC<{ label: string; state?: HealSourceState; error?: string | null; onRetry: () => void }> = ({ label, state, error, onRetry }) => {
+  const message = error ?? state?.error;
+  if (state?.loading && !state.loaded) return <div role="status" style={{ color: 'var(--text-muted)', padding: 16 }}>Loading {label.toLowerCase()}…</div>;
+  if (!message) return null;
+  return <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', color: 'var(--loss)', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 7 }}><span>{label} unavailable: {message}</span><button onClick={onRetry} style={{ padding: '4px 10px', background: 'transparent', border: '1px solid var(--loss)', borderRadius: 5, color: 'var(--loss)', cursor: 'pointer', fontWeight: 700 }}>Retry {label}</button></div>;
+};
 
 // ── API helpers ───────────────────────────────────────────────────────────────
 
@@ -113,7 +129,7 @@ async function quarantineThreat(threatId: string): Promise<void> {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-const DriftTable: React.FC<{ events: DriftEvent[]; loading: boolean }> = ({ events, loading }) => (
+const DriftTable: React.FC<{ events: DriftEvent[]; loading: boolean; error?: string | null; onRetry: () => void }> = ({ events, loading, error, onRetry }) => (
   <div style={panelStyle}>
     <div style={panelHeaderStyle}>
       <span style={panelTitleStyle}>File Integrity Drift</span>
@@ -121,6 +137,8 @@ const DriftTable: React.FC<{ events: DriftEvent[]; loading: boolean }> = ({ even
     </div>
     {loading ? (
       <div style={emptyStyle}>Loading…</div>
+    ) : error ? (
+      <HealSourceNotice label="Drift events" error={error} onRetry={onRetry} />
     ) : events.length === 0 ? (
       <div style={emptyStyle}>No drift detected — all files match baseline</div>
     ) : (
@@ -188,7 +206,7 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
   </div>
 );
 
-const PatchTable: React.FC<{ patches: PatchRecord[]; loading: boolean }> = ({ patches, loading }) => {
+const PatchTable: React.FC<{ patches: PatchRecord[]; loading: boolean; error?: string | null; onRetry: () => void }> = ({ patches, loading, error, onRetry }) => {
   const [diffPatch, setDiffPatch] = useState<PatchRecord | null>(null);
   return (
     <div style={panelStyle}>
@@ -199,6 +217,8 @@ const PatchTable: React.FC<{ patches: PatchRecord[]; loading: boolean }> = ({ pa
       </div>
       {loading ? (
         <div style={emptyStyle}>Loading…</div>
+      ) : error ? (
+        <HealSourceNotice label="Patch history" error={error} onRetry={onRetry} />
       ) : patches.length === 0 ? (
         <div style={emptyStyle}>No patches applied yet</div>
       ) : (
@@ -220,9 +240,11 @@ const PatchTable: React.FC<{ patches: PatchRecord[]; loading: boolean }> = ({ pa
 const ThreatTable: React.FC<{
   threats: Threat[];
   loading: boolean;
+  error?: string | null;
+  onRetry: () => void;
   onQuarantine: (id: string) => void;
   quarantining: string | null;
-}> = ({ threats, loading, onQuarantine, quarantining }) => (
+}> = ({ threats, loading, error, onRetry, onQuarantine, quarantining }) => (
   <div style={panelStyle}>
     <div style={panelHeaderStyle}>
       <span style={panelTitleStyle}>Detected Threats</span>
@@ -230,6 +252,8 @@ const ThreatTable: React.FC<{
     </div>
     {loading ? (
       <div style={emptyStyle}>Loading…</div>
+    ) : error ? (
+      <HealSourceNotice label="Detected threats" error={error} onRetry={onRetry} />
     ) : threats.length === 0 ? (
       <div style={emptyStyle}>No threats detected</div>
     ) : (
@@ -269,7 +293,8 @@ const AutoHealDashboard: React.FC = () => {
   const [avStatus, setAvStatus] = useState<AvStatus | null>(null);
   const [threats, setThreats] = useState<Threat[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [sourceStates, setSourceStates] = useState(initialHealSourceStates);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [scanning, setScanning]         = useState(false);
   const [avScanning, setAvScanning]     = useState(false);
   const [rebuilding, setRebuilding]     = useState(false);
@@ -285,29 +310,29 @@ const AutoHealDashboard: React.FC = () => {
     return () => { mountedRef.current = false; };
   }, []);
 
-  const loadAll = useCallback(async () => {
+  const readSource = useCallback(async <T,>(key: HealSourceKey, request: () => Promise<T>, onSuccess: (value: T) => void) => {
+    setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: true, error: null } }));
     try {
-      const [hs, dr, pt, avs, th] = await Promise.allSettled([
-        fetchHealStatus(),
-        fetchDrift(),
-        fetchPatches(),
-        fetchAvStatus(),
-        fetchThreats(),
-      ]);
+      const value = await request();
       if (!mountedRef.current) return;
-      if (hs.status === 'fulfilled') setHealStatus(hs.value);
-      if (dr.status === 'fulfilled') setDrift(dr.value);
-      if (pt.status === 'fulfilled') setPatches(pt.value);
-      if (avs.status === 'fulfilled') setAvStatus(avs.value);
-      if (th.status === 'fulfilled') setThreats(th.value);
-      setError(null);
-    } catch {
+      onSuccess(value);
+      setSourceStates((current) => ({ ...current, [key]: { loading: false, loaded: true, error: null } }));
+    } catch (err) {
       if (!mountedRef.current) return;
-      setError('Failed to load auto-heal data. Retrying in 20 s…');
-    } finally {
-      if (mountedRef.current) setLoading(false);
+      setSourceStates((current) => ({ ...current, [key]: { ...current[key], loading: false, loaded: true, error: extractApiError(err, 'request failed') } }));
     }
   }, []);
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    await Promise.all([
+      readSource('healStatus', fetchHealStatus, setHealStatus),
+      readSource('drift', fetchDrift, setDrift),
+      readSource('patches', fetchPatches, setPatches),
+      readSource('avStatus', fetchAvStatus, setAvStatus),
+      readSource('threats', fetchThreats, setThreats),
+    ]);
+    if (mountedRef.current) setLoading(false);
+  }, [readSource]);
 
   useEffect(() => {
     loadAll();
@@ -324,7 +349,7 @@ const AutoHealDashboard: React.FC = () => {
       await triggerScan();
       await loadAll();
       if (mountedRef.current) setLastAction(`integrity scan finished ${new Date().toLocaleTimeString()}`);
-    } catch { setError('Scan trigger failed'); }
+    } catch (err) { setActionMessage(`Integrity scan refused or failed: ${extractApiError(err, 'request failed')}`); }
     finally { setScanning(false); }
   };
 
@@ -333,7 +358,7 @@ const AutoHealDashboard: React.FC = () => {
     try {
       await triggerAvScan();
       await loadAll();
-    } catch { setError('AV scan trigger failed'); }
+    } catch (err) { setActionMessage(`AV scan refused or failed: ${extractApiError(err, 'request failed')}`); }
     finally { setAvScanning(false); }
   };
 
@@ -343,13 +368,13 @@ const AutoHealDashboard: React.FC = () => {
       await rebuildBaseline();
       await loadAll();
       if (mountedRef.current) setLastAction(`baseline rebuilt ${new Date().toLocaleTimeString()}`);
-    } catch { setError('Baseline rebuild failed'); }
+    } catch (err) { setActionMessage(`Baseline rebuild refused or failed: ${extractApiError(err, 'request failed')}`); }
     finally { setRebuilding(false); }
   };
 
   const handleQuarantine = async (id: string) => {
     setQuarantining(id);
-    try { await quarantineThreat(id); await loadAll(); } catch { setError('Quarantine failed'); }
+    try { await quarantineThreat(id); await loadAll(); setActionMessage('Threat quarantined successfully.'); } catch (err) { setActionMessage(`Quarantine refused or failed: ${extractApiError(err, 'request failed')}`); }
     finally { setQuarantining(null); }
   };
 
@@ -375,7 +400,7 @@ const AutoHealDashboard: React.FC = () => {
         }
     >
 
-      {error && <div style={errorBannerStyle}>{error}</div>}
+      {actionMessage && <div role="status" style={errorBannerStyle}>{actionMessage}</div>}
 
       {lastAction && (
         <div role="status" style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginBottom: 8 }}>
@@ -410,18 +435,19 @@ const AutoHealDashboard: React.FC = () => {
         </div>
       </div>
 
+      <HealSourceNotice label="Self-healer status" state={sourceStates.healStatus} onRetry={() => void loadAll()} />
       {/* KPI strip — SelfHealer */}
       <div style={sectionLabelStyle}>Self-Healer</div>
       <div style={kpiGridStyle}>
         <MetricCard
           label="Baseline Files"
-          value={healStatus?.baseline_files ?? '—'}
+          value={sourceStates.healStatus.loaded && !sourceStates.healStatus.error ? healStatus?.baseline_files ?? '—' : '—'}
           icon={<Folder size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
           label="Drift Events"
-          value={healStatus?.drift_events ?? '—'}
+          value={sourceStates.healStatus.loaded && !sourceStates.healStatus.error ? healStatus?.drift_events ?? '—' : '—'}
           delta={healStatus && healStatus.drift_events > 0 ? 'Files changed unexpectedly' : undefined}
           deltaPositive={false}
           icon={<AlertTriangle size={18} aria-hidden />}
@@ -429,26 +455,27 @@ const AutoHealDashboard: React.FC = () => {
         />
         <MetricCard
           label="Patches Applied"
-          value={healStatus?.patches_applied ?? '—'}
+          value={sourceStates.healStatus.loaded && !sourceStates.healStatus.error ? healStatus?.patches_applied ?? '—' : '—'}
           deltaPositive={true}
           icon={<Bandage size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
           label="Patches Failed"
-          value={healStatus?.patches_failed ?? '—'}
+          value={sourceStates.healStatus.loaded && !sourceStates.healStatus.error ? healStatus?.patches_failed ?? '—' : '—'}
           deltaPositive={false}
           icon={<XCircle size={18} aria-hidden />}
           loading={loading}
         />
       </div>
 
+      <HealSourceNotice label="Antivirus status" state={sourceStates.avStatus} onRetry={() => void loadAll()} />
       {/* KPI strip — Antivirus */}
       <div style={sectionLabelStyle}>Antivirus</div>
       <div style={kpiGridStyle}>
         <MetricCard
           label="Total Threats"
-          value={avStatus?.total_threats ?? '—'}
+          value={sourceStates.avStatus.loaded && !sourceStates.avStatus.error ? avStatus?.total_threats ?? '—' : '—'}
           delta={criticalThreats > 0 ? `${criticalThreats} critical` : undefined}
           deltaPositive={false}
           icon={<Bug size={18} aria-hidden />}
@@ -456,22 +483,22 @@ const AutoHealDashboard: React.FC = () => {
         />
         <MetricCard
           label="Critical"
-          value={criticalThreats}
+          value={sourceStates.threats.loaded && !sourceStates.threats.error ? criticalThreats : '—'}
           deltaPositive={criticalThreats === 0}
           icon={<Siren size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
           label="High"
-          value={highThreats}
+          value={sourceStates.threats.loaded && !sourceStates.threats.error ? highThreats : '—'}
           deltaPositive={highThreats === 0}
           icon={<Zap size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
           label="YARA"
-          value={avStatus?.yara_enabled ? 'ON' : 'OFF'}
-          delta={avStatus?.clamd_enabled ? 'ClamAV ON' : 'ClamAV OFF'}
+          value={!sourceStates.avStatus.loaded || sourceStates.avStatus.error ? '—' : avStatus?.yara_enabled ? 'ON' : 'OFF'}
+          delta={sourceStates.avStatus.error ? 'Data unavailable' : avStatus?.clamd_enabled ? 'ClamAV ON' : 'ClamAV OFF'}
           deltaPositive={avStatus?.yara_enabled ?? false}
           icon={<Microscope size={18} aria-hidden />}
           loading={loading}
@@ -480,13 +507,15 @@ const AutoHealDashboard: React.FC = () => {
 
       {/* Main grid */}
       <div style={mainGridStyle}>
-        <DriftTable events={drift} loading={loading} />
-        <PatchTable patches={patches} loading={loading} />
+        <DriftTable events={drift} loading={sourceStates.drift.loading} error={sourceStates.drift.error} onRetry={() => void loadAll()} />
+        <PatchTable patches={patches} loading={sourceStates.patches.loading} error={sourceStates.patches.error} onRetry={() => void loadAll()} />
       </div>
 
       <ThreatTable
         threats={threats}
-        loading={loading}
+        loading={sourceStates.threats.loading}
+        error={sourceStates.threats.error}
+        onRetry={() => void loadAll()}
         onQuarantine={handleQuarantine}
         quarantining={quarantining}
       />
