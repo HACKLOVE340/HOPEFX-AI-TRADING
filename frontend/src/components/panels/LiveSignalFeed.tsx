@@ -19,7 +19,7 @@ type Filter = 'all' | 'long' | 'short' | 'active' | 'recent';
 function DirectionArrow({ direction }: { direction: string }) {
   if (direction === 'long')  return <span className="text-[var(--bull)] text-base leading-none">▲</span>;
   if (direction === 'short') return <span className="text-[var(--bear)] text-base leading-none">▼</span>;
-  return <span className="text-slate-500 text-base leading-none">◆</span>;
+  return <span className="text-[var(--text-muted)] text-base leading-none">◆</span>;
 }
 
 // ── Signal detail modal ───────────────────────────────────────────────────────

@@ -103,7 +103,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
     >
       {/* Symbol + change badge */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-bold text-slate-200 tracking-wide">{symbol}</span>
+        <span className="text-[12px] font-bold text-[var(--text-strong)] tracking-wide">{symbol}</span>
         {tick && (
           <span
             className={cn(
@@ -118,11 +118,11 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
 
       {/* Mid price — prominent */}
       {tick ? (
-        <span className="text-[15px] font-bold tabular-nums text-slate-100 leading-none">
+        <span className="text-[15px] font-bold tabular-nums text-[var(--text-strong)] leading-none">
           {fmtPrice(tick.mid)}
         </span>
       ) : (
-        <span className="text-[12px] text-slate-600">No feed</span>
+        <span className="text-[12px] text-[var(--text-muted)]">No feed</span>
       )}
 
       {tick?.paper_only && (
@@ -132,16 +132,16 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
       {tick && (
         <div className="flex gap-3 text-[10px] tabular-nums">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[8px] text-slate-600 uppercase">Bid</span>
+            <span className="text-[8px] text-[var(--text-muted)] uppercase">Bid</span>
             <span className="text-loss font-semibold">{fmtPrice(tick.bid)}</span>
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-[8px] text-slate-600 uppercase">Ask</span>
+            <span className="text-[8px] text-[var(--text-muted)] uppercase">Ask</span>
             <span className="text-[var(--bull)] font-semibold">{fmtPrice(tick.ask)}</span>
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-[8px] text-slate-600 uppercase">Sprd</span>
-            <span className="text-slate-500">{fmtPrice(tick.ask - tick.bid, 3)}</span>
+            <span className="text-[8px] text-[var(--text-muted)] uppercase">Sprd</span>
+            <span className="text-[var(--text-muted)]">{fmtPrice(tick.ask - tick.bid, 3)}</span>
           </div>
         </div>
       )}
@@ -199,9 +199,9 @@ const AccountBar: React.FC = () => {
   return (
     <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-x-4 gap-y-2 px-3 sm:px-4 py-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11px]">
       {[
-        { label: 'Balance',      value: `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-slate-200' },
-        { label: 'Equity',       value: `$${equity.toLocaleString('en-US',  { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-slate-200' },
-        { label: 'Free Margin',  value: `$${freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: 'text-slate-300' },
+        { label: 'Balance',      value: `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-[var(--text-strong)]' },
+        { label: 'Equity',       value: `$${equity.toLocaleString('en-US',  { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-[var(--text-strong)]' },
+        { label: 'Free Margin',  value: `$${freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: 'text-[var(--text)]' },
         {
           label: 'Unrealized P&L',
           value: `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`,
@@ -216,7 +216,7 @@ const AccountBar: React.FC = () => {
         },
       ].map(({ label, value, color }) => (
         <div key={label} className="flex flex-col gap-0.5">
-          <span className="text-[9px] uppercase tracking-wider text-slate-500">{label}</span>
+          <span className="text-[9px] uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
           <span className={cn('font-semibold tabular-nums', color)}>{value}</span>
         </div>
       ))}
@@ -228,7 +228,7 @@ const AccountBar: React.FC = () => {
             feedLive ? 'bg-[var(--bull)] animate-pulse' : 'bg-warn',
           )}
         />
-        <span className="text-[10px] text-slate-500 capitalize">
+        <span className="text-[10px] text-[var(--text-muted)] capitalize">
           {feedLive ? 'live'
             : wsStatus === 'connected' ? 'stalled'
             : wsStatus === 'connecting' ? 'connecting…' : 'REST fallback'}
@@ -260,7 +260,7 @@ function TradeHistoryTab() {
   if (isLoading) return <div className="p-4"><PanelSkeleton rows={5} /></div>;
   if (isError)   return <div className="p-4 text-[11px] text-[var(--bear)]">Failed to load trade history</div>;
   if (!data?.length) return (
-    <div className="flex items-center justify-center h-20 text-slate-600 text-[12px]">
+    <div className="flex items-center justify-center h-20 text-[var(--text-muted)] text-[12px]">
       No closed trades yet
     </div>
   );
@@ -273,7 +273,7 @@ function TradeHistoryTab() {
             {['Symbol','Side','Size','Entry','Exit','P&L','Opened','Closed','Duration'].map((h) => (
               <th
                 key={h}
-                className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
+                className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] whitespace-nowrap"
               >
                 {h}
               </th>
@@ -286,7 +286,7 @@ function TradeHistoryTab() {
             const pnlPos = t.realized_pnl >= 0;
             return (
               <tr key={t.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
-                <td className="px-3 py-2 font-semibold text-slate-200 whitespace-nowrap">{t.symbol}</td>
+                <td className="px-3 py-2 font-semibold text-[var(--text-strong)] whitespace-nowrap">{t.symbol}</td>
                 <td className="px-3 py-2">
                   <span className={cn(
                     'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase',
@@ -295,17 +295,17 @@ function TradeHistoryTab() {
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
-                <td className="px-3 py-2 tabular-nums text-slate-300">{t.size}</td>
-                <td className="px-3 py-2 tabular-nums text-slate-300">{fmtPrice(t.entry_price)}</td>
-                <td className="px-3 py-2 tabular-nums text-slate-300">{fmtPrice(t.exit_price)}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text)]">{t.size}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text)]">{fmtPrice(t.entry_price)}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text)]">{fmtPrice(t.exit_price)}</td>
                 <td className="px-3 py-2">
                   <span className={cn('font-semibold tabular-nums', pnlPos ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>
                     {fmtPnl(t.realized_pnl)}
                   </span>
                 </td>
-                <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{fmtDateTime(t.opened_at)}</td>
-                <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{fmtDateTime(t.closed_at)}</td>
-                <td className="px-3 py-2 text-slate-500 tabular-nums">
+                <td className="px-3 py-2 text-[var(--text-muted)] whitespace-nowrap">{fmtDateTime(t.opened_at)}</td>
+                <td className="px-3 py-2 text-[var(--text-muted)] whitespace-nowrap">{fmtDateTime(t.closed_at)}</td>
+                <td className="px-3 py-2 text-[var(--text-muted)] tabular-nums">
                   {t.duration_minutes != null ? `${t.duration_minutes}m` : '—'}
                 </td>
               </tr>
@@ -327,7 +327,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
 
   if (symSignals.length === 0) {
     return (
-      <div className="flex items-center justify-center h-16 text-slate-600 text-[11px]">
+      <div className="flex items-center justify-center h-16 text-[var(--text-muted)] text-[11px]">
         No active AI signals for {symbol}
       </div>
     );
@@ -339,7 +339,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
         const isLong = sig.direction === 'long';
         const conf   = (sig.confidence ?? 0) * 100;
         return (
-          <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[#0a0f1a] border border-[var(--border)]">
+          <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
             <span className={cn(
               'text-[10px] font-bold px-2 py-0.5 rounded uppercase',
               isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
@@ -348,7 +348,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
             </span>
             <div className="flex flex-col gap-0.5 flex-1 min-w-0">
               <div className="flex gap-3 text-[10px] tabular-nums">
-                <span className="text-slate-500">Entry <span className="text-slate-300">{fmtPrice(sig.entry_price)}</span></span>
+                <span className="text-[var(--text-muted)]">Entry <span className="text-[var(--text)]">{fmtPrice(sig.entry_price)}</span></span>
                 <span className="text-loss">SL {fmtPrice(sig.stop_loss)}</span>
                 <span className="text-[var(--bull)]">TP {fmtPrice(sig.take_profit)}</span>
               </div>
@@ -362,8 +362,8 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
                     }}
                   />
                 </div>
-                <span className="text-[10px] text-slate-500 tabular-nums">{conf.toFixed(0)}%</span>
-                <span className="text-[10px] text-slate-600">{sig.model}</span>
+                <span className="text-[10px] text-[var(--text-muted)] tabular-nums">{conf.toFixed(0)}%</span>
+                <span className="text-[10px] text-[var(--text-muted)]">{sig.model}</span>
               </div>
             </div>
           </div>
@@ -390,8 +390,8 @@ const RiskBar: React.FC = () => {
     <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-x-4 gap-y-2 px-3 sm:px-4 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11px]">
       {items.map(({ label, value, warn }) => (
         <div key={label} className="flex flex-col gap-0.5">
-          <span className="text-[9px] uppercase tracking-wider text-slate-500">{label}</span>
-          <span className={cn('font-semibold tabular-nums', warn ? 'text-[var(--bear)]' : 'text-slate-300')}>{value}</span>
+          <span className="text-[9px] uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
+          <span className={cn('font-semibold tabular-nums', warn ? 'text-[var(--bear)]' : 'text-[var(--text)]')}>{value}</span>
         </div>
       ))}
     </div>
@@ -421,7 +421,7 @@ function BottomSection() {
               'px-3 py-1 rounded text-[11px] font-semibold border transition-colors',
               tab === id
                 ? 'bg-accent-soft border-accent text-[var(--link)]'
-                : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+                : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
             )}
           >
             {label}
@@ -439,7 +439,7 @@ function BottomSection() {
 // ── Keyboard shortcut hint bar ────────────────────────────────────────────────
 
 const KeyboardHints: React.FC = () => (
-  <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-[#0a0f1a] border border-[var(--border)] text-[10px] text-slate-600">
+  <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[10px] text-[var(--text-muted)]">
     {[
       // Digits select from SYMBOLS, of which only the first nine are reachable
       // by a single keypress — the hint said 1–6 while twelve are listed.
@@ -453,7 +453,7 @@ const KeyboardHints: React.FC = () => (
       ['Cmd+K', 'Command palette'],
     ].map(([key, desc]) => (
       <span key={key} className="flex items-center gap-1">
-        <kbd className="px-1.5 py-0.5 rounded bg-[var(--border)] text-slate-400 font-mono text-[9px]">{key}</kbd>
+        <kbd className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[var(--text-dim)] font-mono text-[9px]">{key}</kbd>
         <span>{desc}</span>
       </span>
     ))}
@@ -563,14 +563,14 @@ const Trade: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               to="/watchlist"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-accent-soft text-[var(--focus)] hover:bg-[#1e3a5f]/40 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[var(--surface)] border border-accent-soft text-[var(--focus)] hover:bg-[var(--surface-hover)] transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Eye size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Watchlist</span>
             </Link>
             <Link
               to="/portfolio"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#1e1b4b] border border-[#4338ca] text-[var(--ai-model)] hover:bg-[#4338ca]/20 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[var(--surface)] border border-[var(--ai-model)] text-[var(--ai-model)] hover:bg-[var(--surface-hover)] transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Briefcase size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Portfolio</span>
@@ -644,7 +644,7 @@ const Trade: React.FC = () => {
         <div className="flex flex-col gap-4">
           <PositionsTable symbol={selectedSymbol} />
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
               AI Signals — {selectedSymbol}
             </div>
             <AISignalPanel symbol={selectedSymbol} />

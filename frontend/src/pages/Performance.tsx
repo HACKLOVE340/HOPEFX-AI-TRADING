@@ -158,8 +158,8 @@ function StatCard({
         {to && (
           <ChevronRight
             size={11} strokeWidth={2.5} aria-hidden
-            className="ml-auto text-slate-700 transition-colors duration-150
-                       group-hover:text-slate-300 group-focus-visible:text-slate-300"
+            className="ml-auto text-[var(--text-faint)] transition-colors duration-150
+                       group-hover:text-[var(--text)] group-focus-visible:text-[var(--text)]"
           />
         )}
       </div>
@@ -421,7 +421,7 @@ const Performance: React.FC = () => {
                   className={`inline-flex min-h-[44px] items-center rounded px-3 text-[11px] font-semibold
                               cursor-pointer transition-colors duration-150 focus-visible:outline-none
                               focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset
-                              ${period === p ? 'bg-accent-soft text-[var(--link)]' : 'text-slate-600 hover:text-slate-300'}`}
+                              ${period === p ? 'bg-accent-soft text-[var(--link)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}
                 >
                   {p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
@@ -434,7 +434,7 @@ const Performance: React.FC = () => {
               disabled={publicQ.isFetching}
               aria-label="Refresh performance data"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs
-                         font-semibold text-slate-300 ring-1 ring-inset ring-[var(--border)] cursor-pointer
+                         font-semibold text-[var(--text)] ring-1 ring-inset ring-[var(--border)] cursor-pointer
                          transition-colors duration-150 hover:bg-[#243447]
                          disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none
                          focus-visible:ring-2 focus-visible:ring-sky-500"

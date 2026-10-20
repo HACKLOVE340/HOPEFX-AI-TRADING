@@ -244,7 +244,7 @@ const WatchlistPage: React.FC = () => {
     {
       key: 'symbol', header: 'Symbol', width: '22%',
       sortValue: (r) => r.symbol,
-      render: (r) => <span className="font-semibold text-slate-100">{r.symbol}</span>,
+      render: (r) => <span className="font-semibold text-[var(--text-strong)]">{r.symbol}</span>,
     },
     {
       key: 'bid', header: 'Bid', align: 'right', hideOnMobile: true,
@@ -312,7 +312,7 @@ const WatchlistPage: React.FC = () => {
             title={`Remove ${r.symbol} from watchlist`}
             aria-label={`Remove ${r.symbol} from watchlist`}
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg
-                       text-slate-600 cursor-pointer transition-colors duration-150
+                       text-[var(--text-muted)] cursor-pointer transition-colors duration-150
                        hover:bg-red-500/15 hover:text-red-400 focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-inset"
           >
@@ -355,7 +355,7 @@ const WatchlistPage: React.FC = () => {
                 value={addSymbol}
                 onChange={(e) => setAddSymbol(e.target.value)}
                 className="min-h-[44px] rounded-lg border border-[var(--border)] bg-[var(--raised)] px-3
-                           text-[12.5px] text-slate-200 cursor-pointer
+                           text-[12.5px] text-[var(--text-strong)] cursor-pointer
                            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 <option value="">Add symbol…</option>

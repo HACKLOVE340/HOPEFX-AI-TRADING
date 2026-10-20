@@ -443,18 +443,18 @@ export function AIChart({
           </>
         )}
 
-        <span className="text-[12px] font-bold text-slate-200">{symbol}</span>
-        <span className="text-[10px] text-slate-600 font-mono bg-[var(--border)] px-[var(--sp-2)] py-[var(--pad-chip-y)] rounded">
+        <span className="text-[12px] font-bold text-[var(--text-strong)]">{symbol}</span>
+        <span className="text-[10px] text-[var(--text-muted)] font-mono bg-[var(--border)] px-[var(--sp-2)] py-[var(--pad-chip-y)] rounded">
           {timeframe}
         </span>
 
         {/* OHLC stats */}
         {stats && (
           <div className="flex items-center gap-[var(--sp-4)] text-[10px] tabular-nums">
-            <span className="text-slate-600">O <span className="text-slate-400">{fmtPrice(stats.last.open)}</span></span>
-            <span className="text-slate-600">H <span className="text-[var(--bull)]">{fmtPrice(stats.last.high)}</span></span>
-            <span className="text-slate-600">L <span className="text-[var(--bear)]">{fmtPrice(stats.last.low)}</span></span>
-            <span className="text-slate-600">C <span className="text-slate-200 font-semibold">{fmtPrice(stats.last.close)}</span></span>
+            <span className="text-[var(--text-muted)]">O <span className="text-[var(--text-dim)]">{fmtPrice(stats.last.open)}</span></span>
+            <span className="text-[var(--text-muted)]">H <span className="text-[var(--bull)]">{fmtPrice(stats.last.high)}</span></span>
+            <span className="text-[var(--text-muted)]">L <span className="text-[var(--bear)]">{fmtPrice(stats.last.low)}</span></span>
+            <span className="text-[var(--text-muted)]">C <span className="text-[var(--text-strong)] font-semibold">{fmtPrice(stats.last.close)}</span></span>
             <span className={cn('font-semibold', stats.chg >= 0 ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>
               {stats.chg >= 0 ? '+' : ''}{stats.chg.toFixed(2)}%
             </span>
@@ -476,7 +476,7 @@ export function AIChart({
             'disabled:opacity-40 disabled:cursor-not-allowed',
             analyzing
               ? 'bg-accent-soft border-accent text-[var(--link)] animate-pulse'
-              : 'bg-accent-soft border-accent text-[var(--link)] hover:bg-[#1e3a5f]/70',
+              : 'bg-accent-soft border-accent text-[var(--link)] hover:bg-[var(--surface-hover)]',
           )}
         >
           {analyzing ? <><Zap size="1em" aria-hidden="true" /> …</> : <><Zap size="1em" aria-hidden="true" /> AI</>}
@@ -498,16 +498,16 @@ export function AIChart({
       )}
       <div className="relative" style={{ height }}>
         {(loading || analyzing) && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#060d18]/70 z-10 pointer-events-none">
-            <span className="text-[11px] text-slate-500 animate-pulse">
+          <div className="absolute inset-0 flex items-center justify-center bg-[var(--overlay)] z-10 pointer-events-none">
+            <span className="text-[11px] text-[var(--text-muted)] animate-pulse">
               {loading ? 'Loading chart…' : 'Analysing…'}
             </span>
           </div>
         )}
         {chartError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-[var(--sp-1)] z-20 bg-[#060d18]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-[var(--sp-1)] z-20 bg-[var(--surface)]">
             <span className="text-[var(--bear)] text-[11px]"><AlertTriangle size="1em" aria-hidden /> {chartError}</span>
-            <span className="text-slate-600 text-[10px]">Connect a data feed or load historical data</span>
+            <span className="text-[var(--text-muted)] text-[10px]">Connect a data feed or load historical data</span>
           </div>
         )}
         {/* Container always rendered so the chart canvas has a real size on init */}
@@ -526,17 +526,17 @@ export function AIChart({
         <div className="px-[var(--sp-4)] py-[var(--sp-3)] border-t border-[var(--border)] flex flex-col gap-[var(--sp-1)]">
           <div className="flex items-center gap-[var(--sp-4)] text-[10px] tabular-nums flex-wrap">
             {aiResult.stop_loss && (
-              <span className="text-slate-600">
+              <span className="text-[var(--text-muted)]">
                 SL <span className="text-[var(--bear)] font-semibold">{fmtPrice(aiResult.stop_loss)}</span>
               </span>
             )}
             {aiResult.take_profit && (
-              <span className="text-slate-600">
+              <span className="text-[var(--text-muted)]">
                 TP <span className="text-[var(--bull)] font-semibold">{fmtPrice(aiResult.take_profit)}</span>
               </span>
             )}
             {aiResult.entry_zone && (
-              <span className="text-slate-600">
+              <span className="text-[var(--text-muted)]">
                 Entry{' '}
                 <span className="text-warn font-semibold">
                   {fmtPrice(aiResult.entry_zone[0])} – {fmtPrice(aiResult.entry_zone[1])}
@@ -552,7 +552,7 @@ export function AIChart({
                 const rwd  = Math.abs(aiResult.take_profit - mid);
                 const rr   = risk > 0 ? rwd / risk : 0;
                 return (
-                  <span className="text-slate-600">
+                  <span className="text-[var(--text-muted)]">
                     R:R{' '}
                     <span className={cn('font-semibold', rr >= 2 ? 'text-[var(--bull)]' : 'text-warn')}>
                       1:{rr.toFixed(1)}
@@ -562,7 +562,7 @@ export function AIChart({
               })()
             )}
           </div>
-          <p className="text-[10px] text-slate-500 leading-relaxed line-clamp-2">
+          <p className="text-[10px] text-[var(--text-muted)] leading-relaxed line-clamp-2">
             {aiResult.reasoning}
           </p>
         </div>

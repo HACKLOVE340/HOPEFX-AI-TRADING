@@ -34,7 +34,7 @@ export const RelatedPages: React.FC<{ links: RelatedLink[]; title?: string }> = 
   if (links.length === 0) return null;
   return (
     <nav aria-label={title} className="mt-4">
-      <h2 className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+      <h2 className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {title}
       </h2>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -53,17 +53,17 @@ export const RelatedPages: React.FC<{ links: RelatedLink[]; title?: string }> = 
                          focus-visible:ring-offset-[var(--bg)]"
             >
               {l.icon && (
-                <span aria-hidden className="shrink-0 text-slate-600 transition-colors group-hover:text-sky-400">
+                <span aria-hidden className="shrink-0 text-[var(--text-muted)] transition-colors group-hover:text-sky-400">
                   <l.icon size={15} strokeWidth={1.75} />
                 </span>
               )}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-slate-300">{l.label}</span>
-                <span className="block truncate text-[11.5px] text-slate-600">{l.hint}</span>
+                <span className="block truncate text-[13px] font-medium text-[var(--text)]">{l.label}</span>
+                <span className="block truncate text-[11.5px] text-[var(--text-muted)]">{l.hint}</span>
               </span>
               <ArrowRight
                 size={13} strokeWidth={2} aria-hidden
-                className="shrink-0 text-slate-700 transition-colors group-hover:text-sky-400"
+                className="shrink-0 text-[var(--text-faint)] transition-colors group-hover:text-sky-400"
               />
             </Link>
           </li>

@@ -75,13 +75,13 @@ interface StatTileProps {
 const StatTile: React.FC<StatTileProps> = ({ label, value, positive, sub, to, toHint }) => {
   const body = (
     <>
-      <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-slate-500">
+      <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
         {label}
         {to && (
           <ChevronRight
             size={11} strokeWidth={2.5} aria-hidden
-            className="ml-auto text-slate-700 transition-colors duration-150
-                       group-hover:text-slate-300 group-focus-visible:text-slate-300"
+            className="ml-auto text-[var(--text-faint)] transition-colors duration-150
+                       group-hover:text-[var(--text)] group-focus-visible:text-[var(--text)]"
           />
         )}
       </span>
@@ -90,12 +90,12 @@ const StatTile: React.FC<StatTileProps> = ({ label, value, positive, sub, to, to
           'text-[18px] font-bold tabular-nums',
           positive === true  ? 'text-[var(--bull)]' :
           positive === false ? 'text-[var(--bear)]' :
-                               'text-slate-100',
+                               'text-[var(--text-strong)]',
         )}
       >
         {value}
       </span>
-      {sub && <span className="text-[10px] text-slate-600">{sub}</span>}
+      {sub && <span className="text-[10px] text-[var(--text-muted)]">{sub}</span>}
     </>
   );
 
@@ -305,7 +305,7 @@ const TradeHistory: React.FC = () => {
         placeholder="Symbol…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        className="bg-[var(--raised)] border border-[var(--border)] rounded px-2 py-1 text-[11px] text-slate-300 outline-none w-20"
+        className="bg-[var(--raised)] border border-[var(--border)] rounded px-2 py-1 text-[11px] text-[var(--text)] outline-none w-20"
       />
       {/* Filter pills */}
       {FILTERS.map(({ id, label, icon, color }) => (
@@ -368,7 +368,7 @@ const TradeHistory: React.FC = () => {
                 {['Symbol', 'Side', 'Size', 'Entry', 'Exit', 'P&L', 'Opened', 'Closed'].map((h) => (
                   <th
                     key={h}
-                    className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
+                    className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -401,7 +401,7 @@ const TradeHistory: React.FC = () => {
                                hover:bg-[var(--border)]/40 focus-visible:outline-none focus-visible:ring-2
                                focus-visible:ring-inset focus-visible:ring-sky-500"
                   >
-                    <td className="px-3 py-2.5 font-semibold text-slate-200 whitespace-nowrap">
+                    <td className="px-3 py-2.5 font-semibold text-[var(--text-strong)] whitespace-nowrap">
                       {t.symbol}
                     </td>
                     <td className="px-3 py-2.5">
@@ -416,9 +416,9 @@ const TradeHistory: React.FC = () => {
                         {isLong ? '▲ Long' : '▼ Short'}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 tabular-nums text-slate-300">{t.quantity}</td>
-                    <td className="px-3 py-2.5 tabular-nums text-slate-300">{fmtPrice(t.entry_price)}</td>
-                    <td className="px-3 py-2.5 tabular-nums text-slate-200 font-medium">{fmtPrice(t.exit_price)}</td>
+                    <td className="px-3 py-2.5 tabular-nums text-[var(--text)]">{t.quantity}</td>
+                    <td className="px-3 py-2.5 tabular-nums text-[var(--text)]">{fmtPrice(t.entry_price)}</td>
+                    <td className="px-3 py-2.5 tabular-nums text-[var(--text-strong)] font-medium">{fmtPrice(t.exit_price)}</td>
                     <td className="px-3 py-2.5">
                       <span
                         className={cn(
@@ -431,10 +431,10 @@ const TradeHistory: React.FC = () => {
                         {fmtPnl(t.pnl)}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-[var(--text-muted)] whitespace-nowrap">
                       {fmtDateTime(t.opened_at)}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-[var(--text-muted)] whitespace-nowrap">
                       {fmtDateTime(t.closed_at)}
                     </td>
                   </tr>
@@ -495,7 +495,7 @@ const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: num
 
 const DrawdownChart: React.FC<{ equityPoints: { t: number; v: number }[] }> = ({ equityPoints }) => {
   if (equityPoints.length < 2) return (
-    <div className="flex items-center justify-center h-24 text-slate-600 text-[12px]">Not enough data</div>
+    <div className="flex items-center justify-center h-24 text-[var(--text-muted)] text-[12px]">Not enough data</div>
   );
   const W = 600; const H = 80;
   // Compute running max and drawdown %
@@ -517,7 +517,7 @@ const DrawdownChart: React.FC<{ equityPoints: { t: number; v: number }[] }> = ({
 
   return (
     <div>
-      <div className="flex justify-between text-[10px] text-slate-500 mb-1">
+      <div className="flex justify-between text-[10px] text-[var(--text-muted)] mb-1">
         <span>Drawdown</span>
         <span className="text-[var(--bear)] font-semibold">Max: -{maxDdPct}%</span>
       </div>
@@ -565,7 +565,7 @@ const SymbolPnLSparklines: React.FC = () => {
           return (
             <div key={sym} className="flex flex-col gap-1 px-3 py-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
               <div className="flex justify-between items-center">
-                <span className="text-[11px] font-bold text-slate-200">{sym}</span>
+                <span className="text-[11px] font-bold text-[var(--text-strong)]">{sym}</span>
                 <span className={cn('text-[11px] font-semibold tabular-nums', isPos ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>
                   {fmtPnl(totalPnl)}
                 </span>
@@ -631,12 +631,12 @@ const AllocationBreakdown: React.FC = () => {
           {slices.map(({ label, value, pct }, i) => (
             <div key={label} className="flex items-center gap-3">
               <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
-              <span className="text-[12px] font-semibold text-slate-200 w-20 flex-shrink-0">{label}</span>
+              <span className="text-[12px] font-semibold text-[var(--text-strong)] w-20 flex-shrink-0">{label}</span>
               <div className="flex-1 h-1.5 rounded bg-[var(--surface)] overflow-hidden">
                 <div className="h-1.5 rounded transition-all" style={{ width: `${pct}%`, background: PIE_COLORS[i % PIE_COLORS.length] }} />
               </div>
-              <span className="text-[11px] text-slate-400 tabular-nums w-12 text-right">{pct.toFixed(1)}%</span>
-              <span className="text-[11px] text-slate-500 tabular-nums w-24 text-right">
+              <span className="text-[11px] text-[var(--text-dim)] tabular-nums w-12 text-right">{pct.toFixed(1)}%</span>
+              <span className="text-[11px] text-[var(--text-muted)] tabular-nums w-24 text-right">
                 ${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}
               </span>
             </div>

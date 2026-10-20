@@ -40,7 +40,7 @@ export function StatusDot({ status, label, size = 'sm', className }: StatusDotPr
     <span className={cn('inline-flex items-center gap-1.5', className)}>
       <span className={cn('rounded-full shrink-0', dim, color, pulse && 'animate-pulse')} />
       {label && (
-        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+        <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
           {label}
         </span>
       )}

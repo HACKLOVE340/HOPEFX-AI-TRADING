@@ -29,7 +29,7 @@ export function ConfidenceBar({
   return (
     <div className={cn('flex items-center gap-2', className)}>
       {label && (
-        <span className="text-[10px] text-slate-500 shrink-0 w-16 truncate">{label}</span>
+        <span className="text-[10px] text-[var(--text-muted)] shrink-0 w-16 truncate">{label}</span>
       )}
       <div className={cn('flex-1 bg-[var(--border)] rounded-full overflow-hidden', H[height])}>
         <div

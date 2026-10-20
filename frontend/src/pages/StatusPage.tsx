@@ -308,7 +308,7 @@ const StatusPage: React.FC = () => {
             title="Refresh now"
             aria-label="Refresh status now"
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg
-                       text-slate-400 cursor-pointer transition-colors duration-150
+                       text-[var(--text-dim)] cursor-pointer transition-colors duration-150
                        hover:bg-[var(--border)] focus-visible:outline-none focus-visible:ring-2
                        focus-visible:ring-sky-500"
           >

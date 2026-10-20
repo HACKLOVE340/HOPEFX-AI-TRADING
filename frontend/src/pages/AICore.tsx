@@ -354,7 +354,7 @@ export const AICore: React.FC = () => {
         ? <TransparentOperatorPrototype />
         : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} />)}
 
-      {tab === 'Destinations' && <AIHubScene />}
+      {tab === 'Destinations' && <AIHubScene embedded />}
 
       {tab === 'Workbench' && <GenerationWorkbench />}
 

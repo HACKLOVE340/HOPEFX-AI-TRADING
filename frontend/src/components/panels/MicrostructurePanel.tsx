@@ -89,7 +89,7 @@ function MicroRow({
         title={note ? 'What does this mean?' : undefined}
         className="flex items-center justify-between w-full bg-transparent border-0 cursor-pointer text-inherit font-[inherit]" style={{ padding: 0 }}
       >
-        <span className="text-[10px] text-slate-500 uppercase tracking-wider w-28 shrink-0 text-left">{label}</span>
+        <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider w-28 shrink-0 text-left">{label}</span>
         <div className="flex items-center gap-2 flex-1 justify-end">
           {bar != null && (
             <div className="w-16 h-1 bg-[var(--border)] rounded-full overflow-hidden">
@@ -108,7 +108,7 @@ function MicroRow({
         </div>
       </button>
       {open && note && (
-        <p className="mt-s1 mb-0 text-label leading-relaxed text-slate-400">{note}</p>
+        <p className="mt-s1 mb-0 text-label leading-relaxed text-[var(--text-dim)]">{note}</p>
       )}
     </div>
   );
@@ -201,7 +201,7 @@ export function MicrostructurePanel() {
   if (!micro) {
     return (
       <Panel title="Microstructure">
-        <div className="flex items-center justify-center h-full text-slate-600 text-xs">
+        <div className="flex items-center justify-center h-full text-[var(--text-muted)] text-xs">
           Awaiting microstructure data…
         </div>
       </Panel>
@@ -228,19 +228,19 @@ export function MicrostructurePanel() {
 
           <div className="flex flex-col gap-2 flex-1 ml-4">
             <div className="flex items-center justify-between">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">Spread</span>
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Spread</span>
               <span className="font-mono tabular-nums text-xs text-warn">
                 {spread.toFixed(4)} ({(spreadPct * 100).toFixed(3)}%)
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">VWAP</span>
-              <span className="font-mono tabular-nums text-xs text-slate-300">
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">VWAP</span>
+              <span className="font-mono tabular-nums text-xs text-[var(--text)]">
                 {fmtPrice(vwap)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">VWAP Dev</span>
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">VWAP Dev</span>
               <span
                 className="font-mono tabular-nums text-xs"
                 style={{ color: vwapDev >= 0 ? 'var(--bull)' : 'var(--bear)' }}
@@ -249,8 +249,8 @@ export function MicrostructurePanel() {
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">Ticks</span>
-              <span className="font-mono tabular-nums text-xs text-slate-400">
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Ticks</span>
+              <span className="font-mono tabular-nums text-xs text-[var(--text-dim)]">
                 {micro.tick_count.toLocaleString()}
               </span>
             </div>
@@ -260,7 +260,7 @@ export function MicrostructurePanel() {
         {/* Cumulative delta chart */}
         <div className="px-4 pt-2 pb-1 border-b border-[var(--border)]">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[9px] text-slate-600 uppercase tracking-wider">Cumulative Delta</span>
+            <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Cumulative Delta</span>
             <span
               className={cn(
                 'font-mono tabular-nums text-xs font-semibold',
@@ -329,7 +329,7 @@ export function MicrostructurePanel() {
           </Link>
           <Link
             to="/tca"
-            className="text-label text-slate-400 no-underline hover:text-[var(--link)]"
+            className="text-label text-[var(--text-dim)] no-underline hover:text-[var(--link)]"
           >
             How was execution? TCA →
           </Link>

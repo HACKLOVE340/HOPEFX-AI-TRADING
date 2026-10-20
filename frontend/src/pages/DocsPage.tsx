@@ -170,15 +170,15 @@ function FAQItem({ q, a }: { q: string; a: string }) {
         onClick={() => setOpen(v => !v)}
         className="w-full flex items-center justify-between px-5 py-4 text-left bg-terminal-surface hover:bg-terminal-raised transition-colors"
       >
-        <span className="text-sm font-semibold text-slate-200">{q}</span>
+        <span className="text-sm font-semibold text-[var(--text-strong)]">{q}</span>
         <ChevronRight
           size={16}
-          className={`text-slate-500 shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
+          className={`text-[var(--text-muted)] shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
         />
       </button>
       {open && (
         <div className="px-5 py-4 bg-terminal-bg border-t border-terminal-border">
-          <p className="text-sm text-slate-400 leading-relaxed">{a}</p>
+          <p className="text-sm text-[var(--text-dim)] leading-relaxed">{a}</p>
         </div>
       )}
     </div>

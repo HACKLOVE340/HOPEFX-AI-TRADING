@@ -200,7 +200,7 @@ const SocialFeed: React.FC = () => {
                         focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]
                         ${optedIn
                           ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-500/40 hover:bg-emerald-500/25'
-                          : 'text-slate-400 ring-1 ring-inset ring-[var(--border)] hover:bg-[var(--surface-hover)] hover:text-slate-200'}`}
+                          : 'text-[var(--text-dim)] ring-1 ring-inset ring-[var(--border)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-strong)]'}`}
           >
             {optLoading
               ? 'Saving…'
@@ -288,7 +288,7 @@ const SocialFeed: React.FC = () => {
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px]
                             cursor-pointer transition-colors duration-150 hover:bg-emerald-500/10
                             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500
-                            ${item.your_reaction === 'up' ? 'text-emerald-400' : 'text-slate-500'}`}
+                            ${item.your_reaction === 'up' ? 'text-emerald-400' : 'text-[var(--text-muted)]'}`}
               >
                 <ThumbsUp size={14} strokeWidth={1.75} aria-hidden /> {item.thumbs_up}
               </button>
@@ -299,7 +299,7 @@ const SocialFeed: React.FC = () => {
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px]
                             cursor-pointer transition-colors duration-150 hover:bg-red-500/10
                             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500
-                            ${item.your_reaction === 'down' ? 'text-red-400' : 'text-slate-500'}`}
+                            ${item.your_reaction === 'down' ? 'text-red-400' : 'text-[var(--text-muted)]'}`}
               >
                 <ThumbsDown size={14} strokeWidth={1.75} aria-hidden /> {item.thumbs_down}
               </button>
@@ -308,8 +308,8 @@ const SocialFeed: React.FC = () => {
                 aria-expanded={expanded === item.signal_id}
                 aria-label={`${expanded === item.signal_id ? 'Hide' : 'Show'} ${item.comment_count} comments`}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px]
-                           text-slate-500 cursor-pointer transition-colors duration-150
-                           hover:bg-[var(--surface-hover)] hover:text-slate-300 focus-visible:outline-none
+                           text-[var(--text-muted)] cursor-pointer transition-colors duration-150
+                           hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-none
                            focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 <MessageSquare size={14} strokeWidth={1.75} aria-hidden /> {item.comment_count}

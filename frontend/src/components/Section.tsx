@@ -29,12 +29,12 @@ export const Section: React.FC<SectionProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
         <div className="min-w-0">
           {title && (
-            <h2 className="truncate text-[13px] font-semibold uppercase tracking-wider text-slate-300">
+            <h2 className="truncate text-[13px] font-semibold uppercase tracking-wider text-[var(--text)]">
               {title}
             </h2>
           )}
           {description && (
-            <p className="mt-0.5 text-[12px] text-slate-500">{description}</p>
+            <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">{description}</p>
           )}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

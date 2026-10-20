@@ -146,7 +146,12 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-const AIHubScene = () => {
+/**
+ * `embedded` renders the navigator as a SECTION of AI Core. A standalone page
+ * owns a <main> landmark and an h1; nested inside another page those duplicate
+ * the host, so the topbar and landmark are dropped and the host supplies them.
+ */
+const AIHubScene = ({ embedded = false }: { embedded?: boolean } = {}) => {
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
   const wsStatus = useStore((state) => state.wsStatus);
@@ -260,9 +265,10 @@ const AIHubScene = () => {
     }
   };
 
+  const Root = embedded ? 'div' : 'main';
   return (
-    <main className="ai-hub-scene" data-testid="aihub-scene" aria-label="AI Hub spatial workspace navigator">
-      <header className="aihub-topbar">
+    <Root className="ai-hub-scene" data-testid="aihub-scene" {...(embedded ? {} : { 'aria-label': 'AI Hub spatial workspace navigator' })}>
+      {!embedded && <header className="aihub-topbar">
         <div className="aihub-brand">
           <div className="aihub-brand-mark" aria-hidden="true"><Orbit size={19} /></div>
           <div><div className="aihub-kicker">HOPEFX · CONTROL PLANE</div><h1>AI Hub</h1></div>
@@ -277,7 +283,7 @@ const AIHubScene = () => {
             <Search size={16} /><span>Summon Any Workspace</span><kbd>/</kbd><kbd>⌘ K</kbd>
           </button>
         </div>
-      </header>
+      </header>}
 
       <section className={`aihub-layout ${selected ? 'has-inspector' : ''}`}>
         <div className={`aihub-stage-shell mode-${mode}`}>
@@ -431,7 +437,7 @@ const AIHubScene = () => {
           <div className="aihub-command-footer"><span>{results.length} existing destinations · access guards remain in place</span><span><kbd>↵</kbd> Open</span></div>
         </section>
       </div>}
-    </main>
+    </Root>
   );
 };
 

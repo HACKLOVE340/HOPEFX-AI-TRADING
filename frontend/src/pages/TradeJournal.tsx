@@ -253,8 +253,8 @@ const TradeJournal: React.FC = () => {
               onClick={() => void handleExport('csv')}
               disabled={exporting}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-[12.5px]
-                         font-semibold text-slate-400 ring-1 ring-inset ring-[var(--border)] cursor-pointer
-                         transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-slate-200
+                         font-semibold text-[var(--text-dim)] ring-1 ring-inset ring-[var(--border)] cursor-pointer
+                         transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--text-strong)]
                          disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none
                          focus-visible:ring-2 focus-visible:ring-sky-500"
             >
@@ -281,7 +281,7 @@ const TradeJournal: React.FC = () => {
               <EmptyState title="Loading emotion statistics…" compact />
             ) : emotions && Object.keys(emotions).length > 0 ? (
               <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[var(--text-strong)] p-3
-                              text-[12px] leading-relaxed text-slate-300">
+                              text-[12px] leading-relaxed text-[var(--text)]">
                 {JSON.stringify(emotions, null, 2)}
               </pre>
             ) : (
@@ -307,7 +307,7 @@ const TradeJournal: React.FC = () => {
               <EmptyState title="Loading this week's review…" compact />
             ) : weekly && Object.keys(weekly).length > 0 ? (
               <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[var(--text-strong)] p-3
-                              text-[12px] leading-relaxed text-slate-300">
+                              text-[12px] leading-relaxed text-[var(--text)]">
                 {JSON.stringify(weekly, null, 2)}
               </pre>
             ) : (

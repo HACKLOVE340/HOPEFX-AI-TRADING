@@ -55,11 +55,11 @@ function Field({
           sibling reference, which is correct at runtime but not verifiable from
           the control's own props — so the control carries the name too, as a
           REFERENCE to this element rather than a copy of its text. */}
-      <label id={`${id}-label`} htmlFor={id} className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+      <label id={`${id}-label`} htmlFor={id} className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {label}
       </label>
       {children}
-      {hint && <span className="text-[10px] text-slate-600">{hint}</span>}
+      {hint && <span className="text-[10px] text-[var(--text-muted)]">{hint}</span>}
     </div>
   );
 }
@@ -95,7 +95,7 @@ function NumInput({
       disabled={disabled}
       className={cn(
         'w-full bg-[var(--surface)] border border-[var(--border)] rounded px-2.5 py-1.5',
-        'text-[12px] text-slate-200 placeholder-slate-600',
+        'text-[12px] text-[var(--text-strong)] placeholder-slate-600',
         'focus:outline-none focus:border-accent transition-colors',
         'disabled:opacity-40 disabled:cursor-not-allowed',
         '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none',
@@ -142,13 +142,13 @@ function RiskPreview({
     <div className="flex gap-3 px-2.5 py-2 rounded bg-[var(--surface)] border border-[var(--border)] text-[10px]">
       {maxLoss && (
         <div className="flex flex-col gap-0.5">
-          <span className="text-slate-500">Max loss</span>
+          <span className="text-[var(--text-muted)]">Max loss</span>
           <span className="text-[var(--bear)] font-semibold">${maxLoss}</span>
         </div>
       )}
       {rr && (
         <div className="flex flex-col gap-0.5">
-          <span className="text-slate-500">R:R</span>
+          <span className="text-[var(--text-muted)]">R:R</span>
           <span className={cn('font-semibold', parseFloat(rr) >= 2 ? 'text-[var(--bull)]' : 'text-warn')}>
             1:{rr}
           </span>
@@ -156,8 +156,8 @@ function RiskPreview({
       )}
       {slDist && (
         <div className="flex flex-col gap-0.5">
-          <span className="text-slate-500">SL dist</span>
-          <span className="text-slate-300">{fmtPrice(slDist)}</span>
+          <span className="text-[var(--text-muted)]">SL dist</span>
+          <span className="text-[var(--text)]">{fmtPrice(slDist)}</span>
         </div>
       )}
     </div>
@@ -434,7 +434,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
               id={`${uid}-sym`}
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
-              className="w-full bg-[var(--surface)] border border-[var(--border)] rounded px-2.5 py-1.5 text-[12px] text-slate-200 focus:outline-none focus:border-accent"
+              className="w-full bg-[var(--surface)] border border-[var(--border)] rounded px-2.5 py-1.5 text-[12px] text-[var(--text-strong)] focus:outline-none focus:border-accent"
             >
               {symbols.map((s) => (
                 <option key={s} value={s}>{s}</option>
@@ -447,21 +447,21 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
         {tick && (
           <div className="flex gap-4 px-2.5 py-2 rounded bg-[var(--surface)] border border-[var(--border)] text-[11px]">
             <div className="flex flex-col gap-0.5">
-              <span className="text-slate-500">Bid</span>
+              <span className="text-[var(--text-muted)]">Bid</span>
               <span className="text-[var(--bear)] font-semibold tabular-nums">{fmtPrice(tick.bid)}</span>
             </div>
             <div className="flex flex-col gap-0.5">
-              <span className="text-slate-500">Ask</span>
+              <span className="text-[var(--text-muted)]">Ask</span>
               <span className="text-[var(--bull)] font-semibold tabular-nums">{fmtPrice(tick.ask)}</span>
             </div>
             <div className="flex flex-col gap-0.5">
-              <span className="text-slate-500">Spread</span>
-              <span className="text-slate-400 tabular-nums">{fmtPrice(tick.ask - tick.bid, 3)}</span>
+              <span className="text-[var(--text-muted)]">Spread</span>
+              <span className="text-[var(--text-dim)] tabular-nums">{fmtPrice(tick.ask - tick.bid, 3)}</span>
             </div>
             {account && (
               <div className="flex flex-col gap-0.5 ml-auto">
-                <span className="text-slate-500">Balance</span>
-                <span className="text-slate-300 tabular-nums">${account.balance?.toLocaleString()}</span>
+                <span className="text-[var(--text-muted)]">Balance</span>
+                <span className="text-[var(--text)] tabular-nums">${account.balance?.toLocaleString()}</span>
               </div>
             )}
           </div>
@@ -487,7 +487,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
                   ? 'bg-[var(--bull)]/15 border-[var(--bull)]/50 text-[var(--bull)]'
                   : side === s && s === 'sell'
                   ? 'bg-[var(--bear)]/15 border-[var(--bear)]/50 text-[var(--bear)]'
-                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+                  : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
               )}
             >
               {s === 'buy' ? '▲ Buy' : '▼ Sell'}
@@ -510,7 +510,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
                 'flex-1 py-1 rounded text-[11px] font-semibold border transition-colors',
                 orderType === value
                   ? 'bg-accent-soft border-accent text-[var(--link)]'
-                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+                  : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
               )}
             >
               {label}
@@ -580,8 +580,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             'w-full py-2.5 rounded font-bold text-[13px] border-none transition-colors',
             'disabled:opacity-40 disabled:cursor-not-allowed',
             side === 'buy'
-              ? 'bg-[var(--bull)] text-[var(--surface)] hover:bg-[#00c853]'
-              : 'bg-[var(--bear)] text-white hover:bg-[#d50000]',
+              ? 'bg-[var(--bull)] text-[var(--surface)] hover:bg-[var(--bull)]'
+              : 'bg-[var(--bear)] text-white hover:bg-[var(--bear)]',
           )}
         >
           {isBlackout

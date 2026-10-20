@@ -109,7 +109,7 @@ const KillSwitchConfirm: React.FC<{
         <div className={`text-lg font-black text-center mb-2 ${currentlyActive ? 'text-green-400' : 'text-red-400'}`}>
           {currentlyActive ? 'Resume Trading?' : 'Activate Kill Switch?'}
         </div>
-        <div className="text-slate-400 text-xs text-center leading-relaxed mb-5">
+        <div className="text-[var(--text-dim)] text-xs text-center leading-relaxed mb-5">
           {currentlyActive
             ? 'This will re-enable the trading engine and allow new positions to be opened.'
             : 'This will immediately halt all trading activity, close open positions, and block new orders.'}
@@ -122,7 +122,7 @@ const KillSwitchConfirm: React.FC<{
           </div>
         )}
         <div className="bg-terminal-bg border border-terminal-border rounded-lg px-3 py-3 mb-4">
-          <div id="sa-confirm-phrase-label" className="text-slate-500 text-xs mb-2">
+          <div id="sa-confirm-phrase-label" className="text-[var(--text-muted)] text-xs mb-2">
             Type <strong className={`font-mono ${currentlyActive ? 'text-green-400' : 'text-red-400'}`}>{required}</strong> to confirm:
           </div>
           <input
@@ -131,20 +131,20 @@ const KillSwitchConfirm: React.FC<{
             value={typed}
             onChange={e => setTyped(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && typed === required) onConfirm(); }}
-            className="w-full bg-transparent border-0 outline-none text-slate-100 font-mono text-sm"
+            className="w-full bg-transparent border-0 outline-none text-[var(--text-strong)] font-mono text-sm"
             placeholder={required}
           />
         </div>
         <div className="flex gap-2">
           <button onClick={onCancel}
-            className="flex-1 py-2.5 bg-terminal-raised border border-terminal-border rounded-lg text-slate-400 text-sm font-semibold cursor-pointer hover:border-slate-500 transition-colors">
+            className="flex-1 py-2.5 bg-terminal-raised border border-terminal-border rounded-lg text-[var(--text-dim)] text-sm font-semibold cursor-pointer hover:border-slate-500 transition-colors">
             Cancel
           </button>
           <button onClick={onConfirm} disabled={typed !== required}
             className={`flex-1 py-2.5 rounded-lg border-0 text-sm font-bold cursor-pointer transition-colors disabled:cursor-not-allowed ${
               typed === required
                 ? currentlyActive ? 'bg-green-700 hover:bg-green-600 text-white' : 'bg-red-700 hover:bg-red-600 text-white'
-                : 'bg-terminal-raised text-slate-600'
+                : 'bg-terminal-raised text-[var(--text-muted)]'
             }`}>
             {currentlyActive
               ? <><Play size="1em" aria-hidden /> Resume Trading</>
@@ -171,9 +171,9 @@ class SectionErrorBoundary extends Component<
       return (
         <div className="flex flex-col gap-3 py-10">
           <span className="text-red-400 font-semibold text-sm"><AlertTriangle size="1em" aria-hidden /> Section "{this.props.tab}" failed to load</span>
-          <span className="text-slate-500 text-xs">{this.state.message}</span>
+          <span className="text-[var(--text-muted)] text-xs">{this.state.message}</span>
           <button onClick={() => this.setState({ hasError: false, message: '' })}
-            className="self-start px-4 py-2 bg-terminal-raised border border-terminal-border rounded-lg text-slate-400 text-xs cursor-pointer hover:border-slate-500 transition-colors">
+            className="self-start px-4 py-2 bg-terminal-raised border border-terminal-border rounded-lg text-[var(--text-dim)] text-xs cursor-pointer hover:border-slate-500 transition-colors">
             Retry
           </button>
         </div>
@@ -184,7 +184,7 @@ class SectionErrorBoundary extends Component<
 }
 
 const SectionFallback: React.FC = () => (
-  <div className="flex items-center gap-3 text-slate-500 py-10">
+  <div className="flex items-center gap-3 text-[var(--text-muted)] py-10">
     <Spinner size={18} />
     <span className="text-sm">Loading section…</span>
   </div>
@@ -333,7 +333,7 @@ const SuperAdminDashboard: React.FC = () => {
     <div className="py-2">
       {groups.map(group => (
         <div key={group}>
-          <div className="text-2xs font-bold text-slate-700 uppercase tracking-wider px-4 py-2">
+          <div className="text-2xs font-bold text-[var(--text-faint)] uppercase tracking-wider px-4 py-2">
             {GROUP_LABELS[group]}
           </div>
           {TABS.filter(t => t.group === group).map(tab => {
@@ -351,8 +351,8 @@ const SuperAdminDashboard: React.FC = () => {
                 aria-current={active ? 'page' : undefined}
                 className={`flex min-h-[44px] items-center gap-2 w-full px-4 text-xs border-0 border-l-2 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 ${
                   active
-                    ? 'text-slate-100 font-semibold bg-blue-950/30'
-                    : 'text-slate-500 font-normal bg-transparent hover:bg-terminal-raised/50 hover:text-slate-300'
+                    ? 'text-[var(--text-strong)] font-semibold bg-blue-950/30'
+                    : 'text-[var(--text-muted)] font-normal bg-transparent hover:bg-terminal-raised/50 hover:text-[var(--text)]'
                 }`}
                 style={{ borderLeft: `2px solid ${active ? tab.accent : 'transparent'}` }}
               >
@@ -415,14 +415,14 @@ const SuperAdminDashboard: React.FC = () => {
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h1 className="text-slate-100 text-lg sm:text-xl font-black m-0 tracking-tight">Super Admin</h1>
+                      <h1 className="text-[var(--text-strong)] text-lg sm:text-xl font-black m-0 tracking-tight">Super Admin</h1>
                       <span className="text-2xs font-black px-2 py-0.5 rounded bg-red-950 border border-red-700 text-red-300 tracking-widest">
                         MASTER CONTROL
                       </span>
                     </div>
-                    <p className="text-slate-500 text-xs mt-0.5 m-0">
+                    <p className="text-[var(--text-muted)] text-xs mt-0.5 m-0">
                       Full platform control · <strong className="text-red-300">{user.username}</strong>
-                      <span className="text-slate-700 mx-2">·</span>
+                      <span className="text-[var(--text-faint)] mx-2">·</span>
                       <span>{TABS.length} sections</span>
                     </p>
                   </div>
@@ -439,15 +439,15 @@ const SuperAdminDashboard: React.FC = () => {
                         : 'bg-terminal-raised border-terminal-border'
                     }`}>
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                        killSwitchActive ? 'bg-red-500 animate-pulse' : engineHealth.running ? 'bg-green-400' : 'bg-slate-500'
+                        killSwitchActive ? 'bg-red-500 animate-pulse' : engineHealth.running ? 'bg-green-400' : 'bg-[var(--text-muted)]'
                       }`} />
                       <span className={`font-bold ${
-                        killSwitchActive ? 'text-red-400' : engineHealth.running ? 'text-green-400' : 'text-slate-400'
+                        killSwitchActive ? 'text-red-400' : engineHealth.running ? 'text-green-400' : 'text-[var(--text-dim)]'
                       }`}>
                         {killSwitchActive ? 'KILL SWITCH ON' : engineHealth.running ? 'ENGINE LIVE' : 'ENGINE STOPPED'}
                       </span>
                       {!killSwitchActive && (
-                        <span className="text-slate-500 hidden sm:inline">
+                        <span className="text-[var(--text-muted)] hidden sm:inline">
                           · {engineHealth.mode} · {engineHealth.positions_open} pos
                         </span>
                       )}
@@ -468,7 +468,7 @@ const SuperAdminDashboard: React.FC = () => {
                       </span>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-terminal-border bg-terminal-raised text-xs text-slate-500">
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-terminal-border bg-terminal-raised text-xs text-[var(--text-muted)]">
                       <Spinner size={10} /> engine…
                     </div>
                   )}
@@ -488,13 +488,13 @@ const SuperAdminDashboard: React.FC = () => {
             <div className="lg:hidden mb-4">
               <button
                 onClick={() => setMobileNavOpen(v => !v)}
-                className="w-full flex items-center justify-between px-4 py-3 bg-[var(--bg)] border border-[var(--raised)] rounded-xl text-sm font-medium text-slate-200 cursor-pointer"
+                className="w-full flex items-center justify-between px-4 py-3 bg-[var(--bg)] border border-[var(--raised)] rounded-xl text-sm font-medium text-[var(--text-strong)] cursor-pointer"
               >
                 <span className="flex items-center gap-2">
                   <span>{activeTabDef.icon}</span>
                   <span>{activeTabDef.label}</span>
                 </span>
-                <span className="text-slate-500 text-xs">{mobileNavOpen ? '▲' : '▼'} {TABS.length} sections</span>
+                <span className="text-[var(--text-muted)] text-xs">{mobileNavOpen ? '▲' : '▼'} {TABS.length} sections</span>
               </button>
               {mobileNavOpen && (
                 <div className="mt-1 bg-[var(--bg)] border border-[var(--raised)] rounded-xl overflow-hidden max-h-[60vh] overflow-y-auto">
@@ -520,8 +520,8 @@ const SuperAdminDashboard: React.FC = () => {
                       {activeTabDef.icon}
                     </div>
                     <div>
-                      <div className="text-slate-100 text-sm sm:text-base font-bold">{activeTabDef.label}</div>
-                      <div className="text-slate-500 text-xs">{activeTabDef.description}</div>
+                      <div className="text-[var(--text-strong)] text-sm sm:text-base font-bold">{activeTabDef.label}</div>
+                      <div className="text-[var(--text-muted)] text-xs">{activeTabDef.description}</div>
                     </div>
                   </div>
 
@@ -553,20 +553,20 @@ const SuperAdminDashboard: React.FC = () => {
                         <input type="checkbox" aria-labelledby="superadmin-auto-refresh-label"
                           checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)}
                           className="w-3 h-3 accent-blue-500" />
-                        <span id="superadmin-auto-refresh-label" className="text-slate-500 text-2xs">Auto</span>
+                        <span id="superadmin-auto-refresh-label" className="text-[var(--text-muted)] text-2xs">Auto</span>
                       </label>
                       {autoRefresh && (
-                        <span className="text-slate-600 text-2xs font-mono min-w-[20px]">{countdown}s</span>
+                        <span className="text-[var(--text-muted)] text-2xs font-mono min-w-[20px]">{countdown}s</span>
                       )}
                       <button
                         onClick={() => { setRefreshKey(k => k + 1); setSectionLoadedAt(new Date()); setCountdown(REFRESH_INTERVAL); }}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-500 hover:text-slate-300 bg-transparent border-0 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                         title="Refresh now"
                         aria-label="Refresh this section now"
                       ><RefreshCw size={14} strokeWidth={2} aria-hidden /></button>
                     </div>
 
-                    <span className="text-slate-700 text-2xs font-mono hidden sm:block">
+                    <span className="text-[var(--text-faint)] text-2xs font-mono hidden sm:block">
                       {sectionLoadedAt.toLocaleTimeString()}
                     </span>
                   </div>
