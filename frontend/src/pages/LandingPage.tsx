@@ -760,7 +760,7 @@ function PricingSection() {
 
         {/* Skeleton while loading */}
         {loading && (
-          <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="rounded-2xl bg-surface border border-edge p-7 animate-pulse">
                 <div className="h-4 w-24 bg-edge rounded mb-4" />
@@ -778,7 +778,7 @@ function PricingSection() {
 
         {/* Plan cards */}
         {!loading && plans.length > 0 && (
-          <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
             {plans.map((plan, i) => {
               const featured = plan.badge === 'Most popular';
               return (
