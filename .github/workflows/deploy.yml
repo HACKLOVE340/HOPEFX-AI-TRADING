@@ -14,9 +14,23 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    # Manual dispatch is an operator assertion, so every input that binds the
+    # deploy to evidence is required and checked by verify_deploy_evidence.py.
     inputs:
-      deploy_sha:
-        description: 40-character commit SHA to deploy
+      verified_commit:
+        description: 40-character commit SHA on main that CI verified and that will be deployed
+        required: true
+        type: string
+      verified_run_id:
+        description: Database id of the successful CI run for verified_commit
+        required: true
+        type: string
+      verified_artifact_id:
+        description: Id of the deployment-evidence artifact produced by that CI run
+        required: true
+        type: string
+      verified_artifact_digest:
+        description: sha256 digest GitHub reports for that artifact (sha256:<hex>)
         required: true
         type: string
 
@@ -37,7 +51,7 @@ jobs:
       contents: read
       actions: read
     env:
-      EXPECTED_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      EXPECTED_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event.inputs.verified_commit }}
     outputs:
       commit: ${{ steps.verify.outputs.commit }}
       image_digest: ${{ steps.verify.outputs.image_digest }}
@@ -133,16 +147,21 @@ jobs:
     # the API check below verifies that they describe a successful CI run.
     if: >-
       needs.verify-evidence.result == 'success' &&
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success') ||
-      (github.event_name == 'workflow_dispatch' &&
-       github.event.inputs.verified_commit != '' &&
-       github.event.inputs.verified_run_id != '' &&
-       github.event.inputs.verified_artifact_id != '' &&
-       github.event.inputs.verified_artifact_digest != '')
+      (
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success') ||
+        (github.event_name == 'workflow_dispatch' &&
+         github.event.inputs.verified_commit != '' &&
+         github.event.inputs.verified_run_id != '' &&
+         github.event.inputs.verified_artifact_id != '' &&
+         github.event.inputs.verified_artifact_digest != '')
+      )
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
-      DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.deploy_sha }}
+      # Job-level names: the steps below read the commit the evidence verified,
+      # taken from verify-evidence's output, never from the dispatch ref.
+      EXPECTED_COMMIT: ${{ needs.verify-evidence.outputs.commit }}
+      DEPLOY_COMMIT: ${{ needs.verify-evidence.outputs.commit }}
     steps:
       - name: Download the verified immutable image archive
         if: ${{ env.VPS_HOST != '' }}
@@ -185,59 +204,63 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          envs: DEPLOY_SHA
           command_timeout: 30m
           script_stop: true
-          envs: EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256
+          envs: DEPLOY_COMMIT,EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256
           script: |
             set -euo pipefail
             expected_commit="${EXPECTED_COMMIT:?missing commit-bound evidence}"
             expected_digest="${EXPECTED_IMAGE_DIGEST:?missing image digest evidence}"
             expected_archive_sha256="${EXPECTED_ARCHIVE_SHA256:?missing archive hash evidence}"
+            : "${DEPLOY_COMMIT:?missing deploy commit}"
+            if [[ "$DEPLOY_COMMIT" != "$expected_commit" ]]; then
+              echo "[ci] ERROR: DEPLOY_COMMIT does not match the verified evidence commit"
+              exit 1
+            fi
+            if [[ ! "$DEPLOY_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "[ci] ERROR: DEPLOY_COMMIT must be a 40-character lowercase commit SHA"
+              exit 1
+            fi
             image_archive="/tmp/hopefx-deployment-image-${expected_commit}.tar"
             cd "${{ secrets.VPS_APP_DIR }}"
-            if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "[ci] ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA"
-              exit 1
-            fi
-            echo "[ci] fetching verified commit $DEPLOY_SHA..."
-            git fetch --no-tags origin "$DEPLOY_SHA"
-            # Record any drift before discarding it. `reset --hard` is the right
-            # call — the server must match the commit being deployed — but doing
-            # it silently means edits made directly on the box vanish with no
-            # trace. This has already bitten once: a deploy was blocked by 39
-            # locally-modified tracked files, and a reset would have destroyed
-            # them unrecorded. Costs nothing when the tree is clean.
-            if ! git diff --quiet HEAD 2>/dev/null; then
-              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S).patch"
-              if ! git diff --binary HEAD > "$drift"; then
-                echo "[ci] ERROR: could not preserve server drift; refusing destructive reset"
+            echo "[ci] fetching verified commit $DEPLOY_COMMIT..."
+            git fetch --no-tags origin "$DEPLOY_COMMIT"
+            # Preserve server drift before any destructive step. `reset --hard` is
+            # right: the server must match the verified commit. But doing it
+            # silently destroys edits made directly on the box with no trace (a
+            # deploy was once blocked by 39 locally modified tracked files, and a
+            # reset would have lost them). The patch and untracked archive are
+            # written, and only then is the tree cleaned. Costs nothing when clean.
+            if ! git diff --quiet HEAD 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+              drift_dir="$HOME/hopefx-server-drift/$(date -u +%Y%m%d-%H%M%S)"
+              mkdir -p "$drift_dir"
+              if ! git diff --binary HEAD > "$drift_dir/tracked.patch"; then
+                echo "[ci] ERROR: could not preserve tracked drift; refusing destructive reset" >&2
                 exit 1
-              }
-              git ls-files --others --exclude-standard -z | tar --null --files-from=- \
-                --create --gzip --file="$drift/untracked.tar.gz" || {
-                echo "[ci] ERROR: could not preserve untracked drift" >&2
-                exit 1
-              }
+              fi
+              if [ -n "$(git ls-files --others --exclude-standard)" ]; then
+                if ! git ls-files --others --exclude-standard -z | tar --null --files-from=- --create --gzip --file="$drift_dir/untracked.tar.gz"; then
+                  echo "[ci] ERROR: could not preserve untracked drift; refusing destructive reset" >&2
+                  exit 1
+                fi
+              fi
               git status --porcelain | head -40
-              echo "[ci] preserved server drift in $drift"
+              echo "[ci] preserved server drift in $drift_dir"
             fi
-            # Safe after the tracked patch and untracked archive are durably written.
+            # Safe only after the tracked patch and untracked archive are written.
+            # -x is not passed, so ignored operator files (e.g. .env) survive.
             git clean -fd
-            if ! git cat-file -e "${expected_commit}^{commit}"; then
-              echo "[ci] ERROR: evidence commit is not available on the deployment host"
+            if ! git cat-file -e "${DEPLOY_COMMIT}^{commit}"; then
+              echo "[ci] ERROR: deploy commit is not available on the deployment host"
               exit 1
             fi
-            if ! git cat-file -e "$DEPLOY_SHA^{commit}"; then
-              echo "[ci] ERROR: fetched DEPLOY_SHA is not a commit"
+            git reset --hard "$DEPLOY_COMMIT"
+            test "$(git rev-parse HEAD)" = "$DEPLOY_COMMIT" || {
+              echo "[ci] ERROR: server checkout is not the verified commit" >&2
               exit 1
-            fi
-            git reset --hard "$DEPLOY_SHA"
-            if [[ "$(git rev-parse HEAD)" != "$DEPLOY_SHA" ]]; then
-              echo "[ci] ERROR: server checkout is not the requested DEPLOY_SHA"
-              exit 1
-            fi
+            }
             echo "[ci] running deploy script..."
+            DEPLOY_SHA="$DEPLOY_COMMIT" \
             DEPLOY_IMAGE_ARCHIVE="$image_archive" \
             DEPLOY_IMAGE_REF="hopefx/ai-trading:ci-${expected_commit}" \
             DEPLOY_EXPECTED_IMAGE_ID="$expected_digest" \

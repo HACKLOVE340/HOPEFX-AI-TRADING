@@ -69,6 +69,22 @@ _SECRET = "graphql-regression-secret-key-min-32-chars"  # pragma: allowlist secr
 
 
 @pytest.fixture(autouse=True)
+def _revocation_store():
+    """Give the blacklist an in-process store for each test.
+
+    These tests check that valid tokens authenticate and that revoked ones do
+    not. Without a store the blacklist fails closed (correct, decision 3), so
+    every valid token would be refused by the outage path, not by the rule
+    under test.
+    """
+    from auth.service import _blacklist
+    from tests.support.revocation_store import revocation_store_installed
+
+    with revocation_store_installed(_blacklist):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _jwt_secret(monkeypatch):
     monkeypatch.setenv("SECURITY_JWT_SECRET", _SECRET)
 

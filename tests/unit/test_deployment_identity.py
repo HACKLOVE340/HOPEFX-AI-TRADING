@@ -20,7 +20,7 @@ import yaml
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[2]
-REVISION = "bced13408e9ccbbe9982187f0329fe7cd37f52b7"
+REVISION = "bced13408e9ccbbe9982187f0329fe7cd37f52b7"  # pragma: allowlist secret
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -31,10 +31,15 @@ def test_vps_workflow_deploys_the_completed_run_head_sha() -> None:
 
     assert "workflow_run" in triggers
     assert "github.event.workflow_run.head_sha" in text
-    assert "envs: DEPLOY_SHA" in text
-    assert 'git fetch --no-tags origin "$DEPLOY_SHA"' in text
-    assert 'git reset --hard "$DEPLOY_SHA"' in text
-    assert 'git reset --hard origin/main' not in text
+    # The commit travels as DEPLOY_COMMIT (verified against the evidence commit
+    # in the remote script) and is the only commit fetched and checked out.
+    # deploy.sh still reads DEPLOY_SHA; the workflow hands it the verified commit
+    # explicitly, and nothing else in the remote script uses that name.
+    assert text.count('DEPLOY_SHA="$DEPLOY_COMMIT"') == 1
+    assert "envs: DEPLOY_COMMIT," in text
+    assert 'git fetch --no-tags origin "$DEPLOY_COMMIT"' in text
+    assert 'git reset --hard "$DEPLOY_COMMIT"' in text
+    assert "git reset --hard origin/main" not in text
     assert "github.event.workflow_run.head_branch" not in text or "origin/main" not in text
 
 
@@ -44,15 +49,17 @@ def test_manual_vps_deploy_requires_an_explicit_sha() -> None:
     triggers = spec.get("on", spec.get(True, {})) or {}
     inputs = triggers["workflow_dispatch"]["inputs"]
 
-    assert inputs["deploy_sha"]["required"] is True
-    assert inputs["deploy_sha"]["type"] == "string"
-    assert 'DEPLOY_SHA must be a 40-character lowercase commit SHA' in text
+    # The explicit SHA is now the verified_commit input, which must be backed
+    # by a successful CI run and artifact (see tests/unit/test_ci_deploy_evidence.py).
+    assert inputs["verified_commit"]["required"] is True
+    assert inputs["verified_commit"]["type"] == "string"
+    assert "DEPLOY_COMMIT must be a 40-character lowercase commit SHA" in text
 
 
 def test_deployment_script_refuses_a_checkout_identity_mismatch() -> None:
     text = (ROOT / "deployments/deploy.sh").read_text(encoding="utf-8")
-    assert 'git rev-parse HEAD' in text
-    assert 'does not match DEPLOY_SHA' in text
+    assert "git rev-parse HEAD" in text
+    assert "does not match DEPLOY_SHA" in text
     assert "origin/main" not in text
 
 
@@ -62,11 +69,13 @@ def test_argocd_source_and_chart_image_are_pinned_to_the_reviewed_revision() -> 
     spec = yaml.safe_load(text)
     revision = spec["spec"]["source"]["targetRevision"]
     parameters = spec["spec"]["source"]["helm"]["parameters"]
-    image_tag = next(item["value"] for item in parameters if item["name"] == "image.tag")
+    # The chart renders image.repository@image.digest, so the image identity is
+    # the digest template that release.yml fills, not a git-SHA tag.
+    digest = next(item["value"] for item in parameters if item["name"] == "image.digest")
 
     assert _SHA.fullmatch(revision)
     assert revision == REVISION
-    assert image_tag == REVISION
+    assert digest == "sha256:${HOPEFX_RELEASE_DIGEST}"
     assert "targetRevision: main" not in text
     assert 'value: "latest"' not in text
 
@@ -84,7 +93,11 @@ def test_legacy_kubernetes_manifests_do_not_use_latest(path: Path) -> None:
     images = re.findall(r"^\s*image:\s*(\S+)", text, flags=re.MULTILINE)
     assert images, f"no image reference measured in {path}"
     app_images = [image for image in images if "redis" not in image]
-    assert app_images and all(image.rsplit(":", 1)[-1] == REVISION for image in app_images)
+    # Application images are digest-bound to the template release.yml fills,
+    # never a mutable tag and never the bare git SHA.
+    assert app_images and all(
+        re.fullmatch(r"^.+@sha256:\$\{HOPEFX_RELEASE_DIGEST\}$", image) for image in app_images
+    ), app_images
 
 
 def test_helm_workloads_fail_closed_without_an_explicit_registry_digest() -> None:

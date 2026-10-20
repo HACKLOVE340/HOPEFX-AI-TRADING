@@ -1,0 +1,92 @@
+{
+ "flow": "truth-remediation-2026-10-19",
+ "branch": "arena/eeb9ce1b-hopefx-ai-trading",
+ "base_commit": "f3bd1f1 (owner commit on origin; local HEAD re-attached with reset --mixed, working tree kept)",
+ "review_assurance": "self-reviewed, lower assurance",
+ "commands": [
+  {
+   "argv": "tests/ -m 'not slow and not e2e' with the env block of .github/workflows/tests.yml (run by /home/user/.tools/run_ci_tests.sh; JUnit at /home/user/.tools/evidence/test-results.xml)",
+   "source": ".github/workflows/tests.yml (job: 'Run tests (full suite, 70% baseline)')",
+   "exit_code": 0,
+   "result": "FINAL TREE (run after the last source edit): 28739 passed, 0 failed, 86 skipped, 239 deselected; coverage 79.15% (floor 70%); 2538.9 s. Skips are environmental: 14 need a PostgreSQL server (CI service container, not present here), 7 need ZMQ, 6 need amtool. The Postgres-backed checks are therefore NOT verified in this sandbox.",
+   "log": "Log kept at /home/user/.tools/evidence/ci-tests.log (outside the repository; *.log is git-ignored)."
+  },
+  {
+   "argv": "pytest tests/ -m 'not slow and not e2e' --cov --cov-config=.coveragerc --cov-report=xml --cov-report=term-missing --cov-fail-under=70 --asyncio-mode=auto --timeout=120 -q -p no:cacheprovider -rfE",
+   "source": ".github/workflows/ci.yml (job tests)",
+   "exit_code": 1,
+   "result": "28731 passed, 2 failed, 72 skipped, 239 deselected; coverage 79.15% (floor 70%). The 2 failures were docs-freshness stale-path findings from my own docs; fixed and re-run below.",
+   "log": "Full log not retained: it was lost in an environment reset, and *.log is git-ignored. Summary recorded in result. Re-run the command to regenerate."
+  },
+  {
+   "argv": "pytest tests/unit/test_docs_freshness.py tests/unit/test_backlog_report_cli.py tests/unit/test_docs_*.py tests/unit/test_*doc*.py tests/unit/test_gate_evidence*.py tests/unit/test_claude_md*.py tests/unit/test_ai_hub_is_superadmin_only.py tests/unit/test_deployment_identity.py tests/unit/test_image_provenance_hardening.py tests/unit/test_immutable_deployment_release_gate.py tests/unit/test_ci_deploy_evidence.py",
+   "exit_code": 0,
+   "result": "316 passed (re-run after doc fixes)"
+  },
+  {
+   "argv": "scripts/ci/gate_{a,b,broken_imports,capability_execution_boundary,chroma_embedded_only,d_model_accuracy --ci-quarantine,e,f,g,h,i,j,k,l,m,package_ownership}.py",
+   "exit_code": 0,
+   "result": "all PASS; see gates.txt"
+  },
+  {
+   "argv": "scripts/docs_registry.py --check",
+   "exit_code": 0,
+   "result": "0 blocking, 1 baselined"
+  },
+  {
+   "argv": "scripts/ci/gate_candidate_model.py (no args)",
+   "exit_code": 2,
+   "result": "Not a standalone gate: requires --candidate-dir and runs only from retrain.yml / quarterly_retrain.yml. Not applicable here."
+  },
+  {
+   "argv": "rea import-reference-source <f3bd1f1 tree> / <worktree copy> --detail full, then graph diff",
+   "exit_code": 0,
+   "result": "base 4792 entries, worktree 4800; 8 added (6 source + 2 evidence files; 1 directory entry), 0 removed, 62 changed = git tracked changed set exactly; parse failures 0/0; inventory_state partial"
+  },
+  {
+   "argv": "rea doctor --format json",
+   "exit_code": 0,
+   "result": "healthy: false. Node and host healthy. Missing: optional binary-analysis engines (Hopper, Ghidra, IDA, jadx, kuna). Not required for source import or graph diff."
+  },
+  {
+   "argv": "npm ci (frontend/)",
+   "exit_code": 0,
+   "result": "lockfile install; required for frontend page-shell ratchet (18 tests pass)"
+  },
+  {
+   "argv": "python scripts/ci/gate_<a..m, broken_imports, capability_execution_boundary, chroma_embedded_only, package_ownership>.py; gate_d_model_accuracy.py --ci-quarantine; scripts/docs_registry.py --check",
+   "source": "gates.txt (re-run on the final tree)",
+   "exit_code": 0,
+   "result": "All 18 gates rc=0; docs registry 0 blocking, 1 baselined. gate_candidate_model.py not applicable without --candidate-dir."
+  },
+  {
+   "argv": "pre-commit run --files <74 changed files> (repository .pre-commit-config.yaml, normal hooks, no --no-verify)",
+   "source": "pre-commit 4.7.0 from PyPI",
+   "exit_code": "see final commit attempt",
+   "result": "Iterations fixed: end-of-file and ruff/ruff-format autofixes (formatting only, reviewed by whitespace-insensitive diff); detect-secrets: pragma allowlist on revision/SHA lines, two gates.txt entries added to .secrets.baseline (the hook's full update added 22 unreviewed entries, which were reverted); coverage gate: api/signals.py raised 67.4% (on f3bd1f1) to 80.7%. Final detect-secrets run passed; the other hooks passed with no file changes in the final run."
+  },
+  {
+   "argv": "rea import-reference-source <f3bd1f1 export> and <working-tree copy> --format json --full-output; file-level diff by path and sha256",
+   "source": "rea-agents@6.7.0 (npm, MIT)",
+   "exit_code": 0,
+   "result": "Files added 10 == git added 10; files modified 64 == git modified 64; removed 0 == git deleted 0. Inventory state partial on both sides. rea doctor healthy:false (optional engines missing). rea compare not used (needs an Evidence bundle)."
+  }
+ ],
+ "baseline_comparison": {
+  "f3bd1f1_on_52_failing_ids": "26 failed, 26 passed. 26 failures pre-existed (frontend shell ratchet needing node_modules, image-provenance, deploy gates); 26 were regressions from the data-layer rewiring and superadmin fixture, all now fixed.",
+  "run_sequence": [
+   "52 failed (pre-fix)",
+   "5 failed (test_deployment_identity superseded tag contract, updated)",
+   "2 failed (docs-freshness stale paths, fixed)",
+   "0 failed in code tests; docs re-verified in targeted run"
+  ]
+ },
+ "not_verified": [
+  "Frontend vitest suite and browser UI behaviour (no frontend code changed in this pass)",
+  "Postgres-backed tests: 14 skipped in the CI-declared run, including the Alembic chain on Postgres and the trades.side ENUM check",
+  "ZMQ bridge tests (7 skipped) and amtool Alertmanager tests (6 skipped)",
+  "Helm render with the new ArgoCD params (helm binary not installed)",
+  "Live deploy workflow run (requires GitHub environment and VPS secrets)",
+  "Secrets baseline: 22 detect-secrets findings in files not changed in this pass (api/db_store.py, test_auth_flow.py, helm values, ml/experiments JSON, etc.) were NOT accepted and need a human review"
+ ]
+}

@@ -1653,6 +1653,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/AI_HUB_REVIEW_2026-10-19.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
 tier = "T2"
 subject = "code_reading_findings"
@@ -1707,6 +1713,12 @@ state = "draft"
 [[document]]
 path = "docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md"
 tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/OPEN_PR_WALK_2026-10-18.md"
+tier = "T3"
 owner = "hacklove340"
 state = "draft"
 

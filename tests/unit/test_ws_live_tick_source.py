@@ -15,6 +15,13 @@ number with a LIVE badge while the market is a simulation.
 
 from __future__ import annotations
 
+import importlib
+
+# The package attribute ``data_layer.orchestrator`` is the MarketDataOrchestrator
+# instance, so a dotted monkeypatch string or ``import ... as`` would patch the
+# wrong object. The module itself is what production code's ``from ... import``
+# binds to, so the seam is the module object.
+_ORCH = importlib.import_module("data_layer.orchestrator")
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -85,7 +92,7 @@ class TestMakeTickCarriesSource:
     def test_poll_tick_is_labelled_simulated(self, _clean_state, monkeypatch):
         ws_live, singleton = _clean_state
         singleton.price_engine = _FakeEngine(simulated=True)
-        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: _Quote())
+        monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: _Quote())
 
         tick = ws_live._make_tick("EUR/USD")
 
@@ -96,7 +103,7 @@ class TestMakeTickCarriesSource:
     def test_poll_tick_from_a_live_feed_has_no_source_field(self, _clean_state, monkeypatch):
         ws_live, singleton = _clean_state
         singleton.price_engine = _FakeEngine(simulated=False)
-        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: _Quote())
+        monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: _Quote())
 
         tick = ws_live._make_tick("EUR/USD")
 

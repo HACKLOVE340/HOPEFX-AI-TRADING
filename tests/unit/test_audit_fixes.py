@@ -158,13 +158,14 @@ class TestImpersonateToken:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from api.auth import TokenPayload, require_role
+        from api.auth import TokenPayload
         from api.superadmin.users import router
 
         app = FastAPI()
         app.include_router(router, prefix="/superadmin")
-        dep = require_role("superadmin")
-        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin")
+        from api.superadmin._shared import require_superadmin_2fa as dep  # D5: role + TOTP
+
+        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin", two_factor_verified=True)
 
         mock_user = MagicMock()
         mock_user.id = target_user_id
@@ -246,13 +247,14 @@ class TestImpersonateToken:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from api.auth import TokenPayload, require_role
+        from api.auth import TokenPayload
         from api.superadmin.users import router
 
         app = FastAPI()
         app.include_router(router, prefix="/superadmin")
-        dep = require_role("superadmin")
-        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin")
+        from api.superadmin._shared import require_superadmin_2fa as dep  # D5: role + TOTP
+
+        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin", two_factor_verified=True)
 
         mock_user = MagicMock()
         mock_user.id = "sa-002"
@@ -288,13 +290,14 @@ class TestResetUserPassword:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from api.auth import TokenPayload, require_role
+        from api.auth import TokenPayload
         from api.superadmin.users import router
 
         app = FastAPI()
         app.include_router(router, prefix="/superadmin")
-        dep = require_role("superadmin")
-        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin")
+        from api.superadmin._shared import require_superadmin_2fa as dep  # D5: role + TOTP
+
+        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin", two_factor_verified=True)
 
         mock_user = MagicMock()
         mock_user.id = user_id
@@ -378,13 +381,14 @@ class TestSuperadminUserStats:
     def _make_app(self):
         from fastapi import FastAPI
 
-        from api.auth import TokenPayload, require_role
+        from api.auth import TokenPayload
         from api.superadmin.users import router
 
         app = FastAPI()
         app.include_router(router, prefix="/superadmin")
-        dep = require_role("superadmin")
-        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin")
+        from api.superadmin._shared import require_superadmin_2fa as dep  # D5: role + TOTP
+
+        app.dependency_overrides[dep] = lambda: TokenPayload(sub="sa-001", role="superadmin", two_factor_verified=True)
         return app
 
     def _make_mock_db(self, user):

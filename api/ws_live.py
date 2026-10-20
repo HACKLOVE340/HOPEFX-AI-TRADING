@@ -818,7 +818,7 @@ def _get_live_price(symbol: str) -> float | None:
     # Gold must not fall through to opaque legacy Redis/event-bus caches.
     # They may contain the removed Yahoo GC=F-to-spot instrument swap.
     if broker_key == "XAUUSD":
-        from data_layer.quotes import get_market_quote
+        from data_layer.orchestrator import get_market_quote
 
         quote = get_market_quote(broker_key)
         if quote:
@@ -899,7 +899,7 @@ def _make_tick(symbol: str) -> dict | None:
     no_live_feed status message instead of fabricating prices.
     """
     from core.app_state import app_state
-    from data_layer.quotes import get_display_quote
+    from data_layer.orchestrator import get_display_quote
 
     quote = get_display_quote(
         symbol,

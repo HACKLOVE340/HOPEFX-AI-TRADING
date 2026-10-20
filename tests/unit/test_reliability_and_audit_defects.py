@@ -309,7 +309,13 @@ def su_headers():
     return {
         "Authorization": "Bearer "
         + jwt.encode(
-            {"sub": "superadmin", "role": "superadmin", "type": "access", "exp": int(time.time()) + 3600},
+            {
+                "sub": "superadmin",
+                "role": "superadmin",
+                "type": "access",
+                "two_factor_verified": True,
+                "exp": int(time.time()) + 3600,
+            },
             os.environ["SECURITY_JWT_SECRET"],
             algorithm="HS256",
         )

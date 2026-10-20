@@ -70,6 +70,12 @@ def _source_without_docstring(obj) -> str:
 
 @pytest.mark.unit
 class TestTwoFactorSetupResponse:
+    @pytest.fixture(autouse=True)
+    def _totp_encryption_key(self, monkeypatch):
+        """TOTP secrets are refused in plaintext (decision: fail closed). Tests
+        that persist or enrol a secret must set a key, as production does."""
+        monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "t" * 40)
+
     def test_setup_response_has_no_qr_url_field(self):
         from api.two_factor import SetupResponse
 

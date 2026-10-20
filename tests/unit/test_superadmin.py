@@ -33,35 +33,45 @@ def _make_superadmin_app() -> FastAPI:
     from api.auth import TokenPayload, require_role
     from api.superadmin import router
 
+    from api.superadmin._shared import require_superadmin_2fa
+
     app = FastAPI()
     app.include_router(router)
 
-    # Bypass auth: replace the superadmin dependency with a no-op
-    superadmin_dep = require_role("superadmin")
-    app.dependency_overrides[superadmin_dep] = lambda: TokenPayload(sub="test-superadmin", role="superadmin")
+    # Bypass auth as the owner who completed TOTP (D5). Every superadmin route
+    # depends on require_superadmin_2fa, so that is the gate to satisfy; the
+    # role check underneath is satisfied too for anything that resolves it.
+    app.dependency_overrides[require_role("superadmin")] = lambda: TokenPayload(
+        sub="test-superadmin", role="superadmin", two_factor_verified=True
+    )
+    app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
+        sub="test-superadmin", role="superadmin", two_factor_verified=True
+    )
     return app
 
 
 @contextmanager
-def _two_factor_verified_override(sa_client):
-    """Scope a passing require_superadmin_2fa override to one test.
+def _totp_not_completed(sa_client):
+    """Simulate a superadmin token that carries the role but not the TOTP claim.
 
-    sa_client's app-level override only satisfies the base `_require_superadmin`
-    dependency, so any route now behind `require_superadmin_2fa` (rollback,
-    deploy) 403s under it by default — correctly. Tests for the success path
-    opt in here rather than weakening the shared fixture for every other test.
+    The real ``require_superadmin_2fa`` runs (it is not overridden), so any 403
+    it returns comes from the gate itself, not from a test stub. Overrides are
+    restored on exit so the owner fixture applies to the next request.
     """
-    from api.auth import TokenPayload
+    from api.auth import TokenPayload, require_role
     from api.superadmin._shared import require_superadmin_2fa
 
     app = sa_client.app
-    app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
-        sub="test-superadmin", role="superadmin", two_factor_verified=True
+    saved = dict(app.dependency_overrides)
+    app.dependency_overrides.pop(require_superadmin_2fa, None)
+    app.dependency_overrides[require_role("superadmin")] = lambda: TokenPayload(
+        sub="test-superadmin", role="superadmin", two_factor_verified=False
     )
     try:
         yield
     finally:
-        del app.dependency_overrides[require_superadmin_2fa]
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(saved)
 
 
 def _ensure_db_tables() -> None:
@@ -977,12 +987,13 @@ class TestMLEndpoints:
     def test_rollback_model_403_without_2fa(self, sa_client):
         # rollback() bypasses quality gates to force-promote a previous model
         # version into live trading. A superadmin token with no TOTP claim
-        # must not reach it — the sa_client fixture's default override never
-        # sets two_factor_verified, so this is the "stolen token" case.
+        # must not reach it. _totp_not_completed runs the real gate with the
+        # TOTP claim absent: this is the "stolen token" case.
         # get_registry is mocked even though the request should be blocked
         # before reaching it: if the gate ever regresses, this must not fall
         # through to mutating the real committed ml/saved_models/registry.json.
         with (
+            _totp_not_completed(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", side_effect=AssertionError("must not reach the registry")),
         ):
@@ -1004,7 +1015,6 @@ class TestMLEndpoints:
         mock_engine = MagicMock()
         mock_engine.reload_model.return_value = True
         with (
-            _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", return_value=mock_registry),
             patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
@@ -1018,6 +1028,7 @@ class TestMLEndpoints:
         # Mocked for the same reason as the rollback case above: a regressed
         # gate must not fall through to mutating the real registry on disk.
         with (
+            _totp_not_completed(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", side_effect=AssertionError("must not reach the registry")),
         ):
@@ -1030,7 +1041,6 @@ class TestMLEndpoints:
         mock_engine = MagicMock()
         mock_engine.reload_model.return_value = True
         with (
-            _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", return_value=mock_registry),
             patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
@@ -1169,11 +1179,13 @@ class TestMlAiSurfaceResponds:
 
     def test_deploy_still_requires_two_factor(self, sa_client):
         """The 2FA gate added earlier must not have been loosened by this work."""
-        resp = sa_client.post("/api/superadmin/ml/deploy", json={"model_name": "xgboost", "version": "1"})
+        with _totp_not_completed(sa_client):
+            resp = sa_client.post("/api/superadmin/ml/deploy", json={"model_name": "xgboost", "version": "1"})
         assert resp.status_code in (401, 403), f"deploy without 2FA returned {resp.status_code} — the gate is open"
 
     def test_rollback_still_requires_two_factor(self, sa_client):
-        resp = sa_client.post("/api/superadmin/ml/rollback/xgboost")
+        with _totp_not_completed(sa_client):
+            resp = sa_client.post("/api/superadmin/ml/rollback/xgboost")
         assert resp.status_code in (401, 403), f"rollback without 2FA returned {resp.status_code} — the gate is open"
 
 

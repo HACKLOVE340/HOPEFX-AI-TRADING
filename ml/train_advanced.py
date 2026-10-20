@@ -151,7 +151,7 @@ def _assert_price_history_is_plausible(df, csv_path) -> None:
         return
 
     try:
-        from data_layer.validation import (
+        from data_layer.orchestrator import (
             MAX_PLAUSIBLE_FLAT_BAR_RATE,
             SYNTHETIC_MEAN_TOLERANCE,
             detect_price_spikes,

@@ -657,6 +657,7 @@ class AuthService:
                 ip_address,
                 device_info,
                 session,
+                two_factor_verified=_totp_verified,
             )
 
             # Update last login
@@ -758,12 +759,16 @@ class AuthService:
             sess_row.last_active_at = now
 
             # Issue new pair
-            access_token = self._create_access_token(user)
+            # The 2FA state is a property of the session, not of the moment of
+            # refresh: rotation must neither drop it nor add it.
+            carried_2fa = bool(sess_row.two_factor_verified)
+            access_token = self._create_access_token(user, two_factor_verified=carried_2fa)
             raw_new, _ = self._create_refresh_session(
                 user,
                 ip_address,
                 sess_row.device_info or "",
                 session,
+                two_factor_verified=carried_2fa,
             )
             session.commit()
 
@@ -976,6 +981,8 @@ class AuthService:
         ip_address: str,
         device_info: str,
         session,
+        *,
+        two_factor_verified: bool = False,
     ) -> tuple[str, object]:
         from database.user_models import UserSession
 
@@ -989,6 +996,7 @@ class AuthService:
             ip_address=ip_address,
             expires_at=now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
             last_active_at=now,
+            two_factor_verified=bool(two_factor_verified),
         )
         session.add(sess_row)
         return raw_token, sess_row

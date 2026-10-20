@@ -26,6 +26,57 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Remediation pass — 2026-10-19
+
+Branch `arena/eeb9ce1b-hopefx-ai-trading`, on top of `f3bd1f1`. Numbers and
+transcripts live in `evidence/flows/truth-remediation-2026-10-19/`, not here.
+
+**Fixed in this pass**
+
+- `/signals/sentiment` fallback now reads `orchestrator.get_sentiment_summary()`.
+  It previously called a function that does not exist, so it always returned the
+  neutral default. Covered by `tests/unit/test_signal_sentiment_route_uses_orchestrator.py`.
+- Engine signals ingested in the same second for the same symbol shared an id and
+  overwrote each other in the active set. Ids are now unique (uuid4). Regression test:
+  `TestEngineSignalIdentity` in `tests/unit/test_signals_router.py`, which fails on the old id.
+- `api/signals.py` coverage raised from 67.4% (on `f3bd1f1`) to 80.7%, which the
+  pre-commit per-module gate requires for any commit that touches the file.
+- `ml/live_inference.py`: an unresolvable registry entry in the digest-mismatch check is
+  logged at warning level instead of being skipped silently.
+- Gate G escape-hatch tests now patch the one-line empty `KNOWN_VIOLATIONS` form the gate
+  ships with; the old patch would have truncated the gate file.
+- Regressions the data-layer rewiring had introduced. Production code now uses
+  the `data_layer.orchestrator` seam, as gate G requires. The tests that patched
+  the old internal location now patch the seam. Dotted monkeypatch strings and
+  `import ... as` both resolve to the `MarketDataOrchestrator` instance, not the
+  module, so those tests load the module with `importlib.import_module`.
+- Super Admin route fixtures now carry the two-factor claim. A role-only override
+  reaches a gate the routes no longer use.
+- Deploy workflow (`.github/workflows/deploy.yml`): manual dispatch is bound to
+  four required evidence inputs (`verified_commit`, `verified_run_id`,
+  `verified_artifact_id`, `verified_artifact_digest`). The drift-preservation
+  block had a syntax error and wrote its patch to a path it then used as a
+  directory. That is fixed. The duplicate `envs:` key that dropped `DEPLOY_SHA`
+  is fixed. The deploy job now reads the verified commit, not the dispatch ref.
+  The gate precedence is parenthesised. The runbook is updated to match.
+- Kubernetes workload images are digest templates filled by `release.yml`.
+  `k8s/argocd-app.yaml` now uses the Helm-native digest parameters (see
+  `docs/ai/AI_HUB_DECISIONS.md`, 2026-10-19).
+- Frontend page-shell ratchet needs the frontend's installed dependencies. Install them
+  with `npm ci` from the lockfile in the frontend directory. This was an environment gap,
+  not a code defect.
+
+**Still open**
+
+- The 2026-10-18 AI Hub endpoints, `/ai-core` and AI Operations, were reviewed
+  against `340fc2bc`. `docs/audit/AI_HUB_REVIEW_2026-10-19.md` records that
+  branch's policy. Merging that branch would reverse the Super Admin Hub gate
+  unless it is ported first.
+- `rea doctor` reports `healthy: false` because the optional binary-analysis
+  engines (Hopper, Ghidra, IDA, jadx, kuna) are not installed. Source import and
+  graph comparison do not use them.
+- Q5 (hardware) remains unanswered by the owner.
+
 ## AI Hub access boundary — 2026-10-18
 
 **Landed on this branch:** the AI Hub is Super Admin only, on the server and in
@@ -8309,7 +8360,7 @@ Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of ev
 | Q4 | ModelOpt adapter behind an optional dependency boundary, compatibility-only mode (no weights loaded) | Compatibility report produced without loading weights; tests pass | APPROVED 2026-10-18 by owner; CPU-only hardware, so no GPU conversion yet |
 | Q5 | One real conversion on declared compatible hardware; matched baseline/candidate evaluation; canary; rollback; AI Hub status display | Recorded run with `optimization artifact record` fields; numerical thresholds set before the comparison | OPEN, blocked: needs a declared GPU host (owner has CPU only) |
 | Q6 | Repository references as local skills (see skills item below) | Each reference has URL, revision, licence, role, adapter, tests and readiness status | OPEN |
-| D5-2FA | Enforce `require_superadmin_2fa` on the existing Super Admin routes (`api/superadmin/*`, about 170 routes via `_require_superadmin`). AI Hub endpoints are excluded by owner choice (2026-10-18). Needs test tokens carrying `two_factor_verified` and a verified login flow first | Enforcement in code; tests prove a role-only token is refused with 403; login flow issues the verified claim; `AI_HUB_DECISIONS.md` D5 updated | OPEN |
+| D5-2FA | Enforce `require_superadmin_2fa` on the existing Super Admin routes (`api/superadmin/*`, about 170 routes via `_require_superadmin`). AI Hub endpoints are excluded by owner choice (2026-10-18) | Enforced in `api/superadmin/_shared.py`; refresh carries `two_factor_verified` (migration `e2f3a4b5c6d7`); tests prove a role-only token is refused with 403 and a verified one passes (`tests/unit/test_superadmin.py`, `tests/unit/test_superadmin_ai_operations_routes.py`) | DONE 2026-10-18 (pending full-suite gate) |
 
 **Skills item (Q6), needs owner approval before any file is written** (per `manage-local-skills`). Candidate sources are the existing `.claude/skills/` collection (57 entries) and the upstream ModelOpt `.agents` skill collection. Upstream skills must be inspected and reviewed before they are installed, and they may not expand tool permissions.
 

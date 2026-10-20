@@ -267,6 +267,32 @@ class AdvancedModelPredictor:
 
     # ── Model loading ─────────────────────────────────────────────────────────
 
+    def _registered_digest_mismatch(self, registry) -> str | None:
+        """Return the reason if this exact file is a registered version whose bytes
+        no longer match its recorded SHA-256, else None.
+
+        Runs even when no version is active. A local environment may serve an
+        unregistered artifact, but a file that *is* registered must never load
+        with different bytes; that is tampering, not a dev convenience.
+        """
+        from ml.model_registry import CHECKSUM_MISMATCH_MARKER
+
+        target = self.model_path.resolve()
+        for name, entry in (registry._load().get("versions") or {}).items():
+            try:
+                artifact = registry._resolve_artifact(entry).resolve()
+            except Exception as exc:
+                # An unresolvable registry entry cannot be the file being loaded, so
+                # skipping it is correct; say so, rather than hiding the registry fault.
+                logger.warning("registry entry %s could not be resolved for integrity check: %s", name, exc)
+                continue
+            if artifact != target:
+                continue
+            ok, reason = registry.verify(name)
+            if not ok and CHECKSUM_MISMATCH_MARKER in reason:
+                return reason
+        return None
+
     def _verify_model_integrity(self) -> bool:
         """Bind serving bytes to the exact active registry version before load.
 
@@ -280,6 +306,10 @@ class AdvancedModelPredictor:
 
             registry = get_registry()
             active = registry.active_version()
+            mismatch = self._registered_digest_mismatch(registry)
+            if mismatch:
+                logger.error("REFUSING to load %s: %s", self.model_path, mismatch)
+                return False
             if not active:
                 if _registry_required():
                     logger.error("REFUSING to load %s: ModelRegistry has no active version", self.model_path)

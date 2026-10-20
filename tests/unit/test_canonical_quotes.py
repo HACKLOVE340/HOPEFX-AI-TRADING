@@ -1,4 +1,12 @@
 """Canonical price regression: no futures swap, stale refresh or healthy missing key."""
+
+import importlib
+
+# The package attribute ``data_layer.orchestrator`` is the MarketDataOrchestrator
+# instance, so a dotted monkeypatch string or ``import ... as`` would patch the
+# wrong object. The module itself is what production code's ``from ... import``
+# binds to, so the seam is the module object.
+_ORCH = importlib.import_module("data_layer.orchestrator")
 from datetime import datetime, timedelta, timezone
 import time
 
@@ -12,17 +20,21 @@ from brokers.paper_trading import PaperTradingBroker
 
 
 def tick(**kwargs):
-    values = dict(symbol="XAUUSD", timestamp=time.time(), bid=4201.2, ask=4201.8,
-                  mid=4201.5, source="goldapi")
+    values = dict(symbol="XAUUSD", timestamp=time.time(), bid=4201.2, ask=4201.8, mid=4201.5, source="goldapi")
     return Tick(**{**values, **kwargs})
 
 
 @pytest.fixture
 def safe_paper(monkeypatch):
-    for name, value in {"APP_ENV": "test", "PAPER_TRADING": "true", "BROKER_TYPE": "paper",
-                        "LIVE_TRADING_ENABLED": "false", "FEATURE_LIVE_TRADING": "false"}.items():
+    for name, value in {
+        "APP_ENV": "test",
+        "PAPER_TRADING": "true",
+        "BROKER_TYPE": "paper",
+        "LIVE_TRADING_ENABLED": "false",
+        "FEATURE_LIVE_TRADING": "false",
+    }.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr("data_layer.quotes.get_market_quote", lambda symbol: None)
+    monkeypatch.setattr(_ORCH, "get_market_quote", lambda symbol: None)
     return PaperTradingBroker(namespace="pytest:canonical-quotes")
 
 
@@ -69,7 +81,7 @@ def test_paper_reference_is_never_exposed_when_live_is_enabled(safe_paper, monke
 
 def test_canonical_quote_wins_over_an_independent_buffer(safe_paper, monkeypatch):
     canonical = Quote("XAUUSD", time.time(), 4201.2, 4201.8, 4201.5, "goldapi")
-    monkeypatch.setattr("data_layer.quotes.get_market_quote", lambda symbol: canonical)
+    monkeypatch.setattr(_ORCH, "get_market_quote", lambda symbol: canonical)
     engine = RealTimePriceEngine({"symbols": ["XAUUSD"]})
     engine._ws_feed._last_prices["XAUUSD"] = tick(mid=3300, bid=3299.7, ask=3300.3)
     safe_paper.set_price_feed(engine)
@@ -81,7 +93,7 @@ def test_canonical_quote_wins_over_an_independent_buffer(safe_paper, monkeypatch
 
 
 def test_engine_does_not_serve_stale_buffer(monkeypatch):
-    monkeypatch.setattr("data_layer.quotes.get_market_quote", lambda symbol: None)
+    monkeypatch.setattr(_ORCH, "get_market_quote", lambda symbol: None)
     engine = RealTimePriceEngine({"symbols": ["XAUUSD"]})
     engine._ws_feed._last_prices["XAUUSD"] = tick(timestamp=time.time() - 300)
     assert engine.get_last_price("XAUUSD") is None
@@ -117,14 +129,16 @@ async def test_failover_tries_next_source_in_same_poll_cycle():
     class Source:
         def __init__(self, name, price):
             self.name, self.price = name, price
+
         async def fetch(self, symbol, cfg):
             calls.append(self.name)
             return self.price
 
-    feed._sources = {"twelve_data": Source("twelve_data", None),
-                     "alpha_vantage": Source("alpha_vantage", 4201.5)}
+    feed._sources = {"twelve_data": Source("twelve_data", None), "alpha_vantage": Source("alpha_vantage", 4201.5)}
+
     async def done(symbol, price):
         feed._running = False
+
     feed._broadcast = done
     await feed._poll_symbol("XAUUSD")
     assert calls == ["twelve_data", "alpha_vantage"]

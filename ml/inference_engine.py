@@ -1650,7 +1650,7 @@ class InferenceEngine:
         # before it reaches the model. A NaN in features causes silent
         # prediction errors that are harder to detect than an explicit failure.
         try:
-            from data_layer.validation import validate_features as _vf
+            from data_layer.orchestrator import validate_features as _vf
 
             X = _vf(X, strict=True, label_col="y")
         except Exception as _val_exc:

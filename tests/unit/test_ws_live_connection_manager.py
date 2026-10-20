@@ -318,9 +318,12 @@ def test_gold_never_falls_through_to_the_legacy_caches(offline_price_chain, monk
 
 
 def test_gold_prefers_the_canonical_quote_over_everything_else(offline_price_chain, monkeypatch):
-    from data_layer import quotes
+    import importlib
 
-    monkeypatch.setattr(quotes, "get_market_quote", lambda _key: _Quote(2410.0))
+    # ws_live resolves the canonical quote through the public orchestrator seam.
+    seam = importlib.import_module("data_layer.orchestrator")
+
+    monkeypatch.setattr(seam, "get_market_quote", lambda _key: _Quote(2410.0))
     offline_price_chain.price_engine = _PriceEngine(SimpleNamespace(mid=2350.5))
 
     assert ws_live._get_live_price("XAU/USD") == 2410.0

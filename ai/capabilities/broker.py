@@ -55,6 +55,14 @@ class BrokerRefused(RuntimeError):
         super().__init__(f"{reason_code}: {detail}")
 
 
+#: Binding scope for an invocation that has no active scope. An empty string is
+#: refused by ``authorization_binding_hash`` (approvals must name their scope),
+#: so an unscoped read still needs a deterministic binding. The value contains
+#: ``<``, which the active-scope pattern cannot produce, so it can never equal a
+#: real scope and two different authorities never share a binding.
+UNSCOPED_BINDING = "<unscoped>"
+
+
 @dataclass(frozen=True)
 class FieldSchema:
     """One flat input field in an adapter operation."""
@@ -525,7 +533,7 @@ class CapabilityBroker:
             action_for(adapter_id, request.operation),
             request.arguments,
             context.requester,
-            context.active_scope,
+            context.active_scope or UNSCOPED_BINDING,
         )
         invocation_id = uuid4().hex
         try:

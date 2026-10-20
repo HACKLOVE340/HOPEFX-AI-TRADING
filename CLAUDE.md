@@ -291,7 +291,7 @@ every task, always.** Not "when it seems worth it" — every time. They exist
 because this codebase has cost real money to get wrong, and each one encodes a
 class of mistake already made here.
 
-`.claude/skills/` holds **55** skills (`licenses/` is not one). All of them are
+`.claude/skills/` holds **71** skills (`licenses/` is not one). All of them are
 listed below. An earlier version of this file listed only thirteen "the ones
 that earn their keep most often" — that was wrong in a way that mattered: a
 skill nobody can see is a skill nobody loads, and the omitted 48 included every
@@ -416,6 +416,32 @@ this repository. See `.claude/skills/README.md` for the evidence behind each.
 |---|---|
 | `writing-skills` | Creating/editing skills and verifying them before deployment. |
 | `manage-local-skills` | Standardising and syncing local skills into agent directories. |
+
+### ModelOpt (vendored, NVIDIA Model-Optimizer `d7cbff34`, Apache-2.0)
+
+Adapters for the vendored ModelOpt skills. Each one is marked **not executable
+here**: the work needs GPU hosts, SLURM or NVIDIA containers this repository does
+not have. Read the adapter first; it states the HOPEFX limits. Canonical
+instructions live under `.claude/skills/_vendor/modelopt-d7cbff34/`.
+
+| Skill | When |
+|---|---|
+| `modelopt-accessing-mlflow` | Browse and compare evaluation runs stored in MLflow (not executable in this repo). |
+| `modelopt-benchmark-model-kernels` | Plan per-rank GEMM / fused-MoE microbenchmarks for a model, GPU and TP/EP choice. |
+| `modelopt-common` | Shared ModelOpt support files; read only when another ModelOpt skill directs you here. |
+| `modelopt-compare-results` | Compare baseline vs quantized evaluation results and judge feasibility or regression. |
+| `modelopt-day0-release` | End-to-end day-0 quantized-checkpoint release driver with enforced stage gates. |
+| `modelopt-debug` | Run commands in a remote Docker/GPU container through the debugger relay. |
+| `modelopt-deployment` | Serve an LLM checkpoint as an OpenAI-compatible endpoint (vLLM, SGLang, TRT-LLM). |
+| `modelopt-evaluation` | Evaluate accuracy of LLM checkpoints with NeMo Evaluator Launcher. |
+| `modelopt-launching-evals` | Run, monitor and debug NEL evaluation jobs and export their artifacts. |
+| `modelopt-monitor` | Check status of submitted PTQ, evaluation or deployment jobs on SLURM. |
+| `modelopt-ptq` | Post-training quantization of a pretrained model to a HuggingFace checkpoint. |
+| `modelopt-qad` | Quantization-aware distillation, only when explicitly requested. |
+| `modelopt-quant-recipe-search` | Multi-candidate search for the best quantization recipe for a model. |
+| `modelopt-release-cherry-pick` | Audit merged bug-fix PRs and cherry-pick labelled PRs into a release branch. |
+| `modelopt-run-agentx` | Run the AgentX agentic serving benchmark and its concurrency sweeps. |
+| `modelopt-speculative-decoding` | Train and validate EAGLE3 / DFlash / DSpark / Domino draft models. |
 
 ---
 

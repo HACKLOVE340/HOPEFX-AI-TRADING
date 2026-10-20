@@ -65,8 +65,10 @@ spec:
 
       containers:
         - name: api
-          # Use the reviewed source-commit identity; never fall back to mutable latest.
-          image: ghcr.io/hacklove340/hopefx-api:bced13408e9ccbbe9982187f0329fe7cd37f52b7
+          # Digest-bound: release.yml substitutes the digest it pushed and verified
+          # for both registries. The unresolved placeholder is never pullable, so an
+          # unrendered manifest fails closed rather than falling back to a tag.
+          image: ghcr.io/hacklove340/hopefx-api@sha256:${HOPEFX_RELEASE_DIGEST}
           imagePullPolicy: Always
           ports:
             - containerPort: 8000

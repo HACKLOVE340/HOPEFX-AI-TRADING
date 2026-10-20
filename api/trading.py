@@ -2568,9 +2568,7 @@ async def get_account(
             "equity": _equity,
             "margin_used": _margin_used,
             "margin_free": (
-                round(max(_equity - _margin_used, 0.0), 2)
-                if _equity is not None and _margin_used is not None
-                else None
+                round(max(_equity - _margin_used, 0.0), 2) if _equity is not None and _margin_used is not None else None
             ),
             # `_margin_level`, not `margin_level`. Both names are imported at the
             # top of this module for the same function, but further down this
@@ -2805,7 +2803,7 @@ async def get_prices(
 
     Broker seeds are never re-stamped as current market observations.
     """
-    from data_layer.quotes import get_display_quote
+    from data_layer.orchestrator import get_display_quote
 
     pe = getattr(app_state, "price_engine", None) if app_state else None
     broker = getattr(app_state, "broker", None) if app_state else None
@@ -4917,11 +4915,11 @@ async def get_microstructure_alias(
     Delegates to the data-layer microstructure endpoint when available.
     """
     try:
-        from data_layer.microstructure import get_microstructure_snapshot
+        from data_layer.orchestrator import orchestrator as _data_layer
 
-        norm = _normalise_symbol(symbol)
-        snap = await get_microstructure_snapshot(norm)
-        return snap
+        summary = _data_layer.get_microstructure_summary()
+        if summary is not None:
+            return summary
     except Exception:  # nosec B110  # noqa: S110
         # Data-layer microstructure unavailable; build from tick data below.
         pass

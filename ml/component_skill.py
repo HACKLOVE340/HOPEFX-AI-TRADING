@@ -220,6 +220,13 @@ class SkillLedger:
         return [self.weight(n).to_dict() | {"kind": self._entries[n].get("kind")} for n in self.names()]
 
 
+#: Shown whenever no verified model is active. Names the criterion, so an operator
+#: reading status sees why the model weighs 0 and what would change that.
+_NO_MODEL_REASON = (
+    "no registered model: weight stays 0 until an active, integrity-verified model's oos_auc_ci_low clears the bar"
+)
+
+
 def registry_model_weight(entry: Mapping[str, Any] | None, *, name: str | None = None) -> ComponentWeight:
     """Weight for a registered model, from the registry's own recorded OOS metrics.
 
@@ -227,7 +234,7 @@ def registry_model_weight(entry: Mapping[str, Any] | None, *, name: str | None =
     is bound to the bytes that were evaluated. ``None`` (no active model) → 0.
     """
     if not entry:
-        return ComponentWeight(name=name or "model", weight=0.0, passed=False, reason="no registered model")
+        return ComponentWeight(name=name or "model", weight=0.0, passed=False, reason=_NO_MODEL_REASON)
     metrics = entry.get("metrics") if isinstance(entry.get("metrics"), Mapping) else entry
     w, passed, reason = skill_weight(metrics)
     return ComponentWeight(
@@ -249,7 +256,7 @@ def active_model_weight() -> ComponentWeight:
         registry = get_registry()
         entry = registry.active_version()
         if not entry:
-            return ComponentWeight(name="model", weight=0.0, passed=False, reason="no registered model")
+            return ComponentWeight(name="model", weight=0.0, passed=False, reason=_NO_MODEL_REASON)
 
         integrity_ok, integrity_reason = registry.verify_active()
         if not integrity_ok:

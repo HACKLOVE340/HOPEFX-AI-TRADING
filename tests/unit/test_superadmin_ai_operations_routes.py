@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from api.auth import TokenPayload, get_current_user
 from api.superadmin import ai_operations
+from api.superadmin._shared import require_superadmin_2fa
 
 pytestmark = pytest.mark.unit
 
@@ -33,6 +34,13 @@ def _client(role: str | None) -> TestClient:
     app.include_router(ai_operations.router)
     if role is not None:
         app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="owner", role=role)
+    if role == "superadmin":
+        # The routes depend on the 2FA gate, not on the bare role check. A
+        # superadmin fixture must also carry the two-factor claim; overriding
+        # only the role would reach a gate the routes no longer use.
+        app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
+            sub="owner", role="superadmin", two_factor_verified=True
+        )
     return TestClient(app, raise_server_exceptions=False)
 
 

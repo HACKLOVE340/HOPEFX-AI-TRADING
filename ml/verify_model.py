@@ -66,7 +66,12 @@ def validate_trade_evidence(path: Path, model_sha256: str) -> tuple[bool, str, d
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return False, f"trade evidence unavailable or invalid at {path}: {exc}", empty
+        return (
+            False,
+            f"trade evidence unavailable or invalid at {path}: {exc}. The file must be a JSON object "
+            "whose model_sha256 equals the active artifact's sha256",
+            empty,
+        )
     if not isinstance(data, dict) or data.get("model_sha256") != model_sha256:
         return False, "trade evidence model_sha256 does not match the active artifact", empty
     symbols = data.get("symbols")

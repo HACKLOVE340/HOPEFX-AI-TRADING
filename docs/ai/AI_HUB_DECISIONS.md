@@ -546,10 +546,10 @@ treats this as a boundary defect, not a presentation choice.
 
 **What was decided against.**
 
-- *Two-factor on the Hub endpoints.* `require_superadmin_2fa` exists in
-  `api/superadmin/_shared` but is not applied here. The owner did not ask for it
-  in this milestone. It is deferred and listed as open in
-  `docs/ai/MASTER_OUTSTANDING.md`, so it is not silently assumed.
+- *Two-factor on the Hub endpoints.* Not applied. The owner chose, on 2026-10-18,
+  that 2FA (D5) covers the existing Super Admin routes, and that the AI Hub
+  endpoints stay on their own role gate. This is a recorded choice, not an
+  omission. The Hub's endpoints are tested in `tests/unit/test_ai_hub_is_superadmin_only.py`.
 - *Hiding the route's existence from others.* `SuperAdminGuard` still shows
   "SUPERADMIN ONLY / Access denied", which discloses that the page exists. Audit
   §4.4 asks for less disclosure. That is a separate change and stays open.
@@ -566,4 +566,9 @@ tests were confirmed to fail.
 - **Decision 1, approval-store design: approved as built.** The policy engine takes an explicitly injected durable store and fails closed when none is supplied. There is no silent default.
 - **Decision 3, revocation with Redis down: fail closed for every role.** A revoked token is never accepted during a Redis outage. Users are signed out during the outage. This is the chosen policy, not an open question.
 - **Decision 4, AIChart size ratchet: map the literal sizes to spacing tokens.** The 22-entry baseline stays. The gate must pass on the token change, not by raising the baseline.
-- **Decision 5, Super Admin 2FA: owner is enrolled. Scope is the existing Super Admin routes (`api/superadmin/*`, about 170 routes that share `_require_superadmin`); the AI Hub endpoints are excluded.** Status: the scope is decided but enforcement is NOT in this change. The code still uses role-only `_require_superadmin` on those routes. Enforcement needs the test tokens and the login flow updated first, so it is tracked as an open item in `docs/ai/MASTER_OUTSTANDING.md`.
+- **Decision 5, Super Admin 2FA: owner is enrolled. Scope is the existing Super Admin routes (`api/superadmin/*`, about 170 routes that share `_require_superadmin`); the AI Hub endpoints are excluded.** Status: enforced. `_require_superadmin` in `api/superadmin/_shared.py` is now `require_superadmin_2fa`, which requires the role and the `two_factor_verified` claim. The claim survives token refresh: migration `e2f3a4b5c6d7` adds `user_sessions.two_factor_verified`, login stores it, and refresh copies it forward. Before that migration, refresh silently dropped the claim, so enforcement would have locked the owner out after the first refresh. Sessions created before the migration default to unverified and must log in with TOTP again.
+
+## Owner decisions, 2026-10-19
+
+- **AI Hub scope: the Hub only, as D5 records.** The Super Admin-only rule covers the AI Hub: `/ai` (the Hub page), the presence overlay, and `GET /api/ai-core/capabilities/app` and `GET /api/ai-core/telemetry`. These are refused to every role below Super Admin on the server, and `/ai` is wrapped in `superAdminOnly` in `frontend/src/App.tsx`. `/ai-core`, the AI Operations page and the other AI Core read endpoints remain admin-level operations pages. `test_admin_keeps_the_rest_of_ai_core` in `tests/unit/test_ai_hub_is_superadmin_only.py` pins that. No code changed for this decision. The reading that would have widened it to every AI Core and AI Operations surface was considered and not chosen.
+- **ArgoCD image contract: Helm-native digest.** `k8s/argocd-app.yaml` sets `image.repository=hopefx/ai-trading` and `image.digest=sha256:${HOPEFX_RELEASE_DIGEST}`, which is what `helm/hopefx` renders (`repository@digest`, fail-closed on a missing or malformed digest). `release.yml` fills the placeholder with the digest it pushed and verified. `image.tag` is metadata only and no longer selects the image. The earlier shape (`image.tag` set to the digest) would not have rendered.

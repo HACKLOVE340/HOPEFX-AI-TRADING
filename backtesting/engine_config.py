@@ -252,7 +252,7 @@ class HistoricalDataLoader:
         if df is None or df.empty:
             return df
         try:
-            from data_layer.validation import validate_ohlcv
+            from data_layer.orchestrator import validate_ohlcv
 
             df = validate_ohlcv(
                 df,
@@ -683,7 +683,7 @@ class BacktestEngine:
         # This is the last gate before real money decisions are made on the data.
         for sym, df in list(all_data.items()):
             try:
-                from data_layer.validation import validate_ohlcv
+                from data_layer.orchestrator import validate_ohlcv
 
                 all_data[sym] = validate_ohlcv(df, symbol=sym, strict=False, drop_bad_rows=True)
             except Exception as _ve:

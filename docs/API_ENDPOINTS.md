@@ -326,6 +326,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/macro` | JWT | Current macro features and economic calendar — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/microstructure` | JWT | Current microstructure snapshot — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/ml-features` | JWT | Complete ML feature set from all data layer components — via orchestrator. | Data Layer |
+| `GET` | `/api/data-layer/provider-configuration` | JWT | Read-only diagnostics under existing authentication; no credential values. | Data Layer |
 | `GET` | `/api/data-layer/quality` | JWT | Data quality report — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/sentiment` | JWT | Current news sentiment signal for gold — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/tick` | JWT | Latest validated consensus tick. | Data Layer |

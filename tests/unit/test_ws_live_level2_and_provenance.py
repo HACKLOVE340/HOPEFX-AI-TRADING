@@ -13,6 +13,13 @@ Covers the branches the canonical-quote tests do not reach:
 
 from __future__ import annotations
 
+import importlib
+
+# The package attribute ``data_layer.orchestrator`` is the MarketDataOrchestrator
+# instance, so a dotted monkeypatch string or ``import ... as`` would patch the
+# wrong object. The module itself is what production code's ``from ... import``
+# binds to, so the seam is the module object.
+_ORCH = importlib.import_module("data_layer.orchestrator")
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -134,13 +141,13 @@ class TestFeedSourceLabelResilience:
 class TestMakeTickFallbacks:
     def test_gold_without_a_canonical_quote_is_dropped_not_invented(self, _state, monkeypatch):
         ws_live, _ = _state
-        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: None)
+        monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: None)
         monkeypatch.setattr(ws_live, "_get_live_price", lambda _s: 2000.0)
         assert ws_live._make_tick("XAU/USD") is None
 
     def test_a_non_gold_symbol_falls_back_to_the_price_chain(self, _state, monkeypatch):
         ws_live, singleton = _state
-        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: None)
+        monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: None)
         monkeypatch.setattr(ws_live, "_get_live_price", lambda _s: 1.25)
         tick = ws_live._make_tick("EUR/USD")
         assert tick is not None
@@ -155,7 +162,7 @@ class TestMakeTickFallbacks:
                 return {"simulated_active": True}
 
         singleton.price_engine = _Simulated()
-        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: None)
+        monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: None)
         monkeypatch.setattr(ws_live, "_get_live_price", lambda _s: 1.25)
         tick = ws_live._make_tick("EUR/USD")
         assert tick is not None
@@ -163,13 +170,13 @@ class TestMakeTickFallbacks:
 
     def test_no_price_anywhere_yields_no_tick(self, _state, monkeypatch):
         ws_live, _ = _state
-        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: None)
+        monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: None)
         monkeypatch.setattr(ws_live, "_get_live_price", lambda _s: None)
         assert ws_live._make_tick("EUR/USD") is None
 
     def test_a_canonical_quote_is_used_before_the_chain(self, _state, monkeypatch):
         ws_live, _ = _state
-        monkeypatch.setattr("data_layer.quotes.get_display_quote", lambda *a, **k: _Quote())
+        monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: _Quote())
         monkeypatch.setattr(ws_live, "_get_live_price", lambda _s: 9999.0)
         tick = ws_live._make_tick("EUR/USD")
         assert tick is not None

@@ -37,9 +37,11 @@ verbatim under `licenses/`.
 
 ## Second wave: production-discipline and domain skills
 
-55 skills total (`licenses/` and this README are not skills) — this said 61 until
-2026-09-13, before the consolidation recorded in CLAUDE.md removed six for overlap
-and added one. The first wave
+71 skills total (`licenses/` and this README are not skills): 55 custom and
+upstream skills as recorded below, plus 16 `modelopt-*` adapters over the vendored
+NVIDIA Model-Optimizer tree in `_vendor/modelopt-d7cbff34/` (Apache-2.0, see
+`licenses/ModelOpt.Apache-2.0.txt`). This said 61 until 2026-09-13, before the
+consolidation recorded in CLAUDE.md removed six for overlap and added one. The first wave
 (below) covered repo workflow; this wave was selected against a measured profile
 of the codebase rather than by guesswork.
 

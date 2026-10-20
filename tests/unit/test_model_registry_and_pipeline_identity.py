@@ -374,7 +374,13 @@ def test_the_models_endpoint_marks_shared_artifacts_and_conflicts():
     headers = {
         "Authorization": "Bearer "
         + jwt.encode(
-            {"sub": "superadmin", "role": "superadmin", "type": "access", "exp": int(time.time()) + 3600},
+            {
+                "sub": "superadmin",
+                "role": "superadmin",
+                "type": "access",
+                "two_factor_verified": True,
+                "exp": int(time.time()) + 3600,
+            },
             os.environ["SECURITY_JWT_SECRET"],
             algorithm="HS256",
         )
@@ -425,7 +431,13 @@ def test_the_models_endpoint_marks_a_metrics_conflict(tmp_path, monkeypatch):
     headers = {
         "Authorization": "Bearer "
         + jwt.encode(
-            {"sub": "superadmin", "role": "superadmin", "type": "access", "exp": int(time.time()) + 3600},
+            {
+                "sub": "superadmin",
+                "role": "superadmin",
+                "type": "access",
+                "two_factor_verified": True,
+                "exp": int(time.time()) + 3600,
+            },
             os.environ["SECURITY_JWT_SECRET"],
             algorithm="HS256",
         )

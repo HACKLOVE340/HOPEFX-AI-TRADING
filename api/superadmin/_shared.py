@@ -24,11 +24,12 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 _TEMPLATES_DIR = Path(__file__).parent.parent.parent / "templates"
 
-_require_superadmin = require_role("superadmin")
+# Role check only. Routes must not depend on this directly; see _require_superadmin.
+_require_superadmin_role = require_role("superadmin")
 
 
 def require_superadmin_2fa(
-    user: TokenPayload = Depends(_require_superadmin),
+    user: TokenPayload = Depends(_require_superadmin_role),
 ) -> TokenPayload:
     """FastAPI dependency: require superadmin role **and** a 2FA-verified token.
 
@@ -44,6 +45,14 @@ def require_superadmin_2fa(
             detail=("Superadmin nuclear operations require 2FA verification. Log in again with a valid TOTP code."),
         )
     return user
+
+
+# D5 (docs/ai/AI_HUB_DECISIONS.md, owner decision 2026-10-18): every existing
+# Super Admin route requires a TOTP-verified token, not only the role. The name
+# every route imports is bound here, so no route can keep the role-only check
+# by accident. The AI Hub endpoints are deliberately not on this path; they use
+# their own role gate in api/ai_core.py.
+_require_superadmin = require_superadmin_2fa
 
 
 # Report IDs must be UUID-format with an optional .json/.html/.csv extension.

@@ -56,7 +56,9 @@ def _client(role=None):
     app = FastAPI()
     app.include_router(router)
     if role:
-        app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="operator-1", role=role)
+        app.dependency_overrides[get_current_user] = lambda: TokenPayload(
+            sub="operator-1", role=role, two_factor_verified=(role == "superadmin")
+        )
     return TestClient(app)
 
 

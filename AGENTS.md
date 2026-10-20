@@ -577,7 +577,7 @@ want to override. See `ARCHITECTURE.md` — WORDMAP.json section for details.
 
 ## Agent Skills
 
-**55 skills are installed** in `.claude/skills/`. CLAUDE.md carries the full
+**71 skills are installed** in `.claude/skills/`. CLAUDE.md carries the full
 list grouped by when to reach for each; `.claude/skills/README.md` carries the
 provenance, licences, and local patches. This section previously said "two
 skills are installed", naming only the two below — that was wrong in the way

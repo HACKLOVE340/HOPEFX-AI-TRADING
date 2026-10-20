@@ -33,6 +33,7 @@ def _utcnow() -> datetime:
 
 
 from sqlalchemy import (
+    text,
     Boolean,
     Column,
     DateTime,
@@ -163,6 +164,10 @@ class UserSession(Base):
     expires_at = Column(DateTime, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
     is_revoked = Column(Boolean, default=False)
+    # True when the session was created after a TOTP check. Refresh rotation
+    # copies it onto the new session and the access token, so 2FA-gated
+    # routes keep working after refresh and never gain the claim from one.
+    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Updated on each authenticated request to track real session activity.
     last_active_at = Column(DateTime, nullable=True)
 

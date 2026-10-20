@@ -90,6 +90,12 @@ from data_layer.feeds.macro.store_bridge import MacroStoreBridge, macro_store_br
 from data_layer.feeds.macro.cftc_cot import CFTCCOTFeed, cot_feed
 from data_layer.feeds.macro.imf_gold import IMFGoldFeed, imf_gold_feed
 from data_layer.feeds.macro.yahoo_macro import YahooMacroFeed, yahoo_macro_feed
+from data_layer.quotes import (  # noqa: F401 — public re-exports for callers outside data_layer/
+    canonical_symbol,
+    fresh_quote,
+    get_display_quote,
+    get_market_quote,
+)
 from data_layer.lineage.store import DataLineageStore, lineage_store
 from data_layer.microstructure.engine import MicrostructureEngine, microstructure_engine
 from data_layer.normalization.pipeline import (
@@ -102,6 +108,14 @@ from data_layer.sentiment.engine import (  # noqa: F401 — FinBERTScorer re-exp
     FinBERTScorer,
     NewsSentimentEngine,
     news_sentiment_engine,
+)
+from data_layer.validation import (  # noqa: F401 — public re-exports for callers outside data_layer/
+    MAX_PLAUSIBLE_FLAT_BAR_RATE,
+    SYNTHETIC_MEAN_TOLERANCE,
+    detect_price_spikes,
+    detect_synthetic_bars,
+    validate_features,
+    validate_ohlcv,
 )
 from data_layer.types import FeedSource, GoldTick, QualityReport, TickQuality
 from utils.redaction import redact_url
@@ -781,9 +795,13 @@ class MarketDataOrchestrator:
             quote = get_multisource_quote(symbol)
             if quote is not None and quote.market_live:
                 tick = GoldTick(
-                    symbol="XAU_USD", timestamp=datetime.fromtimestamp(quote.timestamp, UTC),
-                    bid=quote.bid, ask=quote.ask, mid=quote.mid,
-                    source=FeedSource(quote.source), spread=quote.spread,
+                    symbol="XAU_USD",
+                    timestamp=datetime.fromtimestamp(quote.timestamp, UTC),
+                    bid=quote.bid,
+                    ask=quote.ask,
+                    mid=quote.mid,
+                    source=FeedSource(quote.source),
+                    spread=quote.spread,
                 )
                 tick = self._norm.normalize_tick(tick)
                 self._on_tick(tick)
@@ -1066,6 +1084,65 @@ class MarketDataOrchestrator:
         return features
 
     # ── Convenience accessors ─────────────────────────────────────────────────
+
+    def get_microstructure_summary(self) -> dict | None:
+        """Microstructure in the shape the trading API returns, or None if unmeasured.
+
+        Field meanings follow ``MicrostructureSnapshot``: ``buy_pressure`` is 0-1
+        and is reported on a 0-100 scale, matching the neutral 50 the API uses
+        when no flow has been observed. ``marketImpact`` is not measured here and
+        is reported as 0, as the tick-only fallback does.
+        """
+        snap = self.get_microstructure_snapshot()
+        if snap is None:
+            return None
+        mid = (snap.bid + snap.ask) / 2 if snap.bid and snap.ask else snap.vwap
+        if snap.volume_delta > 0:
+            direction = "up"
+        elif snap.volume_delta < 0:
+            direction = "down"
+        else:
+            direction = "flat"
+        return {
+            "timestamp": int(snap.timestamp.timestamp() * 1000),
+            "spread": snap.spread,
+            "spreadPct": snap.spread_pct,
+            "bidDepth": snap.bid_depth,
+            "askDepth": snap.ask_depth,
+            "orderFlowImbalance": snap.order_flow_imbalance,
+            "tradePressure": round(snap.buy_pressure * 100.0, 4),
+            "tickDirection": direction,
+            "vwap": snap.vwap or mid,
+            "twap": mid,
+            "marketImpact": 0,
+        }
+
+    def get_sentiment_summary(self) -> dict | None:
+        """Sentiment in the shape the signals API returns, or None without recent articles.
+
+        The score is the engine's EMA. The label uses the engine's own bullish/bearish
+        counts, not a new threshold. Gold, USD and geopolitical sub-scores are not
+        produced by the news engine and are reported as 0.
+        """
+        if self._sentiment is None:
+            return None
+        snap = self._sentiment.get_sentiment_snapshot()
+        count = int(snap.get("article_count_1h") or 0)
+        if count == 0:
+            return None
+        bullish = int(snap.get("bullish_count_1h") or 0)
+        bearish = int(snap.get("bearish_count_1h") or 0)
+        label = "bullish" if bullish > bearish else "bearish" if bearish > bullish else "neutral"
+        return {
+            "score": float(snap["sentiment_ema"]),
+            "label": label,
+            "confidence": round(min(1.0, count / 10.0), 4),
+            "sources": len(snap.get("per_source_1h") or {}),
+            "goldSpecificScore": 0.0,
+            "usdScore": 0.0,
+            "geopoliticalScore": 0.0,
+            "updatedAt": snap.get("timestamp"),
+        }
 
     def get_microstructure_snapshot(self) -> object | None:
         """Return the current MicrostructureSnapshot, or None if unavailable.
@@ -1570,7 +1647,8 @@ def get_feed_outage_status() -> dict:
         sources_total = len(getattr(manager, "_feeds", {})) if manager is not None else 0
         get_supervisor().observe(
             last_tick_at=datetime.fromtimestamp(spot_quote.timestamp, UTC),
-            sources_up=sources_up + 1, sources_total=sources_total + 1,
+            sources_up=sources_up + 1,
+            sources_total=sources_total + 1,
         )
     return get_supervisor().as_dict()
 

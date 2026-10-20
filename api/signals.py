@@ -795,7 +795,10 @@ class RealTimeSignalService:
             )
 
             signal = TradingSignal(
-                id=f"eng_{payload.get('symbol', 'UNK')}_{int(datetime.now(UTC).timestamp())}",
+                # uuid, not a per-second timestamp: two engine signals in the same second
+                # for the same symbol used to share an id, and the second overwrote the
+                # first in active_signals, so only one stayed visible.
+                id=f"eng_{payload.get('symbol', 'UNK')}_{uuid.uuid4().hex}",
                 symbol=payload.get("symbol", "UNKNOWN"),
                 direction=direction,
                 strength=strength,
@@ -1225,10 +1228,11 @@ def _register_signal_alias_routes(router) -> None:
             pass
 
         try:
-            from data_layer.sentiment import get_sentiment
+            from data_layer.orchestrator import orchestrator as _data_layer
 
-            result = await get_sentiment(symbol)
-            return result
+            summary = _data_layer.get_sentiment_summary()
+            if summary is not None:
+                return summary
         except Exception:  # nosec B110 — fallback sentiment source unavailable; return neutral default  # noqa: S110
             pass
 
