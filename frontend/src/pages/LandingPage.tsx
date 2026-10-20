@@ -572,6 +572,50 @@ function Hero() {
           </a>
         </motion.div>
 
+        {/* Workspace preview — illustrative only, no live or invented figures */}
+        <motion.div
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, delay: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-14 mx-auto max-w-4xl"
+          style={{ perspective: 1400 }}
+        >
+          <div
+            className="text-left rounded-2xl border border-edge bg-[linear-gradient(160deg,color-mix(in_srgb,var(--surface)_92%,transparent),color-mix(in_srgb,var(--bg)_96%,transparent))] p-5 shadow-terminal backdrop-blur-sm"
+            style={{ transform: 'rotateX(6deg) rotateY(-3deg)', transformStyle: 'preserve-3d' }}
+            role="img"
+            aria-label="Illustrative preview of the trading workspace. Not live data and not your account."
+          >
+            <div className="flex items-center justify-between text-xs text-muted mb-4">
+              <span>Workspace preview · illustrative</span>
+              <span className="text-2xs font-bold tracking-wide text-accent border border-accent rounded-full px-2.5 py-0.5">PAPER</span>
+            </div>
+            <div className="grid grid-cols-3 gap-3 mb-3">
+              {['Equity', 'Open risk', 'Drawdown limit'].map((label) => (
+                <div key={label} className="rounded-xl bg-[var(--sunken)] border border-edge p-3">
+                  <div className="text-2xs text-faint">{label}</div>
+                  <div className="text-lg font-mono text-muted mt-1">—</div>
+                </div>
+              ))}
+            </div>
+            <div className="relative h-36 rounded-xl border border-edge bg-[var(--sunken)] overflow-hidden" aria-hidden="true">
+              <svg viewBox="0 0 600 170" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+                <defs>
+                  <linearGradient id="hero-curve-fill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0" stopColor="var(--accent)" stopOpacity="0.28" />
+                    <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,120 C60,110 90,80 140,92 S220,60 270,72 S350,40 400,58 S500,30 600,38 L600,170 L0,170Z" fill="url(#hero-curve-fill)" />
+                <path d="M0,120 C60,110 90,80 140,92 S220,60 270,72 S350,40 400,58 S500,30 600,38" fill="none" stroke="var(--accent)" strokeWidth="2" />
+              </svg>
+            </div>
+            <div className="flex justify-between text-2xs text-faint mt-3">
+              <span>Illustrative curve, not your account</span>
+              <span>Every trade shows its reason</span>
+            </div>
+          </div>
+        </motion.div>
       </div>
 
       {/* Scroll indicator */}
