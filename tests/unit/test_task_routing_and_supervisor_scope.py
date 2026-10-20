@@ -26,11 +26,15 @@ def test_auto_role_stays_on_reasoning_for_consequential_or_unknown_tasks():
 async def test_supervisor_task_list_is_scoped_to_the_creator(monkeypatch):
     import api.safe_agent_platform as platform
 
-    monkeypatch.setattr(platform, "_TASKS", [
-        {"id": "alice-task", "created_by": "alice", "prompt": "private A"},
-        {"id": "bob-task", "created_by": "bob", "prompt": "private B"},
-        {"id": "legacy-task", "prompt": "owner unknown"},
-    ])
+    monkeypatch.setattr(
+        platform,
+        "_TASKS",
+        [
+            {"id": "alice-task", "created_by": "alice", "prompt": "private A"},
+            {"id": "bob-task", "created_by": "bob", "prompt": "private B"},
+            {"id": "legacy-task", "prompt": "owner unknown"},
+        ],
+    )
     alice = await platform.list_supervisor_tasks(user=SimpleNamespace(sub="alice"))
     bob = await platform.list_supervisor_tasks(user=SimpleNamespace(sub="bob"))
     assert [task["id"] for task in alice["items"]] == ["alice-task"]
@@ -39,10 +43,17 @@ async def test_supervisor_task_list_is_scoped_to_the_creator(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("route", [
-    "cancel_supervisor_task", "plan_supervisor_task", "approve_supervisor_task",
-    "delegate_supervisor_task", "request_external_research", "execute_supervisor_task",
-])
+@pytest.mark.parametrize(
+    "route",
+    [
+        "cancel_supervisor_task",
+        "plan_supervisor_task",
+        "approve_supervisor_task",
+        "delegate_supervisor_task",
+        "request_external_research",
+        "execute_supervisor_task",
+    ],
+)
 async def test_supervisor_mutations_refuse_foreign_tasks(monkeypatch, route):
     from unittest.mock import AsyncMock
 
@@ -56,7 +67,8 @@ async def test_supervisor_mutations_refuse_foreign_tasks(monkeypatch, route):
     monkeypatch.setattr(platform, "_enforce_rate_limit", AsyncMock())
     monkeypatch.setattr(platform, "_consume_research_budget", budget)
     argument = (
-        "private" if route in {"cancel_supervisor_task", "approve_supervisor_task"}
+        "private"
+        if route in {"cancel_supervisor_task", "approve_supervisor_task"}
         else SimpleNamespace(task_id="private")
     )
     with pytest.raises(HTTPException) as failure:

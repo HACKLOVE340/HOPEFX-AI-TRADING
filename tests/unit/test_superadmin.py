@@ -977,12 +977,16 @@ class TestMLEndpoints:
         resp = sa_client.get("/api/superadmin/ml/metrics")
         assert resp.status_code == 200
 
-    def test_retrain_model_200(self, sa_client):
+    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client):
+        # Reason for change (2026-10-20, D-1): the route used to swallow the
+        # TypeError raised by calling the FastAPI route api.ml.trigger_retrain
+        # directly, then return status "retrain_queued". No job was created.
+        # The route must now refuse truthfully and never report a queued job.
         with patch("api.admin.log_activity"):
             resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        assert resp.status_code == 200
-        body = resp.json()
-        assert "status" in body
+        assert resp.status_code == 501, resp.text[:300]
+        assert "retrain_queued" not in resp.text
+        assert resp.json().get("detail")
 
     def test_rollback_model_403_without_2fa(self, sa_client):
         # rollback() bypasses quality gates to force-promote a previous model
@@ -1035,20 +1039,110 @@ class TestMLEndpoints:
             resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
         assert resp.status_code == 403
 
+    @staticmethod
+    def _registry_with(active: str, names: tuple[str, ...]):
+        """A stateful stand-in: promote() moves the active pointer like the real registry."""
+        manifest = {
+            "active_version": active,
+            "versions": {
+                n: {
+                    "state": "active" if n == active else "retired",
+                    "promoted_at": "2026-10-01T00:00:00+00:00",
+                    "sha256": "f00dfeed" + "0" * 56,  # the label the listing shows: "f00dfeed"
+                }
+                for n in names
+            },
+        }
+        registry = MagicMock()
+        registry._load.side_effect = lambda: manifest
+
+        def _active_version():
+            # Mirrors ModelRegistry.active_version: the entry, or None unless active.
+            entry = manifest["versions"].get(manifest.get("active_version"))
+            return entry if entry and entry.get("state") == "active" else None
+
+        def _promote(name):
+            for entry in manifest["versions"].values():
+                if entry["state"] == "active":
+                    entry["state"] = "retired"
+            manifest["versions"][name]["state"] = "active"
+            manifest["active_version"] = name
+            return {"name": name}
+
+        registry.active_version.side_effect = _active_version
+        registry.promote.side_effect = _promote
+        return registry
+
     def test_deploy_model_200(self, sa_client):
-        mock_registry = MagicMock()
-        mock_registry.promote = MagicMock()
+        # Reason for change (2026-10-20, D-2): the old test asserted
+        # promote("xgboost") with version "v3", a name that is not in the
+        # registry, which is the defect itself. The deploy now targets the
+        # registry version the operator named (model == version, as the
+        # listing sets them) and verifies that version is active afterwards.
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1", "xgb_horizon5_v3"))
         mock_engine = MagicMock()
         mock_engine.reload_model.return_value = True
         with (
             patch("api.admin.log_activity"),
-            patch("ml.model_registry.get_registry", return_value=mock_registry),
+            patch("ml.model_registry.get_registry", return_value=registry),
             patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
         ):
-            resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
-        assert resp.status_code == 200
-        mock_registry.promote.assert_called_once_with("xgboost")
+            resp = sa_client.post(
+                "/api/superadmin/ml/deploy",
+                json={"model": "xgb_horizon5_v3", "version": "f00dfeed"},
+            )
+        assert resp.status_code == 200, resp.text[:300]
+        assert resp.json()["status"] == "deployed"
+        registry.promote.assert_called_once_with("xgb_horizon5_v3")
         mock_engine.reload_model.assert_called_once_with()
+
+    def test_deploy_unknown_version_is_404_and_mutates_nothing(self, sa_client):
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1",))
+        mock_engine = MagicMock()
+        with (
+            patch("api.admin.log_activity"),
+            patch("ml.model_registry.get_registry", return_value=registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
+        ):
+            resp = sa_client.post(
+                "/api/superadmin/ml/deploy",
+                json={"model": "xgb_horizon5_v9", "version": "xgb_horizon5_v9"},
+            )
+        assert resp.status_code == 404, resp.text[:300]
+        registry.promote.assert_not_called()
+        mock_engine.reload_model.assert_not_called()
+
+    def test_deploy_refuses_a_label_that_is_not_the_one_shown(self, sa_client):
+        # A known key with a label other than the displayed one must not deploy.
+        # "xgboost" + "v3" is the shape that used to reach promote("xgboost") and 500.
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1", "xgb_horizon5_v3"))
+        with (
+            patch("api.admin.log_activity"),
+            patch("ml.model_registry.get_registry", return_value=registry),
+        ):
+            resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgb_horizon5_v3", "version": "v3"})
+            unknown = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
+        assert resp.status_code == 422, resp.text[:300]
+        assert unknown.status_code == 404, unknown.text[:300]
+        registry.promote.assert_not_called()
+
+    def test_deploy_does_not_claim_success_when_promotion_did_not_take(self, sa_client):
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1", "xgb_horizon5_v3"))
+        registry.promote.side_effect = None  # promote returns but the pointer does not move
+        mock_engine = MagicMock()
+        mock_engine.reload_model.return_value = True
+        with (
+            patch("api.admin.log_activity"),
+            patch("ml.model_registry.get_registry", return_value=registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
+        ):
+            resp = sa_client.post(
+                "/api/superadmin/ml/deploy",
+                json={"model": "xgb_horizon5_v3", "version": "f00dfeed"},
+            )
+        assert resp.status_code == 503, resp.text[:300]
+        assert '"status"' not in resp.text, "no success status may be reported"
+        mock_engine.reload_model.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -1171,7 +1265,9 @@ class TestMlAiSurfaceResponds:
 
     def test_retrain_accepts_a_known_model(self, sa_client):
         resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        assert resp.status_code in (200, 202, 400, 404, 409, 503), resp.text[:300]
+        # 501: retrain is not wired to a per-model job (D-1); no job is queued.
+        assert resp.status_code in (400, 404, 409, 501, 503), resp.text[:300]
+        assert "retrain_queued" not in resp.text
 
     def test_rl_control_rejects_an_unknown_action(self, sa_client):
         resp = sa_client.post("/api/superadmin/ml/rl/control", json={"action": "definitely-not-an-action"})

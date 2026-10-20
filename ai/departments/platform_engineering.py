@@ -28,8 +28,10 @@ from __future__ import annotations
 import ast
 import importlib.util
 import logging
+import os
 import subprocess  # nosec B404 - fixed argv, no shell; see _default_run
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
@@ -69,63 +71,102 @@ def _module_resolves(name: str) -> bool:
         return False
 
 
+# Parsed imports per file, keyed by absolute path, so a repeat scan of an
+# unchanged tree does not parse every file again. An entry is reused only while
+# the file's (mtime_ns, ctime_ns, size) fingerprint is unchanged. Resolution is
+# NOT cached: a package can appear or disappear between scans, so every import
+# is checked again on every call. Entries for files that no longer exist under
+# the scanned root are dropped.
+_IMPORT_CACHE: dict[str, tuple[tuple[int, int, int], tuple[list[tuple[int, str]], dict[str, str] | None]]] = {}
+_IMPORT_CACHE_LOCK = threading.Lock()
+
+
+def _parse_imports(path: Path) -> tuple[list[tuple[int, str]], dict[str, str] | None]:
+    """Return ((lineno, module) for each absolute import, or an unparseable finding)."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except SyntaxError as exc:
+        # A file that will not parse is a finding, not something to skip
+        # quietly -- skipping is how it survives a hundred audits.
+        return [], {"file": str(path), "error": f"line {exc.lineno}: {exc.msg}"}
+    except UnicodeDecodeError as exc:
+        # UnicodeDecodeError is a ValueError, not an OSError: it must be caught
+        # here or one undecodable file aborts the whole walk.
+        return [], {"file": str(path), "error": f"not valid UTF-8: {exc.reason} at byte {exc.start}"}
+    except OSError as exc:
+        return [], {"file": str(path), "error": str(exc)}
+
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        names: list[str] = []
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            # A relative import resolves against the package, not sys.path.
+            if node.level:
+                continue
+            names = [node.module] if node.module else []
+        for name in names:
+            if name:
+                found.append((getattr(node, "lineno", 0), name))
+    return found, None
+
+
 def check_broken_imports(*, root: str = ".", **_: Any) -> dict[str, Any]:
-    """Every import in the tree that does not resolve."""
+    """Every import in the tree that does not resolve.
+
+    Bounded: a file is parsed again only when its fingerprint changes (see
+    `_IMPORT_CACHE`). Before this cache, every awareness cycle and every test that
+    ran the watcher re-parsed the whole repository, about 22 s per call.
+    """
     base = Path(root)
     if not base.exists():
         return _unavailable("root_not_found", root=root)
 
+    base_key = os.path.abspath(base)
     broken: list[dict[str, Any]] = []
     unparseable: list[dict[str, str]] = []
     scanned = 0
     seen_missing: set[str] = set()
+    live: set[str] = set()
 
     for path in sorted(base.rglob("*.py")):
         if any(part in _SKIP_DIRS for part in path.parts):
             continue
         scanned += 1
+        key = os.path.abspath(path)
+        live.add(key)
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        except SyntaxError as exc:
-            # A file that will not parse is a finding, not something to skip
-            # quietly — skipping is how it survives a hundred audits.
-            unparseable.append({"file": str(path), "error": f"line {exc.lineno}: {exc.msg}"})
-            continue
-        except UnicodeDecodeError as exc:
-            # Not an OSError -- UnicodeDecodeError derives from ValueError, so
-            # it matched neither handler and aborted the whole walk, disabling
-            # this watcher for every remaining file in the tree. A file whose
-            # bytes cannot be read is a finding for the same reason a file that
-            # cannot be parsed is one: skipping is how it survives an audit.
-            unparseable.append({"file": str(path), "error": f"not valid UTF-8: {exc.reason} at byte {exc.start}"})
-            continue
+            st = path.stat()
         except OSError as exc:
             unparseable.append({"file": str(path), "error": str(exc)})
             continue
+        fingerprint = (st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+        with _IMPORT_CACHE_LOCK:
+            cached = _IMPORT_CACHE.get(key)
+        if cached is not None and cached[0] == fingerprint:
+            found, error = cached[1]
+        else:
+            found, error = _parse_imports(path)
+            with _IMPORT_CACHE_LOCK:
+                _IMPORT_CACHE[key] = (fingerprint, (found, error))
+        if error is not None:
+            unparseable.append(error)
+            continue
 
-        for node in ast.walk(tree):
-            names: list[str] = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                # A relative import resolves against the package, not sys.path.
-                if node.level:
-                    continue
-                names = [node.module] if node.module else []
-            for name in names:
-                if not name or _module_resolves(name):
-                    continue
-                key = f"{path}:{name}"
-                if key in seen_missing:
-                    continue
-                seen_missing.add(key)
-                broken.append(
-                    {
-                        "file": str(path),
-                        "line": getattr(node, "lineno", 0),
-                        "module": name,
-                    }
-                )
+        for lineno, name in found:
+            if _module_resolves(name):
+                continue
+            dedupe = f"{path}:{name}"
+            if dedupe in seen_missing:
+                continue
+            seen_missing.add(dedupe)
+            broken.append({"file": str(path), "line": lineno, "module": name})
+
+    prefix = base_key + os.sep
+    with _IMPORT_CACHE_LOCK:
+        for stale in [k for k in _IMPORT_CACHE if k.startswith(prefix) and k not in live]:
+            del _IMPORT_CACHE[stale]
 
     return {
         "available": True,

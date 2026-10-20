@@ -38,10 +38,7 @@ def test_canonical_compose_does_not_declare_or_attach_an_external_runner():
     """Keep the canonical deployment free of a guessed runner service/network."""
     compose = _compose()
     services = compose.get("services") or {}
-    runner_services = [
-        name for name in services
-        if re.search(r"(^|[-_])runner($|[-_])", name, flags=re.IGNORECASE)
-    ]
+    runner_services = [name for name in services if re.search(r"(^|[-_])runner($|[-_])", name, flags=re.IGNORECASE)]
     assert not runner_services, (
         f"external runner services {runner_services!r} are prohibited until source and contract review"
     )

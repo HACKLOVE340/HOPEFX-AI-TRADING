@@ -583,7 +583,7 @@ const AppShell: React.FC = () => {
                 entry, listing what used to be fifty more sidebar entries.
                 Content comes from navConfig, so a page cannot exist in the
                 app while being invisible in it. */}
-            <Route path="/ai"          element={wrap(superAdminOnly(<Hub />))} />
+            <Route path="/ai"          element={<Navigate to="/ai-core" replace />} />
             <Route path="/analytics"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
             <Route path="/community"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
             <Route path="/account"     element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
@@ -685,7 +685,8 @@ const AppShell: React.FC = () => {
                 below it. */}
             <Route path="/observability" element={wrap(adminOnly(<Observability />))} />
             <Route path="/ml-ops"        element={wrap(adminOnly(<MLDashboard />))} />
-            <Route path="/ai-core"       element={wrap(adminOnly(<AICore />))} />
+            <Route path="/ai-core"       element={wrap(superAdminOnly(<AICore />))} />
+            {/* Owner decision 2026-10-20: one surface. /ai is kept as a redirect so old links land on AI Core. */}
             <Route path="/support-console" element={wrap(adminOnly(<SupportConsole />))} />
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />
             <Route path="/transparency"  element={wrap(<Transparency />)} />

@@ -1,4 +1,5 @@
 """Regression coverage for verified arena backlog repairs."""
+
 from __future__ import annotations
 
 import json

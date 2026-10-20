@@ -21,9 +21,13 @@ def test_job_submit_requires_operator_binding_and_uses_typed_catalog(monkeypatch
             return {"job_id": "job-1", "job_type": body.job_type, "status": "queued"}
 
     monkeypatch.setattr("api.ai_core_jobs.RunnerClient", FakeClient)
-    response = client().post("/api/ai-core/jobs", json={"job_type": "backtest", "approval_ref": "approval-1", "requested_by": "other-user"})
+    response = client().post(
+        "/api/ai-core/jobs", json={"job_type": "backtest", "approval_ref": "approval-1", "requested_by": "other-user"}
+    )
     assert response.status_code == 403
-    response = client().post("/api/ai-core/jobs", json={"job_type": "backtest", "approval_ref": "approval-1", "requested_by": "op-admin"})
+    response = client().post(
+        "/api/ai-core/jobs", json={"job_type": "backtest", "approval_ref": "approval-1", "requested_by": "op-admin"}
+    )
     assert response.status_code == 202
     assert response.json()["job_type"] == "backtest"
 

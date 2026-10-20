@@ -56,6 +56,11 @@ export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
   providersReachable?: number;
   /**
+   * Risk headroom 0–1 from the page's measured constraints, or null/absent when
+   * unmeasured. The presence never assumes full headroom.
+   */
+  riskHeadroom?: number | null;
+  /**
    * Whether those inputs have actually arrived.
    *
    * The greeting waits for this. Without it the panel greeted at mount with
@@ -70,7 +75,7 @@ export interface PresencePanelProps {
   onExit?: () => void;
 }
 
-export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit }) => {
+export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom }) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
    * The one signal that must reach the presence.
@@ -117,11 +122,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     speaking: voice.speaking,
     jobsRunning: jobCounts.running,
     jobsQueued: jobCounts.queued,
-    // Not published by any endpoint yet. `null` means unmeasured, and the
-    // presence draws no ring rather than assuming full headroom — a full ring
-    // for a number nobody has measured is exactly the decorative value §22
-    // forbids. Phase 4 connects it.
-    riskHeadroom: null,
+    // Measured by the hosting page from the same constraints as the risk bar.
+    // `null` when none can be measured: the presence draws no ring rather than a
+    // full one.
+    riskHeadroom: riskHeadroom ?? null,
     alert: killSwitch
       ? {
           severity: 'critical' as const,

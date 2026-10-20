@@ -142,8 +142,23 @@ async def get_shadow_status():
     }
 
 
+def _require_admin_2fa_claim(user: TokenPayload) -> TokenPayload:
+    """Refuse an admin token that was not issued after a completed TOTP check (Q-A, 2026-10-20)."""
+    if not getattr(user, "two_factor_verified", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Model promotion requires 2FA verification. Log in again with a valid TOTP code.",
+        )
+    return user
+
+
+def require_admin_2fa(user: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
+    """Admin role plus the TOTP claim. Used by mutations that put a model into production."""
+    return _require_admin_2fa_claim(user)
+
+
 @router.post("/promote/{version_id}", response_model=dict)
-async def promote_model(version_id: str, user: TokenPayload = Depends(require_role("admin"))):
+async def promote_model(version_id: str, user: TokenPayload = Depends(require_admin_2fa)):
     """
     Promote a shadow model to production.
 

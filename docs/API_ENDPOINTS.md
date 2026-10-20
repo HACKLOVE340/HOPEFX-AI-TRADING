@@ -925,12 +925,12 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/logs/levels` | JWT |  |  |
 | `PATCH` | `/api/superadmin/logs/levels` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/ab-tests` | JWT | Active A/B tests for ML models. |  |
-| `POST` | `/api/superadmin/ml/deploy` | JWT |  |  |
+| `POST` | `/api/superadmin/ml/deploy` | JWT | Promote one registered version and verify it is the active serving version. |  |
 | `GET` | `/api/superadmin/ml/drift` | JWT | Model drift metrics for all deployed models. |  |
 | `GET` | `/api/superadmin/ml/explainability` | JWT | SHAP / feature importance for a deployed model. |  |
 | `GET` | `/api/superadmin/ml/metrics` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/models` | JWT | Return all registered model versions mapped to the MLModel interface. |  |
-| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT |  |  |
+| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT | Refuse retrain truthfully until a per-model job runner exists (D-1, 2026-10-20). |  |
 | `POST` | `/api/superadmin/ml/rl/control` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/rl/status` | JWT |  |  |
 | `POST` | `/api/superadmin/ml/rollback/{model_name}` | JWT |  |  |

@@ -139,8 +139,8 @@ export interface HubMeta {
 
 export const HUBS: HubMeta[] = [
   {
-    id: 'ai', path: '/ai', label: 'AI Hub',
-    description: 'The AI control plane, for the Super Admin alone: the presence, and the platform-wide view of what the AI can see and do.',
+    id: 'ai', path: '/ai-core', label: 'AI Core',
+    description: 'The AI control plane, for the Super Admin alone: the live presence, every AI destination, and the platform-wide view of what the AI can see and do.',
     icon: Brain, group: 'admin', superAdminOnly: true,
   },
   {
@@ -262,7 +262,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/auto-heal',  label: 'Auto-Heal',       icon: HeartPulse, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/observability', label: 'Observability', icon: SatelliteDish, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/ml-ops',        label: 'ML-Ops',        icon: Boxes, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'admin', adminOnly: true, hub: 'operations' },
+  { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'superadmin', superAdminOnly: true, hub: 'operations' },
   { path: '/support-console', label: 'Support Console', icon: Headphones, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/whitelabel', label: 'Whitelabel',      icon: Tag, group: 'admin', adminOnly: true, hub: 'operations' },
 

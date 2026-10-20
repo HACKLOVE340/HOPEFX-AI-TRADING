@@ -176,7 +176,9 @@ const AIHubScene = () => {
 
   const workspaces = useMemo(() => [
     ...NAV_ITEMS.map(toContext),
-    ...HUBS.map((hub): HubContext => ({
+    // A hub that points at a page already listed as a nav item is the same destination.
+    // Listing it twice gives search two options for one route.
+    ...HUBS.filter((hub) => !NAV_ITEMS.some((item) => item.path === hub.path)).map((hub): HubContext => ({
       id: hub.path.slice(1),
       title: hub.label,
       description: hub.description,
@@ -330,8 +332,7 @@ const AIHubScene = () => {
               }}
             >
             <div className="aihub-camera" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
-              <img className="aihub-concept-art" src="/AI-Hub-App-Concept.webp" alt="" draggable="false" />
-              <div className="aihub-art-wash" aria-hidden="true" />
+                            <div className="aihub-art-wash" aria-hidden="true" />
               <span className="aihub-visually-hidden">HOPEFX AI HUB. INTELLIGENCE · ALIGNMENT · ACTION. A MORE CAPABLE TOMORROW. WORLDS · IDEAS · AGENTS · PEOPLE · TOGETHER. HIGHER INTELLIGENCE FOR A BRIGHTER HUMAN TOMORROW. AI HUB · SUMMON ANY WORKSPACE. WORLD · OBSERVATORY · AI HUB.</span>
               <div className="aihub-three-layer" aria-hidden="true"><Suspense fallback={null}><AIHubThreeScene mode={mode} reducedMotion={reducedMotion} /></Suspense></div>
               {mode === 'world' && <><div className="aihub-orbit-line orbit-one" aria-hidden="true" /><div className="aihub-orbit-line orbit-two" aria-hidden="true" /></>}

@@ -1,5 +1,8 @@
 # HOPEFX AI Hub spatial redesign — handover
 
+> **Superseded (owner, 2026-10-20).** The static concept image is no longer the art layer, and the AI Hub page is retired: `/ai` redirects to AI Core, whose Destinations tab carries these capabilities. See `docs/ai/AI_HUB_DECISIONS.md`, "Owner direction, 2026-10-20". The rest of this handover describes the spatial work as it was built.
+
+
 **Date:** 2026-10-20
 **Repository/branch:** `HACKLOVE340/HOPEFX-AI-TRADING`, `arena/eeb9ce1b-hopefx-ai-trading`
 **Base:** `997518726e62358b797ec7308859fe3cf364e37a` — “Remediate truth-audit findings: Hub boundary, 2FA refresh, signal and deploy fixes”
@@ -18,7 +21,7 @@ The five capsules and meaningful landmarks are accessible DOM controls; the deco
 | `frontend/src/pages/Hub.tsx` | Delegates only the existing `ai` hub to the new experience; other hubs keep their current shell and behavior. |
 | `frontend/src/pages/AIHubScene.tsx` / `.css` | Semantic scene, five portals, seven landmarks, context-preserving routes, details, zoom/pan, command search, mobile rail and responsive treatment. |
 | `frontend/src/hub/AIHubThreeScene.tsx` | Lazy-loaded, reduced-motion-aware Three.js outer architecture and inner chamber, renderer cleanup and WebGL fallback. |
-| `frontend/public/AI-Hub-App-Concept.webp` | Approved 2560×1440 concept image, optimized to about 702 KiB and included in the static PWA precache. |
+| the concept WebP in the public folder | Approved 2560×1440 concept image, optimized to about 702 KiB and included in the static PWA precache. |
 | `frontend/package.json` / `package-lock.json` | Exact-pinned `three` and `@types/three`. |
 | `frontend/vite.config.ts` | Adds the static concept WebP to the PWA asset precache. |
 | `frontend/src/test/ai_hub_scene_interactions.test.tsx` | Regression coverage for portals, routes, citadel transition, keyboard/search, accessible concept copy, source status and mobile waypoints. |

@@ -148,19 +148,31 @@ def provider_configuration(cfg: dict | None = None) -> dict:
         key_set = bool(_resolve_env(settings.get("api_key", ""))) or any(bool(os.getenv(k, "").strip()) for k in names)
         enabled = bool(settings.get("enabled", True))
         configured = enabled and (key_set or not names)
-        providers[name] = {"enabled": enabled, "configured": configured,
-                           "status": "unmeasured" if configured else ("unconfigured" if enabled else "disabled"),
-                           "required_environment": list(names)}
-    mappings = {"twelve_data": "twelve_data_symbol", "alpha_vantage": "alpha_vantage_symbol",
-                "yfinance": "yfinance_ticker"}
+        providers[name] = {
+            "enabled": enabled,
+            "configured": configured,
+            "status": "unmeasured" if configured else ("unconfigured" if enabled else "disabled"),
+            "required_environment": list(names),
+        }
+    mappings = {
+        "twelve_data": "twelve_data_symbol",
+        "alpha_vantage": "alpha_vantage_symbol",
+        "yfinance": "yfinance_ticker",
+    }
     symbols = {}
     for symbol, settings in cfg.get("symbols", {}).items():
-        order = [name for name in cfg.get("fallback_order", _FALLBACK_ORDER)
-                 if providers.get(name, {}).get("configured") and settings.get(mappings.get(name, ""))]
+        order = [
+            name
+            for name in cfg.get("fallback_order", _FALLBACK_ORDER)
+            if providers.get(name, {}).get("configured") and settings.get(mappings.get(name, ""))
+        ]
         symbols[symbol] = {"serviceable_sources": order, "configured": bool(order)}
-    return {"providers": providers, "symbols": symbols,
-            "configured_fallback_order": cfg.get("fallback_order", _FALLBACK_ORDER),
-            "note": "Key presence and symbol mappings do not prove a healthy feed. No secrets returned."}
+    return {
+        "providers": providers,
+        "symbols": symbols,
+        "configured_fallback_order": cfg.get("fallback_order", _FALLBACK_ORDER),
+        "note": "Key presence and symbol mappings do not prove a healthy feed. No secrets returned.",
+    }
 
 
 # ── Per-symbol state ──────────────────────────────────────────────────────────
@@ -309,9 +321,7 @@ class MultiSourceTickFeed:
             "twelve_data": bool(self._cfg.get("twelve_data", {}).get("enabled", True)),
         }
         # Effective fallback order — only enabled sources.
-        self._active_order: list[str] = [
-            s for s in self._fallback_order if self._source_enabled.get(s, False)
-        ]
+        self._active_order: list[str] = [s for s in self._fallback_order if self._source_enabled.get(s, False)]
 
         symbols_cfg = self._cfg.get("symbols", {})
         active = symbols or list(symbols_cfg.keys()) or ["XAUUSD"]
@@ -679,7 +689,11 @@ class MultiSourceTickFeed:
                     continue
                 source = candidate
                 price = await self._fetch_with_retry(symbol, source, sym_cfg)
-                if price is not None and state.is_price_valid(price) and not state.is_anomalous(price, self._anomaly_pct):
+                if (
+                    price is not None
+                    and state.is_price_valid(price)
+                    and not state.is_anomalous(price, self._anomaly_pct)
+                ):
                     break
                 state.record_failure(source, self._cb_threshold)
                 price = None

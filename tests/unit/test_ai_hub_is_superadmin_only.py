@@ -81,11 +81,15 @@ def test_hub_surface_refuses_anonymous_callers(path: str) -> None:
     assert response.status_code in (401, 403), (path, response.status_code)
 
 
-def test_admin_keeps_the_rest_of_ai_core() -> None:
-    """The change is scoped to the Hub. AI Core's own pages stay admin-visible."""
+def test_admin_is_refused_the_whole_ai_core() -> None:
+    """AI Core is Super Admin only (owner, 2026-10-20), not just the Hub surface.
+
+    The Hub's destinations now live inside AI Core, so no AI Core read may remain
+    open to an Admin.
+    """
     client = _client("admin")
     for path in ("/api/ai-core/summary", "/api/ai-core/capabilities", "/api/ai-core/chain"):
-        assert client.get(path).status_code == 200, path
+        assert client.get(path).status_code == 403, path
 
 
 def test_trader_still_refused_on_other_admin_pages() -> None:

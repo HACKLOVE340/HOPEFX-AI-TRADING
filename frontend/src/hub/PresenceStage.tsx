@@ -24,11 +24,17 @@
  * a way out that has to be discovered is not a way out.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
+import { webglAvailable } from './themeTokens';
+
+// The live full-body figure is loaded on demand, so three.js stays out of the main bundle.
+const LivePresence3D = lazy(() => import('./LivePresence3D'));
+// The moving background behind the presence. Also lazy, for the same reason.
+const AIHubThreeScene = lazy(() => import('./AIHubThreeScene'));
 import { useRovingFocus } from './useRovingFocus';
 import { sceneFrom, type Measurement } from './sceneFrom';
 import { appendPoint, pointingAt, recogniseGesture, type TrackPoint } from './gestures';
@@ -646,6 +652,35 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
     };
   }, [onPositions, onScene, surfaces, layout, width]);
 
+  // Three.js is fetched only where WebGL exists. Without it the 2D core draws alone.
+  const [threeDReady] = useState(() => webglAvailable());
+  const presenceCore = (
+    <PresenceCore
+      presence={presence}
+      // §26. The heaviest thing on this screen is the animated canvas, so
+      // it is the first thing the frame budget takes away. Anything below
+      // full fidelity stops it — the presence still draws, it stops
+      // moving, which is what "pause or reduce animation under load"
+      // asks for. `nextFidelity` has already folded the reduced-motion
+      // preference in, so it is not re-applied here.
+      reducedMotion={budget.fidelity !== 'full'}
+      size={Math.round((hasSurfaces ? 220 : 300) * scale)}
+      representation={representation}
+      utterance={utterance}
+      speechProgress={speechProgress}
+      speaking={speaking}
+      // §7: the head turns toward the panel being discussed. Measured
+      // here, from the DOM, so an unlaid-out panel yields null and the
+      // head faces forward rather than pointing at the origin.
+      targetRect={(() => {
+        const id = spokenAbout[0];
+        if (!id || !planeRef.current) return null;
+        const el = planeRef.current.querySelector(`[data-surface-id="${id}"]`);
+        return el ? el.getBoundingClientRect() : null;
+      })()}
+    />
+  );
+
   return (
     <div
       role="region"
@@ -780,7 +815,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           track.current = null;
         }}
         style={{
+          // A stacking context, so the moving backdrop can sit behind the content
+          // and above the plane's own background.
           position: 'relative',
+          isolation: 'isolate',
           display: 'grid',
           gridTemplateColumns: hasSurfaces ? 'minmax(280px, 360px) 1fr' : '1fr',
           gap: 22,
@@ -790,6 +828,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           overflow: 'hidden',
         }}
       >
+        {threeDReady && (
+          <div style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none' }}>
+            <Suspense fallback={null}>
+              <AIHubThreeScene mode="world" reducedMotion={budget.fidelity !== 'full'} />
+            </Suspense>
+          </div>
+        )}
         <div
           style={{
             display: 'grid',
@@ -800,30 +845,18 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             minWidth: 0,
           }}
         >
-          <PresenceCore
-            presence={presence}
-            // §26. The heaviest thing on this screen is the animated canvas, so
-            // it is the first thing the frame budget takes away. Anything below
-            // full fidelity stops it — the presence still draws, it stops
-            // moving, which is what "pause or reduce animation under load"
-            // asks for. `nextFidelity` has already folded the reduced-motion
-            // preference in, so it is not re-applied here.
-            reducedMotion={budget.fidelity !== 'full'}
-            size={Math.round((hasSurfaces ? 220 : 300) * scale)}
-            representation={representation}
-            utterance={utterance}
-            speechProgress={speechProgress}
-            speaking={speaking}
-            // §7: the head turns toward the panel being discussed. Measured
-            // here, from the DOM, so an unlaid-out panel yields null and the
-            // head faces forward rather than pointing at the origin.
-            targetRect={(() => {
-              const id = spokenAbout[0];
-              if (!id || !planeRef.current) return null;
-              const el = planeRef.current.querySelector(`[data-surface-id="${id}"]`);
-              return el ? el.getBoundingClientRect() : null;
-            })()}
-          />
+          {threeDReady ? (
+            <Suspense fallback={presenceCore}>
+              <LivePresence3D
+                presence={presence}
+                reducedMotion={budget.fidelity !== 'full'}
+                size={Math.round((hasSurfaces ? 220 : 300) * scale)}
+                fallback={presenceCore}
+              />
+            </Suspense>
+          ) : (
+            presenceCore
+          )}
           {lastFew.length > 0 && (
             <ol
               aria-label="Recent conversation"

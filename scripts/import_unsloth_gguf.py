@@ -67,7 +67,10 @@ def main() -> int:
     parser.add_argument("gguf", nargs="?", type=Path, help="one existing GGUF exported by Unsloth")
     parser.add_argument("--name", help="local Ollama name for the positional GGUF")
     parser.add_argument(
-        "--model", action="append", default=[], metavar="NAME=GGUF",
+        "--model",
+        action="append",
+        default=[],
+        metavar="NAME=GGUF",
         help="import several models by repeating this option",
     )
     args = parser.parse_args()

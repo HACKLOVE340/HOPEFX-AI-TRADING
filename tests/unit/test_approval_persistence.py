@@ -324,7 +324,9 @@ def test_consumption_is_single_use_and_survives_store_restart(tmp_path: Path) ->
     assert restarted.consume(**record, now=150.0) is False
 
 
-def _consume_at_barrier(path_string: str, record: dict[str, str], ready: object, start: object, results: object) -> None:
+def _consume_at_barrier(
+    path_string: str, record: dict[str, str], ready: object, start: object, results: object
+) -> None:
     store = DurableApprovalStore(Path(path_string))
     ready.put(True)
     start.wait(timeout=10)
@@ -349,8 +351,7 @@ def test_two_workers_cannot_consume_the_same_approval(tmp_path: Path) -> None:
     start = context.Event()
     results = context.Queue()
     processes = [
-        context.Process(target=_consume_at_barrier, args=(str(path), record, ready, start, results))
-        for _ in range(2)
+        context.Process(target=_consume_at_barrier, args=(str(path), record, ready, start, results)) for _ in range(2)
     ]
     for process in processes:
         process.start()

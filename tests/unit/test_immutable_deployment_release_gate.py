@@ -1,4 +1,5 @@
 """Regression tests for the immutable, evidence-gated deployment path."""
+
 from __future__ import annotations
 
 import os
@@ -25,10 +26,10 @@ def test_manual_dispatch_requires_verified_commit_and_run_inputs() -> None:
 
 def test_every_release_proves_successful_ci_run_and_matching_main_sha() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    for marker in ("actions/runs/", "conclusion", '== "success"', "head_sha", '== \"$DEPLOY_COMMIT\"', '== "main"'):
+    for marker in ("actions/runs/", "conclusion", '== "success"', "head_sha", '== "$DEPLOY_COMMIT"', '== "main"'):
         assert marker in text, f"release evidence check missing: {marker}"
     assert "git reset --hard origin/main" not in text
-    assert "git cat-file -e \"${DEPLOY_COMMIT}^{commit}\"" in text
+    assert 'git cat-file -e "${DEPLOY_COMMIT}^{commit}"' in text
     assert 'test "$(git rev-parse HEAD)" = "$DEPLOY_COMMIT"' in text
 
 
@@ -53,7 +54,7 @@ def test_invalid_commit_is_refused_before_any_candidate_deploy(tmp_path: Path) -
     fake_bin.mkdir()
     (fake_bin / "docker").write_text(
         "#!/bin/sh\n"
-        "if [ \"$1\" = compose ] && [ \"$2\" = version ]; then exit 0; fi\n"
+        'if [ "$1" = compose ] && [ "$2" = version ]; then exit 0; fi\n'
         "echo compose-must-not-run >&2; exit 99\n",
         encoding="utf-8",
     )

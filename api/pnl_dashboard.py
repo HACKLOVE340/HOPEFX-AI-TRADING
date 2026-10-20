@@ -269,9 +269,7 @@ async def _pnl_summary_from_db(user_id: str) -> PnLSummary:
             repo = _TR()
             trades = await repo.get_by_user(_db, user_id=user_id, limit=50000)
             trades = [
-                t
-                for t in trades
-                if str(getattr(t, "status", "closed")).lower() in ("closed", "tradestatus.closed")
+                t for t in trades if str(getattr(t, "status", "closed")).lower() in ("closed", "tradestatus.closed")
             ]
     except Exception as exc:
         logger.warning("_pnl_summary_from_db DB fetch failed: %s", exc)
@@ -385,9 +383,7 @@ async def _trade_log_from_db(
                 offset=0,
             )
             trades = [
-                t
-                for t in trades
-                if str(getattr(t, "status", "closed")).lower() in ("closed", "tradestatus.closed")
+                t for t in trades if str(getattr(t, "status", "closed")).lower() in ("closed", "tradestatus.closed")
             ][offset : offset + limit]
         result = []
         for t in trades:

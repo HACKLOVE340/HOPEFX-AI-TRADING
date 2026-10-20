@@ -77,10 +77,12 @@ describe('the presence refuses everyone who is not Super Admin', () => {
 });
 
 describe('wiring: the route, the mount and the nav flag agree', () => {
-  it('serves /ai only behind SuperAdminGuard', () => {
+  it('/ai redirects to AI Core, which is the only Super Admin AI surface', () => {
     const app = read('App.tsx');
-    expect(app).toMatch(/<Route path="\/ai"\s+element=\{wrap\(superAdminOnly\(<Hub \/>\)\)\}/);
-    expect(app).not.toMatch(/<Route path="\/ai"\s+element=\{wrap\(<AuthGuard><Hub \/><\/AuthGuard>\)\}/);
+    // The separate Hub page is retired: its capabilities live in AI Core.
+    expect(app).toMatch(/<Route path="\/ai"\s+element=\{<Navigate to="\/ai-core" replace \/>\} \/>/);
+    expect(app).toMatch(/<Route path="\/ai-core"\s+element=\{wrap\(superAdminOnly\(<AICore \/>\)\)\} \/>/);
+    expect(app).not.toMatch(/<Route path="\/ai"\s+element=\{wrap\(/);
   });
 
   it('mounts the presence only for a Super Admin', () => {

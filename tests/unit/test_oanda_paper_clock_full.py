@@ -405,8 +405,13 @@ class TestUnverifiedStampIsIgnored:
         started = (datetime.now(UTC) - timedelta(days=31)).isoformat()
         _write_stamp(
             clock._stamp_path,
-            {"started_utc": started, "target_days": 30, "account_id": "101-001-…",
-             "environment": "practice", "verified_by_connection": True},
+            {
+                "started_utc": started,
+                "target_days": 30,
+                "account_id": "101-001-…",
+                "environment": "practice",
+                "verified_by_connection": True,
+            },
         )
         assert clock.is_complete() is True
 
@@ -429,8 +434,13 @@ class TestUnverifiedStampIsIgnored:
         started = (datetime.now(UTC) - timedelta(days=5)).isoformat()
         _write_stamp(
             clock._stamp_path,
-            {"started_utc": started, "target_days": 30, "account_id": "101-001-…",
-             "environment": "practice", "verified_by_connection": True},
+            {
+                "started_utc": started,
+                "target_days": 30,
+                "account_id": "101-001-…",
+                "environment": "practice",
+                "verified_by_connection": True,
+            },
         )
         assert clock.maybe_start(account_id="101-001-REAL") is False
         data = json.loads(clock._stamp_path.read_text(encoding="utf-8"))

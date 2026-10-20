@@ -2322,3 +2322,11 @@ path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.m
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/PLATFORM_OPERATIONALIZATION_PLAN_2026-10-20.md"
+tier = "T2"
+subject = "platform_operationalization_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Versioned plan for the 2026-10-20 platform operationalization pass: discovery, route inventory, gates. Drafted by the agent; not yet approved by the owner."

@@ -111,7 +111,8 @@ class TestSameSymbolPositionDoesNotResolveIntent:
             asyncio.run(pm.audit_order_intents({"XAUUSD": object()}))
 
         assert any(
-            r.levelno >= logging.CRITICAL and "ord-1" in r.message
+            r.levelno >= logging.CRITICAL
+            and "ord-1" in r.message
             and "same-symbol position does not identify this order" in r.message
             for r in caplog.records
         )

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { readToken } from './themeTokens';
 
 export type AIHubThreeSceneProps = {
   mode: 'world' | 'chamber';
@@ -10,11 +11,16 @@ type SceneMotion = {
   tick: (elapsed: number) => void;
 };
 
+// Colours are read from the theme tokens in index.css, so the scene follows the
+// obsidian palette and the light theme. Getters read at scene build, not at import,
+// because the stylesheet may not be applied when this module loads. The fallback is
+// used only without a document (tests, server rendering).
+const tok = (name: string) => readToken(name, 'gray');
 const palette = {
-  silver: '#b9d0dc',
-  pale: '#e4f4f8',
-  cyan: '#55d9f2',
-  violet: '#9a82ff',
+  get silver() { return tok('--text-dim'); },
+  get pale() { return tok('--text-strong'); },
+  get cyan() { return tok('--info'); },
+  get violet() { return tok('--ai-model'); },
 };
 
 function makeMaterial(color: string, opacity: number, roughness = 0.48) {
@@ -164,7 +170,7 @@ function createWorld(scene: THREE.Scene): SceneMotion {
   const planetA = new THREE.Mesh(
     new THREE.SphereGeometry(0.48, 28, 20),
     new THREE.MeshPhysicalMaterial({
-      color: '#53788b', metalness: 0.28, roughness: 0.2, transmission: 0.48,
+      color: tok('--text-muted'), metalness: 0.28, roughness: 0.2, transmission: 0.48,
       transparent: true, opacity: 0.58, thickness: 0.8, clearcoat: 0.8, depthWrite: false,
     }),
   );
@@ -190,8 +196,8 @@ function createWorld(scene: THREE.Scene): SceneMotion {
   addArch(citadel, { x: 0, y: 0, z: 0, width: 3.45, height: 3.5, color: palette.silver, opacity: 0.38, depth: 0.2 });
   addPillar(citadel, -2.08, 0, 0.08, 0.38, 2.95, palette.silver, 0.39);
   addPillar(citadel, 2.08, 0, 0.08, 0.38, 2.95, palette.silver, 0.39);
-  addPillar(citadel, -2.66, 0, -0.08, 0.56, 3.55, '#8197aa', 0.32);
-  addPillar(citadel, 2.66, 0, -0.08, 0.56, 3.55, '#8197aa', 0.32);
+  addPillar(citadel, -2.66, 0, -0.08, 0.56, 3.55, tok('--text-muted'), 0.32);
+  addPillar(citadel, 2.66, 0, -0.08, 0.56, 3.55, tok('--text-muted'), 0.32);
   addOrbitalLine(citadel, 3.15, 1.05, 0.06, palette.cyan, 0.2, 96);
   addGlowSphere(citadel, new THREE.Vector3(0, 1.05, 0.2), 0.085, palette.cyan, 0.76);
 
@@ -211,7 +217,7 @@ function createChamber(scene: THREE.Scene): SceneMotion {
   scene.add(chamber);
 
   // Layered portals and ribs create a clear, spacious interior silhouette.
-  addArch(chamber, { x: 0, y: -1.12, z: -4.7, width: 8.5, height: 6.3, color: '#738596', opacity: 0.22, depth: 0.22 });
+  addArch(chamber, { x: 0, y: -1.12, z: -4.7, width: 8.5, height: 6.3, color: tok('--text-muted'), opacity: 0.22, depth: 0.22 });
   addArch(chamber, { x: 0, y: -1.08, z: -3.65, width: 6.7, height: 5.2, color: palette.silver, opacity: 0.31, depth: 0.18 });
   addArch(chamber, { x: 0, y: -1.04, z: -2.62, width: 4.85, height: 4.05, color: palette.cyan, opacity: 0.38, depth: 0.14 });
   addArch(chamber, { x: 0, y: -1.0, z: -1.75, width: 3.05, height: 2.95, color: palette.violet, opacity: 0.46, depth: 0.11 });
@@ -228,7 +234,7 @@ function createChamber(scene: THREE.Scene): SceneMotion {
 
   const platform = new THREE.Mesh(
     new THREE.CylinderGeometry(3.65, 4.35, 0.22, 64, 1, false),
-    makeMaterial('#263347', 0.48, 0.42),
+    makeMaterial(tok('--raised'), 0.48, 0.42),
   );
   platform.position.set(0, -1.32, 0.05);
   chamber.add(platform);
@@ -325,8 +331,8 @@ export default function AIHubThreeScene({ mode, reducedMotion }: AIHubThreeScene
 
       scene = new THREE.Scene();
       scene.background = null;
-      scene.add(new THREE.HemisphereLight('#b7d6e8', '#111522', mode === 'world' ? 0.72 : 0.86));
-      const keyLight = new THREE.DirectionalLight('#d7efff', 1.2);
+      scene.add(new THREE.HemisphereLight(tok('--info'), tok('--bg'), mode === 'world' ? 0.72 : 0.86));
+      const keyLight = new THREE.DirectionalLight(tok('--text-strong'), 1.2);
       keyLight.position.set(-4, 7, 6);
       scene.add(keyLight);
       const cyanLight = new THREE.PointLight(palette.cyan, mode === 'world' ? 2.1 : 2.8, 14, 2);

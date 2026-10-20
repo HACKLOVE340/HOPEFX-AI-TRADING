@@ -48,7 +48,9 @@ router = APIRouter(prefix="/api/ai-core", tags=["AI Core"])
 
 #: The page starts at admin. Below that the AI control plane is not visible at
 #: all — there is nothing on it a trader has a reason to read.
-_VIEWER_ROLE = "admin"
+#: Owner decision 2026-10-20: AI Core and the AI Hub are one surface, Super Admin only.
+#: Recorded in docs/ai/AI_HUB_DECISIONS.md. This widens the earlier D5 split on purpose.
+_VIEWER_ROLE = "superadmin"
 
 #: How many call records a single request may return. The audit ring holds 500;
 #: returning all of them on every page render is a payload nobody reads.

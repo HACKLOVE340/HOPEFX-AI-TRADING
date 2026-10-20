@@ -585,3 +585,40 @@ The user approved the supplied HOPEFX AI Hub art direction and requested an imme
 **Reference use.** OrgoAI/BOPS at `62c7f98d8873707cf792ee518e06868d4f622cde` informs abstract workflow behaviors only (workspace grouping, context, global search/summon, visible status, follow/pin and separate inspect/approve/execute states). No BOPS code, assets, screens, branding or copy are reused. The page is navigational/read-only; consequential actions remain in their existing guarded workspaces.
 
 **Scope limitation.** The generated city/citadel artwork is a static image layer. The Three.js layer provides procedural orbital geometry, a distant arch/pillars and a separate stylized chamber; it is not a fully authored navigable 3D city/GLB interior. A deeper physical architecture experience requires a separate visual-asset and scene-authoring decision. See `docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md` for implementation details, evidence and remaining work.
+
+## Owner decisions, 2026-10-20
+
+These decisions widen or reverse earlier entries. Where they conflict, this section wins.
+
+- **One surface, Super Admin only (reverses the admin reading of D5 for AI Core).** AI Core and the AI Hub are one surface. Only the Super Admin may read it. `/ai-core` is wrapped in `superAdminOnly`, and the AI Core read endpoints (`api/ai_core.py`, `_VIEWER_ROLE`) require `superadmin`. Admins receive 403. Tests that pinned the admin split are replaced, not deleted: `tests/unit/test_ai_hub_is_superadmin_only.py`, `tests/unit/test_ai_core_surface.py`, `tests/unit/test_ai_core_defensive_intelligence.py`, and `frontend/src/test/ai_hub_is_superadmin_only.test.tsx`. D5's list of Super Admin only routes is superseded by this entry for AI Core.
+- **`/ai` redirects to `/ai-core` (supersedes D6's separate `/ai` page).** The AI Hub no longer renders its own page at `/ai`. The URL is kept as a redirect so old links land on AI Core.
+- **Presence and headroom (supersedes D2).** The AI Hub's live presence replaces the AI Core headroom card. **Done 2026-10-20, see "Implementation, 2026-10-20" below.** Originally: the headroom card still renders on AI Core's Overview. It is replaced only when the live full-body presence exists, so AI Core is never left without a presence.
+- **Live, not a picture (done in commit prep, 2026-10-20).** The static concept image is no longer rendered behind the Hub. It is removed from the working tree, from the `AIHubScene.tsx` render and CSS, and from the PWA precache file set. It stays in git history and can be restored if the owner asks. The Three.js layer and the overlay remain. The live full-body 3D presence and a moving background are **not done yet**; React Three Fiber is approved but not installed.
+- **Hub colours are theme tokens (done in commit prep, 2026-10-20).** `AIHubScene.css` has no hex literals. Each hex was mapped by role to `index.css` tokens: saturated cyan to `--accent`, other saturated hues to `--link`, and neutrals by lightness to `--text-strong`, `--text`, `--text-dim`, `--text-muted`, `--border` or `--surface`. `AIHubThreeScene.tsx` reads the same tokens at load time through the `P` palette, with `white` as the no-DOM fallback. This is a visible colour change: the Hub accent moves from cyan to gold. The `rgba()` literals in the Hub CSS are not counted by the ratchet and are still present; they are disclosed here, not hidden.
+- **Redirects.** Presence and landmarks open in-Hub panels, not the AI Assistant. Done 2026-10-20: the central Presence now calls `openContext`, as the landmarks already did. Explicit "open" actions inside a panel still navigate, which is a deliberate user choice.
+
+## Implementation, 2026-10-20 (live presence, Bops and REA)
+
+**Live full-body presence.** `frontend/src/hub/LivePresence3D.tsx` draws a jointed, full-body figure with React Three Fiber 9.8.2 (exact pin, React 19 peer range `>=19 <19.4`). It takes its state from `derivePresence` (unchanged) and its joint angles from `frontend/src/hub/presencePose.ts`, a pure function with tests in `hub_presence_pose.test.ts`. Offline holds still and dark. Reduced motion holds the gesture pose and stops the render loop. The figure sits in the presence plane, lazy-loaded, and has a real button beside it that carries the presence's reason for keyboard and screen-reader users.
+
+**Live background.** `AIHubThreeScene` is mounted behind the presence plane. The plane is an isolated stacking context, and the backdrop sits at `z-index: -1`. Both lazy components load only where WebGL exists. Without WebGL the 2D core draws alone and no three.js is fetched.
+
+**Headroom.** The "Your headroom" card is removed from AI Core's Spend tab. The presence now shows the risk headroom it was missing: until 2026-10-20 `PresencePanel` passed `riskHeadroom: null` on every render, so the presence always read "Not measured". The value now comes from `hub/usePresenceRisk.ts`, which uses the same measured constraints as the risk bar (`lib/risk_headroom.ts`, `remainingFraction`: what is left of the nearest rule). It is `null`, shown as "Not measured", when no constraint can be measured, including below the professional plan. It is never shown as full. Tests: `frontend/src/test/presence_risk_headroom.test.tsx`. **Known gap:** the operator's AI budget (`headroom_usd`) still has no reading on the presence, and the presence does not show budget exhaustion. Refused calls are still enforced by the server.
+
+**Bops, adopted.** Bops' approval rule (reading runs at once; sending, creating and paying wait for an OK) is implemented in `frontend/src/hub/actionPolicy.ts` on the server's own tiers (`view`, `propose`, `approve`, `execute`). Unknown tiers are refused. The client only chooses how to present an action. The server remains the authority for role, 2FA and quorum. **Not yet wired** to any presence action, because the presence does not dispatch actions yet.
+
+**REA, not yet adopted in code.** REA's pattern for this surface is that every claim shows its evidence (source, route, timestamp). The presence's `reason` is a sentence, but it does not yet link to its source. This is open.
+
+**Not done.** Navigating the Hub's capabilities from the presence; showing gated AIs with reasons; the approval dialog for gated actions (`gateFor` is implemented; no dialog yet); lip sync and pointing on the 3D figure (the 2D core still has them); a test that renders the real WebGL canvas (jsdom has no WebGL, so the drawing is checked in a browser only). Browser verification of the 3D figure is still to be done.
+
+## Owner direction, 2026-10-20 (after the remote spatial hub)
+
+The owner's answers, recorded on merge of the remote branch (`dd8c5e2`) with this work:
+
+- **Rebuild on top of the remote; keep its history.** The spatial hub commits (`9d2edcb`, `dd8c5e2`) stay. Their static concept image is no longer the art layer.
+- **The AI Hub page is retired.** `/ai` redirects to `/ai-core`. Everything the Hub could do (its destinations, landmarks, workflow routes, command search and inspectors) now lives in AI Core as the **Destinations** tab, next to the **Presence** tab. Nothing is left behind.
+- **Live, not a picture.** the concept WebP in the public folder is deleted and the `aihub-concept-art` image and its CSS are removed. The live Three.js scene and the jointed 3D presence replace them.
+- **AI Core is Super Admin only, including its read endpoints.** An Admin is refused `/api/ai-core/summary`, `/capabilities` and `/chain` (`test_admin_is_refused_the_whole_ai_core`). The earlier admin-visible test, from before this decision, is replaced.
+- **Design direction.** Obsidian surfaces, luxury minimalism, cinematic glass, and real 3D depth only where it carries meaning. Major UI work follows the flow-prototype process before production.
+
+**Known gap, stated plainly:** the Destinations tab and the Presence tab have not been checked in a browser against a running backend. The Chromium check here reaches public pages only, because the superadmin session needs the API.

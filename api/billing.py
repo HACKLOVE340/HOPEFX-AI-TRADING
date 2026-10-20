@@ -1050,7 +1050,9 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         "balance_known": source is not None,
         "source": source,
         "ledger_balance": ledger_balance,
-        "sources_agree": None if (ledger_balance is None or source is None or shown is None) else ledger_balance == shown,
+        "sources_agree": None
+        if (ledger_balance is None or source is None or shown is None)
+        else ledger_balance == shown,
     }
 
 

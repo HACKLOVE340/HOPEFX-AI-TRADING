@@ -3,9 +3,9 @@
  "hubs": [
   {
    "id": "ai",
-   "path": "/ai",
-   "label": "AI Hub",
-   "description": "The AI control plane, for the Super Admin alone: the presence, and the platform-wide view of what the AI can see and do."
+   "path": "/ai-core",
+   "label": "AI Core",
+   "description": "The AI control plane, for the Super Admin alone: the live presence, every AI destination, and the platform-wide view of what the AI can see and do."
   },
   {
    "id": "analytics",
@@ -558,10 +558,10 @@
   {
    "path": "/ai-core",
    "label": "AI Core",
-   "group": "admin",
+   "group": "superadmin",
    "hub": "operations",
    "plan": "",
-   "access": "admin",
+   "access": "superadmin",
    "description": "Which model answered, what it cost, and what was refused."
   },
   {

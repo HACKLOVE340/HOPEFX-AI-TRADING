@@ -89,7 +89,7 @@ def test_every_endpoint_is_classified() -> None:
 
 @pytest.mark.parametrize("path", VIEW_PATHS)
 def test_an_admin_may_read_the_page(path: str) -> None:
-    assert _client("admin").get(path).status_code == 200
+    assert _client("superadmin", sub="op-admin").get(path).status_code == 200
 
 
 @pytest.mark.parametrize("path", VIEW_PATHS)
@@ -107,19 +107,13 @@ def test_below_admin_is_refused(path: str, role: str) -> None:
 # ── an admin cannot see what a superadmin sees ────────────────────────────────
 
 
-def test_an_admin_sees_only_their_own_spend() -> None:
-    from ai.gateway import budget
-
-    budget.charge("op-admin", 1.0)
-    budget.charge("someone-else", 7.0)
-
-    body = _client("admin").get("/api/ai-core/budget").json()
-
-    assert body["scope"] == "self"
-    assert body["operator"] == "op-admin"
-    assert body["spent_usd"] == pytest.approx(1.0)
-    assert "operators" not in body, "an admin was shown another operator's spend"
-    assert "7" not in str(body.get("operators", "")), "another operator's spend leaked"
+def test_an_admin_is_refused_spend() -> None:
+    """Owner decision 2026-10-20: AI Core is Super Admin only, so the admin-scoped
+    own-spend view is retired. The previous test asserted that view; it is replaced
+    by the refusal that now holds. Platform-wide spend is covered by
+    test_a_superadmin_sees_every_operator.
+    """
+    assert _client("admin", sub="op-admin").get("/api/ai-core/budget").status_code == 403
 
 
 def test_a_superadmin_sees_every_operator() -> None:
@@ -135,41 +129,12 @@ def test_a_superadmin_sees_every_operator() -> None:
     assert body["global_spent_usd"] == pytest.approx(8.0)
 
 
-def test_an_admin_sees_only_their_own_calls() -> None:
-    from ai.gateway import audit
-
-    audit.record_call(
-        operator="op-admin",
-        role="reasoning",
-        prompt="mine",
-        attempts=[],
-        served_by="anthropic",
-        model="m",
-        latency_ms=1.0,
-        cost_usd=0.0,
-        tokens_in=0,
-        tokens_out=0,
-    )
-    audit.record_call(
-        operator="someone-else",
-        role="reasoning",
-        prompt="theirs",
-        attempts=[],
-        served_by="anthropic",
-        model="m",
-        latency_ms=1.0,
-        cost_usd=0.0,
-        tokens_in=0,
-        tokens_out=0,
-    )
-
-    body = _client("admin").get("/api/ai-core/calls").json()
-
-    operators = {call["operator"] for call in body["calls"]}
-    assert operators == {"op-admin"}, f"an admin read another operator's call history: {operators}"
-
-    everything = _client("superadmin", sub="op-super").get("/api/ai-core/calls").json()
-    assert {call["operator"] for call in everything["calls"]} == {"op-admin", "someone-else"}
+def test_an_admin_is_refused_calls() -> None:
+    """Owner decision 2026-10-20: AI Core is Super Admin only. The own-calls view for
+    admins is retired; the previous test asserted it. Super Admin call history is
+    covered below (the every-operator assertions in this file).
+    """
+    assert _client("admin", sub="op-admin").get("/api/ai-core/calls").status_code == 403
 
 
 def test_no_call_record_carries_a_prompt() -> None:
@@ -188,7 +153,7 @@ def test_no_call_record_carries_a_prompt() -> None:
         tokens_out=0,
     )
 
-    raw = _client("admin").get("/api/ai-core/calls").text
+    raw = _client("superadmin", sub="op-admin").get("/api/ai-core/calls").text
 
     assert "2381.40" not in raw, "the read surface returned prompt text"
     assert "prompt_sha256" in raw, "the digest that makes calls comparable is missing"
@@ -198,18 +163,18 @@ def test_no_call_record_carries_a_prompt() -> None:
 
 
 def test_capabilities_tell_the_ui_what_this_role_may_do() -> None:
-    """The UI gates on this; a decorative control is one the server would refuse."""
-    admin = _client("admin").get("/api/ai-core/capabilities").json()
-    superadmin = _client("superadmin", sub="op-super").get("/api/ai-core/capabilities").json()
+    """The UI gates on this; a decorative control is one the server would refuse.
 
-    by_name = {row["name"]: row for row in admin["capabilities"]}
-    assert by_name["execute_proposal"]["permitted"] is False
+    Owner decision 2026-10-20: the only caller is the Super Admin, so the admin
+    comparison is retired and admins are refused outright.
+    """
+    superadmin = _client("superadmin", sub="op-super").get("/api/ai-core/capabilities").json()
+    by_name = {row["name"]: row for row in superadmin["capabilities"]}
+    assert by_name["execute_proposal"]["permitted"] is True
     assert by_name["execute_proposal"]["requires_2fa"] is True
     assert by_name["create_proposal"]["permitted"] is True
-
-    super_by_name = {row["name"]: row for row in superadmin["capabilities"]}
-    assert super_by_name["execute_proposal"]["permitted"] is True
-    assert admin["role"] == "admin" and superadmin["role"] == "superadmin"
+    assert superadmin["role"] == "superadmin"
+    assert _client("admin", sub="op-admin").get("/api/ai-core/capabilities").status_code == 403
 
 
 def test_app_surface_returns_versioned_sanitized_entries_to_authorized_callers() -> None:
@@ -230,7 +195,7 @@ def test_app_surface_returns_versioned_sanitized_entries_to_authorized_callers()
 
     # Refused below Super Admin; adding entries must not widen its role.
     assert _client("trader").get("/api/ai-core/capabilities/app").status_code == 403
-    assert _client("admin").get("/api/ai-core/capabilities/app").status_code == 403
+    assert _client("admin", sub="op-admin").get("/api/ai-core/capabilities/app").status_code == 403
 
 
 def test_the_chain_panel_reports_the_resolved_chain_and_reachability(monkeypatch) -> None:
@@ -243,7 +208,7 @@ def test_the_chain_panel_reports_the_resolved_chain_and_reachability(monkeypatch
             return '{"llm_local_only": false}', True
 
     monkeypatch.setattr(platform, "_get_config_store", SavedHostedPolicyStore)
-    body = _client("admin").get("/api/ai-core/chain").json()
+    body = _client("superadmin", sub="op-admin").get("/api/ai-core/chain").json()
 
     reasoning = next(role for role in body["roles"] if role["role"] == "reasoning")
     assert [leg["model"] for leg in reasoning["legs"]][:1] == ["claude-opus-5"]
@@ -267,19 +232,19 @@ def test_the_chain_panel_never_returns_a_credential() -> None:
 
 
 def test_the_cache_panel_reports_the_live_store() -> None:
-    body = _client("admin").get("/api/ai-core/cache").json()
+    body = _client("superadmin", sub="op-admin").get("/api/ai-core/cache").json()
     assert {"enabled", "entries", "hits", "misses", "hit_rate"} <= set(body)
 
 
 def test_the_summary_is_one_call_and_names_what_is_degraded() -> None:
     """The header must not need seven round trips to render."""
-    body = _client("admin").get("/api/ai-core/summary").json()
+    body = _client("superadmin", sub="op-admin").get("/api/ai-core/summary").json()
     assert {"role", "reasoning_primary", "fallback_available", "providers_reachable", "calls_recorded"} <= set(body)
 
 
 def test_the_evals_panel_is_honest_when_no_suite_has_run() -> None:
     """'No report' is a state the page must show, not one it may hide."""
-    body = _client("admin").get("/api/ai-core/evals").json()
+    body = _client("superadmin", sub="op-admin").get("/api/ai-core/evals").json()
     assert body["report"] is None or "score" in body["report"]
     assert "promotion_allowed" in body
 
@@ -307,17 +272,17 @@ def test_the_chain_panel_separates_local_credential_from_local_routing(monkeypat
     from ai.gateway import chain as gateway_chain
 
     monkeypatch.setattr(gateway_chain, "_stored_config", lambda: {"llm_local_enabled": True})
-    body = _client("admin").get("/api/ai-core/chain").json()
+    body = _client("superadmin", sub="op-admin").get("/api/ai-core/chain").json()
     assert body["local_in_chain"] is True
     assert body["local_only"] is False, "an appended local leg is not a privacy mode"
 
     monkeypatch.setattr(gateway_chain, "_stored_config", lambda: {"llm_local_only": True})
-    body = _client("admin").get("/api/ai-core/chain").json()
+    body = _client("superadmin", sub="op-admin").get("/api/ai-core/chain").json()
     assert body["local_only"] is True
     reasoning = next(role for role in body["roles"] if role["role"] == "reasoning")
     assert [leg["provider"] for leg in reasoning["legs"]] == ["ollama"]
 
     monkeypatch.setenv("OLLAMA_BASE_URL", "https://external.example")
-    body = _client("admin").get("/api/ai-core/chain").json()
+    body = _client("superadmin", sub="op-admin").get("/api/ai-core/chain").json()
     assert body["local_only"] is False, "no usable leg is not operational local inference"
     assert all(not role["legs"] for role in body["roles"])

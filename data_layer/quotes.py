@@ -6,6 +6,7 @@ Market reads never use broker seeds. Display reads may expose a clearly
 labelled paper reference only in an explicitly safe paper deployment. A
 reference is not a tick, not freshness evidence and not model trade evidence.
 """
+
 from __future__ import annotations
 
 import math
@@ -34,9 +35,14 @@ class Quote:
         return self.ask - self.bid
 
     def to_dict(self) -> dict:
-        return {**asdict(self), "last": self.mid, "spread": self.spread,
-                "age_s": round(max(0.0, time.time() - self.timestamp), 3),
-                "stale": not self.market_live, "available": True}
+        return {
+            **asdict(self),
+            "last": self.mid,
+            "spread": self.spread,
+            "age_s": round(max(0.0, time.time() - self.timestamp), 3),
+            "stale": not self.market_live,
+            "available": True,
+        }
 
 
 def fresh_quote(tick, symbol: str) -> Quote | None:
@@ -72,6 +78,7 @@ def get_market_quote(symbol: str) -> Quote | None:
     symbol = canonical_symbol(symbol)
     if symbol == "XAUUSD":
         from data_layer.orchestrator import orchestrator
+
         quote = fresh_quote(orchestrator.get_latest_tick("XAU_USD"), symbol)
         if quote:
             return quote
@@ -83,14 +90,14 @@ def get_multisource_quote(symbol: str) -> Quote | None:
     symbol = canonical_symbol(symbol)
     # Do not initialise/start an ingestion singleton from a quote read.
     from data_feed import multi_source_feed as msf
+
     feed = msf._feed_instance
     if feed is not None:
         state = feed._states.get(symbol)
         if state and state.current_price and state.last_update:
             price = state.current_price
             half = max(price * 0.0001, 0.00001)
-            quote = Quote(symbol, state.last_update.timestamp(), price - half,
-                          price + half, price, state.active_source)
+            quote = Quote(symbol, state.last_update.timestamp(), price - half, price + half, price, state.active_source)
             return fresh_quote(quote, symbol)
     return None
 
@@ -103,12 +110,15 @@ def get_display_quote(symbol: str, *, price_engine=None, broker=None) -> Quote |
     if quote:
         return quote
     from brokers.paper_trading import PaperTradingBroker
+
     if not isinstance(broker, PaperTradingBroker):
         return None
-    if (os.getenv("PAPER_TRADING", "false").lower() != "true"
-            or os.getenv("BROKER_TYPE", "paper").lower() != "paper"
-            or os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
-            or os.getenv("FEATURE_LIVE_TRADING", "false").lower() == "true"):
+    if (
+        os.getenv("PAPER_TRADING", "false").lower() != "true"
+        or os.getenv("BROKER_TYPE", "paper").lower() != "paper"
+        or os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
+        or os.getenv("FEATURE_LIVE_TRADING", "false").lower() == "true"
+    ):
         return None
     # Use the paper broker's actual reference/mark so an order estimate cannot
     # disagree with its base fill price. Do not re-stamp a cached market mark.
@@ -120,5 +130,13 @@ def get_display_quote(symbol: str, *, price_engine=None, broker=None) -> Quote |
     timestamp = next((v for k, v in stamps.items() if canonical_symbol(k) == symbol), broker._paper_reference_at)
     cached = symbol in getattr(broker, "_fed_symbols", set())
     half = 0.30 if symbol == "XAUUSD" else max(price * 0.0001, 0.00001)
-    return Quote(symbol, timestamp, price - half, price + half,
-                 price, "paper_cached" if cached else "paper_reference", market_live=False, paper_only=True)
+    return Quote(
+        symbol,
+        timestamp,
+        price - half,
+        price + half,
+        price,
+        "paper_cached" if cached else "paper_reference",
+        market_live=False,
+        paper_only=True,
+    )

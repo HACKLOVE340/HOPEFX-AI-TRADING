@@ -369,14 +369,19 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
 @router.post("/ml/retrain/{model_name}")
 async def retrain_model(model_name: str, user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    _log_superadmin_action(user, "retrain_model", model_name)
-    try:
-        from api.ml import trigger_retrain
+    """Refuse retrain truthfully until a per-model job runner exists (D-1, 2026-10-20).
 
-        await trigger_retrain(model_name)
-    except Exception as exc:
-        logger.debug("retrain %s: %s", model_name, exc)
-    return {"ok": True, "model": model_name, "status": "retrain_queued"}
+    The previous implementation called the FastAPI route ``api.ml.trigger_retrain``
+    directly, which raised a TypeError that was swallowed, and then reported
+    ``retrain_queued``. No job was created. Until a real, idempotent job runner
+    is approved, this route must not claim that anything was queued.
+    """
+    _log_superadmin_action(user, "retrain_model", model_name)
+    logger.warning("retrain_model %s refused: no per-model job runner is wired", model_name)
+    raise HTTPException(
+        status_code=501,
+        detail="Retrain is not available: no per-model training job is wired. No job was queued.",
+    )
 
 
 def _reload_registry_active_model() -> bool:
@@ -389,22 +394,51 @@ def _reload_registry_active_model() -> bool:
 
 @router.post("/ml/deploy")
 async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
+    """Promote one registered version and verify it is the active serving version.
+
+    ``model`` is the registry key (the listing's ``name``). ``version`` is the
+    label the operator reviewed: the listing's displayed label, which is the
+    first 8 characters of the artifact sha256, or "1.0" when none is recorded.
+    A mismatched label is refused, so the deploy cannot silently target an
+    artifact other than the one shown. Unknown keys are refused before any
+    mutation. Success is claimed only when the registry's active pointer equals
+    the requested key after promotion and the serving reload is verified (D-2).
+    """
     _log_superadmin_action(user, "deploy_model", f"{body.model}@{body.version}")
+    key = body.model.strip()
     try:
         from ml.model_registry import get_registry
 
         registry = get_registry()
-        registry.promote(body.model)
+        versions = registry._load().get("versions", {})
+        if not key or key not in versions:
+            raise HTTPException(status_code=404, detail="Requested version is not registered.")
+        shown_label = (versions[key].get("sha256") or "")[:8] or "1.0"
+        if body.version.strip() != shown_label:
+            raise HTTPException(
+                status_code=422,
+                detail="version does not match the registered version shown for this model.",
+            )
+        registry.promote(key)
+        # active_version() returns the entry (no name key) and None when the
+        # pointed-at entry is not in an active state, so verify both the pointer
+        # and the entry state.
+        pointer_ok = registry._load().get("active_version") == key
+        if not pointer_ok or registry.active_version() is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Promotion did not make the requested version active. Nothing was reported as deployed.",
+            )
         if not _reload_registry_active_model():
             raise HTTPException(
                 status_code=503,
                 detail="Registry promotion recorded, but serving reload was not verified.",
             )
-        return {"ok": True, "model": body.model, "version": body.version, "status": "deployed"}
+        return {"ok": True, "model": key, "version": shown_label, "status": "deployed"}
     except HTTPException:
         raise
     except Exception as exc:
-        logger.warning("deploy_model %s@%s failed: %s", body.model, body.version, exc)
+        logger.warning("deploy_model %s failed: %s", key, exc)
         raise HTTPException(status_code=500, detail="Deploy failed.") from exc
 
 

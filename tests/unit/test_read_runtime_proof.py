@@ -2,6 +2,7 @@
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Real orchestration with fake ToolBus; isolated route bodies, not HTTP evidence."""
+
 from __future__ import annotations
 
 import ast
@@ -31,16 +32,17 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         departments.implemented_actions = lambda: [
             SimpleNamespace(name="research.read", risk=SimpleNamespace(name="READ_ONLY"))
         ]
-        departments.build_tool_bus = lambda **kw: SimpleNamespace(
-            invoke=lambda *a, **k: self.tool()
-        )
+        departments.build_tool_bus = lambda **kw: SimpleNamespace(invoke=lambda *a, **k: self.tool())
         agent_bus = types.ModuleType("ai.bus.agent_bus")
+        # ai/bus/__init__.py re-exports these names from the real module, so a
+        # stub must provide them too or importing the orchestrator fails.
+        agent_bus.AgentBus = type("AgentBus", (), {})
+        agent_bus.Delivery = type("Delivery", (), {})
+        agent_bus.Subscription = type("Subscription", (), {})
         agent_bus.get_agent_bus = lambda: SimpleNamespace(
             publish=lambda *a, **k: SimpleNamespace(delivered=1, failed=(), fanout="", rejected="")
         )
-        self.modules = patch.dict(
-            sys.modules, {"ai.departments": departments, "ai.bus.agent_bus": agent_bus}
-        )
+        self.modules = patch.dict(sys.modules, {"ai.departments": departments, "ai.bus.agent_bus": agent_bus})
         self.modules.start()
         spec = importlib.util.spec_from_file_location("_read_runtime_proof", RUNTIME_SOURCE)
         self.runtime = importlib.util.module_from_spec(spec)
@@ -97,15 +99,19 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         marker.set("owner")
         for allowed in (True, False, "false"):
             with self.subTest(allowed=allowed):
-                plan = self.runtime.orchestrator.decompose("read evidence", [
-                    self.runtime.Step("one", "research", "read"),
-                ])
-                tool_bus = SimpleNamespace(invoke=lambda *a, **k: SimpleNamespace(
-                    allowed=allowed, value=marker.get()
-                ))
+                plan = self.runtime.orchestrator.decompose(
+                    "read evidence",
+                    [
+                        self.runtime.Step("one", "research", "read"),
+                    ],
+                )
+                tool_bus = SimpleNamespace(invoke=lambda *a, **k: SimpleNamespace(allowed=allowed, value=marker.get()))
                 report = self.runtime.execute(
-                    plan, tool_bus=tool_bus, agent_bus=self.runtime.get_agent_bus(),
-                    operator="owner", max_parallel=1,
+                    plan,
+                    tool_bus=tool_bus,
+                    agent_bus=self.runtime.get_agent_bus(),
+                    operator="owner",
+                    max_parallel=1,
                 )
                 if allowed is True:
                     self.assertEqual(report.results, {"one": "owner"})
@@ -146,17 +152,19 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_blank_operator_is_refused(self):
         with self.assertRaises(ValueError):
-            await self.runtime.execute_read_only(
-                request="read", tools=["research.read"], operator=" "
-            )
+            await self.runtime.execute_read_only(request="read", tools=["research.read"], operator=" ")
 
 
 class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
     def routes(self):
         source = ast.parse(API_SOURCE.read_text())
         names = {
-            "list_supervisor_tasks", "cancel_supervisor_task", "plan_supervisor_task",
-            "approve_supervisor_task", "delegate_supervisor_task", "request_external_research",
+            "list_supervisor_tasks",
+            "cancel_supervisor_task",
+            "plan_supervisor_task",
+            "approve_supervisor_task",
+            "delegate_supervisor_task",
+            "request_external_research",
             "execute_supervisor_task",
         }
         nodes = [n for n in source.body if isinstance(n, ast.AsyncFunctionDef) and n.name in names]
@@ -172,10 +180,16 @@ class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, status_code, detail):
                 self.status_code = status_code
 
-        namespace = {"_TASKS": [{"id": "foreign", "created_by": "bob", "prompt": "private"},
-                                {"id": "legacy", "prompt": "owner unknown"}],
-                     "copy": copy, "HTTPException": Refused,
-                     "_enforce_rate_limit": AsyncMock(), "_consume_research_budget": AsyncMock()}
+        namespace = {
+            "_TASKS": [
+                {"id": "foreign", "created_by": "bob", "prompt": "private"},
+                {"id": "legacy", "prompt": "owner unknown"},
+            ],
+            "copy": copy,
+            "HTTPException": Refused,
+            "_enforce_rate_limit": AsyncMock(),
+            "_consume_research_budget": AsyncMock(),
+        }
         module = ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[]))
         exec(compile(module, str(API_SOURCE), "exec"), namespace)
         self.assertEqual(len(nodes), 7, "all six task mutations and the list must be covered")

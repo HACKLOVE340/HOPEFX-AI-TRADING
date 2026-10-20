@@ -168,7 +168,7 @@ def test_reconciliation_breach_activates_the_canonical_switch(monkeypatch):
     import asyncio
     from types import SimpleNamespace
 
-    import invariants.enforcement as enforcement
+    from invariants import enforcement
     import kill_switch as kill_switch_module
     from core.position_reconciler import PositionReconciler
 

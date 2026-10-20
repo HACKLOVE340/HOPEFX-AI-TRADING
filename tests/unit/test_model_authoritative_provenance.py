@@ -67,9 +67,7 @@ def test_freshness_refuses_hash_mismatched_sidecar_metadata(tmp_path, monkeypatc
             }
         )
     )
-    (tmp_path / "advanced_oos_meta.json").write_text(
-        json.dumps({"artifact_sha256": "0" * 64, "oos_accuracy": 0.61})
-    )
+    (tmp_path / "advanced_oos_meta.json").write_text(json.dumps({"artifact_sha256": "0" * 64, "oos_accuracy": 0.61}))
     monkeypatch.setattr(inference_engine, "_SAVED", tmp_path)
     inference_engine._model_sha256.cache_clear()
 

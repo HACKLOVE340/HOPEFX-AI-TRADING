@@ -33,6 +33,7 @@ import { PageShell } from '../components/system/PageShell';
 import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
+import AIHubScene from './AIHubScene';
 import { hubEnabled } from '../hub/flag';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
@@ -44,6 +45,7 @@ import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPa
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
+import { usePresenceRiskHeadroom } from '../hub/usePresenceRisk';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
 
@@ -205,7 +207,7 @@ interface Capabilities { role: string; is_superadmin: boolean; capabilities: Cap
 
 const REFETCH_MS = 30_000;
 
-type Tab = 'Presence' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
+type Tab = 'Presence' | 'Destinations' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
 
 const TABS: { key: Tab; label: string }[] = [
   // First, and the default when the flag is on for the Super Admin: AI Hub is the primary interface
@@ -213,6 +215,8 @@ const TABS: { key: Tab; label: string }[] = [
   // AI Core remains the backend capability/model/evidence service; nothing below
   // it moved or was removed — what changed is which one opens.
   { key: 'Presence', label: 'Presence' },
+  // The former AI Hub page, now a tab: every destination, search and landmark it offered.
+  { key: 'Destinations', label: 'Destinations' },
   { key: 'Workbench', label: 'Workbench' },
   { key: 'Overview', label: 'Overview' },
   { key: 'Model chain', label: 'Model chain' },
@@ -245,6 +249,7 @@ export const AICore: React.FC = () => {
   const tabs = TABS.filter(({ key }) => key !== 'Presence' || hubOperator);
   const [tab, setTab] = useState<Tab>(hubEnabled() && hubOperator ? 'Presence' : 'Overview');
 
+  const presenceRisk = usePresenceRiskHeadroom();
   const summary = useQuery<Summary>({
     queryKey: ['ai-core', 'summary'],
     queryFn: async () => (await aiCoreApi.summary()).data,
@@ -347,7 +352,9 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} onExit={() => setTab('Overview')} />)}
+        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} />)}
+
+      {tab === 'Destinations' && <AIHubScene />}
 
       {tab === 'Workbench' && <GenerationWorkbench />}
 
@@ -563,12 +570,6 @@ export const AICore: React.FC = () => {
               <>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
                   <Stat name="Your spend" value={`$${budget.data.spent_usd.toFixed(2)}`} sub={`ceiling $${budget.data.per_operator_ceiling_usd.toFixed(2)} / month`} />
-                  <Stat
-                    name="Your headroom"
-                    value={`$${budget.data.headroom_usd.toFixed(2)}`}
-                    sub={budget.data.headroom_usd > 0 ? 'calls permitted' : 'exhausted — calls are refused'}
-                    color={budget.data.headroom_usd > 0 ? COLOR.ok : COLOR.bad}
-                  />
                   {budget.data.scope === 'platform' && (
                     <Stat
                       name="Platform spend"
