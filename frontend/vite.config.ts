@@ -14,7 +14,7 @@ export default defineConfig({
       // Work-box (the SW generator) strategy: cache app shell, network-first for API
       workbox: {
         // Cache the app shell and all static assets
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webp}'],
         // Network-first for API routes — never serve stale financial data from cache
         runtimeCaching: [
           {

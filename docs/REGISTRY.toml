@@ -593,6 +593,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md"
+tier = "T2"
+subject = "ai_hub_spatial_redesign_handover"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/ai/BACKLOG_GROUPS.md"
 tier = "T1"
 subject = "backlog_groups"

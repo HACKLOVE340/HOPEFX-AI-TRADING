@@ -8362,7 +8362,7 @@ Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of ev
 | Q6 | Repository references as local skills (see skills item below) | Each reference has URL, revision, licence, role, adapter, tests and readiness status | OPEN |
 | D5-2FA | Enforce `require_superadmin_2fa` on the existing Super Admin routes (`api/superadmin/*`, about 170 routes via `_require_superadmin`). AI Hub endpoints are excluded by owner choice (2026-10-18) | Enforced in `api/superadmin/_shared.py`; refresh carries `two_factor_verified` (migration `e2f3a4b5c6d7`); tests prove a role-only token is refused with 403 and a verified one passes (`tests/unit/test_superadmin.py`, `tests/unit/test_superadmin_ai_operations_routes.py`) | DONE 2026-10-18 (pending full-suite gate) |
 
-**Skills item (Q6), needs owner approval before any file is written** (per `manage-local-skills`). Candidate sources are the existing `.claude/skills/` collection (57 entries) and the upstream ModelOpt `.agents` skill collection. Upstream skills must be inspected and reviewed before they are installed, and they may not expand tool permissions.
+**Skills item (Q6): owner-approved and installed on 2026-10-18.** The upstream ModelOpt `.agents` skill collection was reviewed and adapted as recorded below; no tool permissions were added.
 
 **Repository references tracked separately:** REA, OpenTerminal, NautilusTrader, manimgx, APEX-UI, TokenSpeed, and NVIDIA Model-Optimizer. None is certified by this item.
 
@@ -8375,11 +8375,28 @@ Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of ev
 - **Doc figure:** the coverage-debt count is now 212 (was 213), updated after the debt line removal. Doc metrics: 0 drifted.
 - **Also recorded:** the new specification in `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md` and its owner entry in `docs/REGISTRY.toml`.
 
-**Still open:** decision 5 (`require_superadmin_2fa` enforcement scope is not yet decided per route), the full pre-commit run on the final set, and the skills item Q6, which needs owner approval.
+**Status correction, 2026-10-20:** the earlier “scope not yet decided” and “Q6 needs owner approval” wording is superseded. D5-2FA is implemented for the existing Super Admin route family, while the AI Hub GET endpoints remain deliberately excluded by owner decision. Q6 was owner-approved and installed as shown below. A full repository pre-commit gate remains a separate verification item.
 
 ### 2026-10-18 evidence — Q6 skills install, reference register, auth connect path
 
 - **Q6 (owner-approved): NVIDIA Model-Optimizer skills installed.** The full upstream tree at `d7cbff3486a3ffb1a357e32d9810da0bfc649709` (100 files, 16 skill folders) is vendored unmodified under `.claude/skills/_vendor/modelopt-d7cbff34/`. Sixteen HOPEFX adapters `modelopt-<name>/SKILL.md` each pass `manage-local-skills/scripts/validate-skill.mjs`. Scripts are not executable and not run; the upstream `.mcp.json` and sub-agent definitions are **not** installed. Provenance and deviations are recorded in `.claude/skills/README.md`.
-- **Reference register:** `docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md` records repository, licence, and default-branch pin for each reference. Entries are **metadata only**. Bops and REA are **blocked** on URLs from the owner: GitHub search returned unrelated projects for both. OpenBB redirects to `openbq-org/OpenBB`, and its licence is NOASSERTION.
+- **Reference register:** `docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md` records repository, licence, and pin for each reference. BOPS was supplied by the owner and deep-inspected read-only at `62c7f98d8873707cf792ee518e06868d4f622cde`; it is a patterns-only reference because of FSL-1.1-ALv2. REA remains metadata-only pending deeper inspection. OpenBB redirects to `openbq-org/OpenBB`, and its licence is NOASSERTION.
 - **`auth/service.py` coverage 79% → 83%.** The real connect path of `_TokenBlacklist` was untested because the revocation tests stub it out. `tests/unit/test_token_blacklist_connect.py` (7 tests, injected fake `redis`) covers the healthy ping, environment handling, the fail-closed failed ping, back-off, reopening, and a missing library.
 - **Owner-approved decisions recorded earlier** remain in `docs/ai/AI_HUB_DECISIONS.md`.
+
+
+### 2026-10-20 — AI Hub spatial UI delivery and next-agent queue
+
+**Source of truth:** `docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md`, decision D6, and the Arena branch `arena/eeb9ce1b-hopefx-ai-trading` based on `9975187`. This is a frontend-only redesign of the existing `/ai` page. It adds no backend capability row or API and is not a deployment.
+
+**Evidence recorded for this change:** latest-base frontend typecheck passed; all 230 frontend test files passed; production build/PWA generation passed (99 precache entries, 4,861.04 KiB); changed-file ESLint and `git diff --check` passed. The targeted backend test invocation could not run in the current Sandbox because no pytest executable is installed. Do not count that as a backend test pass.
+
+**Next work, in order:**
+
+1. Run an authenticated staging smoke test for Super Admin access to `/ai` and the two sanitized Hub GETs; verify Admin/trader denials and that `/ai-core` retains its distinct Admin/Super Admin policy.
+2. In the repository's standard Python environment/CI, execute the focused Hub boundary and 2FA refresh/session tests, then the normal full backend/pre-commit gates. The local attempt was blocked by missing pytest.
+3. If the user still requires physical exploration of every castle/building, plan a dedicated authored 3D city/interior asset and scene phase. The current scene uses a static concept WebP plus procedural orbital/arch geometry and a stylized chamber; it is not a full navigable 3D city.
+4. Validate the horizontal mobile waypoint rail and the 4.86 MiB PWA precache on real narrow/mobile and constrained/offline conditions; optimize only if measurements show a problem.
+5. Do not release/deploy until the existing evidence- and digest-gated release process is satisfied.
+
+**Security scope reminder:** the existing `api/superadmin/*` family now enforces TOTP, with `two_factor_verified` persisted across refresh. Under D5, the Hub endpoints `GET /api/ai-core/capabilities/app` and `GET /api/ai-core/telemetry` remain Super Admin role-gated but intentionally not TOTP-gated. This UI commit does not alter that boundary; changing it requires a fresh owner decision. The separate `SuperAdminGuard` route-disclosure question remains an independent audit item.

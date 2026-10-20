@@ -2025,3 +2025,14 @@ bill.
 
 If `discrepancies` is not empty, a row claims to be built and cannot prove it.
 That is the only number in this document worth trusting more than the prose.
+
+
+---
+
+## 2026-10-20 — spatial Super Admin Hub UI (separate from capability-row completion)
+
+The spatial front-end redesign is recorded in `docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md` and decision D6 in `docs/ai/AI_HUB_DECISIONS.md`. It changes the presentation and discovery of existing HOPEFX routes; it does **not** add or close backend capability rows, and none of the historical registry counts above should be read as a count of this UI work.
+
+The scene is implemented on Arena branch `arena/eeb9ce1b-hopefx-ai-trading` based on `9975187`: existing `/ai` route, the five concept portals, a route-backed spatial navigator, and a page-local lazy Three.js orbital/chamber layer. Data stays on the existing sanitized read-only surfaces. The Hub is Super Admin-only; per D5 its capability and telemetry GETs remain role-gated without TOTP. The separate `api/superadmin/*` family enforces TOTP in the latest base, with its verified claim persisted across token refresh.
+
+**Still beyond this UI change:** authenticated staging smoke tests on the real role/session paths; local execution of the focused backend 2FA tests (the current sandbox had no pytest executable); and, if the user still wants it, authoring a genuinely navigable 3D citadel/city rather than the current static concept art plus procedural arch/chamber. The branch is not deployed. The full details and exact verification evidence are in the handover linked above.

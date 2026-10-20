@@ -572,3 +572,16 @@ tests were confirmed to fail.
 
 - **AI Hub scope: the Hub only, as D5 records.** The Super Admin-only rule covers the AI Hub: `/ai` (the Hub page), the presence overlay, and `GET /api/ai-core/capabilities/app` and `GET /api/ai-core/telemetry`. These are refused to every role below Super Admin on the server, and `/ai` is wrapped in `superAdminOnly` in `frontend/src/App.tsx`. `/ai-core`, the AI Operations page and the other AI Core read endpoints remain admin-level operations pages. `test_admin_keeps_the_rest_of_ai_core` in `tests/unit/test_ai_hub_is_superadmin_only.py` pins that. No code changed for this decision. The reading that would have widened it to every AI Core and AI Operations surface was considered and not chosen.
 - **ArgoCD image contract: Helm-native digest.** `k8s/argocd-app.yaml` sets `image.repository=hopefx/ai-trading` and `image.digest=sha256:${HOPEFX_RELEASE_DIGEST}`, which is what `helm/hopefx` renders (`repository@digest`, fail-closed on a missing or malformed digest). `release.yml` fills the placeholder with the digest it pushed and verified. `image.tag` is metadata only and no longer selects the image. The earlier shape (`image.tag` set to the digest) would not have rendered.
+
+
+## D6 — Spatial redesign of the existing Super Admin Hub
+
+**Approved by the user on 2026-10-19; implementation requested on 2026-10-20.**
+
+The user approved the supplied HOPEFX AI Hub art direction and requested an immersive, detailed, interactive experience integrated into the real application. Redesign the existing `/ai` Super Admin Hub in place; do not add `/ai-hub`, replace `/ai-core`, or change the audience/security policy. The implementation is scoped to `frontend/src/pages/AIHubScene.tsx` and its page-local Three.js renderer, with route-backed accessible controls and the supplied/generated concept artwork. The shared PresenceCore/head remains unchanged; the WebGL layer is lazy-loaded only on `/ai`.
+
+**Preserved boundaries.** D5 still governs: `/ai` and the two Hub GET endpoints require the exact Super Admin role; the Hub GET endpoints are deliberately not TOTP-gated. `/ai-core` remains its separate Admin/Super Admin operations surface. The latest Arena base `9975187` enforces TOTP on the existing `api/superadmin/*` family and carries `two_factor_verified` through refresh; this UI change does not modify authentication, session, API, trading, account, broker or deployment code.
+
+**Reference use.** OrgoAI/BOPS at `62c7f98d8873707cf792ee518e06868d4f622cde` informs abstract workflow behaviors only (workspace grouping, context, global search/summon, visible status, follow/pin and separate inspect/approve/execute states). No BOPS code, assets, screens, branding or copy are reused. The page is navigational/read-only; consequential actions remain in their existing guarded workspaces.
+
+**Scope limitation.** The generated city/citadel artwork is a static image layer. The Three.js layer provides procedural orbital geometry, a distant arch/pillars and a separate stylized chamber; it is not a fully authored navigable 3D city/GLB interior. A deeper physical architecture experience requires a separate visual-asset and scene-authoring decision. See `docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md` for implementation details, evidence and remaining work.
