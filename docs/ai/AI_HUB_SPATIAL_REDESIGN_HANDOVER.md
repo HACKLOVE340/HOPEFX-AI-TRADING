@@ -59,3 +59,8 @@ The new lazy Three.js chunk is 577.50 KiB raw / 146.08 KiB gzip and is loaded on
 ## Preview and design records
 
 The standalone Webdev prototype at `/home/ubuntu/hopefxhub` remains disconnected from live APIs and has auto-publish off. Obsidian's design vault is `/home/ubuntu/hopefx-ai-hub-vault`, with `AI Hub Design Brief.md`, `HOPEFX AI Hub.canvas` and the approved concept asset. This handover and the source-controlled scene are the authoritative record of the implemented repository work.
+
+
+## Separate repository-wide security notice
+
+GitHub's response to the Arena push reported **37 vulnerability alerts on the repository's default branch: 4 critical, 17 high and 16 moderate**. This notice names the default branch; it does not say the AI Hub feature branch introduced them, and this UI change did not attempt to remediate them. Add a separate dependency/security triage at [the repository Dependabot alerts page](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/security/dependabot).

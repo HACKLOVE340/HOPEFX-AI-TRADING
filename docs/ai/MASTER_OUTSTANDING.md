@@ -8400,3 +8400,8 @@ Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of ev
 5. Do not release/deploy until the existing evidence- and digest-gated release process is satisfied.
 
 **Security scope reminder:** the existing `api/superadmin/*` family now enforces TOTP, with `two_factor_verified` persisted across refresh. Under D5, the Hub endpoints `GET /api/ai-core/capabilities/app` and `GET /api/ai-core/telemetry` remain Super Admin role-gated but intentionally not TOTP-gated. This UI commit does not alter that boundary; changing it requires a fresh owner decision. The separate `SuperAdminGuard` route-disclosure question remains an independent audit item.
+
+
+### 2026-10-20 — repository-wide dependency alert (separate from the AI Hub change)
+
+GitHub's response to the Arena push reported **37 vulnerability alerts on the repository's default branch (4 critical, 17 high, 16 moderate)**. The notice is about the default branch and does not state that the AI Hub feature branch introduced these findings. No dependency remediation was included in this UI change. Triage the alerts separately at [GitHub Dependabot](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/security/dependabot).
