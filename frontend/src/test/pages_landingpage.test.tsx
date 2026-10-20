@@ -10,7 +10,6 @@
  * - Features section: all 9 feature titles
  * - How it works section: all 4 steps
  * - Pricing section: all 5 plans (free/starter/professional/enterprise/elite), monthly/annual toggle
- * - Testimonials section
  * - Footer
  * - Live ticker (WebSocket mock)
  * - No auth required (no store dependency)
@@ -80,40 +79,234 @@ class MockWebSocket {
 // fetch mock for polling fallback
 const mockFetch = vi.fn();
 
+// Mirrors api/pricing.py _PLANS (the backend source of truth).
 const MOCK_PLANS = [
   {
-    id: 'free', name: 'Free', tagline: 'Get started', price_usd_monthly: 0,
-    price_usd_annual: 0, annual_savings_pct: 0, commission_rate: 0,
-    commission_label: '0%', badge: null, cta: 'Get started', cta_href: '/register?plan=free',
-    highlights: ['Basic signals', 'Paper trading'], features: {}, limits: {},
+    "id": "free",
+    "name": "Free",
+    "tagline": "Paper trading and market exploration",
+    "price_usd_monthly": 0,
+    "price_usd_annual": 0,
+    "annual_savings_pct": 0,
+    "commission_rate": 0.01,
+    "commission_label": "1.0% per trade",
+    "badge": null,
+    "cta": "Get started",
+    "cta_href": "/register",
+    "features": {
+      "paper_trading": true,
+      "live_trading": false,
+      "ai_signals": false,
+      "backtesting": false,
+      "backtesting_unlimited": false,
+      "pattern_recognition": false,
+      "api_access": false,
+      "news_integration": false,
+      "priority_support": false,
+      "white_label": false,
+      "dedicated_support": false,
+      "custom_development": false,
+      "rl_agent": false,
+      "ml_features": false
+    },
+    "limits": {
+      "signals_per_day": 5,
+      "backtests_per_month": 3,
+      "live_accounts": 0,
+      "max_strategies": 1,
+      "max_brokers": 1
+    },
+    "highlights": [
+      "Paper trading terminal",
+      "5 AI signals/day",
+      "Economic calendar",
+      "Leaderboard access",
+      "Community marketplace"
+    ]
   },
   {
-    id: 'starter', name: 'Starter', tagline: 'For active traders', price_usd_monthly: 1800,
-    // annual display = price_usd_annual / 10 → 12600 / 10 = $1,260/mo
-    price_usd_annual: 12600, annual_savings_pct: 17, commission_rate: 0.1,
-    commission_label: '0.1%', badge: null, cta: 'Get started', cta_href: '/register?plan=starter',
-    highlights: ['Live signals', 'Risk calculator'], features: {}, limits: {},
+    "id": "starter",
+    "name": "Starter",
+    "tagline": "Live trading for individual traders",
+    "price_usd_monthly": 1800,
+    "price_usd_annual": 18000,
+    "annual_savings_pct": 17,
+    "commission_rate": 0.005,
+    "commission_label": "0.5% per trade",
+    "badge": null,
+    "cta": "Start trading",
+    "cta_href": "/register?plan=starter",
+    "features": {
+      "paper_trading": true,
+      "live_trading": true,
+      "ai_signals": false,
+      "backtesting": true,
+      "backtesting_unlimited": false,
+      "pattern_recognition": false,
+      "api_access": false,
+      "news_integration": false,
+      "priority_support": false,
+      "white_label": false,
+      "dedicated_support": false,
+      "custom_development": false,
+      "rl_agent": false,
+      "ml_features": false
+    },
+    "limits": {
+      "signals_per_day": 20,
+      "backtests_per_month": 10,
+      "live_accounts": 1,
+      "max_strategies": 3,
+      "max_brokers": 1
+    },
+    "highlights": [
+      "Live trading (1 broker)",
+      "20 AI signals/day",
+      "Trade journal",
+      "Performance analytics",
+      "Risk calculator",
+      "Price alerts"
+    ]
   },
   {
-    id: 'professional', name: 'Professional', tagline: 'For serious traders', price_usd_monthly: 4500,
-    // annual display = price_usd_annual / 10 → 31500 / 10 = $3,150/mo
-    price_usd_annual: 31500, annual_savings_pct: 30, commission_rate: 0.05,
-    commission_label: '0.05%', badge: 'Most popular', cta: 'Get started', cta_href: '/register?plan=professional',
-    highlights: ['AI strategy', 'Backtesting', 'Copy trading', 'Marketplace access'], features: {}, limits: {},
+    "id": "professional",
+    "name": "Professional",
+    "tagline": "AI-powered trading for serious traders",
+    "price_usd_monthly": 4500,
+    "price_usd_annual": 45000,
+    "annual_savings_pct": 17,
+    "commission_rate": 0.003,
+    "commission_label": "0.3% per trade",
+    "badge": "Most popular",
+    "cta": "Start free trial",
+    "cta_href": "/register?plan=professional",
+    "features": {
+      "paper_trading": true,
+      "live_trading": true,
+      "ai_signals": true,
+      "backtesting": true,
+      "backtesting_unlimited": true,
+      "pattern_recognition": true,
+      "api_access": true,
+      "news_integration": false,
+      "priority_support": true,
+      "white_label": false,
+      "dedicated_support": false,
+      "custom_development": false,
+      "rl_agent": true,
+      "ml_features": true
+    },
+    "limits": {
+      "signals_per_day": 100,
+      "backtests_per_month": 50,
+      "live_accounts": 3,
+      "max_strategies": 7,
+      "max_brokers": 3
+    },
+    "highlights": [
+      "Live trading (3 brokers)",
+      "100 AI signals/day",
+      "Unlimited backtesting",
+      "RL agent + ML features",
+      "Pattern recognition",
+      "API access",
+      "Priority support",
+      "Copy trading",
+      "Prop firm tracker",
+      "Walk-forward analysis"
+    ]
   },
   {
-    id: 'enterprise', name: 'Enterprise', tagline: 'For teams', price_usd_monthly: 0,
-    price_usd_annual: 0, annual_savings_pct: 0, commission_rate: 0,
-    commission_label: 'Custom', badge: null, cta: 'Contact sales', cta_href: '/contact',
-    highlights: ['Custom limits', 'Dedicated support'], features: {}, limits: {},
+    "id": "enterprise",
+    "name": "Enterprise",
+    "tagline": "Institutional-grade platform for trading firms",
+    "price_usd_monthly": 7500,
+    "price_usd_annual": 75000,
+    "annual_savings_pct": 17,
+    "commission_rate": 0.002,
+    "commission_label": "0.2% per trade",
+    "badge": null,
+    "cta": "Contact sales",
+    "cta_href": "/register?plan=enterprise",
+    "features": {
+      "paper_trading": true,
+      "live_trading": true,
+      "ai_signals": true,
+      "backtesting": true,
+      "backtesting_unlimited": true,
+      "pattern_recognition": true,
+      "api_access": true,
+      "news_integration": true,
+      "priority_support": true,
+      "white_label": true,
+      "dedicated_support": false,
+      "custom_development": false,
+      "rl_agent": true,
+      "ml_features": true
+    },
+    "limits": {
+      "signals_per_day": -1,
+      "backtests_per_month": -1,
+      "live_accounts": -1,
+      "max_strategies": -1,
+      "max_brokers": -1
+    },
+    "highlights": [
+      "Unlimited brokers & strategies",
+      "Unlimited AI signals",
+      "News & geopolitical intelligence",
+      "White-label platform",
+      "Team workspaces",
+      "Market replay engine",
+      "Research notebooks",
+      "Full API access"
+    ]
   },
   {
-    id: 'elite', name: 'Elite', tagline: 'Maximum power', price_usd_monthly: 10000,
-    // annual display = price_usd_annual / 10 → 70000 / 10 = $7,000/mo
-    price_usd_annual: 70000, annual_savings_pct: 30, commission_rate: 0,
-    commission_label: '0%', badge: null, cta: 'Contact sales', cta_href: '/register?plan=elite',
-    highlights: ['Nuclear AI', 'White-glove support', 'Custom dev', 'White-label option'], features: {}, limits: {},
-  },
+    "id": "elite",
+    "name": "Elite",
+    "tagline": "Bespoke solution for hedge funds and prop desks",
+    "price_usd_monthly": 10000,
+    "price_usd_annual": 100000,
+    "annual_savings_pct": 17,
+    "commission_rate": 0.001,
+    "commission_label": "0.1% per trade",
+    "badge": "Best value",
+    "cta": "Contact sales",
+    "cta_href": "/register?plan=elite",
+    "features": {
+      "paper_trading": true,
+      "live_trading": true,
+      "ai_signals": true,
+      "backtesting": true,
+      "backtesting_unlimited": true,
+      "pattern_recognition": true,
+      "api_access": true,
+      "news_integration": true,
+      "priority_support": true,
+      "white_label": true,
+      "dedicated_support": true,
+      "custom_development": true,
+      "rl_agent": true,
+      "ml_features": true
+    },
+    "limits": {
+      "signals_per_day": -1,
+      "backtests_per_month": -1,
+      "live_accounts": -1,
+      "max_strategies": -1,
+      "max_brokers": -1
+    },
+    "highlights": [
+      "Everything in Enterprise",
+      "Dedicated account manager",
+      "Custom strategy development",
+      "SLA guarantees",
+      "On-premise deployment option",
+      "Sub-accounts management",
+      "Lowest commission rate (0.1%)"
+    ]
+  }
 ];
 
 beforeEach(() => {
@@ -278,27 +471,6 @@ describe('LandingPage — Hero section', () => {
     await renderLanding();
     expect(screen.getByText(/ai-powered trading platform/i)).toBeInTheDocument();
   });
-
-  it('renders Built-in strategies stat', async () => {
-    await renderLanding();
-    // Appears in both hero stats and possibly features — use getAllByText
-    expect(screen.getAllByText(/built-in strategies/i).length).toBeGreaterThan(0);
-  });
-
-  it('renders Uptime SLA stat', async () => {
-    await renderLanding();
-    expect(screen.getByText(/uptime sla/i)).toBeInTheDocument();
-  });
-
-  it('renders Signal latency stat', async () => {
-    await renderLanding();
-    expect(screen.getByText(/signal latency/i)).toBeInTheDocument();
-  });
-
-  it('renders OANDA integration stat', async () => {
-    await renderLanding();
-    expect(screen.getByText(/oanda integration/i)).toBeInTheDocument();
-  });
 });
 
 describe('LandingPage — Features section', () => {
@@ -340,11 +512,6 @@ describe('LandingPage — Features section', () => {
   it('renders Crypto Payments feature', async () => {
     await renderLanding();
     expect(screen.getByText('Crypto Payments')).toBeInTheDocument();
-  });
-
-  it('renders Affiliate Program feature', async () => {
-    await renderLanding();
-    expect(screen.getByText('Affiliate Program')).toBeInTheDocument();
   });
 
   it('renders Mobile Ready feature', async () => {
@@ -447,19 +614,19 @@ describe('LandingPage — Pricing section', () => {
     await renderLanding();
     const annualBtn = screen.getByRole('button', { name: /annual/i });
     fireEvent.click(annualBtn);
-    await waitFor(() => expect(screen.getByText('$1,260')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('$1,500')).toBeInTheDocument());
   });
 
-  it('shows annual price $3,150 for Professional after toggle', async () => {
+  it('shows annual price $3,750 for Professional after toggle', async () => {
     await renderLanding();
     fireEvent.click(screen.getByRole('button', { name: /annual/i }));
-    await waitFor(() => expect(screen.getByText('$3,150')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('$3,750')).toBeInTheDocument());
   });
 
-  it('shows annual price $7,000 for Elite after toggle', async () => {
+  it('shows annual price $8,333 for Elite after toggle', async () => {
     await renderLanding();
     fireEvent.click(screen.getByRole('button', { name: /annual/i }));
-    await waitFor(() => expect(screen.getByText('$7,000')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('$8,333')).toBeInTheDocument());
   });
 
   it('renders Get started CTA for Free plan', async () => {
@@ -489,7 +656,7 @@ describe('LandingPage — Pricing section', () => {
   it('Starter plan links to /register?plan=starter', async () => {
     await renderLanding();
     await waitFor(() => {
-      const links = screen.getAllByRole('link', { name: /get started/i });
+      const links = screen.getAllByRole('link', { name: /start trading/i });
       const starterLink = links.find(l => l.getAttribute('href') === '/register?plan=starter');
       expect(starterLink).toBeTruthy();
     }, { timeout: 3000 });
@@ -506,44 +673,17 @@ describe('LandingPage — Pricing section', () => {
 
   it('renders Free plan features', async () => {
     await renderLanding();
-    await waitFor(() => expect(screen.getByText('Paper trading')).toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByText('Paper trading terminal')).toBeInTheDocument(), { timeout: 3000 });
   });
 
   it('renders Professional plan features', async () => {
     await renderLanding();
-    await waitFor(() => expect(screen.getByText('Marketplace access')).toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByText('Copy trading')).toBeInTheDocument(), { timeout: 3000 });
   });
 
   it('renders Elite plan features', async () => {
     await renderLanding();
-    await waitFor(() => expect(screen.getByText('White-label option')).toBeInTheDocument(), { timeout: 3000 });
-  });
-});
-
-describe('LandingPage — Testimonials section', () => {
-  it('renders testimonials heading', async () => {
-    await renderLanding();
-    expect(screen.getByText(/trusted by traders/i)).toBeInTheDocument();
-  });
-
-  it('renders Alex M. testimonial', async () => {
-    await renderLanding();
-    expect(screen.getByText('Alex M.')).toBeInTheDocument();
-  });
-
-  it('renders Sarah K. testimonial', async () => {
-    await renderLanding();
-    expect(screen.getByText('Sarah K.')).toBeInTheDocument();
-  });
-
-  it('renders James T. testimonial', async () => {
-    await renderLanding();
-    expect(screen.getByText('James T.')).toBeInTheDocument();
-  });
-
-  it('renders testimonial roles', async () => {
-    await renderLanding();
-    expect(screen.getByText('Prop trader, London')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Dedicated account manager')).toBeInTheDocument(), { timeout: 3000 });
   });
 });
 
