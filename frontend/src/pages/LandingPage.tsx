@@ -723,7 +723,7 @@ function PricingSection() {
             Simple, transparent pricing
           </h2>
           <p className="text-dim text-base max-w-xl mb-8">
-            All plans include a 14-day free trial. No card required to start.
+            Start on the free paper plan. The Professional plan includes a 14-day free trial. No card required to start.
           </p>
         </Reveal>
 

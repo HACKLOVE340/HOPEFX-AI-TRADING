@@ -21,6 +21,7 @@ describe('LandingPage makes no unmeasured claims', () => {
     'kill switch',
     'after 30 days',
     'on all plans',
+    'all plans include a 14-day',
   ])('does not contain "%s"', (phrase) => {
     expect(src.toLowerCase()).not.toContain(phrase.toLowerCase());
   });
