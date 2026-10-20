@@ -1141,91 +1141,6 @@ function SignalStrip() {
   );
 }
 
-// ── Live platform stats bar ───────────────────────────────────────────────────
-// Fetches real performance summary from /api/performance/public.
-// win_rate is returned as a percentage (e.g. 62.5) by the backend.
-
-interface PlatformStats {
-  total_trades?: number;
-  /** Win rate as a percentage 0–100 */
-  win_rate?: number | null;
-  avg_return_pct?: number | null;
-  sharpe?: number | null;
-  max_drawdown_pct?: number;
-  start_date?: string;
-  note?: string;
-}
-
-function usePlatformStats() {
-  const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch('/api/performance/public');
-        if (!res.ok || cancelled) { setError(true); return; }
-        const data = await res.json() as PlatformStats;
-        if (!cancelled) setStats(data);
-      } catch { if (!cancelled) setError(true); }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, []);
-
-  return { stats, error };
-}
-
-function PlatformStatsBar() {
-  const { stats, error } = usePlatformStats();
-
-  // Skeleton while loading
-  if (!stats && !error) {
-    return (
-      <div className="w-full bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] border-b border-edge">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <span className="w-16 h-2.5 rounded bg-[color-mix(in_srgb,var(--border)_50%,transparent)] animate-pulse" />
-              <span className="w-10 h-2.5 rounded bg-[color-mix(in_srgb,var(--border)_40%,transparent)] animate-pulse" />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // Hide bar entirely if the API is unavailable (don't show stale/empty data)
-  if (!stats) return null;
-
-  // win_rate from backend is already a percentage (e.g. 62.5), not 0–1
-  const items = [
-    { label: 'Total trades',  value: stats.total_trades != null ? stats.total_trades.toLocaleString() : '—' },
-    { label: 'Win rate',      value: stats.win_rate != null ? `${stats.win_rate.toFixed(1)}%` : '—' },
-    { label: 'Avg return',    value: stats.avg_return_pct != null ? `${stats.avg_return_pct > 0 ? '+' : ''}${stats.avg_return_pct.toFixed(2)}%` : '—' },
-    { label: 'Max drawdown',  value: stats.max_drawdown_pct != null ? `${stats.max_drawdown_pct.toFixed(1)}%` : '—' },
-    ...(stats.sharpe != null ? [{ label: 'Sharpe', value: stats.sharpe.toFixed(2) }] : []),
-  ];
-
-  return (
-    <div className="w-full bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] border-b border-edge">
-      <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-        {items.map(item => (
-          <div key={item.label} className="flex items-center gap-2">
-            <span className="text-xs text-muted">{item.label}</span>
-            <span className="text-xs font-mono font-bold text-strong tabular-nums">{item.value}</span>
-          </div>
-        ))}
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-bull animate-pulse-fast" />
-          <span className="text-2xs text-muted">Live data</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Main LandingPage ──────────────────────────────────────────────────────────
 
 // ── Referral capture ──────────────────────────────────────────────────────────
@@ -1317,7 +1232,6 @@ const LandingPage: React.FC = () => {
       {/* Live ticker — top of page, below nav */}
       <div className="pt-16">
         <TickerBar ticks={ticks} />
-        <PlatformStatsBar />
       </div>
 
       {/* Hero */}

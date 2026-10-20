@@ -1428,3 +1428,69 @@ a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
 :root:not([data-theme="light"]) .panel > div:first-child {
   border-bottom-color: rgba(201, 169, 106, .10);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   GLASS CONTROLS AND LIGHT-THEME CARDS
+   Inputs, selects, textareas and buttons pick up the same obsidian-and-gold
+   glass as cards: a translucent gradient, a warm edge that brightens on focus,
+   and a soft inner highlight. Light theme gets matching glass cards on a
+   near-opaque base so text contrast is not reduced.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root:not([data-theme="light"]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root:not([data-theme="light"]) select,
+:root:not([data-theme="light"]) textarea,
+:root:not([data-theme="light"]) .form-field {
+  background-image: linear-gradient(180deg, rgba(28, 31, 38, .92), rgba(12, 13, 17, .95));
+  border-color: rgba(201, 169, 106, .18);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .08);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: 10px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+:root:not([data-theme="light"]) input:focus,
+:root:not([data-theme="light"]) select:focus,
+:root:not([data-theme="light"]) textarea:focus,
+:root:not([data-theme="light"]) .form-field:focus {
+  border-color: rgba(201, 169, 106, .55);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .14), 0 0 0 3px rgba(201, 169, 106, .10);
+  outline: none;
+}
+
+:root:not([data-theme="light"]) button:not([class*="bg-accent"]):not(.btn-primary):not([data-variant="primary"]):not([class*="rounded-full"]):not([role="tab"]):not([aria-selected]) {
+  background-image: linear-gradient(180deg, rgba(34, 37, 45, .85), rgba(16, 17, 22, .92));
+  border-color: rgba(201, 169, 106, .16);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .07);
+}
+
+/* Light theme: glass cards on a near-opaque base; contrast is preserved. */
+:root[data-theme="light"] div[class*="bg-[var(--surface)]"]:not(input):not(select):not(textarea),
+:root[data-theme="light"] section[class*="bg-[var(--surface)]"],
+:root[data-theme="light"] article[class*="bg-[var(--surface)]"],
+:root[data-theme="light"] .panel,
+:root[data-theme="light"] .card,
+:root[data-theme="light"] .stat-tile {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .97), rgba(248, 246, 241, .95));
+  border-color: rgba(168, 127, 47, .22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 12px 28px -16px rgba(60, 45, 20, .28);
+  border-radius: 14px;
+}
+
+:root[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] .form-field {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(250, 248, 244, .96));
+  border-color: rgba(168, 127, 47, .28);
+  border-radius: 10px;
+}
+
+:root[data-theme="light"] input:focus,
+:root[data-theme="light"] select:focus,
+:root[data-theme="light"] textarea:focus,
+:root[data-theme="light"] .form-field:focus {
+  border-color: rgba(168, 127, 47, .7);
+  box-shadow: 0 0 0 3px rgba(168, 127, 47, .14);
+  outline: none;
+}
