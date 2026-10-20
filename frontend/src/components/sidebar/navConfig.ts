@@ -200,7 +200,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/calendar',     label: 'Economic Calendar', icon: Calendar, group: 'core',      plan: 'free',    featureKey: 'calendar', hub: 'analytics' },
   { path: '/ai-assistant', label: 'AI Assistant',   icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard' },
   { path: '/alerts',       label: 'Price Alerts',   icon: Bell, group: 'core',      plan: 'starter', featureKey: 'alerts'       },
-  { path: '/status',       label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status', hub: 'operations' },
+  { path: '/system-status', label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status', hub: 'operations' },
   { path: '/docs',         label: 'Documentation',  icon: BookOpen, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'account' },
 
   // ── Trading ───────────────────────────────────────────────────────────────

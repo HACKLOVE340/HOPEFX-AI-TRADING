@@ -47,6 +47,18 @@
     --z-support:         1200;
     --bg:            #0e1013;
     --surface:       #14171b;
+    --card-gradient:
+      radial-gradient(120% 90% at 0% 0%, rgba(201, 169, 106, .075), transparent 55%),
+      radial-gradient(90% 70% at 100% 100%, rgba(59, 130, 246, .04), transparent 60%),
+      linear-gradient(180deg, #1d2128 0%, #0d0f13 100%);
+    --card-edge:       rgba(201, 169, 106, .17);
+    --card-edge-hover: rgba(201, 169, 106, .34);
+    --card-shadow:
+      inset 0 1px 0 rgba(233, 201, 140, .22),
+      inset 0 0 0 1px rgba(0, 0, 0, .25),
+      0 18px 40px -16px rgba(0, 0, 0, .8),
+      0 0 0 1px rgba(0, 0, 0, .35);
+
     --raised:        #1a1e24;
     --border:        #23272e;
     --text:          #e9eaec;
@@ -290,6 +302,8 @@
   :root[data-theme="light"] {
     --bg:            #f4f2ee;
     --surface:       #ffffff;
+    --card-edge:       rgba(168, 127, 47, .22);
+    --card-edge-hover: rgba(168, 127, 47, .40);
     --raised:        #ffffff;
     --sunken:        #eceae5;
     --border:        #dcd8d0;
@@ -1387,19 +1401,6 @@ a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
    depth only; sizing and layout are untouched. Light theme keeps its flat
    surfaces. Inputs, buttons and selects are excluded so controls stay legible.
    ═══════════════════════════════════════════════════════════════════════════ */
-:root:not([data-theme="light"]) {
-  --card-gradient:
-    radial-gradient(120% 90% at 0% 0%, rgba(201, 169, 106, .075), transparent 55%),
-    radial-gradient(90% 70% at 100% 100%, rgba(59, 130, 246, .04), transparent 60%),
-    linear-gradient(180deg, #1d2128 0%, #0d0f13 100%);
-  --card-edge:       rgba(201, 169, 106, .17);
-  --card-edge-hover: rgba(201, 169, 106, .34);
-  --card-shadow:
-    inset 0 1px 0 rgba(233, 201, 140, .22),
-    inset 0 0 0 1px rgba(0, 0, 0, .25),
-    0 18px 40px -16px rgba(0, 0, 0, .8),
-    0 0 0 1px rgba(0, 0, 0, .35);
-}
 
 :root:not([data-theme="light"]) div[class*="bg-[var(--surface)]"]:not(input):not(select):not(textarea),
 :root:not([data-theme="light"]) section[class*="bg-[var(--surface)]"],

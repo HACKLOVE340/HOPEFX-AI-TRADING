@@ -38,14 +38,12 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/risk-calculator': 'Size a position from your stop and the risk you accept.',
 
   '/leaderboard': 'Who is performing, over what period, on what risk.',
-  '/feed': 'Signals and commentary from traders you follow.',
   '/signals': 'Live model signals with confidence, entry and bracket.',
   '/marketplace': 'Strategies and indicators published by other traders.',
   '/affiliate': 'Your referrals, conversions and commission.',
   '/teams': 'Shared books and desks you belong to.',
   '/chat': 'Talk to other traders in real time.',
   '/copy-trading': 'Mirror another trader, with your own sizing and limits.',
-  '/social': 'What other traders are posting, and what the desk is reacting to.',
 
   '/profile': 'Your public trader profile and what others can see.',
   '/wallet': 'Balance, deposits, withdrawals and payout history.',
@@ -69,7 +67,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/whitelabel': 'Tenant branding and per-tenant configuration.',
   '/master-control': 'Superadmin control plane.',
   '/reliability': 'SLOs, error budgets and incident history.',
-  '/status': 'Live component status, as customers see it.',
+  '/system-status': 'Live component status, as customers see it.',
   '/dashboard': 'Where the session starts: balance, open risk, and what moved while you were away.',
   '/trade': 'Place, size and close a position, with the risk it costs shown before you commit.',
   '/portfolio': 'Everything you are holding, what it is worth now, and what it has cost you.',
