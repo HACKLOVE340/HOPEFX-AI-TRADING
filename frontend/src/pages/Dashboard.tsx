@@ -44,13 +44,13 @@ import type { EquityPoint } from '../types';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const fmt = (n: number, d = 2) =>
+export const fmt = (n: number, d = 2) =>
   n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-const fmtUSD = (n: number) =>
+export const fmtUSD = (n: number) =>
   (n >= 0 ? '+' : '') + n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
-const fmtPct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+export const fmtPct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 
 /**
  * Statistical account fields are absent on a new account and before the first
@@ -61,7 +61,7 @@ const fmtPct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
  * `??` would be wrong here for the same reason: a fabricated zero Sharpe reads
  * as a real, terrible Sharpe.
  */
-const has = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n);
+export const has = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n);
 
 /**
  * Colour thresholds for the stat row, in the units the API actually sends.
@@ -82,7 +82,7 @@ const has = (n: number | undefined): n is number => typeof n === 'number' && Num
 export const WIN_RATE_GOOD_PCT = 55;   // 55% of closed trades profitable
 export const SHARPE_GOOD = 1.5;        // unitless ratio, sent as-is
 export const DRAWDOWN_WARN_PCT = 10;   // 10% peak-to-trough
-const orDash = (n: number | undefined, render: (v: number) => string) => (has(n) ? render(n) : '—');
+export const orDash = (n: number | undefined, render: (v: number) => string) => (has(n) ? render(n) : '—');
 
 // ─── Stat card ────────────────────────────────────────────────────────────────
 
@@ -114,7 +114,7 @@ interface StatCardProps {
  * explains it — the trades behind a win rate, the curve behind a drawdown.
  * Without `to` it stays an inert div rather than an empty tab stop. F187.
  */
-const StatCard: React.FC<StatCardProps> = ({
+export const StatCard: React.FC<StatCardProps> = ({
   label, value, sub, positive, highlight, tier, to, toHint,
 }) => {
   const tone = positive === true ? 'gain' : positive === false ? 'loss' : undefined;
@@ -195,7 +195,7 @@ const TickerItem: React.FC<{ sym: string }> = ({ sym }) => {
   );
 };
 
-const PriceTicker: React.FC = () => (
+export const PriceTicker: React.FC = () => (
   /* Outer div allows horizontal scroll on mobile without affecting the page */
   <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', marginBottom: 12 }}>
     <div style={{ ...s.ticker, minWidth: 'max-content' }}>
@@ -229,7 +229,7 @@ function toChartPoints(curve: EquityPoint[]): ChartPoint[] {
     }, []);
 }
 
-const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
+export const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const seriesRef    = useRef<ISeriesApi<'Area'> | null>(null);
@@ -306,7 +306,7 @@ const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
 
 // ─── Positions table with real-time P&L flash highlights ─────────────────────
 
-const PositionsTable: React.FC = () => {
+export const PositionsTable: React.FC = () => {
   const positions = useStore(selectPositions);
   const navigate  = useNavigate();
   const flashColors = useFlashMap(
@@ -389,7 +389,7 @@ const PositionsTable: React.FC = () => {
 
 // ─── Signals panel ────────────────────────────────────────────────────────────
 
-const SignalsPanel: React.FC = () => {
+export const SignalsPanel: React.FC = () => {
   const signals = useStore(selectSignals);
   const active  = signals.filter((sig) => sig.status === 'active').slice(0, 6);
 
@@ -470,7 +470,7 @@ interface AccuracyResponse {
   thresholds?:   Record<string, number>;
 }
 
-const MlAccuracyCard: React.FC = () => {
+export const MlAccuracyCard: React.FC = () => {
   const [data, setData]   = useState<AccuracyResponse | null>(null);
   const [mlErr, setMlErr] = useState<string | null>(null);
 
@@ -585,7 +585,7 @@ interface MarketRegime {
   description?: string;
 }
 
-const MarketRegimePanel: React.FC = () => {
+export const MarketRegimePanel: React.FC = () => {
   const [regime, setRegime] = useState<MarketRegime | null>(null);
   const [err, setErr]       = useState(false);
   // Whether the request has come back at all. Without it, a response that
@@ -648,7 +648,7 @@ const MarketRegimePanel: React.FC = () => {
 
 // ─── Risk snapshot panel ──────────────────────────────────────────────────────
 
-const RiskSnapshotPanel: React.FC = () => {
+export const RiskSnapshotPanel: React.FC = () => {
   const risk = useStore(selectRiskSnapshot);
   const micro = useStore(selectMicrostructure);
   const sentiment = useStore(selectSentiment);
@@ -722,7 +722,7 @@ const QUICK_LINKS: { icon: LucideIcon; label: string; path: string }[] = [
   { icon: Rewind,     label: 'Replay',       path: '/replay'       },
 ];
 
-const QuickNav: React.FC = () => (
+export const QuickNav: React.FC = () => (
   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
     {QUICK_LINKS.map(({ icon, label, path }) => (
       <Link
@@ -754,7 +754,7 @@ const QuickNav: React.FC = () => (
 
 // ─── WS status badge ──────────────────────────────────────────────────────────
 
-const WsBadge: React.FC = () => {
+export const WsBadge: React.FC = () => {
   const status = useStore(selectWsStatus);
   // F1-02 / S9-01: this badge said "Live", in glowing green, for as long as the
   // socket was open — including while the server's broadcast loop was stalled

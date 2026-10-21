@@ -68,6 +68,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/master-control': 'Superadmin control plane.',
   '/reliability': 'SLOs, error budgets and incident history.',
   '/system-status': 'Live component status, as customers see it.',
+  '/trading-terminal': 'Chart, ticket, order book and the working position in one workspace. Mode, feed age and risk headroom are shown first.',
   '/dashboard': 'Where the session starts: balance, open risk, and what moved while you were away.',
   '/trade': 'Place, size and close a position, with the risk it costs shown before you commit.',
   '/portfolio': 'Everything you are holding, what it is worth now, and what it has cost you.',

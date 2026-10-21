@@ -60,6 +60,7 @@ const DocsPage                = React.lazy(() => import('./pages/DocsPage'));
 
 // ── Core ──────────────────────────────────────────────────────────────────────
 const Dashboard        = React.lazy(() => import('./pages/Dashboard'));
+const TraderTerminal   = React.lazy(() => import('./pages/TraderTerminal'));
 const TradingTerminal  = React.lazy(() => import('./pages/Trading'));
 const Trade            = React.lazy(() => import('./pages/Trade'));
 const Portfolio        = React.lazy(() => import('./pages/Portfolio'));
@@ -570,6 +571,7 @@ const AppShell: React.FC = () => {
                 /observability, which is named for exactly that and was
                 rendering 395 characters. /home redirects so nothing breaks. */}
             <Route path="/dashboard"    element={wrap(gated('dashboard',    <Dashboard />))} />
+            <Route path="/trading-terminal" element={wrap(gated('trade', <TraderTerminal />))} />
             <Route path="/home"         element={<Navigate to="/dashboard" replace />} />
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
