@@ -315,7 +315,7 @@ export const ActionPanel: React.FC<{
           <button
             type="button"
             onClick={() => { setArmed(false); onConfirm?.(); }}
-            style={{ flex: '1 1 160px', minHeight: 44, borderRadius: 8, fontWeight: 700, cursor: 'pointer', border: '1px solid var(--accent-edge)', background: 'var(--accent)', color: 'var(--on-accent, #15110a)' }}
+            style={{ flex: '1 1 160px', minHeight: 44, borderRadius: 8, fontWeight: 700, cursor: 'pointer', border: '1px solid var(--accent-edge)', background: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
             Confirm
           </button>

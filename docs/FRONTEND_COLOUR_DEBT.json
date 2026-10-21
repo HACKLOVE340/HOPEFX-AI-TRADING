@@ -1,6 +1,6 @@
 {
  "_comment": "Hardcoded colour literals per file in frontend/src. This number may only fall. See scripts/frontend_colour_ratchet.py for why these literals keep three finished features dead, and for the rule that a file reaching zero must be DELETED from this list rather than left at 0 \u2014 an entry describing nothing is how a ratchet stops being one.",
- "_total": 1458,
+ "_total": 1456,
  "files": {
   "frontend/src/App.tsx": 3,
   "frontend/src/components/AdminGuard.tsx": 1,
@@ -42,7 +42,6 @@
   "frontend/src/components/ui/Panel.tsx": 1,
   "frontend/src/components/ui/PanelErrorBoundary.tsx": 1,
   "frontend/src/components/voice/VoiceTradingPanel.tsx": 4,
-  "frontend/src/components/workspace/primitives.tsx": 1,
   "frontend/src/features/chart-bot/components/GeopoliticalPanel.tsx": 18,
   "frontend/src/features/chart-bot/components/NuclearCandleChart.tsx": 4,
   "frontend/src/features/chart-bot/components/NuclearDashboard.tsx": 6,
@@ -105,7 +104,7 @@
   "frontend/src/pages/PricingPage.tsx": 10,
   "frontend/src/pages/Profile.tsx": 3,
   "frontend/src/pages/PropFirmTracker.tsx": 9,
-  "frontend/src/pages/Register.tsx": 7,
+  "frontend/src/pages/Register.tsx": 6,
   "frontend/src/pages/ReplayPage.tsx": 12,
   "frontend/src/pages/ResearchPage.tsx": 5,
   "frontend/src/pages/ResetPassword.tsx": 8,

@@ -178,6 +178,38 @@ def test_documentation_excerpts_are_labelled_as_possibly_stale():
         assert "may be out of date" in brief
 
 
+def test_shared_ml_rl_lifecycle_is_code_backed_and_retrievable_in_model_context():
+    from ai.assistant.knowledge import platform_brief
+
+    brief = platform_brief("Explain the shared ML RL OOF PPO dataset provenance and offline text lifecycle")
+    lower = brief.lower()
+
+    assert "technical source/provenance" in lower
+    assert "raw optimizer weights" in lower
+    assert "out-of-fold" in lower or "oof" in lower
+    assert "purged" in lower and "chronolog" in lower
+    assert "final oos" in lower and "evaluation-only" in lower
+    assert "candidate_requires_review" in lower and "not_serving" in lower
+    assert "docs/ai/shared_ml_rl_training.md" in lower
+    assert "code: ml/shared_learning.py" in lower
+    if "## documentation excerpts" in lower:
+        assert lower.index("shared ml/rl learning lifecycle") < lower.index("## documentation excerpts")
+
+
+def test_keyless_offline_text_explains_shared_ml_rl_lifecycle_without_a_model():
+    from ai.assistant.service import offline_text
+
+    reply = offline_text("What does offline text say about shared ML/RL OOF PPO provenance?")
+    lower = reply.lower()
+
+    assert "raw optimizer weights" in lower
+    assert "out-of-fold" in lower or "oof" in lower
+    assert "purged" in lower
+    assert "final oos" in lower and "evaluation-only" in lower
+    assert "candidate_requires_review" in lower and "not_serving" in lower
+    assert "technical source/provenance" in lower
+
+
 # ── the offline answer is grounded too ───────────────────────────────────────
 
 

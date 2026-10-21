@@ -31,6 +31,8 @@ import json
 import logging
 import os
 from datetime import timezone
+from typing import Literal
+from uuid import UUID
 
 UTC = timezone.utc
 
@@ -93,6 +95,13 @@ class ChatResponse(BaseModel):
     #: Read-only lookups the assistant made this turn, as the user, through the
     #: platform's own endpoints: [{tool, ok, data, error}]. The page renders them.
     tools: list[dict] = Field(default_factory=list)
+    #: Opaque durable output event to which explicit helpfulness feedback can link.
+    experience_event_id: str | None = None
+
+
+class ChatFeedbackRequest(BaseModel):
+    output_event_id: UUID
+    label: Literal["helpful", "needs_correction"]
 
 
 # ── per-session agent cache ───────────────────────────────────────────────────
@@ -208,6 +217,9 @@ async def ai_chat(
         if not routing.can_answer("reasoning"):
             status_now = routing.routing_status()
             offline_reply = _keyless_chat_reply(body.message)
+            experience_event_id = service.record_component_experience_output(
+                tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+            )
             try_remember_assistant_reply(
                 operator=user.sub,
                 session_id=session_key,
@@ -221,6 +233,7 @@ async def ai_chat(
                 grounded=True,
                 notice=status_now.get("detail") or routing.NO_MODEL_HELP,
                 images_seen=False if images else None,
+                experience_event_id=experience_event_id,
             )
 
         # Scope session key to the authenticated user so histories never bleed
@@ -251,6 +264,9 @@ async def ai_chat(
                 type(exc).__name__,
             )
             offline_reply = _keyless_chat_reply(body.message)
+            experience_event_id = service.record_component_experience_output(
+                tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+            )
             try_remember_assistant_reply(
                 operator=user.sub,
                 session_id=session_key,
@@ -268,6 +284,7 @@ async def ai_chat(
                     else "The AI model failed to answer; this is the platform's own reference."
                 ),
                 images_seen=False if images else None,
+                experience_event_id=experience_event_id,
             )
 
         try_remember_assistant_reply(
@@ -275,6 +292,19 @@ async def ai_chat(
             session_id=session_key,
             text=reply.text,
             source="api.chat:model",
+        )
+        experience_event_id = (
+            service.record_component_experience_output(
+                tenant_id=user.sub,
+                text=reply.text,
+                mode=reply.mode,
+                provider=reply.provider,
+                model=reply.model,
+                tools=reply.tools,
+                images_attached=bool(images),
+            )
+            if reply.mode != "partial"
+            else None
         )
         return ChatResponse(
             response=reply.text,
@@ -286,12 +316,42 @@ async def ai_chat(
             notice=reply.notice,
             images_seen=reply.images_seen,
             tools=list(reply.tools),
+            experience_event_id=experience_event_id,
         )
     finally:
         # Only the authenticated caller's current session: another tab may
         # still be mid-turn. The unscoped memory entries belong to other
         # lifecycles and are not part of this endpoint's cleanup.
         tiers.end_turn(user.sub, session_id=session_key)
+
+
+@router.post("/feedback", summary="Attach explicit feedback to one assistant answer")
+async def ai_chat_feedback(
+    body: ChatFeedbackRequest,
+    user: TokenPayload = Depends(get_current_user),
+):
+    """Store a bounded label against this user's exact assistant output event."""
+    from ai.assistant.service import record_component_experience_feedback
+    from ai.learning.experience_store import ExperienceValidationError
+
+    try:
+        event_id = record_component_experience_feedback(
+            tenant_id=user.sub,
+            output_event_id=str(body.output_event_id),
+            label=body.label,
+        )
+    except ExperienceValidationError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assistant answer was not found in this account.",
+        ) from None
+    except Exception as exc:
+        logger.warning("assistant feedback was not recorded (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Assistant feedback is temporarily unavailable.",
+        ) from None
+    return {"recorded": True, "feedback_event_id": event_id}
 
 
 @router.post("/stream", summary="Stream a message from the AI assistant")
@@ -344,6 +404,9 @@ async def ai_chat_stream(
             if not routing.can_answer("reasoning"):
                 status_now = routing.routing_status()
                 offline_reply = _keyless_chat_reply(body.message)
+                experience_event_id = service.record_component_experience_output(
+                    tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                )
                 try_remember_assistant_reply(
                     operator=user.sub,
                     session_id=session_key,
@@ -361,6 +424,7 @@ async def ai_chat_stream(
                         "notice": status_now.get("detail") or routing.NO_MODEL_HELP,
                         "images_seen": False if images else None,
                         "tools": [],
+                        "experience_event_id": experience_event_id,
                     }
                 )
                 return
@@ -433,6 +497,9 @@ async def ai_chat_stream(
                     return
 
                 offline_reply = _keyless_chat_reply(body.message)
+                experience_event_id = service.record_component_experience_output(
+                    tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                )
                 try_remember_assistant_reply(
                     operator=user.sub,
                     session_id=session_key,
@@ -454,6 +521,7 @@ async def ai_chat_stream(
                         ),
                         "images_seen": False if images else None,
                         "tools": [],
+                        "experience_event_id": experience_event_id,
                     }
                 )
                 return
@@ -469,6 +537,17 @@ async def ai_chat_stream(
                     text=reply.text,
                     source="api.chat:stream:model" if reply.mode == "model" else "api.chat:stream:offline",
                 )
+                experience_event_id = service.record_component_experience_output(
+                    tenant_id=user.sub,
+                    text=reply.text,
+                    mode=reply.mode,
+                    provider=reply.provider,
+                    model=reply.model,
+                    tools=reply.tools,
+                    images_attached=bool(images),
+                )
+            else:
+                experience_event_id = None
 
             yield encode(
                 {
@@ -482,6 +561,7 @@ async def ai_chat_stream(
                     "notice": reply.notice,
                     "images_seen": reply.images_seen,
                     "tools": list(reply.tools),
+                    "experience_event_id": experience_event_id,
                 }
             )
         finally:

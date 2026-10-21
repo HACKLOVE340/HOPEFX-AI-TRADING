@@ -18,8 +18,9 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from itertools import pairwise
 from pathlib import Path
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Sequence
 
 import joblib
 import numpy as np
@@ -129,11 +130,7 @@ class SharedLearningBundle:
         else:
             if include_oof_context:
                 context = next(
-                    (
-                        item
-                        for item in self.oof_predictions
-                        if item.decision_timestamp == self.plan.final_oos_start
-                    ),
+                    (item for item in self.oof_predictions if item.decision_timestamp == self.plan.final_oos_start),
                     None,
                 )
                 if context is not None:
@@ -175,8 +172,7 @@ class SharedLearningBundle:
         for position, timestamp in enumerate(self.plan.timestamps):
             sample_id = _sample_id(self.source_data_sha256, timestamp)
             values = {
-                name: float(value)
-                for name, value in zip(feature_names, self.X.iloc[position].to_numpy(), strict=True)
+                name: float(value) for name, value in zip(feature_names, self.X.iloc[position].to_numpy(), strict=True)
             }
             events.append(
                 {
@@ -233,12 +229,8 @@ class SharedLearningBundle:
                         "probability": item.probability,
                         "normalized_entropy": item.uncertainty,
                         "training_end": _iso(item.training_end),
-                        "decision_timestamp": _iso(item.decision_timestamp)
-                        if item.decision_timestamp
-                        else None,
-                        "reward_end_timestamp": _iso(item.reward_end_timestamp)
-                        if item.reward_end_timestamp
-                        else None,
+                        "decision_timestamp": _iso(item.decision_timestamp) if item.decision_timestamp else None,
+                        "reward_end_timestamp": _iso(item.reward_end_timestamp) if item.reward_end_timestamp else None,
                     },
                 }
             )
@@ -307,7 +299,7 @@ def build_walk_forward_plan(
     if not utc_times or any(item is None for item in utc_times):
         raise ValueError("timestamps must be non-empty and timezone-aware")
     times = tuple(item for item in utc_times if item is not None)
-    if any(right <= left for left, right in zip(times[:-1], times[1:], strict=True)):
+    if any(right <= left for left, right in pairwise(times)):
         raise ValueError("timestamps must be strictly increasing and unique")
     n_rows = len(times)
     holdout_start = int(n_rows * (1.0 - final_oos_fraction))
@@ -335,9 +327,7 @@ def build_walk_forward_plan(
         test_end_index = int(block[-1])
         first_test_time = times[test_start_index]
         candidates = range(0, test_start_index)
-        train = tuple(
-            i for i in candidates if maturities[i] is not None and maturities[i] < first_test_time
-        )
+        train = tuple(i for i in candidates if maturities[i] is not None and maturities[i] < first_test_time)
         purged = tuple(i for i in candidates if i not in set(train))
         if len(train) < 2:
             raise ValueError(f"fold {fold_number} has fewer than two mature training rows")
@@ -353,9 +343,7 @@ def build_walk_forward_plan(
         )
 
     final_start = times[holdout_start]
-    final_train = tuple(
-        i for i in range(holdout_start) if maturities[i] is not None and maturities[i] < final_start
-    )
+    final_train = tuple(i for i in range(holdout_start) if maturities[i] is not None and maturities[i] < final_start)
     if len(final_train) < 2:
         raise ValueError("final holdout leaves fewer than two mature training rows")
     policy = {
@@ -408,10 +396,7 @@ def _predict_probability(model: Any, X: pd.DataFrame) -> np.ndarray:
     classes = list(getattr(model, "classes_", [0, 1]))
     if values.ndim != 2 or values.shape[0] != len(X):
         raise ValueError("estimator returned an invalid probability matrix")
-    if 1 not in classes:
-        probability = np.zeros(len(X), dtype=float)
-    else:
-        probability = values[:, classes.index(1)]
+    probability = np.zeros(len(X), dtype=float) if 1 not in classes else values[:, classes.index(1)]
     if not np.isfinite(probability).all() or np.any((probability < 0.0) | (probability > 1.0)):
         raise ValueError("estimator returned probabilities outside [0, 1]")
     return probability
@@ -582,9 +567,7 @@ def build_shared_learning_bundle(
 
     decisions = _optional_timestamps(decision_at, 1)
     reward_ends = _optional_timestamps(reward_end_at, 2)
-    for _, (sample_time, decision_time, reward_time) in enumerate(
-        zip(times, decisions, reward_ends, strict=True)
-    ):
+    for _, (sample_time, decision_time, reward_time) in enumerate(zip(times, decisions, reward_ends, strict=True)):
         if decision_time is not None and decision_time <= sample_time:
             raise ValueError("RL decision timestamp must follow its source prediction timestamp")
         if reward_time is not None and decision_time is not None and reward_time <= decision_time:
@@ -661,9 +644,7 @@ def build_shared_learning_bundle(
     joblib.dump(final_model, final_path)
     final_sha256 = hashlib.sha256(final_path.read_bytes()).hexdigest()
     final_train_end = max(
-        plan.label_end_at[index]
-        for index in final_train_indices
-        if plan.label_end_at[index] is not None
+        plan.label_end_at[index] for index in final_train_indices if plan.label_end_at[index] is not None
     )
     final_manifest = {
         "train_rows": len(final_train_indices),

@@ -524,7 +524,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   btn: {
     background: 'var(--accent)',
-    color: 'var(--on-accent, #15110a)', border: 'none', borderRadius: 8, padding: '14px',
+    color: 'var(--accent-ink)', border: 'none', borderRadius: 8, padding: '14px',
     fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', marginTop: 4,
     minHeight: 48, width: '100%',
     transition: 'opacity 0.15s',

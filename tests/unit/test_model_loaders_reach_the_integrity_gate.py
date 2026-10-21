@@ -271,9 +271,19 @@ def test_inference_engine_calibrator_refuses_a_corrupted_artifact(tmp_path: Path
 # ── ml/live_inference.py ──────────────────────────────────────────────────────
 
 
-def test_live_inference_load_refuses_a_corrupted_artifact(tmp_path: Path):
+def test_live_inference_load_refuses_a_corrupted_artifact(tmp_path: Path, monkeypatch):
+    from ml import live_inference, model_registry
     from ml.live_inference import AdvancedModelPredictor
 
+    class _UnregisteredLocalRegistry:
+        def _load(self):
+            return {"versions": {}}
+
+        def active_version(self):
+            return None
+
+    monkeypatch.setattr(model_registry, "get_registry", lambda: _UnregisteredLocalRegistry())
+    monkeypatch.setattr(live_inference, "_registry_required", lambda: False)
     path = _artifact(tmp_path, "advanced_oos.pkl", {"kind": "pipeline"})
 
     ok = AdvancedModelPredictor(model_path=path)

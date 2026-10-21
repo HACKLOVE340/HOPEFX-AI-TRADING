@@ -101,6 +101,7 @@ def _fake_training(monkeypatch, rl, calls):
         assert env._signal_role == "oof"
         assert env.observation_space.shape == (38,)
         calls["fit_role"] = env._signal_role
+        calls["fit_timesteps"] = timesteps
         observation, _ = env.reset()
         done = False
         while not done:
@@ -133,7 +134,7 @@ def test_candidate_trains_from_durable_oof_and_evaluates_final_oos_once(monkeypa
             candidate_root=tmp_path / "candidates",
         )
 
-        assert calls == {"fit_role": "oof", "evaluation_role": "final_oos"}
+        assert calls == {"fit_role": "oof", "fit_timesteps": 25, "evaluation_role": "final_oos"}
         assert result.promotion_state == "candidate_requires_review"
         assert result.oof_signal_count > 10
         assert result.oos_signal_count > 10
@@ -152,6 +153,9 @@ def test_candidate_trains_from_durable_oof_and_evaluates_final_oos_once(monkeypa
         assert candidate_record["source_manifest_id"] == bundle.manifest_id
         assert candidate_record["manifest"]["promotion_state"] == "candidate_requires_review"
         assert candidate_record["manifest"]["serving_state"] == "not_serving"
+        assert candidate_record["manifest"]["symbol"] == bundle.symbol
+        assert candidate_record["manifest"]["timeframe"] == bundle.timeframe
+        assert candidate_record["manifest"]["training"]["timesteps"] == 25
         assert candidate_record["manifest"]["evaluation"]["evaluation_passes"] == 1
 
         transitions = store.list_events(dataset_id=bundle.manifest_id, event_type="rl_transition")

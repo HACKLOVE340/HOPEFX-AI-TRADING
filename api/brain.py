@@ -220,6 +220,7 @@ class ChatResponse(BaseModel):
     images_seen: bool | None = None
     #: Read-only lookups made this turn, as the user: [{tool, ok, data, error}].
     tools: list[dict] = Field(default_factory=list)
+    experience_event_id: str | None = None
 
 
 # ── Strategy-generation gate (§A23) ───────────────────────────────────────────
@@ -773,6 +774,9 @@ async def chat(
     backend, _api_key = _detect_llm_backend()
     if not backend and not routing.can_answer("reasoning"):
         offline_reply = _keyless_chat_reply(req.message)
+        experience_event_id = service.record_component_experience_output(
+            tenant_id=key[0], text=offline_reply, mode="offline", images_attached=bool(images)
+        )
         try_remember_assistant_reply(
             operator=key[0],
             session_id=memory_session,
@@ -786,6 +790,7 @@ async def chat(
             grounded=True,
             notice=routing.routing_status().get("detail") or routing.NO_MODEL_HELP,
             images_seen=False if images else None,
+            experience_event_id=experience_event_id,
         )
 
     try:
@@ -804,6 +809,19 @@ async def chat(
                 service.converse(convo.agent, req.message, images, caller=from_request(request, key[0])),
                 timeout=service.chat_timeout_s(),
             )
+        experience_event_id = (
+            service.record_component_experience_output(
+                tenant_id=key[0],
+                text=reply.text,
+                mode=reply.mode,
+                provider=reply.provider,
+                model=reply.model,
+                tools=reply.tools,
+                images_attached=bool(images),
+            )
+            if reply.mode != "partial"
+            else None
+        )
         try_remember_assistant_reply(
             operator=key[0],
             session_id=memory_session,
@@ -820,12 +838,16 @@ async def chat(
             grounded=reply.grounded,
             notice=reply.notice,
             images_seen=reply.images_seen,
+            experience_event_id=experience_event_id,
         )
     except Exception as exc:
         # LLM backend errored (bad key, timeout, rate limit). Degrade to the
         # offline assistant so the user still gets a useful response.
         logger.warning("Chat agent error: %s — falling back to offline assistant", exc, exc_info=True)
         offline_reply = _keyless_chat_reply(req.message)
+        experience_event_id = service.record_component_experience_output(
+            tenant_id=key[0], text=offline_reply, mode="offline", images_attached=bool(images)
+        )
         try_remember_assistant_reply(
             operator=key[0],
             session_id=memory_session,
@@ -839,6 +861,7 @@ async def chat(
             grounded=True,
             notice="The AI model failed to answer; this is the platform's own reference.",
             images_seen=False if images else None,
+            experience_event_id=experience_event_id,
         )
 
 

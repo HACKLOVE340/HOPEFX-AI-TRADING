@@ -22,6 +22,10 @@ _SENSITIVE_KEY = re.compile(
     r"(?:secret|password|authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|credential|private[_-]?key)",
     re.IGNORECASE,
 )
+_MAX_TENANT_ID_LENGTH = 128
+_MAX_EVENT_ID_LENGTH = 36
+_MAX_IDEMPOTENCY_KEY_LENGTH = 255
+_MAX_EVENT_QUERY_LIMIT = 20_000
 _MAX_PAYLOAD_BYTES = 1_000_000
 _MAX_BATCH_EVENTS = 20_000
 
@@ -161,8 +165,8 @@ class DurableExperienceStore:
             raise ValueError("session_factory is required")
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise ValueError("tenant_id is required")
-        if len(tenant_id) > 128:
-            raise ValueError("tenant_id exceeds 128 characters")
+        if len(tenant_id) > _MAX_TENANT_ID_LENGTH:
+            raise ValueError(f"tenant_id exceeds {_MAX_TENANT_ID_LENGTH} characters")
         self._session_factory = session_factory
         self.tenant_id = tenant_id.strip()
 
@@ -309,21 +313,49 @@ class DurableExperienceStore:
     ) -> list[StoredExperienceEvent]:
         from database.models import LearningExperienceEvent
 
-        if not 1 <= limit <= 20_000:
-            raise ValueError("limit must be between 1 and 20000")
+        if not 1 <= limit <= _MAX_EVENT_QUERY_LIMIT:
+            raise ValueError(f"limit must be between 1 and {_MAX_EVENT_QUERY_LIMIT}")
         with self._session_factory() as session:
             self._set_database_tenant(session)
-            query = session.query(LearningExperienceEvent).filter(
-                LearningExperienceEvent.tenant_id == self.tenant_id
-            )
+            query = session.query(LearningExperienceEvent).filter(LearningExperienceEvent.tenant_id == self.tenant_id)
             if decision_id is not None:
                 query = query.filter(LearningExperienceEvent.decision_id == decision_id)
             if dataset_id is not None:
                 query = query.filter(LearningExperienceEvent.dataset_id == dataset_id)
             if event_type is not None:
                 query = query.filter(LearningExperienceEvent.event_type == event_type)
-            rows = query.order_by(LearningExperienceEvent.occurred_at, LearningExperienceEvent.event_id).limit(limit).all()
+            rows = (
+                query.order_by(LearningExperienceEvent.occurred_at, LearningExperienceEvent.event_id).limit(limit).all()
+            )
             return [self._from_row(row) for row in rows]
+
+    def get_event(self, event_id: str) -> StoredExperienceEvent | None:
+        """Read one event by ID inside this store's mandatory tenant boundary."""
+        from database.models import LearningExperienceEvent
+
+        if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > _MAX_EVENT_ID_LENGTH:
+            return None
+        with self._session_factory() as session:
+            self._set_database_tenant(session)
+            row = (
+                session.query(LearningExperienceEvent)
+                .filter(
+                    LearningExperienceEvent.tenant_id == self.tenant_id,
+                    LearningExperienceEvent.event_id == event_id,
+                )
+                .one_or_none()
+            )
+            return self._from_row(row) if row is not None else None
+
+    def get_event_by_idempotency_key(self, idempotency_key: str) -> StoredExperienceEvent | None:
+        """Read one event by idempotency key within this store's tenant boundary."""
+        if (
+            not isinstance(idempotency_key, str)
+            or not idempotency_key.strip()
+            or len(idempotency_key) > _MAX_IDEMPOTENCY_KEY_LENGTH
+        ):
+            return None
+        return self._event_by_key(idempotency_key)
 
     def get_manifest(self, manifest_id: str) -> dict[str, Any] | None:
         from database.models import TrainingDatasetManifest
@@ -435,8 +467,14 @@ class DurableExperienceStore:
         if not isinstance(event_type, str) or not _EVENT_TYPE.fullmatch(event_type):
             raise ExperienceValidationError("invalid event_type")
         idempotency_key = raw.get("idempotency_key")
-        if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 255:
-            raise ExperienceValidationError("idempotency_key must be non-empty and at most 255 characters")
+        if (
+            not isinstance(idempotency_key, str)
+            or not idempotency_key.strip()
+            or len(idempotency_key) > _MAX_IDEMPOTENCY_KEY_LENGTH
+        ):
+            raise ExperienceValidationError(
+                f"idempotency_key must be non-empty and at most {_MAX_IDEMPOTENCY_KEY_LENGTH} characters"
+            )
         occurred_at = _datetime(raw.get("occurred_at"), required=True)
         available_at = _datetime(raw.get("available_at"), required=False)
         if available_at is not None and occurred_at is not None and available_at < occurred_at:
@@ -607,13 +645,23 @@ class DurableExperienceStore:
 
     @staticmethod
     def _from_row(row: Any) -> StoredExperienceEvent:
+        def as_utc(value: datetime | None) -> datetime | None:
+            if value is None:
+                return None
+            # PostgreSQL preserves timestamptz awareness; SQLite drops the
+            # offset for DateTime(timezone=True). Stored naive SQLite values
+            # are known UTC because append validation normalizes before insert.
+            if value.tzinfo is None or value.utcoffset() is None:
+                return value.replace(tzinfo=timezone.utc)
+            return value.astimezone(timezone.utc)
+
         return StoredExperienceEvent(
             event_id=row.event_id,
             tenant_id=row.tenant_id,
             idempotency_key=row.idempotency_key,
             event_type=row.event_type,
-            occurred_at=row.occurred_at,
-            available_at=row.available_at,
+            occurred_at=as_utc(row.occurred_at),
+            available_at=as_utc(row.available_at),
             decision_id=row.decision_id,
             parent_event_id=row.parent_event_id,
             dataset_id=row.dataset_id,

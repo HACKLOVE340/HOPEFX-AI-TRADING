@@ -28,11 +28,15 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
+import json
 import logging
 import os
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
+from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
@@ -316,6 +320,22 @@ def offline_text(message: str) -> str:
     from ai.assistant.knowledge import facts_matching, pages_matching
 
     facts = facts_matching(message, limit=1)
+    # The shared-learning lifecycle is a technical, code-backed fact rather
+    # than a user guide excerpt. Keep it together and omit unrelated page
+    # suggestions when the question is about OOF/RL/PPO/provenance or this
+    # keyless path, so the no-model answer stays concise and useful.
+    lifecycle = next(
+        (
+            fact
+            for fact in facts_matching(message, limit=8)
+            if fact.heading == "Shared ML/RL learning lifecycle (code-backed)"
+        ),
+        None,
+    )
+    if lifecycle is not None:
+        body = _CODE_REF.sub("", lifecycle.body).strip()
+        return f"**{lifecycle.heading}.** {body}"
+
     pages = pages_matching(message, limit=4)
     parts: list[str] = []
     if facts:
@@ -350,6 +370,186 @@ def offline_reply(message: str, *, detail: str | None = None, images_seen: bool 
     )
 
 
+def _assistant_knowledge_sha256() -> str:
+    """Fingerprint the checked-in assistant reference without hashing user input."""
+    from ai.assistant import knowledge
+
+    docs = []
+    for relative in knowledge.DOC_SOURCES:
+        path = knowledge._ROOT / relative
+        try:
+            docs.append((relative, hashlib.sha256(path.read_bytes()).hexdigest()))
+        except OSError:
+            docs.append((relative, "missing"))
+    material = {
+        "rules": knowledge.RULES,
+        "facts": [
+            {"source": item.source, "heading": item.heading, "body": item.body} for item in knowledge.curated_facts()
+        ],
+        "pages": knowledge.page_catalogue(),
+        "docs": docs,
+        "prompt_contract": "hopefx.assistant.chat.prompt.v1",
+    }
+    encoded = json.dumps(material, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def record_component_experience_output(
+    *,
+    tenant_id: str,
+    text: str,
+    mode: str,
+    provider: str | None = None,
+    model: str | None = None,
+    tools: tuple[dict[str, Any], ...] | list[dict[str, Any]] = (),
+    images_attached: bool = False,
+    request_id: str | None = None,
+    store: Any = None,
+) -> str | None:
+    """Persist only assistant provenance, safe summary fields, and transient hashes.
+
+    Raw messages, prompts, image data, tool results, and answer text are never
+    persisted. The answer digest is one-way provenance; user feedback is recorded
+    separately and must explicitly label this exact output event.
+    """
+    if os.getenv("AI_EXPERIENCE_RECORDING_ENABLED", "true").strip().lower() in {"0", "false", "no", "off"}:
+        return None
+    if not isinstance(tenant_id, str) or not tenant_id.strip() or not isinstance(text, str):
+        return None
+
+    try:
+        from ai.learning.component_experience import (
+            ComponentExperienceBridge,
+            ComponentKind,
+            sha256_transient_content,
+        )
+        from ai.learning.experience_store import DurableExperienceStore
+
+        if store is None:
+            from database.connection import SessionLocal
+
+            store = DurableExperienceStore(SessionLocal, tenant_id=tenant_id)
+        elif not isinstance(store, DurableExperienceStore):
+            raise TypeError("store must be a DurableExperienceStore")
+        elif store.tenant_id != tenant_id:
+            raise ValueError("assistant experience store tenant mismatch")
+
+        now = datetime.now(timezone.utc)
+        turn_id = str(uuid4())
+        if request_id:
+            # Callers may supply a server-generated UUID to make a retried turn
+            # idempotent; invalid client strings are never admitted as IDs.
+            from contextlib import suppress
+            from uuid import UUID
+
+            with suppress(ValueError, TypeError, AttributeError):
+                turn_id = str(UUID(str(request_id)))
+        reference_hash = _assistant_knowledge_sha256()
+        prompt_template_hash = hashlib.sha256(
+            ("hopefx.assistant.chat.prompt.v1:" + reference_hash).encode("utf-8")
+        ).hexdigest()
+        safe_mode = mode if mode in {"offline", "model"} else "model"
+        engine_identity = f"{provider or 'unknown'}:{model or 'unknown'}"
+        engine_hash = hashlib.sha256(engine_identity.encode("utf-8")).hexdigest()
+        core = {
+            "tenant_id": tenant_id,
+            "manifest_schema_version": "hopefx.assistant_context.v1",
+            "source": "ai.assistant.knowledge",
+            "knowledge_sha256": reference_hash,
+            "prompt_template_sha256": prompt_template_hash,
+            "mode": safe_mode,
+            "engine_identity_sha256": engine_hash,
+        }
+        manifest_id = hashlib.sha256(
+            json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        manifest = {**core, "manifest_id": manifest_id}
+        store.register_manifest(manifest, manifest_type="assistant_context")
+
+        turn = store.append(
+            event_type="assistant_turn",
+            idempotency_key=f"assistant-turn:v1:{turn_id}",
+            occurred_at=now,
+            available_at=now,
+            decision_id=turn_id,
+            dataset_id=manifest_id,
+            payload={
+                "record_type": "assistant_turn",
+                "record_schema_version": "assistant_turn.v1",
+                "mode": safe_mode,
+                "provider": provider or "unreported",
+                "model": model or "unreported",
+                "images_attached": bool(images_attached),
+                "tool_count": len(tools),
+                "knowledge_sha256": reference_hash,
+                "engine_identity_sha256": engine_hash,
+                "raw_content_persisted": False,
+            },
+        )
+        kind = (
+            ComponentKind.ASSISTANT_OFFLINE
+            if safe_mode == "offline"
+            else ComponentKind.AGENT
+            if tools
+            else ComponentKind.LLM
+        )
+        output = ComponentExperienceBridge(store).record_output(
+            component_kind=kind,
+            component_name="hopefx.assistant.chat",
+            component_version="chat.v1",
+            schema_version="assistant_output.v1",
+            model_version=f"gateway-{engine_hash[:16]}",
+            prompt_template_sha256=prompt_template_hash,
+            occurred_at=now,
+            available_at=now,
+            input_manifest_id=manifest_id,
+            input_event_id=turn.event_id,
+            decision_id=turn_id,
+            structured_output={"status": "answered", "availability": safe_mode},
+            output_sha256=sha256_transient_content(text),
+        )
+        return output.event_id
+    except Exception as exc:
+        # Persistence is an additive learning path. It must not take a useful
+        # answer offline; the explicit warning prevents a failed write looking
+        # like a successful contribution.
+        logger.warning("assistant experience event was not recorded (%s)", type(exc).__name__)
+        return None
+
+
+def record_component_experience_feedback(
+    *,
+    tenant_id: str,
+    output_event_id: str,
+    label: str,
+    store: Any = None,
+) -> str:
+    """Attach explicit user feedback to one assistant output in this tenant."""
+    from ai.learning.component_experience import ComponentExperienceBridge, ComponentKind
+    from ai.learning.experience_store import DurableExperienceStore, ExperienceValidationError
+
+    if store is None:
+        from database.connection import SessionLocal
+
+        store = DurableExperienceStore(SessionLocal, tenant_id=tenant_id)
+    elif not isinstance(store, DurableExperienceStore) or store.tenant_id != tenant_id:
+        raise ExperienceValidationError("feedback store tenant mismatch")
+    bridge = ComponentExperienceBridge(store)
+    output = bridge.get_output_event(output_event_id)
+    if output is None or output.payload.get("component_kind") not in {
+        ComponentKind.LLM.value,
+        ComponentKind.AGENT.value,
+        ComponentKind.ASSISTANT_OFFLINE.value,
+    }:
+        raise ExperienceValidationError("assistant output event is absent or not feedback-eligible")
+    result = bridge.record_feedback(
+        output_event_id=output_event_id,
+        label=label,
+        occurred_at=datetime.now(timezone.utc),
+    )
+    return result.event_id
+
+
 __all__ = [
     "MAX_IMAGES",
     "AssistantReply",
@@ -358,4 +558,6 @@ __all__ = [
     "offline_reply",
     "offline_text",
     "parse_images",
+    "record_component_experience_feedback",
+    "record_component_experience_output",
 ]

@@ -1704,6 +1704,7 @@ export interface AIChatStreamEvent {
   notice?: string | null;
   images_seen?: boolean | null;
   tools?: unknown[];
+  experience_event_id?: string | null;
   message?: string;
   partial?: boolean;
 }
@@ -1842,6 +1843,9 @@ export const aiAssistantApi = {
   notices:      () => api.get('/chat/notices'),
   /** Mark proactive notices seen — for this user only. */
   noticesSeen:  (ids: string[]) => api.post('/chat/notices/seen', { ids }),
+  /** Attach a bounded helpfulness label to one exact durable assistant output. */
+  feedback:      (outputEventId: string, label: 'helpful' | 'needs_correction') =>
+                    api.post('/chat/feedback', { output_event_id: outputEventId, label }),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────

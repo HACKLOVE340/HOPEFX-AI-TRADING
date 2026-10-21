@@ -775,6 +775,21 @@ evidence = "tests/unit/test_leakage_safe_evaluation.py::test_contamination_defec
 injected = "Inject overlapping row identities/timestamps, a missing purge gap, a future_return feature, insufficient or overconfident calibration evidence, a quarantined candidate, and a candidate that does not beat the champion. Each case refuses; the positive synthetic fixture records a byte hash and always returns promotion_decision=not_promoted."
 
 [[gate]]
+id = "shared_rl_candidate_activation_and_live_signal"
+kind = "runtime_guard"
+runs = "api/ml_ops.py:approve_shared_rl_candidate; api/ml_ops.py:predict_shared_rl_candidate; api/ml_ops.py:revoke_shared_rl_candidate; ml/shared_candidate_serving.py:validate_signal; ml/shared_candidate_serving.py:build_live_observation"
+evidence = "tests/unit/test_shared_candidate_serving.py::test_approval_refuses_role_2fa_and_tampered_artifact; tests/unit/test_shared_candidate_serving.py::test_signal_rejects_missing_causal_freshness_and_mismatched_identity; tests/unit/test_shared_candidate_serving.py::test_observation_rejects_nonfinite_or_wrong_dimension_features; tests/unit/test_shared_candidate_serving_api.py::test_live_candidate_state_and_suggestion_share_durable_decision_lineage"
+injected = "Attempt approval without superadmin identity or literal verified 2FA, tamper with the model artifact, send a stale/future/non-causal or mismatched-source ML signal, and supply a non-finite or wrong-dimension feature vector; each refuses. The positive API path persists the exact state and PPO suggestion under one already-persisted tenant decision; prediction remains a suggestion and does not submit an order."
+note = "Activation is separate from broker authorization. Only reviewed candidates can serve; revocation is durable and immutable."
+
+[[gate]]
+id = "assistant_shared_experience_privacy_and_feedback"
+kind = "runtime_guard"
+runs = "ai/assistant/service.py:record_component_experience_output; ai/assistant/service.py:record_component_experience_feedback; ai/learning/component_experience.py:record_output; ai/learning/component_experience.py:record_feedback"
+evidence = "tests/unit/test_component_experience.py::test_raw_text_secrets_and_unknown_content_keys_never_enter_persistence; tests/unit/test_component_experience.py::test_feedback_links_to_exact_output_and_projection_requires_explicit_label_and_cutoff; tests/unit/test_component_experience.py::test_canonical_replay_and_tenant_isolation; tests/unit/test_component_experience.py::test_assistant_output_is_provenance_linked_without_persisting_chat_content"
+injected = "Provide raw prompts/responses, secret-like values, unknown free-text keys and cross-tenant event IDs; none may persist or receive a label. Unlabeled or not-yet-available feedback is excluded from training projections. Persist only hashes, bounded metadata and explicit user labels linked to the exact assistant output."
+
+[[gate]]
 id = "ai_hub_superadmin_only_server"
 kind = "runtime_guard"
 runs = "api/ai_core.py:_hub_operator; api/ai_core.py:ai_core_app_surface; api/ai_core.py:ai_core_telemetry"

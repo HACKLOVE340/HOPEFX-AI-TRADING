@@ -69,6 +69,7 @@ class Script:
 
 @pytest.fixture
 def app(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("SECURITY_JWT_SECRET", _SECRET)
     monkeypatch.setenv("AI_QUOTA_ENABLED", "false")
     from ai.assistant import routing

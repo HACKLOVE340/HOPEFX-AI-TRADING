@@ -281,9 +281,7 @@ class ForexTradingEnv(_GymEnvBase):
 
             signal_times = sorted(_shared_timestamp(key, "decision timestamp") for key in normalized_signals)
             first_signal_time, last_signal_time = signal_times[0], signal_times[-1]
-            context_keys = [
-                key for key, signal in normalized_signals.items() if signal.get("role") == "oof_context"
-            ]
+            context_keys = [key for key, signal in normalized_signals.items() if signal.get("role") == "oof_context"]
             if signal_role == "final_oos" and len(context_keys) > 1:
                 raise ValueError("final OOS evaluation accepts at most one OOF context signal")
             consumed_keys: set[str] = set()
@@ -489,9 +487,7 @@ class ForexTradingEnv(_GymEnvBase):
         if self._experience_store is not None and not sample_id:
             raise ValueError("durable RL transitions require a source sample_id")
         source_role = signal.get("source_role", signal["_role"])
-        prediction_key = (
-            f"prediction:{self._dataset_id}:{source_role}:{sample_id}:{signal.get('fold_id') or 0}"
-        )
+        prediction_key = f"prediction:{self._dataset_id}:{source_role}:{sample_id}:{signal.get('fold_id') or 0}"
         parent_event_id = None
         if self._experience_store is not None:
             parent_event_id = self._experience_store.event_id_for(
@@ -962,9 +958,7 @@ class RLAgentTrainer:
         stored_events = experience_store.list_events(dataset_id=dataset_id, event_type="ml_prediction", limit=20_000)
         persisted_keys = {event.idempotency_key for event in stored_events}
         expected_keys = {
-            event["idempotency_key"]
-            for event in bundle.to_learning_events()
-            if event["event_type"] == "ml_prediction"
+            event["idempotency_key"] for event in bundle.to_learning_events() if event["event_type"] == "ml_prediction"
         }
         if not expected_keys or not expected_keys.issubset(persisted_keys):
             raise ValueError("durable source ML prediction events are incomplete")

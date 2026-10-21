@@ -784,7 +784,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F218 · Model tables that exist only via `create_all()` and have no migration
 
 - **Priority** P1 · **Area** Persistence
-- **Measured now** all 55 ORM tables across 2 models module(s) are created by a migration; pinned by tests/unit/test_schema_migration_check.py
+- **Measured now** all 57 ORM tables across 2 models module(s) are created by a migration; pinned by tests/unit/test_schema_migration_check.py
 - **Fix** `create_all()` never ALTERs, so a table with no migration drifts silently between a fresh install and an upgraded one. **The count was wrong, and that is the finding.** It read '36 of 44 tables have no migration'; measured with names resolved rather than matched as text it is 0 of 47. The probe searched the migration corpus for a string literal beside `create_table(`, and this repository does not write that: 35 tables are created through a local `_tbl()` idempotency wrapper, four via `op.create_table(_TABLE, ...)` against a module-level constant, and three live in `database/user_models.py`, which the probe never read — so a genuine gap THERE would have been missed entirely. 32 false positives is worse than no probe: a real missing migration is invisible in that noise, and the figure was quoted as a P1 in three documents. The CI check F218 asked for now exists as `scripts/schema_migration_check.py --check`, wired into pre-commit and registered in GATE_EVIDENCE.toml.
 - **Write this test first** tests/unit/test_schema_migration_check.py, deliberately in two halves. It can fail: a table added to EITHER models module with no migration is refused, removing a migration is refused, and a scan finding no tables or no migrations fails closed rather than certifying a tree it never read. It does not cry wolf: all three real declaration styles — plain literal, `_tbl()` wrapper, module-level constant — are exercised against a throwaway tree and must be recognised, because two of the three are exactly what produced the 32 false positives.
 - **Verify** `python scripts/correction_register.py --id F218`
@@ -994,7 +994,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F108 · Test files that define tests and assert nothing
 
 - **Priority** P2 · **Area** Tests
-- **Measured now** all 1237 unit-test files that define a test also assert
+- **Measured now** all 1250 unit-test files that define a test also assert
 - **Fix** Two files remain. A test that cannot fail is a measurement that cannot fail — the defining defect of this codebase, in the suite that is supposed to catch it. Give each an assertion or delete it.
 - **Write this test first** The probe is the test: assert no unit-test file defines a test without asserting.
 - **Verify** `python scripts/correction_register.py --id F108`
@@ -1114,7 +1114,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### MIGRATE-OVER-CREATEALL · `alembic upgrade head` cannot run over a database built by `create_all()`
 
 - **Priority** P2 · **Area** Persistence
-- **Measured now** every migration that creates one of the 55 ORM tables checks first, so a create_all() database can be brought under migration control
+- **Measured now** every migration that creates one of the 57 ORM tables checks first, so a create_all() database can be brought under migration control
 - **Fix** `create_all()` is called from five places — `database/connection.py`, `database/models.py`, `cli.py` (twice), `scripts/bootstrap_dev.py` and `scripts/create_superadmin.py` — so a developer who bootstraps and then runs `alembic upgrade head` hits this, and a deployment first stood up that way can **never** be brought under migration control. Reproduced: build the schema with `Base.metadata.create_all()` (47 tables), then `alembic upgrade head` fails at `m1n2o3p4q5r6 -> n1o2p3q4r5s6` with `sqlite3.OperationalError: table trade_journal already exists`. Most migrations define a local `_tbl()` wrapper that skips an existing table for exactly this reason; three do not, and `n1o2p3q4r5s6` is simply the first one reached. The fix is to give those three the same guard their siblings already use — not to change what `create_all()` does. Recorded in docs/audit/TODO.md as 'still open, deliberately not fixed here', where nothing measured it; tracked now so it cannot be lost.
 - **Write this test first** **Fixed 2026-09-13.** Both migrations now define the `_tbl()` / `_idx()` guards their siblings already use. tests/unit/test_migrations_run_over_a_create_all_database.py carries four, two of them red on the pre-fix tree: upgrade-to-head over a create_all() database, and the same run twice (an operator re-running a failed deploy). Two are controls and both earned their place — one asserts create_all() really produced the colliding table, without which the regression could pass for want of a collision; the other asserts a FRESH migration run still creates all 47 tables, because a guard computing `_existing_tables` wrongly would make every create_table a no-op and leave an empty schema behind a green run. Verified up -> down -> up as well, and the pre-existing column-level suite (test_migrated_schema_matches_models.py, 9 tests) still passes.
 - **Verify** `python scripts/correction_register.py --id MIGRATE-OVER-CREATEALL`

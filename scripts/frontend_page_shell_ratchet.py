@@ -125,10 +125,13 @@ def _public_pages() -> set[str]:
 # Six of the eight names that used to live here — LandingPage, Login, Register,
 # ForgotPassword, ResetPassword and Onboarding — are now DERIVED by
 # _public_pages(), along with the three the list had missed. What is left is the
-# pair the router cannot tell you about.
+# pair the router cannot tell you about. WorkspacePrototype is also excluded: it
+# is mounted only by App.tsx under _IS_DEV to preview WorkspaceShell itself, not
+# a production route to be standardized with PageShell.
 EXEMPT = {
     "NotFound.tsx",  # a bare message; a breadcrumb to nowhere is worse
     "MobilePage.tsx",  # a full-bleed surface with no header by design
+    "WorkspacePrototype.tsx",  # dev-only preview of WorkspaceShell, not a product page
 }
 
 
