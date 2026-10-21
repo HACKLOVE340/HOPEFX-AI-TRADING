@@ -244,4 +244,8 @@ def test_the_real_tree_is_measured_and_is_mostly_wired():
         "frontend/src/pages/DocsPage.tsx",
         "frontend/src/pages/PrivacyPolicy.tsx",
         "frontend/src/pages/TermsAndRiskDisclosure.tsx",
+        # Dev-only prototype (mounted only when import.meta.env.DEV). Its header
+        # states it fetches no data and every value is a layout placeholder.
+        # Added on the owner-approved prototype (e149f14); reversible if wired.
+        "frontend/src/pages/WorkspacePrototype.tsx",
     }

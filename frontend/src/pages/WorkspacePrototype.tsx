@@ -10,6 +10,7 @@
 import React, { useState } from 'react';
 import { WORKSPACES, WorkspaceBody, WorkspaceShell, type WorkspaceId } from '../components/workspace/WorkspaceShell';
 import { StatusBanner } from '../components/workspace/primitives';
+import { PageShell } from '../components/system/PageShell';
 
 const WorkspacePrototype: React.FC = () => {
   const [active, setActive] = useState<WorkspaceId>('trader');
@@ -18,7 +19,8 @@ const WorkspacePrototype: React.FC = () => {
   if (!def) return null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, maxWidth: 1280, margin: '0 auto' }}>
+    <PageShell title="Workspace prototype" width="wide">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <StatusBanner tone="info" title="Prototype. Development only. Not linked from navigation">
         Layout skeletons with no real figures. The mode toggle previews a state. It does not change the server.
       </StatusBanner>
@@ -55,7 +57,8 @@ const WorkspacePrototype: React.FC = () => {
       <WorkspaceShell def={def} mode={mode}>
         <WorkspaceBody id={def.id} />
       </WorkspaceShell>
-    </div>
+      </div>
+    </PageShell>
   );
 };
 

@@ -1,7 +1,7 @@
 {
  "_comment": "Inline `fontSize: <n>` and numeric Tailwind spacing utilities per file in frontend/src \u2014 the sizes the density control cannot reach, because a literal pixel is not in the cascade. This number may only FALL. A file that reaches zero must have its line DELETED rather than left at 0: an entry describing nothing is how a ratchet stops being one. See scripts/frontend_size_ratchet.py and, for how to retire a size safely, scripts/frontend_size_codemod.py --check.",
- "_reachable": "52 token-reading utilities against 199 inline fontSize and 1054 numeric spacing utilities. The first number is the one that should rise; it is recorded here as context and is NOT ratcheted.",
- "_total": 1253,
+ "_reachable": "52 token-reading utilities against 199 inline fontSize and 1045 numeric spacing utilities. The first number is the one that should rise; it is recorded here as context and is NOT ratcheted.",
+ "_total": 1244,
  "files": {
   "frontend/src/components/DataTable.tsx": 20,
   "frontend/src/components/EmptyState.tsx": 1,
@@ -63,7 +63,7 @@
   "frontend/src/pages/DocsPage.tsx": 4,
   "frontend/src/pages/EconomicCalendar.tsx": 1,
   "frontend/src/pages/EliteDashboard.tsx": 2,
-  "frontend/src/pages/LandingPage.tsx": 98,
+  "frontend/src/pages/LandingPage.tsx": 89,
   "frontend/src/pages/Leaderboard.tsx": 78,
   "frontend/src/pages/MLDashboard.tsx": 2,
   "frontend/src/pages/Marketplace.tsx": 1,
