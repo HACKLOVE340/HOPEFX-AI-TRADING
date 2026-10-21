@@ -1534,3 +1534,26 @@ a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
   box-shadow: 0 0 0 3px rgba(168, 127, 47, .14);
   outline: none;
 }
+
+/* ── Ambient backdrop ─────────────────────────────────────────────────────────
+   Soft gold and blue light behind the whole app. The glass cards blur what is
+   behind them, so with a flat page the glass reads as a plain card. This layer
+   gives the blur something to show. It is fixed, non-interactive and sits
+   beneath all content. Dark is the stronger version; light is quieter. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 35% at 18% 12%, rgba(201, 169, 106, .16), transparent 70%),
+    radial-gradient(38% 34% at 88% 78%, rgba(59, 130, 246, .10), transparent 70%),
+    radial-gradient(30% 28% at 62% 30%, rgba(201, 169, 106, .08), transparent 70%);
+}
+
+:root[data-theme="light"] body::before {
+  background:
+    radial-gradient(40% 35% at 18% 12%, rgba(168, 127, 47, .12), transparent 70%),
+    radial-gradient(38% 34% at 88% 78%, rgba(59, 130, 246, .07), transparent 70%);
+}
