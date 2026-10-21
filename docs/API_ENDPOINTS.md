@@ -266,6 +266,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/chat` | JWT | Send a message to the AI assistant | AI Chat |
 | `GET` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
+| `POST` | `/api/chat/feedback` | JWT | Attach explicit feedback to one assistant answer | AI Chat |
 | `DELETE` | `/api/chat/history` | JWT | Clear conversation history for a session | AI Chat |
 | `GET` | `/api/chat/notices` | JWT | What the assistant raised on its own since you last looked | AI Chat |
 | `POST` | `/api/chat/notices/seen` | JWT | Mark proactive notices seen | AI Chat |
@@ -434,6 +435,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/mlops/retrain` | JWT | Trigger a manual retraining run. | MLOps |
 | `GET` | `/api/mlops/retrain/history` | JWT | Return the history of model retrains / promotions for the MLOps dashboard. | MLOps |
 | `GET` | `/api/mlops/shadow` | JWT | Return status of all shadow model deployments. | MLOps |
+| `POST` | `/api/mlops/shared-rl/activations/{activation_manifest_id}/predict` | JWT | Return one causally validated PPO suggestion; this route cannot place orders. | MLOps |
+| `POST` | `/api/mlops/shared-rl/activations/{activation_manifest_id}/revoke` | JWT | Append an immutable revocation event so future prediction loads fail closed. | MLOps |
+| `POST` | `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/approve` | JWT | Create an immutable, review-gated suggestion-serving activation manifest. | MLOps |
 | `GET` | `/api/mobile/config` | JWT | Mobile app configuration | Mobile |
 | `GET` | `/api/mobile/notification-prefs` | JWT | Get notification preferences | Mobile |
 | `PATCH` | `/api/mobile/notification-prefs` | JWT | Update notification preferences | Mobile |
