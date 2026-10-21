@@ -2345,3 +2345,10 @@ tier = "T2"
 subject = "trader-book-reference"
 owner = "HACKLOVE340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/GATEWAY_PERFORMANCE.md"
+tier = "T2"
+subject = "gateway_performance"
+owner = "hacklove340"
+state = "draft"
