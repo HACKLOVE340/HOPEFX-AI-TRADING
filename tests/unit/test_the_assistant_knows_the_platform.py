@@ -98,7 +98,10 @@ def test_the_catalogue_knows_the_ai_pages_and_who_may_open_them():
     for path in ("/ai-assistant", "/ai-strategy", "/ai-chart", "/nuclear", "/intelligence", "/ai-core"):
         assert path in pages, f"{path} missing from the catalogue"
         assert pages[path]["description"], f"{path} has no description"
-    assert pages["/ai-core"]["access"] == "admin"
+    # AI Core is superadmin-only: App.tsx wraps it in superAdminOnly and the
+    # server gates it with api/ai_core.py::_VIEWER_ROLE. Both are checked here,
+    # so this expectation cannot drift from the access the page really has.
+    assert pages["/ai-core"]["access"] == "superadmin"
 
 
 # ── the brief: accurate, bounded, relevant, safe ─────────────────────────────

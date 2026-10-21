@@ -43,6 +43,15 @@
    "description": "Where the session starts: balance, open risk, and what moved while you were away."
   },
   {
+   "path": "/trading-terminal",
+   "label": "Trading terminal",
+   "group": "core",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Chart, ticket, order book and the working position in one workspace. Mode, feed age and risk headroom are shown first."
+  },
+  {
    "path": "/trade",
    "label": "Trade",
    "group": "core",
@@ -106,7 +115,7 @@
    "description": "Price and condition alerts you have set, and the ones that have fired."
   },
   {
-   "path": "/status",
+   "path": "/system-status",
    "label": "System Status",
    "group": "core",
    "hub": "operations",
