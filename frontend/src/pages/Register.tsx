@@ -260,7 +260,7 @@ const Register: React.FC = () => {
 
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
-    border:    `1px solid ${focusField === field ? 'var(--link)' : '#334155'}`,
+    border:    `1px solid ${focusField === field ? 'var(--link)' : 'var(--border-strong)'}`,
     boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
   });
 
@@ -462,22 +462,22 @@ const s: Record<string, React.CSSProperties> = {
   page: {
     position: 'relative',
     minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: '#070b14',
+    background: 'var(--bg)',
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
     position: 'relative', zIndex: 1,
-    background: 'rgba(20, 30, 48, 0.72)',
+    background: 'var(--surface)',
     backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgba(59,130,246,0.18)', borderRadius: 16,
+    border: '1px solid var(--border)', borderRadius: 16,
     padding: 'clamp(20px, 6vw, 40px) clamp(16px, 5vw, 36px)',
     width: '100%', maxWidth: 440,
-    boxShadow: '0 24px 70px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.02) inset',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04), 0 24px 70px rgba(0,0,0,0.18)',
   },
   logoLink: { display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textDecoration: 'none', marginBottom: 4 },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
+    background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
@@ -523,8 +523,8 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--focus)',
   },
   btn: {
-    background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',
-    color: '#fff', border: 'none', borderRadius: 8, padding: '14px',
+    background: 'var(--accent)',
+    color: 'var(--on-accent, #15110a)', border: 'none', borderRadius: 8, padding: '14px',
     fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', marginTop: 4,
     minHeight: 48, width: '100%',
     transition: 'opacity 0.15s',
