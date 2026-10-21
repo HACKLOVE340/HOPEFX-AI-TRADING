@@ -172,6 +172,7 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
   const ohlcv = useOHLCV(symbol, tf, 500);
   const bars = useMemo(() => toBars(ohlcv.data as unknown[] | undefined), [ohlcv.data]);
   const tick = useStore((st) => st.prices[symbol]);
+  const feedLive = useStore(selectFeedLive);
   const price = tick?.mid;
 
   return (
@@ -181,6 +182,9 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
         <span style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>
           {price !== undefined && Number.isFinite(price) ? fmt(price, 2) : '—'}
         </span>
+        {!feedLive && (
+          <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--warn)' }}>REFERENCE</span>
+        )}
         <div role="group" aria-label="Timeframe" style={{ display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' }}>
           {TIMEFRAMES.map((t) => (
             <button
@@ -224,6 +228,7 @@ const TraderTerminal: React.FC = () => {
   const [tab, setTab] = useState<Tab>('positions');
   const acc = useStore(selectAccount);
   const equityHistory = useStore(selectEquityCurve);
+  const feedLive = useStore(selectFeedLive);
 
   return (
     <PageShell
@@ -247,6 +252,11 @@ const TraderTerminal: React.FC = () => {
       width="wide"
     >
       <StatusStrip />
+      {!feedLive && (
+        <div role="note" style={{ fontSize: 'var(--fs-label)', color: 'var(--warn)', fontWeight: 600 }}>
+          No live feed. Prices below are reference values, not live quotes. Do not place orders on them.
+        </div>
+      )}
       <PriceTicker />
 
       {/* Account KPIs, the same figures and drill-downs as the dashboard. */}
