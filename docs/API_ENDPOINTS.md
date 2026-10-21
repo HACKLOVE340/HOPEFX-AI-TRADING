@@ -992,6 +992,26 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/risk/stress-tests` | JWT |  |  |
 | `POST` | `/api/superadmin/risk/stress-tests/run` | JWT |  |  |
 | `GET` | `/api/superadmin/risk/var` | JWT |  |  |
+| `GET` | `/api/superadmin/scans/anomalies` | JWT | Defensive anomaly detection across ticks, orders and account activity. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/approvals` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals` | JWT | Request a scan. This authorises nothing until a second superadmin approves. | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals/{approval_id}/approve` | JWT | Second-person approval. The requester cannot approve their own request. | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals/{approval_id}/reject` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals/{approval_id}/revoke` | JWT | Withdraw an unused approval and retain the reason as durable state. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/audit` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/audit/verify` | JWT | Recompute the audit hash chain and report whether it still holds. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/checks` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/findings` | JWT |  | SuperAdmin |
+| `PATCH` | `/api/superadmin/scans/findings/{finding_id}` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/kill-switch` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/kill-switch` | JWT | Engage or clear the kill switch. 2FA required in both directions. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/runs` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/runs` | JWT | Run one approved scan. The approval is consumed before any traffic. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/runs/{run_id}` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/runs/{run_id}/report` | JWT | A run's findings report, with fix guidance and everything unmeasured named. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/targets` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/targets` | JWT |  | SuperAdmin |
+| `DELETE` | `/api/superadmin/scans/targets/{host}` | JWT |  | SuperAdmin |
 | `GET` | `/api/superadmin/security-infra/antivirus` | JWT |  |  |
 | `POST` | `/api/superadmin/security-infra/antivirus/scan` | JWT |  |  |
 | `GET` | `/api/superadmin/security-infra/api-keys` | JWT |  |  |
