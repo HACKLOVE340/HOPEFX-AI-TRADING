@@ -41,6 +41,10 @@ The "233 live" headline in `backlog_report.py` is a declaration count, not a run
 `tests/unit/test_drift_monitor.py::test_gaussian_fallback_is_deterministic_across_runs`, which
 fails on the unseeded code and passes on the fix.
 
+**Fixed 2026-10-21: scan runner unreachable in production.** `core/router_registry.py` now mounts the authorised scan router at `/api/superadmin/scans` and wires its tick provider. Before this, the production app (`python app.py`) had no scan endpoints: the only mount was in `api/server.py::create_api_app`, which production never calls. Measured by a request: unauthenticated `GET /api/superadmin/scans/targets` returned 404 before and 401 after. Pinned by `tests/unit/test_authorized_scan_is_mounted_in_production.py` (red before the change, green after; also asserts every scan route depends on `require_superadmin_2fa`). Router, auth-coverage and superadmin tests: 970 passed. Gate A: passed.
+
+**Measured, not fixed:** the `/api/v1/superadmin/*` mirror returns 503 for every superadmin route tried, including `ai/summary`; cause not yet investigated.
+
 **Still open (owner decisions or not yet verified):** the contaminated active model pointer (A0);
 `exec` of model-authored code in `strategies/dynamic_registry.py`; the in-memory audit ring in
 `ai/gateway/audit.py`; the FIX router REST path after explicit reject / FIXOrderNotSent / open

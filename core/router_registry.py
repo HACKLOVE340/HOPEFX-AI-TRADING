@@ -746,6 +746,23 @@ def register_routers(
     else:
         logger.debug("MARKET_SCANNER disabled — set FEATURE_MARKET_SCANNER=true to enable")
 
+    # ── Authorised scan runner (/api/superadmin/scans) ───────────────────────
+    # Mounted here because create_api_app (api/server.py) is not called on the
+    # production path (python app.py). Every route is behind require_superadmin_2fa.
+    # Measured 2026-10-21: the production app had no /api/superadmin/scans routes.
+    try:
+        from data_layer.tick_store import get_tick_store
+        from security.authorized_scan import anomalies as _scan_anomalies
+        from security.authorized_scan.api import router as authorized_scan_router
+
+        _scan_anomalies.set_default_tick_provider(
+            lambda symbol, limit: list(get_tick_store().query(symbol, limit=limit))
+        )
+        _include_router_deduped(app, authorized_scan_router, prefix="/api/superadmin")
+        logger.info("Authorised scan runner registered (/api/superadmin/scans)")
+    except Exception as _scan_err:
+        logger.error("Authorised scan runner NOT registered: %s", _scan_err)
+
     # ── Portfolio Strategy Allocator (/api/portfolio/allocator) ───────────────
     try:
         from portfolio.strategy_allocator import router as allocator_router
