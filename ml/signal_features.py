@@ -375,8 +375,12 @@ class SignalEnsemble:
                 pred = self._get_model_prediction(model, features)
                 predictions[name] = pred
 
+                if pred.get("probability") is None:
+                    # A refused model is excluded, not averaged in as 0.5.
+                    logger.info("Model %s refused (no measured probability); excluded from ensemble", name)
+                    continue
                 weight = self.weights.get(name, 1.0)
-                weighted_sum += pred["probability"] * weight
+                weighted_sum += float(pred["probability"]) * weight
                 total_weight += weight
 
             except Exception as exc:  # pylint: disable=broad-exception-caught

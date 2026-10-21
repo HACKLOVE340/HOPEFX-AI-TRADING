@@ -804,3 +804,10 @@ runs = "frontend/src/App.tsx (/ai route, presence mount); frontend/src/hub/Prese
 evidence = "frontend/src/test/ai_hub_is_superadmin_only.test.tsx;frontend/src/test/presence_anywhere_overlay.test.tsx;frontend/src/test/ai_core_opens_on_presence.test.tsx"
 injected = "Scratch copy, each mutation reverted after it ran. (U1) /ai route not wrapped in superAdminOnly: 1 red. (U2) presence mount ungated (isAuth only): 2 red. (U3) ai hub nav item superAdminOnly false: 1 red. (U4) PresenceAnywhereMount hubOpen forced true: 3 red. (U5) AI Core Presence tab shown to every role: 1 red."
 note = "Owner decision 2026-10-18, AI_HUB_DECISIONS D5. The SuperAdminGuard disclosure gap (audit §4.4) is open and not covered here."
+
+[[gate]]
+id = "refused_probability_never_trades"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_run_signal_filter; core/signal_engine.py:_compute_signal_strength"
+evidence = "tests/unit/test_refusal_is_none_not_neutral.py::test_refused_probability_is_refused_even_when_the_primary_filter_passes_everything"
+injected = "Replace the primary signal filter with one that passes every signal, and send a refused signal (probability None, the refusal contract) through the auto-trade gate. The entry guard must refuse it before any gate runs, and the stub is probed first to show it really passes. Sizing a refused signal must give zero, not an error. Without the guard the strategy confidence would stand in for a model probability."

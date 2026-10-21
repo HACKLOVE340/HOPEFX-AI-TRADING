@@ -392,7 +392,7 @@ def test_compute_ml_probability_handles_advanced_predictor_exception():
     with patch.object(se, "_ML_AVAILABLE", True):
         with patch("ml.inference_engine.get_inference_engine", side_effect=RuntimeError("model error")):
             result = se._compute_ml_probability(data, "XAUUSD", 0.55)
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 # ── _predict_basic ────────────────────────────────────────────────────────────
@@ -456,7 +456,7 @@ def test_compute_ml_probability_no_ml():
     """When ML is unavailable, no model probability is fabricated from brain confidence."""
     with patch.object(se, "_ML_AVAILABLE", False):
         result = se._compute_ml_probability({"close": 1920.0}, "XAUUSD", 0.55)
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 def test_compute_ml_probability_no_model():
@@ -468,7 +468,7 @@ def test_compute_ml_probability_no_model():
         with patch("ml.inference_engine.get_inference_engine", return_value=gateway):
             result = se._compute_ml_probability(data, "XAUUSD", 0.55)
     gateway.predict.assert_called_once()
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 def test_compute_ml_probability_uses_quality_gated_gateway():
@@ -500,7 +500,7 @@ def test_compute_ml_probability_rejects_failed_quality_evidence():
     with patch.object(se, "_ML_AVAILABLE", True):
         with patch("ml.inference_engine.get_inference_engine", return_value=gateway):
             result = se._compute_ml_probability(data, "XAUUSD", 0.5)
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 # ── _compute_signal ───────────────────────────────────────────────────────────

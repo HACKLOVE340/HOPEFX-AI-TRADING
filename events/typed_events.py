@@ -126,7 +126,7 @@ class SignalEvent(BaseModel):
     symbol: str
     action: str  # 'BUY' | 'SELL' | 'HOLD'
     confidence: float  # 0.0 – 1.0
-    probability: float  # ML model probability
+    probability: float | None  # ML model probability; None = refused, never 0.5 (required, nullable)
     entry_price: float | None = None
     stop_loss: float | None = None
     take_profit: float | None = None

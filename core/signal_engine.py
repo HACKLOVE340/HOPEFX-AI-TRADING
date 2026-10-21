@@ -944,14 +944,14 @@ def _predict_advanced(
         model_df = ensure_daily(ohlcv_df, min_bars=100)
     except Exception as _re:
         logger.error("_predict_advanced: serving timeframe alignment failed for %s: %s", symbol, _re)
-        return 0.5, "none"
+        return None, "none"
 
     if model_df is None:
         logger.warning(
             "_predict_advanced: %s serving timeframe is unproven or insufficient — returning neutral",
             symbol,
         )
-        return 0.5, "none"
+        return None, "none"
 
     macro_df = _fetch_macro_df(model_df, symbol)
     mtf_df = _fetch_mtf_df(model_df, app_state=app_state)
@@ -965,7 +965,7 @@ def _predict_advanced(
     scored_features = getattr(adv_predictor, "last_scored_features", None)
     if not isinstance(scored_features, pd.DataFrame) or scored_features.empty:
         logger.warning("_predict_advanced: scorer did not report a measured prediction for %s", symbol)
-        return 0.5, "none"
+        return None, "none"
     if (
         isinstance(prob, bool)
         or not isinstance(prob, (int, float, np.floating))
@@ -973,7 +973,7 @@ def _predict_advanced(
         or not 0.0 <= prob <= 1.0
     ):
         logger.warning("_predict_advanced: no usable model score for %s", symbol)
-        return 0.5, "none"
+        return None, "none"
 
     if not _model_score_was_measured(adv_predictor):
         # Unmeasured is not neutral. A 0.5 that means "this model was refused"
@@ -986,7 +986,7 @@ def _predict_advanced(
             "_predict_advanced: %s returned neutral without scoring — not blending an unmeasured probability",
             symbol,
         )
-        return 0.5, "none"
+        return None, "none"
 
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
@@ -1004,7 +1004,7 @@ def _predict_advanced(
         or not 0.0 <= prob <= 1.0
     ):
         logger.warning("_predict_advanced: no usable blended score for %s", symbol)
-        return 0.5, "none"
+        return None, "none"
 
     logger.debug(
         "ML chain (%s) %s: final=%.4f [macro=%s mtf=%s daily_bars=%d lstm=%s]",
@@ -1108,14 +1108,14 @@ def _compute_ml_probability(
     """
     Compute a probability through the authoritative, quality-gated inference engine.
 
-    Returns (ml_probability, model_version). A refusal returns neutral and the
-    sentinel version ``"none"``; strategy confidence is not substituted for an
+    Returns (ml_probability, model_version). A refusal returns None (absent,
+    never a neutral 0.5) and the sentinel version ``"none"``; strategy confidence is not substituted for an
     unmeasured model score. The legacy direct hybrid/advanced/basic routes are
     intentionally not serving paths because they bypass the inference quality
     snapshot and prediction provenance.
     """
     if not _ML_AVAILABLE:
-        return 0.5, "none"
+        return None, "none"
 
     try:
         from ml.inference_engine import get_inference_engine
@@ -1143,11 +1143,11 @@ def _compute_ml_probability(
                 else "invalid prediction result"
             )
             logger.warning("Inference refused for %s — %s", symbol, reason)
-            return 0.5, "none"
+            return None, "none"
         return float(probability), model_version
     except Exception as exc:
         logger.warning("Quality-gated inference unavailable for %s: %s", symbol, exc)
-        return 0.5, "none"
+        return None, "none"
 
 
 def notify_fill(
@@ -1356,11 +1356,11 @@ async def _publish_and_broadcast(
         logger.debug("Typed event publish failed: %s", ev_exc)
 
     logger.info(
-        "Brain consensus: %s %s confidence=%.2f ml_prob=%.4f model=%s",
+        "Brain consensus: %s %s confidence=%.2f ml_prob=%s model=%s",
         symbol,
         direction,
         base_confidence,
-        ml_probability,
+        "unmeasured" if ml_probability is None else f"{ml_probability:.4f}",
         model_ver,
     )
 
@@ -1501,6 +1501,12 @@ def _run_signal_filter(
     Falls back to a legacy ML-probability threshold when the filter module
     is unavailable — filter failure must never silently pass bad signals.
     """
+    # A refused model has no probability. The filter below would otherwise
+    # read strategy confidence in its place. Refuse here, once, before any gate.
+    if signal_payload.get("probability") is None:
+        logger.info("Auto-trade skipped: no measured probability (%s)", symbol)
+        return False
+
     try:
         from ml.signal_filter import get_signal_filter
 
@@ -1521,7 +1527,7 @@ def _run_signal_filter(
     # Legacy fallback: raw ML probability threshold
     # `probability` is P(up); a short's conviction is 1 - P(up) (S-81).
     # Unknown directions fail closed.
-    ml_prob = float(signal_payload.get("probability", 0.5))
+    ml_prob = float(signal_payload["probability"])
     min_prob = float(os.getenv("ML_MIN_TRADE_PROB", "0.58"))
     direction = str(signal_payload.get("direction", "")).upper()
     if direction in ("BUY", "LONG"):
@@ -1584,7 +1590,12 @@ def _compute_signal_strength(
     Tries PositionSizer first (volatility-scaled Kelly). Falls back to the
     raw ML probability capped at 0.80 to prevent over-sizing.
     """
-    ml_prob: float = signal_payload.get("probability", 0.5)
+    raw_probability = signal_payload.get("probability")
+    if raw_probability is None:
+        # No measured probability means no size. Zero here is the absence of
+        # a position, not a score: the caller also refuses unmeasured signals.
+        return 0.0
+    ml_prob: float = float(raw_probability)
     fallback_strength = min(ml_prob, 0.80)
 
     try:
@@ -1957,7 +1968,7 @@ def _notify_online_learner(
                     "direction": direction,
                     "confidence": signal_payload.get("confidence", 0.0),
                     "fill_price": fill_price,
-                    "ml_prob": signal_payload.get("probability", 0.5),
+                    "ml_prob": signal_payload.get("probability"),
                     "source": "signal_engine_auto",
                 }
             ]

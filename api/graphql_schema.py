@@ -156,7 +156,7 @@ async def _batch_load_signals(keys: list[tuple[str, int]]) -> list[list]:
                 symbol=s.get("symbol", "XAU/USD"),
                 direction=str(s.get("direction", "neutral")),
                 confidence=float(s.get("confidence", 0.0)),
-                probability=float(s.get("probability", 0.5)),
+                probability=_optional_float(s.get("probability")),
                 high_confidence=bool(s.get("high_confidence", False)),
                 abstain=bool(s.get("abstain", False)),
                 entry_price=float(s.get("entry_price", 0)),
@@ -358,13 +358,18 @@ class Trade:
     duration_minutes: int
 
 
+def _optional_float(value: object) -> float | None:
+    """Return a float, or None when the value is absent (never a substitute 0.0/0.5)."""
+    return None if value is None else float(value)
+
+
 @strawberry.type
 class Signal:
     signal_id: str
     symbol: str
     direction: str
     confidence: float
-    probability: float
+    probability: float | None  # None = refused, never 0.5
     high_confidence: bool
     abstain: bool
     entry_price: float
@@ -490,7 +495,7 @@ class SignalEvent:
     symbol: str
     direction: str
     confidence: float
-    probability: float
+    probability: float | None  # None = refused, never 0.5
     timestamp: str
 
 
@@ -731,7 +736,7 @@ class Query:
                         symbol=str(sig.get("symbol", "XAU/USD")),
                         direction=str(sig.get("direction", "neutral")),
                         confidence=float(sig.get("confidence", 0.0)),
-                        probability=float(sig.get("probability", 0.5)),
+                        probability=_optional_float(sig.get("probability")),
                         high_confidence=bool(sig.get("high_confidence", False)),
                         abstain=bool(sig.get("abstain", False)),
                         entry_price=float(sig.get("entry_price", 0.0)),
@@ -1338,7 +1343,7 @@ class Subscription:
                     symbol=symbol,
                     direction=str(sig.get("direction", "neutral")),
                     confidence=float(sig.get("confidence", 0.0)),
-                    probability=float(sig.get("probability", 0.5)),
+                    probability=_optional_float(sig.get("probability")),
                     timestamp=_utcnow().isoformat(),
                 )
             # No live signal available — skip this tick, do not emit synthetic data

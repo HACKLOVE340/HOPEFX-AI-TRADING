@@ -592,7 +592,7 @@ def test_signal_engine_does_not_serve_an_unskilled_hybrid(monkeypatch):
     # _compute_ml_probability docstring). Neither the hybrid's 0.9 nor the
     # advanced route's 0.5 may be served as a model opinion; the quality-gated
     # engine refuses and returns neutral with version "none".
-    assert (prob, version) == (0.5, "none")
+    assert (prob, version) == (None, "none")
 
 
 # ── HopeFXEngine: nuclear signals need measured skill ─────────────────────────

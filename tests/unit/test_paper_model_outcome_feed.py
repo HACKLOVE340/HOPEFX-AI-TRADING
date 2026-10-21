@@ -556,7 +556,7 @@ def test_refused_advanced_timeframe_has_no_entry_model_identity():
         "XAUUSD",
         None,
     )
-    assert probability == 0.5
+    assert probability is None
     assert version == "none"
 
 
@@ -585,5 +585,5 @@ def test_unusable_advanced_score_has_no_entry_model_identity(monkeypatch, invali
         predict_proba=lambda *args, **kwargs: float("nan") if invalid_stage == "predictor" else 0.7,
     )
     probability, version = signals._predict_advanced(predictor, {"bars": bars}, "XAUUSD", None)
-    assert probability == 0.5
+    assert probability is None
     assert version == "none"

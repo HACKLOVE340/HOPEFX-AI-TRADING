@@ -104,7 +104,9 @@ def _validate_learning_signal(
         raise ValueError("learning signal manifest hash is invalid")
     if expected_manifest_id is not None and manifest_id != expected_manifest_id:
         raise ValueError("learning signal belongs to another dataset manifest")
-    probability = float(signal.get("probability"))
+    if signal.get("probability") is None:
+        raise ValueError("learning signal has no measured probability")
+    probability = float(signal["probability"])
     uncertainty = float(signal.get("uncertainty"))
     if not np.isfinite([probability, uncertainty]).all() or not 0.0 <= probability <= 1.0:
         raise ValueError("learning signal probability or uncertainty is invalid")

@@ -902,7 +902,7 @@ class LiveInferenceLoop:
             # A safety filter that cannot run is not permission to trade.
             logger.error("LiveInferenceLoop: signal filter unavailable; blocking signal: %s", exc)
             signal["direction"] = "neutral"
-            signal["probability"] = 0.5
+            signal["probability"] = None  # refused: absent, never 0.5
             signal["confidence"] = 0.0
             signal["filtered"] = False
             signal["filter_reason"] = "filter_unavailable"
@@ -955,7 +955,7 @@ class LiveInferenceLoop:
             )
             signal = {
                 "direction": "neutral",
-                "probability": 0.5,
+                "probability": None,  # refused: absent, never 0.5
                 "confidence": 0.0,
                 "model_version": eligibility.model or getattr(self._predictor, "version", "ineligible"),
                 "bars_used": len(ohlcv),
@@ -995,11 +995,11 @@ class LiveInferenceLoop:
                 logger.warning("LiveInferenceLoop: callback error: %s", exc)
 
         logger.info(
-            "LiveInferenceLoop tick #%d: %s dir=%s prob=%.3f conf=%.3f filtered=%s",
+            "LiveInferenceLoop tick #%d: %s dir=%s prob=%s conf=%.3f filtered=%s",
             self._tick_count,
             self.symbol,
             signal.get("direction"),
-            signal.get("probability", 0.5),
+            (f"{signal['probability']:.3f}" if signal.get("probability") is not None else "unmeasured"),
             signal.get("confidence", 0.0),
             signal.get("filtered"),
         )

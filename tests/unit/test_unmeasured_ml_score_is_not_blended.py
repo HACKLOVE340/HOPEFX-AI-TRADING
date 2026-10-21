@@ -179,7 +179,7 @@ def test_an_unmeasured_score_is_not_blended(monkeypatch):
     prob, source = h.run()
 
     assert h.calls == [], "no blend may touch a probability that was never measured"
-    assert prob == 0.5
+    assert prob is None
     assert source == "none"
 
 
@@ -196,7 +196,7 @@ def test_a_refused_model_does_not_become_a_direction(monkeypatch):
     with_guard, _ = h.run(use_guard=True)
 
     assert without_guard == 0.9, "the pre-repair path turned 'refused' into a strong long"
-    assert with_guard == 0.5, "and the repair leaves it where it was"
+    assert with_guard is None, "and the repair leaves it refused, not blended"
 
 
 def test_a_measured_score_is_still_blended(monkeypatch):
@@ -237,7 +237,7 @@ def test_the_refusal_comes_from_the_repair(monkeypatch):
     h.calls.clear()
     guarded, guarded_source = h.run(use_guard=True)
     assert h.calls == [], "and the repair stops them"
-    assert guarded == 0.5 and guarded_source == "none"
+    assert guarded is None and guarded_source == "none"
 
 
 # ── a model that raises is not a model that scored ────────────────────────────
@@ -288,6 +288,8 @@ def test_a_model_that_raises_is_not_reported_as_measured(_eligible):
 
     prob = p.predict_proba(_market_frame(), symbol="TEST")
 
-    assert prob == 0.5, "a model that raised has no probability to report"
+    # AdvancedModelPredictor.predict_proba still returns 0.5 on exception: that
+    # producer is an open slice. The guard keys on the measured flag below.
+    assert prob == 0.5, "a model that raised has no probability to report (producer slice open)"
     assert p.last_scored_features is None, "and must not claim to have scored"
     assert se._model_score_was_measured(p) is False, "so the guard refuses to blend it"

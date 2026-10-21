@@ -8,6 +8,8 @@ Covers _FeatureCache, AdvancedModelPredictor, LiveInferenceLoop.
 
 from __future__ import annotations
 
+import logging
+
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -457,6 +459,31 @@ class TestLiveInferenceLoop:
         assert loop._running is False
 
     @pytest.mark.asyncio
+    async def test_tick_logs_a_refused_probability_as_unmeasured(self, caplog):
+        """A refused model has probability None. The tick log must say so, not raise in the formatter."""
+        loop = self._make_loop()
+        loop._predictor.predict_signal.return_value = {
+            "direction": "neutral",
+            "probability": None,
+            "confidence": 0.0,
+            "model_version": "none",
+            "bars_used": 120,
+            "last_close": 2000.0,
+        }
+        with (
+            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_macro", AsyncMock(return_value=None)),
+            patch("ml.daily_aggregator.ensure_daily", side_effect=lambda frame, **_kw: frame),
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
+            caplog.at_level(logging.INFO, logger="ml.live_inference"),
+        ):
+            await loop._tick()
+        messages = [r.getMessage() for r in caplog.records if "LiveInferenceLoop tick" in r.getMessage()]
+        assert messages, "the tick did not log"
+        assert "prob=unmeasured" in messages[-1]
+        assert not [r for r in caplog.records if "Logging error" in r.getMessage()]
+
+    @pytest.mark.asyncio
     async def test_tick_skips_when_no_ohlcv(self):
         loop = self._make_loop()
         with patch.object(loop, "_fetch_ohlcv", return_value=None):
@@ -612,7 +639,7 @@ class TestLiveInferenceLoop:
             result = loop._apply_signal_filter(signal, _ohlcv(120))
         assert result["filtered"] is False
         assert result["direction"] == "neutral"
-        assert result["probability"] == pytest.approx(0.5)
+        assert result["probability"] is None  # refused: absent, never 0.5
         assert result["confidence"] == pytest.approx(0.0)
         assert result["filter_reason"] == "filter_unavailable"
         assert result["filter_gate"] == "signal_filter"
