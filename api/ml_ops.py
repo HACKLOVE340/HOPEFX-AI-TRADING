@@ -23,6 +23,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from api.auth import TokenPayload, require_role
+from api.superadmin._shared import require_superadmin_2fa
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -143,11 +144,13 @@ async def get_shadow_status():
 
 
 @router.post("/promote/{version_id}", response_model=dict)
-async def promote_model(version_id: str, user: TokenPayload = Depends(require_role("admin"))):
+async def promote_model(version_id: str, user: TokenPayload = Depends(require_superadmin_2fa)):
     """
     Promote a shadow model to production.
 
-    The model must be in shadow mode and meet all promotion criteria.
+    This is a consequential model change: it requires a superadmin token with
+    verified 2FA. The model must also be in shadow mode and meet all promotion
+    criteria.
     """
     from ml.continuous_learning import get_continuous_learning_pipeline
 

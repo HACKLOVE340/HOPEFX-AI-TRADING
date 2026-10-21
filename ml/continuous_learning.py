@@ -1423,8 +1423,8 @@ class ContinuousLearningPipeline:
     """
     Orchestrates the full continuous learning lifecycle.
 
-    Combines drift detection, retraining, shadow deployment, and
-    champion/challenger promotion into a single automated pipeline.
+    Combines drift detection, retraining, and shadow evaluation. Production
+    model activation remains a separate, explicitly authorized operation.
     """
 
     def __init__(self) -> None:
@@ -1957,7 +1957,7 @@ class ContinuousLearningPipeline:
                 # Resolve real next-bar labels before any promotion decision.
                 await self._resolve_pending_outcomes()
 
-                # Check shadow models for promotion
+                # Report shadow readiness; background monitoring never activates a model.
                 await self._check_promotions()
 
             except asyncio.CancelledError:
@@ -2020,14 +2020,20 @@ class ContinuousLearningPipeline:
             logger.error("Shadow deployment failed for %s: %s", version_id, exc)
 
     async def _check_promotions(self) -> None:
-        """Check if any shadow models are ready for promotion."""
+        """Report promotion-ready shadows without mutating the production model.
+
+        Only the explicit MLOps promotion endpoint may activate a model, and
+        that endpoint requires a superadmin token with verified 2FA.
+        """
         if not self._champion_challenger:
             return
 
         for version_id in list(self._shadow.get_shadow_results().keys()):
-            promoted = await self._champion_challenger.promote_if_ready(self._shadow, version_id)
-            if promoted:
-                logger.info("Model promoted from shadow: %s", version_id)
+            if self._shadow.evaluate_for_promotion(version_id):
+                logger.info(
+                    "Shadow model %s is ready for explicit superadmin approval; not auto-promoting",
+                    version_id,
+                )
 
     # ── Public API ────────────────────────────────────────────────────────────
 
