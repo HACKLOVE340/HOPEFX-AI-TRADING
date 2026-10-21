@@ -266,6 +266,14 @@ function _retryAfterMs(err: unknown): number | null {
   return Math.min(secs * 1000, 10_000);
 }
 
+/** The one refresh path for the whole app. Every caller that needs a fresh
+ *  access token goes through here so that concurrent callers share one
+ *  rotation. Rotating twice spends the same refresh token twice, and the
+ *  second spend is rejected, which ends the session. */
+export function refreshSessionOnce(): Promise<_RefreshOutcome> {
+  return _silentRefresh();
+}
+
 async function _silentRefresh(): Promise<_RefreshOutcome> {
   // Deduplicate: if a refresh is already in-flight, wait for it.
   if (_refreshPromise) return _refreshPromise;
