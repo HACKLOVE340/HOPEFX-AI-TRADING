@@ -70,6 +70,18 @@ def neural_engine(
     if last_success_at is None:
         reasons.append("no successful call has been recorded in this process")
 
+    try:
+        from ai.gateway.performance import snapshot as performance_snapshot
+
+        model_speed_profiles = performance_snapshot()
+    except Exception:  # a diagnostic surface must not fail the health read
+        model_speed_profiles = {
+            "source": "unavailable",
+            "sampled_records": 0,
+            "models": [],
+            "reason": "Provider speed profiles could not be read.",
+        }
+
     return {
         "status": status,
         "providers": configured,
@@ -77,6 +89,7 @@ def neural_engine(
         "open_breakers": broken,
         "last_success_at": last_success_at,
         "reason": "; ".join(reasons),
+        "model_speed_profiles": model_speed_profiles,
     }
 
 

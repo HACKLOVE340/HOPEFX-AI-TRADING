@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 from collections.abc import Callable
 from datetime import UTC, datetime
 from threading import Lock
@@ -120,6 +121,31 @@ def prompt_fingerprint(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
 
 
+def _safe_timings(value: Any) -> dict[str, Any]:
+    """Keep only known path labels and finite, non-negative timing numbers."""
+    if not isinstance(value, dict):
+        return {}
+    result: dict[str, Any] = {}
+    path = value.get("execution_path")
+    if isinstance(path, str) and path in {"buffered", "streaming", "buffered_fallback", "embedding", "cache"}:
+        result["execution_path"] = path
+    for name in (
+        "provider_call_ms",
+        "time_to_first_chunk_ms",
+        "generation_after_first_chunk_ms",
+        "output_tokens_per_second",
+    ):
+        number = value.get(name)
+        if number is None:
+            if name in value:
+                result[name] = None
+        elif isinstance(number, int | float) and not isinstance(number, bool):
+            number = float(number)
+            if math.isfinite(number) and number >= 0:
+                result[name] = round(number, 3)
+    return result
+
+
 def record_call(
     *,
     operator: str,
@@ -132,6 +158,7 @@ def record_call(
     cost_usd: float,
     tokens_in: int,
     tokens_out: int,
+    timings: dict[str, Any] | None = None,
     require_durable: bool = False,
     impact: AuditImpact | None = None,
 ) -> dict[str, Any]:
@@ -165,6 +192,9 @@ def record_call(
         if require_durable
         else ("best_effort_low_impact" if impact == "low" else "legacy_best_effort"),
     }
+    safe_timings = _safe_timings(timings)
+    if safe_timings:
+        entry["timings"] = safe_timings
     _RECORDS.append(entry)
     del _RECORDS[:-_LIMIT]
     persisted = _write_durable(entry)

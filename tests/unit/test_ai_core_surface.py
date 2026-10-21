@@ -40,6 +40,7 @@ VIEW_PATHS = [
     "/api/ai-core/calls",
     "/api/ai-core/cache",
     "/api/ai-core/evals",
+    "/api/ai-core/telemetry",
 ]
 
 
@@ -157,6 +158,34 @@ def test_no_call_record_carries_a_prompt() -> None:
 
     assert "2381.40" not in raw, "the read surface returned prompt text"
     assert "prompt_sha256" in raw, "the digest that makes calls comparable is missing"
+
+
+def test_superadmin_telemetry_surfaces_speed_profiles_without_prompt_text() -> None:
+    from ai.gateway import audit
+
+    audit.record_call(
+        operator="op-super",
+        role="reasoning",
+        prompt="private speed test prompt",
+        attempts=[{"provider": "ollama", "model": "test-model", "reason": "served", "elapsed_ms": 8.0}],
+        served_by="ollama",
+        model="test-model",
+        latency_ms=9.0,
+        cost_usd=0.0,
+        tokens_in=4,
+        tokens_out=3,
+        timings={"execution_path": "streaming", "provider_call_ms": 8.0, "time_to_first_chunk_ms": 2.0},
+    )
+
+    response = _client("superadmin", sub="op-super").get("/api/ai-core/telemetry")
+    assert response.status_code == 200
+    body = response.json()
+    profiles = body["neural_engine"]["model_speed_profiles"]
+    assert profiles["source"].startswith("latest records")
+    assert profiles["models"][0]["provider"] == "ollama"
+    assert profiles["models"][0]["time_to_first_chunk_ms"]["p50"] == 2.0
+    assert "private speed test prompt" not in response.text
+    assert _client("admin", sub="op-admin").get("/api/ai-core/telemetry").status_code == 403
 
 
 # ── the panels report live state, not a fixture ───────────────────────────────

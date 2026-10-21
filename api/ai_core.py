@@ -599,9 +599,10 @@ async def ai_core_telemetry(_: TokenPayload = Depends(_hub_operator)) -> dict[st
 
     The `neural_engine` block is bound to real model state: which vendors this
     deployment can reach, which of their breakers are open, whether anything
-    has succeeded. The specification lists such an indicator among what already
-    exists; it did not, and a decorative one that pulses whatever the model
-    layer is doing would be the zero gauge in different clothes.
+    has succeeded, and provider-specific speed profiles measured from gateway
+    audit records. First-output-chunk and output-rate fields remain absent with
+    a reason for buffered calls or when a sample has not been observed; they are
+    never inferred from end-to-end latency.
     """
     from ai import telemetry
 
