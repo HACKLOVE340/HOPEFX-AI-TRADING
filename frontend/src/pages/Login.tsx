@@ -160,11 +160,11 @@ const Login: React.FC = () => {
     ...s.input,
     border: `1px solid ${
       error && !loading
-        ? (focusField === field ? '#ef4444' : '#7f1d1d')
-        : (focusField === field ? 'var(--link)' : '#334155')
+        ? 'var(--loss)'
+        : (focusField === field ? 'var(--link)' : 'var(--border-strong)')
     }`,
     boxShadow: focusField === field
-      ? (error && !loading ? '0 0 0 3px rgba(239,68,68,0.15)' : '0 0 0 3px rgba(59,130,246,0.15)')
+      ? '0 0 0 3px var(--accent-soft)'
       : 'none',
   });
 
@@ -316,23 +316,23 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: '#070b14',
+    background: 'var(--bg)',
     /* Enough padding so card never touches screen edges on any phone */
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
     position: 'relative',
     zIndex: 1,
-    background: 'rgba(20, 30, 48, 0.72)',
+    background: 'var(--surface)',
     backdropFilter: 'blur(14px)',
     WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgba(59,130,246,0.18)',
+    border: '1px solid var(--border-strong)',
     borderRadius: 16,
     /* Responsive padding: 20px on narrow phones, 36px on wider screens */
     padding: 'clamp(20px, 6vw, 40px) clamp(16px, 5vw, 36px)',
     width: '100%',
     maxWidth: 420,
-    boxShadow: '0 24px 70px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.02) inset',
+    boxShadow: 'var(--e-3)',
   },
   logoLink: {
     display: 'flex', alignItems: 'center', gap: 8,
@@ -340,8 +340,8 @@ const s: Record<string, React.CSSProperties> = {
   },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgba(59,130,246,0.15)',
-    border: '1px solid rgba(59,130,246,0.3)',
+    background: 'var(--accent-soft)',
+    border: '1px solid var(--accent-edge)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     flexShrink: 0,
   },
@@ -380,14 +380,14 @@ const s: Record<string, React.CSSProperties> = {
   totpHint:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 6 },
   error: {
     display: 'flex', alignItems: 'flex-start', gap: 8,
-    background: 'rgba(248,113,113,0.08)',
-    border: '1px solid rgba(248,113,113,0.25)',
+    background: 'var(--surface-hover)',
+    border: '1px solid var(--loss)',
     borderRadius: 8, padding: '10px 14px',
     fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   btn: {
-    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-    color: '#fff', border: 'none', borderRadius: 8,
+    background: 'linear-gradient(135deg, var(--accent) 0%, var(--link) 100%)',
+    color: 'var(--accent-ink)', border: 'none', borderRadius: 8,
     padding: '14px', fontSize: 'var(--fs-value)', fontWeight: 700,
     cursor: 'pointer', marginTop: 4,
     /* 48px min height for comfortable touch */
