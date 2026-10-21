@@ -390,3 +390,30 @@ def test_a_broken_catalogue_does_not_stop_a_run():
 
     assert run.completed is True
     assert run.stopped_reason == "planner_finished"
+
+
+def test_the_recorded_learning_signal_contains_only_bounded_observation_metadata():
+    from ai.memory.store import recall
+
+    class _Bus:
+        def invoke(self, tool, **kwargs):
+            from ai.tools.bus import ToolResult
+
+            return ToolResult(
+                tool=tool,
+                allowed=True,
+                value={"available": True, "secret": "must-not-be-retained"},
+            )
+
+    _run(_planner_calling("risk_compliance.check_drawdown"), bus=_Bus())
+
+    recorded = recall("risk_compliance", kind="loop_run")[0]["value"]
+    assert recorded["learning_signal"] == {
+        "completed": True,
+        "stopped_reason": "planner_finished",
+        "tool_calls": 1,
+        "observations": 1,
+        "available_results": 1,
+        "unavailable_results": 0,
+    }
+    assert "must-not-be-retained" not in repr(recorded["learning_signal"])

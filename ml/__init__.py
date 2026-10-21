@@ -1138,71 +1138,18 @@ def create_ml_router(feature_engineer: "TechnicalFeatureEngineer"):
 
     @router.post("/rl/train")
     async def trigger_rl_train(payload: dict = None):
-        """Trigger RL agent training in a background thread."""
-        import asyncio
-        import threading
-        import uuid
-
-        payload = payload or {}
-        job_id = str(uuid.uuid4())
-
-        def _run_rl_train():
-            try:
-                from ml.rl_agent import RLAgentTrainer
-
-                trainer = RLAgentTrainer()
-                asyncio.run(
-                    trainer.train(
-                        symbol=payload.get("symbol", "XAU_USD"),
-                        timeframe=payload.get("timeframe", "H1"),
-                        candles=int(payload.get("candles", 2000)),
-                        timesteps=int(payload.get("timesteps", 10_000)),
-                    )
-                )
-            except Exception as exc:
-                _ml_logger.warning("RL train background job failed: %s", exc)
-
-        threading.Thread(target=_run_rl_train, daemon=True).start()
-        return {"job_id": job_id, "status": "started", "message": "RL training started in background"}
+        """Fail closed: PPO fitting is available only through durable OOF candidates."""
+        raise HTTPException(
+            status_code=410,
+            detail="Raw-bar RL training is disabled. Use the shared OOF candidate lifecycle with a persisted tenant dataset.",
+        )
 
     @router.post("/rl/walk-forward")
     async def trigger_rl_walk_forward(payload: dict = None):
-        """
-        Trigger RL walk-forward evaluation.
-
-        The endpoint fetches candles from the data layer and then runs
-        walk_forward_eval() in a background thread so the HTTP call returns
-        immediately.  Pass ``symbol`` and ``timeframe`` in the JSON body;
-        the data layer supplies the required candle history.
-        """
-        import threading
-        import uuid
-
-        payload = payload or {}
-        job_id = str(uuid.uuid4())
-        symbol = payload.get("symbol", "XAU_USD")
-        timeframe = payload.get("timeframe", "H1")
-        n_folds = int(payload.get("n_folds", 5))
-        timesteps_per_fold = int(payload.get("timesteps_per_fold", 50_000))
-
-        def _run_wf():
-            try:
-                from data_feed.oanda_feed import OandaDataFeed
-                from ml.rl_agent import walk_forward_eval
-
-                feed = OandaDataFeed()
-                candles = feed.fetch_candles(symbol=symbol, timeframe=timeframe, count=5000)
-                walk_forward_eval(
-                    candles=candles,
-                    symbol=symbol,
-                    timeframe=timeframe,
-                    n_folds=n_folds,
-                    timesteps_per_fold=timesteps_per_fold,
-                )
-            except Exception as exc:
-                _ml_logger.warning("RL walk-forward background job failed: %s", exc)
-
-        threading.Thread(target=_run_wf, daemon=True).start()
-        return {"job_id": job_id, "status": "started", "message": "Walk-forward evaluation started", "symbol": symbol}
+        """Fail closed: evaluation must consume the purged shared candidate lifecycle."""
+        raise HTTPException(
+            status_code=410,
+            detail="Raw-bar RL walk-forward is disabled. Use shared OOF training with a purged final-OOS holdout.",
+        )
 
     return router

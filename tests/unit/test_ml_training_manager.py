@@ -468,28 +468,20 @@ class TestDispatchTraining:
 
         monkeypatch.setattr(train_advanced, "retrain_advanced_predictor", lambda: {})
         monkeypatch.setattr(advanced_predictor, "get_hybrid_predictor", lambda: _Hybrid())
-        # rl_ppo reads a CSV and runs PPO for 100k timesteps; refuse to let the
-        # real path run and record that the branch was reached instead.
-        reached: list[str] = []
-
-        class _Sentinel(Exception):
-            pass
-
-        def _no_rl(*a, **k):
-            reached.append("rl")
-            raise _Sentinel("RL training not run under test")
-
-        monkeypatch.setattr("pandas.read_csv", _no_rl)
-
         mgr = tm.TrainingManager()
-        for model in tm._KNOWN_MODELS:
+        for model in (item for item in tm._KNOWN_MODELS if item not in {"rl_ppo", "rl"}):
             try:
                 mgr._dispatch_training(model)
             except ValueError as exc:  # the generic fall-through
                 pytest.fail(f"{model} fell through to: {exc}")
-            except (RuntimeError, _Sentinel, ImportError):
+            except (RuntimeError, ImportError):
                 pass  # a named reason, or an optional dep this env lacks
-        assert reached == ["rl"], "the rl_ppo branch was not reached"
+
+        monkeypatch.setattr("pandas.read_csv", lambda *a, **k: pytest.fail("unsafe raw PPO input was read"))
+        with pytest.raises(RuntimeError, match="shared OOF candidate pipeline"):
+            mgr._dispatch_training("rl_ppo")
+        with pytest.raises(RuntimeError, match="shared OOF candidate pipeline"):
+            mgr._dispatch_training("rl")
 
 
 class TestPersistJob:

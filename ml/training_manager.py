@@ -269,20 +269,10 @@ class TrainingManager:
                 f"Either add a dispatch branch or remove it from _KNOWN_MODELS."
             )
         if model in ("rl_ppo", "rl"):
-            from ml.rl_agent import RLAgent
-            import pandas as pd
-            from pathlib import Path
-            import research.ta_compat  # noqa: F401
-
-            df = pd.read_csv(Path("data/XAUUSD_40Y.csv"), parse_dates=["Date"])
-            df = df.rename(columns={"Date": "timestamp"})
-            df = df[df["timestamp"] >= "2018-01-01"]
-            from ml.rl_agent import ForexTradingEnv
-
-            env = ForexTradingEnv(df.to_dict("records"), initial_balance=10000.0)
-            agent = RLAgent(model_name="hopefx_ppo")
-            agent.train(env, timesteps=100_000, verbose=0)
-            return {"status": "ok", "windows": len(env._features)}
+            raise RuntimeError(
+                "raw-bar PPO training is disabled; use the shared OOF candidate pipeline with a "
+                "persisted tenant dataset and experience store"
+            )
         if model == "hybrid_ensemble":
             from ml.advanced_predictor import get_hybrid_predictor
 
