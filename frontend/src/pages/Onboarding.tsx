@@ -19,7 +19,7 @@ import { BarChart3, Check, Play, Shield, TrendingUp, X, Zap } from 'lucide-react
 function resolvePostOnboardingPath(role: UserRole | undefined): string {
   if (role === 'superadmin') return '/superadmin';
   if (role === 'admin') return '/audit';
-  return '/dashboard';
+  return '/trading-terminal';
 }
 
 const STORAGE_KEY = 'hopefx_onboarding_step';

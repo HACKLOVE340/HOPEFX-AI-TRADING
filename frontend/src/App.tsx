@@ -607,7 +607,7 @@ const AppShell: React.FC = () => {
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
             {/* /trading kept as alias for backward compat */}
-            <Route path="/trading"            element={<Navigate to="/ai-chart" replace />} />
+            <Route path="/trading"            element={<Navigate to="/trading-terminal" replace />} />
             <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />

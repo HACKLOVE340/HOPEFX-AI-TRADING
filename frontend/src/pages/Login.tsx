@@ -112,7 +112,7 @@ const Login: React.FC = () => {
     }
     if (role === 'superadmin') return '/superadmin';
     if (role === 'admin')      return '/audit';
-    return '/dashboard';
+    return '/trading-terminal';
   }
 
   const handleSubmit = async (e: React.FormEvent) => {

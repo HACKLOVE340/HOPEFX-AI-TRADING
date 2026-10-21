@@ -175,7 +175,7 @@ describe('Onboarding — Step 1: Broker', () => {
   it('Skip navigates to /dashboard', async () => {
     await renderOnboarding();
     fireEvent.click(screen.getByText(/skip/i));
-    expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+    expect(mockNavigate).toHaveBeenCalledWith('/trading-terminal');
   });
 
   it('Skip records completion and clears the wizard state', async () => {
@@ -439,7 +439,7 @@ describe('Onboarding — Step 5: Paper Trading', () => {
     fireEvent.click(screen.getByText(/launch paper trading/i));
     await waitFor(() => screen.getByText(/go to dashboard/i));
     fireEvent.click(screen.getByText(/go to dashboard/i));
-    expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+    expect(mockNavigate).toHaveBeenCalledWith('/trading-terminal');
   });
 
   it('shows error when paper trading API fails', async () => {

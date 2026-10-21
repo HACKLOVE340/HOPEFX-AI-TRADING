@@ -19,7 +19,7 @@ function dashboardForRole(role: UserRole | undefined, isAuth: boolean): string {
   if (!isAuth) return '/login';
   if (role === 'superadmin') return '/superadmin';
   if (role === 'admin') return '/audit';
-  return '/dashboard';
+  return '/trading-terminal';
 }
 
 const NotFound: React.FC = () => {
