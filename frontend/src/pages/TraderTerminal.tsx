@@ -176,7 +176,7 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
   const price = tick?.mid;
 
   return (
-    <section aria-label={`${symbol} chart`} style={cardStyle}>
+    <section aria-label={`${symbol} chart`} className="card" style={cardStyle}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
         <h2 style={{ ...titleStyle, margin: 0 }}>{symbol}</h2>
         <span style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>
@@ -307,20 +307,20 @@ const TraderTerminal: React.FC = () => {
         <ChartPanel symbol={symbol} />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <section aria-label="Signal" style={cardStyle}>
+          <section aria-label="Signal" className="card" style={cardStyle}>
             <header style={headerRow}>
               <h2 style={titleStyle}>Signal</h2>
               <Link to="/ai-strategy" style={linkStyle}>AI strategy <ArrowRight size={12} aria-hidden /></Link>
             </header>
             <SignalsPanel />
           </section>
-          <section aria-label="Order ticket" style={cardStyle}>
+          <section aria-label="Order ticket" className="card" style={cardStyle}>
             <header style={headerRow}>
               <h2 style={titleStyle}>Order ticket</h2>
             </header>
             <OrderEntryForm symbol={symbol} />
           </section>
-          <section aria-label="Order book" style={cardStyle}>
+          <section aria-label="Order book" className="card" style={cardStyle}>
             <header style={headerRow}>
               <h2 style={titleStyle}>Order book</h2>
             </header>
@@ -330,7 +330,7 @@ const TraderTerminal: React.FC = () => {
       </div>
 
       {/* Working book and analysis, one tab at a time so the page stays readable. */}
-      <section aria-label="Working book and analysis" style={cardStyle}>
+      <section aria-label="Working book and analysis" className="card" style={cardStyle}>
         <div role="tablist" aria-label="Terminal panels" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--border)', marginBottom: 12, flexWrap: 'wrap' }}>
           {TABS.map((t) => (
             <button
@@ -375,9 +375,9 @@ const TraderTerminal: React.FC = () => {
   );
 };
 
+/* Colour, edge and glass come from the shared `.card` class (index.css), in both
+   themes. Only layout lives here, so the terminal cards match every other card. */
 const cardStyle: React.CSSProperties = {
-  background: 'var(--surface)',
-  border: '1px solid var(--border)',
   borderRadius: 12,
   padding: 14,
   minWidth: 0,
