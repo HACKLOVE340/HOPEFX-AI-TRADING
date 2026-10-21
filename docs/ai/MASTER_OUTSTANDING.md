@@ -49,6 +49,8 @@ fails on the unseeded code and passes on the fix.
 
 **Still open from PR #370 (not fixed):** kill-switch clear writes its audit line through the logger after the state change, not into a durable store. Choosing the durable store and ordering is a design decision, so it is recorded here, not changed.
 
+**Verified 2026-10-21 — three audit findings, measured rather than repeated.** (1) `ml/live_inference.py` class labels: the audit said column 1 is always read; the code resolves `labels.index(1)` and refuses any label set other than {0, 1}. Pinned by `tests/unit/test_live_inference_resolves_the_positive_class.py`; reverting to column 1 makes the reversed-order test fail. (2) `ai/gateway/audit.py` in-memory ring: high-impact calls are refused without a durable sink (measured: `AuditPersistenceUnavailable`). The ring is the low-impact path only and is labelled `in_memory_ring_buffer`; low-impact records do not survive a restart. Accepted by design, unchanged. (3) `strategies/dynamic_registry.py` `exec`: gated by `_DYNAMIC_STRATEGY_EXECUTION_ENABLED = False` (module constant), and behind the dry run. Unchanged. **Recorded, not changed:** `ml/live_inference.py` returns `0.5` on refusal. `0.5` is a neutral value that looks like a measurement, which conflicts with 'unmeasured is absent, not zero'. Changing it changes the return contract for every caller, so it needs a decision.
+
 **Still open (owner decisions or not yet verified):** the contaminated active model pointer (A0);
 `exec` of model-authored code in `strategies/dynamic_registry.py`; the in-memory audit ring in
 `ai/gateway/audit.py`; the FIX router REST path after explicit reject / FIXOrderNotSent / open
