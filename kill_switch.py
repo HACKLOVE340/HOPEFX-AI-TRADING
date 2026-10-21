@@ -55,6 +55,51 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+
+def _write_kill_switch_audit(*, actor: str, action: str, detail: str) -> None:
+    """Commit one hash-chained audit row, or raise.
+
+    Unlike the superadmin audit helper this does NOT swallow failures: the
+    caller must refuse the operation when the row is not durable.
+    """
+    import hashlib as _hashlib
+    import json as _json
+
+    from database.connection import SessionLocal
+    from database.models import AuditLogEntry
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    db = SessionLocal()
+    try:
+        last = db.query(AuditLogEntry).order_by(AuditLogEntry.sequence_number.desc()).first()
+        seq = (last.sequence_number + 1) if last else 1
+        prev_hash = last.hash_chain if last else "0" * 64
+        chain_input = f"{prev_hash}:{seq}:{actor}:{action}:{detail}:{now.isoformat()}"
+        new_hash = _hashlib.sha256(chain_input.encode()).hexdigest()
+        db.add(
+            AuditLogEntry(
+                sequence_number=seq,
+                timestamp=now,
+                created_at=now,
+                level="COMPLIANCE",
+                category="KILL_SWITCH",
+                actor=actor,
+                action=action,
+                data_json=_json.dumps({"detail": detail}),
+                hash_chain=new_hash,
+                event_type=action,
+                user_id=actor,
+                detail=detail,
+                ip_address=None,
+            )
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
 # --------------------------------------------------------------------------- #
 # Pydantic request models — module-scope so Pydantic v2 can resolve them      #
 # for OpenAPI schema generation (inner-function classes break forward refs).   #
@@ -1424,6 +1469,9 @@ def create_kill_switch_router(ks: KillSwitch):
         Requires role >= 'admin' AND the HMAC deactivation token configured
         via HOPEFX_KILL_SWITCH_TOKEN.  Both checks must pass.
         Rate limited to 5 requests per minute per user.
+
+        The audit row is committed BEFORE the switch is cleared. If it cannot
+        be written, the switch stays engaged and the request returns 503.
         """
         user_id = getattr(user, "sub", "unknown")
         _check_rate_limit(user_id)
@@ -1431,6 +1479,20 @@ def create_kill_switch_router(ks: KillSwitch):
         if not ks.is_active():
             logger.info("Kill switch deactivate called but already inactive (user=%s)", user_id)
             return {"status": "already_inactive"}
+
+        ip = request.client.host if request.client else "unknown"
+        try:
+            _write_kill_switch_audit(
+                actor=str(user_id),
+                action="kill_switch.deactivate_requested",
+                detail=f"ip={ip}",
+            )
+        except Exception as exc:
+            logger.critical("AUDIT: kill switch clear refused, audit not durable | user=%s | %s", user_id, exc)
+            raise HTTPException(
+                status_code=503,
+                detail="Audit trail unavailable; kill switch remains engaged.",
+            ) from None
 
         try:
             ks.deactivate(token=req.token or None)
