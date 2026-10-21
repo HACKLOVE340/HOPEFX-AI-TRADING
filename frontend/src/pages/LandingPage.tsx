@@ -14,10 +14,10 @@ import React, {
   useMemo,
 } from 'react';
 
-import { motion, AnimatePresence, useInView, useMotionValue, useSpring } from 'framer-motion';
+import { motion, AnimatePresence, useInView } from 'framer-motion';
 import {
   TrendingUp, TrendingDown, Zap, Shield, BarChart2, Bell,
-  Globe, CreditCard, Users, ChevronRight, Check, Star,
+  Globe, CreditCard, ChevronRight, Check,
   ArrowRight, Activity, Brain, Lock, Cpu,
   Menu, X, ExternalLink, Eye, Newspaper,
 } from 'lucide-react';
@@ -67,13 +67,6 @@ interface Step {
   icon: React.ReactNode;
 }
 
-interface Testimonial {
-  stars: number;
-  text: string;
-  author: string;
-  role: string;
-  avatar: string;
-}
 
 // ── Static data ───────────────────────────────────────────────────────────────
 
