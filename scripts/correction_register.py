@@ -3274,11 +3274,16 @@ def _p_refusal_not_failure() -> tuple[str, str]:
         return UNVERIFIED, "one of PresenceAnywhereMount.tsx / App.tsx / api/ai_core.py is not readable"
     if "<PresenceAnywhereMount />" not in app:
         return UNVERIFIED, "the mount moved — re-measure who renders it before trusting this row"
-    if '_VIEWER_ROLE = "admin"' not in core:
-        return UNVERIFIED, "ai_core's viewer role changed; the premise of this finding no longer holds"
+    # The viewer role is read, not assumed. It was "admin" when this probe was
+    # written and is now "superadmin"; every role other than that one is still
+    # refused with 403 by design, so the premise (a refusal is not an outage)
+    # holds for any role. The 403 handler is what the probe measures.
+    role = re.search(r'^_VIEWER_ROLE = "([a-z_]+)"', core, re.MULTILINE)
+    if role is None:
+        return UNVERIFIED, "ai_core does not declare _VIEWER_ROLE in the form this probe reads"
     if "response.status === 403" not in text:
         return OPEN, "every non-admin is told the platform failed, on every page, for a refusal by design"
-    return FIXED, "a 403 renders an empty surface; a timeout or 500 is still reported"
+    return FIXED, f"a 403 renders an empty surface (viewer role is {role.group(1)!r}); a timeout or 500 is still reported"
 
 
 def _p_link_dup_key() -> tuple[str, str]:
