@@ -346,8 +346,18 @@ class OrderLifecycleManager:
         if success:
             # Simulate async submission
             _t = asyncio.create_task(self._async_submit(order))
-            _t.add_done_callback(lambda _: None)
+            _t.add_done_callback(self._log_submit_task_failure)
         return success
+
+    @staticmethod
+    def _log_submit_task_failure(task: "asyncio.Task[None]") -> None:
+        """Surface a submission task that failed outside the handled broker path."""
+        if task.cancelled():
+            logger.warning("OMS submission task cancelled before an outcome was recorded")
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.error("OMS submission task failed: %s", exc, exc_info=exc)
 
     async def _async_submit(self, order: Order) -> None:
         """Async order submission to broker.
@@ -404,9 +414,16 @@ class OrderLifecycleManager:
                     OrderStatus.REJECTED,
                     reason=f"BROKER_UNCONFIRMED:status={status!r}",
                 )
-        except (TimeoutError, RuntimeError, ConnectionError) as exc:
+        except Exception as exc:  # noqa: BLE001 — every failure needs a terminal state
+            # Any broker failure, not only the expected transport errors, must
+            # reach a terminal state. An order left in PENDING_NEW has no
+            # recorded outcome and cannot be reconciled.
             logger.error("OMS broker submit failed for %s: %s", order.id, exc, exc_info=True)
-            self._transition(order, OrderStatus.REJECTED, reason=str(exc))
+            self._transition(
+                order,
+                OrderStatus.REJECTED,
+                reason=f"BROKER_EXCEPTION:{type(exc).__name__}:{exc}",
+            )
 
     def fill_order(self, order_id: str, fill_qty: Decimal, fill_price: Decimal) -> bool:
         """Process order fill"""
