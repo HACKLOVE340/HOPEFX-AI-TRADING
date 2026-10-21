@@ -167,7 +167,6 @@ _PLANS: list[dict[str, Any]] = [
         },
         "highlights": [
             "Live trading (3 brokers)",
-            "100 AI signals/day",
             "Unlimited backtesting",
             "RL agent + ML features",
             "Pattern recognition",
@@ -261,10 +260,6 @@ _PLANS: list[dict[str, Any]] = [
         },
         "highlights": [
             "Everything in Enterprise",
-            "Dedicated account manager",
-            "Custom strategy development",
-            "SLA guarantees",
-            "On-premise deployment option",
             "Sub-accounts management",
             "Lowest commission rate (0.1%)",
         ],
