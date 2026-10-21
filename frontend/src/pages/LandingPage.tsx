@@ -507,6 +507,19 @@ function Hero() {
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-[color-mix(in_srgb,var(--accent)_5%,transparent)] blur-3xl" />
         <div className="absolute top-1/2 left-1/4 w-[300px] h-[300px] rounded-full bg-[color-mix(in_srgb,var(--info)_5%,transparent)] blur-3xl" />
       </div>
+      {/* Premium depth layer: slow-floating gold and info glows (decorative) */}
+      <motion.div
+        aria-hidden
+        className="absolute pointer-events-none rounded-full blur-3xl bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] w-[420px] h-[420px] -top-24 -right-16"
+        animate={{ y: [0, 28, 0], x: [0, -14, 0] }}
+        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        aria-hidden
+        className="absolute pointer-events-none rounded-full blur-3xl bg-[color-mix(in_srgb,var(--info)_10%,transparent)] w-[360px] h-[360px] bottom-10 -left-20"
+        animate={{ y: [0, -24, 0], x: [0, 18, 0] }}
+        transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
+      />
 
       <div className="relative z-10 max-w-4xl mx-auto">
         {/* Badge */}
@@ -581,11 +594,20 @@ function Hero() {
           style={{ perspective: 1400 }}
         >
           <div
-            className="text-left rounded-2xl border border-edge bg-[linear-gradient(160deg,color-mix(in_srgb,var(--surface)_92%,transparent),color-mix(in_srgb,var(--bg)_96%,transparent))] p-5 shadow-terminal backdrop-blur-sm"
+            className="relative text-left rounded-2xl border border-edge bg-[linear-gradient(160deg,color-mix(in_srgb,var(--surface)_92%,transparent),color-mix(in_srgb,var(--bg)_96%,transparent))] p-5 shadow-terminal backdrop-blur-sm"
             style={{ transform: 'rotateX(6deg) rotateY(-3deg)', transformStyle: 'preserve-3d' }}
             role="img"
             aria-label="Illustrative preview of the trading workspace. Not live data and not your account."
           >
+            {/* Premium sheen: a slow gold light sweep over the glass (decorative) */}
+            <motion.div
+              aria-hidden
+              className="absolute inset-0 rounded-2xl pointer-events-none overflow-hidden"
+              style={{ background: 'linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--accent) 16%, transparent) 50%, transparent 65%)' }}
+              initial={{ x: '-100%' }}
+              animate={{ x: '100%' }}
+              transition={{ duration: 6, repeat: Infinity, repeatDelay: 3, ease: 'easeInOut' }}
+            />
             <div className="flex items-center justify-between text-xs text-muted mb-4">
               <span>Workspace preview · illustrative</span>
               <span className="text-2xs font-bold tracking-wide text-accent border border-accent rounded-full px-2.5 py-0.5">PAPER</span>
