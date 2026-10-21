@@ -45,6 +45,10 @@ fails on the unseeded code and passes on the fix.
 
 **Measured, not fixed:** the `/api/v1/superadmin/*` mirror returns 503 for every superadmin route tried, including `ai/summary`; cause not yet investigated.
 
+**Fixed 2026-10-21: corrupt scan-store files were overwritten.** `security/authorized_scan/store.py` read a corrupt JSON file as empty, logged nothing, and the next write (runner or API) replaced it. Reproduced before the fix: a corrupt `findings` file read as `[]` and was overwritten. Now a corrupt file raises `ScanStoreCorrupt` and is logged; a missing file still reads as empty. Pinned by `tests/unit/test_authorized_scan_corrupt_store.py` (two of three red on the old reader, all green after). All 81 authorised-scan tests pass. The kill switch already failed closed on corrupt state and is unchanged.
+
+**Still open from PR #370 (not fixed):** kill-switch clear writes its audit line through the logger after the state change, not into a durable store. Choosing the durable store and ordering is a design decision, so it is recorded here, not changed.
+
 **Still open (owner decisions or not yet verified):** the contaminated active model pointer (A0);
 `exec` of model-authored code in `strategies/dynamic_registry.py`; the in-memory audit ring in
 `ai/gateway/audit.py`; the FIX router REST path after explicit reject / FIXOrderNotSent / open
