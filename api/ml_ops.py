@@ -143,7 +143,12 @@ async def get_shadow_status():
 
 
 def _require_admin_2fa_claim(user: TokenPayload) -> TokenPayload:
-    """Refuse an admin token that was not issued after a completed TOTP check (Q-A, 2026-10-20)."""
+    """Refuse promotion unless the token is superadmin and TOTP-verified."""
+    if getattr(user, "role", None) != "superadmin":
+        raise HTTPException(
+            status_code=403,
+            detail="Model promotion requires the superadmin role.",
+        )
     if not getattr(user, "two_factor_verified", False):
         raise HTTPException(
             status_code=403,
@@ -152,8 +157,8 @@ def _require_admin_2fa_claim(user: TokenPayload) -> TokenPayload:
     return user
 
 
-def require_admin_2fa(user: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
-    """Admin role plus the TOTP claim. Used by mutations that put a model into production."""
+def require_admin_2fa(user: TokenPayload = Depends(require_role("superadmin"))) -> TokenPayload:
+    """Superadmin role plus the TOTP claim for production model mutations."""
     return _require_admin_2fa_claim(user)
 
 

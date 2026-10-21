@@ -2514,3 +2514,66 @@ else:
     class UserProfile:  # type: ignore[no-redef]
         __tablename__ = "user_profiles"
         __table__ = type("T", (), {"columns": []})()
+
+
+class TrainingDatasetManifest(Base):
+    """Content-addressed provenance manifest for a dataset or model candidate."""
+
+    __tablename__ = "training_dataset_manifests"
+
+    manifest_id = Column(String(64), primary_key=True)
+    tenant_id = Column(String(128), nullable=False, index=True)
+    manifest_type = Column(String(40), nullable=False)
+    source_manifest_id = Column(
+        String(64),
+        ForeignKey("training_dataset_manifests.manifest_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    manifest_sha256 = Column(String(64), nullable=False)
+    manifest_json = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("length(manifest_id) = 64", name="ck_training_manifest_id_sha256_len"),
+        CheckConstraint("length(manifest_sha256) = 64", name="ck_training_manifest_sha256_len"),
+        Index("ix_training_manifest_tenant_type_created", "tenant_id", "manifest_type", "created_at"),
+    )
+
+
+class LearningExperienceEvent(Base):
+    """Append-only decision, observation, prediction, label or RL transition."""
+
+    __tablename__ = "learning_experience_events"
+
+    event_id = Column(String(36), primary_key=True)
+    tenant_id = Column(String(128), nullable=False)
+    idempotency_key = Column(String(255), nullable=False)
+    event_type = Column(String(40), nullable=False)
+    occurred_at = Column(DateTime(timezone=True), nullable=False)
+    available_at = Column(DateTime(timezone=True), nullable=True)
+    decision_id = Column(String(128), nullable=True)
+    parent_event_id = Column(String(36), nullable=True)
+    dataset_id = Column(
+        String(64),
+        ForeignKey("training_dataset_manifests.manifest_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    sample_id = Column(String(64), nullable=True)
+    symbol = Column(String(40), nullable=True)
+    timeframe = Column(String(20), nullable=True)
+    model_sha256 = Column(String(64), nullable=True)
+    fold_id = Column(Integer, nullable=True)
+    payload_json = Column(Text, nullable=False)
+    payload_sha256 = Column(String(64), nullable=False)
+    event_sha256 = Column(String(64), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_learning_event_tenant_idempotency"),
+        CheckConstraint("length(event_id) = 36", name="ck_learning_event_id_uuid_len"),
+        CheckConstraint("length(payload_sha256) = 64", name="ck_learning_event_payload_sha256_len"),
+        CheckConstraint("length(event_sha256) = 64", name="ck_learning_event_sha256_len"),
+        Index("ix_learning_event_tenant_occurred", "tenant_id", "occurred_at"),
+        Index("ix_learning_event_tenant_dataset_time", "tenant_id", "dataset_id", "occurred_at"),
+        Index("ix_learning_event_tenant_decision", "tenant_id", "decision_id"),
+    )

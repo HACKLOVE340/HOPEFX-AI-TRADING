@@ -237,8 +237,36 @@ class NuclearHopeFXSupervisor:
             )
             return None
 
+        # Shared Forex PPO candidates are review-only artifacts. Refuse them
+        # before SB3 deserializes anything; this supervisor's separate policy
+        # must be explicitly released for its 7-observation / 4-action contract.
+        candidate_manifest_path = self._model_path.parent / "candidate_manifest.json"
+        if candidate_manifest_path.is_file():
+            try:
+                candidate_manifest = json.loads(candidate_manifest_path.read_text(encoding="utf-8"))
+            except Exception as exc:
+                logger.error("RL candidate manifest is unreadable; refusing to serve candidate: %s", exc)
+                return None
+            if (
+                candidate_manifest.get("promotion_state") != "approved_for_serving"
+                or candidate_manifest.get("serving_state") != "production"
+            ):
+                logger.error("Refusing to load a review-only RL candidate into NuclearSupervisor")
+                return None
+
         try:
             agent = PPO.load(str(self._model_path))
+            observation_shape = tuple(getattr(agent.observation_space, "shape", ()) or ())
+            action_count = getattr(agent.action_space, "n", None)
+            if observation_shape != (7,) or action_count != 4:
+                logger.error(
+                    "RL model contract mismatch at %s: observation=%s actions=%s; "
+                    "expected observation=(7,) and actions=4",
+                    self._model_path,
+                    observation_shape,
+                    action_count,
+                )
+                return None
             logger.info("RL agent loaded from %s", self._model_path)
             return agent
         except Exception as exc:
