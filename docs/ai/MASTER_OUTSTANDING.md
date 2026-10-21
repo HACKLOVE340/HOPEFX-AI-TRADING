@@ -26,6 +26,26 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Verification pass — 2026-10-21
+
+**Capability count corrected by code.** `ai/hub/capabilities.py` declares 233 rows
+`live`. `verify()` resolves 233 of 233 evidence locators, which checks that a file or
+symbol exists and nothing more. `readiness()` measures production reachability: **7 pass,
+226 unknown** (the 7 are `workspace.nl_commands`, `agents.orchestrator`,
+`vision.source_selection`, `ui.schema_driven_panels`, `ui.layout_engine`, `ui.accessibility`,
+`legacy.cognitive_stream`). The honest reading is 233 declared, 7 reachable, 226 unmeasured.
+The "233 live" headline in `backlog_report.py` is a declaration count, not a runtime fact.
+
+**Fixed:** `ml/drift_monitor.py` Gaussian fallback is seeded per feature
+(`zlib.crc32(feat_name)`), so PSI and KS no longer vary between runs. Pinned by
+`tests/unit/test_drift_monitor.py::test_gaussian_fallback_is_deterministic_across_runs`, which
+fails on the unseeded code and passes on the fix.
+
+**Still open (owner decisions or not yet verified):** the contaminated active model pointer (A0);
+`exec` of model-authored code in `strategies/dynamic_registry.py`; the in-memory audit ring in
+`ai/gateway/audit.py`; the FIX router REST path after explicit reject / FIXOrderNotSent / open
+circuit, which needs review against the INV rules.
+
 ## Remediation pass — 2026-10-19
 
 Branch `arena/eeb9ce1b-hopefx-ai-trading`, on top of `f3bd1f1`. Numbers and

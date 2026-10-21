@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import logging
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -344,7 +345,9 @@ class DriftMonitor:
                     "(assumption may not hold for non-normal features).",
                     feat_name,
                 )
-                rng = np.random.default_rng()  # unseeded — Gaussian fallback for missing percentiles
+                # Seeded per feature so repeated runs give the same PSI and KS
+                # results. An unseeded draw made drift reports vary between runs.
+                rng = np.random.default_rng(zlib.crc32(feat_name.encode("utf-8")))
                 reference = rng.normal(loc=train_mean, scale=max(train_std, 1e-9), size=max(n_samples, 100))
 
             psi_val = _psi(reference, live_vals)
