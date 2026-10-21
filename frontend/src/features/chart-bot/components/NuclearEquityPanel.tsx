@@ -242,13 +242,13 @@ const s: Record<string, React.CSSProperties> = {
   wrapper: {
     height: 200, display: 'flex', flexDirection: 'column',
     background: tokenColor('--sunken'),
-    borderTop: '1px solid #1a2e4a',
+    borderTop: '1px solid var(--border)',
     flexShrink: 0,
   },
   header: {
     display: 'flex', alignItems: 'center', gap: 16,
     padding: '6px 12px',
-    borderBottom: '1px solid #0a1628',
+    borderBottom: '1px solid var(--surface)',
     flexShrink: 0,
   },
   title: {

@@ -139,8 +139,8 @@ const NuclearCandleChart = memo(() => {
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
-        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
+        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: tokenColor('--raised') },
+        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: tokenColor('--raised') },
       },
       rightPriceScale: {
         borderColor: tokenColor('--raised'),
@@ -364,7 +364,7 @@ const s: Record<string, React.CSSProperties> = {
   headerRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     padding: '8px 12px',
-    borderBottom: '1px solid #1a2e4a',
+    borderBottom: '1px solid var(--border)',
     flexShrink: 0,
   },
   priceHeader: {

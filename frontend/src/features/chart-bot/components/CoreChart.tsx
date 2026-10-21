@@ -30,7 +30,7 @@ import { useChartBotStore } from '../store/chart-bot-store';
 import { useOHLCV } from '../hooks/useChartData';
 import { ohlcvLimitFor } from '../services/chart-api';
 import { ema, bollinger, rsi } from '../utils/indicators';
-import { COLORS, CHART_DIMS } from '../utils/design-tokens';
+import { COLORS, canvasColor, CHART_DIMS } from '../utils/design-tokens';
 import { fmtSpread } from '../../../lib/utils';
 import { formatPrice, formatTime } from '../utils/formatters';
 import type { OHLCVBar, MLSignal, SupportResistanceLevel, ChartPattern, ChartClickContext } from '../types';
@@ -82,19 +82,19 @@ const CrosshairBar = memo(({ info, bid, ask }: { info: CrosshairInfo | null; bid
         <>
           <span style={s.chTime}>{info.time}</span>
           <span style={s.chLabel}>O <span style={s.chVal}>{formatPrice(info.open)}</span></span>
-          <span style={s.chLabel}>H <span style={{ ...s.chVal, color: COLORS.profit.base }}>{formatPrice(info.high)}</span></span>
-          <span style={s.chLabel}>L <span style={{ ...s.chVal, color: COLORS.loss.base }}>{formatPrice(info.low)}</span></span>
+          <span style={s.chLabel}>H <span style={{ ...s.chVal, color: canvasColor(COLORS.profit.base) }}>{formatPrice(info.high)}</span></span>
+          <span style={s.chLabel}>L <span style={{ ...s.chVal, color: canvasColor(COLORS.loss.base) }}>{formatPrice(info.low)}</span></span>
           <span style={s.chLabel}>C <span style={s.chVal}>{formatPrice(info.close)}</span></span>
           <span style={s.chLabel}>Vol <span style={s.chVal}>{info.volume.toFixed(0)}</span></span>
-          <span style={{ ...s.chLabel, color: info.change >= 0 ? COLORS.profit.base : COLORS.loss.base }}>
+          <span style={{ ...s.chLabel, color: info.change >= 0 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base) }}>
             {info.change >= 0 ? '+' : ''}{formatPrice(info.change)} ({info.changePct >= 0 ? '+' : ''}{info.changePct.toFixed(2)}%)
           </span>
         </>
       ) : (
         <>
-          <span style={s.chLabel}>Bid <span style={{ ...s.chVal, color: COLORS.profit.base }}>{formatPrice(bid)}</span></span>
-          <span style={s.chLabel}>Ask <span style={{ ...s.chVal, color: COLORS.loss.base }}>{formatPrice(ask)}</span></span>
-          <span style={s.chLabel}>Spread <span style={{ ...s.chVal, color: COLORS.neon.gold }}>{spread > 0 ? fmtSpread(spread) : '—'}</span></span>
+          <span style={s.chLabel}>Bid <span style={{ ...s.chVal, color: canvasColor(COLORS.profit.base) }}>{formatPrice(bid)}</span></span>
+          <span style={s.chLabel}>Ask <span style={{ ...s.chVal, color: canvasColor(COLORS.loss.base) }}>{formatPrice(ask)}</span></span>
+          <span style={s.chLabel}>Spread <span style={{ ...s.chVal, color: canvasColor(COLORS.neon.gold) }}>{spread > 0 ? fmtSpread(spread) : '—'}</span></span>
         </>
       )}
     </div>
@@ -252,28 +252,28 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { color: COLORS.bg.void },
-        textColor:  COLORS.text.secondary,
+        background: { color: canvasColor(COLORS.bg.void) },
+        textColor:  canvasColor(COLORS.text.secondary),
         fontFamily: '"JetBrains Mono", "Fira Code", monospace',
         fontSize:   11,
       },
       grid: {
-        vertLines: { color: COLORS.bg.surface, style: 1 },
-        horzLines: { color: COLORS.bg.surface, style: 1 },
+        vertLines: { color: canvasColor(COLORS.bg.surface), style: 1 },
+        horzLines: { color: canvasColor(COLORS.bg.surface), style: 1 },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: COLORS.bg.divider, width: 1, style: 1, labelBackgroundColor: COLORS.bg.elevated },
-        horzLine: { color: COLORS.bg.divider, width: 1, style: 1, labelBackgroundColor: COLORS.bg.elevated },
+        vertLine: { color: canvasColor(COLORS.bg.divider), width: 1, style: 1, labelBackgroundColor: canvasColor(COLORS.bg.elevated) },
+        horzLine: { color: canvasColor(COLORS.bg.divider), width: 1, style: 1, labelBackgroundColor: canvasColor(COLORS.bg.elevated) },
       },
       rightPriceScale: {
-        borderColor:  COLORS.bg.border,
-        textColor:    COLORS.text.secondary,
+        borderColor:  canvasColor(COLORS.bg.border),
+        textColor:    canvasColor(COLORS.text.secondary),
         mode:         PriceScaleMode.Normal,
         scaleMargins: { top: 0.08, bottom: 0.28 },
       },
       timeScale: {
-        borderColor:       COLORS.bg.border,
+        borderColor:       canvasColor(COLORS.bg.border),
         timeVisible:       true,
         secondsVisible:    false,
         rightOffset:       8,
@@ -287,17 +287,17 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     // Candlestick series
     const candle = chart.addSeries(CandlestickSeries, {
-      upColor:        COLORS.chart.candleUp,
-      downColor:      COLORS.chart.candleDown,
-      borderUpColor:  COLORS.chart.candleUp,
-      borderDownColor:COLORS.chart.candleDown,
-      wickUpColor:    COLORS.chart.wickUp,
-      wickDownColor:  COLORS.chart.wickDown,
+      upColor:        canvasColor(COLORS.chart.candleUp),
+      downColor:      canvasColor(COLORS.chart.candleDown),
+      borderUpColor:  canvasColor(COLORS.chart.candleUp),
+      borderDownColor:canvasColor(COLORS.chart.candleDown),
+      wickUpColor:    canvasColor(COLORS.chart.wickUp),
+      wickDownColor:  canvasColor(COLORS.chart.wickDown),
     });
 
     // Volume histogram (overlaid on separate price scale)
     const vol = chart.addSeries(HistogramSeries, {
-      color:      COLORS.chart.volume,
+      color:      canvasColor(COLORS.chart.volume),
       priceFormat:{ type: 'volume' },
       priceScaleId: 'vol',
     });
@@ -307,7 +307,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     // Bid line
     const bid = chart.addSeries(LineSeries, {
-      color:     COLORS.chart.bidLine,
+      color:     canvasColor(COLORS.chart.bidLine),
       lineWidth: 1,
       lineStyle: 2, // dashed
       priceLineVisible: false,
@@ -317,7 +317,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
     // Ask line
     const ask = chart.addSeries(LineSeries, {
-      color:     COLORS.chart.askLine,
+      color:     canvasColor(COLORS.chart.askLine),
       lineWidth: 1,
       lineStyle: 2,
       priceLineVisible: false,
@@ -432,7 +432,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
     const volumes: HistogramData[]   = bars.map((b) => ({
       time:  toUTC(b.time),
       value: b.volume,
-      color: b.close >= b.open ? COLORS.chart.volumeBuy : COLORS.chart.volumeSell,
+      color: b.close >= b.open ? canvasColor(COLORS.chart.volumeBuy) : canvasColor(COLORS.chart.volumeSell),
     }));
 
     candleRef.current.setData(candles);
@@ -479,7 +479,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
       .map((s) => ({
         time:     toUTC(new Date(s.generated_at).getTime() / 1000),
         position: s.direction === 'long' ? 'belowBar' as const : 'aboveBar' as const,
-        color:    s.direction === 'long' ? COLORS.profit.base : COLORS.loss.base,
+        color:    s.direction === 'long' ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base),
         shape:    s.direction === 'long' ? 'arrowUp' as const : 'arrowDown' as const,
         text:     `${s.direction.toUpperCase()} ${(s.confidence * 100).toFixed(0)}%`,
         size:     2,
@@ -496,9 +496,9 @@ const CoreChart: React.FC<CoreChartProps> = ({
     levels.forEach((lvl) => {
       candleRef.current?.createPriceLine({
         price:       lvl.price,
-        color:       lvl.type === 'support' ? COLORS.chart.support
-                   : lvl.type === 'resistance' ? COLORS.chart.resistance
-                   : COLORS.chart.pivot,
+        color:       lvl.type === 'support' ? canvasColor(COLORS.chart.support)
+                   : lvl.type === 'resistance' ? canvasColor(COLORS.chart.resistance)
+                   : canvasColor(COLORS.chart.pivot),
         lineWidth:   1,
         lineStyle:   lvl.aiGenerated ? 0 : 2,
         axisLabelVisible: true,
@@ -534,19 +534,19 @@ const CoreChart: React.FC<CoreChartProps> = ({
       return series;
     };
 
-    if (indicators.ema20) addLine(COLORS.neon.cyan, ema(bars, 20));
-    if (indicators.ema50) addLine(COLORS.neon.gold, ema(bars, 50));
+    if (indicators.ema20) addLine(canvasColor(COLORS.neon.cyan), ema(bars, 20));
+    if (indicators.ema50) addLine(canvasColor(COLORS.neon.gold), ema(bars, 50));
     if (indicators.bb) {
       const bb = bollinger(bars, 20, 2);
-      addLine(COLORS.chart.bidLine, bb.upper, { lineWidth: 1 });
-      addLine(COLORS.text.muted, bb.middle, { lineWidth: 1 });
-      addLine(COLORS.chart.askLine, bb.lower, { lineWidth: 1 });
+      addLine(canvasColor(COLORS.chart.bidLine), bb.upper, { lineWidth: 1 });
+      addLine(canvasColor(COLORS.text.muted), bb.middle, { lineWidth: 1 });
+      addLine(canvasColor(COLORS.chart.askLine), bb.lower, { lineWidth: 1 });
     }
     if (indicators.rsi) {
       // RSI lives in its own pane (index 1) on a 0–100 scale.
-      const rsiSeries = addLine(COLORS.neon.purple, rsi(bars, 14), { lineWidth: 1, pane: 1 });
-      rsiSeries.createPriceLine({ price: 70, color: COLORS.loss.base, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '70' });
-      rsiSeries.createPriceLine({ price: 30, color: COLORS.profit.base, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '30' });
+      const rsiSeries = addLine(canvasColor(COLORS.neon.purple), rsi(bars, 14), { lineWidth: 1, pane: 1 });
+      rsiSeries.createPriceLine({ price: 70, color: canvasColor(COLORS.loss.base), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '70' });
+      rsiSeries.createPriceLine({ price: 30, color: canvasColor(COLORS.profit.base), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '30' });
     }
 
     return () => {
@@ -600,11 +600,11 @@ const CoreChart: React.FC<CoreChartProps> = ({
           >
             {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
-          <span style={{ ...styles.priceText, color: liveTick ? (liveTick.change_pct >= 0 ? COLORS.profit.base : COLORS.loss.base) : COLORS.text.muted }}>
+          <span style={{ ...styles.priceText, color: liveTick ? (liveTick.change_pct >= 0 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base)) : canvasColor(COLORS.text.muted) }}>
             {liveTick ? formatPrice(liveTick.mid) : '—'}
           </span>
           {liveTick && (
-            <span style={{ ...styles.changeBadge, background: liveTick.change_pct >= 0 ? COLORS.profit.bg : COLORS.loss.bg, color: liveTick.change_pct >= 0 ? COLORS.profit.base : COLORS.loss.base, border: `1px solid ${liveTick.change_pct >= 0 ? COLORS.profit.border : COLORS.loss.border}` }}>
+            <span style={{ ...styles.changeBadge, background: liveTick.change_pct >= 0 ? canvasColor(COLORS.profit.bg) : canvasColor(COLORS.loss.bg), color: liveTick.change_pct >= 0 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base), border: `1px solid ${liveTick.change_pct >= 0 ? canvasColor(COLORS.profit.border) : canvasColor(COLORS.loss.border)}` }}>
               {liveTick.change_pct >= 0 ? '+' : ''}{liveTick.change_pct.toFixed(2)}%
             </span>
           )}
@@ -654,17 +654,17 @@ const CoreChart: React.FC<CoreChartProps> = ({
 
 const styles: Record<string, React.CSSProperties> = {
   wrapper: {
-    background: COLORS.bg.void,
+    background: canvasColor(COLORS.bg.void),
     borderRadius: 8,
     overflow: 'hidden',
-    border: `1px solid ${COLORS.bg.border}`,
+    border: `1px solid ${canvasColor(COLORS.bg.border)}`,
   },
   header: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '10px 14px 8px',
-    borderBottom: `1px solid ${COLORS.bg.surface}`,
+    borderBottom: `1px solid ${canvasColor(COLORS.bg.surface)}`,
     flexWrap: 'wrap',
     gap: 8,
   },
@@ -683,16 +683,16 @@ const styles: Record<string, React.CSSProperties> = {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 15,
     fontWeight: 700,
-    color: COLORS.text.primary,
+    color: canvasColor(COLORS.text.primary),
     letterSpacing: '0.04em',
   },
   symbolSelect: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 14,
     fontWeight: 700,
-    color: COLORS.text.primary,
-    background: COLORS.bg.elevated,
-    border: `1px solid ${COLORS.bg.border}`,
+    color: canvasColor(COLORS.text.primary),
+    background: canvasColor(COLORS.bg.elevated),
+    border: `1px solid ${canvasColor(COLORS.bg.border)}`,
     borderRadius: 4,
     padding: '4px 8px',
     letterSpacing: '0.04em',
@@ -718,9 +718,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   tfBtn: {
     background: 'transparent',
-    border: `1px solid ${COLORS.bg.border}`,
+    border: `1px solid ${canvasColor(COLORS.bg.border)}`,
     borderRadius: 4,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     cursor: 'pointer',
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 11,
@@ -730,34 +730,34 @@ const styles: Record<string, React.CSSProperties> = {
     transition: 'all 100ms ease',
   },
   tfBtnActive: {
-    background: COLORS.bg.elevated,
-    borderColor: COLORS.neon.cyan,
-    color: COLORS.neon.cyan,
+    background: canvasColor(COLORS.bg.elevated),
+    borderColor: canvasColor(COLORS.neon.cyan),
+    color: canvasColor(COLORS.neon.cyan),
   },
   crosshairBar: {
     display: 'flex',
     alignItems: 'center',
     gap: 14,
     padding: '5px 14px',
-    background: COLORS.bg.surface,
-    borderBottom: `1px solid ${COLORS.bg.border}`,
+    background: canvasColor(COLORS.bg.surface),
+    borderBottom: `1px solid ${canvasColor(COLORS.bg.border)}`,
     flexWrap: 'wrap',
     minHeight: 28,
   },
   chTime: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 11,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.04em',
   },
   chLabel: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 11,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.04em',
   },
   chVal: {
-    color: COLORS.text.primary,
+    color: canvasColor(COLORS.text.primary),
     fontWeight: 600,
     marginLeft: 3,
   },
@@ -775,13 +775,13 @@ const styles: Record<string, React.CSSProperties> = {
     width: 8,
     height: 8,
     borderRadius: '50%',
-    background: COLORS.neon.cyan,
+    background: canvasColor(COLORS.neon.cyan),
     animation: 'pulse 1s infinite',
   },
   loadingText: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 12,
-    color: COLORS.text.secondary,
+    color: canvasColor(COLORS.text.secondary),
     letterSpacing: '0.08em',
   },
 };

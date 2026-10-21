@@ -261,7 +261,7 @@ export default NuclearExplainPanel;
 const s: Record<string, React.CSSProperties> = {
   panel: {
     width: 300, flexShrink: 0,
-    background: '#060d18',
+    background: 'var(--bg)',
     borderLeft: '1px solid var(--raised)',
     display: 'flex', flexDirection: 'column',
     height: '100%', overflow: 'hidden',
@@ -349,7 +349,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   termRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    padding: '4px 0', borderBottom: '1px solid #0f1f35',
+    padding: '4px 0', borderBottom: '1px solid var(--raised)',
   },
   termLeft: {
     display: 'flex', flexDirection: 'column', gap: 1,

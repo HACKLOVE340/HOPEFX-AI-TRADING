@@ -195,7 +195,7 @@ const ms: Record<string, React.CSSProperties> = {
   },
   statusBar: {
     display: 'flex', alignItems: 'center', gap: 6,
-    padding: '4px 12px', background: '#060d18',
+    padding: '4px 12px', background: 'var(--bg)',
     borderBottom: '1px solid var(--bg)', flexShrink: 0,
   },
   statusDot: { width: 6, height: 6, borderRadius: '50%' },

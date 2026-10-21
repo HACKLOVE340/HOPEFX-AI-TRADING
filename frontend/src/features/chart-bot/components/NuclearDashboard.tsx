@@ -205,7 +205,7 @@ const s: Record<string, React.CSSProperties> = {
   wsBar: {
     display: 'flex', alignItems: 'center', gap: 8,
     padding: '4px 16px',
-    background: '#060d18',
+    background: 'var(--bg)',
     borderBottom: '1px solid var(--bg)',
     flexShrink: 0,
   },

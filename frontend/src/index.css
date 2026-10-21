@@ -448,6 +448,38 @@
       repeating-linear-gradient(to bottom, var(--hairline) 0 1px, transparent 1px 32px);
   }
 
+  /* Under the light theme the instrument palette steps aside: each token
+     inherits the light root value, so the AI pages read as light like the rest. */
+:root[data-theme="light"] [data-surface="ai"] {
+    --accent: inherit;
+    --accent-edge: inherit;
+    --accent-ink: inherit;
+    --accent-soft: inherit;
+    --ai-model: inherit;
+    --bg: inherit;
+    --border: inherit;
+    --border-strong: inherit;
+    --degraded: inherit;
+    --e-1: inherit;
+    --e-2: inherit;
+    --e-3: inherit;
+    --failed: inherit;
+    --focus: inherit;
+    --hairline: inherit;
+    --link: inherit;
+    --ok: inherit;
+    --raised: inherit;
+    --sunken: inherit;
+    --surface: inherit;
+    --surface-hover: inherit;
+    --text: inherit;
+    --text-dim: inherit;
+    --text-faint: inherit;
+    --text-muted: inherit;
+    --text-strong: inherit;
+    --ai-grid: inherit;
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════
      DENSITY TIERS
 

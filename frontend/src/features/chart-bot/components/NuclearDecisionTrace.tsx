@@ -199,7 +199,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   tooltip: {
     position: 'absolute', bottom: '100%', left: 0, right: 0,
-    background: '#0f1f35', border: '1px solid var(--raised)',
+    background: 'var(--raised)', border: '1px solid var(--raised)',
     borderRadius: 4, padding: '6px 8px',
     fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', lineHeight: 1.5,
     zIndex: 10, pointerEvents: 'none',

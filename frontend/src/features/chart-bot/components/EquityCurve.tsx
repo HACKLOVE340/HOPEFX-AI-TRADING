@@ -12,7 +12,7 @@ import {
 import type { IChartApi, ISeriesApi, UTCTimestamp, SeriesMarker } from 'lightweight-charts';
 import { useEquityCurve } from '../hooks/useChartData';
 import { useChartBotStore } from '../store/chart-bot-store';
-import { COLORS, CHART_DIMS } from '../utils/design-tokens';
+import { COLORS, canvasColor, CHART_DIMS } from '../utils/design-tokens';
 import { formatPnl, formatPct } from '../utils/formatters';
 import { fmtRatio } from '../../../lib/utils';
 import type { EquityPoint } from '../types';
@@ -52,13 +52,13 @@ StatPill.displayName = 'StatPill';
 
 const StatsBar = memo(({ stats }: { stats: Stats }) => (
   <div style={styles.statsBar}>
-    <StatPill label="Total Return" value={formatPnl(stats.totalReturn)} color={stats.totalReturn >= 0 ? COLORS.profit.base : COLORS.loss.base} />
-    <StatPill label="Return %" value={formatPct(stats.totalReturnPct)} color={stats.totalReturnPct >= 0 ? COLORS.profit.base : COLORS.loss.base} />
-    <StatPill label="Max DD" value={formatPct(stats.maxDrawdown)} color={COLORS.loss.base} />
-    <StatPill label="Sharpe" value={fmtRatio(stats.avgSharpe)} color={(stats.avgSharpe ?? 0) >= 1 ? COLORS.profit.base : COLORS.neon.gold} />
-    <StatPill label="Sortino" value={fmtRatio(stats.avgSortino)} color={(stats.avgSortino ?? 0) >= 1.5 ? COLORS.profit.base : COLORS.neon.gold} />
-    <StatPill label="Win Days" value={`${stats.winDays}`} color={COLORS.profit.base} />
-    <StatPill label="Loss Days" value={`${stats.lossDays}`} color={COLORS.loss.base} />
+    <StatPill label="Total Return" value={formatPnl(stats.totalReturn)} color={stats.totalReturn >= 0 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base)} />
+    <StatPill label="Return %" value={formatPct(stats.totalReturnPct)} color={stats.totalReturnPct >= 0 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base)} />
+    <StatPill label="Max DD" value={formatPct(stats.maxDrawdown)} color={canvasColor(COLORS.loss.base)} />
+    <StatPill label="Sharpe" value={fmtRatio(stats.avgSharpe)} color={(stats.avgSharpe ?? 0) >= 1 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.neon.gold)} />
+    <StatPill label="Sortino" value={fmtRatio(stats.avgSortino)} color={(stats.avgSortino ?? 0) >= 1.5 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.neon.gold)} />
+    <StatPill label="Win Days" value={`${stats.winDays}`} color={canvasColor(COLORS.profit.base)} />
+    <StatPill label="Loss Days" value={`${stats.lossDays}`} color={canvasColor(COLORS.loss.base)} />
   </div>
 ));
 StatsBar.displayName = 'StatsBar';
@@ -68,7 +68,7 @@ StatsBar.displayName = 'StatsBar';
 const LegendItem = memo(({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) => (
   <div style={styles.legendItem}>
     <div style={{ ...styles.legendLine, background: dashed ? 'transparent' : color, borderTop: dashed ? `1px dashed ${color}` : 'none', width: 20 }} />
-    <span style={{ ...styles.legendLabel, color: COLORS.text.muted }}>{label}</span>
+    <span style={{ ...styles.legendLabel, color: canvasColor(COLORS.text.muted) }}>{label}</span>
   </div>
 ));
 LegendItem.displayName = 'LegendItem';
@@ -139,26 +139,26 @@ const EquityCurve: React.FC = () => {
   useEffect(() => {
     if (!mainContainerRef.current) return;
     const chart = createChart(mainContainerRef.current, {
-      layout:    { background: { color: 'transparent' }, textColor: COLORS.text.muted },
-      grid:      { vertLines: { color: COLORS.bg.surface }, horzLines: { color: COLORS.bg.surface } },
-      rightPriceScale: { borderColor: COLORS.bg.border },
-      leftPriceScale:  { borderColor: COLORS.bg.border, visible: true, scaleMargins: { top: 0.1, bottom: 0.1 } },
-      timeScale: { borderColor: COLORS.bg.border, timeVisible: true, secondsVisible: false },
+      layout:    { background: { color: 'transparent' }, textColor: canvasColor(COLORS.text.muted) },
+      grid:      { vertLines: { color: canvasColor(COLORS.bg.surface) }, horzLines: { color: canvasColor(COLORS.bg.surface) } },
+      rightPriceScale: { borderColor: canvasColor(COLORS.bg.border) },
+      leftPriceScale:  { borderColor: canvasColor(COLORS.bg.border), visible: true, scaleMargins: { top: 0.1, bottom: 0.1 } },
+      timeScale: { borderColor: canvasColor(COLORS.bg.border), timeVisible: true, secondsVisible: false },
       height: CHART_DIMS.equityCurveHeight,
       width:  mainContainerRef.current.clientWidth,
     });
 
     const equitySeries = chart.addSeries(AreaSeries, {
-      lineColor:   COLORS.neon.cyan,
-      topColor:    `${COLORS.neon.cyan}40`,
-      bottomColor: `${COLORS.neon.cyan}03`,
+      lineColor:   canvasColor(COLORS.neon.cyan),
+      topColor:    `${canvasColor(COLORS.neon.cyan)}40`,
+      bottomColor: `${canvasColor(COLORS.neon.cyan)}03`,
       lineWidth:   2,
       priceScaleId: 'right',
       lastValueVisible: true,
       priceLineVisible: false,
     });
     const sharpeSeries = chart.addSeries(LineSeries, {
-      color:    COLORS.neon.gold,
+      color:    canvasColor(COLORS.neon.gold),
       lineWidth: 1,
       lineStyle: 2, // dashed
       priceScaleId: 'left',
@@ -166,7 +166,7 @@ const EquityCurve: React.FC = () => {
       priceLineVisible: false,
     });
     const sortinoSeries = chart.addSeries(LineSeries, {
-      color:    COLORS.neon.purple,
+      color:    canvasColor(COLORS.neon.purple),
       lineWidth: 1,
       lineStyle: 3, // dotted
       priceScaleId: 'left',
@@ -174,8 +174,8 @@ const EquityCurve: React.FC = () => {
       priceLineVisible: false,
     });
     // Zero and Sharpe=1 reference lines
-    sharpeSeries.createPriceLine({ price: 0, color: COLORS.bg.divider,   lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
-    sharpeSeries.createPriceLine({ price: 1, color: `${COLORS.neon.gold}66`, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'SR=1' });
+    sharpeSeries.createPriceLine({ price: 0, color: canvasColor(COLORS.bg.divider),   lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
+    sharpeSeries.createPriceLine({ price: 1, color: `${canvasColor(COLORS.neon.gold)}66`, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'SR=1' });
 
     mainChartRef.current    = chart;
     equitySerRef.current    = equitySeries;
@@ -207,15 +207,15 @@ const EquityCurve: React.FC = () => {
   useEffect(() => {
     if (!ddContainerRef.current) return;
     const chart = createChart(ddContainerRef.current, {
-      layout:    { background: { color: 'transparent' }, textColor: COLORS.text.muted },
-      grid:      { vertLines: { color: COLORS.bg.surface }, horzLines: { color: COLORS.bg.surface } },
-      rightPriceScale: { borderColor: COLORS.bg.border },
-      timeScale: { borderColor: COLORS.bg.border, visible: false },
+      layout:    { background: { color: 'transparent' }, textColor: canvasColor(COLORS.text.muted) },
+      grid:      { vertLines: { color: canvasColor(COLORS.bg.surface) }, horzLines: { color: canvasColor(COLORS.bg.surface) } },
+      rightPriceScale: { borderColor: canvasColor(COLORS.bg.border) },
+      timeScale: { borderColor: canvasColor(COLORS.bg.border), visible: false },
       height: 60,
       width:  ddContainerRef.current.clientWidth,
     });
     const ddSeries = chart.addSeries(HistogramSeries, {
-      color:    `${COLORS.loss.base}80`,
+      color:    `${canvasColor(COLORS.loss.base)}80`,
       priceScaleId: 'right',
       lastValueVisible: false,
       priceLineVisible: false,
@@ -262,7 +262,7 @@ const EquityCurve: React.FC = () => {
       sorted.map(p => ({
         time:  p.time as UTCTimestamp,
         value: p.drawdown,
-        color: p.drawdown < -5 ? `${COLORS.loss.base}cc` : `${COLORS.loss.base}66`,
+        color: p.drawdown < -5 ? `${canvasColor(COLORS.loss.base)}cc` : `${canvasColor(COLORS.loss.base)}66`,
       })),
     );
 
@@ -272,7 +272,7 @@ const EquityCurve: React.FC = () => {
       .map(p => ({
         time:     p.time as UTCTimestamp,
         position: 'aboveBar' as const,
-        color:    COLORS.neon.amber,
+        color:    canvasColor(COLORS.neon.amber),
         shape:    'circle' as const,
         text:     p.annotation!.slice(0, 24),
       }));
@@ -298,7 +298,7 @@ const EquityCurve: React.FC = () => {
       <div style={styles.header}>
         <div style={styles.headerLeft}>
           <span style={styles.title}>EQUITY CURVE</span>
-          <span style={{ ...styles.equityVal, color: stats.totalReturn >= 0 ? COLORS.profit.base : COLORS.loss.base }}>
+          <span style={{ ...styles.equityVal, color: stats.totalReturn >= 0 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base) }}>
             {formatPnl(stats.currentEquity)}
           </span>
         </div>
@@ -331,10 +331,10 @@ const EquityCurve: React.FC = () => {
 
       {/* Legend */}
       <div style={styles.legend}>
-        <LegendItem color={COLORS.neon.cyan}   label="Equity" />
-        <LegendItem color={COLORS.neon.gold}   label="Sharpe" dashed />
-        <LegendItem color={COLORS.neon.purple} label="Sortino" dashed />
-        <LegendItem color={COLORS.loss.base}   label="Drawdown" />
+        <LegendItem color={canvasColor(COLORS.neon.cyan)}   label="Equity" />
+        <LegendItem color={canvasColor(COLORS.neon.gold)}   label="Sharpe" dashed />
+        <LegendItem color={canvasColor(COLORS.neon.purple)} label="Sortino" dashed />
+        <LegendItem color={canvasColor(COLORS.loss.base)}   label="Drawdown" />
       </div>
     </div>
   );
@@ -343,8 +343,8 @@ const EquityCurve: React.FC = () => {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles: Record<string, React.CSSProperties> = {
   wrapper: {
-    background: COLORS.bg.surface,
-    border: `1px solid ${COLORS.bg.border}`,
+    background: canvasColor(COLORS.bg.surface),
+    border: `1px solid ${canvasColor(COLORS.bg.border)}`,
     borderRadius: 8,
     overflow: 'hidden',
   },
@@ -353,7 +353,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '10px 14px 8px',
-    borderBottom: `1px solid ${COLORS.bg.border}`,
+    borderBottom: `1px solid ${canvasColor(COLORS.bg.border)}`,
     flexWrap: 'wrap',
     gap: 8,
   },
@@ -366,7 +366,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 10,
     fontWeight: 700,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.12em',
   },
   equityVal: {
@@ -381,9 +381,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   periodBtn: {
     background: 'transparent',
-    border: `1px solid ${COLORS.bg.border}`,
+    border: `1px solid ${canvasColor(COLORS.bg.border)}`,
     borderRadius: 4,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     cursor: 'pointer',
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 10,
@@ -392,14 +392,14 @@ const styles: Record<string, React.CSSProperties> = {
     letterSpacing: '0.06em',
   },
   periodBtnActive: {
-    background: COLORS.bg.elevated,
-    borderColor: COLORS.neon.cyan,
-    color: COLORS.neon.cyan,
+    background: canvasColor(COLORS.bg.elevated),
+    borderColor: canvasColor(COLORS.neon.cyan),
+    color: canvasColor(COLORS.neon.cyan),
   },
   statsBar: {
     display: 'flex',
     gap: 0,
-    borderBottom: `1px solid ${COLORS.bg.border}`,
+    borderBottom: `1px solid ${canvasColor(COLORS.bg.border)}`,
     overflowX: 'auto',
   },
   statPill: {
@@ -407,14 +407,14 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     alignItems: 'center',
     padding: '6px 12px',
-    borderRight: `1px solid ${COLORS.bg.border}`,
+    borderRight: `1px solid ${canvasColor(COLORS.bg.border)}`,
     minWidth: 72,
     flexShrink: 0,
   },
   statLabel: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 9,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.08em',
     textTransform: 'uppercase' as const,
     marginBottom: 2,
@@ -428,7 +428,7 @@ const styles: Record<string, React.CSSProperties> = {
   ddLabel: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 9,
-    color: COLORS.loss.base,
+    color: canvasColor(COLORS.loss.base),
     letterSpacing: '0.1em',
     padding: '4px 8px 0',
     opacity: 0.7,
@@ -437,7 +437,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     gap: 16,
     padding: '6px 14px 8px',
-    borderTop: `1px solid ${COLORS.bg.border}`,
+    borderTop: `1px solid ${canvasColor(COLORS.bg.border)}`,
   },
   legendItem: {
     display: 'flex',
@@ -453,8 +453,8 @@ const styles: Record<string, React.CSSProperties> = {
     letterSpacing: '0.06em',
   },
   tooltip: {
-    background: COLORS.bg.elevated,
-    border: `1px solid ${COLORS.bg.divider}`,
+    background: canvasColor(COLORS.bg.elevated),
+    border: `1px solid ${canvasColor(COLORS.bg.divider)}`,
     borderRadius: 6,
     padding: '8px 12px',
     minWidth: 160,
@@ -462,7 +462,7 @@ const styles: Record<string, React.CSSProperties> = {
   ttDate: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 10,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     marginBottom: 6,
     letterSpacing: '0.04em',
   },
@@ -475,7 +475,7 @@ const styles: Record<string, React.CSSProperties> = {
   ttLabel: {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 10,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
   },
   ttVal: {
     fontFamily: '"JetBrains Mono", monospace',
@@ -485,9 +485,9 @@ const styles: Record<string, React.CSSProperties> = {
   ttAnnotation: {
     fontFamily: '"Inter", sans-serif',
     fontSize: 10,
-    color: COLORS.neon.amber,
+    color: canvasColor(COLORS.neon.amber),
     marginTop: 6,
-    borderTop: `1px solid ${COLORS.bg.border}`,
+    borderTop: `1px solid ${canvasColor(COLORS.bg.border)}`,
     paddingTop: 4,
   },
   loading: {
@@ -497,7 +497,7 @@ const styles: Record<string, React.CSSProperties> = {
     height: 200,
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 12,
-    color: COLORS.text.muted,
+    color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.08em',
   },
 };
