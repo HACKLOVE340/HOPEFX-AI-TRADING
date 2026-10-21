@@ -24,7 +24,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { RelatedPages } from '../RelatedPages';
+import { RelatedPages, SHOW_WHERE_TO_NEXT } from '../RelatedPages';
 import { RelatedSlotProvider } from './RelatedContext';
 import { relatedFor } from '../../lib/related';
 import { useDensityPref } from '../../lib/densityPref';
@@ -166,7 +166,7 @@ export const PageSurface: React.FC<{ children: React.ReactNode }> = ({ children 
     [],
   );
 
-  const wantsFooter = !match(pathname, NO_FOOTER);
+  const wantsFooter = SHOW_WHERE_TO_NEXT && !match(pathname, NO_FOOTER);
   const fallback = useCallback(() => relatedFor(pathname), [pathname]);
   const links = claims === 0 && wantsFooter ? fallback() : [];
 

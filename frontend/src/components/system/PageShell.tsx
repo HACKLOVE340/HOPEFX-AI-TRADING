@@ -46,7 +46,7 @@ import React from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { PageHeader, type PageTab } from '../PageHeader';
-import { RelatedPages, type RelatedLink } from '../RelatedPages';
+import { RelatedPages, SHOW_WHERE_TO_NEXT, type RelatedLink } from '../RelatedPages';
 import type { BreadcrumbItem } from '../Breadcrumb';
 import { relatedFor } from '../../lib/related';
 
@@ -203,7 +203,7 @@ export const PageShell: React.FC<PageShellProps> = ({
           rather than a margin each section remembers differently. */}
       <div className={`flex flex-col gap-grid${fills ? ' flex-1 min-h-0' : ''}`}>{children}</div>
 
-      {links.length > 0 && <RelatedPages links={links} />}
+      {SHOW_WHERE_TO_NEXT && links.length > 0 && <RelatedPages links={links} />}
     </div>
   );
 };

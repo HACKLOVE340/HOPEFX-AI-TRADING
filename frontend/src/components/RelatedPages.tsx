@@ -24,14 +24,21 @@ export interface RelatedLink {
   icon?: LucideIcon;
 }
 
+/**
+ * Owner decision (2026-10-21): the "Where to next" block is not shown on any
+ * page. The component itself still works; the shell and PageSurface read this
+ * flag before placing it. Set to true to bring the footer back everywhere.
+ */
+export const SHOW_WHERE_TO_NEXT = false;
+
 export const RelatedPages: React.FC<{ links: RelatedLink[]; title?: string }> = ({
   links, title = 'Where to next',
 }) => {
   // Tell PageSurface this page handles its own footer, so the derived fallback
   // stands down. A page that renders no links does NOT claim the slot: it is
   // still a dead end, and the fallback is exactly what it needs.
-  useClaimRelatedSlot(links.length > 0);
-  if (links.length === 0) return null;
+  useClaimRelatedSlot(SHOW_WHERE_TO_NEXT && links.length > 0);
+  if (!SHOW_WHERE_TO_NEXT || links.length === 0) return null;
   return (
     <nav aria-label={title} className="mt-4">
       <h2 className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
