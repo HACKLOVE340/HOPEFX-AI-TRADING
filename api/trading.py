@@ -1583,21 +1583,31 @@ async def close_position(
 
     logger.info("Position closed: user=%s position_id=%s", user.sub, position_id)
 
-    # Notify Phase-3 online learner with the real outcome label.
-    # realized_pnl comes from the broker close response; fall back to 0.0
-    # when unavailable so the learner records a neutral (loss) label rather
-    # than a fabricated profitable one.
+    # Notify the online learner only with an explicit, finite numeric outcome.
+    # A successful close response without realized P&L is UNKNOWN, not zero.
     try:
-        import pandas as _pd
-        from core.signal_engine import notify_trade_close as _notify_close
-
-        _realized = float(
-            getattr(success, "realized_pnl", None)
-            or (success.get("realized_pnl") if isinstance(success, dict) else None)
-            or 0.0
+        _raw_realized = (
+            success.get("realized_pnl") if isinstance(success, dict) else getattr(success, "realized_pnl", None)
         )
-        _close_features = _pd.DataFrame([{"position_id": position_id, "user_id": user.sub, "source": "rest_api_close"}])
-        _notify_close(_close_features, realized_pnl=_realized, primary_prob=None)
+        _realized = None
+        if _raw_realized is not None and not isinstance(_raw_realized, (bool, str, bytes)):
+            try:
+                _candidate = float(_raw_realized)
+                if math.isfinite(_candidate):
+                    _realized = _candidate
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+        if _realized is None:
+            logger.info("Skipping online learning for closed position %s: realized P&L unavailable", position_id)
+        else:
+            import pandas as _pd
+            from core.signal_engine import notify_trade_close as _notify_close
+
+            _close_features = _pd.DataFrame(
+                [{"position_id": position_id, "user_id": user.sub, "source": "rest_api_close"}]
+            )
+            _notify_close(_close_features, realized_pnl=_realized, primary_prob=None)
     except Exception as _ol_exc:
         logger.debug("notify_trade_close skipped: %s", _ol_exc)
 

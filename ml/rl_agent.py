@@ -391,6 +391,20 @@ class RLAgent:
         )
         self._model.learn(total_timesteps=timesteps)
         self._model.save(self.model_path)
+        import json as _json
+
+        from ml import _record_checksums, _sha256
+
+        artifact_dir = Path(self.model_path).parent
+        _record_checksums(artifact_dir)
+        try:
+            manifest = _json.loads((artifact_dir / "model_checksums.json").read_text())
+            recorded_checksum = manifest.get(Path(self.model_path).name)
+            actual_checksum = _sha256(Path(self.model_path))
+        except Exception as exc:
+            raise RuntimeError("RL model integrity manifest could not be verified") from exc
+        if not isinstance(recorded_checksum, str) or recorded_checksum != actual_checksum:
+            raise RuntimeError("RL model integrity manifest is missing or does not match the saved artifact")
         logger.info("Model saved to %s", self.model_path)
 
     def load(self) -> bool:

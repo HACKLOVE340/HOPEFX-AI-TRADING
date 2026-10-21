@@ -111,6 +111,7 @@ class Decision:
     refused: bool
     refused_by: str | None
     outcome: dict[str, Any] | None = None
+    provenance: dict[str, Any] = dataclasses.field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
@@ -224,6 +225,7 @@ def record(
     chosen: str,
     prediction: str,
     evidence: dict[str, Any] | None = None,
+    provenance: dict[str, Any] | None = None,
     confidence: float | None = None,
     require_durable: bool = False,
 ) -> Decision:
@@ -249,7 +251,8 @@ def record(
             "picked something it never considered is a false account of how it decided"
         )
 
-    _screen(actor, context, values, chosen, prediction, evidence)
+    provenance_values = dict(provenance or {})
+    _screen(actor, context, values, chosen, prediction, evidence, provenance_values)
 
     calibration_class = _calibration_class(actor, confidence)
     return _append(
@@ -268,6 +271,7 @@ def record(
             calibration_class=calibration_class,
             refused=False,
             refused_by=None,
+            provenance=provenance_values,
         ),
         require_durable=require_durable,
     )
@@ -282,6 +286,7 @@ def refuse(
     options: tuple[str, ...] | list[str],
     by: str,
     evidence: dict[str, Any] | None = None,
+    provenance: dict[str, Any] | None = None,
     require_durable: bool = False,
 ) -> Decision:
     """Record that an action was refused, and by which control.
@@ -300,7 +305,8 @@ def refuse(
             "against that control's own logs, which is how a missing entry is detected"
         )
 
-    _screen(actor, context, values, by, evidence)
+    provenance_values = dict(provenance or {})
+    _screen(actor, context, values, by, evidence, provenance_values)
 
     return _append(
         Decision(
@@ -318,6 +324,7 @@ def refuse(
             calibration_class=None,
             refused=True,
             refused_by=str(by).strip(),
+            provenance=provenance_values,
         ),
         require_durable=require_durable,
     )
