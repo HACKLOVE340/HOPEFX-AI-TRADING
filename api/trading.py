@@ -1595,8 +1595,8 @@ async def close_position(
                 _candidate = float(_raw_realized)
                 if math.isfinite(_candidate):
                     _realized = _candidate
-            except (TypeError, ValueError, OverflowError):
-                pass
+            except (TypeError, ValueError, OverflowError) as _conv_exc:
+                logger.debug("Realized P&L for position %s is not numeric: %s", position_id, _conv_exc)
 
         if _realized is None:
             logger.info("Skipping online learning for closed position %s: realized P&L unavailable", position_id)

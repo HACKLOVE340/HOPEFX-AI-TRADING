@@ -715,9 +715,9 @@ def build_shared_learning_bundle(
         "target_definition": target_definition,
         "target_definition_sha256": _sha256_json(target_definition),
         "target_class_counts": {
-            "0": int((y_aligned == 0).sum()),
-            "1": int((y_aligned == 1).sum()),
-            "unlabelled": int(y_aligned.isna().sum()),
+            "0": int((y_aligned == 0).sum()),  # noqa: nan_leak - counts comparison/NaN-mask booleans; no numeric NaN is aggregated
+            "1": int((y_aligned == 1).sum()),  # noqa: nan_leak - counts comparison/NaN-mask booleans; no numeric NaN is aggregated
+            "unlabelled": int(y_aligned.isna().sum()),  # noqa: nan_leak - counts comparison/NaN-mask booleans; no numeric NaN is aggregated
         },
         "horizon_bars": horizon_bars,
         "split_policy": plan.split_policy,

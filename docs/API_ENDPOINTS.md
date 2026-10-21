@@ -420,8 +420,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/ml/predict/{symbol}` | JWT | Generate a trading prediction for the given symbol. | ML Models |
 | `POST` | `/api/ml/retrain` | JWT | Trigger background model retraining (admin only) | ML Models |
 | `GET` | `/api/ml/rl/status` | JWT | Return RL agent runtime status and saved model inventory. | ML Models, ML Models |
-| `POST` | `/api/ml/rl/train` | JWT | Trigger PPO RL agent training on OANDA candles. | ML Models, ML Models |
-| `POST` | `/api/ml/rl/walk-forward` | JWT | Run walk-forward evaluation of the PPO agent. | ML Models, ML Models |
+| `POST` | `/api/ml/rl/train` | JWT | Retired unsafe raw-bar trainer; shared OOF candidates require durable provenance. | ML Models, ML Models |
+| `POST` | `/api/ml/rl/walk-forward` | JWT | Retired raw-bar evaluator; candidates must use purged OOF/final-OOS evaluation. | ML Models, ML Models |
 | `GET` | `/api/ml/sharpe-circuit-breaker/status` | JWT | Sharpe circuit breaker state for all tracked model versions | ML Models, ML Models |
 | `GET` | `/api/ml/signal-filter/stats` | JWT | Signal filter EV statistics — rolling win rate, avg win/loss, EV gate status | ML Models |
 | `GET` | `/api/ml/training-jobs` | JWT | List all training jobs (active + recent) | ML Models, ML Models |
