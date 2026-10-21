@@ -102,3 +102,32 @@ def test_helper_writes_a_hash_chained_row_and_raises_when_db_is_unreachable():
     with patch("database.connection.SessionLocal", side_effect=RuntimeError("db down")):
         with pytest.raises(RuntimeError, match="db down"):
             kill_switch._write_kill_switch_audit(actor="x", action="kill_switch.deactivate_requested", detail="t")
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_token_is_refused_before_any_audit_write(tmp_path):
+    from httpx import AsyncClient
+    from httpx._transports.asgi import ASGITransport
+
+    from kill_switch import KillSwitch
+
+    ks = KillSwitch(flag_file=tmp_path / "ks.flag", deactivation_token="tok")
+    ks.activate("token order test")
+    app = _app_with(ks)
+    audit = MagicMock()
+
+    with (
+        patch("api.auth._decode_token", return_value=_admin()),
+        patch("kill_switch._write_kill_switch_audit", audit),
+    ):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post(
+                "/api/kill-switch/deactivate",
+                json={"token": "wrong"},
+                headers={"Authorization": "Bearer fake"},
+            )
+
+    assert resp.status_code == 403
+    audit.assert_not_called()
+    assert ks.is_active() is True
+    ks.reset_for_testing()

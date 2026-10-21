@@ -220,6 +220,26 @@ class KillSwitch:
             return False
         return await self._broker_cancel_all_async(reason)
 
+    def check_deactivation_token(self, token: str | None) -> None:
+        """Raise PermissionError unless ``token`` authorises deactivation.
+
+        Has no side effects, so the API can refuse a bad token before it writes
+        anything. Constant-time comparison prevents timing attacks.
+        """
+        import hmac as _hmac
+
+        if not self._deactivation_token:
+            raise PermissionError(
+                "Kill switch deactivation is disabled: no HOPEFX_KILL_SWITCH_TOKEN "
+                "is configured.  Set the env var or pass deactivation_token= to "
+                "KillSwitch() to enable authenticated deactivation."
+            )
+        provided = (token or "").encode()
+        expected = self._deactivation_token.encode()
+        if not _hmac.compare_digest(provided, expected):
+            logger.critical("Kill switch deactivation REFUSED — invalid token supplied")
+            raise PermissionError("Kill switch deactivation refused: invalid token.")
+
     def deactivate(self, token: str | None = None) -> None:
         """
         Deactivate the kill switch and allow trading to resume.
@@ -243,21 +263,7 @@ class KillSwitch:
         if not self._active:
             return
 
-        # Authentication check — refuse if no token is configured or token
-        # does not match.  Use constant-time comparison to prevent timing attacks.
-        import hmac as _hmac
-
-        if not self._deactivation_token:
-            raise PermissionError(
-                "Kill switch deactivation is disabled: no HOPEFX_KILL_SWITCH_TOKEN "
-                "is configured.  Set the env var or pass deactivation_token= to "
-                "KillSwitch() to enable authenticated deactivation."
-            )
-        provided = (token or "").encode()
-        expected = self._deactivation_token.encode()
-        if not _hmac.compare_digest(provided, expected):
-            logger.critical("Kill switch deactivation REFUSED — invalid token supplied")
-            raise PermissionError("Kill switch deactivation refused: invalid token.")
+        self.check_deactivation_token(token)
 
         self._active = False
         self._reason = ""
@@ -1481,6 +1487,18 @@ def create_kill_switch_router(ks: KillSwitch):
             return {"status": "already_inactive"}
 
         ip = request.client.host if request.client else "unknown"
+        # A bad or missing token is refused before anything is written.
+        try:
+            ks.check_deactivation_token(req.token or None)
+        except PermissionError as exc:
+            logger.critical(
+                "AUDIT: Kill switch deactivation REFUSED | user=%s | ip=%s | reason=%s",
+                user_id,
+                ip,
+                exc,
+            )
+            raise HTTPException(status_code=403, detail="Permission denied") from None
+
         try:
             _write_kill_switch_audit(
                 actor=str(user_id),

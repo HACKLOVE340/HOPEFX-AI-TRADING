@@ -855,7 +855,11 @@ async def db_session():
     from database.models import Base, MarketData, TickData
     from database.async_connection import AsyncConnectionPool, AsyncPoolConfig
 
-    # Patch BigInteger PKs to Integer for SQLite compatibility.
+    # Patch BigInteger PKs to Integer for SQLite compatibility. The original
+    # types are restored on teardown: these are shared model objects, and a
+    # leaked patch makes later schema tests compare against the wrong types.
+    _orig_md_id = MarketData.__table__.c.id.type
+    _orig_td_id = TickData.__table__.c.id.type
     MarketData.__table__.c.id.type = Integer()
     TickData.__table__.c.id.type = Integer()
 
@@ -869,16 +873,19 @@ async def db_session():
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
-    async with pool.session() as session:
-        yield session
-
-    await pool.close()
-    import os
-
     try:
-        os.unlink("test_repos_pytest.db")
-    except FileNotFoundError:
-        pass
+        async with pool.session() as session:
+            yield session
+    finally:
+        MarketData.__table__.c.id.type = _orig_md_id
+        TickData.__table__.c.id.type = _orig_td_id
+        await pool.close()
+        import os
+
+        try:
+            os.unlink("test_repos_pytest.db")
+        except FileNotFoundError:
+            pass
 
 
 class TestTradeRepository:
