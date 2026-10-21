@@ -1,6 +1,6 @@
 {
  "_comment": "Hardcoded colour literals per file in frontend/src. This number may only fall. See scripts/frontend_colour_ratchet.py for why these literals keep three finished features dead, and for the rule that a file reaching zero must be DELETED from this list rather than left at 0 \u2014 an entry describing nothing is how a ratchet stops being one.",
- "_total": 1462,
+ "_total": 1458,
  "files": {
   "frontend/src/App.tsx": 3,
   "frontend/src/components/AdminGuard.tsx": 1,
@@ -67,7 +67,7 @@
   "frontend/src/pages/ABTesting.tsx": 1,
   "frontend/src/pages/AIChartDashboard.tsx": 2,
   "frontend/src/pages/AICore.tsx": 3,
-  "frontend/src/pages/AIIntelligence.tsx": 94,
+  "frontend/src/pages/AIIntelligence.tsx": 90,
   "frontend/src/pages/AIStrategyGenerator.tsx": 10,
   "frontend/src/pages/Academy.tsx": 7,
   "frontend/src/pages/AdminPanel.tsx": 20,

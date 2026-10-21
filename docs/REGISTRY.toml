@@ -2338,3 +2338,10 @@ subject = "platform_operationalization_plan"
 owner = "hacklove340"
 state = "draft"
 note = "Versioned plan for the 2026-10-20 platform operationalization pass: discovery, route inventory, gates. Drafted by the agent; not yet approved by the owner."
+
+[[document]]
+path = "docs/design/trader-book-reference.md"
+tier = "T2"
+subject = "trader-book-reference"
+owner = "HACKLOVE340"
+state = "draft"
