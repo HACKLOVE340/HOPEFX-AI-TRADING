@@ -2343,8 +2343,106 @@ async def _tick(app_state: Any) -> None:
         except Exception as _fac_exc:
             logger.debug("Factor enrichment skipped (non-fatal): %s", _fac_exc)
 
+        await _attach_shared_rl_advisory(app_state, symbol, data)
         await _publish_and_broadcast(app_state, symbol, signal_payload)
         await _execute_if_approved(app_state, symbol, signal_payload, data=data)
+
+
+async def _attach_shared_rl_advisory(
+    app_state: Any,
+    symbol: str,
+    data: dict[str, Any],
+) -> None:
+    """Dispatch an optional candidate-backed advisory to its tenant-private sink.
+
+    The global market signal may be broadcast to every connected tenant. This
+    function therefore never mutates that payload with a tenant's model, position,
+    or recommendation. A deployment must inject a tenant resolver/state provider,
+    a tenant-keyed adapter registry, and a private advisory sink. Missing any of
+    those leaves the baseline signal and execution path unchanged.
+    """
+    if os.getenv("SHARED_RL_ADVISORY_ENABLED", "false").strip().lower() not in ("1", "true", "yes"):
+        return
+    context_provider = getattr(app_state, "shared_rl_context_provider", None)
+    advisory_sink = getattr(app_state, "shared_rl_advisory_sink", None)
+    adapters = getattr(app_state, "shared_rl_serving_adapters", None)
+    if not callable(context_provider) or not callable(advisory_sink) or not isinstance(adapters, dict):
+        return
+    bars = data.get("bars")
+    if not isinstance(bars, list) or not bars:
+        return
+    try:
+        import inspect
+
+        context = context_provider(symbol, data)
+        if inspect.isawaitable(context):
+            context = await context
+        if not isinstance(context, dict):
+            raise ValueError("shared RL context provider must return a mapping")
+        tenant_id = str(context.get("tenant_id") or "").strip()
+        required = ("decision_at", "position", "unrealized_return", "steps_held")
+        if not tenant_id:
+            raise ValueError("shared RL context provider must resolve an explicit tenant")
+        if any(name not in context for name in required):
+            raise ValueError("shared RL context provider omitted verified position/timing state")
+        model_symbol = str(context.get("model_symbol") or symbol).upper()
+        timeframe = str(context.get("timeframe") or "H1").upper()
+        symbol_key = model_symbol.replace("_", "").replace("/", "")
+        adapter = None
+        for key, candidate in adapters.items():
+            if not isinstance(key, tuple) or len(key) != 2:
+                continue
+            tenant_key, candidate_symbol = key
+            if str(tenant_key) == tenant_id and str(candidate_symbol).upper().replace("_", "").replace("/", "") == symbol_key:
+                adapter = candidate
+                break
+        if adapter is None:
+            session_factory = getattr(app_state, "db_session_factory", None)
+            if session_factory is None:
+                return
+            from ai.learning.experience_store import DurableExperienceStore
+            from ml.shared_serving import SharedRLServingAdapter
+
+            scoped_store = DurableExperienceStore(session_factory, tenant_id=tenant_id)
+            adapter = SharedRLServingAdapter(scoped_store, symbol=model_symbol, timeframe=timeframe)
+            adapters[(tenant_id, model_symbol)] = adapter
+        if getattr(getattr(adapter, "store", None), "tenant_id", None) != tenant_id:
+            raise ValueError("tenant adapter registry key does not match its experience store")
+        if (
+            str(getattr(adapter, "symbol", "")).upper().replace("_", "").replace("/", "") != symbol_key
+            or str(getattr(adapter, "timeframe", "")).upper() != timeframe
+        ):
+            raise ValueError("tenant adapter symbol/timeframe scope does not match the resolved context")
+        decision = await asyncio.to_thread(
+            adapter.predict,
+            bars,
+            decision_at=context["decision_at"],
+            position=context["position"],
+            unrealized_return=context["unrealized_return"],
+            steps_held=context["steps_held"],
+        )
+        advisory = {
+            "tenant_id": tenant_id,
+            "symbol": symbol.upper(),
+            "action": decision.action_name,
+            "confidence": decision.confidence,
+            "probability_up": decision.probability_up,
+            "uncertainty": decision.uncertainty,
+            "candidate_manifest_id": decision.candidate_manifest_id,
+            "source_manifest_id": decision.source_manifest_id,
+            "activation_revision": decision.activation_revision,
+            "source_timestamp": decision.source_timestamp.isoformat(),
+            "source_available_at": decision.source_available_at.isoformat(),
+            "decision_timestamp": decision.decision_timestamp.isoformat(),
+            "observation_dimensions": int(decision.observation.shape[0]),
+            "recommendation_only": True,
+            "decision_event_id": decision.decision_event_id,
+        }
+        delivered = advisory_sink(tenant_id, symbol.upper(), advisory)
+        if inspect.isawaitable(delivered):
+            await delivered
+    except Exception as exc:
+        logger.warning("Shared PPO advisory unavailable for %s; baseline signal is unchanged: %s", symbol, exc)
 
 
 # ── Public accessor ───────────────────────────────────────────────────────────

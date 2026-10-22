@@ -2577,3 +2577,32 @@ class LearningExperienceEvent(Base):
         Index("ix_learning_event_tenant_dataset_time", "tenant_id", "dataset_id", "occurred_at"),
         Index("ix_learning_event_tenant_decision", "tenant_id", "decision_id"),
     )
+
+
+class SharedRLServingPointer(Base):
+    """Mutable serving projection; every transition is separately append-audited."""
+
+    __tablename__ = "shared_rl_serving_pointers"
+
+    tenant_id = Column(String(128), primary_key=True)
+    symbol = Column(String(40), primary_key=True)
+    timeframe = Column(String(20), primary_key=True)
+    active_manifest_id = Column(
+        String(64),
+        ForeignKey("training_dataset_manifests.manifest_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    activation_event_id = Column(
+        String(36),
+        ForeignKey("learning_experience_events.event_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    revision = Column(Integer, nullable=False, default=0, server_default="0")
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("length(symbol) <= 40", name="ck_shared_rl_pointer_symbol_len"),
+        CheckConstraint("length(timeframe) <= 20", name="ck_shared_rl_pointer_timeframe_len"),
+        CheckConstraint("revision >= 0", name="ck_shared_rl_pointer_revision_nonnegative"),
+        Index("ix_shared_rl_pointer_updated", "tenant_id", "updated_at"),
+    )

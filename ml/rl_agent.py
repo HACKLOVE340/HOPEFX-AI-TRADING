@@ -917,6 +917,8 @@ class RLAgentTrainer:
         """
         import hashlib
         import json
+        import os
+        import shutil
         from datetime import datetime
 
         import pandas as pd
@@ -989,7 +991,8 @@ class RLAgentTrainer:
         if training_env.observation_space.shape != (38,) or evaluation_env.observation_space.shape != (38,):
             raise ValueError("shared candidate requires the versioned 38-dimensional RL observation contract")
 
-        root = Path(candidate_root) if candidate_root is not None else Path(_MODEL_DIR) / "candidates"
+        root = Path(candidate_root or os.getenv("HOPEFX_RL_CANDIDATE_ROOT") or (Path(_MODEL_DIR) / "candidates"))
+        root = root.resolve()
         candidate_dir = root / dataset_id / uuid.uuid4().hex
         candidate_agent = RLAgent(
             model_name="hopefx_shared_ppo_candidate",
@@ -999,6 +1002,24 @@ class RLAgentTrainer:
         candidate_agent.train(training_env, timesteps=timesteps, verbose=verbose, seed=seed)
         training_env.flush_experiences()
         training_transitions_persisted = training_env._transitions_persisted
+
+        final_model_meta = bundle.manifest.get("final_oos_model", {})
+        source_signal_model = Path(bundle.artifact_dir) / str(final_model_meta.get("model_artifact") or "")
+        expected_signal_sha256 = final_model_meta.get("model_sha256")
+        if (
+            not source_signal_model.is_file()
+            or not isinstance(expected_signal_sha256, str)
+            or _sha256(source_signal_model) != expected_signal_sha256
+        ):
+            raise RuntimeError("the exact final-OOS ML signal artifact is absent or has changed")
+        signal_model_path = candidate_dir / "shared_ml_final_oos.joblib"
+        shutil.copyfile(source_signal_model, signal_model_path)
+        signal_model_sha256 = _sha256(signal_model_path)
+        feature_names = [str(name) for name in bundle.X.columns]
+        feature_names_json = json.dumps(feature_names, separators=(",", ":"), ensure_ascii=False)
+        feature_names_sha256 = hashlib.sha256(feature_names_json.encode("utf-8")).hexdigest()
+        artifact_relative_path = candidate_agent.model_path.resolve().relative_to(root).as_posix()
+        signal_relative_path = signal_model_path.resolve().relative_to(root).as_posix()
         _record_checksums(candidate_dir)
         artifact_sha256 = _sha256(candidate_agent.model_path)
         if not candidate_agent.model_path.is_file() or not _verify_checksum(candidate_agent.model_path):
@@ -1044,7 +1065,19 @@ class RLAgentTrainer:
             },
             "artifact": {
                 "filename": candidate_agent.model_path.name,
+                "relative_path": artifact_relative_path,
                 "sha256": artifact_sha256,
+            },
+            "signal_model": {
+                "filename": signal_model_path.name,
+                "relative_path": signal_relative_path,
+                "sha256": signal_model_sha256,
+                "source_model_sha256": expected_signal_sha256,
+                "feature_names": feature_names,
+                "feature_names_sha256": feature_names_sha256,
+                "feature_set_version": bundle.feature_set_version,
+                "horizon_bars": int(bundle.plan.horizon_bars),
+                "min_move_atr": float(bundle.target_definition.get("min_move_atr", 0.25)),
             },
             "promotion_state": "candidate_requires_review",
             "serving_state": "not_serving",

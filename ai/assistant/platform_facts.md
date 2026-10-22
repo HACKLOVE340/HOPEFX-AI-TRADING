@@ -3,7 +3,7 @@
 <!--
 Read at request time by ai/assistant/knowledge.py and handed to every model that
 answers a question on an AI page. Every statement here was checked against the
-code on 2026-10-01; the file/variable that proves it is named in brackets so a
+code on 2026-10-22; the file/variable that proves it is named in brackets so a
 reader can re-check it, and so a statement that stops being true is findable.
 
 Rules for editing:
@@ -170,3 +170,53 @@ Verification and remaining limits are recorded in
 `docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify
 the alternative paper engine, multi-worker coherence, atomic recovery during
 a Redis outage, full CI, deployed browser behavior, or live trading.
+
+## Shared machine learning and reinforcement learning
+
+HOPEFX's shared ML/RL lifecycle is provenance-backed: a supervised ML model
+produces purged walk-forward out-of-fold (OOF) predictions and uncertainty for
+PPO training, and PPO records its 38-value market/position/ML-signal state and
+action as linked experience events. The final out-of-sample (OOS) block is
+reserved for one evaluation pass and is never used to fit the policy. The
+candidate manifest binds the dataset and raw-candle snapshot to the code
+revision, PPO artifact, final-OOS ML signal model, ordered feature names and
+checksums. This is safe output/state sharing, not copying one model's weights
+into another. [docs/ai/SHARED_ML_RL_TRAINING.md, ml/shared_learning.py,
+ml/rl_agent.py, ai/learning/experience_store.py]
+
+A trained PPO policy is review-only and cannot serve automatically. Activation
+requires a superadmin token with verified 2FA, explicit leakage/final-OOS/risk-
+and-cost/live-feed review, a written approval note, artifact-integrity checks,
+and an expected-current-candidate check. The resulting activation is appended to
+the tenant-scoped audit log and updates a tenant/symbol/timeframe serving pointer
+atomically. A separate superadmin-plus-2FA deactivation route clears that pointer
+with a compare-and-swap check, idempotency key and audit note; reactivation is a
+separate reviewed operation. The separate review-only `/approve` flow creates an
+immutable activation manifest for its explicitly addressed suggestion API; it
+does not set the production pointer. No model is promoted by training or
+evaluation. [api/ml_ops.py,
+ml/shared_serving.py, ai/learning/experience_store.py]
+
+When explicitly enabled and injected into the signal engine, shared PPO serving
+uses only closed, timestamped OHLCV bars, the exact bundled ML feature contract,
+the caller's verified position, clipped fractional unrealized return and holding
+state (not account-currency P&L), ML probability/uncertainty, and
+an availability bit. It checks the active candidate and both artifact hashes on
+load, requires at least 100 valid bars for the market features, builds exactly 38
+finite values, and durably links its ML prediction to its RL recommendation. If a
+symbol is missing, history is short, or timestamps/features are incomplete, the
+advisory is refused; it does not pad features, invent candles, or borrow another
+symbol's history. Its output is advisory only: it does not place orders or
+bypass StrategyBrain consensus, the kill switch, pre-trade risk checks, sizing,
+or the existing approval gates. Tenant-specific advice uses only an injected
+private sink and is not added to the global market-signal broadcast. The separate
+NuclearSupervisor has a different
+7-input/4-action contract and is not silently fed this PPO policy.
+[core/signal_engine.py, ml/shared_serving.py, brain/nuclear_supervisor.py]
+
+The AI Assistant can explain this lifecycle both when a language model is
+available and in its keyless offline-text fallback; it describes the documented
+system but does not activate policies, inspect another tenant's events, or
+approve trades. The online assistant's read-only tools do not grant promotion or
+trading authority. [ai/assistant/platform_facts.md, ai/assistant/service.py,
+ai/assistant/knowledge.py]

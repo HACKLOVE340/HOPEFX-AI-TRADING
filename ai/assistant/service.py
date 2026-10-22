@@ -115,7 +115,7 @@ def parse_images(raw: list[Any] | None) -> tuple[Any, ...]:
         data = "".join(data.split())
         try:
             base64.b64decode(data, validate=True)
-        except (binascii.Error, ValueError):
+        except ValueError:
             raise ValueError(f"image {index} is not valid base64") from None
         try:
             refs.append(ImageRef(media_type=media_type.lower(), data_b64=data))
@@ -349,7 +349,7 @@ def offline_text(message: str) -> str:
     if not parts:
         parts.append(
             "I can describe the platform's pages, risk controls, AI models and features. "
-            "Try asking about a page or a feature by name, or open the AI Assistant (/ai-assistant)."
+            "Try asking about a page or feature by name, or open the AI Assistant (/ai-assistant)."
         )
     return "\n\n".join(parts)
 
