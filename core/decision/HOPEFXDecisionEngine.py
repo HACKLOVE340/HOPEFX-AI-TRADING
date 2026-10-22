@@ -166,7 +166,9 @@ class DecisionResult:
 
     direction: str | None = None
     base_confidence: float = 0.0
-    ml_probability: float = 0.0
+    # 0.0 default is OPEN, pending an owner decision: unmeasured ML currently sizes to zero.
+    ml_probability: float | None = 0.0
+    # A veto with no measured probability records None (never a fabricated 0.0).
     #: The model's measured-skill weight (ml.component_skill); None = not consulted.
     ml_skill_weight: float | None = None
     signal_strength: float = 0.0
@@ -459,7 +461,9 @@ class HOPEFXDecisionEngine:
                         result.abstention_reason = (
                             f"ml_disagrees: model {raw.get('direction')} vs signal {signal_info.get('direction')}"
                         )
-                        result.ml_probability = 0.0
+                        # The model gave a direction, not a measured probability for
+                        # this veto. Record it as absent, never as a 0.0 probability.
+                        result.ml_probability = None
                         logger.info("Phase2 ML disagrees with the %s signal for %s — filtered", sig_side, ctx.symbol)
                         return None
                     ml_prob = float(raw.get("confidence", raw.get("probability", prob)))

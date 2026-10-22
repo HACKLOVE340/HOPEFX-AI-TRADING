@@ -10,13 +10,31 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "7e3a9c2f6b41"
-down_revision = "f3c4d5e6a7b8"
+revision = "7e3a9c2f6b41"  # pragma: allowlist secret
+down_revision = "f3c4d5e6a7b8"  # pragma: allowlist secret
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
+    # Idempotent over a create_all() database: the table may already exist there.
+    # Same guard as the sibling migrations (see correction MIGRATE-OVER-CREATEALL).
+    existing = set(sa.inspect(op.get_bind()).get_table_names())
+    if "shared_rl_serving_pointers" not in existing:
+        _create_pointer_table()
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        op.execute("ALTER TABLE shared_rl_serving_pointers ENABLE ROW LEVEL SECURITY")
+        op.execute("ALTER TABLE shared_rl_serving_pointers FORCE ROW LEVEL SECURITY")
+        op.execute("DROP POLICY IF EXISTS tenant_shared_rl_serving_pointers ON shared_rl_serving_pointers")
+        op.execute(
+            "CREATE POLICY tenant_shared_rl_serving_pointers ON shared_rl_serving_pointers "
+            "FOR ALL USING (tenant_id = current_setting('app.current_tenant_id', true)) "
+            "WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true))"
+        )
+
+
+def _create_pointer_table() -> None:
     op.create_table(
         "shared_rl_serving_pointers",
         sa.Column("tenant_id", sa.String(128), primary_key=True),
@@ -45,15 +63,6 @@ def upgrade() -> None:
         "shared_rl_serving_pointers",
         ["tenant_id", "updated_at"],
     )
-    bind = op.get_bind()
-    if bind.dialect.name == "postgresql":
-        op.execute("ALTER TABLE shared_rl_serving_pointers ENABLE ROW LEVEL SECURITY")
-        op.execute("ALTER TABLE shared_rl_serving_pointers FORCE ROW LEVEL SECURITY")
-        op.execute(
-            "CREATE POLICY tenant_shared_rl_serving_pointers ON shared_rl_serving_pointers "
-            "FOR ALL USING (tenant_id = current_setting('app.current_tenant_id', true)) "
-            "WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true))"
-        )
 
 
 def downgrade() -> None:

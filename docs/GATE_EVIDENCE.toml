@@ -811,3 +811,39 @@ kind = "runtime_guard"
 runs = "core/signal_engine.py:_run_signal_filter; core/signal_engine.py:_compute_signal_strength"
 evidence = "tests/unit/test_refusal_is_none_not_neutral.py::test_refused_probability_is_refused_even_when_the_primary_filter_passes_everything"
 injected = "Replace the primary signal filter with one that passes every signal, and send a refused signal (probability None, the refusal contract) through the auto-trade gate. The entry guard must refuse it before any gate runs, and the stub is probed first to show it really passes. Sizing a refused signal must give zero, not an error. Without the guard the strategy confidence would stand in for a model probability."
+
+[[gate]]
+id = "gateway_shutdown_drain_bound"
+kind = "runtime_guard"
+runs = "ai/gateway/adapters.py:_HttpClientPool.close"
+evidence = "tests/unit/test_gateway_shutdown_drain_bound.py::test_shutdown_with_abandoned_stream_returns_within_bound"
+injected = "Replace the bounded drain wait with an unbounded one, then run a provider stream that is started and never finished. Shutdown blocked past the test's 3-second join and the test failed (1 red); restored the bounded wait and it passes. The test also asserts the drain warning is logged and that a closed pool refuses new borrows."
+
+[[gate]]
+id = "regime_unmeasured_quality_refuses"
+kind = "runtime_guard"
+runs = "ml/regime_conditional.py:RegimeConditionalModel.predict_live; RegimeConditionalModel.predict_with_orchestrator; RegimeConditionalModel.predict_proba"
+evidence = "tests/unit/test_regime_conditional_live_paths.py::TestPredictLive::test_orchestrator_failure_refuses_unmeasured_quality;tests/unit/test_regime_predict_proba_refuses_unscored_rows.py::test_row_with_no_model_refuses_instead_of_returning_neutral"
+injected = "Scratch copy. (R1) data_quality default restored to 1.0 in both predict paths and the quality gate's None check removed: 2 red, so a missing tick passes the gate again. (R2) predict_proba NaN fill replaced with the 0.5 neutral and the unscored-row raise removed: covered by the refusal test, which then fails. Each mutation was reverted before the next and the fix was confirmed restored."
+note = "Owner decision still open for the trade-sizing fallback: result.ml_probability default 0.0 (core/decision/HOPEFXDecisionEngine.py) is not changed by this row."
+
+[[gate]]
+id = "rl_leg_abstains_not_neutral"
+kind = "runtime_guard"
+runs = "ml/advanced_predictor.py:HybridEnsemblePredictor._rl_predict"
+evidence = "tests/unit/test_rl_leg_abstains_not_neutral.py::test_hold_abstains_instead_of_voting_neutral;tests/unit/test_rl_leg_abstains_not_neutral.py::test_unknown_action_abstains_instead_of_voting_neutral"
+injected = "Scratch copy. The unknown-action and HOLD fallback restored to 0.5 instead of None: 4 red across the parametrised refusal cases. The fix was restored afterwards."
+
+[[gate]]
+id = "shared_rl_artifact_digest_at_load"
+kind = "runtime_guard"
+runs = "ml/shared_serving.py:_verify_integrity; SharedRLServingAdapter._load_ppo; SharedRLServingAdapter._load_classifier"
+evidence = "tests/unit/test_shared_rl_artifact_digest_at_load.py::test_tampered_file_is_refused_before_any_deserialisation;tests/unit/test_shared_rl_artifact_digest_at_load.py::test_default_classifier_loader_refuses_a_tampered_file"
+injected = "Scratch copy. The digest comparison in _verify_integrity removed so a tampered artifact is returned as bytes and deserialised: 2 red (the tampered-file and default-loader refusal tests). Restored afterwards; the missing-digest and matching-digest cases still pass, so the injection isolates the comparison."
+
+[[gate]]
+id = "decision_veto_ml_probability_absent"
+kind = "runtime_guard"
+runs = "core/decision/HOPEFXDecisionEngine.py:HOPEFXDecisionEngine._phase2_ml"
+evidence = "tests/unit/test_decision_veto_ml_probability_absent.py::test_model_disagreement_veto_records_absent_probability_not_zero;tests/unit/test_decision_veto_ml_probability_absent.py::test_agreeing_model_does_not_trigger_the_absent_probability_veto"
+injected = "Scratch copy. The model-disagreement veto assignment changed from None back to 0.0 (the fabricated measured probability): 1 red (the absent-probability test); the agreeing-model test still passes, so the injection isolates the veto branch. Restored afterwards."

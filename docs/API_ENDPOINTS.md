@@ -437,7 +437,10 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/mlops/shadow` | JWT | Return status of all shadow model deployments. | MLOps |
 | `POST` | `/api/mlops/shared-rl/activations/{activation_manifest_id}/predict` | JWT | Return one causally validated PPO suggestion; this route cannot place orders. | MLOps |
 | `POST` | `/api/mlops/shared-rl/activations/{activation_manifest_id}/revoke` | JWT | Append an immutable revocation event so future prediction loads fail closed. | MLOps |
+| `POST` | `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/activate` | JWT | Activate a reviewed PPO candidate; training itself never promotes. | MLOps |
 | `POST` | `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/approve` | JWT | Create an immutable, review-gated suggestion-serving activation manifest. | MLOps |
+| `GET` | `/api/mlops/shared-rl/{tenant_id}/{symbol}/{timeframe}` | JWT | Read the active shared PPO pointer for a tenant/scope (superadmin + 2FA). | MLOps |
+| `POST` | `/api/mlops/shared-rl/{tenant_id}/{symbol}/{timeframe}/deactivate` | JWT | Fail closed for one active shared PPO policy, preserving its audit trail. | MLOps |
 | `GET` | `/api/mobile/config` | JWT | Mobile app configuration | Mobile |
 | `GET` | `/api/mobile/notification-prefs` | JWT | Get notification preferences | Mobile |
 | `PATCH` | `/api/mobile/notification-prefs` | JWT | Update notification preferences | Mobile |

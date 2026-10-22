@@ -608,6 +608,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/GATEWAY_PERFORMANCE.md"
+tier = "T2"
+subject = "gateway_performance"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/GROUP4_ANALYSIS.md"
 tier = "T1"
 subject = "group4-analysis"
@@ -631,6 +638,13 @@ state = "active"
 note = "The one place answering what is outstanding. Shape only; scripts/backlog_report.py holds the numbers."
 
 [[document]]
+path = "docs/ai/MOBILE_VOICE.md"
+tier = "T2"
+subject = "mobile_voice"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/MODEL_CATALOGUE.md"
 tier = "T2"
 subject = "model_catalogue"
@@ -638,11 +652,26 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/PLATFORM_OPERATIONALIZATION_PLAN_2026-10-20.md"
+tier = "T2"
+subject = "platform_operationalization_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Versioned plan for the 2026-10-20 platform operationalization pass: discovery, route inventory, gates. Drafted by the agent; not yet approved by the owner."
+
+[[document]]
 path = "docs/ai/PROGRAMME_PLAN.md"
 tier = "T2"
 subject = "programme_plan"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/ai/REFERENCE_RESEARCH.md"
+tier = "T2"
+subject = "reference_research"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/ai/SHARED_ML_RL_TRAINING.md"
@@ -2241,6 +2270,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/design/trader-book-reference.md"
+tier = "T2"
+subject = "trader-book-reference"
+owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
 path = "docs/index.md"
 tier = "T2"
 subject = "index"
@@ -2328,27 +2364,5 @@ state = "draft"
 [[document]]
 path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.md"
 tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/PLATFORM_OPERATIONALIZATION_PLAN_2026-10-20.md"
-tier = "T2"
-subject = "platform_operationalization_plan"
-owner = "hacklove340"
-state = "draft"
-note = "Versioned plan for the 2026-10-20 platform operationalization pass: discovery, route inventory, gates. Drafted by the agent; not yet approved by the owner."
-
-[[document]]
-path = "docs/design/trader-book-reference.md"
-tier = "T2"
-subject = "trader-book-reference"
-owner = "HACKLOVE340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/GATEWAY_PERFORMANCE.md"
-tier = "T2"
-subject = "gateway_performance"
 owner = "hacklove340"
 state = "draft"

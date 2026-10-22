@@ -4,7 +4,6 @@ import hashlib
 import importlib
 import json
 import math
-from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,7 +29,8 @@ def _store(tmp_path: Path):
     models.LearningExperienceEvent.__table__.create(engine)
     models.SharedRLServingPointer.__table__.create(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
-    module = importlib.import_module("ai.learning.experience_store")
+    from ai.learning import experience_store as module
+
     return engine, module.DurableExperienceStore(factory, tenant_id="tenant-alpha")
 
 
@@ -99,10 +99,12 @@ def _candidate(tmp_path: Path, store):
     store.register_manifest(manifest, manifest_type="shared_rl_candidate", source_manifest_id=dataset_id)
     (candidate_dir / "candidate_manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
     (candidate_dir / "model_checksums.json").write_text(
-        json.dumps({
-            "hopefx_shared_ppo_candidate.zip": artifact_hash,
-            "shared_ml_final_oos.joblib": signal_hash,
-        })
+        json.dumps(
+            {
+                "hopefx_shared_ppo_candidate.zip": artifact_hash,
+                "shared_ml_final_oos.joblib": signal_hash,
+            }
+        )
     )
     return root, candidate_id, manifest
 
@@ -145,14 +147,16 @@ def _candles(count=100):
     for i in range(count):
         close = 2000 + 0.1 * i + 7 * math.sin(i / 2.3)
         opened = previous
-        rows.append({
-            "timestamp": (pd.Timestamp("2026-01-01", tz="UTC") + pd.Timedelta(hours=i)).isoformat(),
-            "open": opened,
-            "high": max(opened, close) + 1,
-            "low": min(opened, close) - 1,
-            "close": close,
-            "volume": 10 + i,
-        })
+        rows.append(
+            {
+                "timestamp": (pd.Timestamp("2026-01-01", tz="UTC") + pd.Timedelta(hours=i)).isoformat(),
+                "open": opened,
+                "high": max(opened, close) + 1,
+                "low": min(opened, close) - 1,
+                "close": close,
+                "volume": 10 + i,
+            }
+        )
         previous = close
     return rows
 
@@ -281,8 +285,8 @@ def test_serving_builds_causal_38d_state_and_records_ml_and_rl_lineage(tmp_path,
         store,
         symbol="XAU_USD",
         timeframe="H1",
-        ppo_loader=lambda _path: _PPO(),
-        classifier_loader=lambda _path: _Classifier(),
+        ppo_loader=lambda _path, _sha: _PPO(),
+        classifier_loader=lambda _path, _sha: _Classifier(),
     )
     try:
         with pytest.raises(ValueError, match="at least 100 closed OHLCV bars"):
@@ -367,7 +371,9 @@ def test_serving_refuses_missing_active_candidate_and_bad_decision_timing(tmp_pa
     adapter = SharedRLServingAdapter(store, symbol="XAU_USD", timeframe="H1")
     try:
         with pytest.raises(NoActiveSharedPolicy):
-            adapter.predict(_candles(), decision_at="2026-01-01T06:00:00Z", position=0, unrealized_return=0, steps_held=0)
+            adapter.predict(
+                _candles(), decision_at="2026-01-01T06:00:00Z", position=0, unrealized_return=0, steps_held=0
+            )
     finally:
         engine.dispose()
 

@@ -42,12 +42,17 @@ import threading
 from typing import Any, Final
 import httpx
 from ai.gateway.client import ProviderError
+
 logger = logging.getLogger(__name__)
 
 # Provider adapters are rebuilt for each gateway call. Keep the underlying
 # transports process-scoped so HTTP keep-alive connections survive those
 # short-lived adapter objects. Separate pools preserve the existing egress
 # policy: hosted vendors may honor configured proxies; Ollama never does.
+#: Seconds shutdown waits for in-flight provider requests before closing anyway.
+_SHUTDOWN_DRAIN_TIMEOUT_S: float = 10.0
+
+
 class _HttpClientPool:
     """Bounded shared clients with leases so shutdown cannot cut off a call."""
 
@@ -108,7 +113,17 @@ class _HttpClientPool:
                 self._closing = True
                 close_complete = threading.Event()
                 self._close_complete = close_complete
-                self._condition.wait_for(lambda: self._active_borrows == 0)
+                # Bounded drain: an abandoned stream must not hang process shutdown.
+                drained = self._condition.wait_for(
+                    lambda: self._active_borrows == 0,
+                    timeout=_SHUTDOWN_DRAIN_TIMEOUT_S,
+                )
+                if not drained:
+                    logger.warning(
+                        "ai.gateway.adapters: %d provider request(s) still open after %.1fs; closing transports",
+                        self._active_borrows,
+                        _SHUTDOWN_DRAIN_TIMEOUT_S,
+                    )
                 clients = list(self._clients.values())
                 self._clients.clear()
         if clients is None:

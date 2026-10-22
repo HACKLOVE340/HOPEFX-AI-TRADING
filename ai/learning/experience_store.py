@@ -30,6 +30,9 @@ _MAX_PAYLOAD_BYTES = 1_000_000
 _MAX_BATCH_EVENTS = 20_000
 
 
+from ml.shared_serving import ServingPointerConflict  # ai -> ml is an allowed edge
+
+
 class ExperienceStoreError(RuntimeError):
     """Base class for durable experience-store failures."""
 
@@ -40,10 +43,6 @@ class ExperienceValidationError(ExperienceStoreError, ValueError):
 
 class IdempotencyConflict(ExperienceStoreError):
     """An idempotency key already names different immutable content."""
-
-
-class ServingPointerConflict(ExperienceStoreError):
-    """A shared policy activation lost its compare-and-swap race."""
 
 
 @dataclass(frozen=True)
@@ -360,6 +359,7 @@ class DurableExperienceStore:
         ):
             return None
         return self._event_by_key(idempotency_key)
+
     def get_serving_pointer(self, symbol: str, timeframe: str) -> dict[str, Any] | None:
         """Return the tenant-owned active shared-policy projection, if present."""
         from database.models import SharedRLServingPointer
@@ -450,17 +450,17 @@ class DurableExperienceStore:
                 from sqlalchemy.dialects.postgresql import insert as dialect_insert
 
                 session.execute(
-                    dialect_insert(SharedRLServingPointer).values(**values).on_conflict_do_nothing(
-                        index_elements=key_columns
-                    )
+                    dialect_insert(SharedRLServingPointer)
+                    .values(**values)
+                    .on_conflict_do_nothing(index_elements=key_columns)
                 )
             elif dialect == "sqlite":
                 from sqlalchemy.dialects.sqlite import insert as dialect_insert
 
                 session.execute(
-                    dialect_insert(SharedRLServingPointer).values(**values).on_conflict_do_nothing(
-                        index_elements=key_columns
-                    )
+                    dialect_insert(SharedRLServingPointer)
+                    .values(**values)
+                    .on_conflict_do_nothing(index_elements=key_columns)
                 )
             else:
                 existing_pointer = (

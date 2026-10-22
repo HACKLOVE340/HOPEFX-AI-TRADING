@@ -1052,9 +1052,12 @@ class HybridEnsemblePredictor:
             if agent is None:
                 return None
             action, _confidence = agent.predict(obs)
-            # Action space: 0=HOLD, 1=BUY, 2=SELL → map to probability
-            action_map = {0: 0.5, 1: 0.8, 2: 0.2}
-            return float(action_map.get(int(action), 0.5))
+            # Action space: 0=HOLD, 1=BUY, 2=SELL → probability. HOLD states no
+            # directional view and an unknown action is no view at all: both
+            # abstain (None), so the ensemble drops this leg instead of voting 0.5.
+            action_map = {1: 0.8, 2: 0.2}
+            probability = action_map.get(int(action))
+            return None if probability is None else float(probability)
         except Exception as exc:
             logger.debug("HybridEnsemble RL leg did not score: %s", exc)
             return None

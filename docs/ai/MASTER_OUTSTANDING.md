@@ -49,7 +49,7 @@ fails on the unseeded code and passes on the fix.
 
 **Still open from PR #370 (not fixed):** kill-switch clear writes its audit line through the logger after the state change, not into a durable store. Choosing the durable store and ordering is a design decision, so it is recorded here, not changed.
 
-**Refusal contract — closed 2026-10-21 (AGENTS.md rule 2: unmeasured is absent, never zero).** A refused model prediction is `None`, never a neutral 0.5, at every producer that can refuse: `core/signal_engine.py` (`_predict_advanced`, `_predict_basic`, `_compute_ml_probability`, the LSTM blend), `ml/advanced_predictor.py` (`_neutral`), `ml/lstm_signal_layer.py` (`_neutral`), `ml/inference_engine.py` (the fallback result; a predictor exception or absence now abstains with `predictor_failed` / `predictor_unavailable`, instead of blending a 0.5), `ml/live_inference.py` (`AdvancedModelPredictor.predict_proba`, all refusal returns; `predict_signal` returns neutral with `probability: None`), `ml/robust_predictor.py`, `ml/regime_conditional.py`, `ml/signal_features.py`, `analysis/chart_analysis.py`, and `brain/hopefx_brain.py` (an absent XGBoost or LSTM probability is never blended; `BrainDecision.ml_probability` is nullable). Consumers: `_run_signal_filter` refuses an absent probability before any gate (runtime guard, `docs/GATE_EVIDENCE.toml` row `refused_probability_never_trades`); sizing returns zero; `SignalEvent.probability`, GraphQL `Signal.probability` and the order intent are nullable; the decision engine treats a refused ML view as an explicit fail-closed veto, as before, not as a confidence of 0.0. Evidence: `tests/unit/test_refusal_is_none_not_neutral.py` (11), `tests/unit/test_typed_events.py` (14), and 350 related unit files green (8,888 passed). **Coverage slice (2026-10-22), same contract.** The per-module coverage gate blocked the producer slice on three touched modules. Tests were written to lift them above 80% (gate run, `scripts/pre_commit_coverage.py`: `ml/robust_predictor.py` 90%, `ml/regime_conditional.py` 89%, `execution/paper_runner.py` 95%). Tests: `tests/unit/test_robust_predictor_branches.py` (34), `tests/unit/test_regime_conditional_live_paths.py` (24), `tests/unit/test_paper_runner_signal_paths.py` and `tests/unit/test_paper_runner_loop_paths.py` (21 and 21 new). Writing them surfaced real defects, fixed in the same slice: (a) `RobustPredictor.fit` could never train: feature engineering drops warm-up rows but labels, weights and regimes were not cut to match, so every fit raised an inconsistent-length error; (b) `RobustPredictor` walk-forward trained fold 0 on zero rows; (c) `RobustPredictor._estimate_return` gave a bearish call a positive expected return (the sign was counted twice); (d) sample weights were not trimmed with the embargo; (e) `RegimeConditionalModel.predict_live` fell back to probability 0.5 and proceeded when `predict_proba` raised, which is a neutral signal; it now refuses; (f) `predict_live` and `predict_with_orchestrator` refusals returned 0.5 probabilities and class-0 predictions; they now return `None`. The coverage hook is now `require_serial: true` in `.pre-commit-config.yaml`: pre-commit ran its batches in parallel on the 2-core runner and a module at the end of a batch blew its fixed 60 s budget (19 s alone). The threshold is unchanged. Neither `RobustPredictor` nor `RegimeConditionalModel.predict_live` / `predict_with_orchestrator` has a production caller in the signal path (`RobustPredictor` is re-exported and used by `scripts/measure_component_skill.py`; `RegimeConditionalModel` is imported by `ml/signal_filter.py`), so the defects were latent, not live. **Still open:** `ml/advanced_predictor.py` RL action map defaults an unknown action to 0.5 (`action_map.get(..., 0.5)`); `core/decision/HOPEFXDecisionEngine.py` sets `ml_probability = 0.0` on a veto (a zero standing in for "not measured"); `ml/models/ensemble.py` returns a 0.5 confidence prior with no performance history (a prior, not a probability — to be classified); `ml/regime_conditional.py` `predict_live` and `predict_with_orchestrator` treat a missing tick as `data_quality = 1.0`, so the quality gate passes when no quality was measured (AGENTS rule 2 says absent, not full quality; needs an owner decision because it changes the gate's behaviour when the orchestrator is down); `RegimeConditionalModel.predict_proba` starts from a 0.5 default that is unreachable today because `detect_regime_labels` emits only the four known labels. Freshness gate (A0) is unchanged.
+**Refusal contract — closed 2026-10-21 (AGENTS.md rule 2: unmeasured is absent, never zero).** A refused model prediction is `None`, never a neutral 0.5, at every producer that can refuse: `core/signal_engine.py` (`_predict_advanced`, `_predict_basic`, `_compute_ml_probability`, the LSTM blend), `ml/advanced_predictor.py` (`_neutral`), `ml/lstm_signal_layer.py` (`_neutral`), `ml/inference_engine.py` (the fallback result; a predictor exception or absence now abstains with `predictor_failed` / `predictor_unavailable`, instead of blending a 0.5), `ml/live_inference.py` (`AdvancedModelPredictor.predict_proba`, all refusal returns; `predict_signal` returns neutral with `probability: None`), `ml/robust_predictor.py`, `ml/regime_conditional.py`, `ml/signal_features.py`, `analysis/chart_analysis.py`, and `brain/hopefx_brain.py` (an absent XGBoost or LSTM probability is never blended; `BrainDecision.ml_probability` is nullable). Consumers: `_run_signal_filter` refuses an absent probability before any gate (runtime guard, `docs/GATE_EVIDENCE.toml` row `refused_probability_never_trades`); sizing returns zero; `SignalEvent.probability`, GraphQL `Signal.probability` and the order intent are nullable; the decision engine treats a refused ML view as an explicit fail-closed veto, as before, not as a confidence of 0.0. Evidence: `tests/unit/test_refusal_is_none_not_neutral.py` (11), `tests/unit/test_typed_events.py` (14), and 350 related unit files green (8,888 passed). **Coverage slice (2026-10-22), same contract.** The per-module coverage gate blocked the producer slice on three touched modules. Tests were written to lift them above 80% (gate run, `scripts/pre_commit_coverage.py`: `ml/robust_predictor.py` 90%, `ml/regime_conditional.py` 89%, `execution/paper_runner.py` 95%). Tests: `tests/unit/test_robust_predictor_branches.py` (34), `tests/unit/test_regime_conditional_live_paths.py` (24), `tests/unit/test_paper_runner_signal_paths.py` and `tests/unit/test_paper_runner_loop_paths.py` (21 and 21 new). Writing them surfaced real defects, fixed in the same slice: (a) `RobustPredictor.fit` could never train: feature engineering drops warm-up rows but labels, weights and regimes were not cut to match, so every fit raised an inconsistent-length error; (b) `RobustPredictor` walk-forward trained fold 0 on zero rows; (c) `RobustPredictor._estimate_return` gave a bearish call a positive expected return (the sign was counted twice); (d) sample weights were not trimmed with the embargo; (e) `RegimeConditionalModel.predict_live` fell back to probability 0.5 and proceeded when `predict_proba` raised, which is a neutral signal; it now refuses; (f) `predict_live` and `predict_with_orchestrator` refusals returned 0.5 probabilities and class-0 predictions; they now return `None`. The coverage hook is now `require_serial: true` in `.pre-commit-config.yaml`: pre-commit ran its batches in parallel on the 2-core runner and a module at the end of a batch blew its fixed 60 s budget (19 s alone). The threshold is unchanged. Neither `RobustPredictor` nor `RegimeConditionalModel.predict_live` / `predict_with_orchestrator` has a production caller in the signal path (`RobustPredictor` is re-exported and used by `scripts/measure_component_skill.py`; `RegimeConditionalModel` is imported by `ml/signal_filter.py`), so the defects were latent, not live. **Closed 2026-10-22 (same branch, same contract).** (1) `ml/advanced_predictor.py` `_rl_predict`: HOLD and any action outside the 3-action contract now abstain (`None`) instead of voting 0.5; the ensemble already drops an absent leg. Guard: `tests/unit/test_rl_leg_abstains_not_neutral.py`, injected defect 4 red, `docs/GATE_EVIDENCE.toml` row `rl_leg_abstains_not_neutral`. (2) `ml/regime_conditional.py`: a missing tick is `data_quality = None`, which refuses (`quality_gate_passed: False`, `probability: None`); it no longer passes as 1.0. Injected defect 2 red; row `regime_unmeasured_quality_refuses`. (3) `RegimeConditionalModel.predict_proba` starts from NaN and raises if any row has no model, so no neutral 0.5 can leave the function; `tests/unit/test_regime_predict_proba_refuses_unscored_rows.py`. (4) `core/decision/HOPEFXDecisionEngine.py`: a veto with no measured probability records `ml_probability = None`, not 0.0. **Not closed, owner decision:** the field's default is still 0.0, and sizing on an unmeasured ML view currently sizes to zero through the risk clamp (`max(0.01, min(p, 0.99))`). Changing that to refuse or to fall back to base confidence changes trading behaviour, so it is held for the owner. (5) `ml/shared_serving.py` (shared RL, from `6758522eb`): the default artifact loaders used bare `PPO.load(path)` / `joblib.load(path)`, which the provenance gate correctly reported as an ungated deserialisation. Each loader now reads the artifact once, checks its bytes against the manifest digest, and deserialises those same bytes (`_verify_integrity`). Row `shared_rl_artifact_digest_at_load`; injected defect 2 red. (6) `alembic/versions/7e3a9c2f6b41_shared_rl_serving_pointers.py` lacked the `create_all()` guard, which reopened `MIGRATE-OVER-CREATEALL`; the guard is added and the register agrees again. (7) `ml/shared_serving.py` imported `ai.learning` (forbidden `ml -> ai` edge); `ServingPointerConflict` now lives in `ml` and `ai` imports it. (8) `ml/shared_serving.py` `_policy_confidence` returns `None` when the policy cannot be read or scores non-finite, not 1/3; `SharedRLDecision.confidence` is nullable. (9) Veto (4) is guarded by `docs/GATE_EVIDENCE.toml` row `decision_veto_ml_probability_absent`; injected defect (`None` back to `0.0`) 1 red. **Coverage, same branch.** On the gate's own test selection, `ml/shared_serving.py` measures 82% and `ai/learning/experience_store.py` 87% (gate threshold 80%). Tests added: `tests/unit/test_shared_rl_serving_refusals.py` (50: manifest, path, artifact, timeframe, review, market-state and signal-feature refusals) and `tests/unit/test_experience_store_refusal_paths.py` (4). `test_shared_rl_serving.py` now imports the store directly, so the gate selects it for that module. **Still open:** the trade-sizing fallback in (4). `ml/models/ensemble.py` `_calculate_model_confidence` returns 0.5 for a model with no performance history, and that value enters both the model's weight and the ensemble's reported confidence. It is a cold-start prior, not a probability from the signal path, and its only callers are inside `ml/models`. Changing it to absent changes how an untrained model weights the ensemble, so it is held for the owner. The 0.5 that remains in `HybridEnsemblePredictor` is a shrink of measured legs toward neutral when they disagree, not an absent value, and is recorded as a calibration choice. `ml/regime_conditional.py` still reads `sentiment_score` and `macro_impact` as 0.0 when the orchestrator omits them; that is a neutral feature value, not a probability, and is not yet classified. Freshness gate (A0) is unchanged.
 
 **Verified 2026-10-21 — three audit findings, measured rather than repeated.** (1) `ml/live_inference.py` class labels: the audit said column 1 is always read; the code resolves `labels.index(1)` and refuses any label set other than {0, 1}. Pinned by `tests/unit/test_live_inference_resolves_the_positive_class.py`; reverting to column 1 makes the reversed-order test fail. (2) `ai/gateway/audit.py` in-memory ring: high-impact calls are refused without a durable sink (measured: `AuditPersistenceUnavailable`). The ring is the low-impact path only and is labelled `in_memory_ring_buffer`; low-impact records do not survive a restart. Accepted by design, unchanged. (3) `strategies/dynamic_registry.py` `exec`: gated by `_DYNAMIC_STRATEGY_EXECUTION_ENABLED = False` (module constant), and behind the dry run. Unchanged. **Recorded, not changed:** `ml/live_inference.py` returns `0.5` on refusal. `0.5` is a neutral value that looks like a measurement, which conflicts with 'unmeasured is absent, not zero'. Changing it changes the return contract for every caller, so it needs a decision.
 
@@ -905,6 +905,7 @@ then at line 1274 rebinds the name:
 ```python
 try:
     from brokers.paper_trading import PaperTradingBroker as _PTB
+
     PaperTradingBroker = _PTB
 except Exception as _exc:
     logger.warning("PaperTradingBroker import failed: %s", _exc)
@@ -1422,7 +1423,7 @@ that adds it to an existing table —
 — adds it without:
 
 ```python
-sa.Column("idempotency_key", sa.String(128), nullable=True),
+(sa.Column("idempotency_key", sa.String(128), nullable=True),)
 ```
 
 So `outbox_events` has one shape if the database was built by
@@ -1433,10 +1434,15 @@ It decides whether live code runs. `OutboxRelay._relay_batch` skips a duplicate
 by looking for *another* row with the same key that is already published:
 
 ```python
-already = (session.query(OutboxEvent)
-           .filter(OutboxEvent.idempotency_key == row.idempotency_key,
-                   OutboxEvent.published_at.isnot(None),
-                   OutboxEvent.id != row.id).first())
+already = (
+    session.query(OutboxEvent)
+    .filter(
+        OutboxEvent.idempotency_key == row.idempotency_key,
+        OutboxEvent.published_at.isnot(None),
+        OutboxEvent.id != row.id,
+    )
+    .first()
+)
 ```
 
 Under a UNIQUE column two such rows cannot exist, so `already` is always `None`
@@ -1627,9 +1633,9 @@ well hold; it was not demonstrated.
 compute `notional = price * quantity` and return early when it is not positive:
 
 ```python
-if notional <= 0:   # _check_margin
+if notional <= 0:  # _check_margin
     return None
-if price <= 0:      # _check_leverage
+if price <= 0:  # _check_leverage
     return None
 ```
 
@@ -3190,8 +3196,8 @@ Every abstention path did three things:
 
 ```python
 _PROM.fallback_total.labels(symbol=sym_label, reason="insufficient_daily_bars").inc()
-logger.debug(...)          # DEBUG is off in production
-return base_result         # carries no reason
+logger.debug(...)  # DEBUG is off in production
+return base_result  # carries no reason
 ```
 
 The cause lived in a Prometheus label. `HOPEFXDecisionEngine`,
@@ -3363,7 +3369,7 @@ tick. Then:
 
 ```python
 if getattr(self, "_orch", None) is None:
-    return 1.0          # the one unmeasured state that does not block
+    return 1.0  # the one unmeasured state that does not block
 ```
 
 An absent orchestrator is the *least* measured state there is, and it was the

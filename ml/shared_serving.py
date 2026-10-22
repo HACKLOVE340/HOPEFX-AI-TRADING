@@ -10,6 +10,8 @@ the tenant-scoped append-only experience store.
 from __future__ import annotations
 
 import hashlib
+import io
+import itertools
 import json
 import logging
 import math
@@ -33,6 +35,10 @@ class NoActiveSharedPolicy(RuntimeError):
 
 class ActivationConflict(RuntimeError):
     """A compare-and-swap activation did not match the current serving state."""
+
+
+class ServingPointerConflict(RuntimeError):
+    """A shared policy activation lost its compare-and-swap race."""
 
 
 @dataclass(frozen=True)
@@ -69,7 +75,8 @@ class DeactivationResult:
 class SharedRLDecision:
     action: int
     action_name: str
-    confidence: float
+    #: Policy probability of the chosen action; None when it cannot be measured (never a 1/3 prior).
+    confidence: float | None
     observation: np.ndarray
     probability_up: float
     uncertainty: float
@@ -141,6 +148,21 @@ def _candidate_paths(root: Path, manifest: Mapping[str, Any]) -> tuple[Path, Pat
     if paths[1].parent != candidate_dir:
         raise ValueError("PPO and ML signal artifacts must share one immutable candidate directory")
     return candidate_dir, paths[0], paths[1]
+
+
+def _verify_integrity(path: Path, expected_sha256: str) -> bytes:
+    """Read a model artifact once and refuse unless its bytes match the manifest digest.
+
+    The loader deserialises these same bytes, so the file that was hashed is the
+    file that runs. A bare ``joblib.load`` / ``PPO.load`` on a path would deserialise
+    whatever is on disk at that moment.
+    """
+    data = path.read_bytes()
+    if not isinstance(expected_sha256, str) or len(expected_sha256) != _SHA256_LEN:
+        raise ValueError(f"model artifact has no usable digest: {path.name}")
+    if hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise ValueError(f"model artifact digest mismatch: {path.name}")
+    return data
 
 
 def _verify_candidate_artifacts(root: Path, candidate_id: str, manifest: Mapping[str, Any]) -> tuple[Path, Path, Path]:
@@ -220,7 +242,10 @@ def activate_shared_candidate(
     if not isinstance(actor_id, str) or not actor_id.strip():
         raise ValueError("approving superadmin identity is required")
     record, candidate = _manifest_record(store, candidate_manifest_id, "shared_rl_candidate")
-    if candidate.get("promotion_state") != "candidate_requires_review" or candidate.get("serving_state") != "not_serving":
+    if (
+        candidate.get("promotion_state") != "candidate_requires_review"
+        or candidate.get("serving_state") != "not_serving"
+    ):
         raise ValueError("candidate is not in the review-only pre-activation state")
     if candidate.get("rl_state") != {"version": 2, "dimensions": 38}:
         raise ValueError("candidate observation contract is not the supported shared state v2/38 contract")
@@ -251,7 +276,9 @@ def activate_shared_candidate(
     _verify_candidate_artifacts(root, candidate_manifest_id, candidate)
 
     now = _now_utc()
-    activation_key = f"shared-rl-activation:{candidate.get('symbol')}:{candidate.get('timeframe')}:{review.idempotency_key.strip()}"
+    activation_key = (
+        f"shared-rl-activation:{candidate.get('symbol')}:{candidate.get('timeframe')}:{review.idempotency_key.strip()}"
+    )
     event = {
         "event_type": "rl_policy_activation",
         "idempotency_key": activation_key,
@@ -289,8 +316,6 @@ def activate_shared_candidate(
             event=event,
         )
     except Exception as exc:
-        from ai.learning.experience_store import ServingPointerConflict
-
         if isinstance(exc, ServingPointerConflict):
             raise ActivationConflict(str(exc)) from exc
         raise
@@ -362,8 +387,6 @@ def deactivate_shared_policy(
             event=event,
         )
     except Exception as exc:
-        from ai.learning.experience_store import ServingPointerConflict
-
         if isinstance(exc, ServingPointerConflict):
             raise ActivationConflict(str(exc)) from exc
         raise
@@ -477,7 +500,7 @@ def _market_features(candles: Sequence[Mapping[str, Any]]) -> np.ndarray:
     return vector
 
 
-def _policy_confidence(model: Any, observation: np.ndarray, action: int) -> float:
+def _policy_confidence(model: Any, observation: np.ndarray, action: int) -> float | None:
     try:
         import torch
 
@@ -486,9 +509,11 @@ def _policy_confidence(model: Any, observation: np.ndarray, action: int) -> floa
             distribution = model.policy.get_distribution(tensor)
             probability = distribution.distribution.probs.detach().cpu().numpy()[0, action]
         value = float(probability)
-        return value if math.isfinite(value) and 0 <= value <= 1 else 1.0 / 3.0
+        # Unmeasured is absent. The uniform 1/3 this used to return is a prior that
+        # reads as a measured confidence, so a failed read reports None.
+        return value if math.isfinite(value) and 0 <= value <= 1 else None
     except Exception:
-        return 1.0 / 3.0
+        return None
 
 
 class SharedRLServingAdapter:
@@ -500,8 +525,8 @@ class SharedRLServingAdapter:
         *,
         symbol: str,
         timeframe: str,
-        ppo_loader: Callable[[Path], Any] | None = None,
-        classifier_loader: Callable[[Path], Any] | None = None,
+        ppo_loader: Callable[[Path, str], Any] | None = None,
+        classifier_loader: Callable[[Path, str], Any] | None = None,
     ) -> None:
         if store is None or not getattr(store, "tenant_id", None):
             raise ValueError("serving requires an explicit tenant-scoped experience store")
@@ -520,16 +545,16 @@ class SharedRLServingAdapter:
         self._source_manifest_id: str | None = None
 
     @staticmethod
-    def _load_ppo(path: Path) -> Any:
+    def _load_ppo(path: Path, expected_sha256: str) -> Any:
         from stable_baselines3 import PPO
 
-        return PPO.load(str(path))
+        return PPO.load(io.BytesIO(_verify_integrity(path, expected_sha256)))
 
     @staticmethod
-    def _load_classifier(path: Path) -> Any:
+    def _load_classifier(path: Path, expected_sha256: str) -> Any:
         import joblib
 
-        return joblib.load(path)
+        return joblib.load(io.BytesIO(_verify_integrity(path, expected_sha256)))
 
     def _load_active(self) -> tuple[dict[str, Any], int]:
         pointer = self.store.get_serving_pointer(self.symbol, self.timeframe)
@@ -551,12 +576,12 @@ class SharedRLServingAdapter:
         source_id = candidate.get("source_manifest_id")
         _, source = _manifest_record(self.store, str(source_id), "shared_ml_rl_dataset")
         _validate_candidate_source(candidate, source)
-        model = self._ppo_loader(ppo_path)
+        model = self._ppo_loader(ppo_path, str(candidate["artifact"]["sha256"]))
         observation_space = getattr(model, "observation_space", None)
         action_space = getattr(model, "action_space", None)
         if tuple(getattr(observation_space, "shape", ())) != (38,) or getattr(action_space, "n", None) != 3:
             raise ValueError("loaded PPO artifact is not a 38-observation/3-action policy")
-        classifier = self._classifier_loader(signal_path)
+        classifier = self._classifier_loader(signal_path, str(candidate["signal_model"]["sha256"]))
         self._model, self._classifier, self._candidate = model, classifier, candidate
         self._source_manifest_id = str(source_id)
         self._loaded_candidate_id, self._loaded_revision = candidate_id, revision
@@ -584,7 +609,7 @@ class SharedRLServingAdapter:
             raise ValueError("live shared PPO inference requires at least 100 closed OHLCV bars")
         ordered_candles = sorted(candles, key=lambda row: _timestamp(row.get("timestamp"), "bar timestamp"))
         candle_times = [_timestamp(row.get("timestamp"), "bar timestamp") for row in ordered_candles]
-        if any(left == right for left, right in zip(candle_times[:-1], candle_times[1:], strict=True)):
+        if any(left == right for left, right in itertools.pairwise(candle_times)):
             raise ValueError("live shared PPO bars contain duplicate timestamps")
         source_time = _timestamp(ordered_candles[-1].get("timestamp"), "closed bar timestamp")
         source_available_at = _bar_available_at(ordered_candles[-1], self.timeframe)
@@ -629,8 +654,7 @@ class SharedRLServingAdapter:
         source_bar = ordered_candles[-1]
         normalized_source_bar = {str(key).lower(): value for key, value in source_bar.items()}
         source_values = {
-            name: float(normalized_source_bar.get(name))
-            for name in ("open", "high", "low", "close", "volume")
+            name: float(normalized_source_bar.get(name)) for name in ("open", "high", "low", "close", "volume")
         }
         if not np.isfinite(list(source_values.values())).all():
             raise ValueError("latest closed OHLCV source bar is incomplete or non-finite")
