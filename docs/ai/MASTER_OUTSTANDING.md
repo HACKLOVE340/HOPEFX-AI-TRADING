@@ -1713,7 +1713,7 @@ owner's event policy and a production recorder, followed by runtime proof.
 
 ### A16. Which router owns the lockdown path, and should clearing it reach Redis?
 
-**Part 1 closed 2026-10-22 (owner: lift clears Redis).** `LockdownManager.lift` deletes `lockdown:active` (`security/lockdown.py::_clear_redis_lockdown`). A Redis failure is logged at error level and does not undo the in-process lift. The dashboard's clear endpoint calls `lift`, so it now clears Redis too. Guard: `tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey` (3). Injected defect: 3 red. Gate row `lockdown_lift_clears_redis_key`. **Part 2 still open:** which router owns `/api/security/lockdown` (F274). The owner has not answered it; no collision exists in the default configuration.
+**Part 1 closed 2026-10-22 (owner: lift clears Redis).** `LockdownManager.lift` deletes `lockdown:active` (`security/lockdown.py::_clear_redis_lockdown`). A Redis failure is logged at error level and does not undo the in-process lift. The dashboard's clear endpoint calls `lift`, so it now clears Redis too. Guard: `tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey` (3). Injected defect: 3 red. Gate row `lockdown_lift_clears_redis_key`. **Part 2 closed 2026-10-22 (owner: the dashboard owns it).** `security/global_fortress.py` no longer registers `GET /lockdown` or `POST /lockdown/clear`; `api/security_dashboard.py` serves `/api/security/lockdown` and `/lockdown/clear`, and both clear Redis through `LockdownManager.lift`. The brain's `/blocked-ips` route stays. A second registration can no longer win by import order (F274).
 
 Fixing F272 — the admin lockdown switch that reported success and moved nothing
 — surfaced two things that are ownership questions rather than defects.
@@ -1907,15 +1907,15 @@ The deployment consolidation (§E60) made one guide per target and fixed what it
 could prove. Five things need an owner, because each has more than one honest
 answer.
 
-1. **Remove seven artifacts that belong to no supported path?** Listed with the
-   measurement against each in `DEPLOYMENT.md` → *Not part of any supported
+1. **Remove seven artifacts that belong to no supported path?** **Decided 2026-10-22 by owner: make them work on a supported path, not remove them.** Each is fixed or delegates to the supported path, as listed in `DEPLOYMENT.md` → *Supporting artifacts (fixed 2026-10-22)*. Checked statically (`tests/unit/test_deployment_alternates_fit.py`, 25 tests); the image build, `docker compose config` and `start.bat` on Windows are not executed here. The original question follows. Listed with the
+   measurement against each in `DEPLOYMENT.md` → *Supporting artifacts (fixed 2026-10-22)*. Earlier wording: *Not part of any supported
    path*: root `deploy.sh`, `deploy.py`, `deployment_guide.py`,
    `docker/docker-compose.yml`, `deployment/docker-compose.yml` +
    `deployment/Dockerfile`, `quickstart.py`, `scripts/start_dev.bat`. Nothing
    was deleted. `quickstart.py` and `deploy.py` are named in
    `tests/unit/test_dead_file_detection.py`'s allow-list, which would change
    with them.
-2. **One production `.env` generator or two?** `scripts/bootstrap_env.py`
+2. **One production `.env` generator or two?** *(Still open; not answered on 2026-10-22.)* `scripts/bootstrap_env.py`
    (from `.env.example`, 943 keys) and `deployments/gen_env.sh` (from
    `.env.production.example`, 126 keys; also inlined in `vps_bootstrap.sh`) both
    pass production startup validation, and `test_vps_env_generators_agree.py`

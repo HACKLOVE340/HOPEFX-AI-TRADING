@@ -19,7 +19,7 @@
 
 `docs/DEPLOYMENT.md` was a second copy of this guide that had drifted; it is now
 a pointer here. Files that look like deployment tooling but belong to no
-supported path are listed under [Not part of any supported path](#not-part-of-any-supported-path).
+supporting artifacts are listed under [Supporting artifacts](#supporting-artifacts-fixed-2026-10-22).
 
 ## What was verified, and how (2026-10-01)
 
@@ -773,21 +773,27 @@ helm rollback hopefx --namespace hopefx      # roll back
 
 ---
 
-## Not part of any supported path
+## Supporting artifacts (fixed 2026-10-22)
 
-Measured 2026-10-01; kept until the owner decides, listed so nobody follows them.
+These seven files used to sit outside every supported path. Each now either
+delegates to the supported path or runs the files that exist. Docker is not
+available in the sandbox, so the compose and Dockerfile changes are checked
+statically by `tests/unit/test_deployment_alternates_fit.py` (25 tests). The
+image build itself is still unexecuted.
 
-| File | Why not |
-|---|---|
-| `deploy.sh` (repository root) | GoDaddy-era script. Prompts the operator to type each secret and writes them unquoted; generates no `DB_ENCRYPTION_KEY`; relies on `--scale nginx=0`. Superseded by `deployments/vps_bootstrap.sh`. |
-| `deploy.py` | Unreferenced. `--dry-run` still makes ten real health-check calls to `app.hopefx.ai`, then "rolls back". |
-| `deployment_guide.py` | Reports "Dockerfile uses 3.10" (it is 3.12) and fails a paper deployment for missing OANDA keys. Use `scripts/preflight.sh`. |
-| `docker/docker-compose.yml` | Cannot build: its Dockerfile path resolves to `docker/docker/Dockerfile`, which does not exist. |
-| `deployment/docker-compose.yml` + `deployment/Dockerfile` | Builds on an older Python than the 3.12 the models are pickled on, Postgres 15, and publishes a password-less Redis and Postgres on all interfaces. |
-| `quickstart.py` | Writes to `/mnt/kimi/output/…` and exits 1 on every OS. |
-| `scripts/start_dev.bat` | Installs a hand-picked subset of dependencies into the system Python; superseded by `start.bat`. |
+| File | What it is now | How it was checked |
+|---|---|---|
+| `deploy.sh` (repository root) | Checked wrapper: `bash deploy.sh <domain> <email>` runs `deployments/vps_bootstrap.sh` on a fresh server; `bash deploy.sh --update` runs `deployments/deploy.sh`. No secret prompts. | `bash -n`; usage exit 2; delegation tests |
+| `deploy.py` | Dry-run makes no network call. Development checks `localhost:8000/api/health/live`, the same path `deployments/deploy.sh` uses. Staging and production have no built-in host: set `HOPEFX_STAGING_HEALTH_URL` / `HOPEFX_PRODUCTION_HEALTH_URL`. | `deploy.py production --dry-run` exit 0; no urlopen in dry-run |
+| `deployment_guide.py` | Python version read from the root `Dockerfile` (3.12) and checked against the supported 3.11–3.12 range. OANDA credentials are required only when `LIVE_TRADING_ENABLED=true` or `PAPER_TRADING=false`. | unit tests for both rules |
+| `quickstart.py` | Real script again: creates `.venv`, installs `requirements.txt` into it, creates `.env` through `scripts/bootstrap_dev.py`, creates local directories, runs `tests/unit` (optional), then the 60-second XAUUSD paper demo. | `--help`; directory and idempotency checks in a scratch copy; delegation test |
+| `docker/docker-compose.yml` | Build context is the repository root. Bind mounts resolve from `docker/`. Postgres and Redis publish on `127.0.0.1` only. `api` and `worker` read `../.env`. Start with `docker compose -f docker/docker-compose.yml --env-file .env up --build` from the root. | static checks: contexts, mounts, loopback ports, required secrets |
+| `docker/Dockerfile` | Copies the repository (`COPY . .`) instead of the non-existent `src/`. `docker/entrypoint.sh` runs `app.py` (server) and `core/main_loop.py` (worker), not the missing `hopefx` package. | COPY sources and entrypoint targets exist |
+| `deployment/docker-compose.yml` and `deployment/Dockerfile` | Python 3.12 (models are pickled on 3.12), Postgres 16, Redis requires a password, Postgres/Redis/Grafana/Prometheus on loopback, missing `init.sql` mount removed (the schema is created by Alembic), monitoring mounts point at files that exist. | static checks; secrets required with `:?` |
+| `scripts/start_dev.bat` | Delegates to `start.bat`. It no longer installs a hand-picked subset into the system Python. | text check (not run; Windows) |
 
----
+**Not executed:** the image builds, `docker compose config`, and `start.bat` on
+Windows. These need a Docker host and a Windows machine.
 
 ## Support
 

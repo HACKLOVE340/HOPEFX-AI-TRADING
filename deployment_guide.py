@@ -26,6 +26,7 @@ import argparse
 import importlib
 import os
 import pathlib
+import re
 import socket
 import subprocess  # nosec B404 - list-form calls with fixed tool names; no shell=True, no user input
 import sys
@@ -60,17 +61,42 @@ def _good(msg: str) -> None:
 # ── checks ────────────────────────────────────────────────────────────────────
 
 
+def _dockerfile_python_version() -> str:
+    """Return the ``X.Y`` the image is built on, read from the root Dockerfile.
+
+    Reading it, rather than hard-coding a number in this file, keeps the check
+    and the image from disagreeing (the old text said 3.10 while the image was 3.12).
+    """
+    dockerfile = Path(__file__).resolve().parent / "Dockerfile"
+    try:
+        match = re.search(r"^FROM\s+python:(\d+\.\d+)", dockerfile.read_text(encoding="utf-8"), re.MULTILINE)
+    except OSError:
+        match = None
+    return match.group(1) if match else "3.12"
+
+
 def check_python_version() -> None:
     logger.info("\n── Python version ───────────────────────────────────────────")
     major, minor = sys.version_info[:2]
-    if (major, minor) < (3, 10):
-        _err(f"Python {major}.{minor} detected — 3.10+ required")
-    elif (major, minor) > (3, 11):
+    image = _dockerfile_python_version()
+    if not ((3, 11) <= (major, minor) < (3, 13)):
+        _err(f"Python {major}.{minor} detected — the project supports 3.11 and 3.12 (image uses {image})")
+    elif f"{major}.{minor}" != image:
         _warn(
-            f"Python {major}.{minor} detected — Dockerfile uses 3.10. Serialised ML models (.pkl) may be incompatible."
+            f"Python {major}.{minor} detected — the Docker image uses {image}. "
+            "Serialised ML models (.pkl) may be incompatible."
         )
     else:
-        _good(f"Python {major}.{minor}")
+        _good(f"Python {major}.{minor} (matches the image)")
+
+
+def _broker_required() -> bool:
+    """True when live trading is enabled or paper trading is switched off."""
+
+    def flag(name: str, default: str) -> bool:
+        return os.environ.get(name, default).strip().lower() in ("1", "true", "yes", "on")
+
+    return flag("LIVE_TRADING_ENABLED", "false") or not flag("PAPER_TRADING", "true")
 
 
 def check_required_env_vars() -> None:
@@ -80,9 +106,16 @@ def check_required_env_vars() -> None:
         ("CONFIG_ENCRYPTION_KEY", "Config encryption key (min 48 chars)"),
         ("HOPEFX_KILL_SWITCH_TOKEN", "Kill-switch HMAC token"),
         ("DATABASE_URL", "SQLAlchemy DB URL"),
-        ("OANDA_API_KEY", "OANDA v20 API key"),
-        ("OANDA_ACCOUNT_ID", "OANDA account ID"),
     ]
+    # Broker credentials are required only when the platform can place real
+    # orders. The shipped defaults are paper trading with live trading off.
+    if _broker_required():
+        required += [
+            ("OANDA_API_KEY", "OANDA v20 API key"),
+            ("OANDA_ACCOUNT_ID", "OANDA account ID"),
+        ]
+    else:
+        _good("Paper trading: OANDA credentials not required")
     for key, desc in required:
         val = os.environ.get(key, "")
         if not val:
@@ -150,7 +183,7 @@ def check_ml_model() -> None:
     except Exception as exc:
         _err(
             f"advanced_oos.pkl failed to load: {exc}\n"
-            "         Likely a Python version mismatch. Retrain on Python 3.10:\n"
+            "         Likely a Python version mismatch. Retrain on Python " + _dockerfile_python_version() + ":\n"
             "           docker compose run --rm app python ml/train_advanced.py"
         )
 
@@ -337,7 +370,8 @@ def check_env_file() -> None:
     if not env_path.exists():
         _warn(
             ".env file not found — environment variables must be set externally.\n"
-            "         Copy .env.example to .env and fill in real values."
+            "         Generate one: python scripts/bootstrap_dev.py (local), or\n"
+            "         scripts/bootstrap_env.py / deployments/gen_env.sh (production)."
         )
         return
 

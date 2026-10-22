@@ -463,3 +463,22 @@ class TestLiftClearsTheRedisKey:
             state = await mgr.lift(lifted_by="admin-1")
         assert state["active"] is False
         assert any("clearing lockdown:active failed" in r.message for r in caplog.records)
+
+
+class TestOneOwnerForTheLockdownRoutes:
+    """A16 part 2 (F274): only the dashboard registers /api/security/lockdown."""
+
+    def test_global_fortress_does_not_register_the_lockdown_routes(self):
+        from pathlib import Path
+
+        src = (Path(__file__).resolve().parents[2] / "security" / "global_fortress.py").read_text(encoding="utf-8")
+        assert '@router.get("/lockdown")' not in src
+        assert '@router.post("/lockdown/clear")' not in src
+
+    def test_the_dashboard_serves_status_toggle_and_clear(self):
+        from api.security_dashboard import router
+
+        paths = {(r.path, tuple(sorted(r.methods or []))) for r in router.routes if hasattr(r, "methods")}
+        assert ("/api/security/lockdown", ("GET",)) in paths
+        assert ("/api/security/lockdown", ("POST",)) in paths
+        assert ("/api/security/lockdown/clear", ("POST",)) in paths

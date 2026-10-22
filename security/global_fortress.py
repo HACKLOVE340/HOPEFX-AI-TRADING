@@ -717,24 +717,9 @@ def _build_router(brain: HOPEFXBrain) -> APIRouter:
         except (ValueError, TypeError):
             return []
 
-    @router.get("/lockdown")
-    async def lockdown_status():
-        """Return current lockdown state."""
-        redis = await _get_redis()
-        active = False
-        if redis:
-            val = await redis.get("lockdown:active")
-            active = val == "true"
-        return {"lockdown_active": active}
-
-    @router.post("/lockdown/clear")
-    async def clear_lockdown():
-        """Manually clear lockdown (admin action)."""
-        redis = await _get_redis()
-        if redis:
-            await redis.delete("lockdown:active")
-        brain._lockdown_active = False
-        return {"status": "cleared"}
+    # Lockdown status and clear are served only by api/security_dashboard.py
+    # (owner decision, F274: the dashboard owns /api/security/lockdown). This
+    # router must not register them again, or the winner depends on import order.
 
     @router.get("/blocked-ips")
     async def get_blocked_ips():
