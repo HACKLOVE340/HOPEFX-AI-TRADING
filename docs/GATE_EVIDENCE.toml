@@ -875,3 +875,24 @@ kind = "runtime_guard"
 runs = "security/lockdown.py:LockdownManager.lift"
 evidence = "tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey::test_lift_deletes_lockdown_active;tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey::test_lift_with_redis_unavailable_still_lifts_in_process"
 injected = "Scratch copy. The _clear_redis_lockdown call in lift is replaced with pass, so lockdown:active survives a lift: 3 red (the Redis-delete, unavailable, and failing-Redis tests); the 18 unrelated lockdown tests still pass, so the injection isolates the lift path. Restored afterwards."
+
+[[gate]]
+id = "risk_sigterm_halts_then_exits"
+kind = "runtime_guard"
+runs = "risk/manager.py:RiskManager._on_shutdown_signal"
+evidence = "tests/unit/test_risk_sigterm_halts_then_exits.py::test_halt_is_persisted_before_the_signal_is_passed_on;tests/unit/test_risk_sigterm_halts_then_exits.py::test_the_previous_shutdown_handler_receives_the_signal;tests/unit/test_risk_sigterm_halts_then_exits.py::test_without_a_previous_handler_the_default_is_restored_and_the_signal_redelivered;tests/unit/test_risk_sigterm_halts_then_exits.py::test_a_restart_stays_halted_until_an_operator_resumes;tests/unit/test_risk_sigterm_halts_then_exits.py::test_install_records_previous_handlers_and_installs_the_new_one"
+injected = "Scratch copy. The _halt_trading call in _on_shutdown_signal is removed, so SIGTERM chains on without persisting the halt: 2 red (halt persisted before chaining; restart stays halted); the 3 chaining and install tests still pass, so the injection isolates the halt. Restored afterwards."
+
+[[gate]]
+id = "db_encryption_enable_encrypts_plaintext"
+kind = "runtime_guard"
+runs = "scripts/rotate_db_encryption_key.py:build_plan"
+evidence = "tests/unit/test_rotate_db_encryption_key.py::TestEnableOnAnExistingDeployment::test_enable_encrypts_each_plaintext_value_and_the_app_reads_it_back;tests/unit/test_rotate_db_encryption_key.py::TestEnableOnAnExistingDeployment::test_enable_applied_through_main_then_a_second_run_is_a_no_op;tests/unit/test_rotate_db_encryption_key.py::TestEnableOnAnExistingDeployment::test_a_ciphertext_shaped_value_no_key_opens_stops_the_enable;tests/unit/test_rotate_db_encryption_key.py::TestEnableOnAnExistingDeployment::test_without_enable_a_long_plaintext_is_refused_not_guessed"
+injected = "Scratch copy. The encrypt-plaintext branch in build_plan is replaced with elif False, so --enable leaves long plaintext secrets in the clear and the app locks them out: 3 red (round-trip, main apply, and the enable-path refusal); the 24 other rotation tests still pass, so the injection isolates the enable branch. Restored afterwards."
+
+[[gate]]
+id = "production_env_generator_fills_required_keys"
+kind = "runtime_guard"
+runs = "scripts/bootstrap_env.py:generate"
+evidence = "tests/unit/test_vps_env_generators_agree.py::test_gen_env_output_passes_production_startup_validation;tests/unit/test_vps_env_generators_agree.py::test_gen_env_generates_a_usable_column_encryption_key;tests/unit/test_vps_env_generators_agree.py::test_gen_env_output_has_the_same_keys_as_bootstrap_env"
+injected = "Scratch copy. The fill-if-empty branch in bootstrap_env.generate is disabled, so HOPEFX_MASTER_KEY, HOPEFX_ENCRYPTION_KEY and CONFIG_SALT ship empty. The gen_env fixture then fails and its 9 dependent tests error (the startup-validation probe never runs). The non-fixture tests in the file still pass, so the injection isolates the fill. Restored afterwards."

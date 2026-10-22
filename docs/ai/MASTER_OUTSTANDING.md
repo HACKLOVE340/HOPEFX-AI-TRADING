@@ -1901,7 +1901,7 @@ a missing secret outside explicit development, even with
 `CRYPTO_WEBHOOK_VERIFY=false`. These controls do not establish a completed
 production withdrawal or a signed-off money path.
 
-### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
+### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01; all five items decided and done 2026-10-22)*
 
 The deployment consolidation (§E60) made one guide per target and fixed what it
 could prove. Five things need an owner, because each has more than one honest
@@ -1915,30 +1915,11 @@ answer.
    was deleted. `quickstart.py` and `deploy.py` are named in
    `tests/unit/test_dead_file_detection.py`'s allow-list, which would change
    with them.
-2. **One production `.env` generator or two?** *(Still open; not answered on 2026-10-22.)* `scripts/bootstrap_env.py`
-   (from `.env.example`, 943 keys) and `deployments/gen_env.sh` (from
-   `.env.production.example`, 126 keys; also inlined in `vps_bootstrap.sh`) both
-   pass production startup validation, and `test_vps_env_generators_agree.py`
-   now keeps the two shell copies in step. Two templates is how
-   `BOOTSTRAP_SUPERADMIN_EMAIL` and `DB_ENCRYPTION_KEY` each went missing from
-   one side.
-3. **`DB_ENCRYPTION_KEY` on an existing deployment.** New `gen_env.sh` /
-   `vps_bootstrap.sh` deployments now get it. A running one that adds it by hand
-   locks out every 2FA-enrolled user (measured: the stored Fernet token fails
-   AES-GCM, reads back `None`, verification fails closed). Turning it on there
-   needs a re-encryption step, or re-enrolment.
-4. **What should SIGTERM do?** Measured on the production-mode app:
-   `risk.manager` halts trading and fires the kill switch, writes
-   `kill_switch.flag` into the working directory, and the process keeps serving.
-   Docker therefore SIGKILLs it after 10 s on every `stop`/redeploy, and the flag
-   lives in `/app`, which survives `docker compose restart` — so a restart can
-   come back halted. Halting on SIGTERM may be exactly right; exiting afterwards,
-   and whether the halt should outlive a restart, is the decision. Not changed:
-   it is a risk gate.
-5. **`deployments/docker-compose.hostinger.yml` says "GENERATED from
-   docker-compose.yml"**, and no generator exists in the repository. One drift
-   was measured (`ALERTMANAGER_PAGERDUTY_KEY` not passed to alertmanager).
-   Write the generator, or drop the claim and own it by hand.
+2. **One production `.env` generator or two?** **Decided 2026-10-22 by owner: `scripts/bootstrap_env.py` is the single generator.** `deployments/gen_env.sh` and `deployments/vps_bootstrap.sh` now delegate to it; neither generates a secret itself (`test_vps_env_generators_agree.py`, 15 tests). Done with it: the generator now fills `HOPEFX_MASTER_KEY`, `HOPEFX_ENCRYPTION_KEY` and `CONFIG_SALT` (empty in the template; the shell copies filled them, so the single generator would have shipped a `.env` that does not boot), and double-quotes template values that contain spaces (`APP_NAME=HOPEFX AI Trading` made `set -a; source .env` in `scripts/preflight.sh` run `AI` as a command). The shell wrappers keep the verification pass and derive `.env.paste.txt` and `.env.paste.min.txt` from the generated `.env`. `vps_bootstrap.sh` keeps `COMPOSE_PROFILES=standalone-proxy`, its one difference. `.env.production.example` is still read by tests and is not deleted. Gate row `production_env_generator_fills_required_keys` (injected defect: 9 errors; restored).
+3. **`DB_ENCRYPTION_KEY` on an existing deployment.** **Decided 2026-10-22 by owner: ship a re-encryption step.** Done: `scripts/rotate_db_encryption_key.py --enable --new-key NEW` encrypts every value stored in the clear, dry run by default, one transaction, verified before commit. It refuses (exit 1) on any ciphertext-shaped value no key opens. Measured while building it: the lockout depends on length. A stored value longer than the minimum ciphertext length is read back as ciphertext and returns `None` with a key set; a shorter value reads back unchanged. `--enable` therefore encrypts regardless of length, and a base32 secret is recognised as plaintext by its alphabet. `DEPLOYMENT.md` and `docs/ONBOARDING.md` now give the procedure in place of "do not add it by hand". Tests: 27 in `test_rotate_db_encryption_key.py`, including the lockout reproduced before enabling. Gate row `db_encryption_enable_encrypts_plaintext` (injected defect: 3 red; restored).
+4. **What should SIGTERM do?** **Decided 2026-10-22 by owner: halt, then exit cleanly; a restart stays halted until an operator resumes.** Done in `risk/manager.py::_on_shutdown_signal`. It halts first (which persists the halt file and fires the kill switch), then passes the signal to the shutdown handler that was installed before it. With none installed, it restores the OS default and re-delivers the signal. It no longer calls `sys.exit` inside the handler, which a server loop could swallow (the cause of the "keeps serving" measurement). `_restore_halt_state` re-applies the halt on startup. Tests: `test_risk_sigterm_halts_then_exits.py` (5). Gate row `risk_sigterm_halts_then_exits` (injected defect: 2 red; restored).
+5. **`deployments/docker-compose.hostinger.yml` says "GENERATED from docker-compose.yml".** **Decided 2026-10-22 by owner: drop the claim and maintain the file by hand.** Done: the header says HAND-MAINTAINED; `ALERTMANAGER_PAGERDUTY_KEY` is now passed to alertmanager there, as in the root file. `tests/unit/test_hostinger_compose_drift.py` (4) fails if the `ALERTMANAGER_*` variables of the two files differ, or if the PagerDuty key is missing from either.
+
 
 ### ~~A22. Hosted AI models are blocked until a superadmin saves the egress policy~~ · **DECIDED AND DONE 2026-10-02 — seed for local dev only**
 

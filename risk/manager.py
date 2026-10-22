@@ -40,7 +40,6 @@ import logging
 import math
 import os
 import signal as _signal
-import sys
 import threading
 import uuid
 from collections import deque
@@ -2142,17 +2141,35 @@ class RiskManager:
             )
             return
 
-        def _handle(signum, frame):
-            sig_name = _signal.Signals(signum).name
-            logger.warning("Signal %s received — halting trading.", sig_name)
-            self._halt_trading(f"OS_signal:{sig_name}")
-            sys.exit(0)
-
+        self._previous_signal_handlers = {}
         try:
-            _signal.signal(_signal.SIGTERM, _handle)
-            _signal.signal(_signal.SIGINT, _handle)
+            for _sig in (_signal.SIGTERM, _signal.SIGINT):
+                self._previous_signal_handlers[_sig] = _signal.getsignal(_sig)
+                _signal.signal(_sig, self._on_shutdown_signal)
         except (OSError, ValueError):
             ...  # nosec B110
+
+    def _on_shutdown_signal(self, signum, frame) -> None:
+        """Halt trading, persist the halt, then let the process exit.
+
+        Order matters (A21 item 4, decided 2026-10-22):
+        1. ``_halt_trading`` writes the halt state file and fires the kill switch.
+           A restart restores that halt and stays halted until an operator resumes.
+        2. The signal is then handed to the shutdown handler that was installed
+           before this one (for example uvicorn's graceful stop). If there was none,
+           the OS default is restored and the signal is re-delivered, so the
+           process exits. Calling ``sys.exit`` from inside the handler is avoided:
+           a server loop can swallow ``SystemExit`` and keep serving after the halt.
+        """
+        sig_name = _signal.Signals(signum).name
+        logger.warning("Signal %s received — halting trading.", sig_name)
+        self._halt_trading(f"OS_signal:{sig_name}")
+        previous = getattr(self, "_previous_signal_handlers", {}).get(signum)
+        if callable(previous):
+            previous(signum, frame)
+            return
+        _signal.signal(signum, _signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
 
     # ── Lineage ───────────────────────────────────────────────────────────────
 

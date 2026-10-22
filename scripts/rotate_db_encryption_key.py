@@ -66,6 +66,7 @@ from __future__ import annotations
 import argparse
 import base64
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -158,6 +159,20 @@ def looks_like_ciphertext(stored: str) -> bool:
     return len(blob) >= NONCE_BYTES + TAG_BYTES
 
 
+_BASE32_SECRET = re.compile(r"[A-Z2-7]+=*")
+
+
+def is_base32_secret(stored: str) -> bool:
+    """True when *stored* has the alphabet of a base32 TOTP secret (A-Z, 2-7).
+
+    Random ciphertext in its base64 form almost always contains lowercase letters,
+    digits 0/1/8/9, or ``-``/``_``, so a value that is pure base32 is treated as a
+    plaintext secret by the enable path. Anything else that looks like ciphertext
+    still refuses the run.
+    """
+    return _BASE32_SECRET.fullmatch(stored) is not None
+
+
 @dataclass
 class RowPlan:
     table: str
@@ -215,8 +230,16 @@ def encrypted_columns() -> list[tuple[str, str, str]]:
 
 
 # ── Planning ──────────────────────────────────────────────────────────────────
-def build_plan(engine: Engine, old_key: bytes, new_key: bytes) -> RotationPlan:
-    """Classify every stored value. Reads only; writes nothing."""
+def build_plan(
+    engine: Engine, old_key: bytes | None, new_key: bytes, *, encrypt_plaintext: bool = False
+) -> RotationPlan:
+    """Classify every stored value. Reads only; writes nothing.
+
+    ``old_key=None`` with ``encrypt_plaintext=True`` is the enable path: a
+    deployment that never had a key holds its values in the clear, and each one
+    is encrypted under ``new_key``. Ciphertext-shaped values that no key can open
+    still stop the plan. The enable path never guesses at them.
+    """
     import sqlalchemy as sa
 
     plan = RotationPlan(old_key=old_key, new_key=new_key, columns=encrypted_columns())
@@ -232,12 +255,21 @@ def build_plan(engine: Engine, old_key: bytes, new_key: bytes) -> RotationPlan:
                     continue
                 if decrypt_value(new_key, stored) is not None:
                     verdict, new_value = ALREADY_NEW, None
-                elif decrypt_value(old_key, stored) is not None:
+                elif old_key is not None and decrypt_value(old_key, stored) is not None:
                     # Round-trip the replacement now, so a bad new key aborts the
                     # plan instead of half-written data later.
                     plaintext = decrypt_value(old_key, stored)
                     candidate = encrypt_value(new_key, plaintext)
                     if decrypt_value(new_key, candidate) != plaintext:
+                        verdict, new_value = UNREADABLE, None
+                    else:
+                        verdict, new_value = CANDIDATE, candidate
+                elif encrypt_plaintext and (not looks_like_ciphertext(stored) or is_base32_secret(stored)):
+                    # A deployment that never had a key wrote every value in the clear. A
+                    # long TOTP secret is still ciphertext-shaped to the decoder, so a
+                    # base32 secret is recognised as plaintext by its alphabet instead.
+                    candidate = encrypt_value(new_key, stored)
+                    if decrypt_value(new_key, candidate) != stored:
                         verdict, new_value = UNREADABLE, None
                     else:
                         verdict, new_value = CANDIDATE, candidate
@@ -310,6 +342,14 @@ def main(argv: list[str] | None = None) -> int:
         default=os.getenv(NEW_KEY_ENV, ""),
         help=f"replacement key (default: ${NEW_KEY_ENV})",  # nosec - env-var name in help text; no key literal
     )
+    parser.add_argument(
+        "--enable",
+        action="store_true",
+        help=(
+            "turn encryption on for a deployment that has never had a key: encrypt every value "
+            "currently stored in the clear with --new-key. Pass no --old-key."
+        ),
+    )
     parser.add_argument("--apply", action="store_true", help="write the rotation (default: dry run)")
     parser.add_argument("--backup", action="store_true", help="run database.backup.run_backup before writing")
     parser.add_argument(
@@ -321,20 +361,35 @@ def main(argv: list[str] | None = None) -> int:
 
     old_key = load_key(args.old_key)
     new_key = load_key(args.new_key)
-    if old_key is None:
-        print(f"--old-key (or ${KEY_ENV}) is missing or is not a base64 32-byte key.", file=sys.stderr)
-        return 2
     if new_key is None:
         print(f"--new-key (or ${NEW_KEY_ENV}) is missing or is not a base64 32-byte key.", file=sys.stderr)
         return 2
-    if old_key == new_key:
+    if args.enable:
+        if (args.old_key or "").strip():
+            print(
+                "--enable is for a deployment that has never had a key: do not pass --old-key "
+                f"(or set ${KEY_ENV}) with it.",
+                file=sys.stderr,
+            )
+            return 2
+    elif old_key is None:
+        print(
+            f"--old-key (or ${KEY_ENV}) is missing or is not a base64 32-byte key. "
+            "If this deployment has never had a key, use --enable instead.",
+            file=sys.stderr,
+        )
+        return 2
+    if old_key is not None and old_key == new_key:
         print("--old-key and --new-key are the same key: nothing to rotate.", file=sys.stderr)
         return 2
 
-    print(f"old key {describe_key(old_key)} -> new key {describe_key(new_key)}")
+    if old_key is None:
+        print(f"enable encryption: new key {describe_key(new_key)} (no previous key)")
+    else:
+        print(f"old key {describe_key(old_key)} -> new key {describe_key(new_key)}")
 
     engine = _get_engine()
-    plan = build_plan(engine, old_key, new_key)
+    plan = build_plan(engine, old_key, new_key, encrypt_plaintext=args.enable)
     print(plan.summary())
     for row in plan.rows:
         if row.verdict != ALREADY_NEW:

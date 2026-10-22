@@ -169,10 +169,23 @@ into it **and** make sure the panel is what writes `.env` — otherwise a stale
 control panels. Either generator is fine; do not run both.
 
 `DB_ENCRYPTION_KEY` — the column-level encryption for stored 2FA seeds — is
-generated for **new** deployments only. Do not add it by hand to a deployment
-whose users have already enrolled in 2FA: their seeds were stored before the
-key existed, read back as empty, and those users are locked out until they
-re-enrol.
+generated for **new** deployments. On an existing deployment that has never had
+the key, do not just add it: a stored seed longer than the minimum ciphertext
+length is read back as ciphertext, fails to decrypt, and reads as empty, so
+those users are locked out (shorter values read back unchanged, so the loss
+depends on length). Enable it with the re-encryption step instead
+(A21 item 3, 2026-10-22):
+
+```bash
+python scripts/rotate_db_encryption_key.py --new-key "$NEW" --enable           # dry run
+python scripts/rotate_db_encryption_key.py --new-key "$NEW" --enable --apply --backup
+# then set DB_ENCRYPTION_KEY=$NEW in the secret store and restart
+```
+
+`--enable` encrypts every value stored in the clear and refuses (exit 1) if any
+value is ciphertext-shaped that no key opens; resolve those rows first. Do not
+pass `--old-key` with `--enable`. A deployment that already has a key rotates it
+with `--old-key OLD --new-key NEW` instead.
 
 Things the generator deliberately leaves for you, because they come from
 third-party accounts you set up after the platform is running:
