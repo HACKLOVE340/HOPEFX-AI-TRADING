@@ -80,7 +80,27 @@ class LockdownManager:
         """
         self._active = False
         logger.warning("PLATFORM LOCKDOWN LIFTED by=%s", lifted_by)
+        await self._clear_redis_lockdown()
         return self.status()
+
+    async def _clear_redis_lockdown(self) -> None:
+        """Delete the ``lockdown:active`` key that ``trigger`` leaves in Redis.
+
+        ``core/health.py`` reads that key to fail the pod's readiness probe, so
+        without this a lifted lockdown keeps the pod out of the load balancer
+        until the 3600-second TTL expires (MASTER_OUTSTANDING §A16). A Redis
+        failure is logged at error level; the in-process state is already lifted.
+        """
+        try:
+            from security.global_fortress import _get_redis  # type: ignore[attr-defined]
+
+            redis = await _get_redis()
+            if redis is None:
+                logger.error("Lockdown lifted in-process but Redis is unavailable; lockdown:active not cleared")
+                return
+            await redis.delete("lockdown:active")
+        except Exception as exc:
+            logger.error("Lockdown lifted in-process but clearing lockdown:active failed: %s", exc)
 
     def status(self) -> dict[str, Any]:
         """Return current lockdown state.

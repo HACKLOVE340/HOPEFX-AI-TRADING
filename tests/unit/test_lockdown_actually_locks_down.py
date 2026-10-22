@@ -403,3 +403,63 @@ class TestTheStatusDict:
         assert state["active"] is False
         assert state["reason"] == "credential stuffing"
         assert state["triggered_by"] == "admin-1"
+
+
+class TestLiftClearsTheRedisKey:
+    """A16: ``lift()`` deletes ``lockdown:active`` so the pod leaves quarantine."""
+
+    @staticmethod
+    def _patch_redis(monkeypatch, client_obj):
+        import security.global_fortress as gf
+
+        async def _fake_get_redis():
+            return client_obj
+
+        monkeypatch.setattr(gf, "_get_redis", _fake_get_redis)
+
+    @pytest.mark.asyncio
+    async def test_lift_deletes_lockdown_active(self, monkeypatch):
+        from security.lockdown import LockdownManager
+
+        class _Redis:
+            def __init__(self):
+                self.deleted: list[str] = []
+
+            async def delete(self, key):
+                self.deleted.append(key)
+
+        redis = _Redis()
+        self._patch_redis(monkeypatch, redis)
+        mgr = LockdownManager()
+        await mgr.trigger(reason="x")
+        state = await mgr.lift(lifted_by="admin-1")
+        assert redis.deleted == ["lockdown:active"]
+        assert state["active"] is False
+
+    @pytest.mark.asyncio
+    async def test_lift_with_redis_unavailable_still_lifts_in_process(self, monkeypatch, caplog):
+        from security.lockdown import LockdownManager
+
+        self._patch_redis(monkeypatch, None)
+        mgr = LockdownManager()
+        await mgr.trigger(reason="x")
+        with caplog.at_level("ERROR"):
+            state = await mgr.lift(lifted_by="admin-1")
+        assert state["active"] is False
+        assert any("lockdown:active not cleared" in r.message for r in caplog.records)
+
+    @pytest.mark.asyncio
+    async def test_lift_with_a_failing_redis_does_not_raise(self, monkeypatch, caplog):
+        from security.lockdown import LockdownManager
+
+        class _Broken:
+            async def delete(self, key):
+                raise ConnectionError("redis down")
+
+        self._patch_redis(monkeypatch, _Broken())
+        mgr = LockdownManager()
+        await mgr.trigger(reason="x")
+        with caplog.at_level("ERROR"):
+            state = await mgr.lift(lifted_by="admin-1")
+        assert state["active"] is False
+        assert any("clearing lockdown:active failed" in r.message for r in caplog.records)

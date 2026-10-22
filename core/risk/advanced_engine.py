@@ -206,6 +206,10 @@ class MonteCarloRiskEngine:
         garch = GARCHModel()
         garch.fit(returns)
         self.garch_models[symbol] = garch
+        # Fit the copula on the recorded history. Without this the copula has
+        # no marginals, calculate_portfolio_risk() returns zero risk for every
+        # portfolio, and the kill switch can never fire (MASTER_OUTSTANDING §A8).
+        self.copula.fit(self.historical_returns.dropna())
 
     def calculate_portfolio_risk(self, weights: dict[str, float]) -> RiskMetrics:
         """Calculate full risk metrics via Monte Carlo."""

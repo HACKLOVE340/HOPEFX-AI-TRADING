@@ -1051,6 +1051,8 @@ repository, which is worth fixing whatever is decided above.
 
 ### A8. The advanced risk engine reports zero risk, and its kill switch cannot fire
 
+**Closed 2026-10-22 (owner: fix now).** `add_asset` now refits the copula on the recorded return history after each asset. Guard: `tests/unit/test_montecarlo_copula_fitted_on_add_asset.py` (4 tests, including a kill-switch test that trips on a real VaR breach). Injected defect (refit removed): 2 red. Gate row `risk_copula_fitted_on_add_asset`.
+
 `MonteCarloRiskEngine.add_asset` is the only public way to put an asset into the
 engine. It fits a GARCH model and records the returns column. **It never fits
 the copula.** `calculate_portfolio_risk` then hits its own first guard —
@@ -1673,6 +1675,8 @@ rather than endorses it.
 
 ### A15. The attack feed on the security dashboard can only ever read zero
 
+**Closed 2026-10-22 (owner: wire it).** Recorder: the default rate limiter (`core/middleware.py`, `_record_rate_limit_attack`) records each 429 as `event_type: "rate_limited"` with ip, method and path. Successful requests pay nothing; a recorder failure never changes the response. `api/security_dashboard.py` now forwards `record_attack_event` into the same store and reports `feed_status: "active"` (`"unknown"` only when the monitor is down). **Scope:** the feed records rate-limit rejections only. Failed logins, invalid JWTs and SQLi probes are not recorded; widening the event set is a separate owner decision. Guard: `tests/unit/test_security_monitor_feed.py::TestRateLimitRejectionIsRecorded` (3). Injected defect (call removed): 1 red. Gate row `rate_limit_rejection_feeds_attack_monitor`.
+
 `GET /api/security/attacks` backs the KPI strip on `SecurityDashboard.tsx`. Both
 stores behind it — `security.monitor._event_buffer` and
 `api.security_dashboard._attack_log` — are written by exactly one function each,
@@ -1708,6 +1712,8 @@ dashboard now state that explicitly. A real attack count still requires the
 owner's event policy and a production recorder, followed by runtime proof.
 
 ### A16. Which router owns the lockdown path, and should clearing it reach Redis?
+
+**Part 1 closed 2026-10-22 (owner: lift clears Redis).** `LockdownManager.lift` deletes `lockdown:active` (`security/lockdown.py::_clear_redis_lockdown`). A Redis failure is logged at error level and does not undo the in-process lift. The dashboard's clear endpoint calls `lift`, so it now clears Redis too. Guard: `tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey` (3). Injected defect: 3 red. Gate row `lockdown_lift_clears_redis_key`. **Part 2 still open:** which router owns `/api/security/lockdown` (F274). The owner has not answered it; no collision exists in the default configuration.
 
 Fixing F272 — the admin lockdown switch that reported success and moved nothing
 — surfaced two things that are ownership questions rather than defects.

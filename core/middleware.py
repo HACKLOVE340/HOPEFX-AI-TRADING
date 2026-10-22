@@ -516,6 +516,29 @@ _RL_EXEMPT_PREFIXES: tuple[str, ...] = (
 )
 
 
+def _record_rate_limit_attack(request: Request) -> None:
+    """Feed a rate-limit rejection into the security attack feed (A15).
+
+    Recorded only on the rejection path, which already returns a 429, so
+    successful requests pay nothing. The append is an in-process deque write;
+    a recorder failure must never change the response the caller receives.
+    """
+    try:
+        from security.monitor import record_attack
+
+        client = request.client
+        record_attack(
+            {
+                "event_type": "rate_limited",
+                "ip": client.host if client else None,
+                "method": request.method,
+                "path": request.url.path,
+            }
+        )
+    except Exception as exc:  # pragma: no cover - defensive, see docstring
+        logger.debug("Attack feed record failed: %s", exc)
+
+
 class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
     """Apply GLOBAL_DEFAULT_RATE to every request not covered by a tighter limit.
 
@@ -576,6 +599,7 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
 
         if not allowed:
             logger.info("Default rate limit exceeded: %s %s", request.method, path)
+            _record_rate_limit_attack(request)
             return JSONResponse(
                 status_code=429,
                 content={"detail": f"Rate limit exceeded ({self._rate_str})"},

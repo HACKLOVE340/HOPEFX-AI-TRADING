@@ -854,3 +854,24 @@ kind = "runtime_guard"
 runs = "core/decision/HOPEFXDecisionEngine.py:HOPEFXDecisionEngine._sizing_probability"
 evidence = "tests/unit/test_sizing_uses_base_confidence_when_unmeasured.py::test_unmeasured_ml_sizes_on_base_confidence_not_zero;tests/unit/test_sizing_uses_base_confidence_when_unmeasured.py::test_a_measured_zero_is_kept_and_not_replaced_by_base_confidence"
 injected = "Scratch copy. _sizing_probability returns 0.0 when no measured probability exists (the old fabricated floor): 1 red (the unmeasured-sizes-on-base test); the measured-value and measured-zero tests still pass, so the injection isolates the fallback. Restored afterwards."
+
+[[gate]]
+id = "risk_copula_fitted_on_add_asset"
+kind = "runtime_guard"
+runs = "core/risk/advanced_engine.py:MonteCarloRiskEngine.add_asset"
+evidence = "tests/unit/test_montecarlo_copula_fitted_on_add_asset.py::test_adding_assets_fits_the_copula_and_produces_nonzero_risk;tests/unit/test_montecarlo_copula_fitted_on_add_asset.py::test_kill_switch_can_fire_on_a_real_var_breach"
+injected = "Scratch copy. The copula refit in add_asset is replaced with pass, so the copula never has marginals and portfolio risk stays zero: 2 red (the nonzero-risk test and the kill-switch test); the no-asset test still passes, so the injection isolates the fit. Restored afterwards."
+
+[[gate]]
+id = "rate_limit_rejection_feeds_attack_monitor"
+kind = "runtime_guard"
+runs = "core/middleware.py:DefaultRateLimitMiddleware.dispatch"
+evidence = "tests/unit/test_security_monitor_feed.py::TestRateLimitRejectionIsRecorded::test_a_429_records_an_attack_event;tests/unit/test_security_monitor_feed.py::TestRateLimitRejectionIsRecorded::test_a_recorder_failure_does_not_change_the_429"
+injected = "Scratch copy. The _record_rate_limit_attack call on the 429 path is replaced with pass: 1 red (the 429-records test); the allowed-request test and the recorder-failure test still pass, so the injection isolates the recording. Restored afterwards."
+
+[[gate]]
+id = "lockdown_lift_clears_redis_key"
+kind = "runtime_guard"
+runs = "security/lockdown.py:LockdownManager.lift"
+evidence = "tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey::test_lift_deletes_lockdown_active;tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey::test_lift_with_redis_unavailable_still_lifts_in_process"
+injected = "Scratch copy. The _clear_redis_lockdown call in lift is replaced with pass, so lockdown:active survives a lift: 3 red (the Redis-delete, unavailable, and failing-Redis tests); the 18 unrelated lockdown tests still pass, so the injection isolates the lift path. Restored afterwards."
