@@ -39,3 +39,11 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 2. Read-only MCP server over the tool bus (OpenBB, Apache-2.0): needs the tool-list decision.
 3. Time-windowed loss guard (Freqtrade pattern, re-implemented): needs the owner's parameters.
 4. Multi-symbol sector exposure (LEAN pattern, re-implemented): needs the multi-symbol decision.
+
+## Owner decisions (2026-10-23)
+
+- **Build order:** all four builds, one after another: (1) widget workspace, (2) read-only MCP, (3) time-windowed loss guard, (4) sector exposure. Each needs its own verification before the next starts.
+- **Loss guard:** 3 stops within 60 minutes, then pause for 60 minutes. Changes live refusals, so it needs its own gate row and injected-defect test before it ships.
+- **Phone calls:** AgentPhone chosen as the vendor. Number and monthly cost still to be confirmed by the owner before purchase.
+- **Colour:** owner answered "It should follow the theme". This conflicts with the earlier directive (presence in reference blue-indigo, global theme unchanged). **Open: owner to confirm which applies.** Until then the presence stays as committed in `0043ff5`.
+- **Widget workspace:** AGENTS.md requires a `flow-prototype` approval before production UI work. Not started until that approval is given.
