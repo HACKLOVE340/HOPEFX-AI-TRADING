@@ -478,7 +478,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
     if (voice.listening) { voice.stopListening(); return; }
     voice.startListening((finalText) => {
       const t = finalText.trim();
-      if (t) void send(t);
+      if (!t) return;
+      // Cloud transcripts can be misheard and audio leaves the device, so put
+      // the text in the composer for explicit review before submission.
+      if (voice.sttMode === 'cloud') {
+        setInput((current) => current.trim() ? `${current.trimEnd()}\n${t}` : t);
+        return;
+      }
+      void send(t);
     });
   }, [voice, send]);
 
@@ -708,13 +715,19 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
             <button
               type="button"
               onClick={toggleMic}
-              title={voice.listening ? 'Stop listening' : 'Speak your message'}
-              aria-label={voice.listening ? 'Stop listening' : 'Speak your message'}
+              disabled={voice.transcribing}
+              title={voice.listening
+                ? (voice.sttMode === 'cloud' ? 'Stop recording' : 'Stop listening')
+                : (voice.sttMode === 'cloud' ? 'Record a message for cloud transcription' : 'Speak your message')}
+              aria-label={voice.listening
+                ? (voice.sttMode === 'cloud' ? 'Stop recording' : 'Stop listening')
+                : (voice.sttMode === 'cloud' ? 'Record a message for cloud transcription' : 'Speak your message')}
+              aria-describedby={voice.sttMode === 'cloud' ? 'voice-cloud-disclosure' : undefined}
               aria-pressed={voice.listening}
               style={{
                 background: voice.listening ? 'var(--loss)' : 'var(--raised)',
                 border: `1px solid ${voice.listening ? 'var(--loss)' : 'var(--border-strong)'}`, borderRadius: 10,
-                color: voice.listening ? '#fff' : 'var(--text-dim)', cursor: 'pointer',
+                color: voice.listening ? '#fff' : 'var(--text-dim)', cursor: voice.transcribing ? 'wait' : 'pointer',
                 fontSize: fs + 2, padding: compact ? '8px 11px' : '10px 13px',
               }}
             >
@@ -768,6 +781,24 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
             </button>
           )}
         </div>
+        {voice.sttMode === 'cloud' && (
+          <div
+            id="voice-cloud-disclosure"
+            style={{ marginTop: 6, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}
+          >
+            Audio is sent to the configured speech-to-text provider after recording. Review the transcript before sending.
+          </div>
+        )}
+        {voice.transcribing && (
+          <div role="status" aria-live="polite" style={{ marginTop: 6, fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+            Transcribing voice message…
+          </div>
+        )}
+        {voice.error && (
+          <div role="alert" style={{ marginTop: 6, fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+            {voice.error}
+          </div>
+        )}
         {!empty && (
           <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>
             {clearing ? 'Clearing conversation…' : 'Clear conversation'}

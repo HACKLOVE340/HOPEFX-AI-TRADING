@@ -1,10 +1,11 @@
 /**
- * useVoice — browser-native speech-to-text (dictation) and text-to-speech
- * (read-out) via the Web Speech API. No external service, no API key, no money
- * path: STT runs in the browser, TTS uses the OS voice.
+ * useVoice — browser-native speech-to-text where available, with an explicit
+ * MediaRecorder/cloud-STT fallback for mobile browsers that lack Web Speech;
+ * read-out uses OS speech or the configured cloud TTS provider. Cloud recording
+ * starts only after a microphone action and the transcript is reviewed in chat.
  *
- * Degrades gracefully: on browsers without the API (or in tests/SSR) `supported`
- * is false and every method is a safe no-op, so callers never need to guard.
+ * Degrades gracefully: if neither browser speech nor configured cloud STT is
+ * available (or in tests/SSR), dictation is unavailable and methods remain safe.
  *
  * Used by:
  *   - AIChat (talk + listen) — all users
@@ -21,6 +22,8 @@ import { pronounce } from '../hub/pronunciation';
 // provider key is configured. We probe once; on any failure (no key → 503, or
 // no network) we cache "unavailable" and every caller falls back to Web Speech.
 let _cloudTtsProbe: Promise<boolean> | null = null;
+const MAX_CLOUD_AUDIO_BYTES = 10 * 1024 * 1024;
+const MAX_CLOUD_RECORDING_MS = 30_000;
 function cloudTtsAvailable(): Promise<boolean> {
   if (_cloudTtsProbe) return _cloudTtsProbe;
   _cloudTtsProbe = voiceApi
@@ -69,8 +72,11 @@ export interface UseVoice {
   /** True when both STT and TTS (or at least one, see sttSupported/ttsSupported) are available. */
   supported: boolean;
   sttSupported: boolean;
+  sttMode: 'browser' | 'cloud' | null;
   ttsSupported: boolean;
   listening: boolean;
+  transcribing: boolean;
+  error: string | null;
   speaking: boolean;
   transcript: string;
   /** Begin dictation. `onFinal` fires with the final transcript when the user stops. */
@@ -163,25 +169,233 @@ export function speechText(markdown: string): string {
 
 
 export function useVoice(lang = 'en-US'): UseVoice {
-  const sttSupported = getRecognitionCtor() !== null;
+  const browserSttSupported = getRecognitionCtor() !== null;
+  const recorderSupported = typeof MediaRecorder !== 'undefined'
+    && typeof navigator !== 'undefined'
+    && typeof navigator.mediaDevices?.getUserMedia === 'function';
+  const [cloudSttAvailable, setCloudSttAvailable] = useState(false);
+  const sttMode: UseVoice['sttMode'] = browserSttSupported
+    ? 'browser'
+    : cloudSttAvailable && recorderSupported ? 'cloud' : null;
+  const sttSupported = sttMode !== null;
   const ttsSupported = ttsAvailable();
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [spokenText, setSpokenText] = useState('');
   const [speechProgress, setSpeechProgress] = useState<number | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordingChunksRef = useRef<Blob[]>([]);
+  const recordingBytesRef = useRef(0);
+  const cancelCloudUploadRef = useRef(false);
+  const cloudCaptureIdRef = useRef(0);
+  const recordingTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    if (browserSttSupported || !recorderSupported) return;
+    let active = true;
+    void voiceApi.status()
+      .then((response) => {
+        if (active) setCloudSttAvailable(Boolean(response.data?.stt_available));
+      })
+      .catch(() => {
+        if (active) setCloudSttAvailable(false);
+      });
+    return () => { active = false; };
+  }, [browserSttSupported, recorderSupported]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const clearRecordingTimer = useCallback(() => {
+    if (recordingTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  }, []);
+
+  const releaseMicrophone = useCallback(() => {
+    const stream = mediaStreamRef.current;
+    mediaStreamRef.current = null;
+    stream?.getTracks().forEach((track) => { try { track.stop(); } catch { /* ignore */ } });
+  }, []);
+
+  const stopRecorderSafely = useCallback((recorder: MediaRecorder, cancelUpload = false) => {
+    clearRecordingTimer();
+    if (cancelUpload) cancelCloudUploadRef.current = true;
+    try {
+      if (recorder.state !== 'inactive') recorder.stop();
+    } catch {
+      cancelCloudUploadRef.current = true;
+      cloudCaptureIdRef.current += 1;
+      if (recorderRef.current === recorder) recorderRef.current = null;
+      recordingChunksRef.current = [];
+      recordingBytesRef.current = 0;
+      releaseMicrophone();
+      if (mountedRef.current) {
+        setListening(false);
+        setVoiceError('Recording could not stop cleanly. Please try again or type your message.');
+      }
+    }
+  }, [clearRecordingTimer, releaseMicrophone]);
+
+  const startCloudRecording = useCallback((onFinal?: (text: string) => void) => {
+    const captureId = ++cloudCaptureIdRef.current;
+    cancelCloudUploadRef.current = false;
+    setTranscript('');
+    setVoiceError(null);
+    setListening(true);
+    const reportCaptureError = (error: unknown) => {
+      if (captureId !== cloudCaptureIdRef.current) return;
+      cancelCloudUploadRef.current = true;
+      clearRecordingTimer();
+      const recorder = recorderRef.current;
+      if (recorder) {
+        if (recorderRef.current === recorder) recorderRef.current = null;
+        try { if (recorder.state !== 'inactive') recorder.stop(); } catch { /* ignore */ }
+      }
+      recordingChunksRef.current = [];
+      recordingBytesRef.current = 0;
+      releaseMicrophone();
+      if (mountedRef.current) {
+        setListening(false);
+        const denied = error instanceof DOMException && error.name === 'NotAllowedError';
+        setVoiceError(denied
+          ? 'Microphone access was denied. Allow microphone access or type your message.'
+          : 'The microphone is unavailable. Check browser permissions or type your message.');
+      }
+    };
+    let mediaRequest: Promise<MediaStream>;
+    try {
+      mediaRequest = navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch (error) {
+      reportCaptureError(error);
+      return;
+    }
+    void mediaRequest.then((stream) => {
+      if (!mountedRef.current || cancelCloudUploadRef.current || captureId !== cloudCaptureIdRef.current) {
+        stream.getTracks().forEach((track) => { try { track.stop(); } catch { /* ignore */ } });
+        return;
+      }
+      mediaStreamRef.current = stream;
+
+      const mimeCandidates = [
+        'audio/webm;codecs=opus',
+        'audio/mp4',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+      ];
+      const mimeType = typeof MediaRecorder.isTypeSupported === 'function'
+        ? mimeCandidates.find((candidate) => MediaRecorder.isTypeSupported(candidate))
+        : undefined;
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      recordingChunksRef.current = [];
+      recordingBytesRef.current = 0;
+      recorder.ondataavailable = (event) => {
+        if (captureId !== cloudCaptureIdRef.current || event.data.size === 0 || cancelCloudUploadRef.current) return;
+        const nextSize = recordingBytesRef.current + event.data.size;
+        if (nextSize > MAX_CLOUD_AUDIO_BYTES) {
+          setVoiceError('That recording is too large. Keep voice messages under 10 MB and 30 seconds.');
+          stopRecorderSafely(recorder, true);
+          return;
+        }
+        recordingBytesRef.current = nextSize;
+        recordingChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        if (captureId !== cloudCaptureIdRef.current) return;
+        setVoiceError('Audio capture failed. Check microphone access and try again.');
+        stopRecorderSafely(recorder, true);
+      };
+      recorder.onstop = async () => {
+        if (captureId !== cloudCaptureIdRef.current) return;
+        clearRecordingTimer();
+        const chunks = recordingChunksRef.current;
+        recordingChunksRef.current = [];
+        recordingBytesRef.current = 0;
+        if (recorderRef.current === recorder) recorderRef.current = null;
+        releaseMicrophone();
+        if (!mountedRef.current) return;
+        setListening(false);
+        if (cancelCloudUploadRef.current) return;
+
+        const actualMimeType = recorder.mimeType || chunks[0]?.type || 'audio/webm';
+        const audio = new Blob(chunks, { type: actualMimeType });
+        if (!audio.size) {
+          setVoiceError('No audio was captured. Please try again or type your message.');
+          return;
+        }
+        if (audio.size > MAX_CLOUD_AUDIO_BYTES) {
+          setVoiceError('That recording is too large. Keep voice messages under 10 MB and 30 seconds.');
+          return;
+        }
+
+        const extension = actualMimeType.includes('mp4') || actualMimeType.includes('m4a')
+          ? 'mp4'
+          : actualMimeType.includes('ogg') ? 'ogg' : 'webm';
+        setTranscribing(true);
+        try {
+          const response = await voiceApi.stt(audio, `voice-message.${extension}`);
+          if (!mountedRef.current) return;
+          const text = String(response.data?.text ?? '').trim();
+          setTranscript(text);
+          if (!text) {
+            setVoiceError('No speech was recognized. Please try again or type your message.');
+            return;
+          }
+          onFinal?.(text);
+        } catch {
+          if (mountedRef.current) {
+            setVoiceError('The recording could not be transcribed. Check your connection and try again.');
+          }
+        } finally {
+          if (mountedRef.current) setTranscribing(false);
+        }
+      };
+      recorder.start(250);
+      recordingTimerRef.current = window.setTimeout(() => {
+        if (captureId === cloudCaptureIdRef.current) stopRecorderSafely(recorder);
+      }, MAX_CLOUD_RECORDING_MS);
+    }).catch(reportCaptureError);
+  }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely]);
 
   const stopListening = useCallback(() => {
     try { recRef.current?.stop(); } catch { /* ignore */ }
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      cancelCloudUploadRef.current = false;
+      stopRecorderSafely(recorder);
+      return;
+    }
+    cloudCaptureIdRef.current += 1;
+    cancelCloudUploadRef.current = true;
+    clearRecordingTimer();
+    releaseMicrophone();
     setListening(false);
-  }, []);
+  }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely]);
 
   const startListening = useCallback((onFinal?: (text: string) => void) => {
+    if (transcribing) return;
     const Ctor = getRecognitionCtor();
-    if (!Ctor) return; // unsupported → no-op
+    if (!Ctor) {
+      if (cloudSttAvailable && recorderSupported) void startCloudRecording(onFinal);
+      return;
+    }
     setTranscript('');
+    setVoiceError(null);
     const rec = new Ctor();
     let lastHeard = '';
     let delivered = false;
@@ -216,6 +430,7 @@ export function useVoice(lang = 'en-US'): UseVoice {
     rec.onerror = () => {
       if (recRef.current !== rec) return;
       errored = true;
+      setVoiceError('Speech recognition failed. Please try again or type your message.');
       setListening(false);
     };
     rec.onend = () => {
@@ -231,8 +446,9 @@ export function useVoice(lang = 'en-US'): UseVoice {
     try { rec.start(); setListening(true); } catch {
       if (recRef.current === rec) recRef.current = null;
       setListening(false);
+      setVoiceError('Speech recognition could not start. Please try again or type your message.');
     }
-  }, [lang]);
+  }, [cloudSttAvailable, lang, recorderSupported, startCloudRecording, transcribing]);
 
   const stopCloudAudio = useCallback(() => {
     const a = audioRef.current;
@@ -351,19 +567,30 @@ export function useVoice(lang = 'en-US'): UseVoice {
   // keep an open mouth over an utterance nobody can hear.
   useEffect(() => () => { publishSpeech({ utterance: '', progress: null, speaking: false }); }, []);
 
-  // Cancel any in-flight speech/recognition on unmount.
+  // Cancel any in-flight speech/recognition on unmount. Do not upload a partial
+  // recording after navigation; always release the microphone tracks.
   useEffect(() => () => {
+    cloudCaptureIdRef.current += 1;
+    cancelCloudUploadRef.current = true;
+    clearRecordingTimer();
+    try { recorderRef.current?.stop(); } catch { /* ignore */ }
+    recordingChunksRef.current = [];
+    recordingBytesRef.current = 0;
+    releaseMicrophone();
     try { recRef.current?.abort(); } catch { /* ignore */ }
     const a = audioRef.current;
     if (a) { try { a.pause(); if (a.src) URL.revokeObjectURL(a.src); } catch { /* ignore */ } }
     if (ttsAvailable()) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
-  }, []);
+  }, [clearRecordingTimer, releaseMicrophone]);
 
   return {
     supported: sttSupported || ttsSupported,
     sttSupported,
+    sttMode,
     ttsSupported,
     listening,
+    transcribing,
+    error: voiceError,
     speaking,
     transcript,
     startListening,

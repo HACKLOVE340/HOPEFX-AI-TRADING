@@ -7,9 +7,10 @@
 api/voice.py
 ============
 Optional **cloud** voice endpoints — server-side text-to-speech (TTS) and
-speech-to-text (STT) behind an API key. The frontend uses the browser-native
-Web Speech API by default and only calls these when ``GET /api/voice/status``
-reports a cloud provider is configured; otherwise it falls back to Web Speech.
+speech-to-text (STT) behind an API key. The frontend prefers browser-native
+speech and uses the authenticated STT route as an opt-in MediaRecorder fallback
+on browsers that lack Web Speech, only when ``GET /api/voice/status`` reports a
+cloud provider is configured.
 
 This is purely an I/O convenience layer: it moves no money and places no orders.
 Spoken trading *commands* are parsed and confirmed in the browser and routed
@@ -167,7 +168,9 @@ async def stt(
             detail="No cloud STT provider configured; use browser Web Speech instead.",
         )
 
-    data = await audio.read()
+    # Read only one byte beyond the limit; an unbounded read would load the
+    # entire multipart upload into memory before the size check could reject it.
+    data = await audio.read(_MAX_STT_BYTES + 1)
     if not data:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty audio upload.")
     if len(data) > _MAX_STT_BYTES:

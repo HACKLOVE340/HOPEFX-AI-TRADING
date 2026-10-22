@@ -1850,8 +1850,8 @@ export const aiAssistantApi = {
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────
 // Backend: /api/voice/* — server-side TTS/STT behind a provider key. When no
-// provider is configured these return 503 and the frontend falls back to the
-// browser-native Web Speech API. See api/voice.py.
+// provider is configured these return 503; the frontend uses browser-native
+// speech where available and exposes no cloud-recording fallback. See api/voice.py.
 
 export const voiceApi = {
   /** Which cloud providers (if any) are configured. */
