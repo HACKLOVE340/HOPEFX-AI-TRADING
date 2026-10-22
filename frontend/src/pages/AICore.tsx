@@ -23,6 +23,7 @@
  */
 
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash,
@@ -248,6 +249,7 @@ export const AICore: React.FC = () => {
   });
   const tabs = TABS.filter(({ key }) => key !== 'Presence' || hubOperator);
   const [tab, setTab] = useState<Tab>(hubEnabled() && hubOperator ? 'Presence' : 'Overview');
+  const navigate = useNavigate();
 
   const presenceRisk = usePresenceRiskHeadroom();
   const summary = useQuery<Summary>({
@@ -352,7 +354,7 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} />)}
+        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} onOpenPath={(path) => navigate(path)} />)}
 
       {tab === 'Destinations' && <AIHubScene embedded />}
 

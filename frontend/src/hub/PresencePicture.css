@@ -1,0 +1,192 @@
+/* hub/PresencePicture.css — layout and motion for the presence picture.
+ * Every overlay position is a percentage of the picture frame, which keeps the
+ * same 1536 x 864 aspect as the reference, so overlays stay on their elements. */
+
+.ppic {
+  margin: 0;
+  width: 100%;
+}
+
+.ppic-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1536 / 864;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--bg);
+  isolation: isolate;
+}
+
+.ppic-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+}
+
+.ppic-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* moving light along each ring or curve */
+.ppic-trace {
+  fill: none;
+  stroke: var(--holo-bright);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-opacity: 0.85;
+  stroke-dasharray: 9 91;
+  filter: drop-shadow(0 0 4px var(--holo));
+  animation: ppic-run 9s linear infinite;
+}
+.ppic-trace--slow { animation-duration: 16s; stroke-width: 2.5; }
+.ppic-trace--fast { animation-duration: 4.5s; stroke-width: 2.2; }
+
+@keyframes ppic-run {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -100; }
+}
+
+.ppic-sheen {
+  animation: ppic-sheen 6s ease-in-out infinite;
+  transform-box: fill-box;
+}
+@keyframes ppic-sheen {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+.ppic-globe {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2;
+  animation: ppic-pulse 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  filter: drop-shadow(0 0 6px var(--ok));
+}
+
+.ppic-state {
+  animation: ppic-pulse 2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  filter: drop-shadow(0 0 5px var(--ppic-tone));
+}
+
+.ppic-word {
+  fill: color-mix(in srgb, var(--holo) 22%, transparent);
+  stroke: var(--holo);
+  stroke-width: 1;
+  animation: ppic-fade 1.6s ease-in-out infinite;
+}
+
+.ppic-lamp {
+  fill: var(--ppic-tone);
+  filter: drop-shadow(0 0 6px var(--ppic-tone));
+  animation: ppic-pulse 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes ppic-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.35); }
+}
+@keyframes ppic-fade {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* the chest glow: a soft radial bloom, pulse strength from presence intensity */
+.ppic-core {
+  position: absolute;
+  left: 50%;
+  top: 22.6%;
+  width: 8%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--holo-bright) 85%, transparent) 0%, color-mix(in srgb, var(--orb-indigo) 35%, transparent) 35%, transparent 70%);
+  mix-blend-mode: screen;
+  opacity: calc(0.45 + var(--ppic-i, 0) * 0.55);
+  animation: ppic-core 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes ppic-core {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.92); }
+  50% { transform: translate(-50%, -50%) scale(1.08); }
+}
+
+/* live caption under the presence dot */
+.ppic-reason {
+  position: absolute;
+  left: 17.4%;
+  top: 25.6%;
+  width: 17%;
+  margin: 0;
+  font-size: clamp(9px, 0.85vw, 12px);
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+  pointer-events: none;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--bg) 80%, transparent);
+}
+
+.ppic-unmeasured {
+  position: absolute;
+  left: 67%;
+  top: 56%;
+  width: 17%;
+  margin: 0;
+  font-size: clamp(9px, 0.85vw, 12px);
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+  pointer-events: none;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--bg) 80%, transparent);
+}
+
+/* hotspots: transparent, focusable, and visibly outlined on focus or hover */
+.ppic-hit {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 12px;
+  transform: none;
+}
+.ppic-hit--node {
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.ppic-hit:hover,
+.ppic-hit:focus-visible {
+  outline: 1px solid var(--holo);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--holo) 6%, transparent);
+}
+
+.ppic-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ppic *,
+  .ppic-core {
+    animation: none !important;
+  }
+}

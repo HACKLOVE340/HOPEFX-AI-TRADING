@@ -51,6 +51,7 @@ import { useVoice } from '../../hooks/useVoice';
 import { aiAssistantApi } from '../../hooks/useApi';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
+import { PresencePicture } from '../../hub/PresencePicture';
 
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
@@ -73,9 +74,11 @@ export interface PresencePanelProps {
   ready?: boolean;
   /** Leave the immersive stage and go back to the page's tabs. */
   onExit?: () => void;
+  /** Open a workspace path from the picture's panels and nodes. */
+  onOpenPath?: (path: string) => void;
 }
 
-export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom }) => {
+export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom, onOpenPath }) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
    * The one signal that must reach the presence.
@@ -704,6 +707,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   );
 
   return (
+    <>
+    <PresencePicture presence={presence} onOpen={(path) => onOpenPath?.(path)} />
     <PresenceStage
       presence={presence}
       surfaces={surfaces}
@@ -760,5 +765,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       }}
       onExit={() => onExit?.()}
     />
+    </>
   );
 };
