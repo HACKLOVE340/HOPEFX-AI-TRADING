@@ -34,16 +34,133 @@ from __future__ import annotations
 import json as _json
 import logging
 import os
+from contextlib import contextmanager
 from collections.abc import Iterator
 from dataclasses import dataclass
 from http import HTTPStatus
+import threading
 from typing import Any, Final
-
 import httpx
-
 from ai.gateway.client import ProviderError
-
 logger = logging.getLogger(__name__)
+
+# Provider adapters are rebuilt for each gateway call. Keep the underlying
+# transports process-scoped so HTTP keep-alive connections survive those
+# short-lived adapter objects. Separate pools preserve the existing egress
+# policy: hosted vendors may honor configured proxies; Ollama never does.
+class _HttpClientPool:
+    """Bounded shared clients with leases so shutdown cannot cut off a call."""
+
+    def __init__(self) -> None:
+        self._condition = threading.Condition()
+        self._clients: dict[bool, httpx.Client] = {}
+        self._active_borrows = 0
+        self._draining = False
+        self._closing = False
+        self._closed = False
+        self._close_complete = threading.Event()
+        self._close_complete.set()
+
+    @contextmanager
+    def borrow(self, *, trust_environment: bool) -> Iterator[httpx.Client]:
+        with self._condition:
+            if self._draining or self._closed:
+                raise RuntimeError("AI provider HTTP transports are shutting down")
+            client = self._clients.get(trust_environment)
+            if client is None or client.is_closed:
+                client = httpx.Client(
+                    trust_env=trust_environment,
+                    follow_redirects=False,
+                    limits=httpx.Limits(max_connections=32, max_keepalive_connections=16, keepalive_expiry=30.0),
+                )
+                self._clients[trust_environment] = client
+            self._active_borrows += 1
+        try:
+            yield client
+        finally:
+            with self._condition:
+                self._active_borrows -= 1
+                if self._active_borrows == 0:
+                    self._condition.notify_all()
+
+    def start(self) -> None:
+        """Reopen a fully drained pool for a new application lifespan."""
+        with self._condition:
+            if self._active_borrows or self._closing or (self._draining and not self._closed):
+                raise RuntimeError("cannot start provider HTTP transports during shutdown")
+            if self._closed:
+                self._draining = False
+                self._closed = False
+
+    def close(self) -> None:
+        """Reject new borrows, wait for requests/streams, then close once."""
+        with self._condition:
+            if self._closed:
+                return
+            if self._closing:
+                close_complete = self._close_complete
+                clients = None
+            else:
+                # Claim this shutdown generation before waiting for active
+                # leases. Concurrent closers capture this event immediately;
+                # they must not wake later and close a pool reopened by start().
+                self._draining = True
+                self._closing = True
+                close_complete = threading.Event()
+                self._close_complete = close_complete
+                self._condition.wait_for(lambda: self._active_borrows == 0)
+                clients = list(self._clients.values())
+                self._clients.clear()
+        if clients is None:
+            close_complete.wait()
+            return
+        try:
+            for client in clients:
+                try:
+                    client.close()
+                except Exception as exc:
+                    logger.warning("ai.gateway.adapters: shared HTTP transport close failed (%s)", type(exc).__name__)
+        finally:
+            with self._condition:
+                self._closing = False
+                self._closed = True
+                self._condition.notify_all()
+                close_complete.set()
+
+    def reset_for_testing(self) -> None:
+        """Reset terminal shutdown state between isolated unit-test cases."""
+        with self._condition:
+            if self._active_borrows or self._closing:
+                raise RuntimeError("cannot reset a provider pool with active borrows or shutdown")
+            clients = list(self._clients.values())
+            self._clients.clear()
+            self._draining = False
+            self._closed = False
+        for client in clients:
+            client.close()
+
+
+_HTTP_CLIENT_POOL = _HttpClientPool()
+
+
+def _borrow_http_client(*, trust_environment: bool):
+    """Lease a process transport for the full request or stream lifetime."""
+    return _HTTP_CLIENT_POOL.borrow(trust_environment=trust_environment)
+
+
+def _reset_http_clients_for_testing() -> None:
+    _HTTP_CLIENT_POOL.reset_for_testing()
+
+
+def start_http_clients() -> None:
+    """Allow provider requests for a new application lifespan."""
+    _HTTP_CLIENT_POOL.start()
+
+
+def close_http_clients() -> None:
+    """Drain in-flight requests/streams and close transports at shutdown."""
+    _HTTP_CLIENT_POOL.close()
+
 
 DEFAULT_MAX_TOKENS: Final = 2048
 
@@ -288,17 +405,12 @@ class _HttpAdapter:
         charged for and rendered as though the model had finished speaking.
         """
         try:
-            if self.trust_environment:
-                with httpx.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response:
-                    _raise_for_status(response, provider=self.provider, model=model, mapper=self.reason_for_status)
-                    yield from response.iter_lines()
-            else:
-                with (
-                    httpx.Client(trust_env=False, follow_redirects=False) as client,
-                    client.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response,
-                ):
-                    _raise_for_status(response, provider=self.provider, model=model, mapper=self.reason_for_status)
-                    yield from response.iter_lines()
+            with (
+                _borrow_http_client(trust_environment=self.trust_environment) as client,
+                client.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response,
+            ):
+                _raise_for_status(response, provider=self.provider, model=model, mapper=self.reason_for_status)
+                yield from response.iter_lines()
         except ProviderError:
             raise
         except Exception as exc:
@@ -310,11 +422,8 @@ class _HttpAdapter:
 
     def _post(self, url: str, *, headers: dict[str, str], json: dict, timeout_s: float, model: str) -> Any:
         try:
-            if self.trust_environment:
-                response = httpx.post(url, headers=headers, json=json, timeout=timeout_s)
-            else:
-                with httpx.Client(trust_env=False, follow_redirects=False) as client:
-                    response = client.post(url, headers=headers, json=json, timeout=timeout_s)
+            with _borrow_http_client(trust_environment=self.trust_environment) as client:
+                response = client.post(url, headers=headers, json=json, timeout=timeout_s)
         except ProviderError:
             raise
         except Exception as exc:
@@ -355,11 +464,8 @@ class _HttpAdapter:
         if not self.probe_url:
             return False, f"{self.provider} exposes no probe endpoint"
         try:
-            if self.trust_environment:
-                response = httpx.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
-            else:
-                with httpx.Client(trust_env=False, follow_redirects=False) as client:
-                    response = client.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
+            with _borrow_http_client(trust_environment=self.trust_environment) as client:
+                response = client.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
         except Exception as exc:
             # The vendor exception can echo request headers; report our reason.
             return False, f"{self.provider} unreachable ({reason_for_exception(exc)})"
@@ -722,7 +828,7 @@ class OllamaAdapter(_HttpAdapter):
         try:
             # Same transport rule as every other Ollama request: no proxy from
             # the process environment (`trust_environment = False`).
-            with httpx.Client(trust_env=False, follow_redirects=False) as client:
+            with _borrow_http_client(trust_environment=False) as client:
                 response = client.post(f"{_ollama_base()}/api/show", json={"model": model}, timeout=3.0)
         except Exception as exc:
             logger.debug("ai.gateway.adapters: ollama /api/show unavailable (%s)", reason_for_exception(exc))
@@ -1013,6 +1119,8 @@ __all__ = [
     "OpenAICompatibleAdapter",
     "OpenAIAdapter",
     "build_providers",
+    "close_http_clients",
+    "start_http_clients",
     "estimate_cost",
     "reason_for_exception",
     "reason_for_status",

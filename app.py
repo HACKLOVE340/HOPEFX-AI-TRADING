@@ -532,6 +532,9 @@ async def lifespan(_app: FastAPI):
     # Re-validate environment on every startup/restart (catches config drift on
     # hot-reload or container restart without a full process exit).
     validate_environment(strict=True)
+    from ai.gateway.adapters import start_http_clients
+
+    start_http_clients()
     _mark_control_plane_component("configuration", "ready")
     _mark_control_plane_component("startup", "starting")
 
@@ -1056,6 +1059,16 @@ async def shutdown_event():
             logger.info("[OK] Secrets Vault closed")
         except Exception as _sv_err:
             logger.warning("Secrets Vault close error: %s", _sv_err)
+
+    # Close process-scoped model-provider pools only after the request-serving
+    # lifespan has stopped, so keep-alive sockets do not leak across shutdown.
+    try:
+        from ai.gateway.adapters import close_http_clients
+
+        close_http_clients()
+        logger.info("[OK] AI provider HTTP transports closed")
+    except Exception as _ai_transport_err:
+        logger.warning("AI provider transport shutdown error: %s", _ai_transport_err)
 
     # OpenTelemetry
     try:
