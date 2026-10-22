@@ -288,8 +288,6 @@ def test_a_model_that_raises_is_not_reported_as_measured(_eligible):
 
     prob = p.predict_proba(_market_frame(), symbol="TEST")
 
-    # AdvancedModelPredictor.predict_proba still returns 0.5 on exception: that
-    # producer is an open slice. The guard keys on the measured flag below.
-    assert prob == 0.5, "a model that raised has no probability to report (producer slice open)"
+    assert prob is None, "a model that raised has no probability to report"
     assert p.last_scored_features is None, "and must not claim to have scored"
     assert se._model_score_was_measured(p) is False, "so the guard refuses to blend it"

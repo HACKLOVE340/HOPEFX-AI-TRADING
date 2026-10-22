@@ -21,7 +21,7 @@ Usage
 
 The predictor requires at least 100 bars of OHLCV history to produce
 reliable features (rolling windows up to 60 bars + Hurst 40-bar window).
-Fewer bars return probability=0.5 (neutral) with a warning.
+Fewer bars return probability=None (refused, absent) with a warning.
 
 Feature cache
 -------------
@@ -484,9 +484,10 @@ class AdvancedModelPredictor:
         macro_df: pd.DataFrame | None = None,
         symbol: str = "XAUUSD",
         mtf_df: pd.DataFrame | None = None,
-    ) -> float:
+    ) -> float | None:
         """
-        Return the probability that the next bar closes higher (0–1).
+        Return the probability that the next bar closes higher (0–1), or None
+        when the model refused to score (absent, never a neutral 0.5).
 
         Parameters
         ----------
@@ -515,7 +516,7 @@ class AdvancedModelPredictor:
                 "AdvancedModelPredictor: refusing %s because serving timeframe cannot be measured",
                 symbol,
             )
-            return 0.5
+            return None  # refused: absent, never 0.5
         eligibility = active_model_eligibility(
             symbol,
             expected_path=self.model_path,
@@ -529,10 +530,10 @@ class AdvancedModelPredictor:
                 eligibility.code,
                 eligibility.reason,
             )
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         if not self._load():
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         # A0 fix #5: refuse a model trained on feature DEFINITIONS that have
         # since changed, before any column is built, aligned or zero-filled.
@@ -548,11 +549,11 @@ class AdvancedModelPredictor:
                 len(ohlcv),
                 self.min_bars,
             )
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         X = self._build_features(ohlcv, macro_df=macro_df, symbol=symbol)
         if X is None or X.empty:
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         # Append MTF regime features when available (Phase 1 integration)
         if mtf_df is not None and not mtf_df.empty:
@@ -592,7 +593,7 @@ class AdvancedModelPredictor:
                         len(expected),
                         missing[:8],
                     )
-                    return 0.5
+                    return None  # refused: absent, never 0.5
                 X = X[expected]  # exact train-time order
 
             # Non-finite required inputs are also unmeasured. Coercing them to
@@ -606,7 +607,7 @@ class AdvancedModelPredictor:
                     symbol,
                     invalid_count,
                 )
-                return 0.5
+                return None  # refused: absent, never 0.5
             X = numeric_X
 
             # Resolve the positive-class column from the fitted estimator's
@@ -641,7 +642,7 @@ class AdvancedModelPredictor:
             return prob_up
         except Exception as exc:
             logger.warning("Model predict_proba failed: %s", exc)
-            return 0.5
+            return None  # refused: absent, never 0.5
 
     def predict_signal(
         self,
@@ -664,6 +665,17 @@ class AdvancedModelPredictor:
         """
         prob = self.predict_proba(ohlcv, macro_df=macro_df, symbol=symbol)
         last = ohlcv.iloc[-1]
+        last_close = float(last["close"]) if "close" in last.index else float(last.iloc[-1])
+
+        if prob is None:
+            return {
+                "direction": "neutral",
+                "probability": None,
+                "confidence": 0.0,
+                "model_version": self._version,
+                "bars_used": len(ohlcv),
+                "last_close": last_close,
+            }
 
         if prob >= threshold_long:
             direction = "long"
@@ -681,7 +693,7 @@ class AdvancedModelPredictor:
             "confidence": round(float(confidence), 4),
             "model_version": self._version,
             "bars_used": len(ohlcv),
-            "last_close": float(last["close"]) if "close" in last.index else float(last.iloc[-1]),
+            "last_close": last_close,
         }
 
 

@@ -142,6 +142,13 @@ repos:
         # (docs-freshness, gate-evidence, doc-metrics, ...).
         language: system
         entry: python scripts/pre_commit_coverage.py
+        # Serial: pre-commit otherwise splits the staged files into parallel
+        # batches, and each module's pytest-with-coverage run has a fixed
+        # 60 s budget that assumes it has the CPU to itself. On a 2-core runner
+        # a module at the end of a batch measured past that budget and blocked
+        # a commit it would pass alone (ml/regime_conditional.py: 19 s alone,
+        # TIMED OUT inside the full hook). The threshold is unchanged.
+        require_serial: true
         types: [python]
         # Only run on production source files that have corresponding test files.
         # Excluded: tests, scripts, examples, generated/infra code, vendored

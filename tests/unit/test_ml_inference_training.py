@@ -134,7 +134,7 @@ class TestAdvancedModelPredictor:
         pred = AdvancedModelPredictor(model_path=Path("/tmp/nonexistent_model.pkl"))
         df = _ohlcv(n=10)  # too few bars
         prob = pred.predict_proba(df)
-        assert prob == pytest.approx(0.5)
+        assert prob is None
 
     def test_predict_signal_insufficient_bars(self):
         from ml.live_inference import AdvancedModelPredictor
@@ -143,7 +143,7 @@ class TestAdvancedModelPredictor:
         df = _ohlcv(n=10)
         result = pred.predict_signal(df)
         assert result["direction"] == "neutral"
-        assert result["probability"] == pytest.approx(0.5)
+        assert result["probability"] is None
 
     def test_version_property(self):
         from ml.live_inference import AdvancedModelPredictor

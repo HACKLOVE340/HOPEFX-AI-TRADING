@@ -387,7 +387,7 @@ class SignalEnsemble:
                 logger.error("Model %s prediction error: %s", name, exc)
 
         if total_weight == 0:
-            return {"action": "hold", "confidence": 0, "probability": 0.5}
+            return {"action": "hold", "confidence": 0, "probability": None}  # refused: absent, never 0.5
 
         ensemble_prob = weighted_sum / total_weight
 

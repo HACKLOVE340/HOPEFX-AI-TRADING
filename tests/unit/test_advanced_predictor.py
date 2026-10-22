@@ -427,11 +427,12 @@ class TestAdvancedPredictorProbabilityField:
         assert isinstance(result["probability"], float)
         assert 0.0 <= result["probability"] <= 1.0
 
-    def test_predict_returns_05_probability_when_unavailable(self, tmp_path):
+    def test_predict_returns_none_probability_when_unavailable(self, tmp_path):
         pred = _make_predictor(model_path=tmp_path / "nonexistent.pkl")
         ohlcv = _make_ohlcv(200)
         result = pred.predict(ohlcv)
-        assert result["probability"] == pytest.approx(0.5)
+        assert result["probability"] is None  # refused: absent, never 0.5
+        assert result["abstain"] is True
 
 
 # ── AdvancedPredictor.update ──────────────────────────────────────────────────

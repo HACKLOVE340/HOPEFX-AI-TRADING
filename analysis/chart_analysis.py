@@ -522,7 +522,7 @@ class ModelVerdict:
 
     direction: Literal["long", "short", "neutral"] = "neutral"
     confidence: float = 0.0
-    probability: float = 0.5
+    probability: float | None = None  # None = not measured, never 0.5
     model_version: str = "unavailable"
     bars_used: int = 0
     fallback: bool = True
@@ -604,7 +604,8 @@ def run_model(bars: list[dict[str, float]], symbol: str, engine: Any | None) -> 
     verdict.available = True
     verdict.direction = str(result.get("direction", "neutral"))
     verdict.confidence = float(result.get("confidence", 0.0) or 0.0)
-    verdict.probability = float(result.get("probability", 0.5) or 0.5)
+    _raw_probability = result.get("probability")
+    verdict.probability = None if _raw_probability is None else float(_raw_probability)
     verdict.model_version = str(result.get("model_version", "unknown"))
     verdict.bars_used = int(result.get("bars_used", 0) or 0)
     verdict.fallback = bool(result.get("fallback", False))
@@ -730,7 +731,8 @@ def compose(
         action_confidence = model.confidence
         key_drivers.append(
             f"Model {model.model_version}: {model.direction} "
-            f"(p={model.probability:.3f}, calibrated {model.confidence * 100:.0f}%)"
+            f"(p={'unmeasured' if model.probability is None else format(model.probability, '.3f')}, "
+            f"calibrated {model.confidence * 100:.0f}%)"
         )
     elif regime.regime == REGIME_TRENDING_UP:
         action, action_confidence = "buy", min(regime.confidence, 0.6)

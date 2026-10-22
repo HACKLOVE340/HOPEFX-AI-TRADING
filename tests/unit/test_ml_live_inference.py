@@ -169,6 +169,19 @@ def _FeatureCache_make_key(symbol, ts):
 
 
 class TestAdvancedModelPredictor:
+    @pytest.fixture(autouse=True)
+    def _eligible_model(self):
+        """These tests exercise predict_proba's own gates, not the registry.
+
+        Without a registered active model the eligibility gate refuses first, so
+        every test passed on the old neutral 0.5 without reaching its branch. The
+        registry gate is patched here, explicitly, so each test reaches the branch
+        it names.
+        """
+        eligible = SimpleNamespace(allowed=True, code="ELIGIBLE", reason="test fixture", model="v1")
+        with patch("ml.model_eligibility.active_model_eligibility", return_value=eligible):
+            yield
+
     def _make(self, tmp_path, connected=False):
         from ml.live_inference import _FeatureCache, AdvancedModelPredictor
 
@@ -211,18 +224,18 @@ class TestAdvancedModelPredictor:
 
     def test_predict_proba_returns_half_when_model_missing(self, tmp_path):
         p = self._make(tmp_path)
-        assert p.predict_proba(_ohlcv(120)) == pytest.approx(0.5)
+        assert p.predict_proba(_ohlcv(120)) is None  # refused: absent, never 0.5
 
     def test_predict_proba_returns_half_when_insufficient_bars(self, tmp_path):
         p = self._make(tmp_path)
         p._model = MagicMock()
-        assert p.predict_proba(_ohlcv(5)) == pytest.approx(0.5)
+        assert p.predict_proba(_ohlcv(5)) is None  # refused: absent, never 0.5
 
     def test_predict_proba_returns_half_when_feature_build_fails(self, tmp_path):
         p = self._make(tmp_path)
         p._model = MagicMock()
         with patch.object(p, "_build_features", return_value=None):
-            assert p.predict_proba(_ohlcv(120)) == pytest.approx(0.5)
+            assert p.predict_proba(_ohlcv(120)) is None  # refused: absent, never 0.5
 
     def test_predict_proba_returns_float_on_success(self, tmp_path):
         p = self._make(tmp_path)
@@ -243,20 +256,27 @@ class TestAdvancedModelPredictor:
         X = pd.DataFrame(np.random.randn(1, 5), columns=[f"f{i}" for i in range(5)])
         with patch.object(p, "_build_features", return_value=X):
             result = p.predict_proba(_ohlcv(120))
-        assert result == pytest.approx(0.5)
+        assert result is None  # refused: absent, never 0.5
 
     def test_predict_proba_aligns_features_to_model(self, tmp_path):
+        """Extra columns are dropped; a missing required column is refused, never zero-filled."""
         p = self._make(tmp_path)
         mock_model = MagicMock()
         mock_model.classes_ = np.array([0, 1])
         mock_model.predict_proba.return_value = np.array([[0.4, 0.6]])
         mock_model.feature_names_in_ = np.array(["f0", "f1", "f2"])
         p._model = mock_model
-        # X has extra column "extra" and is missing "f2"
-        X = pd.DataFrame({"f0": [1.0], "f1": [2.0], "extra": [99.0]})
-        with patch.object(p, "_build_features", return_value=X):
+        # Extra column "extra" and missing "f2": refused, not scored with a zero.
+        X_missing = pd.DataFrame({"f0": [1.0], "f1": [2.0], "extra": [99.0]})
+        with patch.object(p, "_build_features", return_value=X_missing):
+            assert p.predict_proba(_ohlcv(120)) is None
+        # The same frame with "f2" present is scored; "extra" is dropped.
+        X_full = pd.DataFrame({"f0": [1.0], "f1": [2.0], "f2": [3.0], "extra": [99.0]})
+        with patch.object(p, "_build_features", return_value=X_full):
             result = p.predict_proba(_ohlcv(120))
         assert 0.0 <= result <= 1.0
+        scored = mock_model.predict_proba.call_args.args[0]
+        assert list(scored.columns) == ["f0", "f1", "f2"]
 
     def test_predict_proba_refuses_missing_required_features_instead_of_zero_filling(self, tmp_path):
         p = self._make(tmp_path)
@@ -273,7 +293,7 @@ class TestAdvancedModelPredictor:
         ):
             result = p.predict_proba(_ohlcv(120))
 
-        assert result == pytest.approx(0.5)
+        assert result is None  # refused: absent, never 0.5
         mock_model.predict_proba.assert_not_called()
         assert p.last_scored_features is None
 
@@ -292,7 +312,7 @@ class TestAdvancedModelPredictor:
         ):
             result = p.predict_proba(_ohlcv(120))
 
-        assert result == pytest.approx(0.5)
+        assert result is None  # refused: absent, never 0.5
         mock_model.predict_proba.assert_not_called()
         assert p.last_scored_features is None
 
@@ -349,7 +369,7 @@ class TestAdvancedModelPredictor:
         with patch.object(p, "_build_features", return_value=X):
             probability = p.predict_proba(_ohlcv(120))
 
-        assert probability == pytest.approx(0.5)
+        assert probability is None  # refused: absent, never 0.5
         assert p.last_scored_features is None
 
     def test_predict_proba_with_mtf_features(self, tmp_path):

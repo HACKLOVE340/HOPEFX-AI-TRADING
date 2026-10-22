@@ -212,7 +212,7 @@ class LSTMSignalLayer:
             logger.debug("Suppressed exception: %s", _exc)
         return {
             "direction": "neutral",
-            "probability": 0.5,
+            "probability": None,  # refused: absent, never 0.5
             "confidence": 0.0,
             "high_confidence": False,
             "abstain": True,

@@ -848,8 +848,8 @@ def _apply_lstm_signal_blend(
         return prob
     try:
         result = layer.predict(ohlcv_df, macro_df=macro_df, symbol=symbol)
-        if result.get("abstain", True):
-            # LSTM abstained — don't blend, keep XGBoost probability
+        if result.get("abstain", True) or result.get("probability") is None:
+            # LSTM abstained or refused — don't blend, keep XGBoost probability
             logger.debug("Phase4b LSTM abstained for %s — keeping XGBoost prob %.4f", symbol, prob)
             return prob
         lstm_prob = float(result["probability"])

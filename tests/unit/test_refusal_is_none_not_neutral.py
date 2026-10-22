@@ -112,3 +112,58 @@ def test_refused_probability_is_refused_even_when_the_primary_filter_passes_ever
     with patch("ml.signal_filter.get_signal_filter", return_value=passing_filter):
         assert se._run_signal_filter(payload, None, "XAUUSD") is False
     passing_filter.check.assert_not_called()
+
+
+# ── InferenceEngine: a measurement that did not happen is a refusal ─────────
+
+
+def _daily_frame(n: int = 400):
+    import numpy as np
+    import pandas as pd
+
+    idx = pd.date_range("2024-01-01", periods=n, freq="D", tz="UTC")
+    rng = np.random.default_rng(7)
+    close = 3300 * np.exp(np.cumsum(rng.normal(0.0002, 0.004, n)))
+    open_ = np.r_[close[0], close[:-1]]
+    return pd.DataFrame(
+        {
+            "open": open_,
+            "high": np.maximum(open_, close) * 1.001,
+            "low": np.minimum(open_, close) * 0.999,
+            "close": close,
+            "volume": 1000.0,
+        },
+        index=idx,
+    )
+
+
+def _predict_with(predictor):
+    from types import SimpleNamespace
+
+    import ml.inference_engine as ie
+
+    eligible = SimpleNamespace(allowed=True, code="ELIGIBLE", reason="test", model="v1")
+    engine = ie.InferenceEngine()
+    with (
+        patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+        patch.object(ie.InferenceEngine, "_check_model_staleness", return_value=False),
+        patch("resilience.service_circuit_breakers.ml_breaker", MagicMock()),
+        patch.object(engine, "_get_predictor", return_value=predictor),
+    ):
+        return engine.predict(_daily_frame(), symbol="XAUUSD")
+
+
+def test_inference_refuses_with_none_when_the_predictor_raises():
+    predictor = MagicMock(is_available=True, last_scored_features=None, version="v1")
+    predictor.predict_proba.side_effect = RuntimeError("boom")
+    result = _predict_with(predictor)
+    assert result["probability"] is None
+    assert result["fallback"] is True
+    assert result["reason"] == "predictor_failed"
+
+
+def test_inference_refuses_with_none_when_there_is_no_predictor():
+    result = _predict_with(None)
+    assert result["probability"] is None
+    assert result["fallback"] is True
+    assert result["reason"] == "predictor_unavailable"

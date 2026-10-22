@@ -57,5 +57,5 @@ def test_reversed_label_order_still_reads_class_one(eligible):
 
 
 def test_a_label_set_other_than_zero_one_is_refused_not_scored(eligible):
-    # Neutral 0.5 is the refusal value; the label set is not scored.
-    assert _score([-1, 1], [0.3, 0.7]) == pytest.approx(0.5)
+    # None is the refusal value; the label set is not scored.
+    assert _score([-1, 1], [0.3, 0.7]) is None

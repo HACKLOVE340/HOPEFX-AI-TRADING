@@ -141,7 +141,7 @@ class BrainDecision:
     confidence: float  # 0.0 – 1.0
     regime: str  # Regime.value
     strategy: str  # strategy name used
-    ml_probability: float  # raw ML probability
+    ml_probability: float | None  # raw ML probability; None = refused
     ml_confidence: float  # |prob - 0.5| * 2
     ml_abstain: bool  # True if ML abstained
     strategy_signal: str  # raw strategy signal
@@ -161,7 +161,7 @@ class BrainDecision:
             "confidence": round(self.confidence, 4),
             "regime": self.regime,
             "strategy": self.strategy,
-            "ml_probability": round(self.ml_probability, 4),
+            "ml_probability": None if self.ml_probability is None else round(self.ml_probability, 4),
             "ml_confidence": round(self.ml_confidence, 4),
             "ml_abstain": self.ml_abstain,
             "strategy_signal": self.strategy_signal,
@@ -789,7 +789,7 @@ class HOPEFXBrain:
                 confidence=0.0,
                 regime=Regime.UNKNOWN.value,
                 strategy="none",
-                ml_probability=0.5,
+                ml_probability=None,
                 ml_confidence=0.0,
                 ml_abstain=True,
                 strategy_signal="neutral",
@@ -806,7 +806,7 @@ class HOPEFXBrain:
                 confidence=0.0,
                 regime=Regime.UNKNOWN.value,
                 strategy="none",
-                ml_probability=0.5,
+                ml_probability=None,
                 ml_confidence=0.0,
                 ml_abstain=True,
                 strategy_signal="neutral",
@@ -823,7 +823,7 @@ class HOPEFXBrain:
         mtf = self.update_mtf_context(symbol, d1_ohlcv=d1_ohlcv, h4_ohlcv=h4_ohlcv)
 
         # ── ML predictor ──────────────────────────────────────────────────────
-        ml_prob = 0.5
+        ml_prob: float | None = None  # None = the predictor refused; never a neutral 0.5
         ml_conf = 0.0
         ml_abstain = True
         ml_direction = "neutral"
@@ -832,9 +832,10 @@ class HOPEFXBrain:
         if predictor is not None:
             try:
                 ml_result = predictor.predict(ohlcv, macro_df=macro_df, symbol=symbol)
-                ml_prob = float(ml_result.get("probability", 0.5))
+                _raw_ml = ml_result.get("probability")
+                ml_prob = None if _raw_ml is None else float(_raw_ml)
                 ml_conf = float(ml_result.get("confidence", 0.0))
-                ml_abstain = bool(ml_result.get("abstain", True))
+                ml_abstain = bool(ml_result.get("abstain", True)) or ml_prob is None
                 ml_direction = str(ml_result.get("direction", "neutral"))
             except Exception as exc:
                 logger.warning("ML predictor failed for %s: %s", symbol, exc)
@@ -854,8 +855,11 @@ class HOPEFXBrain:
                 )
 
                 lstm_result = lstm_layer.predict(ohlcv, macro_df=macro_df, symbol=symbol)
-                lstm_prob = float(lstm_result.get("probability", 0.5))
-                lstm_abstain = bool(lstm_result.get("abstain", True))
+                _raw_lstm = lstm_result.get("probability")
+                lstm_prob: float | None = None if _raw_lstm is None else float(_raw_lstm)
+                # Blend only two measured probabilities: an absent XGBoost or LSTM
+                # value must not be averaged in as 0.5.
+                lstm_abstain = bool(lstm_result.get("abstain", True)) or lstm_prob is None or ml_prob is None
 
                 # LSTM_SIGNAL_WEIGHT applies only once the layer has measured
                 # out-of-sample skill over the base rate. This blend was missed
@@ -1129,7 +1133,7 @@ class HOPEFXBrain:
             confidence=round(final_confidence, 4),
             regime=regime.value,
             strategy=strategy_name,
-            ml_probability=round(ml_prob, 4),
+            ml_probability=None if ml_prob is None else round(ml_prob, 4),
             ml_confidence=round(ml_conf, 4),
             ml_abstain=ml_abstain,
             strategy_signal=str_direction,
@@ -1147,13 +1151,13 @@ class HOPEFXBrain:
                 self._hold_count += 1
 
         logger.debug(
-            "Brain[%s]: action=%s conf=%.3f regime=%s strategy=%s ml_prob=%.3f reason=%s",
+            "Brain[%s]: action=%s conf=%.3f regime=%s strategy=%s ml_prob=%s reason=%s",
             symbol,
             action,
             final_confidence,
             regime.value,
             strategy_name,
-            ml_prob,
+            "unmeasured" if ml_prob is None else f"{ml_prob:.3f}",
             reason,
         )
 

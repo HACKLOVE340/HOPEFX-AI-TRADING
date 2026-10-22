@@ -386,7 +386,7 @@ class InferenceSignalAdapter:
             "symbol": self._symbol,
             "direction": direction,
             "confidence": round(confidence, 4),
-            "probability": round(float(result.get("probability", 0.5)), 4),
+            "probability": None if result.get("probability") is None else round(float(result["probability"]), 4),
             "model_version": result.get("model_version", "unknown"),
             "bars_used": result.get("bars_used", self._buffer.bar_count),
             "mid": round(mid, 5),

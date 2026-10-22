@@ -438,6 +438,14 @@ class HOPEFXDecisionEngine:
                 # Only use a REAL prediction; on the deterministic fallback (no
                 # model / too few bars) keep the base confidence instead of
                 # forcing the signal to a 0.0 confidence.
+                if not raw.get("fallback", False) and "probability" in raw and raw["probability"] is None:
+                    # A refusal with no fallback flag (the gated predictor's neutral).
+                    # Its confidence is 0.0, and reading that as the model's view
+                    # vetoed the signal. The veto is now explicit and fail-closed.
+                    result.abstained = True
+                    result.abstention_reason = "ml_refused: no measured probability"
+                    logger.info("Phase2 ML refused for %s — no measured probability; signal not taken", ctx.symbol)
+                    return None
                 if not raw.get("fallback", False):
                     # The model's view must be FOR the signal's direction. This
                     # read ``confidence`` and never ``direction``, so a model

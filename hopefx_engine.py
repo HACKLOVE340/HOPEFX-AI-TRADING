@@ -1268,13 +1268,13 @@ class HopeFXEngine:
             return
 
         logger.info(
-            "Brain[%s]: action=%s conf=%.3f regime=%s strategy=%s ml_prob=%.3f ml_conf=%.3f abstain=%s reason=%s",
+            "Brain[%s]: action=%s conf=%.3f regime=%s strategy=%s ml_prob=%s ml_conf=%.3f abstain=%s reason=%s",
             sym_key,
             decision.action,
             decision.confidence,
             decision.regime,
             decision.strategy,
-            decision.ml_probability,
+            "unmeasured" if decision.ml_probability is None else f"{decision.ml_probability:.3f}",
             decision.ml_confidence,
             decision.ml_abstain,
             decision.reason,
@@ -1451,7 +1451,7 @@ class HopeFXEngine:
             sentiment = 0.0
             if hasattr(decision, "metadata") and isinstance(decision.metadata, dict):
                 sentiment = float(decision.metadata.get("sentiment", 0.0))
-            elif hasattr(decision, "ml_probability"):
+            elif getattr(decision, "ml_probability", None) is not None:
                 # Proxy: ml_probability > 0.5 = bullish, < 0.5 = bearish
                 sentiment = float(decision.ml_probability) * 2 - 1.0
 

@@ -128,7 +128,7 @@ def test_recorded_matrix_is_cleared_when_scoring_does_not_happen():
 
     # Too few bars — returns neutral without scoring.
     p.min_bars = 100
-    assert p.predict_proba(pd.DataFrame({"close": [2350.0]})) == pytest.approx(0.5)
+    assert p.predict_proba(pd.DataFrame({"close": [2350.0]})) is None  # refused: absent, never 0.5
     assert p.last_scored_features is None, (
         "features from a previous call survived a prediction that never scored — "
         "the drift guard would check a stale vector"

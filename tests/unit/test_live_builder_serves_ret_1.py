@@ -175,7 +175,7 @@ def test_a_missing_required_feature_is_still_refused():
 
     prob = p.predict_proba(ohlcv, symbol="TEST")
 
-    assert prob == 0.5, "absent features are missing evidence, not zeros"
+    assert prob is None, "absent features are missing evidence, not zeros"
     assert not model.seen, "and the model is not scored on a manufactured input"
 
 
@@ -202,7 +202,7 @@ def test_the_refusal_comes_from_the_repair(monkeypatch):
     p = _predictor(model)
     prob = p.predict_proba(ohlcv, symbol="TEST")
 
-    assert prob == 0.5, "the scorer refuses — the model cannot be served at all"
+    assert prob is None, "the scorer refuses — the model cannot be served at all"
     assert not model.seen
 
     # With the repair, the same model is served.

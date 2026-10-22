@@ -775,8 +775,8 @@ class AdvancedPredictor:
         latency_ms = (time.perf_counter() - t0) * 1000.0
         return {
             "direction": "neutral",
-            "probability": 0.5,
-            "base_probability": 0.5,
+            "probability": None,  # refused: absent, never 0.5
+            "base_probability": None,
             "confidence": 0.0,
             "high_confidence": False,
             "abstain": True,

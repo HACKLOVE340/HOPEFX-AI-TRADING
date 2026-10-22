@@ -152,6 +152,11 @@ _PARABOLIC_DRAWDOWN_PCT = 0.25  # price ≥ 25% below recent 200-bar peak → po
 _PARABOLIC_LOOKBACK = 200  # bars for MA and peak detection
 
 
+def _refused_array(n: int) -> np.ndarray:
+    """An array of refused (absent) values: ``None`` per row, never 0.5 or 0."""
+    return np.array([None] * n, dtype=object)
+
+
 def is_parabolic_bubble_regime(
     X: pd.DataFrame,
     close_col: str = "close",
@@ -817,7 +822,7 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             )
             return {
                 "direction": "neutral",
-                "probability": 0.5,
+                "probability": None,  # refused: absent, never 0.5
                 "regime": "unknown",
                 "data_quality": data_quality,
                 "sentiment_score": sentiment_score,
@@ -874,7 +879,7 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             )
             return {
                 "direction": "neutral",
-                "probability": 0.5,
+                "probability": None,  # refused: absent, never 0.5
                 "regime": "high_vol_parabolic",
                 "data_quality": round(data_quality, 4),
                 "sentiment_score": round(sentiment_score, 4),
@@ -894,8 +899,23 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             proba = model.predict_proba(last_row)
             prob_up = float(proba[0, 1]) if proba.shape[1] > 1 else float(proba[0, 0])
         except Exception as exc:
-            logger.warning("predict_live: model.predict_proba failed: %s", exc)
-            prob_up = 0.5
+            # A model that raised has no probability to report. Refuse; do not
+            # substitute the neutral 0.5 that the old fallback returned as a signal.
+            logger.warning("predict_live: model.predict_proba failed: %s — abstain", exc)
+            return {
+                "direction": "neutral",
+                "probability": None,  # refused: absent, never 0.5
+                "regime": regime_name,
+                "data_quality": round(data_quality, 4),
+                "sentiment_score": round(sentiment_score, 4),
+                "macro_impact": round(macro_impact, 4),
+                "sentiment_scale": 1.0,
+                "quality_gate_passed": True,
+                "model_used": "none",
+                "abstain": True,
+                "abstain_reason": "model.predict_proba raised",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
 
         # ── Step 6: Sentiment scaling ─────────────────────────────────────────
         # High absolute sentiment → model less reliable (news-driven move)
@@ -1028,10 +1048,10 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
                 data_quality,
                 min_data_quality,
             )
-            neutral_proba = np.full((len(X), 2), 0.5)
+            # Refused: absent, never 0.5 and never class 0 ("down").
             return {
-                "predictions": np.zeros(len(X), dtype=int),
-                "probabilities": neutral_proba[:, 1],
+                "predictions": _refused_array(len(X)),
+                "probabilities": _refused_array(len(X)),
                 "data_quality": data_quality,
                 "sentiment_score": sentiment_score,
                 "macro_impact": macro_impact,
@@ -1042,10 +1062,9 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
         # ── Parabolic-bubble abstain gate ─────────────────────────────────────
         if is_parabolic_bubble_regime(X):
             logger.warning("predict_with_orchestrator: HIGH_VOL_PARABOLIC regime — abstain (Fold-2 filter)")
-            neutral_proba = np.full((len(X), 2), 0.5)
             return {
-                "predictions": np.zeros(len(X), dtype=int),
-                "probabilities": neutral_proba[:, 1],
+                "predictions": _refused_array(len(X)),
+                "probabilities": _refused_array(len(X)),
                 "data_quality": data_quality,
                 "sentiment_score": sentiment_score,
                 "macro_impact": macro_impact,

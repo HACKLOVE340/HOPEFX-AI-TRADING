@@ -1567,7 +1567,7 @@ class InferenceEngine:
         last_close = float(ohlcv["close"].iloc[-1]) if "close" in ohlcv.columns else 0.0
         base_result = {
             "direction": "neutral",
-            "probability": 0.5,
+            "probability": None,  # refused: absent, never 0.5
             "confidence": 0.0,
             "model_version": "fallback",
             "bars_used": len(ohlcv),
@@ -1740,7 +1740,9 @@ class InferenceEngine:
 
         # Step 4: Model prediction
         predictor = self._get_predictor()
-        raw_prob = 0.5
+        # None until the predictor measures one. Without a measurement the engine
+        # abstains below; it never blends or calibrates a neutral 0.5 it did not measure.
+        raw_prob: float | None = None
         model_version = "fallback"
 
         if predictor is not None and predictor.is_available:
@@ -1793,6 +1795,11 @@ class InferenceEngine:
                     _ml_cb.record_failure(exc)
                 except Exception:  # nosec B110 — circuit breaker is non-fatal  # noqa: S110
                     pass
+                return _abstain(base_result, "predictor_failed", str(exc)[:120])
+
+        if raw_prob is None:
+            # No predictor, or it was unavailable: nothing was measured, so refuse.
+            return _abstain(base_result, "predictor_unavailable", "no measured probability")
 
         # Step 4b: Feature drift guard (deferred from step 3b — see S4-01).
         # Measure drift on the matrix the predictor actually scored, falling
