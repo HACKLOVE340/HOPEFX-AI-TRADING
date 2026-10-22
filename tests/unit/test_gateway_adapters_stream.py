@@ -30,7 +30,7 @@ pytestmark = pytest.mark.unit
 
 
 class _FakeStream:
-    """Stands in for the context manager `httpx.stream` returns."""
+    """Stands in for the context manager a shared HTTPX client stream returns."""
 
     def __init__(self, lines: list[str], *, status: int = 200, explode_at: int | None = None) -> None:
         self._lines = lines
@@ -65,13 +65,12 @@ def wire(monkeypatch):
             captured["headers"] = kwargs.get("headers")
             return _FakeStream(lines, status=status, explode_at=explode_at)
 
-        import httpx
-
-        monkeypatch.setattr(httpx, "stream", fake_stream)
-        from contextlib import nullcontext
         from types import SimpleNamespace
+        from contextlib import nullcontext
+        from ai.gateway import adapters
 
-        monkeypatch.setattr(httpx, "Client", lambda **kw: nullcontext(SimpleNamespace(stream=fake_stream)))
+        client = SimpleNamespace(stream=fake_stream)
+        monkeypatch.setattr(adapters, "_borrow_http_client", lambda **_kwargs: nullcontext(client))
         return captured
 
     return install
