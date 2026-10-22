@@ -30,6 +30,8 @@ _SYMBOL = re.compile(r"^[A-Za-z]{3,6}[/_]?[A-Za-z]{3,6}$")
 _HTTP_ERROR = 400
 #: A timestamp larger than this is in milliseconds, not seconds (year 2286 in s).
 _MS_THRESHOLD = 10_000_000_000
+# Allow small upstream clock skew without calling a recent close future-dated.
+_FUTURE_TIMESTAMP_TOLERANCE_S = 60
 #: A change needs two closes.
 _MIN_CLOSES_FOR_CHANGE = 2
 
@@ -183,6 +185,8 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         for bar in bars[-limit:]
         if isinstance(bar, dict)
     ]
+    if not clean:
+        return {**out, "available": False, "reason": "the endpoint returned no usable bars"}
     last_ts = _as_datetime(clean[-1]["timestamp"])
     closes = [float(b["close"]) for b in clean if b.get("close") is not None]
     age_s = (datetime.now(UTC) - last_ts).total_seconds() if last_ts else None
@@ -198,7 +202,9 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         "high": max(float(b["high"]) for b in clean),
         "low": min(float(b["low"]) for b in clean),
         "as_of": last_ts.isoformat() if last_ts else None,
-        "stale": age_s is None or age_s > _STALE_AFTER_S[timeframe],
+        "stale": age_s is None
+        or age_s < -_FUTURE_TIMESTAMP_TOLERANCE_S
+        or age_s > _STALE_AFTER_S[timeframe],
     }
     return {**out, "summary": summary, "bars": clean}
 
