@@ -1,0 +1,51 @@
+/* components/ai/CouncilPanel.css — the council's reasoning web. Theme tokens only. */
+
+.council { display: flex; flex-direction: column; gap: 10px; }
+.council-title { margin: 0; font-size: var(--fs-head); }
+.council-note, .council-status { margin: 0; color: var(--text-muted); font-size: var(--fs-label); }
+.council-body { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 760px) { .council-body { grid-template-columns: 1fr; } }
+
+.council-web { width: 100%; height: auto; }
+.council-orbit { fill: none; stroke: var(--border); stroke-dasharray: 2 6; }
+.council-spoke { stroke: var(--border-strong); stroke-width: 1.2; }
+.council-spoke--concern { stroke: var(--warn); }
+.council-spoke--clear { stroke: var(--ok); }
+.council-spoke--unknown { stroke: var(--text-faint); stroke-dasharray: 4 5; }
+
+.council-core circle { fill: var(--raised); stroke: var(--accent); stroke-width: 1.5; }
+.council-core--warning circle { stroke: var(--warn); }
+.council-core--critical circle { stroke: var(--failed); }
+.council-core text { fill: var(--text); font-size: 12px; }
+.council-core-sub { fill: var(--text-muted) !important; font-size: 11px !important; }
+
+.council-node circle { fill: var(--surface); stroke-width: 2; }
+.council-node--concern circle { stroke: var(--warn); fill: var(--raised); }
+.council-node--clear circle { stroke: var(--ok); }
+.council-node--unknown circle { stroke: var(--text-faint); stroke-dasharray: 4 4; fill: none; opacity: 0.7; }
+.council-node--concern circle { animation: council-pulse 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.council-node--clear circle { animation: council-pulse 3.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+
+@keyframes council-pulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .council-node circle { animation: none !important; }
+}
+
+.council-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.council-verdict { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; background: var(--raised); }
+.council-verdict[data-severity="warning"] { border-color: var(--warn); }
+.council-verdict[data-severity="critical"] { border-color: var(--failed); }
+.council-verdict ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-muted); font-size: var(--fs-label); }
+.council-subhead { margin: 8px 0 0; color: var(--text-muted); font-size: var(--fs-label); }
+
+.council-readings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.council-readings li { display: grid; grid-template-columns: 96px 150px 1fr; gap: 8px; align-items: baseline; font-size: var(--fs-label); }
+.council-readings li[data-stance="unknown"] { color: var(--text-muted); }
+.council-chip { text-transform: uppercase; letter-spacing: var(--tracking-label); font-size: 11px; }
+.council-readings li[data-stance="concern"] .council-chip { color: var(--warn); }
+.council-readings li[data-stance="clear"] .council-chip { color: var(--ok); }
+.council-readings li[data-stance="unknown"] .council-chip { color: var(--text-faint); }
+.council-summary { overflow-wrap: anywhere; }

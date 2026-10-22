@@ -226,7 +226,13 @@ def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
         headline = f"{worst.department}: {worst.summary}"
     else:
         severity = max((f.severity for f in findings), key=SEVERITY_ORDER.index)
-        headline = f"No department raised a concern about {subject}."
+        if clears:
+            headline = f"No department raised a concern about {subject}."
+        else:
+            # Nobody got a reading. "No concern raised" would read as a clean bill
+            # of health that nobody measured — the same false reassurance the
+            # unknown stance exists to prevent.
+            headline = f"Nothing could be measured about {subject}; no verdict."
 
     disagreements: list[str] = []
     if concerns and clears:

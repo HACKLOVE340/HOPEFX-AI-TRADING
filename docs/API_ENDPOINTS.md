@@ -110,6 +110,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/capabilities/readiness` | JWT | Per-capability readiness dimensions, without collapsing unknowns into success. | AI Core |
 | `GET` | `/api/ai-core/capabilities/registry` | JWT | What the AI Hub specification asks for, and how much of it is real. | AI Core |
 | `GET` | `/api/ai-core/chain` | JWT | The resolved chain per role, and which legs this deployment can reach. | AI Core |
+| `GET` | `/api/ai-core/council` | JWT | The department council: each read-only reading, and one synthesis over them. | AI Core |
 | `GET` | `/api/ai-core/defensive-intelligence` | JWT | One live, read-only evidence envelope for the defensive AI workspace. | AI Core |
 | `GET` | `/api/ai-core/departments` | JWT | The Cluster A department directory, and what is actually wired. | AI Core |
 | `GET` | `/api/ai-core/evals` | JWT | The latest eval report and what the promotion gate would do with it. | AI Core |

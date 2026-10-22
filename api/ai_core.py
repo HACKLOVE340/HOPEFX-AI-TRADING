@@ -434,6 +434,37 @@ async def ai_core_models(
     }
 
 
+#: The council reads a few local probes; cache one result briefly so a page
+#: refresh does not re-run them. Unmeasured readings are cached as unmeasured.
+_COUNCIL_TTL_S = 60.0
+_council_cache: dict[str, Any] = {"at": 0.0, "body": None}
+
+
+@router.get("/council")
+async def ai_core_council(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """The department council: each read-only reading, and one synthesis over them.
+
+    Every reading is a bus action that ran. An action that could not measure
+    is shown as unknown with its reason, never as clear.
+    """
+    import asyncio
+    import time as _time
+
+    now = _time.monotonic()
+    if _council_cache["body"] is not None and now - _council_cache["at"] < _COUNCIL_TTL_S:
+        return {**_council_cache["body"], "cached": True}
+    try:
+        from ai.council import build_council
+        from ai.departments import build_tool_bus
+
+        body = await asyncio.to_thread(build_council, build_tool_bus(live_mode=False))
+    except Exception as exc:  # the page must not go down with the council
+        logger.warning("ai_core: council unavailable (%s)", type(exc).__name__)
+        return {"subject": "", "readings": [], "counts": {}, "synthesis": None, "error": "council_unavailable"}
+    _council_cache.update({"at": now, "body": body})
+    return {**body, "cached": False}
+
+
 @router.get("/departments")
 async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
     """The Cluster A department directory, and what is actually wired.

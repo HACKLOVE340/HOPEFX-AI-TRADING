@@ -634,6 +634,8 @@ export const aiCoreApi = {
   summary:      ()               => api.get('/ai-core/summary'),
   /** What this caller may do, as the server would decide it. */
   capabilities: ()               => api.get('/ai-core/capabilities'),
+  /** The department council: each read-only reading and one synthesis over them. */
+  council:      ()               => api.get('/ai-core/council'),
   /** The resolved chain per role, and which legs hold credentials. */
   chain:        ()               => api.get('/ai-core/chain'),
   /** Spend against the ceilings; scope depends on role. */
