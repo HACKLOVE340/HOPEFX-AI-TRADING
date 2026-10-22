@@ -351,7 +351,7 @@ class TestEnsemblePredictorExtended:
             }
         )
         conf = e._calculate_model_confidence("random_forest")
-        assert conf == 0.5  # Default confidence
+        assert conf is None  # unmeasured is absent, not a 0.5 prior (owner decision 2026-10-22)
 
     def test_calculate_model_confidence_with_history(self, ensemble_no_lstm, prices):
         ensemble_no_lstm.build()

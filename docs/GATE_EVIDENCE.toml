@@ -847,3 +847,10 @@ kind = "runtime_guard"
 runs = "core/decision/HOPEFXDecisionEngine.py:HOPEFXDecisionEngine._phase2_ml"
 evidence = "tests/unit/test_decision_veto_ml_probability_absent.py::test_model_disagreement_veto_records_absent_probability_not_zero;tests/unit/test_decision_veto_ml_probability_absent.py::test_agreeing_model_does_not_trigger_the_absent_probability_veto"
 injected = "Scratch copy. The model-disagreement veto assignment changed from None back to 0.0 (the fabricated measured probability): 1 red (the absent-probability test); the agreeing-model test still passes, so the injection isolates the veto branch. Restored afterwards."
+
+[[gate]]
+id = "unmeasured_ml_sizes_on_base_confidence"
+kind = "runtime_guard"
+runs = "core/decision/HOPEFXDecisionEngine.py:HOPEFXDecisionEngine._sizing_probability"
+evidence = "tests/unit/test_sizing_uses_base_confidence_when_unmeasured.py::test_unmeasured_ml_sizes_on_base_confidence_not_zero;tests/unit/test_sizing_uses_base_confidence_when_unmeasured.py::test_a_measured_zero_is_kept_and_not_replaced_by_base_confidence"
+injected = "Scratch copy. _sizing_probability returns 0.0 when no measured probability exists (the old fabricated floor): 1 red (the unmeasured-sizes-on-base test); the measured-value and measured-zero tests still pass, so the injection isolates the fallback. Restored afterwards."

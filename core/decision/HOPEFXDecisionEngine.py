@@ -166,8 +166,10 @@ class DecisionResult:
 
     direction: str | None = None
     base_confidence: float = 0.0
-    # 0.0 default is OPEN, pending an owner decision: unmeasured ML currently sizes to zero.
-    ml_probability: float | None = 0.0
+    # None = no measured ML probability. Sizing and the executor then use
+    # base_confidence (owner decision 2026-10-22). Explicit ML refusals and
+    # disagreement vetoes still stop the trade; they set this field themselves.
+    ml_probability: float | None = None
     # A veto with no measured probability records None (never a fabricated 0.0).
     #: The model's measured-skill weight (ml.component_skill); None = not consulted.
     ml_skill_weight: float | None = None
@@ -537,6 +539,18 @@ class HOPEFXDecisionEngine:
 
     # ── Phase 3: Risk gate ────────────────────────────────────────────────────
 
+    @staticmethod
+    def _sizing_probability(result: DecisionResult) -> float:
+        """The probability sizing and the executor use.
+
+        A measured ML probability when one exists; otherwise the strategy's
+        base confidence. An unmeasured model is absent, never a fabricated
+        0.0 that sizes the trade to the floor.
+        """
+        if result.ml_probability is not None:
+            return float(result.ml_probability)
+        return float(result.base_confidence)
+
     async def _phase3_risk(
         self,
         ctx: DecisionContext,
@@ -643,7 +657,7 @@ class HOPEFXDecisionEngine:
             sizing = self._risk.calculate_position_size(
                 symbol=ctx.symbol,
                 signal_strength=result.signal_strength,
-                probability=result.ml_probability,
+                probability=self._sizing_probability(result),
                 direction="long" if self._is_long(direction) else "short",
                 entry_price=entry,
                 stop_loss_price=sl_price,
@@ -710,7 +724,7 @@ class HOPEFXDecisionEngine:
             "entry_price": result.entry_price,
             "stop_loss": result.stop_loss,
             "take_profit": result.take_profit,
-            "confidence": result.ml_probability,
+            "confidence": self._sizing_probability(result),
             "decision_id": ctx.decision_id,
             # Proof this order passed the risk gate — stamped by size_order()
             # and verified by TradeExecutor / the OMS (S1-05).

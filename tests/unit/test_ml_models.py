@@ -630,7 +630,7 @@ class TestEnsemblePredictor:
     def test_calculate_model_confidence_no_history(self):
         ep = EnsemblePredictor()
         conf = ep._calculate_model_confidence("lstm")
-        assert conf == pytest.approx(0.5)
+        assert conf is None  # unmeasured is absent, not a 0.5 prior (owner decision 2026-10-22)
 
     def test_calculate_model_confidence_with_history(self):
         ep = EnsemblePredictor()
