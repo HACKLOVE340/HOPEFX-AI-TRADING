@@ -622,3 +622,10 @@ The owner's answers, recorded on merge of the remote branch (`dd8c5e2`) with thi
 - **Design direction.** Obsidian surfaces, luxury minimalism, cinematic glass, and real 3D depth only where it carries meaning. Major UI work follows the flow-prototype process before production.
 
 **Known gap, stated plainly:** the Destinations tab and the Presence tab have not been checked in a browser against a running backend. The Chromium check here reaches public pages only, because the superadmin session needs the API.
+
+
+## Owner decision, 2026-10-21 — mobile AI Assistant
+
+**Approved by the user on 2026-10-21; implementation requested.** The approved flow is the read-only mobile assistant prototype at `mobile-app/prototypes/ai-assistant-approval.html`: enter from **More → AI Assistant**, use the existing authenticated `POST /api/chat/stream` NDJSON endpoint, retain per-user quota/session/grounding/fallback behavior, and surface actual model/provider and read-only tool provenance when supplied by the server. The mobile client must show streaming, explicit stop and recovery states, offline/provider failure, and expired-auth states; a manual resend is a new request that may consume quota because the earlier request may have reached the server. It must not persist conversation contents locally or invent live values. Server-side context remains governed by the existing account chat-memory policy.
+
+**Permission boundary.** This decision authorizes implementation of the mobile chat UI and its client transport only. Generic chat remains unable to place, amend, close, or cancel trades; existing trading workflows and their gates remain separate. Phone calls are not part of this flow. Inbound calling is a later, separate provider-selection/consent phase; outbound calling remains separately reviewed. This decision authorizes no telephony spend, external service activation, release, or deployment.

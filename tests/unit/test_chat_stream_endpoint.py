@@ -173,3 +173,8 @@ def test_a_model_that_fails_after_speaking_reports_a_partial_error(client):
 def test_stream_rejects_an_empty_message(client):
     r = client.post("/api/chat/stream", json={"message": ""})
     assert r.status_code == 422
+
+
+def test_stream_rejects_an_oversized_session_id(client):
+    r = client.post("/api/chat/stream", json={"message": "hello", "session_id": "s" * 129})
+    assert r.status_code == 422
