@@ -114,9 +114,9 @@ export function PresencePicture({ presence, onOpen, aiBudget = null }: PresenceP
         <svg className="ppic-svg" viewBox="0 0 1536 864" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <defs>
             <linearGradient id="ppic-sweep" x1="0" x2="1" y1="0" y2="0">
-              <stop offset="0" style={{ stopColor: "var(--holo)" }} stopOpacity="0" />
-              <stop offset="0.5" style={{ stopColor: "var(--holo-bright)" }} stopOpacity="0.55" />
-              <stop offset="1" style={{ stopColor: "var(--holo)" }} stopOpacity="0" />
+              <stop offset="0" style={{ stopColor: "var(--scene-glow)" }} stopOpacity="0" />
+              <stop offset="0.5" style={{ stopColor: "var(--scene-glow-bright)" }} stopOpacity="0.55" />
+              <stop offset="1" style={{ stopColor: "var(--scene-glow)" }} stopOpacity="0" />
             </linearGradient>
           </defs>
           {/* halo ring around the head */}

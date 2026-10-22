@@ -2,7 +2,13 @@
  * Every overlay position is a percentage of the picture frame, which keeps the
  * same 1536 x 864 aspect as the reference, so overlays stay on their elements. */
 
+/* The picture's own palette, sampled from the reference (hue 220–240: blue-indigo
+ * glow, silver-blue highlights). Scoped here, so the global gold theme is unchanged. */
 .ppic {
+  --scene-glow: hsl(234 56% 62%);
+  --scene-glow-bright: hsl(224 40% 76%);
+  --scene-deep: hsl(232 48% 46%);
+  --scene-silver: hsl(224 22% 74%);
   margin: 0;
   width: 100%;
 }
@@ -39,12 +45,12 @@
 /* moving light along each ring or curve */
 .ppic-trace {
   fill: none;
-  stroke: var(--holo-bright);
+  stroke: var(--scene-glow-bright);
   stroke-width: 3;
   stroke-linecap: round;
   stroke-opacity: 0.85;
   stroke-dasharray: 9 91;
-  filter: drop-shadow(0 0 4px var(--holo));
+  filter: drop-shadow(0 0 4px var(--scene-glow));
   animation: ppic-run 9s linear infinite;
 }
 .ppic-trace--slow { animation-duration: 16s; stroke-width: 2.5; }
@@ -82,8 +88,8 @@
 }
 
 .ppic-word {
-  fill: color-mix(in srgb, var(--holo) 22%, transparent);
-  stroke: var(--holo);
+  fill: color-mix(in srgb, var(--scene-glow) 22%, transparent);
+  stroke: var(--scene-glow);
   stroke-width: 1;
   animation: ppic-fade 1.6s ease-in-out infinite;
 }
@@ -114,7 +120,7 @@
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--holo-bright) 85%, transparent) 0%, color-mix(in srgb, var(--orb-indigo) 35%, transparent) 35%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--scene-glow-bright) 85%, transparent) 0%, color-mix(in srgb, var(--scene-deep) 35%, transparent) 35%, transparent 70%);
   mix-blend-mode: screen;
   opacity: calc(0.45 + var(--ppic-i, 0) * 0.55);
   animation: ppic-core 3.2s ease-in-out infinite;
@@ -182,9 +188,9 @@
 }
 .ppic-hit:hover,
 .ppic-hit:focus-visible {
-  outline: 1px solid var(--holo);
+  outline: 1px solid var(--scene-glow);
   outline-offset: 2px;
-  background: color-mix(in srgb, var(--holo) 6%, transparent);
+  background: color-mix(in srgb, var(--scene-glow) 6%, transparent);
 }
 
 .ppic-sr {

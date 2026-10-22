@@ -1,0 +1,41 @@
+# Pinned references: gap map against HOPEFX
+
+**Date:** 23 October 2026. **Method:** every pinned reference in `REFERENCE_REPOSITORIES_2026-10-18.md` was downloaded from `codeload.github.com` at its pinned commit and read. Licences were read from each repository's own LICENSE file, not from GitHub's label. Every HOPEFX status below comes from a `grep` or file read recorded in this session. A keyword hit alone was never counted as a capability.
+
+**Licence rule:** patterns only for FSL, GPL, and LGPL references. No code is copied from any reference. MIT, Apache-2.0, and OpenBB (Apache-2.0) may be reused with attribution, and each reuse is recorded here.
+
+## Register
+
+| Reference | Pin (short) | Licence (from LICENSE file) | What it offers HOPEFX | HOPEFX today (measured) | Gap | Decision needed |
+|---|---|---|---|---|---|---|
+| **APEX-UI** | `a8732fad` | MIT | Reasoning-web layout: central node, agents on a ring, consulted agents lit | `ai/council/` and `CouncilPanel.tsx` built this session, re-implemented | Closed for the council. The presence picture is separate (see below). | None |
+| **BOPS** | `62c7f98d` | FSL-1.1-ALv2 | Team of bots, channels, approval tiers | Parity register `AI_CORE_BOPS_PARITY_2026-10-23.md` | Phone calls, inbound text and email, Slack/Telegram/Discord commands, app connectors missing. Outbound-only messaging exists. | Vendor choices (telephony, mail, connectors). Patterns only. |
+| **OpenTerminal** | `aed097c6` | MIT | Widget workspace (`react-grid-layout`), saved layout, command palette, per-widget error boundary, value flash | Command palette: present (`CommandPalette.tsx`). Flash: present (`LivePriceTicker.tsx`). Error boundaries: 14 files. **Widget workspace: 0 files.** | Missing: a resizable, saved widget grid for the AI Core. Licence is MIT, so attribution is required. | Approve adding the `react-grid-layout` dependency. |
+| **OpenBB** | `cbf37e1f` | Apache-2.0 (LICENSE file says so; GitHub showed NOASSERTION) | Agent and MCP tooling over a data platform | **MCP: 0 matches** in `ai/`, `api/`, `core/`. Spec §7 lists MCP as development-only skills. | Missing: an MCP server that exposes the **read-only** tool bus. Money-path actions must stay out of it. | Decide which tools (read-only only, for now) are exposed. |
+| **REA** | `093ce695` | MIT | Evidence-driven verification, reverse-engineering with agents | HOPEFX has evidence locators on capability rows (`ai/hub/capabilities.py`) and a verifier. | Partial: no runtime evidence chain for AI explanations. | Decide whether explanations must cite evidence rows. |
+| **ManimGX** | `cfd33af5` | MIT (LICENSE file read) | Animated explanation artefacts | 0 matches for `manim` in the repository. | Missing. Optional. Would render explanation video from evidence. | Low priority. |
+| **Hummingbot** | `9af100d6` | Apache-2.0 | Connector abstraction and kill-switch pattern | Kill switch present in `risk/circuit_breakers.py` and the lockdown work. Broker adapters in `brokers/`. | Largely covered. The register warns order-capable code must stay behind risk and the kill switch, and it does. | None new. |
+| **Freqtrade** | `23eeadc8` | GPL-3.0 (patterns only) | Protections: StoplossGuard, MaxDrawdown, CooldownPeriod, LowProfitPairs | Max drawdown (12 files), cooldown (5 files), consecutive-loss trip (`circuit_breakers.py`, default 5). **StoplossGuard: 0. LowProfitPairs: 0.** | Partial. The consecutive-loss trip has no time window. A time-windowed guard would change live trade refusals. | **Owner decision**: enable a time-windowed loss guard, and its window and count. Not built without that decision. |
+| **LEAN** | `d4cac375` | Apache-2.0 | Risk models: per-security and portfolio drawdown, sector exposure, trailing stop, unrealised-profit cap | Trailing stop (2 files). Drawdown (12 files). **Sector exposure: 0. Unrealised-profit cap per security: 0.** | Partial. Sector exposure matters only for a multi-symbol book. | Decide whether HOPEFX will trade multiple symbols at once. |
+| **Nautilus Trader** | `68752612` | LGPL-3.0 (patterns only) | Deterministic event-driven engine, same code for backtest and live | Event bus (`ai/bus/`), backtest runner. Not the same code path for both. | Partial. Patterns only. | Decide whether to unify the backtest and live paths. |
+| **vn.py** | `c6e231ca` | MIT | Gateway abstraction over brokers | `brokers/base.py` and adapters. | Covered by the adapter layer. | None |
+| **NVIDIA Model-Optimizer** | `d7cbff34` | Apache-2.0 (licence file in `.claude/skills/licenses/`, read) | Model optimisation skills | Installed as adapted skills (`.claude/skills/modelopt-*`), per the register. | Covered. | None |
+
+## Colour: the reference picture against the theme
+
+Sampling the AI Hub reference picture (`frontend/public/hub/ai-core-presence.webp`) gives blue-indigo glow at hue 220–240, with silver-blue highlights (for example `#8f97bf`, `#5f7fbf`). The global theme's `--holo` is gold (`#c9a96a`). The trading dashboard reference (`/tmp/arena-coding-uploads/image-1.png`) is gold on navy.
+
+Decision taken: the **presence scene** uses the picture's own blue-indigo palette, scoped to `.ppic`. The **global gold theme** is unchanged, because the trading pages match the dashboard reference. The owner should confirm this split: AI pages in blue-indigo, trading pages in gold.
+
+## Platform findings from this survey
+
+- The council's `scan_secrets` reading needs triage before it is trusted.
+- Slow council reads need a background refresh.
+- The synthesis false-reassurance defect is fixed, with a regression test.
+
+## Build order from this map
+
+1. Widget workspace for the AI Core (OpenTerminal, MIT): needs the dependency decision.
+2. Read-only MCP server over the tool bus (OpenBB, Apache-2.0): needs the tool-list decision.
+3. Time-windowed loss guard (Freqtrade pattern, re-implemented): needs the owner's parameters.
+4. Multi-symbol sector exposure (LEAN pattern, re-implemented): needs the multi-symbol decision.

@@ -718,6 +718,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/specs/GROUP1_advanced_intelligence_architecture.txt"
 tier = "T1"
 subject = "group1_advanced_intelligence_architecture"
