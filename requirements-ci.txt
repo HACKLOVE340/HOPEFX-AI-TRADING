@@ -54,10 +54,12 @@ email-validator>=2.1.0,<3.0.0
 pandas>=2.1.0
 numpy>=1.26.0
 requests>=2.33.1
-aiohttp>=3.14.1  # GHSA: websocket frame / C-parser max_line_size / pipelined-request / compressed-body / cross-origin-redirect advisories fixed in 3.14.x (tests use tests/support/aioresponses_shim)
+aiohttp>=3.14.4  # 2026-10 OSV advisories fixed in 3.14.4 (tests use tests/support/aioresponses_shim)
+multidict>=6.9.1,<7.0.0  # patched 6.x line; avoids untested major upgrade
 anyio>=4.4.0    # SNYK-PYTHON-ANYIO-7361842 fixed in 4.4.0+
 h11>=0.16.0     # SNYK-PYTHON-H11-10293728 fixed in 0.16.0+
-certifi>=2026.2.25
+certifi>=2026.10.19
+oauthlib>=4.0.0 # CVE-2026-49264 and CVE-2026-49265 fixed in 4.0.0
 curl-cffi>=0.15.0
 httpx>=0.26.0
 yfinance>=0.2.40
@@ -67,6 +69,8 @@ rich>=13.0.0
 # ── Sentiment & NLP ───────────────────────────────────────────────────────────
 vaderSentiment>=3.3.2
 textblob>=0.18.0,<1.0.0
+# TextBlob-transitive; 3.10.4 includes pathsec guards for CVE-2026-81726.
+nltk>=3.10.4
 
 # ── AI / LLM ──────────────────────────────────────────────────────────────────
 openai>=1.0.0
@@ -110,7 +114,7 @@ pyyaml>=6.0.1
 keyring>=24.0.0
 msgpack>=1.0.0
 lz4>=4.0.0
-pillow>=12.2.0
+pillow>=13.0.0
 aiofiles>=23.0.0
 psutil>=5.9.0
 tenacity>=8.2.3
@@ -146,7 +150,7 @@ sendgrid>=6.11.0
 
 # ── Templating ────────────────────────────────────────────────────────────────
 jinja2>=3.1.6
-mako>=1.3.12 # not directly required, pinned by Snyk to avoid a vulnerability
+mako>=1.4.2 # fixed release for the 2026-10 OSV advisories
 
 # ── PDF generation ────────────────────────────────────────────────────────────
 reportlab>=4.0.0
