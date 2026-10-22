@@ -354,7 +354,7 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} onOpenPath={(path) => navigate(path)} />)}
+        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} onOpenPath={(path) => navigate(path)} aiBudget={budget.data ? { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd } : null} />)}
 
       {tab === 'Destinations' && <AIHubScene embedded />}
 
@@ -572,6 +572,12 @@ export const AICore: React.FC = () => {
               <>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
                   <Stat name="Your spend" value={`$${budget.data.spent_usd.toFixed(2)}`} sub={`ceiling $${budget.data.per_operator_ceiling_usd.toFixed(2)} / month`} />
+                  <Stat
+                    name="Your headroom"
+                    value={`$${budget.data.headroom_usd.toFixed(2)}`}
+                    sub={budget.data.headroom_usd > 0 ? 'calls permitted' : 'exhausted — calls are refused'}
+                    color={budget.data.headroom_usd > 0 ? COLOR.ok : COLOR.bad}
+                  />
                   {budget.data.scope === 'platform' && (
                     <Stat
                       name="Platform spend"

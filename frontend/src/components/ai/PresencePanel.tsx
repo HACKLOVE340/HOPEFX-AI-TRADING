@@ -27,7 +27,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PresenceStage } from '../../hub/PresenceStage';
-import { derivePresence, type PresenceInputs } from '../../hub/presence';
+import { derivePresence, type PresenceAlert, type PresenceInputs } from '../../hub/presence';
 import { ConversationTurn, type TranscriptLine } from '../../hub/conversation';
 import { Workspace, type Surface } from '../../hub/workspace';
 import { readIntent } from '../../hub/intent';
@@ -76,9 +76,26 @@ export interface PresencePanelProps {
   onExit?: () => void;
   /** Open a workspace path from the picture's panels and nodes. */
   onOpenPath?: (path: string) => void;
+  /** The operator's monthly AI spend ceiling, from the server. Null when not loaded. */
+  aiBudget?: AiBudgetReading | null;
 }
 
-export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom, onOpenPath }) => {
+/** The operator's AI budget as the server measured it. */
+export interface AiBudgetReading {
+  headroomUsd: number;
+  ceilingUsd: number;
+}
+
+/** Budget exhaustion is an alert. Measured headroom of zero or less means calls are refused. */
+export function budgetAlert(budget: AiBudgetReading | null | undefined): PresenceAlert | null {
+  if (!budget || !Number.isFinite(budget.headroomUsd) || budget.headroomUsd > 0) return null;
+  return {
+    severity: 'high',
+    text: 'This month\'s AI budget is spent. AI calls are refused until it resets.',
+  };
+}
+
+export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom, onOpenPath, aiBudget }) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
    * The one signal that must reach the presence.
@@ -134,7 +151,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
           severity: 'critical' as const,
           text: 'The kill switch is tripped. Trading is halted until it is cleared.',
         }
-      : null,
+      : budgetAlert(aiBudget),
     providersReachable: providersReachable ?? null,
   };
 
@@ -708,7 +725,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
 
   return (
     <>
-    <PresencePicture presence={presence} onOpen={(path) => onOpenPath?.(path)} />
+    <PresencePicture presence={presence} onOpen={(path) => onOpenPath?.(path)} aiBudget={aiBudget ?? null} />
     <PresenceStage
       presence={presence}
       surfaces={surfaces}

@@ -83,15 +83,21 @@ const NODES: { id: string; label: string; path: string; at: [number, number] }[]
 
 export interface PresencePictureProps {
   presence: Presence;
+  /** The operator's AI budget, measured by the server. Null when not loaded. */
+  aiBudget?: { headroomUsd: number; ceilingUsd: number } | null;
   /** Opens a workspace path. The caller owns routing; the picture does not. */
   onOpen: (path: string) => void;
 }
 
-export function PresencePicture({ presence, onOpen }: PresencePictureProps) {
+export function PresencePicture({ presence, onOpen, aiBudget = null }: PresencePictureProps) {
   const level = useMemo(() => riskLevel(presence.riskHeadroom), [presence.riskHeadroom]);
   const activeWord = WORD_FOR_STATE[presence.state] ?? null;
   const tone = TONE_COLOR[presence.tone];
   const intensity = Math.min(1, Math.max(0, presence.intensity));
+  // The AI budget line is live only when the server measured a positive ceiling.
+  const budgetLine = aiBudget && Number.isFinite(aiBudget.headroomUsd) && Number.isFinite(aiBudget.ceilingUsd) && aiBudget.ceilingUsd > 0
+    ? `AI budget: $${aiBudget.headroomUsd.toFixed(2)} left of $${aiBudget.ceilingUsd.toFixed(2)} this month`
+    : null;
 
   return (
     <figure
@@ -146,6 +152,10 @@ export function PresencePicture({ presence, onOpen }: PresencePictureProps) {
 
         {/* presence reason, as a visible caption under the state dot */}
         <p className="ppic-reason">{presence.reason}</p>
+
+        {budgetLine !== null && (
+          <p className="ppic-budget">{budgetLine}</p>
+        )}
 
         {level === null && (
           <p className="ppic-unmeasured">Risk headroom not measured</p>
