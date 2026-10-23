@@ -248,4 +248,8 @@ def test_the_real_tree_is_measured_and_is_mostly_wired():
         # states it fetches no data and every value is a layout placeholder.
         # Added on the owner-approved prototype (e149f14); reversible if wired.
         "frontend/src/pages/WorkspacePrototype.tsx",
+        # The tab host for AI Chart Bot, Chart Dashboard, Strategy and Assistant. It fetches
+        # nothing itself; each tab is a routed page with its own gate and its own data.
+        # Added 2026-10-23 with the tabbed AI workspace. Reversible if it is ever wired.
+        "frontend/src/pages/AIWorkspace.tsx",
     }

@@ -18,11 +18,14 @@ an unconfigured deployment diagnosable without anyone reading a secret.
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Final
 
 #: Provider name -> the env vars any one of which credentials it. Ollama is
 from ai.gateway.vendors import OPENAI_COMPATIBLE as _VENDORS
+
+logger = logging.getLogger(__name__)
 
 #: credentialed by a base URL rather than a key: local inference has no vendor
 #: account, which is precisely why it is optional and never a primary leg.
@@ -50,8 +53,9 @@ def is_credentialed(provider: str) -> bool:
 
             if get_local_model_runtime().is_ready():
                 return True
-        except Exception:
-            pass
+        except Exception as exc:
+            # Not ready is the same answer as an error here, but the error is still logged.
+            logger.debug("local model readiness unavailable for %s: %s", provider, exc)
     return any(os.getenv(name, "").strip() for name in CREDENTIAL_ENV.get(provider, ()))
 
 

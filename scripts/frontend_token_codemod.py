@@ -113,7 +113,10 @@ APPROVED_OPTION_A: dict[str, tuple[str, str]] = {
     "#f8fafc": ("--text-strong", "#f7f8f9"),
     "#94a3b8": ("--text-dim", "#a8adb5"),
     "#64748b": ("--text-muted", "#7a8087"),
-    "#56627a": ("--text-faint", "#6e7681"),
+    # Re-decided 2026-10-23: --text-faint darkened for contrast on the owner's instruction. The
+    # old dark value measured 4.15:1 on the page and 3.91:1 on a surface. The dark value is
+    # lighter, not darker, because the theme is dark. Both themes now pass 4.5:1.
+    "#56627a": ("--text-faint", "#7d8390"),
     "#00d4ff": ("--accent", "#c9a96a"),
     "#60a5fa": ("--link", "#d9be8c"),
     "#38bdf8": ("--focus", "#e3c584"),

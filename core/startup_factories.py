@@ -905,8 +905,8 @@ async def init_durable_ai_telemetry(s: Any) -> Any:
                 from ai.jobs.runner import get_runner
 
                 runner = get_runner()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("job runner unavailable for the telemetry snapshot: %s", exc)
             watcher_stats = watchers.stats()
             snapshot = telemetry.snapshot(
                 runner=runner,

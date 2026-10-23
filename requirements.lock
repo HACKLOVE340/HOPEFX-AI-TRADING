@@ -488,6 +488,8 @@ nvidia-cusparse==12.6.3.3
     #   nvidia-cusolver
 nvidia-cusparselt-cu13==0.8.1
     # via torch
+nvidia-ml-py==13.615.71
+    # via -r requirements.txt
 nvidia-nccl-cu13==2.30.7
     # via
     #   torch
