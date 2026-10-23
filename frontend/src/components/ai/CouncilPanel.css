@@ -12,6 +12,7 @@
 .council-spoke--concern { stroke: var(--warn); }
 .council-spoke--clear { stroke: var(--ok); }
 .council-spoke--unknown { stroke: var(--text-faint); stroke-dasharray: 4 5; }
+.council-spoke--no_rule { stroke: var(--text-muted); stroke-width: 1; }
 
 .council-core circle { fill: var(--raised); stroke: var(--accent); stroke-width: 1.5; }
 .council-core--warning circle { stroke: var(--warn); }
@@ -23,6 +24,8 @@
 .council-node--concern circle { stroke: var(--warn); fill: var(--raised); }
 .council-node--clear circle { stroke: var(--ok); }
 .council-node--unknown circle { stroke: var(--text-faint); stroke-dasharray: 4 4; fill: none; opacity: 0.7; }
+/* Measured, no rule yet: solid and muted. Neither a vote nor a gap. */
+.council-node--no_rule circle { stroke: var(--text-muted); fill: none; stroke-width: 1.5; }
 .council-node--concern circle { animation: council-pulse 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .council-node--clear circle { animation: council-pulse 3.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 
@@ -48,4 +51,5 @@
 .council-readings li[data-stance="concern"] .council-chip { color: var(--warn); }
 .council-readings li[data-stance="clear"] .council-chip { color: var(--ok); }
 .council-readings li[data-stance="unknown"] .council-chip { color: var(--text-faint); }
+.council-readings li[data-stance="no_rule"] .council-chip { color: var(--text-muted); }
 .council-summary { overflow-wrap: anywhere; }

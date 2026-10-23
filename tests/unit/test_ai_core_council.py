@@ -36,10 +36,49 @@ def test_a_non_dict_response_is_unknown():
     assert interpret("data_ops", "feed_health", None).stance == "unknown"
 
 
-def test_a_measured_reading_without_a_rule_is_unknown_not_clear():
+def test_a_measured_reading_without_a_rule_is_no_rule_not_clear_and_not_a_gap():
     r = interpret("system_ops", "host_resources", {"available": True, "readings": {}})
-    assert r.stance == "unknown"
+    assert r.stance == "no_rule"
     assert "no council rule" in r.summary
+
+
+def test_scan_secrets_names_the_largest_group_so_triage_is_ordered():
+    r = interpret(
+        "platform_engineering",
+        "scan_secrets",
+        {
+            "available": True,
+            "finding_count": 10,
+            "outside_fixtures": 4,
+            "top_files": [{"file": "docs/audit/evidence/a.json", "count": 7}],
+        },
+    )
+    assert r.stance == "concern"
+    assert "10 candidate secret matches, not confirmed" in r.summary
+    assert "4 are outside test fixtures" in r.summary
+    assert "docs/audit/evidence/a.json (7 matches)" in r.summary
+
+
+def test_no_rule_readings_do_not_lower_confidence_or_count_as_gaps():
+    findings = [
+        Finding(department="risk_compliance", stance="concern", severity="warning", summary="drawdown"),
+        Finding(department="system_ops", stance="no_rule", severity="info", summary="measured"),
+        Finding(department="system_ops", stance="no_rule", severity="info", summary="measured"),
+    ]
+    rec = synthesise(subject="x", findings=findings)
+    assert rec.confidence == 1.0
+    assert rec.unresolved == []
+    assert rec.unmapped == ["system_ops"]
+
+
+def test_three_actions_on_one_department_are_one_gap():
+    findings = [
+        Finding(department="system_ops", stance="unknown", severity="info", summary="a"),
+        Finding(department="system_ops", stance="unknown", severity="info", summary="b"),
+        Finding(department="risk_compliance", stance="concern", severity="warning", summary="c"),
+    ]
+    rec = synthesise(subject="x", findings=findings)
+    assert rec.unresolved == ["system_ops"]
 
 
 def test_secret_candidates_are_a_concern_only_as_candidates():
@@ -65,7 +104,7 @@ def test_an_action_that_raises_does_not_silence_the_rest():
 
 def test_when_nothing_is_measured_the_synthesis_claims_no_concern():
     council = build_council(_Bus({}), operator="t")
-    assert council["counts"] == {"concern": 0, "clear": 0, "unknown": len(COUNCIL_ACTIONS)}
+    assert council["counts"] == {"concern": 0, "clear": 0, "unknown": len(COUNCIL_ACTIONS), "no_rule": 0}
     synth = council["synthesis"]
     assert synth["confidence"] == 0.0
     assert "Nothing could be measured" in synth["headline"]
@@ -111,3 +150,19 @@ def test_the_council_route_is_superadmin_only():
     route = next(r for r in router.routes if getattr(r, "path", "") == "/api/ai-core/council")
     deps = [d.call for d in route.dependant.dependencies]
     assert _viewer in deps
+
+
+def test_scan_secrets_counts_every_finding_even_when_the_list_is_capped():
+    from ai.departments.platform_engineering import scan_secrets
+
+    findings = [
+        {"filename": "docs/audit/evidence/e.json", "line_number": i, "type": "Hex High Entropy String"}
+        for i in range(150)
+    ] + [{"filename": "tests/test_x.py", "line_number": 1, "type": "Secret Keyword"}]
+    out = scan_secrets(scan=lambda: findings)
+    assert out["finding_count"] == 151
+    assert out["outside_fixtures"] == 150
+    assert out["fixture_findings"] == 1
+    assert len(out["findings"]) == 100
+    assert out["top_files"][0] == {"file": "docs/audit/evidence/e.json", "count": 150}
+    assert out["by_type"]["Hex High Entropy String"] == 150

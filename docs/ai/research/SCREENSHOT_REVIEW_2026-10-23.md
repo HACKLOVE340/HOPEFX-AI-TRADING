@@ -30,6 +30,15 @@
 | `tool_bus` rows repeat the same digests at 07:17:32 and 07:32:32. | Three tool calls, every 15 minutes, with the same digests. This looks like a scheduled sweep. Not verified as a fault. | **Open.** Needs the sweep's schedule checked before it is called a duplicate. |
 | The table is readable and the retention note is accurate. | None. | No change. |
 
+## Follow-up: the council reading (owner's paste, same day)
+
+| What it shows | Finding | Status |
+|---|---|---|
+| "11% agreement" in the synthesis. | Confidence is agreement among readings that took a stance, multiplied down by each missing measurement. One concern, no clears, and eight unknowns give 1/9. The number is correct for that formula, but the label said "agreement", which it is not. | **Fixed.** The label now reads "confidence", and the panel says what it measures and how many readings took a stance. |
+| Rows marked "NOT MEASURED" whose text said "measured, no council rule yet". | The backend mapped measured readings with no rule to `unknown`, so they were drawn and listed as gaps. | **Fixed.** A new `no_rule` stance is drawn as a solid, muted node. It is listed on its own line, "Measured, no council rule yet", and it does not lower confidence. Only real gaps are under "Not measured". Tests: `test_ai_core_council.py`, `ai_core_council_rows.test.tsx`. |
+| "System Ops" three times in the synthesis's unresolved list. | The list was built per action, not per department. | **Fixed at the source.** Unresolved and unmapped lists are one entry per department. |
+| "1451 candidate secret matches, not confirmed; fixtures are included, so triage first." | Measured from the committed `.secrets.baseline`: 1,451 matches. 1,382 are "Hex High Entropy String". 1,355 are in three evidence JSON files under `docs/audit/evidence/`, probably hashes, not credentials. Only 26 are in test paths. The fixture split is a path heuristic, so it does not separate hashes from secrets. | **Improved, not resolved.** The reading now names the largest file group and the detector counts. Confirming any match is still a manual triage. Nothing is confirmed as a leak. |
+
 ## Honest limits
 
 - No browser is available in this sandbox, so no capture here is re-run. Each "fixed" item is covered by a test on behaviour or on the source, not by a look at the rendered page.

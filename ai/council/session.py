@@ -16,9 +16,10 @@ department's opinion:
 * an action that reports `available: False` is an `unknown` finding, with the
   reason it gave. It is never `clear`. A department that could not measure
   is a gap, not a vote.
-* an action that reports a reading but has no rule below yet is also `unknown`,
-  labelled "measured, no council rule yet". Choosing a threshold is a decision
-  for the owner, so it is not made silently here.
+* an action that reports a reading but has no rule below yet is `no_rule`,
+  labelled "measured, no council rule yet". It is neither a vote nor a gap. It is
+  listed as its own line, and it does not lower the confidence. Choosing a
+  threshold is a decision for the owner, so it is not made silently here.
 * an action that raises is `unknown` with the error class only.
 
 ## Read-only, and fast
@@ -31,7 +32,9 @@ background refresh; a request must not wait on them.
 
 `scan_secrets` counts candidate matches across the repository, including test
 fixtures. Its finding is `concern` only as a candidate count, with the caveat in
-the summary, and it is never presented as a confirmed leak.
+the summary, and it is never presented as a confirmed leak. The count is split
+into matches outside fixtures and matches inside them, so an operator knows
+where to triage first.
 
 Reference: the agent-discussion layout follows the reasoning-web pattern of
 APEX-UI (MIT, pin a8732fad1078a809cadfa810cb0d89cf4445dbed) — a central node,
@@ -45,7 +48,7 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from ai.agent.synthesis import Finding, Recommendation, synthesise
+from ai.agent.synthesis import NO_RULE, Finding, Recommendation, synthesise
 
 logger = logging.getLogger(__name__)
 
@@ -96,16 +99,26 @@ def interpret(department: str, action: str, value: Any) -> Reading:
     if action == "scan_secrets":
         count = value.get("finding_count")
         if isinstance(count, int) and count > 0:
-            return Reading(
-                department,
-                action,
-                "concern",
-                "warning",
-                f"{count} candidate secret matches, not confirmed; fixtures are included, so triage first",
-            )
+            outside = value.get("outside_fixtures")
+            top = value.get("top_files")
+            if isinstance(outside, int) and 0 <= outside <= count and isinstance(top, list) and top:
+                first = top[0] if isinstance(top[0], dict) else {}
+                group = first.get("count")
+                where = (
+                    f" The largest group is {first.get('file')} ({group} matches)."
+                    if isinstance(group, int) and first.get("file")
+                    else ""
+                )
+                summary = (
+                    f"{count} candidate secret matches, not confirmed. {outside} are outside test fixtures "
+                    f"(by path).{where} Triage the largest group first."
+                )
+            else:
+                summary = f"{count} candidate secret matches, not confirmed; fixtures are included, so triage first"
+            return Reading(department, action, "concern", "warning", summary)
         return Reading(department, action, "clear", "info", "no candidate secret matches")
 
-    return Reading(department, action, "unknown", "info", "measured, no council rule yet")
+    return Reading(department, action, NO_RULE, "info", "measured, no council rule yet")
 
 
 def read_council(bus: Any, *, operator: str = "council") -> list[Reading]:
@@ -131,7 +144,9 @@ def build_council(bus: Any, *, operator: str = "council") -> dict[str, Any]:
     recommendation: Recommendation | None = None
     if readings:
         recommendation = synthesise(subject=SUBJECT, findings=[r.as_finding() for r in readings])
-    counts = {stance: sum(1 for r in readings if r.stance == stance) for stance in ("concern", "clear", "unknown")}
+    counts = {
+        stance: sum(1 for r in readings if r.stance == stance) for stance in ("concern", "clear", "unknown", NO_RULE)
+    }
     return {
         "subject": SUBJECT,
         "readings": [asdict(r) for r in readings],
@@ -149,5 +164,6 @@ def _as_dict(rec: Recommendation | None) -> dict[str, Any] | None:
         "confidence": rec.confidence,
         "disagreements": list(rec.disagreements),
         "unresolved": list(rec.unresolved),
+        "unmapped": list(rec.unmapped),
         "contributing": list(rec.contributing),
     }

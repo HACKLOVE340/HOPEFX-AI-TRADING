@@ -18,7 +18,8 @@ import './CouncilPanel.css';
 export interface CouncilReading {
   department: string;
   action: string;
-  stance: 'concern' | 'clear' | 'unknown';
+  /** `no_rule`: measured, but the council has no rule to read it as a vote yet. Not a gap. */
+  stance: 'concern' | 'clear' | 'unknown' | 'no_rule';
   severity: 'info' | 'warning' | 'critical';
   summary: string;
 }
@@ -29,8 +30,16 @@ export interface CouncilSynthesis {
   confidence: number;
   disagreements: string[];
   unresolved: string[];
+  unmapped?: string[];
   contributing: string[];
 }
+
+const STANCE_LABEL: Record<CouncilReading['stance'], string> = {
+  concern: 'concern',
+  clear: 'clear',
+  unknown: 'not measured',
+  no_rule: 'no rule yet',
+};
 
 export interface CouncilBody {
   subject: string;
@@ -96,7 +105,8 @@ export const CouncilPanel: React.FC = () => {
       <h2 id="council-title" className="council-title">AI council</h2>
       <p className="council-note">
         Each node is a department reading the platform through a read-only action. A grey dashed node could not
-        be measured: it is not a vote, and it is not clear.
+        be measured: it is not a vote, and it is not clear. A solid grey node was measured, but the council has no
+        rule to read it as a vote yet.
         {body.cached ? ' Showing a reading from the last minute.' : ''}
       </p>
 
@@ -105,7 +115,7 @@ export const CouncilPanel: React.FC = () => {
           className="council-web"
           viewBox={`0 0 ${SIZE} ${SIZE}`}
           role="img"
-          aria-label={`Council: ${body.counts.concern ?? 0} concern, ${body.counts.clear ?? 0} clear, ${body.counts.unknown ?? 0} not measured`}
+          aria-label={`Council: ${body.counts.concern ?? 0} concern, ${body.counts.clear ?? 0} clear, ${body.counts.unknown ?? 0} not measured, ${body.counts.no_rule ?? 0} measured with no rule yet`}
         >
           <circle className="council-orbit" cx={CX} cy={CY} r={RING} />
           {body.readings.map((r, i) => {
@@ -125,7 +135,7 @@ export const CouncilPanel: React.FC = () => {
             <circle cx={CX} cy={CY} r={46} />
             <text x={CX} y={CY - 4} textAnchor="middle">Synthesis</text>
             <text x={CX} y={CY + 14} textAnchor="middle" className="council-core-sub">
-              {synth ? `${Math.round(synth.confidence * 100)}% agreement` : 'no verdict'}
+              {synth ? `${Math.round(synth.confidence * 100)}% confidence` : 'no verdict'}
             </text>
           </g>
           {body.readings.map((r, i) => {
@@ -143,6 +153,10 @@ export const CouncilPanel: React.FC = () => {
           {synth && (
             <div className="council-verdict" data-severity={synth.severity}>
               <strong>{synth.headline}</strong>
+              <p className="council-subhead">
+                Confidence is agreement among the readings that took a stance, lowered by each measurement that is
+                missing. {(body.counts.concern ?? 0) + (body.counts.clear ?? 0)} of {body.readings.length} readings took a stance.
+              </p>
               {synth.disagreements.length > 0 && (
                 <>
                   <p className="council-subhead">Disagreements, kept visible</p>
@@ -156,12 +170,17 @@ export const CouncilPanel: React.FC = () => {
                   Not measured: {Array.from(new Set(synth.unresolved)).map((d) => LABEL[d] ?? d).join(', ')}
                 </p>
               )}
+              {(synth.unmapped ?? []).length > 0 && (
+                <p className="council-subhead">
+                  Measured, no council rule yet: {Array.from(new Set(synth.unmapped ?? [])).map((d) => LABEL[d] ?? d).join(', ')}
+                </p>
+              )}
             </div>
           )}
           <ul className="council-readings" aria-label="Department readings">
             {body.readings.map((r) => (
               <li key={`row-${r.department}-${r.action}`} data-stance={r.stance}>
-                <span className="council-chip">{r.stance === 'unknown' ? 'not measured' : r.stance}</span>
+                <span className="council-chip">{STANCE_LABEL[r.stance] ?? r.stance}</span>
                 <span className="council-dept">
                   {LABEL[r.department] ?? r.department}
                   <span className="council-action"> · {r.action}</span>

@@ -53,7 +53,10 @@ SEVERITY_ORDER = ("info", "warning", "critical")
 #: `unknown` is first-class and deliberately distinct from `clear`: "I looked
 #: and it is fine" and "I could not get a reading" are different facts, and
 #: collapsing them is how a blind spot reads as an all-clear.
-STANCES = ("concern", "clear", "unknown")
+#: `no_rule` is a measured reading the council has no rule to read as a vote yet.
+#: It is neither a gap nor agreement: it is listed, and it does not lower confidence.
+NO_RULE = "no_rule"
+STANCES = ("concern", "clear", "unknown", NO_RULE)
 
 
 @dataclass(frozen=True)
@@ -83,6 +86,7 @@ class Recommendation:
     contributing: list[str] = field(default_factory=list)
     disagreements: list[str] = field(default_factory=list)
     unresolved: list[str] = field(default_factory=list)
+    unmapped: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
 
     def reasoning(self) -> Any:
@@ -178,6 +182,8 @@ class Recommendation:
             lines.extend(f"  - {d}" for d in self.disagreements)
         if self.unresolved:
             lines.extend(["", f"No reading from: {', '.join(self.unresolved)}"])
+        if self.unmapped:
+            lines.extend(["", f"Measured, no council rule yet: {', '.join(self.unmapped)}"])
 
         # §5: where this argument is thin, in the body rather than behind a
         # link. A weakness an operator has to click to find is a weakness they
@@ -207,6 +213,11 @@ class Recommendation:
         }
 
 
+def _unique(names: Any) -> list[str]:
+    """Names in first-seen order, without repeats."""
+    return list(dict.fromkeys(names))
+
+
 def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
     """Merge findings about one subject into a single recommendation."""
     if not findings:
@@ -217,6 +228,7 @@ def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
     concerns = [f for f in findings if f.stance == "concern"]
     clears = [f for f in findings if f.stance == "clear"]
     unknowns = [f for f in findings if f.stance == "unknown"]
+    unmapped = [f for f in findings if f.stance == NO_RULE]
 
     # The escalation rule: the highest severity among the CONCERNS wins, not the
     # average and not the majority. A lone dissenter is not outvoted.
@@ -228,6 +240,8 @@ def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
         severity = max((f.severity for f in findings), key=SEVERITY_ORDER.index)
         if clears:
             headline = f"No department raised a concern about {subject}."
+        elif unmapped and not unknowns:
+            headline = f"Readings exist about {subject}, but no council rule reads them yet; no verdict."
         else:
             # Nobody got a reading. "No concern raised" would read as a clean bill
             # of health that nobody measured — the same false reassurance the
@@ -254,6 +268,7 @@ def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
         confidence = majority / positioned
     # Every department that could not get a reading is a gap, not a vote — so it
     # lowers confidence without shifting the verdict either way.
+    # A measured reading with no rule is not a gap, so it does not lower confidence.
     if unknowns:
         confidence *= positioned / (positioned + len(unknowns)) if positioned else 0.0
 
@@ -262,9 +277,11 @@ def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
         headline=headline,
         severity=severity,
         confidence=round(confidence, 3),
-        contributing=[f.department for f in findings],
+        contributing=_unique(f.department for f in findings),
         disagreements=disagreements,
-        unresolved=[f.department for f in unknowns],
+        # One entry per department, not per action: three actions on one department are one gap.
+        unresolved=_unique(f.department for f in unknowns),
+        unmapped=_unique(f.department for f in unmapped),
         findings=list(findings),
     )
 
