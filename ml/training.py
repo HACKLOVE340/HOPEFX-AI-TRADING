@@ -612,8 +612,12 @@ class XGBoostModel:
         """Build XGBoost model"""
         if self.model_type == "classifier":
             self.model = xgb.XGBClassifier(**self.params)
+            # Newer XGBoost/sklearn combinations may omit the legacy marker
+            # that XGBModel.save_model() still consults.
+            self.model._estimator_type = "classifier"
         else:
             self.model = xgb.XGBRegressor(**self.params)
+            self.model._estimator_type = "regressor"
         return self.model
 
     def fit(

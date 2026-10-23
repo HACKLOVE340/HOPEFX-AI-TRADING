@@ -117,8 +117,11 @@ def load_committed_history(symbol: str) -> tuple[pd.DataFrame, str] | None:
     if "volume" not in df.columns:
         df["volume"] = 0.0
     df["datetime"] = pd.to_datetime(df["datetime"], utc=True, errors="coerce")
-    df = df[["datetime", "open", "high", "low", "close", "volume"]].dropna()
     df = df.sort_values("datetime").drop_duplicates("datetime")
+    # Datetime is provenance/order metadata, not a model feature. Returning
+    # only numeric OHLCV columns matches the H1 loader and prevents a
+    # Timestamp object from reaching sklearn scalers.
+    df = df[["open", "high", "low", "close", "volume"]].dropna()
     logger.info("Loading committed %s history from %s (%d bars)", symbol, path, len(df))
     return df, str(path)
 
