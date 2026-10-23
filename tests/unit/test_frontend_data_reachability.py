@@ -240,6 +240,10 @@ def test_the_real_tree_is_measured_and_is_mostly_wired():
     assert result["routed"] > 50, "route discovery stopped finding pages"
     # Every page reported static must be one a human has confirmed is static
     # BY DESIGN. Adding a page here is a decision, not a fix for a red test.
+    # AIWorkspace is NOT in this set. It hosts the AI Chart Bot, Chart Dashboard,
+    # Strategy and Assistant tabs, and it reads plan and user from the store to gate
+    # those tabs. The detector counts a store read as wired, so it is wired via the
+    # store. It fetches no data itself. Owner decision, 2026-10-23.
     assert set(result["static"]) == {
         "frontend/src/pages/DocsPage.tsx",
         "frontend/src/pages/PrivacyPolicy.tsx",
@@ -248,8 +252,4 @@ def test_the_real_tree_is_measured_and_is_mostly_wired():
         # states it fetches no data and every value is a layout placeholder.
         # Added on the owner-approved prototype (e149f14); reversible if wired.
         "frontend/src/pages/WorkspacePrototype.tsx",
-        # The tab host for AI Chart Bot, Chart Dashboard, Strategy and Assistant. It fetches
-        # nothing itself; each tab is a routed page with its own gate and its own data.
-        # Added 2026-10-23 with the tabbed AI workspace. Reversible if it is ever wired.
-        "frontend/src/pages/AIWorkspace.tsx",
     }
