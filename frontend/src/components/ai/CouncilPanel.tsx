@@ -152,7 +152,9 @@ export const CouncilPanel: React.FC = () => {
                 </>
               )}
               {synth.unresolved.length > 0 && (
-                <p className="council-subhead">Not measured: {synth.unresolved.map((d) => LABEL[d] ?? d).join(', ')}</p>
+                <p className="council-subhead">
+                  Not measured: {Array.from(new Set(synth.unresolved)).map((d) => LABEL[d] ?? d).join(', ')}
+                </p>
               )}
             </div>
           )}
@@ -160,7 +162,10 @@ export const CouncilPanel: React.FC = () => {
             {body.readings.map((r) => (
               <li key={`row-${r.department}-${r.action}`} data-stance={r.stance}>
                 <span className="council-chip">{r.stance === 'unknown' ? 'not measured' : r.stance}</span>
-                <span className="council-dept">{LABEL[r.department] ?? r.department}</span>
+                <span className="council-dept">
+                  {LABEL[r.department] ?? r.department}
+                  <span className="council-action"> · {r.action}</span>
+                </span>
                 <span className="council-summary">{r.summary}</span>
               </li>
             ))}

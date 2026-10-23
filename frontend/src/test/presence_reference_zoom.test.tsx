@@ -26,6 +26,14 @@ const layer = () => {
   return { zoomIn, zoomOut: screen.getByRole('button', { name: 'Zoom out' }), reset: screen.getByRole('button', { name: 'Reset zoom' }), scaled };
 };
 
+describe('the card layer keeps the dark presence theme', () => {
+  it('scopes data-theme="dark" on the layer, so the cards stay dark on a light page', async () => {
+    await mount();
+    const root = screen.getByLabelText('Presence reference panels');
+    expect(root.getAttribute('data-theme')).toBe('dark');
+  });
+});
+
 describe('zoom on the presence card layer', () => {
   it('starts at 100%', async () => {
     await mount();

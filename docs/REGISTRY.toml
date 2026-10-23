@@ -2406,3 +2406,10 @@ tier = "T2"
 subject = "ai_core_layout_decision"
 owner = "owner"
 state = "active"
+
+[[document]]
+path = "docs/ai/research/SCREENSHOT_REVIEW_2026-10-23.md"
+tier = "T2"
+subject = "screenshot_review"
+owner = "owner"
+state = "draft"

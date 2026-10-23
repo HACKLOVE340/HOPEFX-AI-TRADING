@@ -172,6 +172,9 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
   return (
     <div
       aria-label="Presence reference panels"
+      // The presence stage is always a dark surface. Scoping the dark presence tokens
+      // here keeps the cards dark when the surrounding page is in the light theme.
+      data-theme="dark"
       style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 }}
     >
       <div role="group" aria-label="Zoom presence panels" style={zoomBar}>
