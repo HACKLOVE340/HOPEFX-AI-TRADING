@@ -65,3 +65,17 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 - Access: viewer role, the same as the council. Account balance and market charts are therefore readable by viewers through this endpoint, as they are through the existing AI Core reads.
 - The only POST on the AI Core router is `/api/ai-core/mcp`. `test_ai_core_surface.py` now allows exactly that route and fails on any other mutating method.
 - Gate row: `mcp_readonly_exposure_filter`.
+
+## Build 4 blocked: sector exposure (2026-10-23)
+
+- Owner decision: group FX pairs by base currency, 40% of equity per group.
+- **Finding:** the position list the pre-trade gate reads (`RiskManager.open_positions`, `risk/manager.py`) is never written by production code. `register_position` has no caller outside tests. The gate therefore sees zero open positions on live trades. Its `max_open_positions` check and any sector check built on that list are inert in production.
+- The real position store is `execution/position_tracker.py`.
+- Decision needed before building: wire the gate to the position tracker. That makes the sector check real, and it also activates the existing `max_open_positions` check against live data, which can block trades that pass today. This is a live-trading behaviour change, so it waits for the owner.
+- Not done: no sector map, no gate row, no limit enforcement in this build.
+
+## Approved but not yet built (2026-10-23)
+
+- Widget workspace: owner approved the prototype and the `react-grid-layout` dependency. AGENTS.md requires the prototype to be built and reviewed before production UI work.
+- AgentPhone: owner approved setup. Number and monthly cost still needed before any purchase.
+- Colour: owner confirmed presence in blue-indigo and trading pages in gold.
