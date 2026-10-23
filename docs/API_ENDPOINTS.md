@@ -132,6 +132,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/summary` | JWT | One request for the page header, so it does not need seven round trips. | AI Core |
 | `GET` | `/api/ai-core/telemetry` | JWT | §22. What the platform can actually measure about itself, and what it cannot. | AI Core |
 | `POST` | `/api/ai-core/tools/{tool_name}` | JWT | Invoke one fixed, read-only ToolBus action with no caller arguments. | AI Core governed actions |
+| `GET` | `/api/ai-core/widget-layout` | JWT |  | AI Core governed actions |
+| `PUT` | `/api/ai-core/widget-layout` | JWT |  | AI Core governed actions |
 | `GET` | `/api/ai-memory` | JWT | Everything remembered about the caller, by tier. | AI Memory |
 | `POST` | `/api/ai-memory/forget` | JWT | Delete everything remembered about the caller. | AI Memory |
 | `GET` | `/api/ai-memory/long-term/pending` | JWT | Facts proposed for permanent retention, awaiting the caller's decision. | AI Memory |
