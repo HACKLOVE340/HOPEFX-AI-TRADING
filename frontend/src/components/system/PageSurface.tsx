@@ -83,8 +83,8 @@ const COMFORTABLE = [
  * and why it stays dark in both themes.
  */
 const AI = [
-  '/ai-core', '/ai-workspace', '/ai-assistant', '/ai-strategy', '/ai-chart', '/ai-charts',
-  '/ai-chart-dashboard', '/intelligence', '/nuclear', '/pattern-detector',
+  '/ai-core', '/ai-workspace',
+  '/intelligence', '/nuclear', '/pattern-detector',
   '/strategy-builder',
 ];
 
@@ -101,7 +101,7 @@ const NO_FOOTER = [
   '/onboarding', '/checkout', '/kyc', '/upgrade', '/2fa-setup', '/mobile',
 ];
 
-/** Longest prefix wins, so `/ai-strategy` is not caught by a bare `/ai`. */
+/** Longest prefix wins, so `/ai-workspace` is not caught by a bare `/ai`. */
 function match(pathname: string, prefixes: readonly string[]): boolean {
   return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }

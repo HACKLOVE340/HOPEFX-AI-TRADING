@@ -62,8 +62,10 @@ describe('confirmed AI surface hierarchy', () => {
     const routes = read('frontend/src/App.tsx');
     expect(routes).toContain('path="/ai-core"');
     expect(routes).toContain('path="/ai-assistant"');
+    expect(routes).toContain('path="/ai-workspace"');
     expect(routes).toContain('path="/ai"');
-    expect(routes).toMatch(/path="\/ai-assistant"[\s\S]*AuthGuard/);
+    // The assistant is a tab on /ai-workspace; its gate is on that tab's element.
+    expect(routes).toMatch(/id: 'assistant'[^\n]*<AuthGuard><AIAssistant \/><\/AuthGuard>/);
     expect(routes).toMatch(/path="\/ai-core"[\s\S]*adminOnly/);
   });
 });

@@ -105,7 +105,7 @@ const Hub: React.FC = () => {
 
       <button
         type="button"
-        onClick={() => navigate('/ai-assistant', { state: { hubContext: assistantContext } })}
+        onClick={() => navigate('/ai-workspace?tab=assistant', { state: { hubContext: assistantContext } })}
         style={{ marginBottom: 16, border: '1px solid var(--border-strong)', borderRadius: 8, background: 'var(--accent-soft)', color: 'var(--link)', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
       >
         Ask Assistant about this Hub

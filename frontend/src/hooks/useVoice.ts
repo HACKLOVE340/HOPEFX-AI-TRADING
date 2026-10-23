@@ -112,7 +112,7 @@ export interface UseVoice {
  * Assistant replies are Markdown and were handed to the speech engine raw, so
  * the platform asked the OS to pronounce "star star Dashboard arrow Account
  * star star" and "underscore open-paren" — measured in Chromium by spying on
- * `window.speechSynthesis.speak` while driving /ai-assistant.
+ * `window.speechSynthesis.speak` while driving the Assistant tab (/ai-workspace?tab=assistant).
  *
  * This is a READ-ALOUD transform only. The on-screen text and the transcript
  * keep their formatting; only the string going to the voice is flattened. It is

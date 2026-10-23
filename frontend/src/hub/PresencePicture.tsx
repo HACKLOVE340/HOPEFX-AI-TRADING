@@ -65,7 +65,7 @@ interface Hotspot {
 
 /** Panels, in picture percentages (x/1536, y/864). */
 const PANELS: Hotspot[] = [
-  { id: 'presence', label: 'Presence: open the AI Assistant', path: '/ai-assistant', box: [16.0, 14.8, 19.3, 17.8] },
+  { id: 'presence', label: 'Presence: open the AI Assistant', path: '/ai-workspace?tab=assistant', box: [16.0, 14.8, 19.3, 17.8] },
   { id: 'model-route', label: 'Model Route: open AI Core routing', path: '/ai-core', box: [64.2, 13.1, 19.3, 19.2] },
   { id: 'agents', label: 'Agents: open AI Core controls', path: '/ai-core', box: [15.6, 41.2, 18.4, 25.0] },
   { id: 'risk', label: 'Risk: open the Risk Calculator', path: '/risk-calculator', box: [65.3, 42.4, 20.6, 22.6] },
