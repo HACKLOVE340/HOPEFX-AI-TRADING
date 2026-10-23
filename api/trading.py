@@ -2824,6 +2824,36 @@ async def get_prices(
         quote = get_display_quote(symbol, price_engine=pe, broker=broker)
         if quote:
             prices[symbol] = quote.to_dict()
+
+    # NuclearStreamer is the broker-free live source for spot gold. It feeds
+    # the broker/status path directly, while the generic display-quote layer
+    # reads the multi-symbol price engine. Bridge the live gold tick here so
+    # clients such as Bot Operations do not remain on "Waiting for the first
+    # tick" when the canonical streamer is already receiving XAUUSD prices.
+    streamer = getattr(app_state, "nuclear_streamer", None) if app_state else None
+    if streamer is not None and "XAUUSD" not in prices and "XAU_USD" not in prices:
+        try:
+            snapshot = streamer.status()
+            last_price = snapshot.get("last_price")
+            active_sources = snapshot.get("consensus", {}).get("active_sources", {})
+            if last_price and active_sources:
+                source, source_state = min(active_sources.items(), key=lambda item: item[1].get("age_s", float("inf")))
+                age_s = float(source_state.get("age_s", float("inf")))
+                if age_s < 60:
+                    timestamp = time.time() - age_s
+                    prices["XAUUSD"] = PriceQuote(
+                        bid=float(last_price),
+                        ask=float(last_price),
+                        last=float(last_price),
+                        timestamp=timestamp,
+                        source=f"NuclearStreamer:{source}",
+                        market_live=True,
+                        paper_only=False,
+                        stale=False,
+                        age_s=age_s,
+                    ).model_dump()
+        except Exception as exc:
+            logger.debug("Could not bridge NuclearStreamer gold quote: %s", exc)
     return prices
 
 
