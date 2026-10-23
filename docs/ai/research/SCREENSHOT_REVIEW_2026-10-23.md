@@ -90,7 +90,13 @@ Computed from the token values in `frontend/src/index.css`. Text needs 4.5:1, gr
 
 **Conclusion for the council.** The stance colours can be told apart under all three simulations, so colour is not the only cue. The stance is also in the row text ("concern", "clear", "not measured", "no rule yet") and, for the not-measured node, in the dash.
 
-**Open, owner decision, outside the council.** Bull and bear on the trading pages are almost identical in hue under deuteranopia (delta-E 8.1). Whether that matters depends on whether those views also carry a sign, arrow or label. I have not checked which views rely on colour alone. Changing trading colours is a design decision.
+**Trading bull and bear: triage (`scripts/bullbear_triage.py`, heuristic).** 27 files use bull or bear colour. Most of them also carry a sign or direction in the text (for example signed P&L, BUY and SELL labels, arrows). Three files carry no sign hint at all:
+
+- `ui/StatusDot.tsx`: **fixed.** Without a visible label, the dot was colour-only. It now gives the status name to screen readers and in the tooltip. `status_dot_not_colour_only.test.tsx` pins this. The visible dot is still colour-only when a caller passes no label. The dot is decorative, so this is a caller choice.
+- `ui/Badge.tsx`: shows whatever text its caller passes, so direction depends on the caller. Not changed.
+- `terminal/AccountBar.tsx`: P&L is a number that carries its own minus sign. Not changed.
+
+**Still open, owner decision.** Bull and bear are almost identical in hue under deuteranopia (delta-E 8.1). Changing the trading colours is a design decision. The triage shows the information is mostly also in text, so this is a lower-severity issue than the raw numbers suggest.
 
 **Open, owner decision.** `--text-faint` is below 4.5:1 on the page and surfaces in both themes. It is used across the app, not only in the council, so changing its value is a global design change. The council and presence panels no longer depend on it for text. The colour-vision check on the stance colours (concern amber, clear green, unknown grey) is not done. Stance is also carried by shape and dash, so it does not depend on hue alone, but this has not been tested with simulated colour blindness.
 
