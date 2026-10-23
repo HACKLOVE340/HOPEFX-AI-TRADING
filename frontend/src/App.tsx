@@ -616,9 +616,9 @@ const AppShell: React.FC = () => {
                 Each tab keeps its own gate. The old paths redirect to their tab. */}
             <Route path="/ai-workspace" element={wrap(
               <AIWorkspace tabs={[
-                { id: 'chart', label: 'Chart Bot', element: gated('ai-chart', <ChartDashboard />) },
-                { id: 'dashboard', label: 'Chart Dashboard', element: gated('ai-chart', <AIChartDashboard />) },
-                { id: 'strategy', label: 'Strategy', element: gated('ai-strategy', <AIStrategyGenerator />) },
+                { id: 'chart', label: 'Chart Bot', featureKey: 'ai-chart', element: gated('ai-chart', <ChartDashboard />) },
+                { id: 'dashboard', label: 'Chart Dashboard', featureKey: 'ai-chart', element: gated('ai-chart', <AIChartDashboard />) },
+                { id: 'strategy', label: 'Strategy', featureKey: 'ai-strategy', element: gated('ai-strategy', <AIStrategyGenerator />) },
                 { id: 'assistant', label: 'Assistant', element: <AuthGuard><AIAssistant /></AuthGuard> },
               ]} />
             )} />

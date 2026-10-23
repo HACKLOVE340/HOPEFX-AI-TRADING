@@ -204,7 +204,7 @@
        to the P&L ramp should never silently repaint a provider's status, and
        a control plane going red should never read as a price falling. */
     --ok:            #42d392;
-    --ok-ink:            #42d392;   /* dark page: the same green is text-safe */
+    --ok-ink:            #6ee7a7;   /* dark page text-safe green; its own value so --ok stays unique (owner decision 2026-10-23) */
     --degraded:      #f5b84b;
     --failed:        #f36d78;
 
