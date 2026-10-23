@@ -107,3 +107,14 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 - Verified: 30 pathway checks run under jsdom in a scratch directory outside the repository (`ALL PASS`). Two bugs were found and fixed while building it: a stale scenario state on dropdown change, and unreachable duplicate and limit states.
 - Not verified: real browser rendering, live-region announcement timing, focus restoration after dialogs, and reduced-motion appearance. Those need a browser pass before approval.
 - Production code is unchanged. Nothing may be built into production until the owner approves this prototype, as AGENTS.md requires.
+
+## Defensive intelligence workspace: status (2026-10-23)
+
+- **Governed writes, existing and verified:** review-task creation, decision recording (accepted, deferred, rejected, each written to the decision ledger), and the approved job console (submit with an `approval_ref`). They live in `api/ai_core_actions.py` and `frontend/src/components/ai/GovernedActionPanel.tsx`. Targeted tests pass (`test_ai_core_governed_actions`, `test_review_store_decide`, `test_ai_core_jobs`). Every write is operator-scoped. No external execution is added. The refusal boundary stands.
+- **Readings that are live:** capability readiness, the telemetry snapshot (host, agents, security, model layer), the defensive evidence envelope, and the review queue. Each reports `unmeasured` where a source is absent, not zero.
+- **Still unknown, on purpose:**
+  - `production_reachability` is unknown for 226 of 233 capabilities. A registry "verified" means the evidence locator resolves to a file and symbol. It does not show production use. A static importer check found 1 of 233. Honest registration needs per-capability proof of production use. This is a curated batch, not started.
+  - Detector drift and calibration have no measurement source in the repository. They stay unmeasured.
+  - Tool denial count stays unknown. The AI Core builds a fresh `ToolBus` for each request, so its audit is empty at the start of every request. A measured zero would be a false reassurance. Counting denials needs a process-level bus that keeps its audit. That is a design change and needs an owner decision.
+  - GPU stays undetected because `pynvml` is not installed on the host. That is an environment fact.
+  - Model eligibility, `FEATURE_LIVE_TRADING`, and the XAUUSD readings are owner-environment values, not repository state.
