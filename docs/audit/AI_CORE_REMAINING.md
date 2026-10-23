@@ -100,6 +100,17 @@ Closed: 3 (schema drift), 4 (money columns), 5 (**8 of 8** modules),
 
 ---
 
+## 4a. Decisions the owner has not yet made (2026-10-23)
+
+Asked on 2026-10-23. The question was skipped, so nothing below has been started.
+
+| # | Decision | Options | What is blocked until then |
+|---|---|---|---|
+| A | Shape of the merged AI Chart / AI Strategy / Assistant page | (1) one page with tabs, old routes redirect to the matching tab; (2) Assistant as host, Chart and Strategy as panels inside it; (3) keep the pages separate and change only the navigation | Any route, navigation or page change for these three. |
+| B | Cluster B (six business departments, six skills each) | (1) build from the skill names in `docs/audit/AI_CORE_SPEC.md`, read-only, and mark anything the spec does not name as unknown; (2) wait until the owner lists the 36 skills | All of Cluster B. The skill names are not in the repo, so building it now would mean inventing them. |
+
+**Browser verification is still blocked.** Playwright is installed, but its browser download failed in this sandbox (the download host is not on the allowlist). Every visual item stays unverified until a redeploy is checked by a person, or a browser is made available.
+
 ## 5. Recommended order
 
 1. **The three owner decisions that cost nothing to make** — Paystack FX rate,
