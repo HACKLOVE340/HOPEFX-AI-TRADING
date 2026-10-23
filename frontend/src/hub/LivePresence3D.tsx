@@ -67,7 +67,8 @@ interface Rig {
   head: Group | null;
   arms: { left: ArmJoints; right: ArmJoints };
   torso: Mesh | null;
-  visor: Mesh | null;
+  /** The luminous core on the chest. It carries the glow the pose drives. */
+  core: Mesh | null;
 }
 
 const emptyArm = (): ArmJoints => ({ shoulder: null, elbow: null });
@@ -91,8 +92,8 @@ function applyPose(rig: Rig, pose: BodyPose): void {
     if (arm.shoulder) arm.shoulder.rotation.x = -angles.shoulder;
     if (arm.elbow) arm.elbow.rotation.x = -angles.elbow;
   }
-  if (rig.visor) {
-    const material = rig.visor.material as MeshStandardMaterial;
+  if (rig.core) {
+    const material = rig.core.material as MeshStandardMaterial;
     material.emissiveIntensity = 0.4 + pose.glow * 2.2;
   }
 }
@@ -104,14 +105,18 @@ interface FigureProps {
 
 function Figure({ presence, reducedMotion }: FigureProps) {
   const rig = useRef<Rig>({
-    spine: null, head: null, torso: null, visor: null,
+    spine: null, head: null, torso: null, core: null,
     arms: { left: emptyArm(), right: emptyArm() },
   });
   // The latest presence, read inside the frame loop without re-rendering.
   const latest = useRef({ presence, reducedMotion });
   latest.current = { presence, reducedMotion };
 
-  const colour = toneColour(presence.tone);
+  // The body is the presence's own hue (blue-indigo, from tokens). The state tone
+  // is a separate status light, so a state change never recolours the presence.
+  const colour = readToken('--presence-hue', NO_DOCUMENT_FALLBACK);
+  const coreColour = readToken('--presence-hue-hi', NO_DOCUMENT_FALLBACK);
+  const statusLight = toneColour(presence.tone);
 
   useFrame((state) => {
     const { presence: now, reducedMotion: still } = latest.current;
@@ -124,7 +129,7 @@ function Figure({ presence, reducedMotion }: FigureProps) {
   });
 
   const body = { color: colour, roughness: 0.42, metalness: 0.35,
-    emissive: colour, emissiveIntensity: 0.12 };
+    emissive: colour, emissiveIntensity: 0.22 };
 
   return (
     <group position={[0, -0.95, 0]}>
@@ -157,15 +162,21 @@ function Figure({ presence, reducedMotion }: FigureProps) {
             <capsuleGeometry args={[0.21, 0.4, 8, 14]} />
             <meshStandardMaterial {...body} />
           </mesh>
+          {/* Chest core, the luminous centre of the reference picture. */}
+          <mesh ref={(m) => { rig.current.core = m; }} position={[0, 0.34, 0.2]}>
+            <sphereGeometry args={[0.07, 16, 12]} />
+            <meshStandardMaterial color={coreColour} emissive={coreColour} emissiveIntensity={0.6} />
+          </mesh>
           <group position={[0, 0.6, 0]}>
             <group ref={(g) => { rig.current.head = g; }}>
               <mesh position={[0, 0.15, 0]}>
                 <sphereGeometry args={[0.19, 24, 18]} />
                 <meshStandardMaterial {...body} />
               </mesh>
-              <mesh ref={(m) => { rig.current.visor = m; }} position={[0, 0.18, 0.15]} scale={[1.5, 0.45, 0.6]}>
-                <sphereGeometry args={[0.13, 20, 14]} />
-                <meshStandardMaterial color={colour} emissive={colour} emissiveIntensity={0.6} />
+              {/* Status light on the crown: the state tone, as a small lamp. */}
+              <mesh position={[0, 0.42, 0]}>
+                <sphereGeometry args={[0.03, 10, 8]} />
+                <meshStandardMaterial color={statusLight} emissive={statusLight} emissiveIntensity={1.2} />
               </mesh>
             </group>
           </group>
