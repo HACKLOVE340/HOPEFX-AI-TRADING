@@ -175,3 +175,39 @@ describe('colour and wiring', () => {
     expect(stage).toMatch(/\{!hasSurfaces && <PresenceReferenceCards onCommand=\{onCommand\} onTurn=\{setCardGaze\} \/>\}/);
   });
 });
+
+describe('provider down is shown only when the breaker says so', () => {
+  const routeWith = (rows: unknown[]) => {
+    const models = { ok: true, status: 200, json: async () => ({ providers: rows }) };
+    return vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes('/api/ai-core/models')) return models;
+      if (u.includes('feed-status')) return healthyFeed;
+      return riskUnpublished;
+    }) as unknown as typeof fetch;
+  };
+
+  it('says a configured vendor is down when its circuit is open', async () => {
+    await mountWith(routeWith([
+      { provider: 'openai', configured: true, models: ['m1'], circuit: 'open' },
+      { provider: 'groq', configured: true, models: ['m2'], circuit: 'closed' },
+    ]));
+    expect(await screen.findByText(/Provider down: 1 of 2 set/)).toBeTruthy();
+  });
+
+  it('does not call a vendor down when its circuit state is unknown', async () => {
+    await mountWith(routeWith([
+      { provider: 'openai', configured: true, models: ['m1'], circuit: 'unknown' },
+    ]));
+    expect(await screen.findByText('1 of 1 providers set · 1 models')).toBeTruthy();
+    expect(screen.queryByText(/Provider down/)).toBeNull();
+  });
+
+  it('ignores an open circuit on a vendor with no key set', async () => {
+    await mountWith(routeWith([
+      { provider: 'openai', configured: false, models: [], circuit: 'open' },
+      { provider: 'groq', configured: true, models: ['m2'], circuit: 'closed' },
+    ]));
+    expect(await screen.findByText('1 of 2 providers set · 1 models')).toBeTruthy();
+  });
+});

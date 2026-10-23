@@ -72,6 +72,8 @@ export interface ModelRouteReading {
   configured: number;
   providers: number;
   models: number;
+  /** Configured vendors whose breaker is open (out of rotation). Null when the endpoint gave no circuit state. */
+  down: number | null;
 }
 
 export async function loadModelRoute(fetcher: typeof fetch = fetch): Promise<ModelRouteReading | null> {
@@ -86,7 +88,12 @@ export async function loadModelRoute(fetcher: typeof fetch = fetch): Promise<Mod
       (sum: number, row: { models?: unknown }) => sum + (Array.isArray(row?.models) ? row.models.length : 0),
       0,
     );
-    return { configured, providers: rows.length, models };
+    // Only a row that carries a circuit state can say a vendor is down. Without one the count is not measured.
+    const hasCircuit = rows.some((row: { circuit?: unknown }) => typeof row?.circuit === 'string');
+    const down = hasCircuit
+      ? rows.filter((row: { configured?: unknown; circuit?: unknown }) => row?.configured === true && row?.circuit === 'open').length
+      : null;
+    return { configured, providers: rows.length, models, down };
   } catch {
     return null;
   }

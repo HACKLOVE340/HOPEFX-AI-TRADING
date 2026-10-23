@@ -405,6 +405,24 @@ def _discover(provider: str | None = None) -> dict[str, Any]:
     return fresh
 
 
+def _attach_circuit_state(rows: list[dict[str, Any]]) -> None:
+    """Add each vendor's breaker state to its row: closed, open, half_open, or unknown.
+
+    `unknown` means no call has been recorded for that vendor since start-up, so
+    the breaker does not exist yet. It is not reported as closed (healthy).
+    """
+    try:
+        from ai.gateway import breakers
+
+        states = breakers.status()
+    except Exception:
+        states = {}
+    for row in rows:
+        entry = states.get(str(row.get("provider", "")))
+        state = entry.get("state") if isinstance(entry, dict) else None
+        row["circuit"] = str(state).lower() if state else "unknown"
+
+
 @router.get("/models")
 async def ai_core_models(
     provider: str | None = Query(default=None, description="Ask one vendor instead of all"),
@@ -427,6 +445,7 @@ async def ai_core_models(
         raise HTTPException(status_code=404, detail=f"unknown provider: {provider}") from None
 
     rows = [row.as_dict() if hasattr(row, "as_dict") else row for _name, row in sorted(results.items())]
+    _attach_circuit_state(rows)
     return {
         "providers": rows,
         "configured_count": sum(1 for row in rows if row.get("configured")),

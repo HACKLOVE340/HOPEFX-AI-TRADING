@@ -53,11 +53,12 @@ Built in production (`frontend/src/hub/PresenceReferenceCards.tsx`, `PresenceSta
   - Expired: a 401 from the feed or risk endpoint.
   - Denied (read-only): a 403 from the feed or risk endpoint.
   - Offline: the browser reports it is offline.
+  - Provider down: a configured vendor whose circuit breaker is open. The breaker state comes from `ai/gateway/breakers.py` through `/api/ai-core/models`, which now carries a `circuit` value on each vendor row (`closed`, `open`, `half_open`, or `unknown`). `unknown` means no call has been recorded since start-up, so it is never shown as down or as healthy. A half-open breaker is probing and is not counted as down.
   - Unknown: each reading that could not be measured, with its reason.
 
 Not built, and recorded so the gap is visible:
 1. **Enlarge layout.** The prototype hid its review panel. Production has no review panel, so this is not applicable.
-2. **Provider down.** The model-status endpoint does not report per-provider health, so this state cannot be measured. It is not shown. Building it needs a health field from the backend.
+2. **Provider down: built later in this record's history.** It is shown only from a real open breaker. The earlier note that it could not be measured was wrong: the breaker state already existed and is now exposed.
 3. **Browser verification.** Not run. This sandbox has no browser. The tests cover behaviour, not the look. Rendered gaze direction and reduced-motion behaviour are unverified. Under reduced motion the figure uses demand-driven rendering, so a head turn may apply on the next frame rather than at once.
 
-The prototype file at `/home/user/prototypes/ai-core-flow.html` was deleted once items 1 to 3 were built and provider-down was ruled out as unmeasurable. Its design is kept in this record.
+The prototype file at `/home/user/prototypes/ai-core-flow.html` was deleted once items 1 to 3 were built. Its design is kept in this record.

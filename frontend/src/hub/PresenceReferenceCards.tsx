@@ -306,7 +306,9 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
     route === undefined ? 'Reading…'
       : route === null ? `Route ${UNKNOWN}: no model status`
         : route.configured === 0 ? `No providers set yet · ${route.providers} available. Add a key in Settings.`
-          : `${route.configured} of ${route.providers} providers set · ${route.models} models`;
+          : route.down !== null && route.down > 0
+            ? `Provider down: ${route.down} of ${route.configured} set. Requests skip ${route.down === 1 ? 'it' : 'them'} until it recovers.`
+            : `${route.configured} of ${route.providers} providers set · ${route.models} models`;
   const agentsText =
     agents === undefined ? 'Reading…'
       : agents === null ? `Activity ${UNKNOWN}: no department status`
