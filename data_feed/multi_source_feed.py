@@ -69,7 +69,7 @@ except Exception:
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 _CONFIG_PATH = Path("config/multi_source_feed.yaml")
-_FALLBACK_ORDER = ["yfinance", "alpha_vantage", "twelve_data"]
+_FALLBACK_ORDER = ["twelve_data", "alpha_vantage", "yfinance"]
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

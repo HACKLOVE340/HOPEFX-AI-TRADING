@@ -251,10 +251,11 @@ multi_source_feed:
   # Free tier: 800 API credits/day, 8 credits/minute.
   # Docs: https://twelvedata.com/docs#price
   twelve_data:
-    # Direct XAU/USD WebSocket ticks are handled by NuclearStreamer. Keep the
-    # broad multi-symbol REST poller off so it cannot exhaust the free-tier
-    # credit limit and starve the primary gold stream with HTTP 429 responses.
-    enabled: false
+    # Enabled by owner decision, 2026-10-23, reversing the earlier switch-off in
+    # c840667. The poller is still skipped unless TWELVE_API_KEY is set. Risk
+    # carried on purpose: the free-tier credit limit (800/day) can be exhausted,
+    # and HTTP 429 responses could starve the gold WebSocket stream.
+    enabled: true
     api_key: "${TWELVE_API_KEY:}"
     base_url: "https://api.twelvedata.com"
     # Endpoint for real-time price.
