@@ -648,6 +648,10 @@ export const aiCoreApi = {
   evals:        ()               => api.get('/ai-core/evals'),
   /** Live, read-only defensive evidence envelope for the AI Core workspace. */
   defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
+  /** Saved widget workspace layout (superadmin). Default and source are reported, never guessed. */
+  widgetLayout: () => api.get('/ai-core/widget-layout'),
+  saveWidgetLayout: (payload: { layout: string[]; sizes: Record<string, number> }) =>
+    api.put('/ai-core/widget-layout', payload),
   explanation:    (payload: { focus?: 'overall' | 'detectors' | 'capabilities' | 'unknowns'; task_id?: string }) =>
     api.post('/ai-core/explanation', payload),
   reviewTasks:   ()               => api.get('/ai-core/review-tasks'),

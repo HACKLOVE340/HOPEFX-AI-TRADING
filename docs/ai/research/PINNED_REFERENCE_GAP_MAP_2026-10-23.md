@@ -86,13 +86,22 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 
 ## Approved but not yet built (2026-10-23)
 
-- Widget workspace: owner approved the prototype and the `react-grid-layout` dependency. AGENTS.md requires the prototype to be built and reviewed before production UI work.
+- Widget workspace: built to production (see the section below). The browser pass is still open.
 - AgentPhone: owner approved setup. Number and monthly cost still needed before any purchase.
 - Colour: owner confirmed presence in blue-indigo and trading pages in gold.
 
-## Widget workspace: flow prototype ready for approval (2026-10-23)
+## Widget workspace: approved, production built, prototype absorbed (2026-10-23)
 
-- File: `docs/design/ai-core-widget-workspace-flow-prototype.html`. One standalone HTML file, no dependency, no network, read-only. It is the fallback runtime under the flow-prototype skill.
+- **Approval:** the owner chose "Approve as-is" on 2026-10-23. The approval covers the prototype's flow, its states, and the `react-grid-layout` dependency.
+- **Winner and why:** the single approved prototype (commit `09fb310`). It was the only candidate. It met the owner's constraints: read-only, live, boundary kept, keyboard-first.
+- **Production:** `api/ai_core_actions.py` (`GET` and `PUT /api/ai-core/widget-layout`, superadmin only), `ai/core/widget_layout.py` (allowlist, validation, honest default), `frontend/src/components/ai/WidgetWorkspace.tsx`, mounted on the AI Core Overview tab.
+- **Deviations from the prototype, stated:** (1) The catalogue keeps all eight widgets. Three have no live source yet and say so ("unknown, not zero"). (2) Sizes are saved with the order, so a resize survives reload. The prototype saved order only. (3) The viewer role is enforced by the server (403) and by the UI. The AI Core page is superadmin-only (`docs/ai/AI_HUB_DECISIONS.md` D5), so a viewer cannot reach it today.
+- **Not verified, open:** a real browser pass. No browser is installed in the sandbox, and browser downloads are outside the allowed hosts. Live-region timing, focus restoration after the dialog, and reduced-motion appearance are checked only in jsdom (16 widget tests). They need a browser pass before release.
+- **Prototype removed:** `docs/design/ai-core-widget-workspace-flow-prototype.html` was throwaway. It is absorbed into production, as the flow-prototype skill requires.
+
+## Widget workspace: prototype record (2026-10-23, historical)
+
+- File (removed): `docs/design/ai-core-widget-workspace-flow-prototype.html`. One standalone HTML file, no dependency, no network, read-only. It is the fallback runtime under the flow-prototype skill.
 - Reference: OpenTerminal (MIT) for the widget grid, command palette and per-widget error isolation. Pattern only; no code is copied yet.
 - Covered states: ready, loading skeleton, empty, offline with retry, save failure with retry or cancel, session expiry, viewer role (save and reset disabled with reason), add with duplicate and five-widget limit, keyboard move and resize, remove with inline confirm, reset with confirm, mobile bottom sheet.
 - Verified: 30 pathway checks run under jsdom in a scratch directory outside the repository (`ALL PASS`). Two bugs were found and fixed while building it: a stale scenario state on dropdown change, and unreachable duplicate and limit states.

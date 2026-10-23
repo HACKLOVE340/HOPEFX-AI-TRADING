@@ -45,6 +45,7 @@ import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
+import { WidgetWorkspace } from '../components/ai/WidgetWorkspace';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
 import { usePresenceRiskHeadroom } from '../hub/usePresenceRisk';
@@ -507,6 +508,16 @@ export const AICore: React.FC = () => {
           note="Model output is grounded on an allowlisted evidence projection. Writes create only operator-scoped review records; tools are fixed read-only ToolBus actions; speech, haptics, and avatar form are opt-in presentation controls."
         >
           <GovernedActionPanel data={defensiveIntelligence.data} />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Widget workspace"
+          icon={Layers3}
+          note="Read-only widgets in one saved layout. Unknown stays unknown. Moving, resizing, adding and removing change the draft only until Save layout succeeds."
+        >
+          <WidgetWorkspace />
         </Section>
       )}
 

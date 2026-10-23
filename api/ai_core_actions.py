@@ -239,3 +239,65 @@ async def presence_capabilities(user: TokenPayload = Depends(_admin)) -> dict[st
         "avatar": {"forms": ["neutral", "robot", "human"], "local_assets_only": True, "biometric_likeness": False},
         "boundary": "presentation only; no background action",
     }
+
+
+# ── Widget workspace layout ────────────────────────────────────────────────────
+# One deployment-wide arrangement of read-only widgets. The AI Core is
+# superadmin-only (docs/ai/AI_HUB_DECISIONS.md D5), so the layout is too. The
+# layout is persisted through the same configuration store as the review tasks.
+
+_SUPERADMIN_ROLE = "superadmin"
+
+
+def _superadmin(user: TokenPayload = Depends(require_role(_SUPERADMIN_ROLE))) -> TokenPayload:
+    return user
+
+
+class WidgetLayoutBody(BaseModel):
+    layout: list[str] = Field(max_length=16)
+    sizes: dict[str, int] | None = None
+
+
+@router.get("/widget-layout")
+async def get_widget_layout(_: TokenPayload = Depends(_superadmin)) -> dict[str, Any]:
+    from ai.core import widget_layout as layouts
+    from api.db_store import db_get
+
+    stored = db_get(layouts.LAYOUT_KEY)
+    layout, spans, source = layouts.read_stored(stored)
+    note = None
+    if source == "default":
+        note = (
+            "No saved layout was found. A database error also reads as not found, "
+            "so this is the default, not a confirmed empty store."
+        )
+    elif source == "invalid":
+        note = "The saved layout no longer passes validation, so the default is shown. Save a layout to replace it."
+    return {
+        "layout": layout,
+        "sizes": spans,
+        "source": source,
+        "note": note,
+        "catalogue": list(layouts.WIDGET_IDS),
+        "default": list(layouts.DEFAULT_LAYOUT),
+        "max_widgets": layouts.MAX_WIDGETS,
+    }
+
+
+@router.put("/widget-layout")
+async def put_widget_layout(body: WidgetLayoutBody, user: TokenPayload = Depends(_superadmin)) -> dict[str, Any]:
+    from ai.core import widget_layout as layouts
+    from api.db_store import db_set
+
+    try:
+        layout = layouts.validate(body.layout)
+        spans = layouts.validate_sizes(body.sizes, layout)
+    except layouts.LayoutError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+    saved = db_set(layouts.LAYOUT_KEY, {"layout": layout, "sizes": spans}, changed_by=user.sub)
+    if not saved:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The layout was not saved: the database is unavailable. Your edits are still on this page.",
+        )
+    return {"layout": layout, "sizes": spans, "saved": True, "source": "saved"}
