@@ -782,8 +782,17 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
                 "quality_gate": vector.get("implementation"),
                 "drift": "unmeasured",
                 "calibration": "unmeasured",
-                "served": production == "pass",
-                "reason": ("consumer evidence is not registered" if production == "unknown" else None),
+                # `served` means measured at runtime. Nothing measures that yet, so it is never
+                # True. A static import shows a production module references the capability.
+                "served": False,
+                "reachability": production,
+                "reason": (
+                    "consumer evidence is not registered"
+                    if production == "unknown"
+                    else "statically referenced by a production module; runtime serving is not measured"
+                    if production == "pass"
+                    else None
+                ),
             }
         )
 

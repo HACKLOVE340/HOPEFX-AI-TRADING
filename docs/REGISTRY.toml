@@ -2392,3 +2392,10 @@ tier = "T2"
 subject = "design_references"
 owner = "owner"
 state = "draft"
+
+[[document]]
+path = "docs/ai/research/CAPABILITY_REACHABILITY_2026-10-23.md"
+tier = "T2"
+subject = "capability_reachability"
+owner = "owner"
+state = "draft"
