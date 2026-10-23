@@ -48,8 +48,8 @@
 .council-readings li { display: grid; grid-template-columns: 96px 150px 1fr; gap: 8px; align-items: baseline; font-size: var(--fs-label); }
 .council-readings li[data-stance="unknown"] { color: var(--text-muted); }
 .council-chip { text-transform: uppercase; letter-spacing: var(--tracking-label); font-size: 11px; }
-.council-readings li[data-stance="concern"] .council-chip { color: var(--warn); }
-.council-readings li[data-stance="clear"] .council-chip { color: var(--ok); }
-.council-readings li[data-stance="unknown"] .council-chip { color: var(--text-faint); }
+.council-readings li[data-stance="concern"] .council-chip { color: var(--warn-ink); }
+.council-readings li[data-stance="clear"] .council-chip { color: var(--ok-ink); }
+.council-readings li[data-stance="unknown"] .council-chip { color: var(--text-muted); }
 .council-readings li[data-stance="no_rule"] .council-chip { color: var(--text-muted); }
 .council-summary { overflow-wrap: anywhere; }

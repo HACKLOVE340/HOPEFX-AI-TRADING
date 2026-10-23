@@ -39,6 +39,43 @@
 | "System Ops" three times in the synthesis's unresolved list. | The list was built per action, not per department. | **Fixed at the source.** Unresolved and unmapped lists are one entry per department. |
 | "1451 candidate secret matches, not confirmed; fixtures are included, so triage first." | Measured from the committed `.secrets.baseline`: 1,451 matches. 1,382 are "Hex High Entropy String". 1,355 are in three evidence JSON files under `docs/audit/evidence/`, probably hashes, not credentials. Only 26 are in test paths. The fixture split is a path heuristic, so it does not separate hashes from secrets. | **Improved, not resolved.** The reading now names the largest file group and the detector counts. Confirming any match is still a manual triage. Nothing is confirmed as a leak. |
 
+## Contrast audit (presence and council tokens, WCAG 2.x)
+
+Computed from the token values in `frontend/src/index.css`. Text needs 4.5:1, graphics 3:1. Glass cards are composited over the page colour.
+
+| Theme | Pair | Ratio | Result |
+|---|---|---|---|
+| dark | muted text on page (#7a8087 on #0e1013) | 4.78:1 | pass (need 4.5) |
+| dark | faint text on page (not measured chip) (#6e7681 on #0e1013) | 4.15:1 | **fail** (need 4.5) |
+| dark | faint text on surface (#6e7681 on #14171b) | 3.91:1 | **fail** (need 4.5) |
+| dark | dim text on page (#a8adb5 on #0e1013) | 8.45:1 | pass (need 4.5) |
+| dark | presence heading on glass card (#c7d2fe on #0f1122) | 12.53:1 | pass (need 4.5) |
+| dark | warn text on page (concern chip) (#f5a524 on #0e1013) | 9.34:1 | pass (need 4.5) |
+| dark | bull text on page (clear chip) (#22c55e on #0e1013) | 8.36:1 | pass (need 4.5) |
+| dark | bear text on page (#f43f5e on #0e1013) | 5.19:1 | pass (need 4.5) |
+| dark | presence hue on page (figure, graphics) (#818cf8 on #0e1013) | 6.39:1 | pass (need 3.0) |
+| dark | faint stroke on page (unknown node) (#6e7681 on #0e1013) | 4.15:1 | pass (need 3.0) |
+| dark | warn stroke on page (concern node) (#f5a524 on #0e1013) | 9.34:1 | pass (need 3.0) |
+| dark | bull stroke on page (clear node) (#22c55e on #0e1013) | 8.36:1 | pass (need 3.0) |
+| dark | muted stroke on page (no-rule node) (#7a8087 on #0e1013) | 4.78:1 | pass (need 3.0) |
+| light | muted text on page (#6b675f on #f4f2ee) | 5.03:1 | pass (need 4.5) |
+| light | faint text on page (not measured chip) (#7d786f on #f4f2ee) | 3.92:1 | **fail** (need 4.5) |
+| light | faint text on surface (#7d786f on #ffffff) | 4.39:1 | **fail** (need 4.5) |
+| light | dim text on page (#57534a on #f4f2ee) | 6.85:1 | pass (need 4.5) |
+| light | presence heading on glass card (#3730a3 on #fdfcfb) | 9.69:1 | pass (need 4.5) |
+| light | warn text on page (concern chip) (#9a7010 on #f4f2ee) | 4.00:1 | **fail** (need 4.5) |
+| light | bull text on page (clear chip) (#0b8f5a on #f4f2ee) | 3.69:1 | **fail** (need 4.5) |
+| light | bear text on page (#c22f2f on #f4f2ee) | 5.02:1 | pass (need 4.5) |
+| light | presence hue on page (figure, graphics) (#4f46e5 on #f4f2ee) | 5.62:1 | pass (need 3.0) |
+| light | faint stroke on page (unknown node) (#7d786f on #f4f2ee) | 3.92:1 | pass (need 3.0) |
+| light | warn stroke on page (concern node) (#9a7010 on #f4f2ee) | 4.00:1 | pass (need 3.0) |
+| light | bull stroke on page (clear node) (#0b8f5a on #f4f2ee) | 3.69:1 | pass (need 3.0) |
+| light | muted stroke on page (no-rule node) (#6b675f on #f4f2ee) | 5.03:1 | pass (need 3.0) |
+
+**Fixed in code.** The council chips now use `--warn-ink` and `--ok-ink`. These are darker in the light theme and equal to the marks in the dark theme. The unknown chip uses `--text-muted`. `tests/unit/test_council_text_contrast.py` pins these against the real stylesheet.
+
+**Open, owner decision.** `--text-faint` is below 4.5:1 on the page and surfaces in both themes. It is used across the app, not only in the council, so changing its value is a global design change. The council and presence panels no longer depend on it for text. The colour-vision check on the stance colours (concern amber, clear green, unknown grey) is not done. Stance is also carried by shape and dash, so it does not depend on hue alone, but this has not been tested with simulated colour blindness.
+
 ## Honest limits
 
 - No browser is available in this sandbox, so no capture here is re-run. Each "fixed" item is covered by a test on behaviour or on the source, not by a look at the rendered page.
