@@ -626,12 +626,40 @@ def _watch_chat_lookups_refused() -> Observation | None:
     )
 
 
+def _watch_confidence_calibration() -> Observation | None:
+    """Research: an agent's stated confidence and its hit rate disagree.
+
+    Thresholds are the owner's, 2026-10-23: a 0.10 gap across at least 50 resolved
+    predictions in one confidence band. No flagged band returns None, which means
+    nothing was flagged. It does not mean the agent is calibrated.
+    """
+    from ai.core import calibration
+
+    flagged = calibration.gaps(min_resolved=50, min_gap=0.10)
+    if not flagged:
+        return None
+    worst = max(flagged, key=lambda g: abs(g["gap"]))
+    direction = "overconfident" if worst["gap"] < 0 else "underconfident"
+    return Observation(
+        department="research_intelligence",
+        trigger="confidence calibration",
+        severity="warning",
+        summary=(
+            f"{len(flagged)} confidence band(s) are miscalibrated; the widest is {worst['agent']} at "
+            f"{worst['stated']:.0%} stated, {worst['observed']:.0%} observed ({direction}, "
+            f"{worst['resolved']} resolved)."
+        ),
+        detail={"count": len(flagged), "bands": flagged[:10]},
+    )
+
+
 def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
     register("risk_compliance", "drawdown", _watch_drawdown)
     register("risk_compliance", "currency_exposure", _watch_currency_exposure)
     register("research_intelligence", "regime_shift", _watch_regime_shift)
+    register("research_intelligence", "confidence calibration", _watch_confidence_calibration)
     register("platform_engineering", "broken_imports", _watch_broken_imports)
     # Cluster B (§11). Each department declares an awareness trigger, and a
     # department that declares one without registering a watcher notices
