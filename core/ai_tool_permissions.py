@@ -418,6 +418,10 @@ class ToolPermissionRegistry:
         except (ApprovalStorageError, TypeError, ValueError):
             return False
 
+    def permission(self, tool_name: str) -> ToolPermission | None:
+        """The registered permission for `tool_name`, or None. Read-only."""
+        return self._permissions.get(tool_name)
+
     def approval_required(self, tool_name: str) -> bool:
         """Whether this registered tool needs a durable human approval."""
         permission = self._permissions.get(tool_name)

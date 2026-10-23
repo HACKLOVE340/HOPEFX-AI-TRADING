@@ -55,3 +55,13 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 - Limit: window is process-local and clears on restart, like the existing streak counter.
 
 **Dead control found while wiring:** `risk/circuit_breakers.CircuitBreaker` (the class that holds the existing consecutive-loss and drawdown trips) is not constructed by any production module. Only tests and its own registry use it. `pre_trade_check` and `update_trade_result` have no production callers. The loss guard was therefore placed on the live executor, not in that class. Wiring or retiring the old class is a separate decision and is not done here.
+
+## Build 2 done: read-only MCP surface (2026-10-23)
+
+- Endpoint: `POST /api/ai-core/mcp` (JSON-RPC 2.0, MCP `initialize`, `ping`, `tools/list`, `tools/call`). Module: `ai/tools/mcp_readonly.py`. Reference: OpenBB's MCP layer (Apache-2.0); no code copied.
+- Listed and callable only when a department action is implemented, `READ_ONLY`, approval-free, and enabled. Today that is 49 actions. `place_order`, `cancel_order`, `block_deploy`, `propose_derisk` and `propose_fix` are unimplemented stubs and are not exposed.
+- Shadow dry-run actions (`shadow_place_order`, `shadow_cancel_order`) are READ_ONLY and exposed. They send nothing.
+- `scan_secrets` is exposed. It returns counts and locations, never values.
+- Access: viewer role, the same as the council. Account balance and market charts are therefore readable by viewers through this endpoint, as they are through the existing AI Core reads.
+- The only POST on the AI Core router is `/api/ai-core/mcp`. `test_ai_core_surface.py` now allows exactly that route and fails on any other mutating method.
+- Gate row: `mcp_readonly_exposure_filter`.

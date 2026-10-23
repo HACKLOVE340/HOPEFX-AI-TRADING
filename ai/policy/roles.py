@@ -141,6 +141,9 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "ai_core_departments": _VIEW,
     # The department council: read-only readings and one synthesis. Reporting only.
     "ai_core_council": _VIEW,
+    # Read-only Model Context Protocol endpoint: lists and calls only READ_ONLY,
+    # approval-free department actions, each through the tool bus (ai/tools/mcp_readonly.py).
+    "ai_core_mcp": _VIEW,
     # Aggregated, read-only defensive intelligence evidence for the AI Core.
     "ai_core_defensive_intelligence": _VIEW,
     "generate_explanation": _PROPOSE,

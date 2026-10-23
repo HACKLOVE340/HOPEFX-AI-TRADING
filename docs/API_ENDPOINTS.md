@@ -119,6 +119,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/jobs/catalog` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/{job_id}` | JWT |  | AI Core jobs |
 | `POST` | `/api/ai-core/jobs/{job_id}/cancel` | JWT |  | AI Core jobs |
+| `POST` | `/api/ai-core/mcp` | JWT | Read-only Model Context Protocol endpoint (JSON-RPC 2.0). | AI Core |
 | `GET` | `/api/ai-core/models` | JWT | Which models each vendor currently serves. | AI Core |
 | `GET` | `/api/ai-core/presence-capabilities` | JWT |  | AI Core governed actions |
 | `GET` | `/api/ai-core/review-status` | JWT | What the operator has looked at, and what is worth surfacing. | AI Core |

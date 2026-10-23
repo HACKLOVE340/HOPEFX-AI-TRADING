@@ -289,11 +289,25 @@ def test_the_router_is_registered_where_production_runs() -> None:
 
 
 def test_the_page_reads_no_endpoint_that_can_mutate() -> None:
-    """Read-only by construction, asserted rather than intended."""
+    """Read-only by construction, asserted rather than intended.
+
+    One deliberate exception: `POST /api/ai-core/mcp`. MCP's HTTP transport is
+    JSON-RPC over POST. That route is read-only by its own allow-list, because it
+    lists and calls only READ_ONLY, approval-free actions (see
+    tests/unit/test_mcp_readonly.py). Any other POST, PUT, PATCH or DELETE here
+    still fails this test.
+    """
     from api.ai_core import router as ai_core_router
 
-    methods = {method for route in ai_core_router.routes for method in getattr(route, "methods", set())}
-    assert methods <= {"GET", "HEAD"}, f"the AI Core read surface exposes {sorted(methods - {'GET', 'HEAD'})}"
+    mutating_routes = {
+        (route.path, method)
+        for route in ai_core_router.routes
+        for method in getattr(route, "methods", set())
+        if method not in {"GET", "HEAD"}
+    }
+    assert mutating_routes <= {("/api/ai-core/mcp", "POST")}, (
+        f"the AI Core read surface exposes {sorted(mutating_routes)}"
+    )
 
 
 def test_the_chain_panel_separates_local_credential_from_local_routing(monkeypatch) -> None:

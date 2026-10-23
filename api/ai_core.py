@@ -32,7 +32,7 @@ from typing import Any
 import logging
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ai.cache.store import shared_cache
 from ai.evals import schedule as eval_schedule
@@ -438,6 +438,47 @@ async def ai_core_models(
 #: refresh does not re-run them. Unmeasured readings are cached as unmeasured.
 _COUNCIL_TTL_S = 60.0
 _council_cache: dict[str, Any] = {"at": 0.0, "body": None}
+
+
+#: A JSON-RPC message from an MCP client is small. Refuse anything larger
+#: before it is parsed.
+_MCP_MAX_BYTES = 64 * 1024
+
+
+@router.post("/mcp")
+async def ai_core_mcp(request: Request, user: TokenPayload = Depends(_viewer)) -> Response:
+    """Read-only Model Context Protocol endpoint (JSON-RPC 2.0).
+
+    Lists and calls only read-only, approval-free department actions, each
+    through the tool bus with the authenticated operator. See
+    `ai/tools/mcp_readonly.py` for the scope and the refusals.
+    """
+    import asyncio
+    import json
+
+    from fastapi.responses import JSONResponse
+
+    from ai.tools import mcp_readonly as mcp
+
+    raw = await request.body()
+    if len(raw) > _MCP_MAX_BYTES:
+        return JSONResponse(mcp._error(None, mcp.ERR_INVALID_REQUEST, "request too large"), status_code=413)
+    try:
+        message = json.loads(raw)
+    except ValueError:
+        return JSONResponse(mcp._error(None, mcp.ERR_PARSE, "parse error"), status_code=400)
+
+    def _run() -> dict[str, Any] | None:
+        from ai.departments import build_tool_bus, implemented_actions, permission_registry
+
+        tools = mcp.exposed_tools(implemented_actions(), permission_registry())
+        bus = build_tool_bus(live_mode=False)
+        return mcp.handle_message(message, bus=bus, tools=tools, operator=user.sub)
+
+    reply = await asyncio.to_thread(_run)
+    if reply is None:
+        return Response(status_code=202)
+    return JSONResponse(reply)
 
 
 @router.get("/council")
