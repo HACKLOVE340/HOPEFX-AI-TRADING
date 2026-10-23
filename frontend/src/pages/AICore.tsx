@@ -35,7 +35,6 @@ import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
 import { CouncilPanel } from '../components/ai/CouncilPanel';
-import AIHubScene from './AIHubScene';
 import { hubEnabled } from '../hub/flag';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
@@ -210,7 +209,7 @@ interface Capabilities { role: string; is_superadmin: boolean; capabilities: Cap
 
 const REFETCH_MS = 30_000;
 
-type Tab = 'Presence' | 'Destinations' | 'Council' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
+type Tab = 'Presence' | 'Council' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
 
 const TABS: { key: Tab; label: string }[] = [
   // First, and the default when the flag is on for the Super Admin: AI Hub is the primary interface
@@ -218,8 +217,6 @@ const TABS: { key: Tab; label: string }[] = [
   // AI Core remains the backend capability/model/evidence service; nothing below
   // it moved or was removed — what changed is which one opens.
   { key: 'Presence', label: 'Presence' },
-  // The former AI Hub page, now a tab: every destination, search and landmark it offered.
-  { key: 'Destinations', label: 'Destinations' },
   { key: 'Council', label: 'Council' },
   { key: 'Workbench', label: 'Workbench' },
   { key: 'Overview', label: 'Overview' },
@@ -359,7 +356,6 @@ export const AICore: React.FC = () => {
         ? <TransparentOperatorPrototype />
         : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} onOpenPath={(path) => navigate(path)} aiBudget={budget.data ? { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd } : null} />)}
 
-      {tab === 'Destinations' && <AIHubScene embedded />}
       {tab === 'Council' && <CouncilPanel />}
 
       {tab === 'Workbench' && <GenerationWorkbench />}

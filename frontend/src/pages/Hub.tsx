@@ -30,7 +30,6 @@ import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
 import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
-import AIHubScene from './AIHubScene';
 
 /**
  * Cards for one hub, split into what this account can open and what it cannot.
@@ -86,7 +85,8 @@ const Hub: React.FC = () => {
   // A URL naming a hub that does not exist is a 404's job, not a blank page's.
   if (!hub) return <Navigate to="/dashboard" replace />;
   // Keep the existing /ai route and its Super Admin guard; only replace its presentation.
-  if (hub.id === 'ai') return <AIHubScene />;
+  // AI Core is the one AI surface. The AI Hub scene is retired (owner, 2026-10-23).
+  if (hub.id === 'ai') return <Navigate to="/ai-core" replace />;
 
   const groupLabel = NAV_GROUPS.find((g) => g.id === hub.group)?.label ?? hub.label;
 

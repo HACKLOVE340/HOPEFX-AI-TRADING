@@ -1,5 +1,8 @@
 # AGENTS.md — HOPEFX AI Trading
 
+> **Owner directives (2026-10-23).** Read `docs/ai/OWNER_DIRECTIVES.md` before any AI or design work. AI Core is the one AI surface, and the AI Hub is retired. Design references are in `docs/ai/research/DESIGN_REFERENCES_2026-10-23.md`. Use them, do not substitute defaults.
+
+
 Agent and AI-assistant guidance for this repository.
 
 ---
