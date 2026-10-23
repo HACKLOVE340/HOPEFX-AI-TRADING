@@ -29,6 +29,7 @@ import { createPortal } from 'react-dom';
 import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
+import { PresenceReferenceCards } from './PresenceReferenceCards';
 import { webglAvailable } from './themeTokens';
 
 // The live full-body figure is loaded on demand, so three.js stays out of the main bundle.
@@ -835,6 +836,8 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             </Suspense>
           </div>
         )}
+        {/* The reference cards, shown on the empty plane only. Open surfaces take the room. */}
+        {!hasSurfaces && <PresenceReferenceCards onCommand={onCommand} />}
         <div
           style={{
             display: 'grid',

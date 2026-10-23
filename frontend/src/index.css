@@ -159,6 +159,12 @@
     --ground-grid:   rgba(233, 234, 236, .04);
     --orb-blue:      rgba(59, 130, 246, .42);
     --orb-indigo:    rgba(99, 102, 241, .30);
+    /* Presence (AI Core hub) is blue-indigo. Trading pages keep the gold accent. */
+    --presence-hue:     #818cf8;
+    --presence-hue-hi:  #c7d2fe;
+    --presence-glass:   rgba(15, 18, 44, .62);
+    --presence-edge:    rgba(129, 140, 248, .30);
+    --presence-glow:    rgba(99, 102, 241, .22);
     --orb-cyan:      rgba(34, 211, 238, .26);
 
     /* The presence's hologram. Its own hue, deliberately unlike every tone in
@@ -338,6 +344,11 @@
     --ground-grid:   rgba(87, 83, 74, .05);
     --orb-blue:      rgba(59, 130, 246, .12);
     --orb-indigo:    rgba(99, 102, 241, .10);
+    --presence-hue:     #4f46e5;
+    --presence-hue-hi:  #3730a3;
+    --presence-glass:   rgba(255, 255, 255, .78);
+    --presence-edge:    rgba(79, 70, 229, .28);
+    --presence-glow:    rgba(99, 102, 241, .12);
     --orb-cyan:      rgba(14, 165, 233, .09);
 
     /* Light theme: the same hologram against a pale ground needs to be darker,

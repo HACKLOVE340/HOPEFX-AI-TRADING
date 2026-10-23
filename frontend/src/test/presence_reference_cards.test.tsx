@@ -1,0 +1,96 @@
+/**
+ * The five reference cards around the presence (AI Hub reference picture).
+ *
+ * Each card either shows a value it measured, or says it is unknown. Clicking
+ * a card sends the same phrase the command bar would, so the surface opens
+ * through the normal path, not a second one.
+ */
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { PresenceReferenceCards } from '../hub/PresenceReferenceCards';
+
+const healthyFeed = { ok: true, status: 200, json: async () => ({ state: 'healthy', is_live: true, age_s: 3, sources_up: 2 }) };
+const riskUnpublished = {
+  ok: true,
+  status: 200,
+  json: async () => ({ available: false, reason: 'No risk snapshot is published yet.' }),
+};
+
+const fetcherWith = (feed: unknown, risk: unknown) =>
+  vi.fn(async (url: string) => (String(url).includes('feed-status') ? feed : risk)) as unknown as typeof fetch;
+
+const mountWith = async (fetcher: typeof fetch, onCommand = vi.fn()) => {
+  await act(async () => {
+    render(<PresenceReferenceCards onCommand={onCommand} fetcher={fetcher} />);
+  });
+  return onCommand;
+};
+
+describe('the five reference cards', () => {
+  it('shows Presence, Model route, Agents, Risk and Market', async () => {
+    await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+    for (const title of ['Presence', 'Model route', 'Agents', 'Risk', 'Market']) {
+      expect(screen.getByText(title, { selector: 'div' })).toBeTruthy();
+    }
+  });
+
+  it.each([
+    ['Open Risk limits and headroom', 'risk'],
+    ['Open What the agents are doing', 'agents'],
+    ['Open Market headlines', 'news'],
+    ['Open Recent model calls', 'model calls'],
+  ])('clicking %s sends the phrase the command bar uses', async (name, phrase) => {
+    const onCommand = await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(onCommand).toHaveBeenCalledWith(phrase);
+  });
+
+  it('the Presence card is a status readout, not a button', async () => {
+    await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+    expect(screen.queryByRole('button', { name: /presence/i })).toBeNull();
+  });
+});
+
+describe('readings are measured or unknown, never invented', () => {
+  it('reports Online only from a fresh, live feed', async () => {
+    await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+    expect(await screen.findByText('Online')).toBeTruthy();
+  });
+
+  it('reports unknown when the feed is unavailable', async () => {
+    const failing = { ok: false, status: 503, json: async () => ({}) };
+    await mountWith(fetcherWith(failing, riskUnpublished));
+    expect(await screen.findByText('unknown')).toBeTruthy();
+    expect(screen.queryByText('Online')).toBeNull();
+  });
+
+  it('shows headroom as unknown and gives the reason the snapshot gave', async () => {
+    await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+    expect(await screen.findByText('Headroom unknown')).toBeTruthy();
+    expect(screen.getByText('No risk snapshot is published yet.', { exact: false })).toBeTruthy();
+  });
+
+  it('marks the model route and agents readings unknown until a source is wired', async () => {
+    await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+    expect(screen.getByText(/Route unknown/)).toBeTruthy();
+    expect(screen.getByText(/Activity unknown/)).toBeTruthy();
+  });
+});
+
+describe('colour and wiring', () => {
+  const source = readFileSync(resolve(__dirname, '../hub/PresenceReferenceCards.tsx'), 'utf8');
+
+  it('uses presence tokens, not literal colours', () => {
+    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(source).toContain('var(--presence-');
+  });
+
+  it('is mounted by the stage only on the empty plane', () => {
+    const stage = readFileSync(resolve(__dirname, '../hub/PresenceStage.tsx'), 'utf8');
+    expect(stage).toMatch(/\{!hasSurfaces && <PresenceReferenceCards onCommand=\{onCommand\} \/>\}/);
+  });
+});
