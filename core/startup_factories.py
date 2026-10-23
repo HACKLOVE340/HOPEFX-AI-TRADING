@@ -3237,6 +3237,9 @@ async def init_reconciler(s: Any) -> Any:
         ws_manager=getattr(s, "ws_manager", None),
         interval_seconds=interval,
     )
+    # Exposed on app state so the awareness watcher can read orphan state without a
+    # second copy of the check. Set before start so an early cycle is visible.
+    setattr(s, "position_reconciler", r)
     await r.start()
     log_activity("Position reconciler started")
     return r

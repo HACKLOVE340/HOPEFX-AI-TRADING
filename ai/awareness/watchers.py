@@ -653,6 +653,36 @@ def _watch_confidence_calibration() -> Observation | None:
     )
 
 
+def _watch_orphaned_orders() -> Observation | None:
+    """Markets: the broker holds a position with no open DB row.
+
+    Reads the reconciler's mismatch state through the read-only accessor. When the
+    reconciler is not running, the check is unavailable, and that is reported as
+    such. It is not reported as clear.
+    """
+    from core.app_state import app_state
+
+    reconciler = getattr(app_state, "position_reconciler", None)
+    if reconciler is None:
+        return Observation(
+            department="markets_execution",
+            trigger="orphaned-order flagging",
+            severity="info",
+            summary="Orphaned-order check unavailable: the position reconciler is not running, so broker positions with no DB row are not being checked.",
+            detail={"available": False},
+        )
+    symbols = reconciler.broker_orphan_symbols()
+    if not symbols:
+        return None
+    return Observation(
+        department="markets_execution",
+        trigger="orphaned-order flagging",
+        severity="warning",
+        summary=f"The broker holds {len(symbols)} position(s) with no open DB row: {', '.join(symbols[:5])}. Manual review required.",
+        detail={"available": True, "symbols": symbols},
+    )
+
+
 def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
@@ -660,6 +690,7 @@ def install_default_watchers() -> None:
     register("risk_compliance", "currency_exposure", _watch_currency_exposure)
     register("research_intelligence", "regime_shift", _watch_regime_shift)
     register("research_intelligence", "confidence calibration", _watch_confidence_calibration)
+    register("markets_execution", "orphaned-order flagging", _watch_orphaned_orders)
     register("platform_engineering", "broken_imports", _watch_broken_imports)
     # Cluster B (§11). Each department declares an awareness trigger, and a
     # department that declares one without registering a watcher notices

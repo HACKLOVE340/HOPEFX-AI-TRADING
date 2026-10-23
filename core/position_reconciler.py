@@ -540,6 +540,13 @@ class PositionReconciler:
             )
         return (entry - current_price) * qty
 
+    def broker_orphan_symbols(self) -> list[str]:
+        """Read-only. Symbols the broker holds with no open DB position in the latest
+        reconciliation cycles. The count is the number of consecutive cycles it has
+        persisted. Reads the mismatch state; does not check the broker or the DB."""
+        prefix = "broker-orphan:"
+        return sorted(k[len(prefix):] for k, n in self._consecutive_mismatches.items() if k.startswith(prefix) and n >= 1)
+
     @property
     def stats(self) -> dict:
         return {
