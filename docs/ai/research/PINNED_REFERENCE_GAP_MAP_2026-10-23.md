@@ -79,3 +79,12 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 - Widget workspace: owner approved the prototype and the `react-grid-layout` dependency. AGENTS.md requires the prototype to be built and reviewed before production UI work.
 - AgentPhone: owner approved setup. Number and monthly cost still needed before any purchase.
 - Colour: owner confirmed presence in blue-indigo and trading pages in gold.
+
+## Widget workspace: flow prototype ready for approval (2026-10-23)
+
+- File: `docs/design/ai-core-widget-workspace-flow-prototype.html`. One standalone HTML file, no dependency, no network, read-only. It is the fallback runtime under the flow-prototype skill.
+- Reference: OpenTerminal (MIT) for the widget grid, command palette and per-widget error isolation. Pattern only; no code is copied yet.
+- Covered states: ready, loading skeleton, empty, offline with retry, save failure with retry or cancel, session expiry, viewer role (save and reset disabled with reason), add with duplicate and five-widget limit, keyboard move and resize, remove with inline confirm, reset with confirm, mobile bottom sheet.
+- Verified: 30 pathway checks run under jsdom in a scratch directory outside the repository (`ALL PASS`). Two bugs were found and fixed while building it: a stale scenario state on dropdown change, and unreachable duplicate and limit states.
+- Not verified: real browser rendering, live-region announcement timing, focus restoration after dialogs, and reduced-motion appearance. Those need a browser pass before approval.
+- Production code is unchanged. Nothing may be built into production until the owner approves this prototype, as AGENTS.md requires.

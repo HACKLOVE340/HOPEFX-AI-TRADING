@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Core widget workspace: flow prototype (throwaway)</title>
+<style>
+  /* Developer review chrome lives in .review. The proposed product UI lives in .product. */
+  :root { --bg:#0c0e13; --panel:#151a24; --line:#2a3142; --text:#e6e9f2; --muted:#9aa3b8; --accent:#8f97bf; --ok:#6fbf8f; --warn:#d9a441; --bad:#d96f6f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  .review { display:grid; grid-template-columns: 300px 1fr; min-height:100vh; }
+  .review aside { border-right:1px solid var(--line); padding:14px; background:#10131b; }
+  .review h1 { font-size:15px; margin:0 0 6px; }
+  .review h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:16px 0 6px; }
+  .review label, .review .lbl { display:block; color:var(--muted); font-size:12px; margin:6px 0 2px; }
+  .review select, .review textarea, .review button { font:inherit; color:var(--text); background:#1b2130; border:1px solid var(--line); border-radius:6px; padding:6px 8px; width:100%; }
+  .review button { cursor:pointer; width:auto; }
+  .review button:focus-visible, .product button:focus-visible, .product [tabindex]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .review .row { display:flex; gap:6px; flex-wrap:wrap; }
+  .pathway { font-size:12px; color:var(--muted); padding:4px 0; border-bottom:1px dashed var(--line); }
+  .pathway.current { color:var(--text); font-weight:600; }
+  .annot { font-size:12px; color:var(--muted); background:#141925; border-left:3px solid var(--accent); padding:8px; margin-top:8px; }
+  .review main { padding:14px 18px; overflow:auto; }
+  .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:4px; background:#2a2f3d; color:var(--muted); margin-left:4px; }
+  .mock { color:var(--warn); }
+
+  /* Product UI under review */
+  .product { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:14px; max-width:100%; }
+  .product[data-vp="desktop"] { width:1100px; }
+  .product[data-vp="tablet"] { width:768px; }
+  .product[data-vp="mobile"] { width:390px; }
+  .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .toolbar .grow { flex:1; }
+  .product button { font:inherit; color:var(--text); background:#1d2433; border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; min-height:36px; }
+  .product button[disabled] { opacity:.5; cursor:not-allowed; }
+  .product button.primary { border-color:var(--accent); }
+  .notice { font-size:13px; padding:8px 10px; border-radius:6px; margin:8px 0; background:#1b2130; }
+  .notice.ok { border-left:3px solid var(--ok); }
+  .notice.warn { border-left:3px solid var(--warn); }
+  .notice.bad { border-left:3px solid var(--bad); }
+  .notice.info { border-left:3px solid var(--accent); }
+  .grid { display:grid; grid-template-columns: repeat(12, 1fr); gap:8px; margin-top:8px; }
+  .widget { border:1px solid var(--line); border-radius:8px; background:#11151f; padding:10px; min-height:110px; display:flex; flex-direction:column; gap:6px; }
+  .widget.focus { outline:2px solid var(--accent); }
+  .widget h3 { font-size:13px; margin:0; display:flex; justify-content:space-between; align-items:center; gap:6px; }
+  .widget .body { color:var(--muted); font-size:12px; }
+  .widget.s3 { grid-column: span 3; } .widget.s4 { grid-column: span 4; } .widget.s6 { grid-column: span 6; } .widget.s12 { grid-column: span 12; }
+  .product[data-vp="tablet"] .widget, .product[data-vp="mobile"] .widget { grid-column: span 12; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .dialog { border:1px solid var(--accent); border-radius:8px; padding:12px; background:#0f1320; margin-top:8px; }
+  .skeleton { height:12px; border-radius:4px; background:linear-gradient(90deg,#1d2433,#2a3142,#1d2433); background-size:200% 100%; animation:shimmer 1.2s linear infinite; margin:6px 0; }
+  @keyframes shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+  .product.reduced-motion .skeleton { animation:none; }
+  @media (prefers-reduced-motion: reduce) { .skeleton { animation:none; } }
+</style>
+</head>
+<body>
+<div class="review">
+  <aside aria-label="Prototype review controls">
+    <h1>Widget workspace: flow prototype</h1>
+    <p class="annot">Throwaway, read-only. Every write, network call and storage change is a deterministic local mock <span class="mock">(MOCK)</span>. Nothing here changes production code or data.</p>
+
+    <h2>Scenario (deterministic)</h2>
+    <label for="sc-state">State</label>
+    <select id="sc-state">
+      <option value="ready">Ready: saved layout loaded</option>
+      <option value="loading">Loading: layout request pending</option>
+      <option value="empty">Empty: no saved layout, default shown</option>
+      <option value="offline">Offline: layout service unreachable</option>
+      <option value="save-error">Save fails: retry or cancel</option>
+      <option value="expired">Session expired mid-edit</option>
+    </select>
+    <label for="sc-role">Role</label>
+    <select id="sc-role">
+      <option value="superadmin">Superadmin: may save and reset</option>
+      <option value="viewer">Viewer: read-only, save disabled</option>
+    </select>
+    <label for="sc-vp">Viewport</label>
+    <select id="sc-vp">
+      <option value="desktop">Desktop 1100px</option>
+      <option value="tablet">Tablet 768px</option>
+      <option value="mobile">Mobile 390px: picker becomes a sheet</option>
+    </select>
+    <div class="row" style="margin-top:8px">
+      <button id="sc-reset" type="button">Restart scenario</button>
+      <button id="sc-reduced" type="button" aria-pressed="false">Reduced motion: off</button>
+    </div>
+
+    <h2>Pathways</h2>
+    <div id="pathways" aria-live="polite"></div>
+
+    <h2>Interaction architecture</h2>
+    <div class="annot" id="arch"></div>
+
+    <h2>Decision</h2>
+    <div class="row">
+      <button id="dec-approve" type="button">Approve</button>
+      <button id="dec-revise" type="button">Revise</button>
+      <button id="dec-reject" type="button">Reject</button>
+    </div>
+    <label for="dec-notes">Notes (kept in this page only)</label>
+    <textarea id="dec-notes" rows="4"></textarea>
+    <div class="annot" id="dec-out" aria-live="polite">No decision recorded.</div>
+  </aside>
+
+  <main>
+    <div class="product" id="product" data-vp="desktop" aria-labelledby="ws-title">
+      <div class="toolbar">
+        <h2 id="ws-title" style="margin:0;font-size:16px">AI Core workspace</h2>
+        <span class="tag">Workspace</span>
+        <span class="grow"></span>
+        <button id="btn-add" type="button" aria-haspopup="dialog">Add widget</button>
+        <button id="btn-save" type="button">Save layout</button>
+        <button id="btn-reset" type="button">Reset to default</button>
+      </div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <div id="content"></div>
+      <div id="sr-live" class="sr" aria-live="assertive"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Deterministic mock catalogue: the read-only AI Core actions a widget can show.
+  var CATALOGUE = [
+    { id: "council", title: "Department council", span: 12, body: "Readings from each department (mock)." },
+    { id: "directory", title: "Department directory", span: 6, body: "Agents and actions per department (mock)." },
+    { id: "risk", title: "Risk status", span: 6, body: "Drawdown and exposure readings (mock)." },
+    { id: "incidents", title: "Recent incidents", span: 4, body: "Last failures from the system log (mock)." },
+    { id: "notify", title: "Notification policy", span: 4, body: "What is sent and to whom (mock)." },
+    { id: "mcp", title: "MCP tools (read-only)", span: 4, body: "Tools a client may list and call (mock)." }
+  ];
+  var DEFAULT_LAYOUT = ["council", "risk", "directory"];
+  var MAX_WIDGETS = 5;
+
+  var S = {
+    state: "ready",
+    role: "superadmin",
+    vp: "desktop",
+    reduced: false,
+    layout: [],          // ids in order
+    saved: [],           // last successfully saved ids (mock)
+    phase: "loading",    // loading | loaded | error
+    picker: false,
+    confirmRemove: null, // id awaiting confirmation
+    confirmReset: false,
+    focusId: null,
+    saveFailed: false,
+    lastNotice: null,
+    expired: false
+  };
+
+  var PATHWAYS = [
+    ["P1", "Open workspace with saved layout", "ready"],
+    ["P2", "Open workspace, no saved layout (default)", "empty"],
+    ["P3", "Layout service unreachable (offline)", "offline"],
+    ["P4", "Layout request pending (loading skeleton)", "loading"],
+    ["P5", "Add widget (picker, duplicate and limit checks)", "ready"],
+    ["P6", "Move and resize with the keyboard", "ready"],
+    ["P7", "Remove widget (inline confirm, cancel or confirm)", "ready"],
+    ["P8", "Save layout succeeds", "ready"],
+    ["P9", "Save fails: retry or cancel", "save-error"],
+    ["P10", "Viewer: save and reset disabled, reason shown", "ready"],
+    ["P11", "Reset to default (confirm)", "ready"],
+    ["P12", "Session expires mid-edit: edits kept, sign-in required", "expired"]
+  ];
+
+  function $(id) { return document.getElementById(id); }
+  function announce(msg) { $("sr-live").textContent = ""; setTimeout(function () { $("sr-live").textContent = msg; }, 10); }
+  function byId(id) { for (var i = 0; i < CATALOGUE.length; i++) if (CATALOGUE[i].id === id) return CATALOGUE[i]; return null; }
+  function dirty() { return JSON.stringify(S.layout) !== JSON.stringify(S.saved); }
+
+  // Mock load: deterministic per state. No timers that a reviewer must race.
+  function load() {
+    S.state = $("sc-state").value; // read the scenario first: render() is not yet called
+    S.lastNotice = null; S.picker = false; S.confirmRemove = null; S.confirmReset = false; S.saveFailed = false; S.expired = false;
+    if (S.state === "loading") { S.phase = "loading"; S.layout = []; S.saved = []; render(); return; }
+    if (S.state === "offline") { S.phase = "error"; S.layout = []; S.saved = []; render(); return; }
+    if (S.state === "empty") { S.phase = "loaded"; S.layout = DEFAULT_LAYOUT.slice(); S.saved = []; render(); return; }
+    S.phase = "loaded";
+    S.layout = DEFAULT_LAYOUT.slice(); S.saved = DEFAULT_LAYOUT.slice();
+    if (S.state === "save-error") S.saveFailed = false;
+    if (S.state === "expired") S.expired = true;
+    render();
+  }
+
+  function addWidget(id) {
+    if (S.layout.indexOf(id) !== -1) { S.lastNotice = { k: "warn", t: "That widget is already on the grid." }; return render(); }
+    if (S.layout.length >= MAX_WIDGETS) { S.lastNotice = { k: "warn", t: "The grid holds at most " + MAX_WIDGETS + " widgets. Remove one first." }; return render(); }
+    S.layout.push(id); S.picker = false; S.focusId = id;
+    S.lastNotice = { k: "info", t: "Added " + byId(id).title + ". Not saved yet." };
+    announce("Added " + byId(id).title);
+    render();
+  }
+
+  function move(id, dir) {
+    var i = S.layout.indexOf(id); if (i < 0) return;
+    var j = dir === "left" || dir === "up" ? i - 1 : i + 1;
+    if (j < 0 || j >= S.layout.length) { S.lastNotice = { k: "info", t: "Already at the edge." }; return render(); }
+    var t = S.layout[j]; S.layout[j] = S.layout[i]; S.layout[i] = t;
+    S.focusId = id; announce(byId(id).title + " moved to position " + (j + 1));
+    render();
+  }
+
+  function resize(id, delta) {
+    var w = byId(id); if (!w) return;
+    var sizes = [3, 4, 6, 12]; if (!w.size) w.size = w.span;
+    var k = sizes.indexOf(w.size); var n = sizes[Math.max(0, Math.min(sizes.length - 1, k + delta))];
+    w.size = n; S.focusId = id; announce(w.title + " is now " + n + " of 12 columns");
+    render();
+  }
+
+  function sizeOf(w) { return w.size || w.span; }
+
+  function save() {
+    if (S.role !== "superadmin") { S.lastNotice = { k: "warn", t: "Only a superadmin can save the layout." }; return render(); }
+    if (S.state === "save-error" && !S.saveFailed) {
+      S.saveFailed = true;
+      S.lastNotice = { k: "bad", t: "Save failed: the layout service returned an error (MOCK). Retry or cancel." };
+      announce("Save failed. Retry or cancel.");
+      return render();
+    }
+    S.saved = S.layout.slice(); S.saveFailed = false;
+    S.lastNotice = { k: "ok", t: "Layout saved (MOCK: stored in this page only)." };
+    announce("Layout saved");
+    render();
+  }
+
+  function reset() {
+    if (S.role !== "superadmin") { S.lastNotice = { k: "warn", t: "Only a superadmin can reset the layout." }; return render(); }
+    S.confirmReset = true; render();
+  }
+  function confirmResetYes() {
+    S.layout = DEFAULT_LAYOUT.slice(); S.confirmReset = false;
+    S.lastNotice = { k: "info", t: "Reset to the default layout. Not saved yet." }; announce("Reset to default"); render();
+  }
+
+  function renderPathways() {
+    var cur = S.state;
+    $("pathways").innerHTML = PATHWAYS.map(function (p) {
+      var on = p[2] === cur ? " current" : "";
+      return '<div class="pathway' + on + '">' + p[0] + " " + p[1] + "</div>";
+    }).join("");
+    var arch = {
+      ready: "Workspace is a page section. Widgets are inline cards, so context stays on screen. Add uses a dialog on desktop and a bottom sheet on mobile, because the picker blocks the grid and needs focus.",
+      mobile: "Below 768px the grid collapses to one column. The picker is a bottom sheet with a drag handle and a close button.",
+      confirm: "Remove and reset use an inline confirm, not a modal, so the user sees what will change. Undo is not offered: the change is not saved until Save layout."
+    };
+    $("arch").innerHTML = "<p>" + arch.ready + "</p><p>" + arch.confirm + "</p>";
+  }
+
+  function render() {
+    S.role = $("sc-role").value; S.vp = $("sc-vp").value; S.state = $("sc-state").value;
+    $("product").setAttribute("data-vp", S.vp);
+    $("product").classList.toggle("reduced-motion", S.reduced);
+    $("btn-save").disabled = S.role !== "superadmin" || S.phase !== "loaded";
+    $("btn-reset").disabled = S.role !== "superadmin" || S.phase !== "loaded";
+    $("btn-add").disabled = S.phase !== "loaded";
+    $("btn-save").title = S.role !== "superadmin" ? "Viewers cannot save. Ask a superadmin." : "";
+    $("btn-reset").title = S.role !== "superadmin" ? "Viewers cannot reset. Ask a superadmin." : "";
+    renderPathways();
+
+    var out = [];
+    var st = $("status");
+    st.innerHTML = "";
+    if (S.expired) {
+      out.push('<div class="notice bad">Your session expired. Your edits are kept on this page (MOCK). Sign in again to save.</div>');
+    }
+    if (S.lastNotice) out.push('<div class="notice ' + S.lastNotice.k + '">' + esc(S.lastNotice.t) + "</div>");
+    if (S.role !== "superadmin") out.push('<div class="notice info">You are a viewer. You can read the layout. Save and reset need a superadmin.</div>');
+    if (S.phase === "loaded" && dirty()) out.push('<div class="notice warn">Unsaved changes. Save layout to keep them.</div>');
+
+    if (S.phase === "loading") {
+      out.push('<div aria-busy="true" aria-label="Loading workspace"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="width:90%"></div><div class="skeleton" style="width:75%"></div></div>');
+    } else if (S.phase === "error") {
+      out.push('<div class="notice bad">The layout service is unreachable (MOCK). <div class="row" style="margin-top:6px"><button id="btn-retry" type="button">Retry</button> <button id="btn-default" type="button">Show default layout</button></div></div>');
+    } else {
+      if (S.layout.length === 0) {
+        out.push('<div class="notice info">No widgets yet. Add one to start.</div>');
+      } else {
+        out.push('<div class="grid" role="list" aria-label="Widgets">');
+        S.layout.forEach(function (id, idx) {
+          var w = byId(id);
+          var foc = S.focusId === id ? " focus" : "";
+          var cls = "s" + sizeOf(w);
+          if (S.vp !== "desktop") cls = "s12";
+          out.push(
+            '<div class="widget ' + cls + foc + '" role="listitem" data-id="' + id + '">' +
+            '<h3><span>' + esc(w.title) + "</span>" +
+            '<span class="sr">position ' + (idx + 1) + " of " + S.layout.length + "</span></h3>" +
+            '<div class="body">' + esc(w.body) + "</div>" +
+            '<div class="row">' +
+              '<button type="button" data-act="left" data-id="' + id + '" aria-label="Move ' + esc(w.title) + ' earlier">Move earlier</button>' +
+              '<button type="button" data-act="right" data-id="' + id + '" aria-label="Move ' + esc(w.title) + ' later">Move later</button>' +
+              '<button type="button" data-act="grow" data-id="' + id + '" aria-label="Make ' + esc(w.title) + ' wider">Wider</button>' +
+              '<button type="button" data-act="shrink" data-id="' + id + '" aria-label="Make ' + esc(w.title) + ' narrower">Narrower</button>' +
+              '<button type="button" data-act="remove" data-id="' + id + '" aria-label="Remove ' + esc(w.title) + '">Remove</button>' +
+            "</div>" +
+            (S.confirmRemove === id
+              ? '<div class="dialog" role="alertdialog" aria-label="Confirm removal"><div>Remove ' + esc(w.title) + "? It is removed from this page only until you save.</div><div class=\"row\" style=\"margin-top:6px\"><button type=\"button\" data-act=\"remove-yes\" data-id=\"" + id + "\">Remove</button><button type=\"button\" data-act=\"remove-no\" data-id=\"" + id + "\">Cancel</button></div></div>"
+              : "") +
+            "</div>"
+          );
+        });
+        out.push("</div>");
+      }
+    }
+    if (S.saveFailed) out.push('<div class="notice bad">Save did not complete. <div class="row" style="margin-top:6px"><button id="btn-retry-save" type="button">Retry save</button> <button id="btn-cancel-save" type="button">Cancel</button></div></div>');
+    if (S.confirmReset) out.push('<div class="dialog" role="alertdialog" aria-label="Confirm reset"><div>Reset to the default layout? Unsaved changes are lost.</div><div class="row" style="margin-top:6px"><button id="btn-reset-yes" type="button">Reset</button><button id="btn-reset-no" type="button">Cancel</button></div></div>');
+    if (S.picker) out.push(pickerHtml());
+    $("content").innerHTML = out.join("");
+    bindDynamic();
+    if (S.focusId) { var el = document.querySelector('[data-id="' + S.focusId + '"]'); if (el) el.classList.add("focus"); }
+  }
+
+  function pickerHtml() {
+    var list = CATALOGUE.map(function (w) {
+      var present = S.layout.indexOf(w.id) !== -1;
+      var note = present ? ' <span class="body">(already on the grid)</span>' : "";
+      return '<div class="row" style="margin:4px 0"><button type="button" data-act="pick" data-id="' + w.id + '" aria-disabled="' + present + '">' + esc(w.title) + "</button>" + note + ' <span class="body">' + esc(w.body) + "</span></div>";
+    }).join("");
+    var label = S.vp === "mobile" ? "Add widget (bottom sheet)" : "Add widget (dialog)";
+    return '<div class="dialog" role="dialog" aria-modal="false" aria-label="' + label + '" id="picker"><div class="row" style="justify-content:space-between"><strong>' + label + '</strong><button type="button" id="picker-close">Close</button></div>' + list + "</div>";
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  function bindDynamic() {
+    var q = function (sel, fn) { var el = document.querySelector(sel); if (el) el.onclick = fn; };
+    document.querySelectorAll("[data-act]").forEach(function (b) {
+      b.onclick = function () {
+        var act = b.getAttribute("data-act"), id = b.getAttribute("data-id");
+        if (act === "left") move(id, "left");
+        else if (act === "right") move(id, "right");
+        else if (act === "grow") resize(id, 1);
+        else if (act === "shrink") resize(id, -1);
+        else if (act === "remove") { S.confirmRemove = id; render(); }
+        else if (act === "remove-yes") { S.layout = S.layout.filter(function (x) { return x !== id; }); S.confirmRemove = null; S.lastNotice = { k: "info", t: "Removed. Not saved yet." }; announce("Widget removed"); render(); }
+        else if (act === "remove-no") { S.confirmRemove = null; render(); }
+        else if (act === "pick") addWidget(id);
+      };
+    });
+    q("#btn-retry", function () { S.state = "ready"; $("sc-state").value = "ready"; load(); });
+    q("#btn-default", function () { S.phase = "loaded"; S.layout = DEFAULT_LAYOUT.slice(); S.saved = []; S.lastNotice = { k: "warn", t: "Showing the default layout (not saved)." }; render(); });
+    q("#btn-retry-save", function () { S.saveFailed = false; S.state = "ready"; $("sc-state").value = "ready"; save(); });
+    q("#btn-cancel-save", function () { S.saveFailed = false; S.lastNotice = { k: "info", t: "Save cancelled. Your edits are still here." }; render(); });
+    q("#btn-reset-yes", confirmResetYes);
+    q("#btn-reset-no", function () { S.confirmReset = false; render(); });
+    q("#picker-close", function () { S.picker = false; render(); });
+  }
+
+  $("btn-add").onclick = function () { S.picker = true; render(); var p = $("picker"); if (p) { var h = p.querySelector("button"); if (h) h.focus(); } };
+  $("btn-save").onclick = save;
+  $("btn-reset").onclick = reset;
+  $("sc-state").onchange = function () { load(); };
+  $("sc-role").onchange = function () { render(); };
+  $("sc-vp").onchange = function () { render(); };
+  $("sc-reset").onclick = function () { S.state = "ready"; $("sc-state").value = "ready"; load(); };
+  $("sc-reduced").onclick = function () { S.reduced = !S.reduced; this.setAttribute("aria-pressed", String(S.reduced)); this.textContent = "Reduced motion: " + (S.reduced ? "on" : "off"); render(); };
+
+  var decision = null;
+  function decide(which) { decision = which; $("dec-out").textContent = "Recorded in this page only: " + which.toUpperCase() + ". Notes: " + ($("dec-notes").value || "(none)") + ". Production code is unchanged."; }
+  $("dec-approve").onclick = function () { decide("approve"); };
+  $("dec-revise").onclick = function () { decide("revise"); };
+  $("dec-reject").onclick = function () { decide("reject"); };
+
+  // Keyboard: the widget arrow keys move the focused card, so no gesture is needed.
+  document.addEventListener("keydown", function (e) {
+    if (!e.target || !e.target.closest) return;
+    var card = e.target.closest(".widget[data-id]");
+    if (!card || e.target.tagName === "BUTTON") return;
+    var id = card.getAttribute("data-id");
+    if (e.key === "ArrowLeft") { e.preventDefault(); move(id, "left"); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); move(id, "right"); }
+    else if (e.key === "Escape") { S.picker = false; S.confirmRemove = null; S.confirmReset = false; render(); }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>
