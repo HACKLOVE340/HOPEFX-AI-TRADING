@@ -29,6 +29,7 @@ see more than an operator can.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -79,6 +80,14 @@ _OPEN: dict[tuple[str, str], str] = {}
 #: recorded in memory and nothing is queued, which is correct for a dev box.
 _PROPOSAL_SINK: Callable[[dict[str, Any]], Any] | None = None
 
+# Process counters are measurements, not health claims.  They are read by the
+# telemetry layer and are also persisted in the runtime snapshot store.
+_RUN_COUNT = 0
+_FAILED_CHECKS = 0
+_LAST_RUN_AT: str | None = None
+_LAST_RUN_DURATION_MS: float | None = None
+_LAST_FIRED_COUNT = 0
+
 
 def set_proposal_sink(sink: Callable[[dict[str, Any]], Any] | None) -> None:
     global _PROPOSAL_SINK
@@ -98,6 +107,18 @@ def registered() -> list[tuple[str, str]]:
     return [(department, name) for department, checks in _WATCHERS.items() for name in checks]
 
 
+def stats() -> dict[str, Any]:
+    """Return observed watcher activity without turning no-run into zero health."""
+    return {
+        "run_count": _RUN_COUNT,
+        "failed_checks": _FAILED_CHECKS,
+        "last_run_at": _LAST_RUN_AT,
+        "last_run_duration_ms": _LAST_RUN_DURATION_MS,
+        "last_fired_count": _LAST_FIRED_COUNT,
+        "registered": len(registered()),
+    }
+
+
 def run_all() -> list[Observation]:
     """Run every watcher once. Returns what fired this pass.
 
@@ -105,6 +126,8 @@ def run_all() -> list[Observation]:
     must not blind the whole platform, and a watcher that has silently stopped
     watching is exactly the dead control this repository keeps finding.
     """
+    global _RUN_COUNT, _FAILED_CHECKS, _LAST_RUN_AT, _LAST_RUN_DURATION_MS, _LAST_FIRED_COUNT
+    started = time.perf_counter()
     fired: list[Observation] = []
     seen_this_pass: set[tuple[str, str]] = set()
 
@@ -113,6 +136,7 @@ def run_all() -> list[Observation]:
             try:
                 observation = check()
             except Exception:
+                _FAILED_CHECKS += 1
                 logger.exception(
                     "ai.awareness: watcher %s/%s failed — this department is not watching for it right now",
                     department,
@@ -130,6 +154,10 @@ def run_all() -> list[Observation]:
     for key in [k for k in _OPEN if k not in seen_this_pass]:
         _OPEN.pop(key, None)
 
+    _RUN_COUNT += 1
+    _LAST_RUN_AT = datetime.now(UTC).isoformat()
+    _LAST_RUN_DURATION_MS = round((time.perf_counter() - started) * 1000.0, 3)
+    _LAST_FIRED_COUNT = len(fired)
     return fired
 
 
@@ -635,6 +663,7 @@ __all__ = [
     "install_default_watchers",
     "register",
     "registered",
+    "stats",
     "reset_for_testing",
     "run_all",
     "set_proposal_sink",

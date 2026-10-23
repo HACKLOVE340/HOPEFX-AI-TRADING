@@ -31,7 +31,8 @@ from ai.telemetry.reading import Reading, absent, measured
 logger = logging.getLogger(__name__)
 
 _NO_PSUTIL = "psutil is not installed, so this host metric cannot be read at all"
-_NO_NVML = "no GPU library is installed (pynvml), so GPUs cannot be detected — this is not the same as having none"
+_NO_NVML = "pynvml is not installed, so GPUs cannot be detected — this is not the same as having none"
+_NVML_FAILURE_REASON = _NO_NVML
 
 
 def _psutil() -> Any | None:
@@ -44,14 +45,21 @@ def _psutil() -> Any | None:
 
 
 def _nvml() -> Any | None:
+    global _NVML_FAILURE_REASON
     try:
         import pynvml
 
         pynvml.nvmlInit()
+        _NVML_FAILURE_REASON = ""
         return pynvml
-    except Exception:
-        # ImportError, or a driver that is present and refuses to initialise.
-        # Both mean the same thing to a caller: it cannot look.
+    except ImportError:
+        _NVML_FAILURE_REASON = _NO_NVML
+        return None
+    except Exception as exc:
+        _NVML_FAILURE_REASON = (
+            "pynvml is installed, but the NVML shared library/driver is unavailable: "
+            f"{type(exc).__name__}: {exc}"
+        )
         return None
 
 
@@ -82,7 +90,7 @@ def gpu() -> dict[str, Any]:
     """GPU state, with `detectable` separating "cannot look" from "none found"."""
     lib = _nvml()
     if lib is None:
-        return {"detectable": False, "devices": [], "reason": _NO_NVML}
+        return {"detectable": False, "devices": [], "reason": _NVML_FAILURE_REASON}
     try:
         count = int(lib.nvmlDeviceGetCount())
     except Exception as exc:

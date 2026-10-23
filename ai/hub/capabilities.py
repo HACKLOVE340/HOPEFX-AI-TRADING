@@ -192,7 +192,14 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "ai.departments",
         "Four of twelve agents exist as departments.",
     ),
-    _c("arch.layer_d.environment", "4", "D", "Environment layer — the dynamic workspace"),
+    _c(
+        "arch.layer_d.environment",
+        "4",
+        "D",
+        "Environment layer — the dynamic workspace",
+        "live",
+        "frontend/src/pages/AICore.tsx:AICore",
+    ),
     _c(
         "arch.app_is_visible_to_the_ai",
         "4",
@@ -202,6 +209,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "ai.hub.app_surface:describe_app",
         "2,234 capabilities across 88 areas, walked with iter_api_routes. A hand-kept "
         "list would be wrong within a day and wrong in the direction nobody notices.",
+        "api/ai_core.py:ai_core_app_surface",
     ),
     _c(
         "arch.discovery_is_not_capability",
@@ -212,6 +220,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "ai.hub.app_surface:AppSurface",
         "All 968 writes are visible and unreachable; the bus carries 17 tools, none of "
         "them an HTTP route. Merging the two counts is how a map becomes a menu.",
+        "api/ai_core.py:ai_core_mcp",
     ),
     _c(
         "arch.platform_context_reaches_the_planner",
@@ -222,6 +231,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "ai.agent.loop:_platform_context",
         "LoopContext.platform_context, bounded to 12 rows and kept a separate field "
         "from `permitted` so a planner that confuses them is refused.",
+        "ai.agent.loop:run_loop",
     ),
     # §5 — AI Core and personality
     _c(

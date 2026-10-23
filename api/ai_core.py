@@ -677,14 +677,20 @@ async def ai_core_telemetry(_: TokenPayload = Depends(_hub_operator)) -> dict[st
     never inferred from end-to-end latency.
     """
     from ai import telemetry
+    from ai.awareness import watchers
+    from ai.telemetry import durable
+    from ai.tools.bus import get_default_bus
 
-    # No tool bus and no watcher count are passed, and both come back as
-    # UNMEASURED with a reason rather than as zero. That is deliberate, not an
-    # oversight: `build_tool_bus()` constructs a fresh bus per caller, so there
-    # is no process-wide audit trail to count, and reporting a brand-new bus's
-    # empty audit as "0 denials" would be this section's own defect — a
-    # reassuring number produced by never having looked.
-    return telemetry.snapshot(runner=_job_runner())
+    watcher_stats = watchers.stats()
+    snapshot = telemetry.snapshot(
+        runner=_job_runner(),
+        tool_bus=get_default_bus(),
+        watcher_runs=watcher_stats["run_count"],
+    )
+    snapshot["watchers"] = watcher_stats
+    durable.append_snapshot(snapshot, source="ai_core_telemetry_endpoint")
+    snapshot["durability"] = durable.health()
+    return snapshot
 
 
 @router.get("/review-status")
@@ -726,11 +732,21 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
     tool invocation path.
     """
     from ai import telemetry
+    from ai.awareness import watchers
     from ai.hub import capabilities as capability_hub
+    from ai.telemetry import durable
+    from ai.tools.bus import get_default_bus
 
     retrieved_at = time.time()
     try:
-        telemetry_snapshot = telemetry.snapshot(runner=_job_runner())
+        watcher_stats = watchers.stats()
+        telemetry_snapshot = telemetry.snapshot(
+            runner=_job_runner(),
+            tool_bus=get_default_bus(),
+            watcher_runs=watcher_stats["run_count"],
+        )
+        telemetry_snapshot["watchers"] = watcher_stats
+        durable.append_snapshot(telemetry_snapshot, source="defensive_intelligence_endpoint")
     except Exception as exc:  # reporting must not take the page down
         logger.warning("ai_core: defensive telemetry unavailable (%s)", exc)
         telemetry_snapshot = {"unmeasured": {"telemetry": "snapshot_unavailable"}}
@@ -844,7 +860,7 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
         "proof": {
             "automated": ["capability_registry", "readiness_vectors", "telemetry_snapshot"],
             "static": ["admin_viewer_gate", "read_only_router"],
-            "runtime": [],
+            "runtime": ["durable_telemetry_store", "watcher_run_counter", "shared_tool_bus_audit"],
             "unverified": [
                 "detector usefulness in production traffic",
                 "live drift and calibration without owner measurements",

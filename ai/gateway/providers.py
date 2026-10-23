@@ -41,6 +41,17 @@ CREDENTIAL_ENV: Final[dict[str, tuple[str, ...]]] = {
 
 def is_credentialed(provider: str) -> bool:
     """True when at least one of `provider`'s credential vars is set and non-empty."""
+    if provider == "ollama":
+        # Ollama is a local provider. Its default loopback endpoint needs no
+        # credential or OLLAMA_BASE_URL entry; readiness is the real evidence
+        # that the provider can answer.
+        try:
+            from ai.local_model import get_local_model_runtime
+
+            if get_local_model_runtime().is_ready():
+                return True
+        except Exception:
+            pass
     return any(os.getenv(name, "").strip() for name in CREDENTIAL_ENV.get(provider, ()))
 
 

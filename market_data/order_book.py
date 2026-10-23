@@ -608,6 +608,12 @@ class FinnhubTradeFeed:
                 "Cumulative delta will be sourced from Polygon trade events only."
             )
             return
+        if os.getenv("FINNHUB_TRADE_TAPE_ENABLED", "false").lower() not in {"1", "true", "yes", "on"}:
+            logger.info(
+                "Finnhub trade tape disabled — the primary NuclearStreamer owns "
+                "the Finnhub gold connection to avoid free-tier connection limits."
+            )
+            return
         self._running = True
         self._task = asyncio.create_task(self._run_with_backoff(), name="l2_finnhub_tape")
         logger.info("FinnhubTradeFeed starting (trade tape → cumulative delta)")

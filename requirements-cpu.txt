@@ -22,3 +22,4 @@
 # identical CPU wheel. GPU hosts: skip this; use the CUDA note in
 # requirements.txt instead.
 torch>=2.1.0
+nvidia-ml-py>=12.535.108

@@ -73,7 +73,13 @@ async def nuclear_price_bridge(state: Any) -> None:
                 except Exception as _exc:
                     logger.debug("update_market_price error: %s", _exc)
 
-    streamer = NuclearStreamer(symbol=symbol)
+    # init_price_engine creates the canonical streamer before this bridge is
+    # started. Reuse it rather than opening a second Finnhub/Twelve Data
+    # connection, which quickly exhausts free-tier connection/rate limits.
+    streamer = getattr(state, "nuclear_streamer", None)
+    owns_streamer = streamer is None
+    if streamer is None:
+        streamer = NuclearStreamer(symbol=symbol)
     streamer.subscribe(_BrokerPriceBridge())
 
     logger.info(
@@ -85,6 +91,11 @@ async def nuclear_price_bridge(state: Any) -> None:
     )
 
     try:
+        if not owns_streamer:
+            # Keep the bridge task alive until application shutdown while the
+            # canonical streamer continues to own provider connections.
+            await asyncio.Event().wait()
+            return
         await streamer.run()
     except asyncio.CancelledError:
         await streamer.stop()

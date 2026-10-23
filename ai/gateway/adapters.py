@@ -884,6 +884,27 @@ class OllamaAdapter(_HttpAdapter):
     @staticmethod
     def _body(model: str, prompt: str, *, stream: bool, images: tuple[Any, ...]) -> dict[str, Any]:
         body: dict[str, Any] = {"model": model, "prompt": prompt, "stream": stream}
+        # CPU-only Ollama can generate only a few tokens per second in this
+        # sandbox. Without an explicit ceiling, Ollama's default completion
+        # length can outlive the chat route's 90-second deadline and the UI
+        # receives a partial stream. Keep the limit configurable so a
+        # GPU-backed deployment can raise it without changing code.
+        options: dict[str, int] = {}
+        for env_name, option_name in (("OLLAMA_NUM_PREDICT", "num_predict"), ("OLLAMA_NUM_CTX", "num_ctx")):
+            raw = os.getenv(env_name, "").strip()
+            if raw:
+                try:
+                    value = int(raw)
+                except ValueError:
+                    logger.warning("ai.gateway.adapters: ignoring invalid %s=%r", env_name, raw)
+                else:
+                    if value > 0:
+                        options[option_name] = value
+        if options:
+            body["options"] = options
+        keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "").strip()
+        if keep_alive:
+            body["keep_alive"] = keep_alive
         if images:
             # Ollama takes raw base64 strings, no data-URL prefix and no media
             # type: the server sniffs the format itself.

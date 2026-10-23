@@ -888,6 +888,51 @@ async def init_ai_awareness(s: Any) -> Any:
     return task
 
 
+async def init_durable_ai_telemetry(s: Any) -> Any:
+    """Persist real AI runtime measurements so they survive restarts."""
+    from ai import telemetry
+    from ai.awareness import watchers
+    from ai.telemetry import durable
+    from ai.tools.bus import get_default_bus
+    from api.admin import log_activity
+
+    interval_s = max(15.0, float(os.getenv("AI_TELEMETRY_INTERVAL_S", "60") or 60.0))
+
+    def _capture() -> bool:
+        try:
+            runner = None
+            try:
+                from ai.jobs.runner import get_runner
+
+                runner = get_runner()
+            except Exception:
+                pass
+            watcher_stats = watchers.stats()
+            snapshot = telemetry.snapshot(
+                runner=runner,
+                tool_bus=get_default_bus(),
+                watcher_runs=watcher_stats["run_count"],
+            )
+            snapshot["watchers"] = watcher_stats
+            return durable.append_snapshot(snapshot, source="background_sampler")
+        except Exception:
+            logger.exception("durable AI telemetry capture failed; sampler continues")
+            return False
+
+    _capture()
+
+    async def _loop() -> None:
+        while True:
+            await asyncio.sleep(interval_s)
+            await asyncio.to_thread(_capture)
+
+    task = asyncio.create_task(_loop(), name="durable-ai-telemetry")
+    s.background_tasks.append(task)
+    s.ai_telemetry_sampler = task
+    log_activity(f"Durable AI telemetry sampler started — every {interval_s:.0f}s")
+    return task
+
+
 class _RiskNoticeWiring:
     """What `init_ai_risk_notices` installed, so it can be taken down again."""
 
@@ -1342,11 +1387,13 @@ async def init_ai_departments(s: Any) -> Any:
     being the explicit human approval the registry also demands.
     """
     from ai.departments import build_tool_bus, implemented_actions
+    from ai.tools.bus import set_default_bus
     from api.admin import log_activity
 
     live_mode = (os.getenv("LIVE_TRADING_ENABLED", "") or "").strip().lower() in {"1", "true", "yes", "on"}
     bus = build_tool_bus(live_mode=live_mode)
     s.ai_tool_bus = bus
+    set_default_bus(bus)
 
     log_activity(
         f"AI departments ready — {len(implemented_actions())} actions registered on the tool bus, "
@@ -3948,6 +3995,12 @@ def build_component_registry(app, feature_flags):
             F.init_telemetry,
             required=False,
             deps=["config"],
+        )
+        .register(
+            "durable_ai_telemetry",
+            F.init_durable_ai_telemetry,
+            required=False,
+            deps=["config", "telemetry"],
         )
         .register(
             "dynamic_strategy_registry",

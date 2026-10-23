@@ -40,6 +40,18 @@ from core.ai_tool_permissions import ApprovalInvocationContext, ApprovalRef, Too
 logger = logging.getLogger(__name__)
 
 _AUDIT_LIMIT = 500
+_DEFAULT_BUS: "ToolBus | None" = None
+
+
+def set_default_bus(bus: "ToolBus | None") -> None:
+    """Register the application bus used by read-only telemetry surfaces."""
+    global _DEFAULT_BUS
+    _DEFAULT_BUS = bus
+
+
+def get_default_bus() -> "ToolBus | None":
+    """Return the live application bus, never a newly-created empty bus."""
+    return _DEFAULT_BUS
 
 
 class ToolDenied(PermissionError):
@@ -375,4 +387,4 @@ class ToolBus:
         return risk in {"paper_trading", "live_trading", "irreversible"}
 
 
-__all__ = ["ToolBus", "ToolDenied", "ToolResult"]
+__all__ = ["ToolBus", "ToolDenied", "ToolResult", "get_default_bus", "set_default_bus"]

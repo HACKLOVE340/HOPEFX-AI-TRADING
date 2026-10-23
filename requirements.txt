@@ -232,6 +232,7 @@ simplefix>=1.0.1
 
 # ── System / process monitoring ───────────────────────────────────────────────
 psutil>=5.9.0
+nvidia-ml-py>=12.535.108
 
 # ── Antivirus / malware detection (security/antivirus.py) ─────────────────────
 # yara-python: YARA rule engine for pattern-based malware detection.
