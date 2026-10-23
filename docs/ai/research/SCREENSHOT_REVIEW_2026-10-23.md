@@ -27,7 +27,7 @@
 | What it shows | Finding | Status |
 |---|---|---|
 | One reasoning call took 55,853 ms on `ollama`, `llama3.2:1b`. | Model latency, not a UI fault. | **Reported.** A latency budget or a faster model is a decision for the owner. |
-| `tool_bus` rows repeat the same digests at 07:17:32 and 07:32:32. | Three tool calls, every 15 minutes, with the same digests. This looks like a scheduled sweep. Not verified as a fault. | **Open.** Needs the sweep's schedule checked before it is called a duplicate. |
+| `tool_bus` rows repeat the same digests at 07:17:32 and 07:32:32. | Verified in code: `core/startup_factories.py` `init_ai_agent_sweep` runs `run_orchestrated_health_sweep` every `AI_AGENT_SWEEP_INTERVAL_S` seconds, default 900 (15 minutes), over `system_ops` by default. Identical digests mean the checked state did not change between runs. It is the scheduled sweep recording each run, not a duplicate write. | **Explained.** Not a fault. Whether each run should be written at all is a product choice for the owner. |
 | The table is readable and the retention note is accurate. | None. | No change. |
 
 ## Follow-up: the council reading (owner's paste, same day)
