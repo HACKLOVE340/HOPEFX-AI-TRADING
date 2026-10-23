@@ -18,7 +18,14 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { loadPresenceSources, type PresenceSourceData } from './presenceSources';
+import {
+  loadAgentReading,
+  loadModelRoute,
+  loadPresenceSources,
+  type AgentReading,
+  type ModelRouteReading,
+  type PresenceSourceData,
+} from './presenceSources';
 
 export interface PresenceReferenceCardsProps {
   /** Sends the same phrase the command bar would. Surfaces open through the usual path. */
@@ -91,16 +98,35 @@ const UNKNOWN = 'unknown';
 
 export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ onCommand, fetcher }) => {
   const [sources, setSources] = useState<PresenceSourceData | null>(null);
+  const [route, setRoute] = useState<ModelRouteReading | null | undefined>(undefined);
+  const [agents, setAgents] = useState<AgentReading | null | undefined>(undefined);
 
   useEffect(() => {
     let live = true;
-    loadPresenceSources(fetcher ?? fetch).then((data) => {
+    const f = fetcher ?? fetch;
+    loadPresenceSources(f).then((data) => {
       if (live) setSources(data);
+    });
+    loadModelRoute(f).then((data) => {
+      if (live) setRoute(data);
+    });
+    loadAgentReading(f).then((data) => {
+      if (live) setAgents(data);
     });
     return () => {
       live = false;
     };
   }, [fetcher]);
+
+  // undefined = still reading; null = not measured (shown as unknown).
+  const routeText =
+    route === undefined ? 'Reading…'
+      : route === null ? `Route ${UNKNOWN}: no model status`
+        : `${route.configured} of ${route.providers} providers set · ${route.models} models`;
+  const agentsText =
+    agents === undefined ? 'Reading…'
+      : agents === null ? `Activity ${UNKNOWN}: no department status`
+        : `${agents.implemented} of ${agents.declared} actions wired`;
 
   const feedOnline = sources !== null && !sources.feedStale;
   const feedText = sources === null ? 'Reading…' : feedOnline ? 'Online' : UNKNOWN;
@@ -147,7 +173,7 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
       >
         <div style={heading}>Model route</div>
         <div style={sub}>Orchestrate intelligence</div>
-        <div style={readout}>Route {UNKNOWN}: no live route feed</div>
+        <div style={readout}>{routeText}</div>
         <ul style={list}>
           <li>Fast</li>
           <li>Balanced</li>
@@ -164,7 +190,7 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
       >
         <div style={heading}>Agents</div>
         <div style={sub}>Deploy &amp; coordinate</div>
-        <div style={readout}>Activity {UNKNOWN}: not counted here</div>
+        <div style={readout}>{agentsText}</div>
         <ul style={list}>
           <li>Specialized</li>
           <li>Collaborative</li>

@@ -74,10 +74,35 @@ describe('readings are measured or unknown, never invented', () => {
     expect(screen.getByText('No risk snapshot is published yet.', { exact: false })).toBeTruthy();
   });
 
-  it('marks the model route and agents readings unknown until a source is wired', async () => {
-    await mountWith(fetcherWith(healthyFeed, riskUnpublished));
-    expect(screen.getByText(/Route unknown/)).toBeTruthy();
-    expect(screen.getByText(/Activity unknown/)).toBeTruthy();
+  it('shows model route and agents from the real status endpoints', async () => {
+    const models = { ok: true, status: 200, json: async () => ({ providers: [
+      { name: 'a', configured: true, models: ['m1', 'm2'] },
+      { name: 'b', configured: false, models: ['m3'] },
+    ] }) };
+    const dept = { ok: true, status: 200, json: async () => ({ actions_declared: 20, actions_implemented: 17 }) };
+    const f = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes('feed-status')) return healthyFeed;
+      if (u.includes('/api/ai-core/models')) return models;
+      if (u.includes('/api/ai-core/departments')) return dept;
+      return riskUnpublished;
+    }) as unknown as typeof fetch;
+    await mountWith(f);
+    expect(await screen.findByText('1 of 2 providers set · 3 models')).toBeTruthy();
+    expect(await screen.findByText('17 of 20 actions wired')).toBeTruthy();
+  });
+
+  it('says unknown when the model and department endpoints fail', async () => {
+    const failing = { ok: false, status: 500, json: async () => ({}) };
+    const f = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes('feed-status')) return healthyFeed;
+      if (u.includes('/api/ai-core/')) return failing;
+      return riskUnpublished;
+    }) as unknown as typeof fetch;
+    await mountWith(f);
+    expect(await screen.findByText(/Route unknown/)).toBeTruthy();
+    expect(await screen.findByText(/Activity unknown/)).toBeTruthy();
   });
 });
 

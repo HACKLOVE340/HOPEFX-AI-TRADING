@@ -59,3 +59,49 @@ export async function loadPresenceSources(fetcher: typeof fetch = fetch): Promis
   }
   return result;
 }
+
+/** Model route: how many vendors are configured, and how many models they serve. Null when not measured. */
+export interface ModelRouteReading {
+  configured: number;
+  providers: number;
+  models: number;
+}
+
+export async function loadModelRoute(fetcher: typeof fetch = fetch): Promise<ModelRouteReading | null> {
+  try {
+    const res = await fetcher('/api/ai-core/models', { credentials: 'include' });
+    if (!res.ok) return null;
+    const body = await res.json();
+    const rows = body?.providers;
+    if (!Array.isArray(rows)) return null;
+    const configured = rows.filter((row: { configured?: unknown }) => row?.configured === true).length;
+    const models = rows.reduce(
+      (sum: number, row: { models?: unknown }) => sum + (Array.isArray(row?.models) ? row.models.length : 0),
+      0,
+    );
+    return { configured, providers: rows.length, models };
+  } catch {
+    return null;
+  }
+}
+
+/** Agents: how many declared department actions have a handler wired. Null when not measured. */
+export interface AgentReading {
+  implemented: number;
+  declared: number;
+}
+
+export async function loadAgentReading(fetcher: typeof fetch = fetch): Promise<AgentReading | null> {
+  try {
+    const res = await fetcher('/api/ai-core/departments', { credentials: 'include' });
+    if (!res.ok) return null;
+    const body = await res.json();
+    const declared = body?.actions_declared;
+    const implemented = body?.actions_implemented;
+    if (typeof declared !== 'number' || typeof implemented !== 'number') return null;
+    if (!Number.isInteger(declared) || !Number.isInteger(implemented) || declared <= 0) return null;
+    return { implemented, declared };
+  } catch {
+    return null;
+  }
+}
