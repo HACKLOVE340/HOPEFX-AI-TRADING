@@ -4,6 +4,9 @@ export interface PresenceSourceData {
   feedReason: string;
   riskHeadroom: number | null;
   riskReason: string;
+  /** HTTP status of the feed and risk responses, or null when no response arrived. Lets the cards tell expired and denied sessions apart. */
+  feedHttpStatus: number | null;
+  riskHttpStatus: number | null;
 }
 
 const unavailable = (reason: string): PresenceSourceData => ({
@@ -12,6 +15,8 @@ const unavailable = (reason: string): PresenceSourceData => ({
   feedReason: reason,
   riskHeadroom: null,
   riskReason: reason,
+  feedHttpStatus: null,
+  riskHttpStatus: null,
 });
 
 /** Reads only user-authenticated status endpoints; any absent or invalid datum stays unknown. */
@@ -21,6 +26,8 @@ export async function loadPresenceSources(fetcher: typeof fetch = fetch): Promis
     fetcher('/api/trading/risk', { credentials: 'include' }),
   ]);
   const result = unavailable('Presence source unavailable.');
+  if (feedResult.status === 'fulfilled') result.feedHttpStatus = feedResult.value.status;
+  if (riskResult.status === 'fulfilled') result.riskHttpStatus = riskResult.value.status;
   if (feedResult.status !== 'fulfilled' || !feedResult.value.ok) {
     result.feedReason = feedResult.status === 'fulfilled'
       ? `Feed status unavailable (HTTP ${feedResult.value.status}).`

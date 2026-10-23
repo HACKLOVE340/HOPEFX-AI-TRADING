@@ -42,15 +42,22 @@ The production layer is `frontend/src/hub/PresenceReferenceCards.tsx` and its st
 
 ## Built so far, and what is still open against the approved prototype
 
-Built in production (`frontend/src/hub/PresenceReferenceCards.tsx`):
+Built in production (`frontend/src/hub/PresenceReferenceCards.tsx`, `PresenceStage.tsx`, `LivePresence3D.tsx`):
 - Zoom out, reset and zoom in, from 80% to 140% in 10% steps. Zoom scales the card layer only. The figure keeps its size.
 - The five cards and their live readings, unchanged.
+- **Modal surface with focus return.** A card opens a `role="dialog"` surface. Focus moves into it, Tab is kept inside it, Escape or Close dismisses it, and focus returns to the card that opened it. "Open full view" sends the same phrase the command bar would, so the full surface still opens through the existing command path. This changes the earlier behaviour, where a click sent the phrase directly. The owner approved the prototype's modal, so the change follows that approval. Presence stays a readout with no surface of its own, as its existing test requires.
+- **Figure turns toward the open card.** The card layer reports a gaze target (`onTurn`), the stage holds it, and `LivePresence3D` uses it in place of the pointer. The head turns only in the idle and listening states, because the existing pose logic gates gaze on those states. The turn is about 17 degrees at most. The direction is not yet confirmed on a live build.
+- **State variants, from real data only:**
+  - Loading: "Reading…".
+  - Empty / first use: no provider configured.
+  - Expired: a 401 from the feed or risk endpoint.
+  - Denied (read-only): a 403 from the feed or risk endpoint.
+  - Offline: the browser reports it is offline.
+  - Unknown: each reading that could not be measured, with its reason.
 
-Not yet built, and recorded so the gap is visible:
-1. **Enlarge layout.** The prototype hid the review panel. Production has no review panel, so this is not applicable yet.
-2. **The modal surface with focus return.** Production opens a card through the existing command path (`onCommand`), as the code's own comment says, rather than a second modal. This differs from the approved prototype. Either the owner approves the command path as the production container, or a modal is built. It is an open decision.
-3. **The figure turning toward the open card.** Not built. It needs a hook from the card state into the figure's head rotation in `LivePresence3D.tsx`.
-4. **The seven state variants** in the prototype (loading, empty, provider down, offline, denied, expired) are mapped to existing readings. Only "unknown" and "reading" are wired today. The others are not.
-5. **Browser verification.** Not run. This sandbox has no browser. The tests cover behaviour, not the look.
+Not built, and recorded so the gap is visible:
+1. **Enlarge layout.** The prototype hid its review panel. Production has no review panel, so this is not applicable.
+2. **Provider down.** The model-status endpoint does not report per-provider health, so this state cannot be measured. It is not shown. Building it needs a health field from the backend.
+3. **Browser verification.** Not run. This sandbox has no browser. The tests cover behaviour, not the look. Rendered gaze direction and reduced-motion behaviour are unverified. Under reduced motion the figure uses demand-driven rendering, so a head turn may apply on the next frame rather than at once.
 
-The prototype file is kept outside the repository at `/home/user/prototypes/ai-core-flow.html` as the reference for items 2 to 4. It is deleted once those are built, or once the owner decides they are out of scope.
+The prototype file at `/home/user/prototypes/ai-core-flow.html` was deleted once items 1 to 3 were built and provider-down was ruled out as unmeasurable. Its design is kept in this record.

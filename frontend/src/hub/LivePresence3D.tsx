@@ -37,6 +37,8 @@ export interface LivePresence3DProps {
   onActivate?: () => void;
   /** Drawn when WebGL cannot run. */
   fallback?: ReactNode;
+  /** Where the figure looks instead of the pointer, in -1..1. Set while a reference card is open. */
+  gaze?: { x: number; y: number } | null;
 }
 
 /** Tone → theme token. The figure takes its colour from the tone, never the state. */
@@ -101,16 +103,17 @@ function applyPose(rig: Rig, pose: BodyPose): void {
 interface FigureProps {
   presence: Presence;
   reducedMotion: boolean;
+  gaze?: { x: number; y: number } | null;
 }
 
-function Figure({ presence, reducedMotion }: FigureProps) {
+function Figure({ presence, reducedMotion, gaze }: FigureProps) {
   const rig = useRef<Rig>({
     spine: null, head: null, torso: null, core: null,
     arms: { left: emptyArm(), right: emptyArm() },
   });
   // The latest presence, read inside the frame loop without re-rendering.
-  const latest = useRef({ presence, reducedMotion });
-  latest.current = { presence, reducedMotion };
+  const latest = useRef({ presence, reducedMotion, gaze });
+  latest.current = { presence, reducedMotion, gaze };
 
   // The body is the presence's own hue (blue-indigo, from tokens). The state tone
   // is a separate status light, so a state change never recolours the presence.
@@ -119,11 +122,11 @@ function Figure({ presence, reducedMotion }: FigureProps) {
   const statusLight = toneColour(presence.tone);
 
   useFrame((state) => {
-    const { presence: now, reducedMotion: still } = latest.current;
+    const { presence: now, reducedMotion: still, gaze: target } = latest.current;
     const pose = poseFor(now.state, now.intensity, state.clock.elapsedTime, {
       reducedMotion: still,
-      gazeX: state.pointer.x,
-      gazeY: state.pointer.y,
+      gazeX: target ? target.x : state.pointer.x,
+      gazeY: target ? target.y : state.pointer.y,
     });
     applyPose(rig.current, pose);
   });
@@ -210,7 +213,7 @@ function Figure({ presence, reducedMotion }: FigureProps) {
   );
 }
 
-export function LivePresence3D({ presence, reducedMotion, size, onActivate, fallback }: LivePresence3DProps) {
+export function LivePresence3D({ presence, reducedMotion, size, onActivate, fallback, gaze }: LivePresence3DProps) {
   const [canDraw] = useState(() => webglAvailable());
   if (!canDraw) return <>{fallback ?? null}</>;
 
@@ -228,7 +231,7 @@ export function LivePresence3D({ presence, reducedMotion, size, onActivate, fall
       >
         <ambientLight intensity={0.6} />
         <directionalLight position={[2, 3, 4]} intensity={1.2} />
-        <Figure presence={presence} reducedMotion={reducedMotion} />
+        <Figure presence={presence} reducedMotion={reducedMotion} gaze={gaze} />
       </Canvas>
       {/* The accessible control. Enter and Space do what a click does. */}
       <button

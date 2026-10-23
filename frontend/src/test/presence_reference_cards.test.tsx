@@ -43,10 +43,66 @@ describe('the five reference cards', () => {
     ['Open What the agents are doing', 'agents'],
     ['Open Market headlines', 'news'],
     ['Open Recent model calls', 'model calls'],
-  ])('clicking %s sends the phrase the command bar uses', async (name, phrase) => {
+  ])('clicking %s opens a dialog, and Open full view sends the command-bar phrase', async (name, phrase) => {
     const onCommand = await mountWith(fetcherWith(healthyFeed, riskUnpublished));
     fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(onCommand).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open full view' }));
     expect(onCommand).toHaveBeenCalledWith(phrase);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Escape closes the dialog and returns focus to the card that opened it', async () => {
+    await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+    const card = screen.getByRole('button', { name: 'Open Risk limits and headroom' });
+    card.focus();
+    fireEvent.click(card);
+    expect(document.activeElement?.textContent).toContain('Close');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(card);
+  });
+
+  it('tells the figure where to look while a card is open, and clears it on close', async () => {
+    const onTurn = vi.fn();
+    await act(async () => {
+      render(<PresenceReferenceCards onCommand={vi.fn()} fetcher={fetcherWith(healthyFeed, riskUnpublished)} onTurn={onTurn} />);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open Risk limits and headroom' }));
+    expect(onTurn).toHaveBeenLastCalledWith(expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onTurn).toHaveBeenLastCalledWith(null);
+  });
+
+  it('shows the expired state from a 401 and replaces the readings', async () => {
+    const expired = { ok: false, status: 401, json: async () => ({}) };
+    await mountWith(fetcherWith(expired, riskUnpublished));
+    expect(await screen.findAllByText('Session expired. Sign in again to read live state.')).not.toHaveLength(0);
+  });
+
+  it('shows the denied state from a 403', async () => {
+    const denied = { ok: false, status: 403, json: async () => ({}) };
+    await mountWith(fetcherWith(healthyFeed, denied));
+    expect(await screen.findAllByText('Read-only denied. This role cannot read this status.')).not.toHaveLength(0);
+  });
+
+  it('says offline when the browser is offline, and does not show Online', async () => {
+    const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      await mountWith(fetcherWith(healthyFeed, riskUnpublished));
+      expect(await screen.findAllByText('Offline. Values may be stale.')).not.toHaveLength(0);
+      expect(screen.queryByText('Online')).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('shows the empty state when no provider is configured', async () => {
+    const models = { ok: true, status: 200, json: async () => ({ providers: [{ name: 'a', configured: false, models: [] }] }) };
+    const f = vi.fn(async (url: string) => (String(url).includes('/api/ai-core/models') ? models : String(url).includes('feed-status') ? healthyFeed : riskUnpublished)) as unknown as typeof fetch;
+    await mountWith(f);
+    expect(await screen.findByText(/No providers set yet/)).toBeTruthy();
   });
 
   it('the Presence card is a status readout, not a button', async () => {
@@ -116,6 +172,6 @@ describe('colour and wiring', () => {
 
   it('is mounted by the stage only on the empty plane', () => {
     const stage = readFileSync(resolve(__dirname, '../hub/PresenceStage.tsx'), 'utf8');
-    expect(stage).toMatch(/\{!hasSurfaces && <PresenceReferenceCards onCommand=\{onCommand\} \/>\}/);
+    expect(stage).toMatch(/\{!hasSurfaces && <PresenceReferenceCards onCommand=\{onCommand\} onTurn=\{setCardGaze\} \/>\}/);
   });
 });

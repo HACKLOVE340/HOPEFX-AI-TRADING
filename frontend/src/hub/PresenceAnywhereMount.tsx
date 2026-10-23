@@ -100,6 +100,7 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   const [sources, setSources] = useState<PresenceSourceData>({
     feedStale: true, providersReachable: null, feedReason: 'Feed status has not been measured.',
     riskHeadroom: null, riskReason: 'Risk headroom has not been measured.',
+    feedHttpStatus: null, riskHttpStatus: null,
   });
 
   // The status snapshot does not publish headroom, so the measured prop-firm

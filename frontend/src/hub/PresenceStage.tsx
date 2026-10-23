@@ -179,6 +179,8 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onExit,
 }) => {
   const [typed, setTyped] = useState('');
+  // Where the figure looks while a reference card is open. Null when none is.
+  const [cardGaze, setCardGaze] = useState<{ x: number; y: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
 
@@ -837,7 +839,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           </div>
         )}
         {/* The reference cards, shown on the empty plane only. Open surfaces take the room. */}
-        {!hasSurfaces && <PresenceReferenceCards onCommand={onCommand} />}
+        {!hasSurfaces && <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />}
         <div
           style={{
             display: 'grid',
@@ -853,6 +855,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
               <LivePresence3D
                 presence={presence}
                 reducedMotion={budget.fidelity !== 'full'}
+                gaze={cardGaze}
                 size={Math.round((hasSurfaces ? 220 : 300) * scale)}
                 fallback={presenceCore}
               />
