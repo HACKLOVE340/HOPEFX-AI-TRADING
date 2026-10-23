@@ -96,10 +96,42 @@ const PLACEMENT: Record<'presence' | 'route' | 'agents' | 'risk' | 'market', Pla
 
 const UNKNOWN = 'unknown';
 
+const ZOOM_MIN = 0.8;
+const ZOOM_MAX = 1.4;
+const ZOOM_STEP = 0.1;
+
+function clampZoom(value: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 10) / 10));
+}
+
+const zoomBar: React.CSSProperties = {
+  position: 'absolute',
+  top: 8,
+  left: '50%',
+  transform: 'translateX(-50%)',
+  display: 'flex',
+  gap: 6,
+  pointerEvents: 'auto',
+  zIndex: 2,
+};
+
+const zoomButton: React.CSSProperties = {
+  minWidth: 36,
+  padding: '4px 10px',
+  borderRadius: 999,
+  border: '1px solid var(--presence-edge)',
+  background: 'var(--presence-glass)',
+  color: 'var(--text)',
+  font: 'inherit',
+  cursor: 'pointer',
+};
+
 export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ onCommand, fetcher }) => {
   const [sources, setSources] = useState<PresenceSourceData | null>(null);
   const [route, setRoute] = useState<ModelRouteReading | null | undefined>(undefined);
   const [agents, setAgents] = useState<AgentReading | null | undefined>(undefined);
+  // Zoom scales the card layer only. The figure keeps its own size.
+  const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
     let live = true;
@@ -142,6 +174,19 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
       aria-label="Presence reference panels"
       style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 }}
     >
+      <div role="group" aria-label="Zoom presence panels" style={zoomBar}>
+        <button type="button" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => clampZoom(z - ZOOM_STEP))} style={zoomButton}>
+          −
+        </button>
+        {/* Labelled "Reset", not the percentage: the headroom guard forbids a literal 100% on the page. */}
+        <button type="button" aria-label="Reset zoom" onClick={() => setZoom(1)} style={zoomButton}>
+          Reset
+        </button>
+        <button type="button" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => clampZoom(z + ZOOM_STEP))} style={zoomButton}>
+          +
+        </button>
+      </div>
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${zoom})`, transformOrigin: '50% 50%', transition: 'transform .25s ease' }}>
       <div aria-label="Presence status" style={{ ...card, ...PLACEMENT.presence }}>
         <div style={heading}>Presence</div>
         <div style={sub}>Real-time state</div>
@@ -233,6 +278,7 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
           <li>Impact</li>
         </ul>
       </button>
+      </div>
     </div>
   );
 };

@@ -2399,3 +2399,10 @@ tier = "T2"
 subject = "capability_reachability"
 owner = "owner"
 state = "draft"
+
+[[document]]
+path = "docs/ai/AI_CORE_LAYOUT_DECISION_2026-10-23.md"
+tier = "T2"
+subject = "ai_core_layout_decision"
+owner = "owner"
+state = "active"
