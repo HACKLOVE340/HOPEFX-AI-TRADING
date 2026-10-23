@@ -122,12 +122,11 @@ describe('wiring: the route, the mount and the nav flag agree', () => {
       expect(item, `${path} is missing from the nav config`).toBeDefined();
       return item!.hub ?? 'column';
     };
-    // Traders keep their AI assistant in the column, as before.
-    expect(where('/ai-assistant')).toBe('column');
-    // Trader AI tools move to Analytics, so a trader still reaches them in one click.
+    // Traders reach the AI workspace (chart, strategy, assistant tabs) from the column, in one click.
+    expect(where('/ai-workspace')).toBe('column');
+    // Other trader AI tools move to Analytics, so a trader still reaches them in one click.
     for (const path of [
-      '/ai-chart', '/ai-chart-dashboard', '/nuclear', '/strategy-builder',
-      '/intelligence', '/ai-strategy', '/pattern-detector',
+      '/nuclear', '/strategy-builder', '/intelligence', '/pattern-detector',
     ]) {
       expect(where(path), path).toBe('analytics');
     }

@@ -83,7 +83,7 @@ const COMFORTABLE = [
  * and why it stays dark in both themes.
  */
 const AI = [
-  '/ai-core', '/ai-assistant', '/ai-strategy', '/ai-chart', '/ai-charts',
+  '/ai-core', '/ai-workspace', '/ai-assistant', '/ai-strategy', '/ai-chart', '/ai-charts',
   '/ai-chart-dashboard', '/intelligence', '/nuclear', '/pattern-detector',
   '/strategy-builder',
 ];

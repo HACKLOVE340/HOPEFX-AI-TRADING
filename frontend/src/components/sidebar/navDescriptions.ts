@@ -11,12 +11,9 @@
  */
 
 export const NAV_DESCRIPTIONS: Record<string, string> = {
-  '/ai-assistant': 'Ask about the book, a position, or a signal in plain language.',
-  '/ai-chart': 'The model annotates the chart: levels it sees, and why.',
-  '/ai-chart-dashboard': 'Every annotated chart at once, across timeframes.',
   '/nuclear': 'The high-conviction engine and what it is currently refusing.',
+  '/ai-workspace': 'Chart analysis, strategy generation and the assistant, in one place.',
   '/intelligence': 'Regime, sentiment and flow read together rather than separately.',
-  '/ai-strategy': 'Generate a strategy from a description, then see it backtested.',
   '/pattern-detector': 'Recurring formations the model has found in this instrument.',
   '/strategy-builder': 'Compose entry, exit and sizing rules without writing code.',
   '/ai-core': 'Which model answered, what it cost, and what was refused.',

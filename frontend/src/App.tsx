@@ -18,6 +18,7 @@ import {
   Routes,
   Route,
   Navigate,
+  useLocation,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -123,6 +124,7 @@ const NotificationsPage   = React.lazy(() => import('./pages/NotificationsPage')
 const KYCPage             = React.lazy(() => import('./pages/KYCPage'));
 const ChatPage            = React.lazy(() => import('./pages/ChatPage'));
 const AIAssistant         = React.lazy(() => import('./pages/AIAssistant'));
+const AIWorkspace         = React.lazy(() => import('./pages/AIWorkspace').then(m => ({ default: m.AIWorkspace })));
 const MobilePage          = React.lazy(() => import('./pages/MobilePage'));
 const Academy             = React.lazy(() => import('./pages/Academy'));
 
@@ -392,6 +394,15 @@ const wrap = (el: React.ReactNode) => (
   </ErrorBoundary>
 );
 
+/**
+ * An old AI page path, now a tab on /ai-workspace. Keeps the router state, because
+ * the Hub passes its context to the Assistant through it.
+ */
+const LegacyTab = ({ tab }: { tab: string }) => {
+  const location = useLocation();
+  return <Navigate to={`/ai-workspace?tab=${tab}`} replace state={location.state} />;
+};
+
 const gated = (featureKey: string, el: React.ReactNode) => (
   <AuthGuard>
     <SubscriptionGate featureKey={featureKey}>
@@ -601,11 +612,19 @@ const AppShell: React.FC = () => {
             <Route path="/status"        element={<Navigate to="/system-status" replace />} />
 
             {/* Trading */}
-            {/* /ai-chart = AI Chart Bot (canonical); /ai-charts kept as alias */}
-            <Route path="/ai-chart"           element={wrap(gated('ai-chart',     <ChartDashboard />))} />
+            {/* AI Chart Bot, AI Chart Dashboard, AI Strategy and the Assistant are tabs on one page.
+                Each tab keeps its own gate. The old paths redirect to their tab. */}
+            <Route path="/ai-workspace" element={wrap(
+              <AIWorkspace tabs={[
+                { id: 'chart', label: 'Chart Bot', element: gated('ai-chart', <ChartDashboard />) },
+                { id: 'dashboard', label: 'Chart Dashboard', element: gated('ai-chart', <AIChartDashboard />) },
+                { id: 'strategy', label: 'Strategy', element: gated('ai-strategy', <AIStrategyGenerator />) },
+                { id: 'assistant', label: 'Assistant', element: <AuthGuard><AIAssistant /></AuthGuard> },
+              ]} />
+            )} />
+            <Route path="/ai-chart"           element={<LegacyTab tab="chart" />} />
             <Route path="/ai-charts"          element={<Navigate to="/ai-chart" replace />} />
-            {/* /ai-chart-dashboard = AI Chart Dashboard (full AI analysis view) */}
-            <Route path="/ai-chart-dashboard" element={wrap(gated('ai-chart',     <AIChartDashboard />))} />
+            <Route path="/ai-chart-dashboard" element={<LegacyTab tab="dashboard" />} />
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
             {/* /trading kept as alias for backward compat */}
@@ -626,7 +645,7 @@ const AppShell: React.FC = () => {
             <Route path="/intelligence" element={wrap(gated('ai-strategy',  <AIIntelligence />))} />
             <Route path="/performance"  element={wrap(gated('performance',  <Performance />))} />
             <Route path="/pnl"          element={wrap(gated('performance',  <PnLDashboard />))} />
-            <Route path="/ai-strategy"  element={wrap(gated('ai-strategy',  <AIStrategyGenerator />))} />
+            <Route path="/ai-strategy"  element={<LegacyTab tab="strategy" />} />
             <Route path="/correlation"  element={wrap(gated('correlation',  <CorrelationDashboard />))} />
             <Route path="/indicators"        element={wrap(gated('indicators',        <CustomIndicators />))} />
             <Route path="/pattern-detector"  element={wrap(gated('pattern-detector',  <PatternDetector />))} />
@@ -672,7 +691,7 @@ const AppShell: React.FC = () => {
             <Route path="/support"         element={wrap(<AuthGuard><Support /></AuthGuard>)} />
             <Route path="/kyc"             element={wrap(<AuthGuard><KYCPage /></AuthGuard>)} />
             <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
-            <Route path="/ai-assistant"    element={wrap(<AuthGuard><AIAssistant /></AuthGuard>)} />
+            <Route path="/ai-assistant"    element={<LegacyTab tab="assistant" />} />
             <Route path="/mobile"          element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />
 

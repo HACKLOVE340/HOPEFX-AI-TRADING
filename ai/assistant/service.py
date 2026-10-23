@@ -349,7 +349,7 @@ def offline_text(message: str) -> str:
     if not parts:
         parts.append(
             "I can describe the platform's pages, risk controls, AI models and features. "
-            "Try asking about a page or feature by name, or open the AI Assistant (/ai-assistant)."
+            "Try asking about a page or feature by name, or open the AI Workspace Assistant tab (/ai-workspace?tab=assistant)."
         )
     return "\n\n".join(parts)
 

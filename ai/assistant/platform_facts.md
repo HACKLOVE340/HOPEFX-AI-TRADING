@@ -83,7 +83,7 @@ same chain. API keys are set in the server environment, never in the browser.
 
 ## The AI Assistant and images
 
-The AI Assistant (/ai-assistant) is the platform's general-purpose conversational
+The AI Assistant (the Assistant tab at /ai-workspace?tab=assistant) is the platform's general-purpose conversational
 AI. It can answer ordinary knowledge, reasoning, writing, planning, software,
 business and research questions as well as questions about HOPEFX, trading and
 the user's supplied context. Trading is a specialist domain, not its conversational
@@ -97,7 +97,7 @@ hours; administrators are exempt). [api/chat.py, api/brain.py, core/ai_quota.py]
 
 ## AI Strategy Generator
 
-The AI Strategy page (/ai-strategy) turns a plain-English idea into a Python
+The AI Strategy tab (/ai-workspace?tab=strategy) turns a plain-English idea into a Python
 strategy class (`GeneratedStrategy`, a subclass of `BaseStrategy`). Generation is
 restricted to administrators because each request spends model budget. Running
 model-written code on the server is OFF by default
@@ -111,7 +111,7 @@ and activates it on paper when the broker is the paper broker.
 
 ## Chart AI and pattern detection
 
-The AI Chart pages (/ai-chart, /ai-chart-dashboard) annotate price charts with
+The AI Chart tabs (/ai-workspace?tab=chart and ?tab=dashboard) annotate price charts with
 analysis from the ML inference engine (prediction, confidence, feature
 importances, data-quality and drift warnings). That analysis is an ML model, not
 a language model. [api/trading.py, analysis/chart_analysis.py]

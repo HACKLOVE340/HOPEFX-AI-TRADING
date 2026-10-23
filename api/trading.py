@@ -2881,7 +2881,7 @@ def _ohlcv_unavailable_detail(symbol: str, timeframe: str) -> dict:
     names the feed to configure. What it did not say is that another timeframe
     is sitting right there.
 
-    That matters most on `/ai-chart-dashboard`, which renders six panels at 1h.
+    That matters most on the AI Chart Dashboard tab (`/ai-workspace?tab=dashboard`), which renders six panels at 1h.
     Measured 2026-09-15, five of those six symbols have a working yfinance
     ticker and one does not — XAUUSD, the instrument this platform trades,
     whose ticker is deliberately empty because Yahoo delisted the contract. So

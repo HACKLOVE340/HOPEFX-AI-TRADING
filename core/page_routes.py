@@ -490,6 +490,8 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             "/geopolitical",
             "/correlation",
             "/tca",
+            "/ai-workspace",
+            # Old AI paths stay served so their client-side redirects work on a direct visit.
             "/ai-strategy",
             "/indicators",
             "/walk-forward",

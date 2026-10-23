@@ -51,7 +51,7 @@ LIGHT = _block(CSS.read_text(encoding="utf-8"), ':root[data-theme="light"] {')
 @pytest.mark.parametrize("block_name, block", [("dark", DARK), ("light", LIGHT)])
 def test_council_text_tokens_pass_aa_on_the_page(block_name, block):
     page = _token(block, "bg")
-    for name in ("warn-ink", "ok-ink", "text-muted"):
+    for name in ("warn-ink", "ok-ink", "text-muted", "text-faint"):
         ratio = _ratio(_token(block, name), page)
         assert ratio >= 4.5, f"{block_name}: --{name} is {ratio:.2f}:1 on the page, needs 4.5"
 

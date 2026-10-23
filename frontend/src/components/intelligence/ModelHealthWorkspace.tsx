@@ -333,7 +333,7 @@ export const ModelHealthWorkspace: React.FC = () => {
             title="No active signals"
             description="The engine is monitoring the market — signals appear here as they fire."
             links={[
-              { label: 'Generate AI signals', href: '/ai-strategy', icon: <Sparkles size={16} aria-hidden /> },
+              { label: 'Generate AI signals', href: '/ai-workspace?tab=strategy', icon: <Sparkles size={16} aria-hidden /> },
               { label: 'View signal feed', href: '/signals', icon: <Radio size={16} aria-hidden /> },
             ]}
           />
@@ -356,7 +356,7 @@ export const ModelHealthWorkspace: React.FC = () => {
       <RelatedPages
         links={[
           { to: '/signals',      label: 'Signal feed',     hint: 'Every signal as it is published',   icon: Radar },
-          { to: '/ai-strategy',  label: 'AI strategy',     hint: 'Generate and test a strategy',      icon: Cpu },
+          { to: '/ai-workspace?tab=strategy',  label: 'AI strategy',     hint: 'Generate and test a strategy',      icon: Cpu },
           { to: '/performance',  label: 'Performance',     hint: 'What the signals produced',         icon: LineChart },
           { to: '/journal',      label: 'Trade journal',   hint: 'Your outcome on each one',          icon: BookOpen },
           { to: '/observability', label: 'Engine monitor', hint: 'Live orchestrator and model panels', icon: Activity },

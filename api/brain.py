@@ -225,7 +225,7 @@ class ChatResponse(BaseModel):
 
 # ── Strategy-generation gate (§A23) ───────────────────────────────────────────
 
-#: The plan `/ai-strategy` is sold at (`frontend/src/components/sidebar/navConfig.ts`).
+#: The plan the AI Strategy tab (`/ai-workspace?tab=strategy`) is sold at (`frontend/src/components/sidebar/navConfig.ts`).
 #: The route required role `admin` until 2026-10-02, so a paying professional
 #: trader opened the page and every generation answered 403.
 _STRATEGY_PLAN = "professional"

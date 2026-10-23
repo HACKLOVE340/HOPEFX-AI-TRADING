@@ -25,7 +25,7 @@ REQUIRED_CANONICAL = {
     "api_boundary": "/api/",
 }
 REQUIRED_FLOWS = ("dashboard", "ai-hub", "voice", "visual", "trading")
-REQUIRED_ROUTES = ("/dashboard", "/ai-assistant", "/ai-core", "/trading", "/terminal")
+REQUIRED_ROUTES = ("/dashboard", "/ai-workspace", "/ai-core", "/trading", "/terminal")
 
 
 def _read(root: Path, relative: str) -> str:

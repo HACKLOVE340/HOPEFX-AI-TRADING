@@ -97,13 +97,13 @@
    "description": "Scheduled releases that move the market, with prior impact."
   },
   {
-   "path": "/ai-assistant",
-   "label": "AI Assistant",
+   "path": "/ai-workspace",
+   "label": "AI Workspace",
    "group": "core",
    "hub": "",
    "plan": "free",
    "access": "user",
-   "description": "Ask about the book, a position, or a signal in plain language."
+   "description": "Chart analysis, strategy generation and the assistant, in one place."
   },
   {
    "path": "/alerts",
@@ -131,24 +131,6 @@
    "plan": "free",
    "access": "user",
    "description": "Reference for every endpoint, flag and setting."
-  },
-  {
-   "path": "/ai-chart",
-   "label": "AI Chart Bot",
-   "group": "trading",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "The model annotates the chart: levels it sees, and why."
-  },
-  {
-   "path": "/ai-chart-dashboard",
-   "label": "AI Chart Dashboard",
-   "group": "trading",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Every annotated chart at once, across timeframes."
   },
   {
    "path": "/terminal",
@@ -266,15 +248,6 @@
    "plan": "free",
    "access": "user",
    "description": "Headlines scored for sentiment, newest first."
-  },
-  {
-   "path": "/ai-strategy",
-   "label": "AI Strategy",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Generate a strategy from a description, then see it backtested."
   },
   {
    "path": "/correlation",

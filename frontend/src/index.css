@@ -195,7 +195,7 @@
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
        thing being read. */
-    --text-faint:    #6e7681;
+    --text-faint:    #7d8390;
 
     /* ── Service health ────────────────────────────────────────────────────
        Separate names from --gain/--loss even where the hue is close, for the
@@ -322,7 +322,7 @@
     --text-strong:   #121110;
     --text-dim:      #57534a;
     --text-muted:    #6b675f;
-    --text-faint:    #7d786f;
+    --text-faint:    #716c64;
     --accent:        #8a6d2f;
     --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
@@ -441,7 +441,7 @@
     --text-strong:   #f7f8f9;
     --text-dim:      #a8adb5;
     --text-muted:    #7a8087;
-    --text-faint:    #6e7681;
+    --text-faint:    #7d8390;
     --accent:        #c9a96a;
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;
