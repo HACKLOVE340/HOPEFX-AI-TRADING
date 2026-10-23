@@ -118,3 +118,10 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
   - Tool denial count stays unknown. The AI Core builds a fresh `ToolBus` for each request, so its audit is empty at the start of every request. A measured zero would be a false reassurance. Counting denials needs a process-level bus that keeps its audit. That is a design change and needs an owner decision.
   - GPU stays undetected because `pynvml` is not installed on the host. That is an environment fact.
   - Model eligibility, `FEATURE_LIVE_TRADING`, and the XAUUSD readings are owner-environment values, not repository state.
+
+## Update: AgentPhone adapter and presence reference match (2026-10-23)
+
+- **Telephony (AgentPhone):** built and flagged off (`AGENTPHONE_ENABLED`). No number is bought, and no route places a call. The owner holds the number and monthly cost decision. Tests: `tests/unit/test_agentphone_adapter.py`.
+- **Presence screen:** five reference cards (Presence, Model route, Agents, Risk, Market) sit around the core on the empty plane, in blue-indigo tokens. Readings are live where a source exists. Model route, Agents and Market are marked unknown, because no reading is wired to them yet. Each card opens its surface through the normal command path. Tests: `frontend/src/test/presence_reference_cards.test.tsx`.
+- **The 9 presence and hub test failures:** fixed in the test harness (missing QueryClientProvider). The app root provides it, so production was not affected.
+- **Not verified:** a real browser pass. The sandbox has no browser, so the visual match is checked against the reference picture by reading the code, not by looking at a rendered page.
