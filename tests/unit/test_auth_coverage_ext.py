@@ -154,6 +154,9 @@ WHITELIST: frozenset[str] = frozenset(
         "/kyc/webhooks/sumsub",
         "/kyc/webhooks/onfido",
         "/api/email/webhook",
+        # AgentPhone voice/SMS webhook: HMAC-SHA256 over the raw body; 503 while off
+        "/api/telephony/agentphone/webhook",
+        "/api/v1/telephony/agentphone/webhook",
         # ── Public pricing / billing info (landing page, no session needed) ──
         "/api/pricing/estimate",
         "/api/v1/pricing/estimate",

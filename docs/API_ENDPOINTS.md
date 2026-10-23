@@ -1120,6 +1120,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/teams/{team_id}/members/{user_id}/permissions` | JWT | Get a member's effective permissions. | Teams |
 | `PUT` | `/api/teams/{team_id}/members/{user_id}/role` | JWT | Change a member's role. | Teams |
 | `GET` | `/api/teams/{team_id}/performance` | JWT | Return aggregated P&L and performance metrics for a team. | Teams |
+| `POST` | `/api/telephony/agentphone/webhook` | None |  | Telephony (AgentPhone, flagged) |
 | `GET` | `/api/timesales/stats` | None | Get service statistics. | Time & Sales |
 | `GET` | `/api/timesales/{symbol}/aggressor` | None | Get aggressor statistics. | Time & Sales |
 | `GET` | `/api/timesales/{symbol}/histogram` | None | Get price/volume histogram. | Time & Sales |
