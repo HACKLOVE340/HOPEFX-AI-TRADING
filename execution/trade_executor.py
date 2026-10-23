@@ -412,7 +412,10 @@ class TradeExecutor:
             TradeBlockedError,
         )
 
-        gate = PreTradeGate(self.risk_manager)
+        gate = PreTradeGate(self.risk_manager, position_source=self.position_tracker)
+        # A market order carries no price. The tracker's last mark is the reference the
+        # currency-exposure check uses. It is never written back as a fill price.
+        reference_price = self._last_mark(symbol)
         gate_order = GateOrder(
             symbol=symbol,
             side=side.upper(),
@@ -421,6 +424,7 @@ class TradeExecutor:
             stop_loss=signal.get("stop_loss"),
             take_profit=signal.get("take_profit"),
             strategy_id=signal.get("strategy_id", "unknown"),
+            metadata={"reference_price": reference_price} if reference_price is not None else {},
         )
         try:
             gate.check(gate_order)
@@ -868,6 +872,26 @@ class TradeExecutor:
                 broker_order_id,
                 exc,
             )
+
+    def _last_mark(self, symbol: str) -> float | None:
+        """The tracker's current mark for an open position in `symbol`, or None.
+
+        Used only as a reference price for the currency-exposure check. It is not a
+        market feed. With no open position in the symbol there is no measured mark,
+        so the caller stays fail-closed.
+        """
+        try:
+            positions = self.position_tracker.get_all_positions()
+        except Exception as exc:
+            logger.debug("reference price lookup failed for %s: %s", symbol, exc)
+            return None
+        for position in positions:
+            if getattr(position, "symbol", None) != symbol:
+                continue
+            mark = getattr(position, "current_price", None)
+            if isinstance(mark, (int, float)) and not isinstance(mark, bool) and math.isfinite(mark) and mark > 0:
+                return float(mark)
+        return None
 
     def _provisional_fill_price(self, signal: dict[str, Any], symbol: str) -> float:
         """Best available price for a fill the broker confirmed without one.

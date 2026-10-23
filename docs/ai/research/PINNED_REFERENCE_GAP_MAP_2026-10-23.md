@@ -66,13 +66,23 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 - The only POST on the AI Core router is `/api/ai-core/mcp`. `test_ai_core_surface.py` now allows exactly that route and fails on any other mutating method.
 - Gate row: `mcp_readonly_exposure_filter`.
 
-## Build 4 blocked: sector exposure (2026-10-23)
+## Build 4 done: sector exposure (2026-10-23)
+
+- Owner decision: group FX pairs by base currency, 40% of equity per group.
+- Built: `risk/currency_exposure.py` (pure check) and `PreTradeGate._check_currency_exposure` (gate step after `position_size`). Gate row `currency_exposure_40pct_per_base` in `docs/GATE_EVIDENCE.toml`, with three injected defects.
+- Wiring: `execution/trade_executor.py` and `execution/engine.py` pass their position store as `position_source`. The gate normalises the `PositionTracker` and `PositionManager` field names.
+- Grouping: only six-letter pairs whose two legs are ISO 4217 fiat currencies are grouped. `XAUUSD` and other metals are not, so they are not limited.
+- Fail-closed: unpriced FX entries and unmeasured open positions are refused. A market order takes the tracker's mark only if the same symbol is already open. Otherwise it stays refused.
+- **Default taken, owner to confirm:** `max_open_positions` still reads `RiskManager.open_positions`, so it stays inert. Wiring the tracker there too would change live blocking and is not done.
+- **Default taken, owner to confirm:** unpriced FX market orders are refused. A market-feed reference price would unblock them and is not built.
+
+## Build 4 decision record: sector exposure (2026-10-23)
 
 - Owner decision: group FX pairs by base currency, 40% of equity per group.
 - **Finding:** the position list the pre-trade gate reads (`RiskManager.open_positions`, `risk/manager.py`) is never written by production code. `register_position` has no caller outside tests. The gate therefore sees zero open positions on live trades. Its `max_open_positions` check and any sector check built on that list are inert in production.
 - The real position store is `execution/position_tracker.py`.
 - Decision needed before building: wire the gate to the position tracker. That makes the sector check real, and it also activates the existing `max_open_positions` check against live data, which can block trades that pass today. This is a live-trading behaviour change, so it waits for the owner.
-- Not done: no sector map, no gate row, no limit enforcement in this build.
+- Superseded by the build above (2026-10-23). This record is kept for history.
 
 ## Approved but not yet built (2026-10-23)
 

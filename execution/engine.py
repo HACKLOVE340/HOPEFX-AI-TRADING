@@ -1355,7 +1355,9 @@ class ExecutionEngine:
             TradeBlockedError,
         )
 
-        gate = PreTradeGate(self._risk)
+        # Open positions come from the position manager, so the currency-exposure
+        # check sees real holdings. Without a manager it falls back to the risk manager.
+        gate = PreTradeGate(self._risk, position_source=self._position_manager)
         gate_order = GateOrder(
             symbol=request.symbol,
             side=request.side,
