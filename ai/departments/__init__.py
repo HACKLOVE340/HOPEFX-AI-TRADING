@@ -119,6 +119,11 @@ def _action(dept: str, name: str, risk: ToolRisk, summary: str, handler=None, ap
     )
 
 
+#: Cluster B's spec (§4) names each department's skills, memory and awareness,
+#: but no agents. Naming them here would invent identities the owner never
+#: approved, so the directory says unknown instead of making one up.
+_UNNAMED_IN_SPEC: Final[tuple[str, ...]] = ("unknown: the spec names no agent for this department",)
+
 DEPARTMENTS: Final[dict[str, Department]] = {
     "markets_execution": Department(
         key="markets_execution",
@@ -579,7 +584,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         key="design",
         title="Design",
         status="draft-only: deterministic skills wired, the rest declared",
-        agents=("Design Agent",),
+        agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
                 "design",
@@ -635,7 +640,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         key="marketing_content",
         title="Marketing & Content",
         status="draft-only: deterministic skills wired, the rest declared",
-        agents=("Content Agent",),
+        agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
                 "marketing_content",
@@ -695,7 +700,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         key="social_comms",
         title="Social & Comms",
         status="draft-only: deterministic skills wired, the rest declared",
-        agents=("Comms Agent",),
+        agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
                 "social_comms",
@@ -756,7 +761,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         key="corporate_finance",
         title="Corporate Finance",
         status="draft-only: deterministic skills wired, the rest declared",
-        agents=("Finance Agent",),
+        agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
                 "corporate_finance",
@@ -814,7 +819,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         key="legal",
         title="Legal",
         status="draft-only: deterministic skills wired, the rest declared",
-        agents=("Legal Agent",),
+        agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
                 "legal",
@@ -873,7 +878,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         key="client_operations",
         title="Client & Operations",
         status="draft-only: deterministic skills wired, the rest declared",
-        agents=("Operations Agent",),
+        agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
                 "client_operations",
