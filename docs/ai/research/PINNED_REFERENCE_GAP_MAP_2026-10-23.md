@@ -47,3 +47,11 @@ Decision taken: the **presence scene** uses the picture's own blue-indigo palett
 - **Phone calls:** AgentPhone chosen as the vendor. Number and monthly cost still to be confirmed by the owner before purchase.
 - **Colour:** owner answered "It should follow the theme". This conflicts with the earlier directive (presence in reference blue-indigo, global theme unchanged). **Open: owner to confirm which applies.** Until then the presence stays as committed in `0043ff5`.
 - **Widget workspace:** AGENTS.md requires a `flow-prototype` approval before production UI work. Not started until that approval is given.
+
+## Build 3 done: time-windowed loss guard (2026-10-23)
+
+- Live path: `execution/trade_executor.py`. `execution/stoploss_guard.py` is the new rolling-window counter. Defaults: 3 losing closes in 60 minutes, pause entries 60 minutes. Env overrides: `STOPLOSS_GUARD_MAX_LOSSES`, `STOPLOSS_GUARD_WINDOW_MINUTES`, `STOPLOSS_GUARD_PAUSE_MINUTES`.
+- Gate row: `stoploss_guard_rolling_window` in `docs/GATE_EVIDENCE.toml`.
+- Limit: window is process-local and clears on restart, like the existing streak counter.
+
+**Dead control found while wiring:** `risk/circuit_breakers.CircuitBreaker` (the class that holds the existing consecutive-loss and drawdown trips) is not constructed by any production module. Only tests and its own registry use it. `pre_trade_check` and `update_trade_result` have no production callers. The loss guard was therefore placed on the live executor, not in that class. Wiring or retiring the old class is a separate decision and is not done here.

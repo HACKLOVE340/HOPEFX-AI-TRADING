@@ -896,3 +896,10 @@ kind = "runtime_guard"
 runs = "scripts/bootstrap_env.py:generate"
 evidence = "tests/unit/test_vps_env_generators_agree.py::test_gen_env_output_passes_production_startup_validation;tests/unit/test_vps_env_generators_agree.py::test_gen_env_generates_a_usable_column_encryption_key;tests/unit/test_vps_env_generators_agree.py::test_gen_env_output_has_the_same_keys_as_bootstrap_env"
 injected = "Scratch copy. The fill-if-empty branch in bootstrap_env.generate is disabled, so HOPEFX_MASTER_KEY, HOPEFX_ENCRYPTION_KEY and CONFIG_SALT ship empty. The gen_env fixture then fails and its 9 dependent tests error (the startup-validation probe never runs). The non-fixture tests in the file still pass, so the injection isolates the fill. Restored afterwards."
+
+[[gate]]
+id = "stoploss_guard_rolling_window"
+kind = "runtime_guard"
+runs = "execution/trade_executor.py:TradeExecutor._update_streak; TradeExecutor._check_streak_circuit_breaker"
+evidence = "tests/unit/test_stoploss_guard.py::TestExecutorWiring::test_injected_defect_removing_the_recording_removes_the_block; tests/unit/test_stoploss_guard.py::TestExecutorWiring::test_injected_defect_removing_the_check_removes_the_block"
+injected = "Owner rule (2026-10-23): 3 losing closes inside 60 minutes pause new entries for 60 minutes; wins do not reset the window. Injection 1 disables the loss recording; the same interleaved-win scenario must then not block, and the test asserts the injection applied. Injection 2 disables the entry check; the control is blocked before injection and unblocked after. Unmeasured (NaN/inf/None/boolean) P&L is refused and never counted. Not distributed: the window is process-local and clears on restart, like the existing streak counter. Exits are not blocked, because close_position does not consult this guard."
