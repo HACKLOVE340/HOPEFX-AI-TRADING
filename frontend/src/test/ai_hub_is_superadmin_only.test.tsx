@@ -14,6 +14,7 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -51,7 +52,9 @@ const mount = async () => {
   await act(async () => {
     view = render(
       <MemoryRouter>
-        <PresenceAnywhereMount />
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
       </MemoryRouter>,
     );
   });
