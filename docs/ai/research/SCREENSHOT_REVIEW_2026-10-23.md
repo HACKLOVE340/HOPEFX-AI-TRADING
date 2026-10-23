@@ -74,6 +74,24 @@ Computed from the token values in `frontend/src/index.css`. Text needs 4.5:1, gr
 
 **Fixed in code.** The council chips now use `--warn-ink` and `--ok-ink`. These are darker in the light theme and equal to the marks in the dark theme. The unknown chip uses `--text-muted`. `tests/unit/test_council_text_contrast.py` pins these against the real stylesheet.
 
+## Colour-vision check (simulated, reproducible)
+
+`scripts/colour_vision_audit.py` simulates protanopia, deuteranopia and tritanopia (Machado et al. 2009, severity 1.0) and measures CIE76 delta-E between the colours that must be told apart. A delta-E of about 20 or more is clearly separate in practice. Below about 10, two colours look alike.
+
+| Pair | Theme | Normal | Protan | Deutan | Tritan | Reading |
+|---|---|---|---|---|---|---|
+| Council concern vs clear node | dark | 87.7 | 22.7 | 36.4 | 88.5 | Separate under every simulation. |
+| Council concern vs clear node | light | 63.6 | 33.4 | 40.5 | 63.6 | Separate under every simulation. |
+| Council concern vs not-measured node | dark | 84.8 | 81.9 | 83.5 | 56.2 | Separate. The not-measured node is also dashed. |
+| Council clear vs not-measured node | dark | 80.1 | 61.6 | 47.5 | 44.8 | Separate. |
+| Council chip inks, concern vs clear | light | 54.2 | 26.5 | 33.7 | 54.6 | Separate. |
+| Presence hue vs clear | dark | 128.9 | 105.7 | 93.4 | 31.3 | Separate. |
+| **Trading bull vs bear** | dark | 132.5 | 48.8 | **8.1** | 132.3 | **Not separable by hue under deuteranopia.** |
+
+**Conclusion for the council.** The stance colours can be told apart under all three simulations, so colour is not the only cue. The stance is also in the row text ("concern", "clear", "not measured", "no rule yet") and, for the not-measured node, in the dash.
+
+**Open, owner decision, outside the council.** Bull and bear on the trading pages are almost identical in hue under deuteranopia (delta-E 8.1). Whether that matters depends on whether those views also carry a sign, arrow or label. I have not checked which views rely on colour alone. Changing trading colours is a design decision.
+
 **Open, owner decision.** `--text-faint` is below 4.5:1 on the page and surfaces in both themes. It is used across the app, not only in the council, so changing its value is a global design change. The council and presence panels no longer depend on it for text. The colour-vision check on the stance colours (concern amber, clear green, unknown grey) is not done. Stance is also carried by shape and dash, so it does not depend on hue alone, but this has not been tested with simulated colour blindness.
 
 ## Honest limits
