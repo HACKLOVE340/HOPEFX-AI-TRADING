@@ -233,18 +233,25 @@ def _raise_proposal(observation: Observation, *, escalated: bool) -> None:
 
 
 def _watch_broker_connection() -> Observation | None:
-    """Spec §4: broker disconnect detection."""
+    """Spec §4: broker disconnect detection.
+
+    Reads the live broker from app_state. Before this it called the status
+    check with no broker, which reports "unavailable" on every run, so a
+    connected venue raised a critical alarm forever. No broker configured still
+    raises: orders cannot be placed, and that is the finding.
+    """
+    from core.app_state import app_state
     from ai.departments import markets_execution
 
-    status = markets_execution.query_broker_status()
-    if status.get("available"):
+    status = markets_execution.query_broker_status(broker=getattr(app_state, "broker", None))
+    if status.get("available") and status.get("connected") is not False:
         return None
     return Observation(
         department="markets_execution",
         trigger="broker_unavailable",
         severity="critical",
         summary="The broker connection is not available. Orders cannot be placed or reconciled.",
-        detail={"reason": status.get("reason", "unknown")},
+        detail={"reason": status.get("reason", "disconnected" if status.get("available") else "unknown")},
     )
 
 
@@ -282,6 +289,23 @@ def _watch_regime_shift() -> Observation | None:
         severity="warning",
         summary=f"Market regime is {regime.get('regime')}; the production model was trained on a different one.",
         detail=dict(regime),
+    )
+
+
+def _watch_currency_exposure() -> Observation | None:
+    """Spec §4: live exposure vs rules, per base currency."""
+    from ai.departments import risk_compliance
+
+    status = risk_compliance.currency_exposure()
+    if not status.get("available") or not status.get("breaches"):
+        return None
+    breaches = list(status["breaches"])
+    return Observation(
+        department="risk_compliance",
+        trigger="currency_exposure_breached",
+        severity="critical",
+        summary=(f"Gross exposure to {', '.join(breaches)} is above {status['limit_pct']:.0%} of equity."),
+        detail={k: status[k] for k in ("groups", "breaches", "limit_pct", "equity")},
     )
 
 
@@ -578,6 +602,7 @@ def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
     register("risk_compliance", "drawdown", _watch_drawdown)
+    register("risk_compliance", "currency_exposure", _watch_currency_exposure)
     register("research_intelligence", "regime_shift", _watch_regime_shift)
     register("platform_engineering", "broken_imports", _watch_broken_imports)
     # Cluster B (§11). Each department declares an awareness trigger, and a

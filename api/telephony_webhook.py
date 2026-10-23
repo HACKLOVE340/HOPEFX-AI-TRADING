@@ -39,7 +39,7 @@ def _remember_delivery(delivery_id: str) -> bool:
 
 
 @router.post("/webhook")
-async def agentphone_webhook(request: Request) -> dict[str, Any]:
+async def receive_webhook(request: Request) -> dict[str, Any]:
     settings = ap.AgentPhoneSettings.from_env()
     if not settings.enabled:
         raise HTTPException(status_code=503, detail="telephony is not enabled")

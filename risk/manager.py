@@ -1341,6 +1341,14 @@ class RiskManager:
         self._open_positions_list = list(value)
         self._state.open_positions = len(self._open_positions_list)
 
+    @property
+    def account_equity(self) -> float | None:
+        """Read-only account equity from the risk state. None until it is set."""
+        equity = getattr(getattr(self, "_state", None), "account_equity", None)
+        if isinstance(equity, bool) or not isinstance(equity, (int, float)):
+            return None
+        return float(equity)
+
     # ── Direct state attribute proxies (used by tests and monitoring) ─────────
 
     @property
