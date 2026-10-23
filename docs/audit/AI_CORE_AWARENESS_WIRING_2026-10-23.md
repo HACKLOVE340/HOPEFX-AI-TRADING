@@ -56,5 +56,7 @@ read handler in this document. Memory wiring was not part of this inventory.
 `ToolRisk.IRREVERSIBLE` with `approval=True` on: ad_creative, email_sequences,
 social_posts, investor_updates, press_response, docx_redline, support_triage,
 tenant_provisioning, internal_comms. The spec gives no risk tier for any skill, so
-these tiers are inferred and **unverified**. The approval gate is the conservative
-side of the inference, since it blocks execution without a human.
+these tiers are inferred and the spec does not verify them. **Owner decision,
+2026-10-23: keep all nine as `irreversible`, approval-gated, unchanged.** The
+approval gate is the conservative side of the inference, since it blocks execution
+without a human.
