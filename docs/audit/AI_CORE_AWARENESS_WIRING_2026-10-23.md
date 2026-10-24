@@ -35,8 +35,8 @@ UI does not say so yet.
 | corporate_finance | pricing impact | **not wired** |
 | legal | regulatory changes | **not wired** |
 | legal | renewals | **not wired** |
-| client_operations | churn signals | **not wired** |
-| client_operations | reconciliation gaps | **not wired** |
+| client_operations | churn signals | `churn signals` (paid, active accounts with no new session in 30 days; counts only) | **wired** (2026-10-24). A proxy, not a measured churn rate. The 30-day window is my default, pending your confirmation. |
+| client_operations | reconciliation gaps | `reconciliation gaps` (crypto payments pending or confirming after 24 hours; counts only) | **wired** (2026-10-24). The 24-hour window is my default, pending your confirmation. |
 
 ## Why Cluster B is not wired (owner asked to wire these; sources are still needed)
 
@@ -66,3 +66,17 @@ without a human.
 - `confidence calibration` wired to `calibration.gaps()` (read-only). Owner thresholds: 0.10 gap, 50+ resolved predictions in a 0.1-wide band.
 - `orphaned-order flagging` wired to `PositionReconciler.broker_orphan_symbols()` (read-only accessor on the existing mismatch state). `init_reconciler` now sets `app_state.position_reconciler`, which the watcher reads.
 - A watcher with no finding returns nothing. That is not the same as "calibrated" or "clear". The orphan watcher reports *unavailable* when the reconciler is absent.
+
+## Cluster B triggers with no internal source (owner decision, 2026-10-24)
+
+Left unwired and marked. Each needs an external provider, and the sandbox cannot
+reach one. Options are a provider and an API key, to be chosen by the owner.
+
+- design: flags templated output before it ships
+- marketing_content: ranking drift, competitor moves
+- social_comms: engagement shifts, sentiment spikes
+- corporate_finance: runway thresholds (needs a bank or accounting feed; the handler takes cash and burn as inputs only), pricing impact
+- legal: regulatory changes, renewals (no contract store in the codebase)
+
+The business-ops handlers in `ai/departments/business_ops.py` are pure calculations
+on caller-supplied inputs. None reads a store, so none can feed a trigger.

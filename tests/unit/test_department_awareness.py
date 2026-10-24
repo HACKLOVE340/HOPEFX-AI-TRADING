@@ -246,7 +246,6 @@ UNWATCHED_CLUSTER_B = {
     "social_comms",
     "corporate_finance",
     "legal",
-    "client_operations",
 }
 
 

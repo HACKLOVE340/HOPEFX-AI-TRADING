@@ -683,6 +683,104 @@ def _watch_orphaned_orders() -> Observation | None:
     )
 
 
+#: Defaults chosen here, not provided by the owner. Confirm before relying on them.
+CHURN_WINDOW_DAYS = 30
+PAYMENT_GAP_HOURS = 24
+
+
+def _unavailable(department: str, trigger: str, why: str) -> Observation:
+    return Observation(
+        department=department,
+        trigger=trigger,
+        severity="info",
+        summary=f"{trigger.capitalize()} check unavailable: {why}. Nothing is reported as clear.",
+        detail={"available": False},
+    )
+
+
+def _watch_client_churn() -> Observation | None:
+    """Client operations: paid, active accounts with no new login session in the window.
+
+    Proxy, not a measured churn rate. A session row is written when a session is
+    created. If an existing session keeps working without a new row, an active paid
+    account can look inactive here. Counts only, no account identities.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from core.app_state import app_state
+
+    factory = getattr(app_state, "db_session_factory", None)
+    if factory is None:
+        return _unavailable("client_operations", "churn signals", "no database session factory")
+    try:
+        from sqlalchemy import select
+
+        from database.user_models import User, UserSession
+
+        # UserSession.created_at is a naive UTC column, so compare with a naive cutoff.
+        cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=CHURN_WINDOW_DAYS)
+        with factory() as session:
+            recent = select(UserSession.user_id).where(UserSession.created_at >= cutoff)
+            count = (
+                session.query(User.id)
+                .filter(User.plan != "free", User.status == "active", ~User.id.in_(recent))
+                .count()
+            )
+    except Exception as exc:
+        return _unavailable("client_operations", "churn signals", f"query failed ({type(exc).__name__})")
+    if count == 0:
+        return None
+    return Observation(
+        department="client_operations",
+        trigger="churn signals",
+        severity="warning",
+        summary=(
+            f"{count} paid active account(s) have no new login session in {CHURN_WINDOW_DAYS} days. "
+            "Counts only; this is a proxy, not a measured churn rate."
+        ),
+        detail={"count": count, "window_days": CHURN_WINDOW_DAYS, "proxy": "no new session row"},
+    )
+
+
+def _watch_reconciliation_gaps() -> Observation | None:
+    """Client operations: crypto payments still pending or confirming after the window.
+
+    A payment that never leaves pending or confirming is one the books cannot close.
+    Counts only, no payment identities.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from core.app_state import app_state
+
+    factory = getattr(app_state, "db_session_factory", None)
+    if factory is None:
+        return _unavailable("client_operations", "reconciliation gaps", "no database session factory")
+    try:
+        from database.models import CryptoPayment
+
+        cutoff = datetime.now(UTC) - timedelta(hours=PAYMENT_GAP_HOURS)
+        with factory() as session:
+            count = (
+                session.query(CryptoPayment.id)
+                .filter(CryptoPayment.status.in_(["pending", "confirming"]), CryptoPayment.created_at < cutoff)
+                .count()
+            )
+    except Exception as exc:
+        return _unavailable("client_operations", "reconciliation gaps", f"query failed ({type(exc).__name__})")
+    if count == 0:
+        return None
+    return Observation(
+        department="client_operations",
+        trigger="reconciliation gaps",
+        severity="warning",
+        summary=(
+            f"{count} crypto payment(s) older than {PAYMENT_GAP_HOURS} hours are still pending or confirming. "
+            "Counts only."
+        ),
+        detail={"count": count, "window_hours": PAYMENT_GAP_HOURS},
+    )
+
+
 def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
@@ -691,6 +789,8 @@ def install_default_watchers() -> None:
     register("research_intelligence", "regime_shift", _watch_regime_shift)
     register("research_intelligence", "confidence calibration", _watch_confidence_calibration)
     register("markets_execution", "orphaned-order flagging", _watch_orphaned_orders)
+    register("client_operations", "churn signals", _watch_client_churn)
+    register("client_operations", "reconciliation gaps", _watch_reconciliation_gaps)
     register("platform_engineering", "broken_imports", _watch_broken_imports)
     # Cluster B (§11). Each department declares an awareness trigger, and a
     # department that declares one without registering a watcher notices
