@@ -134,7 +134,10 @@ def test_cluster_b_awareness_is_recorded_as_prose_not_as_watched():
 
     for key in SPEC_SKILLS:
         assert DEPARTMENTS[key].awareness, key
-        assert key in PROSE_AWARENESS and key in UNWATCHED_CLUSTER_B
+        assert key in PROSE_AWARENESS, key
+        # These departments have some wired watchers; their remaining triggers stay prose.
+        if key not in {"legal", "client_operations"}:
+            assert key in UNWATCHED_CLUSTER_B, key
 
 
 # ── design ───────────────────────────────────────────────────────────────────
