@@ -92,8 +92,8 @@ would rewrite.
 | 9 | Coverage measures 38.6% of the application | MEDIUM |
 | 10 | `execution/` omissions, with measured debt | MEDIUM |
 | 11 | F223 — 75 metric-named files, 1,125 assertion-free tests | HIGH |
-| 21 | F216/F217 — the `data/` ↔ `data_layer/` boundary is undocumented | MEDIUM |
-| 22 | `REMEDIATION_PLAN.md` is stale | MEDIUM |
+| 21 | F216/F217 — the `data/` ↔ `data_layer/` boundary is undocumented | ~~MEDIUM~~ **fixed**: ADR 0013 (2026-09-09) and the `data/ is live runtime infrastructure` section of `CLAUDE.md` state the boundary. Checked 2026-10-24. |
+| 22 | `REMEDIATION_PLAN.md` is stale | MEDIUM, **partly addressed, still open**: the plan now opens with a banner pointing to the measured `CORRECTION_REGISTER.md`. Its checkboxes are deliberately not ticked, and its `AI CORE — build (spec received, NOT started)` section still describes the pre-build state. Checked 2026-10-24. |
 
 Closed: 3 (schema drift), 4 (money columns), 5 (**8 of 8** modules),
 6 (crypto currency), 12 (coverage gate), 24 (dependency scan).
