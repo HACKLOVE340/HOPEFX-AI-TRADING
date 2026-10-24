@@ -8,12 +8,13 @@ of 5000 points per request; the report records that limit for every file.
 """
 from __future__ import annotations
 import argparse, json, os, time
+from http.client import RemoteDisconnected
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
 from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 import pandas as pd
 from dotenv import load_dotenv
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -25,7 +26,7 @@ BARS={"M1":"1min","M5":"5min","M15":"15min","M30":"30min","H1":"1h","H4":"4h","D
 SYMBOLS={
  "XAU_USD":"XAU/USD","XAG_USD":"XAG/USD","EUR_USD":"EUR/USD","GBP_USD":"GBP/USD","USD_JPY":"USD/JPY",
  "AUD_USD":"AUD/USD","NZD_USD":"NZD/USD","USD_CAD":"USD/CAD","USD_CHF":"USD/CHF","BTC_USD":"BTC/USD","ETH_USD":"ETH/USD",
- "CL_F":"WTI/USD","SI_F":"XAG/USD","GC_F":"XAU/USD",
+ "CL_F":"WTI","SI_F":"XAG/USD","GC_F":"XAU/USD",
 }
 POLYGON_SYMBOLS={"XAG_USD":"C:XAGUSD","SI_F":"C:XAGUSD","XAU_USD":"C:XAUUSD","GC_F":"C:XAUUSD"}
 POLYGON_SPANS={"M1":("1","minute"),"M5":("5","minute"),"M15":("15","minute"),"M30":("30","minute"),"H1":("1","hour"),"H4":("4","hour"),"D1":("1","day"),"W1":("1","week"),"MN1":("1","month")}
@@ -94,7 +95,7 @@ def main()->int:
                 try:
                     if cache_key not in cache: cache[cache_key]=fetch(provider_symbol,interval,key,args.max_points)
                     frame=cache[cache_key].copy()
-                except (HTTPError, RuntimeError) as primary_exc:
+                except (HTTPError, URLError, TimeoutError, ConnectionError, RemoteDisconnected, RuntimeError) as primary_exc:
                     polygon_symbol=POLYGON_SYMBOLS.get(sym)
                     if not polygon_symbol or not polygon_key: raise primary_exc
                     poly_key=(polygon_symbol,tf); source='polygon'
