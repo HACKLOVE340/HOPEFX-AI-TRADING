@@ -42,14 +42,9 @@ logger = logging.getLogger(__name__)
 from ml.model_paths import model_dir as _resolve_model_dir
 
 MODEL_DIR = str(_resolve_model_dir())
-DEFAULT_SYMBOLS = [
-    s.strip()
-    for s in os.getenv(
-        "ML_SYMBOLS",
-        "XAU_USD,EUR_USD,GBP_USD,BTC_USD,ETH_USD,CL_F,SI_F,GC_F",
-    ).split(",")
-    if s.strip()
-]
+from ml.symbol_universe import training_symbols as _training_symbols
+
+DEFAULT_SYMBOLS = _training_symbols()
 H1_CSV_DIR = os.getenv("ML_H1_CSV_DIR", "data")
 
 # H1 files are preferred when available. These committed daily histories are
@@ -161,6 +156,7 @@ def load_data(
     The default return remains a DataFrame for existing callers. The runner
     opts into ``return_source`` so manifests record the actual history used.
     """
+
     def result(frame: pd.DataFrame, source: str):
         return (frame, source) if return_source else frame
 

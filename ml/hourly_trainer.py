@@ -55,14 +55,9 @@ _ENABLED = os.getenv("ML_HOURLY_ENABLED", "false").lower() in ("true", "1", "yes
 _INTERVAL_SECS = int(os.getenv("ML_HOURLY_INTERVAL_SECONDS", "3600"))
 _FULL_RETRAIN_HRS = int(os.getenv("ML_FULL_RETRAIN_HOURS", "24"))
 _MAX_BAR_AGE_SECONDS = float(os.getenv("ML_MAX_BAR_AGE_SECONDS", "7200"))
-_SYMBOLS = [
-    s.strip()
-    for s in os.getenv(
-        "ML_SYMBOLS",
-        "XAU_USD,EUR_USD,GBP_USD,BTC_USD,ETH_USD,CL_F,SI_F,GC_F",
-    ).split(",")
-    if s.strip()
-]
+from ml.symbol_universe import training_symbols as _training_symbols
+
+_SYMBOLS = _training_symbols()
 from ml.model_paths import model_dir as _resolve_model_dir
 
 # This resolved the env var itself and defaulted to ml/models — a directory no

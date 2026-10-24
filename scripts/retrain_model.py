@@ -55,7 +55,9 @@ logger = logging.getLogger(__name__)
 from ml.model_paths import model_dir as _resolve_model_dir
 
 _DEFAULT_MODEL_DIR = str(_resolve_model_dir())
-_DEFAULT_SYMBOLS = os.getenv("ML_SYMBOLS", "XAU_USD").split(",")
+from ml.symbol_universe import training_symbols as _training_symbols
+
+_DEFAULT_SYMBOLS = _training_symbols()
 _H1_CSV_DIR = os.getenv("ML_H1_CSV_DIR", "data")
 
 

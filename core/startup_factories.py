@@ -3239,7 +3239,7 @@ async def init_reconciler(s: Any) -> Any:
     )
     # Exposed on app state so the awareness watcher can read orphan state without a
     # second copy of the check. Set before start so an early cycle is visible.
-    setattr(s, "position_reconciler", r)
+    s.position_reconciler = r
     await r.start()
     log_activity("Position reconciler started")
     return r
@@ -3455,7 +3455,9 @@ async def init_daily_online_learner(s: Any) -> Any:
         def log_activity(msg: str) -> None:  # type: ignore[misc]
             logger.info(msg)
 
-    symbols = [sym.strip() for sym in os.getenv("ML_SYMBOLS", "XAU_USD").split(",") if sym.strip()]
+    from ml.symbol_universe import training_symbols
+
+    symbols = training_symbols()
     persist = os.getenv("ONLINE_LEARNER_PERSIST", "true").lower() in ("true", "1")
     learner_dir = os.getenv("ONLINE_LEARNER_DIR", "ml/saved_models")
 

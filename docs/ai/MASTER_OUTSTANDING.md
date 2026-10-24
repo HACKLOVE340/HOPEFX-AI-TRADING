@@ -480,6 +480,8 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > * **Provider:** "Any key should be able to do that with proper route and guidance." No provider is named, so none is chosen here. The live config enables Twelve Data (commit `237e5c7`), and its key variable is `TWELVE_DATA_API_KEY`. Open: a named provider, plus the route and guidance the owner mentioned.
 > * **Credential location:** the host `.env` on the VPS. `.env` is git-ignored (`.gitignore`), so the key is never committed.
 > * **Still blocked:** the fresh XAUUSD feed, and therefore the A13 retrain.
+> * **Training universe (owner, 2026-10-24):** widen training to a multi-symbol universe, keep trading unchanged until the models pass the gate. Done: one list in `ml/symbol_universe.py` (14 symbols, data-layer form), read by `ml/run_training.py`, `ml/hourly_trainer.py`, `scripts/retrain_model.py` and `core/startup_factories.py`. `.env.example` lists the same set. `SIGNAL_ENGINE_SYMBOLS` is unchanged. Tests: `tests/unit/test_training_universe.py`.
+> * **Not yet true:** the committed `HISTORICAL_CSVS` in `ml/run_training.py` names EUR, GBP, BTC, ETH and futures files that are not in git (`data/` holds only XAU files). Those symbols need a provider fetch on the VPS before they can train. Retrain not run.
 
 > **Owner chose retrain, 2026-09-24. The plan is
 > `docs/audit/plans/2026-09-24-a0-model-retrain.md`.** The key finding:
