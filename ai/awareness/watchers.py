@@ -785,6 +785,7 @@ def _watch_reconciliation_gaps() -> Observation | None:
 REGULATORY_FEED_URL = "https://sec.gov.ng/feeds/circulars.rss"
 REGULATORY_WINDOW_DAYS = 14
 _FEED_TIMEOUT_SECONDS = 10
+_TITLES_SHOWN = 5
 
 
 def _read_regulatory_feed(url: str = REGULATORY_FEED_URL) -> bytes:
@@ -792,11 +793,11 @@ def _read_regulatory_feed(url: str = REGULATORY_FEED_URL) -> bytes:
     import urllib.request
 
     request = urllib.request.Request(url, headers={"User-Agent": "HOPEFX-awareness/1.0"})
-    with urllib.request.urlopen(request, timeout=_FEED_TIMEOUT_SECONDS) as response:  # noqa: S310 - fixed https URL
+    with urllib.request.urlopen(request, timeout=_FEED_TIMEOUT_SECONDS) as response:
         return response.read(2_000_000)
 
 
-def _entry_datetime(entry) -> "datetime | None":
+def _entry_datetime(entry) -> datetime | None:
     from datetime import UTC, datetime
     from email.utils import parsedate_to_datetime
 
@@ -852,8 +853,8 @@ def _watch_regulatory_changes(read=_read_regulatory_feed) -> Observation | None:
         severity="info",
         summary=(
             f"{len(recent)} SEC Nigeria circular(s) published in the last {REGULATORY_WINDOW_DAYS} days: "
-            + "; ".join(recent[:5])
-            + ("." if len(recent) <= 5 else f"; and {len(recent) - 5} more.")
+            + "; ".join(recent[:_TITLES_SHOWN])
+            + ("." if len(recent) <= _TITLES_SHOWN else f"; and {len(recent) - _TITLES_SHOWN} more.")
         ),
         detail={"available": True, "count": len(recent), "titles": recent[:20], "window_days": REGULATORY_WINDOW_DAYS},
     )

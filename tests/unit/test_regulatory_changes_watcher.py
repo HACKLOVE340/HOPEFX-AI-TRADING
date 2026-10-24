@@ -14,8 +14,7 @@ from ai.awareness import watchers
 
 def _rss(items: list[tuple[str, datetime]]) -> bytes:
     body = "".join(
-        f"<item><title>{title}</title><link>http://localhost/x</link>"
-        f"<pubDate>{format_datetime(when)}</pubDate></item>"
+        f"<item><title>{title}</title><link>http://localhost/x</link><pubDate>{format_datetime(when)}</pubDate></item>"
         for title, when in items
     )
     return (
