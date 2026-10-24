@@ -100,7 +100,16 @@ def main()->int:
                     poly_key=(polygon_symbol,tf); source='polygon'
                     if poly_key not in cache: cache[poly_key]=fetch_polygon(polygon_symbol,tf,polygon_key,args.max_points)
                     frame=cache[poly_key].copy()
-                summary=validate_closed_ohlcv(frame.copy(),tf,now=pd.Timestamp.now(tz='UTC'))
+                try:
+                    summary=validate_closed_ohlcv(frame.copy(),tf,now=pd.Timestamp.now(tz='UTC'))
+                except ValueError as validation_exc:
+                    polygon_symbol=POLYGON_SYMBOLS.get(sym)
+                    if source != 'twelve_data' or not polygon_symbol or not polygon_key:
+                        raise validation_exc
+                    poly_key=(polygon_symbol,tf); source='polygon'
+                    if poly_key not in cache: cache[poly_key]=fetch_polygon(polygon_symbol,tf,polygon_key,args.max_points)
+                    frame=cache[poly_key].copy()
+                    summary=validate_closed_ohlcv(frame.copy(),tf,now=pd.Timestamp.now(tz='UTC'))
                 frame.to_csv(out/f'{sym}_{tf}.csv')
                 rec.update({'status':'ok','source':source,'rows':summary['rows'],'start':summary['start'],'end':summary['end'],'gaps_gt_1_5x':summary['gaps_gt_1_5x'],'deduplicated_rows':int(frame.attrs.get('deduplicated_rows',0))})
             except Exception as exc:
