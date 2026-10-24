@@ -476,6 +476,11 @@ These are not blocked on engineering. They are blocked on someone deciding.
 
 ### A0. The model the platform ships exceeds its 30-day freshness limit, and the gate blocks it *(new, 2026-09-14; evidence refreshed 2026-10-11)*
 
+> **Owner answers 2026-10-24 — partly answered, still blocked.**
+> * **Provider:** "Any key should be able to do that with proper route and guidance." No provider is named, so none is chosen here. The live config enables Twelve Data (commit `237e5c7`), and its key variable is `TWELVE_DATA_API_KEY`. Open: a named provider, plus the route and guidance the owner mentioned.
+> * **Credential location:** the host `.env` on the VPS. `.env` is git-ignored (`.gitignore`), so the key is never committed.
+> * **Still blocked:** the fresh XAUUSD feed, and therefore the A13 retrain.
+
 > **Owner chose retrain, 2026-09-24. The plan is
 > `docs/audit/plans/2026-09-24-a0-model-retrain.md`.** The key finding:
 > **retraining on the bundled data would not produce a current model.** The
@@ -1912,6 +1917,9 @@ manager tests were updated to the new contract. Full pytest and pre-commit
 remain unverified in the partial workspace.
 
 ### A20. Fiat wallet ledger — decision accepted, rollout pending
+
+> **Owner answer 2026-10-24 — opening entry per account (the recommended option).** One reconciled opening entry per account, taken from the last balance users were shown. A report of every change is produced before anything is posted.
+> **Not implemented in this pass.** Remaining steps, in order: (1) a read-only reconciliation report; (2) the posting step, run by the operator against production; (3) only then, the switch of the displayed balance to the ledger. Until step 2 has run, the displayed balance stays as it is. Flipping it first would show $0 to users with pre-ledger funds.
 
 **Decision:** ADR 0021 (2026-09-18) chose `WalletManager` as the money ledger.
 Before that decision, no production path called its credit or debit methods;
