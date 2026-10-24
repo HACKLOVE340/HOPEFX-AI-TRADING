@@ -61,6 +61,29 @@ HISTORICAL_CSVS = {
     "GC_F": "GC_F_10Y.csv",
 }
 
+# Internal data-layer symbols are intentionally provider-neutral.  Yahoo uses
+# different spellings for FX, crypto, and futures; passing the internal form
+# directly made every non-committed symbol look delisted.
+YFINANCE_SYMBOLS = {
+    "XAU_USD": "GC=F",
+    # Yahoo's XAGUSD=X endpoint is unavailable in this environment; SI=F is
+    # the same USD-denominated silver market and is already used by the macro
+    # cross-asset feed.
+    "XAG_USD": "SI=F",
+    "EUR_USD": "EURUSD=X",
+    "GBP_USD": "GBPUSD=X",
+    "USD_JPY": "JPY=X",
+    "AUD_USD": "AUDUSD=X",
+    "NZD_USD": "NZDUSD=X",
+    "USD_CAD": "CAD=X",
+    "USD_CHF": "CHF=X",
+    "BTC_USD": "BTC-USD",
+    "ETH_USD": "ETH-USD",
+    "CL_F": "CL=F",
+    "SI_F": "SI=F",
+    "GC_F": "GC=F",
+}
+
 
 def load_h1_csv(symbol: str, csv_dir: str = H1_CSV_DIR) -> pd.DataFrame | None:
     """Load H1 OHLCV data from a local CSV file.
@@ -85,7 +108,12 @@ def load_h1_csv(symbol: str, csv_dir: str = H1_CSV_DIR) -> pd.DataFrame | None:
         return None
     if "volume" not in df.columns:
         df["volume"] = 0
-    df = df[["open", "high", "low", "close", "volume"]].dropna()
+    df["datetime"] = pd.to_datetime(df["datetime"], utc=True, errors="coerce")
+    df = (
+        df.set_index("datetime")[["open", "high", "low", "close", "volume"]]
+        .sort_index()
+        .dropna()
+    )
     logger.info("  %d H1 bars loaded for %s", len(df), symbol)
     return df
 
@@ -112,11 +140,12 @@ def load_committed_history(symbol: str) -> tuple[pd.DataFrame, str] | None:
     if "volume" not in df.columns:
         df["volume"] = 0.0
     df["datetime"] = pd.to_datetime(df["datetime"], utc=True, errors="coerce")
-    df = df.sort_values("datetime").drop_duplicates("datetime")
-    # Datetime is provenance/order metadata, not a model feature. Returning
-    # only numeric OHLCV columns matches the H1 loader and prevents a
-    # Timestamp object from reaching sklearn scalers.
-    df = df[["open", "high", "low", "close", "volume"]].dropna()
+    df = (
+        df.sort_values("datetime")
+        .drop_duplicates("datetime")
+        .set_index("datetime")[["open", "high", "low", "close", "volume"]]
+        .dropna()
+    )
     logger.info("Loading committed %s history from %s (%d bars)", symbol, path, len(df))
     return df, str(path)
 
@@ -132,8 +161,9 @@ def fetch_ohlcv_yfinance(
     except ImportError:
         raise RuntimeError("yfinance not installed — run: pip install yfinance") from None
 
-    logger.info("Fetching %s from yfinance (%s, %s)...", symbol, period, interval)
-    ticker = yf.Ticker(symbol)
+    provider_symbol = YFINANCE_SYMBOLS.get(symbol.upper(), symbol)
+    logger.info("Fetching %s (%s) from yfinance (%s, %s)...", symbol, provider_symbol, period, interval)
+    ticker = yf.Ticker(provider_symbol)
     df = ticker.history(period=period, interval=interval)
     if df.empty:
         raise ValueError(f"No data returned for {symbol}")
@@ -168,7 +198,15 @@ def load_data(
             df = df.rename(columns={"timestamp": "datetime"})
         if "volume" not in df.columns:
             df["volume"] = 0
-        df = df[["open", "high", "low", "close", "volume"]].dropna()
+        if "datetime" in df.columns:
+            df["datetime"] = pd.to_datetime(df["datetime"], utc=True, errors="coerce")
+            df = (
+                df.set_index("datetime")[["open", "high", "low", "close", "volume"]]
+                .sort_index()
+                .dropna()
+            )
+        else:
+            df = df[["open", "high", "low", "close", "volume"]].dropna()
         logger.info("  %d bars loaded from %s", len(df), csv_path)
         return result(df, csv_path)
 

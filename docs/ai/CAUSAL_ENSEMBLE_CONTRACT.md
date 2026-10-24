@@ -1,0 +1,65 @@
+# Causal Ensemble Contract
+
+Status: design and implementation scaffold, not a serving promotion.
+
+## Purpose
+
+The arena may combine three forecast sources for the same symbol and forecast horizon:
+
+1. **Supervised**: calibrated XGBoost, Random Forest, and optionally LSTM outputs.
+2. **RL**: the RL/PPO policy's probability of the same directional event.
+3. **NLP**: a timestamped, model-versioned news/macro probability for the same event.
+
+An RL or NLP score is never allowed to replace a missing supervised forecast. Missing,
+stale, future-dated, uncalibrated, malformed, or conflicting component output causes
+that component to be excluded; if the supervised forecast is unusable, the ensemble
+abstains.
+
+## Required component record
+
+Every component must emit the following fields through `ml/causal_ensemble.py`:
+
+- `component`: `supervised`, `rl`, or `nlp`.
+- `symbol`, `probability_up`, and the exact `decision_time`.
+- `as_of`: the latest timestamp of data used by the component.
+- `horizon_end`: the event boundary being predicted.
+- `model_version` and a feature/content `feature_hash`.
+- `calibration_score` and `quality_score`.
+- `stale_after_seconds`.
+
+The contract rejects naive timestamps, `as_of > decision_time`, invalid probabilities,
+invalid scores, duplicate component records, and mismatched symbols or decision times.
+
+## Blend rules
+
+The initial bounded weights are supervised `0.70`, RL `0.15`, and NLP `0.15`. Each
+auxiliary component is independently capped at `0.20`; auxiliary weight is never
+renormalized into a missing supervised forecast. Components must have calibration
+score at least `0.70` and be fresh at decision time. A weighted disagreement above
+`0.25`, or confidence below `0.20`, returns a neutral abstention with an explicit
+reason. The public result is the calibrated ensemble probability, not a raw component
+score.
+
+`fit_causal_weights()` fits only on earlier out-of-sample rows and validates on a
+later chronological window. It returns the selected weights, Brier score, boundaries,
+sample counts, and `contract: causal-v1`. This is evidence for review; it is not an
+automatic promotion authorization.
+
+## RL and NLP training requirements
+
+RL and NLP components must target the same binary event and horizon as the supervised
+models. Their training rows require publication/observation timestamps and must be
+joined with `as_of <= decision_time`; no future news, reward, label, or macro release
+may be visible to the feature row. Calibration and quality reports are component-
+specific. Training outputs must be staged with checksums and remain separate from
+active serving artifacts until the promotion gate accepts:
+
+- supervised discrimination and calibration;
+- RL/NLP calibration and causal timestamp audit;
+- ensemble held-out Brier/ECE and disagreement/abstention rates;
+- feature/content schema and model-version compatibility;
+- unchanged `SIGNAL_ENGINE_SYMBOLS` and serving gate evidence.
+
+The installed RL and NLP libraries are available in the environment. They are not
+silently promoted or mixed into live probabilities until they produce these records
+and pass the chronological held-out gates.

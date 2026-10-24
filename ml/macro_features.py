@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 
 UTC = timezone.utc
 
@@ -57,6 +58,8 @@ _MACRO_TICKERS: dict[str, str] = {
     "yield_10y": "^TNX",  # US 10-year Treasury yield
     "yield_5y": "^FVX",  # US 5-year Treasury yield (replaces ^IRX)
     "gold_etf": "GLD",  # Gold ETF cross-asset momentum (starts 2004)
+    "gold": "GC=F",  # Gold futures for the gold/silver relative-value feature
+    "silver": "SI=F",  # Silver futures for the gold/silver relative-value feature
     "spx": "^GSPC",  # S&P 500
     "tips": "TIP",  # TIPS ETF — real rate proxy (starts 2003)
     "copper": "HG=F",  # Copper — global growth proxy
@@ -88,6 +91,8 @@ MACRO_COLUMNS: list[str] = [
     "macro_risk_off_score",
     "macro_gold_tailwind",
     "macro_gold_headwind",
+    "macro_gold_silver_ratio_ret",
+    "macro_gold_silver_ratio_z20",
     # WGC gold demand features (quarterly/monthly, forward-filled)
     # Rising central bank demand and investment demand are structurally bullish.
     "macro_wgc_total_demand_chg",  # QoQ change in total demand (tonnes)
@@ -167,6 +172,7 @@ def _load_macro_from_csv(start: datetime, end: datetime) -> pd.DataFrame:
     return df
 
 
+@lru_cache(maxsize=8)
 def fetch_macro_history(
     start: datetime,
     end: datetime | None = None,
@@ -244,15 +250,22 @@ def add_macro_features(
     All level series are converted to stationary representations (returns,
     changes, z-scores). Raw price levels are never used as features.
     """
-    df = ohlcv.copy()
+    def _utc_indexed(frame: pd.DataFrame, name: str) -> pd.DataFrame:
+        """Return a sorted, de-duplicated frame indexed by UTC timestamps."""
+        result = frame.copy()
+        if not isinstance(result.index, pd.DatetimeIndex):
+            date_col = next((c for c in ("datetime", "timestamp", "date") if c in result.columns), None)
+            if date_col is None:
+                raise TypeError(f"{name} requires a DatetimeIndex or datetime column")
+            result = result.set_index(date_col)
+        index = pd.to_datetime(result.index, utc=True, errors="coerce")
+        valid = ~index.isna()
+        result = result.loc[valid].copy()
+        result.index = index[valid]
+        result = result.sort_index()
+        return result.loc[~result.index.duplicated(keep="last")]
 
-    # Preserve original tz so we can restore it before returning.
-    # All internal operations use tz-naive indices to avoid
-    # "Cannot join tz-naive with tz-aware DatetimeIndex" errors.
-    df_tz = df.index.tz
-    if df_tz is not None:
-        df.index = df.index.tz_convert("UTC").tz_localize(None)
-    df.index = pd.to_datetime(df.index)
+    df = _utc_indexed(ohlcv, "OHLCV")
     # Only normalise to midnight when the index is already daily-frequency
     # (all times identical) — normalising sub-daily data creates duplicates.
     if len(df.index) > 0 and (df.index.time == df.index[0].time()).all():
@@ -263,26 +276,15 @@ def add_macro_features(
     if macro_df is None or macro_df.empty:
         for col in MACRO_COLUMNS:
             df[col] = 0.0
-        if df_tz is not None:
-            df.index = df.index.tz_localize(df_tz)
         return df
 
-    macro = macro_df.copy()
-    if macro.index.tz is not None:
-        macro.index = macro.index.tz_convert("UTC").tz_localize(None)
-    macro.index = pd.to_datetime(macro.index)
+    macro = _utc_indexed(macro_df, "macro")
     if len(macro.index) > 0 and (macro.index.time == macro.index[0].time()).all():
         macro.index = macro.index.normalize()
     if macro.index.duplicated().any():
         macro = macro[~macro.index.duplicated(keep="last")]
     # Reindex to OHLCV dates: ffill only, then zero-fill remaining NaN.
-    # After reindex both df and macro are tz-naive; restore df_tz on both
-    # so arithmetic between df-derived and macro-derived series stays consistent.
     macro = macro.reindex(df.index, method="ffill").fillna(0.0)
-    if df_tz is not None:
-        df.index = df.index.tz_localize(df_tz)
-        macro.index = macro.index.tz_localize(df_tz)
-
     def _zscore(s: pd.Series, w: int) -> pd.Series:
         mu = s.rolling(w).mean()
         sig = s.rolling(w).std().replace(0, np.nan)
@@ -352,6 +354,17 @@ def add_macro_features(
             df[col_out] = macro[col_in].pct_change(fill_method=None).fillna(0.0)
         else:
             df[col_out] = 0.0
+
+    # Gold/silver relative value: protect against missing or zero silver and
+    # expose only stationary, causal transforms of the ratio.
+    if _has("gold") and _has("silver"):
+        silver = macro["silver"].replace(0, np.nan)
+        ratio = (macro["gold"] / silver).replace([np.inf, -np.inf], np.nan)
+        df["macro_gold_silver_ratio_ret"] = ratio.pct_change(fill_method=None).fillna(0.0)
+        df["macro_gold_silver_ratio_z20"] = _zscore(ratio, lookback)
+    else:
+        df["macro_gold_silver_ratio_ret"] = 0.0
+        df["macro_gold_silver_ratio_z20"] = 0.0
 
     if _has("spx"):
         spx = macro["spx"]

@@ -281,10 +281,18 @@ class FeatureEngineer:
         X_test: pd.DataFrame | None = None,
     ) -> tuple[np.ndarray, np.ndarray | None]:
         """Scale features using StandardScaler"""
-        X_train_scaled = self.scaler.fit_transform(X_train)
+        X_train_scaled = pd.DataFrame(
+            self.scaler.fit_transform(X_train),
+            index=X_train.index,
+            columns=X_train.columns,
+        )
 
         if X_test is not None:
-            X_test_scaled = self.scaler.transform(X_test)
+            X_test_scaled = pd.DataFrame(
+                self.scaler.transform(X_test),
+                index=X_test.index,
+                columns=X_test.columns,
+            )
             return X_train_scaled, X_test_scaled
 
         return X_train_scaled, None
@@ -1131,6 +1139,83 @@ class HyperparameterTuner:
         logger.info("Tuning results saved to %s/", output_dir)
 
 
+def _fit_staged_calibration(
+    results: dict[str, dict[str, Any]],
+    X_test_scaled: np.ndarray,
+    y_test: np.ndarray,
+    model_dir: str,
+) -> dict[str, Any] | None:
+    """Fit calibration on the first half of OOS and score the untouched half."""
+    from ml.probability_policy import expected_calibration_error, fit_isotonic_calibrator
+
+    classifiers = [
+        value["model"]
+        for name, value in results.items()
+        if name in {"xgboost", "random_forest"} and value.get("model") is not None
+    ]
+    from ml.probability_policy import MIN_CALIBRATION_SAMPLES
+
+    if not classifiers or len(y_test) < 2 * MIN_CALIBRATION_SAMPLES:
+        logger.warning(
+            "Calibration skipped: need two chronological OOS halves of at least %d rows",
+            MIN_CALIBRATION_SAMPLES,
+        )
+        return None
+    raw = np.mean([model.predict_proba(X_test_scaled)[:, 1] for model in classifiers], axis=0)
+    split = len(raw) // 2
+    calibrator, fit_report = fit_isotonic_calibrator(raw[:split], y_test[:split])
+    calibrated = np.asarray(calibrator.predict(raw[split:]), dtype=float)
+    labels = np.asarray(y_test[split:], dtype=float)
+    brier = float(np.mean((calibrated - labels) ** 2))
+    ece = expected_calibration_error(calibrated, labels)
+    score = float(max(0.0, min(1.0, 1.0 - ece)))
+    from ml.probability_policy import MIN_CALIBRATION_SCORE, abstention_decision
+
+    calibration_report = {
+        "fit_samples": int(split),
+        "validation_samples": int(len(labels)),
+        "brier": brier,
+        "ece": ece,
+        "score": score,
+        "passed": bool(score >= MIN_CALIBRATION_SCORE),
+        "reason": "passed" if score >= MIN_CALIBRATION_SCORE else "calibration score below floor",
+        "fit_report": fit_report.as_dict(),
+        "abstention_rate": float(
+            np.mean(
+                [
+                    abstention_decision(
+                        float(prob),
+                        calibration={"passed": score >= MIN_CALIBRATION_SCORE, "score": score},
+                    )["abstain"]
+                    for prob in calibrated
+                ]
+            )
+        ),
+    }
+    out = Path(model_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    joblib.dump(calibrator, out / "isotonic_calibrator.pkl")
+    (out / "calibration_report.json").write_text(json.dumps(calibration_report, indent=2), encoding="utf-8")
+    for value in results.values():
+        value.setdefault("metrics", {}).update(
+            {
+                "calibration_score": score,
+                "calibration_ece": ece,
+                "calibration_brier": brier,
+                "abstention_rate": calibration_report["abstention_rate"],
+            }
+        )
+    logger.info(
+        "Held-out calibration: fit=%d validation=%d ECE=%.4f score=%.4f abstain=%.1f%%",
+        split,
+        len(labels),
+        ece,
+        score,
+        calibration_report["abstention_rate"] * 100,
+    )
+    return calibration_report
+
+
 class MLEvaluationReport:
     """Generate evaluation reports for ML models"""
 
@@ -1203,7 +1288,14 @@ class MLEvaluationReport:
         save: bool = True,
     ):
         """Plot feature importance using actual feature names."""
-        import matplotlib.pyplot as plt
+        try:
+            import matplotlib.pyplot as plt
+        except ImportError:
+            # Plotting is diagnostic only; never let an optional visualization
+            # package prevent model, calibration, and gate artifacts from being
+            # produced.
+            logger.warning("matplotlib unavailable; skipping %s feature-importance plot", model_name)
+            return None
 
         plt.figure(figsize=(10, 8))
         top_features = importance_df.head(top_n)
@@ -1261,7 +1353,10 @@ def train_ml_pipeline(
     df_train_raw = df.iloc[:split_idx_raw].copy()
     df_test_raw = df.iloc[split_idx_raw:].copy()
 
-    fe = FeatureEngineer()
+    # Macro data is fetched below and injected in the second feature pass.  Do
+    # not run a misleading zero-macro pass first: it used to hide a timezone
+    # failure and make the run appear successful without macro features.
+    fe = FeatureEngineer(include_macro=False, include_regime=False)
 
     logger.info("Creating training features (fit)...")
     X_train, y_train_class, y_train_reg, _ = fe.create_features(
@@ -1295,10 +1390,10 @@ def train_ml_pipeline(
 
             _macro_logger = logger
             # Determine date range from the full df (train + test)
-            _idx = df.index if hasattr(df.index, "min") else pd.RangeIndex(len(df))
-            if hasattr(_idx, "min") and hasattr(_idx[0], "year"):
-                _start = pd.Timestamp(_idx.min()).to_pydatetime().replace(tzinfo=UTC)
-                _end = pd.Timestamp(_idx.max()).to_pydatetime().replace(tzinfo=UTC)
+            _idx = pd.DatetimeIndex(pd.to_datetime(df.index, utc=True, errors="coerce")).dropna()
+            if len(_idx):
+                _start = _idx.min().to_pydatetime()
+                _end = _idx.max().to_pydatetime()
             else:
                 from datetime import timedelta as _td
 
@@ -1307,6 +1402,15 @@ def train_ml_pipeline(
 
             macro_hist = fetch_macro_history(_start, _end, interval="1d")
             if not macro_hist.empty:
+                required_macro = {"dxy", "yield_10y", "yield_5y", "gold", "silver"}
+                missing_macro = sorted(required_macro - set(macro_hist.columns))
+                if missing_macro:
+                    raise RuntimeError(
+                        "Required cross-asset macro series unavailable: " + ", ".join(missing_macro)
+                    )
+                macro_hist = macro_hist.replace([np.inf, -np.inf], np.nan).dropna(how="all")
+                if macro_hist.empty:
+                    raise RuntimeError("Historical macro data contained no finite observations")
                 # Re-run feature engineering with historical macro data
                 fe_macro = FeatureEngineer(
                     include_indicators=True,
@@ -1353,6 +1457,22 @@ def train_ml_pipeline(
                 )
         except Exception as _macro_exc:
             logger.warning("Macro features unavailable (FRED unreachable?): %s — skipping", _macro_exc)
+
+    # Fail closed on nonfinite engineered values.  A few long histories contain
+    # zero/near-zero prices that create an infinite percentage change; dropping
+    # only those rows preserves causality and is safer than converting them to
+    # a fabricated signal.
+    def _finite_rows(X: pd.DataFrame, y: pd.Series) -> tuple[pd.DataFrame, pd.Series, np.ndarray]:
+        mask = np.isfinite(X.to_numpy(dtype=float)).all(axis=1) & np.isfinite(y.to_numpy(dtype=float))
+        removed = int((~mask).sum())
+        if removed:
+            logger.warning("Dropped %d nonfinite feature rows before scaling", removed)
+        return X.loc[mask].reset_index(drop=True), y.loc[mask].reset_index(drop=True), mask
+
+    X_train, y_train_class, train_finite = _finite_rows(X_train, y_train_class)
+    X_test, y_test_class, test_finite = _finite_rows(X_test, y_test_class)
+    y_train_reg = y_train_reg.loc[train_finite].reset_index(drop=True)
+    y_test_reg = y_test_reg.loc[test_finite].reset_index(drop=True)
 
     # Scale: fit on train, transform both — never fit on test data
     X_train_scaled, X_test_scaled = fe.scale_features(X_train, X_test)
@@ -1488,6 +1608,10 @@ def train_ml_pipeline(
         }
 
         logger.info("Random Forest Accuracy: %.4f, F1: %.4f", metrics["accuracy"], metrics["f1"])
+
+    # Calibrate the shared classifier probability on a chronological OOS
+    # calibration slice, then evaluate abstention on untouched OOS rows.
+    _fit_staged_calibration(results, X_test_scaled, y_test_class.values, model_dir)
 
     # Save feature engineer
     fe.save_scaler(f"{model_dir}/feature_scaler.pkl")
