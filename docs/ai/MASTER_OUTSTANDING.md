@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 22 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 19 of them, after the 2026-10-24 decisions on A6, A16 and A17. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -897,7 +897,10 @@ participate in a cascade. Until they are tokens:
 `GATE_EVIDENCE.toml`). The number can no longer grow, so the codemod is worth
 doing whenever it is done, and stays done afterwards. Full evidence in §E26.
 
-### A6. Two paper-trading engines, and an import decides which one runs
+### ~~A6. Two paper-trading engines, and an import decides which one runs~~ · **DECIDED 2026-10-24 — delete the fallback, fail loudly**
+
+> **Done 2026-10-24.** The 623-line in-package `PaperTradingBroker` and its simulation constants are removed from `brokers/__init__.py`. The `paper_trading` import is unconditional, so a broken standalone engine stops the import instead of substituting a second engine. `tests/unit/test_which_paper_broker_runs.py` now asserts the loud failure; its fallback injection was verified on a copied tree (the test fails when the fallback is restored). 275 focused broker tests pass.
+
 
 `brokers/__init__.py` defines a 623-line `PaperTradingBroker` at lines 280–902,
 then at line 1274 rebinds the name:
@@ -1711,7 +1714,10 @@ behaviour is already specified. The feed remains unwired; the API and
 dashboard now state that explicitly. A real attack count still requires the
 owner's event policy and a production recorder, followed by runtime proof.
 
-### A16. Which router owns the lockdown path, and should clearing it reach Redis?
+### ~~A16. Which router owns the lockdown path, and should clearing it reach Redis?~~ · **DECIDED 2026-10-24 — the dashboard owns `/api/security/lockdown`**
+
+> **Done 2026-10-24.** `api/security_dashboard.py` serves `GET /lockdown`, `POST /lockdown` and `POST /lockdown/clear`. `security/global_fortress.py` no longer registers them (F274). Lift clears `lockdown:active` in Redis (Part 1, 2026-10-22). `tests/unit/test_lockdown_actually_locks_down.py` passes (23 tests).
+
 
 **Part 1 closed 2026-10-22 (owner: lift clears Redis).** `LockdownManager.lift` deletes `lockdown:active` (`security/lockdown.py::_clear_redis_lockdown`). A Redis failure is logged at error level and does not undo the in-process lift. The dashboard's clear endpoint calls `lift`, so it now clears Redis too. Guard: `tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey` (3). Injected defect: 3 red. Gate row `lockdown_lift_clears_redis_key`. **Part 2 closed 2026-10-22 (owner: the dashboard owns it).** `security/global_fortress.py` no longer registers `GET /lockdown` or `POST /lockdown/clear`; `api/security_dashboard.py` serves `/api/security/lockdown` and `/lockdown/clear`, and both clear Redis through `LockdownManager.lift`. The brain's `/blocked-ips` route stays. A second registration can no longer win by import order (F274).
 
@@ -1744,7 +1750,10 @@ Recorded as F274. The asymmetry is asserted rather than left implicit —
 `test_lifting_does_not_reach_the_brain` fails with *"unexpected — update F274,
 the asymmetry is gone"* if someone closes it without updating the record.
 
-### A17. The Breakout strategy has never emitted a signal, and now can
+### ~~A17. The Breakout strategy has never emitted a signal, and now can~~ · **DECIDED 2026-10-24 — off until backtested on committed history**
+
+> **Done 2026-10-24 (guard only).** `FEATURE_STRATEGY_BREAKOUT` now defaults to off, and its status is EXPERIMENTAL. Breakout is still registered at startup, because the regime mapping names it, but it is disabled unless the flag is on. A disabled strategy emits no signals (`StrategyManager` skips it), and the strategy list shows it as disabled. `strategies/` cannot import `config/`, so `strategies.manager.breakout_enabled()` mirrors the flag's env rule, and a parametrised test pins the two to agree for every spelling. **Still open:** the backtest of the fixed logic over committed history has not been run, so the strategy is not yet cleared to enable. Old Breakout backtests remain non-evidence. Guard test `tests/unit/test_breakout_is_off_by_default.py`; gate row `breakout_off_by_default` (injection verified on a copied tree).
+
 
 `strategies/breakout.py` and the unrelated `BreakoutStrategy` at
 `strategies/manager.py:377` both measured their range over a window that

@@ -28,6 +28,7 @@ from __future__ import annotations
 import abc
 import logging
 import math
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -43,6 +44,20 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
+
+
+def breakout_enabled() -> bool:
+    """Whether FEATURE_STRATEGY_BREAKOUT is on. Default off (MASTER_OUTSTANDING §A17).
+
+    Mirrors `config.feature_flags.STRATEGY_BREAKOUT` exactly: unset means the
+    default (off); any value except 0/false/no/off means on. `strategies/` may
+    not import `config/` (package boundary), so the rule is repeated here, and
+    tests/unit/test_breakout_is_off_by_default.py checks that the two agree.
+    """
+    raw = os.environ.get("FEATURE_STRATEGY_BREAKOUT")
+    if raw is None:
+        return False
+    return raw.strip().lower() not in ("0", "false", "no", "off")
 
 
 class StrategyType(Enum):
@@ -476,7 +491,12 @@ class StrategyManager:
     def _initialize_default_strategies(self) -> None:
         self.register_strategy(TrendFollowingStrategy({"fast_period": 20, "slow_period": 50}))
         self.register_strategy(MeanReversionStrategy({"period": 20, "std_dev": 2.0}))
+        # Registered always, so the regime mapping and the strategy list see it,
+        # but disabled unless FEATURE_STRATEGY_BREAKOUT is set. A disabled
+        # strategy generates no signals (MASTER_OUTSTANDING §A17, 2026-10-24).
         self.register_strategy(BreakoutStrategy({"lookback_period": 20}))
+        if not breakout_enabled():
+            self.disable_strategy("Breakout")
 
     # ------------------------------------------------------------------
     # Registration

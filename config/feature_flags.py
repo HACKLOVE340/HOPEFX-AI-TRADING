@@ -220,9 +220,14 @@ class FeatureFlags:
     )
     STRATEGY_BREAKOUT = _FeatureDef(
         "FEATURE_STRATEGY_BREAKOUT",
-        default=True,
-        status=FeatureStatus.STABLE,
-        description="Price-breakout momentum strategy.",
+        default=False,
+        status=FeatureStatus.EXPERIMENTAL,
+        description=(
+            "Price-breakout momentum strategy. Off by default: it never emitted a "
+            "signal until F275 fixed its range test, so it is new and has no "
+            "backtest of the fixed logic yet. Registered but disabled when off "
+            "(MASTER_OUTSTANDING §A17, 2026-10-24)."
+        ),
     )
     STRATEGY_MACD = _FeatureDef(
         "FEATURE_STRATEGY_MACD",

@@ -917,3 +917,10 @@ kind = "runtime_guard"
 runs = "risk/pre_trade_gate.py:PreTradeGate._check_currency_exposure; risk/currency_exposure.py:check_new_entry"
 evidence = "tests/unit/test_currency_exposure.py::TestInjectedDefects::test_injected_defect_removing_the_check_from_the_chain_removes_the_block; tests/unit/test_currency_exposure.py::TestInjectedDefects::test_injected_defect_ignoring_the_tracker_removes_the_block; tests/unit/test_currency_exposure.py::TestInjectedDefects::test_injected_defect_bypassing_the_decision_removes_the_block"
 injected = "Owner rule (2026-10-23): FX pairs are grouped by base currency, and a new entry may not take a group above 40% of equity. Only fiat/fiat pairs are grouped, so XAUUSD and other metals are not. Injection 1 removes the currency check from the gate chain, and the full gate.check must then pass an entry it refused before. Injection 2 makes the gate ignore the position tracker and read only the empty risk-manager list, the inert defect; the tracked exposure must then not block. Injection 3 bypasses the decision function, and the entry must then pass. Each test asserts the injection applied first. Unmeasured price, equity, or open-position value refuses and is never counted as zero. Hedges add exposure, not reduce it. Not tested against a live broker."
+
+[[gate]]
+id = "breakout_off_by_default"
+kind = "runtime_guard"
+runs = "strategies/manager.py:StrategyManager._initialize_default_strategies"
+evidence = "tests/unit/test_breakout_is_off_by_default.py::test_default_startup_does_not_register_breakout"
+injected = "Leave Breakout enabled at startup by dropping the disable call when FEATURE_STRATEGY_BREAKOUT is unset. The default-startup test fails because Breakout.enabled is then True. Verified on a copied tree on 2026-10-24."
