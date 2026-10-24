@@ -828,6 +828,13 @@ integration suite. `celery_app.database_backup` now verifies what it wrote.
 | **RPO** — how much data may be lost? | Today it is **24 hours by schedule, not by decision**. That number came from a cron entry, not from anyone weighing it |
 | **RTO** — how long may a restore take? | Decides whether snapshots are enough, or whether this needs WAL archiving and point-in-time recovery |
 
+**DECIDED 2026-10-24 — RPO 24 hours, RTO 4 hours. Snapshots stay; point-in-time recovery is not built.**
+The owner's answer was `rpo24-rto4`. The 24-hour RPO matches the existing nightly
+schedule, which is now a decision and no longer only a cron entry. Whether a
+verified snapshot restore finishes inside 4 hours has not been measured on a
+production-sized database. That measurement is open, and it is what would decide
+whether WAL archiving is needed. The schedule and runbook are not changed here.
+
 Those two answers decide whether PITR gets built. Everything else in this item is
 done and tested.
 
@@ -1594,6 +1601,29 @@ back here if the behaviour changes.
 
 ---
 
+**DECIDED 2026-10-24 — drop the non-causal groups from training, then retrain.** Done in part:
+
+* `ml/advanced_predictor.py::_build_features` takes `include_data_layer` (default `True`).
+  `AdvancedPredictor.update`, the only training path that reached the micro, tick and
+  FRED groups, passes `False`. If the model lists those columns in its stored feature
+  names, `_align_features` fills them from the training means. If it does not, they are
+  absent. Inference (`predict`) is unchanged.
+* Offline training (`ml/continuous_learning.py`, `ml/shared_learning.py`) calls
+  `build_extended_features`, which has no data layer. It never took these groups, so
+  nothing changes there.
+* Gate row `training_excludes_non_causal_features`. Tests:
+  `tests/unit/test_training_path_excludes_non_causal_features.py`.
+
+**Not done, and why:**
+
+* **Retrain.** It needs the fresh XAUUSD data from A0, which has no provider yet.
+* **The replay engine** (`data_layer/replay/engine.py`) still injects the constant
+  groups into backtests. Its causal claim is not yet withdrawn. A backtest is not a
+  training path, so this needs its own owner call.
+* **Live inference still injects the groups** into the current deployed model. That
+  is what the owner asked for ("must not change live inference"). The model switches
+  only when it is retrained.
+
 ### A14. Three gaps in the pre-trade gates, found while covering `execution/engine.py`
 
 > **Decided and resolved 2026-09-24. Owner chose fail-closed.**
@@ -2060,6 +2090,17 @@ decision, and loosening the generation gate was never on the table.
    lost on restart); the superadmin plan control writes `User.plan`. A comped or
    manually upgraded customer is refused by every plan gate. Make `User.plan`
    authoritative, or add a subscriptions table.
+
+   **DECIDED 2026-10-24 — `User.plan` is authoritative.** Done: `require_plan`
+   reads `User.plan` through `monetization/subscription.py::_plan_of_record`. It
+   fails closed to `free` on a missing user, an empty plan or an unreadable
+   database. The in-memory store no longer grants a plan. Both paid write paths
+   already set `User.plan`: `monetization/stripe_live.py::_update_user_plan` and
+   `monetization/activation.py` (which logs "PAID BUT NOT ACTIVATED" when the user
+   row is missing). Tests: `tests/unit/test_plan_gate_reads_user_plan.py`. Gate
+   row: `plan_gate_reads_user_plan` in `docs/GATE_EVIDENCE.toml`. The subscriptions
+   table is not built, because a trial still has no expiry (see
+   `api/billing.py`, near line 717). That is a separate gap, recorded there.
 2. **The generator is told to write code deployment cannot load.** Its system
    prompt says to `import pandas`, `ta` and `strategies.base`; the registry's
    namespace has no `__import__` and injects `np`, `BaseStrategy`, `Signal`,

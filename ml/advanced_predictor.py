@@ -479,9 +479,15 @@ class AdvancedPredictor:
         macro_df: pd.DataFrame | None = None,
         symbol: str = "XAUUSD",
         as_of: pd.Timestamp | None = None,
+        include_data_layer: bool = True,
     ) -> pd.DataFrame | None:
         """
         Build the feature row for the newest bar from a rolling OHLCV window.
+
+        ``include_data_layer=False`` skips the data-layer injection. A13
+        (owner decision 2026-10-24): the micro/tick/FRED groups are not causal
+        (``data_layer/orchestrator.py``), so training paths pass False. Inference
+        (``predict``) keeps the default, so live behaviour is unchanged.
 
         Uses the TRAINING builder, ``build_extended_features`` — this built
         ``build_advanced_features`` (the base 100) and the model's other 93
@@ -510,24 +516,25 @@ class AdvancedPredictor:
             if X is None or X.empty:
                 return None
 
-            # Inject data layer features (microstructure, sentiment, macro calendar)
-            try:
-                X = _fe.add_data_layer_features(X, as_of=as_of)
-                self._dl_failure_count = 0  # reset on success
-            except Exception as exc:
-                self._dl_failure_count += 1
-                if self._dl_failure_count % 10 == 1:
-                    logger.warning(
-                        "AdvancedPredictor: data layer unavailable for %d predictions — "
-                        "signal quality may be degraded: %s",
-                        self._dl_failure_count,
-                        exc,
-                    )
-                else:
-                    logger.debug(
-                        "AdvancedPredictor: data layer injection failed (non-fatal): %s",
-                        exc,
-                    )
+            if include_data_layer:
+                # Inject data layer features (microstructure, sentiment, macro calendar)
+                try:
+                    X = _fe.add_data_layer_features(X, as_of=as_of)
+                    self._dl_failure_count = 0  # reset on success
+                except Exception as exc:
+                    self._dl_failure_count += 1
+                    if self._dl_failure_count % 10 == 1:
+                        logger.warning(
+                            "AdvancedPredictor: data layer unavailable for %d predictions — "
+                            "signal quality may be degraded: %s",
+                            self._dl_failure_count,
+                            exc,
+                        )
+                    else:
+                        logger.debug(
+                            "AdvancedPredictor: data layer injection failed (non-fatal): %s",
+                            exc,
+                        )
 
             self._last_feature_window = X
             return X.iloc[[-1]]
@@ -817,7 +824,8 @@ class AdvancedPredictor:
         if len(ohlcv) < self._min_bars:
             return False
 
-        X = self._build_features(ohlcv, macro_df=macro_df, symbol=symbol)
+        # A13: training never sees the non-causal data-layer groups.
+        X = self._build_features(ohlcv, macro_df=macro_df, symbol=symbol, include_data_layer=False)
         if X is None or X.empty:
             return False
 

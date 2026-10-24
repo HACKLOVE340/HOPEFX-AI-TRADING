@@ -35,6 +35,11 @@ eval runner has a production path. What remains is the caveats above, and
 every one of them is either an owner decision (eval-schedule spend, cache
 scope and TTL) or an infrastructure limit (sandbox is not a jail).
 
+**Eval schedule — DECIDED 2026-10-24: off (the default).** The scheduled eval loop
+(`ai/evals/schedule.py`) stays unstarted by any process. Spend is not authorised.
+The on-demand path (`run_evals`) is unchanged. No code change is needed, because
+the default is already off. Turning it on needs a new owner decision and a budget.
+
 ---
 
 ## 2. The spec's §4–§8: not started

@@ -924,3 +924,17 @@ kind = "runtime_guard"
 runs = "strategies/manager.py:StrategyManager._initialize_default_strategies"
 evidence = "tests/unit/test_breakout_is_off_by_default.py::test_default_startup_does_not_register_breakout"
 injected = "Leave Breakout enabled at startup by dropping the disable call when FEATURE_STRATEGY_BREAKOUT is unset. The default-startup test fails because Breakout.enabled is then True. Verified on a copied tree on 2026-10-24."
+
+[[gate]]
+id = "plan_gate_reads_user_plan"
+kind = "runtime_guard"
+runs = "monetization/subscription.py:_resolve_plan_and_raise"
+evidence = "tests/unit/test_plan_gate_reads_user_plan.py::test_in_memory_subscription_alone_does_not_grant_a_plan"
+injected = "Restore the in-memory subscription_manager lookup in place of User.plan. test_in_memory_subscription_alone_does_not_grant_a_plan and test_user_plan_in_database_passes_the_gate_after_a_restart fail on the copied tree. Verified on a copied tree on 2026-10-24."
+
+[[gate]]
+id = "training_excludes_non_causal_features"
+kind = "runtime_guard"
+runs = "ml/advanced_predictor.py:AdvancedPredictor.update"
+evidence = "tests/unit/test_training_path_excludes_non_causal_features.py::test_training_update_opts_out_of_the_data_layer"
+injected = "Remove include_data_layer=False from the call in AdvancedPredictor.update, so the training path injects the non-causal data-layer groups again. test_training_update_opts_out_of_the_data_layer fails on the copied tree. Verified on a copied tree on 2026-10-24."
