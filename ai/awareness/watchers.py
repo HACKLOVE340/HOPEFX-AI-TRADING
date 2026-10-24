@@ -781,6 +781,84 @@ def _watch_reconciliation_gaps() -> Observation | None:
     )
 
 
+#: Public SEC Nigeria circulars feed. No credentials. Window is a default to confirm.
+REGULATORY_FEED_URL = "https://sec.gov.ng/feeds/circulars.rss"
+REGULATORY_WINDOW_DAYS = 14
+_FEED_TIMEOUT_SECONDS = 10
+
+
+def _read_regulatory_feed(url: str = REGULATORY_FEED_URL) -> bytes:
+    """Fetch the feed with a bounded timeout. Raises on any failure; callers report unavailable."""
+    import urllib.request
+
+    request = urllib.request.Request(url, headers={"User-Agent": "HOPEFX-awareness/1.0"})
+    with urllib.request.urlopen(request, timeout=_FEED_TIMEOUT_SECONDS) as response:  # noqa: S310 - fixed https URL
+        return response.read(2_000_000)
+
+
+def _entry_datetime(entry) -> "datetime | None":
+    from datetime import UTC, datetime
+    from email.utils import parsedate_to_datetime
+
+    raw = entry.get("published") or entry.get("updated") or ""
+    if not raw:
+        return None
+    try:
+        parsed = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        try:
+            parsed = datetime.strptime(raw.strip(), "%B %d, %Y")
+        except ValueError:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+
+def _watch_regulatory_changes(read=_read_regulatory_feed) -> Observation | None:
+    """Legal: circulars the regulator published in the window.
+
+    Titles and dates only. Feed links are not followed, because the published feed
+    carries localhost links. A feed that cannot be read is reported as unavailable,
+    never as "no changes".
+    """
+    from datetime import UTC, datetime, timedelta
+
+    try:
+        import feedparser
+
+        parsed = feedparser.parse(read())
+        if getattr(parsed, "bozo", 0) and not parsed.entries:
+            raise ValueError("feed did not parse")
+    except Exception as exc:
+        return Observation(
+            department="legal",
+            trigger="regulatory changes",
+            severity="info",
+            summary=f"Regulatory changes check unavailable: the circulars feed could not be read ({type(exc).__name__}). Nothing is reported as clear.",
+            detail={"available": False},
+        )
+    cutoff = datetime.now(UTC) - timedelta(days=REGULATORY_WINDOW_DAYS)
+    recent = []
+    for entry in parsed.entries:
+        when = _entry_datetime(entry)
+        if when is not None and when >= cutoff:
+            recent.append(str(entry.get("title", "")).strip()[:160])
+    if not recent:
+        return None
+    return Observation(
+        department="legal",
+        trigger="regulatory changes",
+        severity="info",
+        summary=(
+            f"{len(recent)} SEC Nigeria circular(s) published in the last {REGULATORY_WINDOW_DAYS} days: "
+            + "; ".join(recent[:5])
+            + ("." if len(recent) <= 5 else f"; and {len(recent) - 5} more.")
+        ),
+        detail={"available": True, "count": len(recent), "titles": recent[:20], "window_days": REGULATORY_WINDOW_DAYS},
+    )
+
+
 def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
@@ -791,6 +869,7 @@ def install_default_watchers() -> None:
     register("markets_execution", "orphaned-order flagging", _watch_orphaned_orders)
     register("client_operations", "churn signals", _watch_client_churn)
     register("client_operations", "reconciliation gaps", _watch_reconciliation_gaps)
+    register("legal", "regulatory changes", _watch_regulatory_changes)
     register("platform_engineering", "broken_imports", _watch_broken_imports)
     # Cluster B (§11). Each department declares an awareness trigger, and a
     # department that declares one without registering a watcher notices

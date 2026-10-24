@@ -33,7 +33,7 @@ UI does not say so yet.
 | social_comms | sentiment spikes | **not wired** |
 | corporate_finance | runway thresholds | **not wired** |
 | corporate_finance | pricing impact | **not wired** |
-| legal | regulatory changes | **not wired** |
+| legal | regulatory changes | `regulatory changes` (SEC Nigeria circulars RSS, 14-day window default; titles only) | **wired** (2026-10-24). Unavailable when the feed cannot be read; never reported clear. |
 | legal | renewals | **not wired** |
 | client_operations | churn signals | `churn signals` (paid, active accounts with no new session in 30 days; counts only) | **wired** (2026-10-24). A proxy, not a measured churn rate. The 30-day window is my default, pending your confirmation. |
 | client_operations | reconciliation gaps | `reconciliation gaps` (crypto payments pending or confirming after 24 hours; counts only) | **wired** (2026-10-24). The 24-hour window is my default, pending your confirmation. |
@@ -76,7 +76,30 @@ reach one. Options are a provider and an API key, to be chosen by the owner.
 - marketing_content: ranking drift, competitor moves
 - social_comms: engagement shifts, sentiment spikes
 - corporate_finance: runway thresholds (needs a bank or accounting feed; the handler takes cash and burn as inputs only), pricing impact
-- legal: regulatory changes, renewals (no contract store in the codebase)
+- legal: renewals (no contract store in the codebase)
 
 The business-ops handlers in `ai/departments/business_ops.py` are pure calculations
 on caller-supplied inputs. None reads a store, so none can feed a trigger.
+
+## Candidate sources for the remaining external triggers (researched 2026-10-24)
+
+Researched, not wired. Each needs a credential or account from the owner, and the
+sandbox cannot reach the provider. Citations are from public documentation.
+
+- **Ranking drift (own site):** Google Search Console API `searchanalytics.query`. Free, OAuth, only for properties you verify, and position is an impression-weighted average, not a rank. [1][2]
+- **Competitor moves and ranks:** Google has no public rank API. A third-party SERP API is the route, and it is paid. [3][4]
+- **Engagement shifts:** Meta Graph API Page and Instagram insights. Some Page insights metrics were deprecated on 15 June 2026. Instagram insights need an access token and are empty for accounts under 100 followers. [5][6]
+- **Regulatory changes:** SEC Nigeria circulars RSS feed. Public, no credentials. Wired in this round. Its item links point at localhost, so they are not followed. [7][8]
+
+Still need an owner decision before wiring: which Search Console property and which Meta page or account, and who holds the credentials.
+
+## Sources
+
+1. Search Console API reference, Google for Developers. https://developers.google.com/webmaster-tools/v1/searchanalytics/query
+2. Keyword ranking limits and the Search Console API, Outrank. https://www.outrank.so/blog/check-your-keyword-position-using-google-api
+3. Google does not publish a live keyword ranking API, SorAnk. https://www.sorank.com/blog-geo-seo/check-keyword-position-using-google-api
+4. SEO ranking API options, analytics-api.com. https://analytics-api.com/seo-ranking-api/
+5. Page Insights, Meta for Developers. https://developers.facebook.com/docs/graph-api/reference/insights/
+6. Instagram Platform insights, Meta for Developers. https://developers.facebook.com/docs/instagram-platform/insights/
+7. SEC Nigeria, Keep Track of Circulars. https://sec.gov.ng/for-investors/keep-track-of-circulars/
+8. SEC Nigeria circulars RSS feed. https://sec.gov.ng/feeds/circulars.rss

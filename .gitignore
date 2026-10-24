@@ -168,6 +168,8 @@ data/oanda_paper_stamp.json
 data/heal_manifest.json
 data/rollback_history.json
 data/regulatory_dlq/
+# Runtime telemetry written by ai/telemetry/durable.py during tests and local runs.
+data/telemetry/
 # registry.json is tracked in git as the seed manifest; updated by ModelRegistry at runtime
 *.h5
 *.pt
