@@ -12,32 +12,28 @@ is this audit's signature defect reproduced by the work meant to fix it.
 
 ---
 
-## 1. The correction: three built subsystems are dead code today
+## 1. Status of the subsystems that were dead code (re-measured 2026-10-24)
 
-```
-grep -rn "<symbol>" --include=*.py . | grep -v ".venv|tests/|^./ai/"
-```
+The original version of this section said three subsystems had no production
+caller. That was true when it was written (2026-09-06) and is no longer true.
+Each row below was re-measured on 2026-10-24 with the grep shown, excluding
+tests. The earlier wording is kept out of this table on purpose: a stale
+"dead code" claim is itself a defect, and it was still being read as current.
 
-| Subsystem | Production callers | Honest status |
-|---|---:|---|
-| **Gateway** — chain, budget, audit, adapters, guardrails | **4** | Load-bearing. `api/brain.py` ×2, `brain/llm_agent.py`, `security/llm_wrapper.py` (and `security/self_healer.py` through the last). Every model call in the repository goes through it, asserted by `tests/unit/test_no_model_call_bypasses_the_gateway.py`. |
-| **Evals gate** | 1 | Bound to canary promotion in `api/safe_agent_platform.py`. **But `set_eval_report` has zero callers**, so `_EVAL_REPORT` is always `None` and the gate always refuses `no_eval_report`. Fail-closed, which is the right direction — and it means canary promotion is currently *impossible*, not merely gated. The eval **runner** is the missing piece. |
-| **Response cache** | **0** | `install_shared_cache()` is called by nothing. The cache is correct and tested; no deployment installs one, so every call still reaches a provider. |
-| **Tool bus** | **0** | `ToolBus(...)` is constructed nowhere in production and **no tool is registered on it**. It gates on `ToolPermissionRegistry.review` *and* `enforce_agent_action` — 16 constitutional predicates whose first production caller this was meant to be. Today it is still zero. |
-| **Sandbox** | **0** | Nothing runs code through `ai/sandbox/`. `marketplace_submission`'s static filter is the only thing standing in front of submitted strategy code, and that filter says in its own docstring it is not containment. |
+| Subsystem | Production callers (2026-10-24) | Status | Remaining caveat |
+|---|---:|---|---|
+| **Gateway** | `api/brain.py` and others; every model call | Load-bearing. Asserted by `tests/unit/test_no_model_call_bypasses_the_gateway.py`. | None measured here. |
+| **Evals gate** | `set_eval_report(` ×2 (`ai/evals/runner.py:125` via `run_and_publish`, reached from `run_evals` in `api/safe_agent_platform.py:703`) | **Wired.** The runner exists and an operator can run it. | The scheduled run is **off by default** (`AI_EVAL_SCHEDULE_HOURS` unset). Each run is a paid model call, so turning it on is a spending decision for the owner. Until a run happens the gate refuses `no_eval_report`, which is the intended direction. |
+| **Response cache** | `install_shared_cache(` ×3 (`core/startup_factories.py:725` at startup); the gateway client calls it on every request | **Wired.** Installed at startup with TTL 300s and max 512 entries, both from env with defaults. | A request is cached **only if it declares `tool_state`**. Measured production declarations: `api/ai_core_actions.py:128` and `security/llm_wrapper.py:90` (`STATELESS`, declared on purpose). So the cache is live but narrow. The TTL default is a value the code chose, not one the owner has approved. |
+| **Tool bus** | `ToolBus.invoke(` callers: `api/ai_core_actions.py:211`, `ai/tools/mcp_readonly.py:171`, `ai/council/session.py:130`, `ai/agent/loop.py:247`, `ai/agent/runtime.py:209`. Built by `build_tool_bus` and installed at `core/startup_factories.py:1394-1396`. | **Wired.** `enforce_agent_action` is called from `ai/tools/bus.py:256` on every invocation. | Live-trading tools are refused unless `LIVE_TRADING_ENABLED` is set, which is intended. |
+| **Sandbox** | `ai.sandbox.runner.run` callers: `monetization/marketplace_submission.py:330` (containment check before approval; unavailable sandbox fails the submission), `brain/llm_agent.py:603`, `research/__init__.py:442`, `core/strategy_dry_run.py:61` | **Wired.** Marketplace submissions run under the sandbox before approval. | `research/__init__.py` documents the sandbox as a **child process, not a kernel jail**. That containment limit is a known gap and needs a container or VM, which this repository does not provide. |
 
-**This is the same finding class as D1–D8.** A control that exists, is
-documented, is tested, and is never invoked. I wrote three of them and reported
-them as done. The tests prove the units work; they do not prove anything runs.
-
-### What closing it takes
-
-| Gap | Work |
-|---|---|
-| Cache unused | Call `install_shared_cache()` in `core/startup_factories.py` and pass it into the four `GatewayClient(...)` sites. Small. Needs a decision on TTL and whether the tool-state key is wired to anything real. |
-| Tool bus unused | Register the first real tool. The natural candidates are the read-only ones: `run_backtest()`, `score_regime()`, `check_drawdown()`. Until one is registered, `enforce_agent_action` still has no production caller. |
-| Sandbox unused | Route `marketplace_submission`'s approved code and `brain/llm_agent`'s generated strategies through `ai.sandbox.run()` before either is trusted. This is the one with real security value. |
-| Evals gate can never pass | Write the eval **runner**: a suite of cases, a runner that calls the gateway, and the call to `set_eval_report()`. Without it the gate is a permanent "no". |
+**What this changes:** the four "close it" items from the earlier table are
+done in code: the cache is installed, the bus has a production caller and
+registered tools, the sandbox is routed for marketplace submissions, and the
+eval runner has a production path. What remains is the caveats above, and
+every one of them is either an owner decision (eval-schedule spend, cache
+scope and TTL) or an infrastructure limit (sandbox is not a jail).
 
 ---
 
