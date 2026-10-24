@@ -10,6 +10,7 @@ LSTM, XGBoost, Random Forest with model saving/loading, hyperparameter tuning, e
 
 import json
 import logging
+import os
 import warnings
 from datetime import datetime, timezone
 
@@ -1400,7 +1401,12 @@ def train_ml_pipeline(
                 _end = datetime.now(UTC)
                 _start = _end - _td(days=len(df) + 30)
 
-            macro_hist = fetch_macro_history(_start, _end, interval="1d")
+            macro_override = os.getenv("ML_MACRO_HISTORY_CSV")
+            if macro_override and Path(macro_override).exists():
+                macro_hist = pd.read_csv(macro_override, index_col=0, parse_dates=True)
+                logger.info("Using staged historical macro CSV: %s", macro_override)
+            else:
+                macro_hist = fetch_macro_history(_start, _end, interval="1d")
             if not macro_hist.empty:
                 required_macro = {"dxy", "yield_10y", "yield_5y", "gold", "silver"}
                 missing_macro = sorted(required_macro - set(macro_hist.columns))
