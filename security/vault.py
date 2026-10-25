@@ -77,8 +77,10 @@ class HSMVault:
     def __init__(self, hsm_type: str = "software", key_store_path: str = "data/keys/"):
         self.hsm_type = hsm_type
         self.key_store_path = key_store_path
-        self._master_key: bytes | None = None
-        self._key_cache: dict[str, bytes] = {}
+        # Mutable buffers, so secure_erase can zero them in place. bytes are
+        # immutable: overwriting a copy of one leaves the key in memory.
+        self._master_key: bytearray | None = None
+        self._key_cache: dict[str, bytearray] = {}
         self._initialized = False
 
         Path(key_store_path).mkdir(parents=True, exist_ok=True)
@@ -101,8 +103,14 @@ class HSMVault:
             if password:
                 self._master_key = self._derive_key_software(password, hardware_token)
             else:
-                self._master_key = secrets.token_bytes(32)
-                self._save_master_key()
+                # Reuse the persisted key. Generating a new one on every start
+                # made everything encrypted under the old key unreadable.
+                key_path = Path(self.key_store_path) / "master.key"
+                if key_path.exists():
+                    self._master_key = bytes.fromhex(key_path.read_text(encoding="utf-8").strip())
+                else:
+                    self._master_key = secrets.token_bytes(32)
+                    self._save_master_key()
 
         elif self.hsm_type == "yubikey":
             self._master_key = self._derive_key_yubikey(hardware_token)
@@ -115,6 +123,7 @@ class HSMVault:
 
         if not self._master_key:
             raise RuntimeError(f"Master key derivation returned empty bytes for hsm_type={self.hsm_type!r}")
+        self._master_key = bytearray(self._master_key)
 
         self._initialized = True
         logger.info("HSMVault initialised: %s", self.hsm_type)
@@ -122,7 +131,18 @@ class HSMVault:
     def _derive_key_software(self, password: str, hardware_token: str | None) -> bytes:
         """PBKDF2 key derivation with hardware binding"""
         # Combine password with hardware fingerprint
-        salt = secrets.token_bytes(32)
+        # The salt is created once and read back on every later start. Drawing a
+        # fresh one each time derived a different key on restart, so credentials
+        # written before a restart could never be decrypted after it.
+        salt_path = Path(self.key_store_path) / "salt.bin"
+        if salt_path.exists():
+            salt = salt_path.read_bytes()
+            if len(salt) != 32:
+                raise RuntimeError(f"Vault salt at {salt_path} is {len(salt)} bytes, expected 32")
+        else:
+            salt = secrets.token_bytes(32)
+            salt_path.write_bytes(salt)
+            salt_path.chmod(0o600)
 
         if hardware_token:
             # Bind to hardware (e.g., CPU serial, MAC address hash)
@@ -138,10 +158,6 @@ class HSMVault:
         )
 
         key = kdf.derive(password.encode())
-
-        # Store salt for future derivation
-        with Path(f"{self.key_store_path}salt.bin").open("wb") as f:
-            f.write(salt)
 
         return key
 
@@ -400,7 +416,7 @@ class HSMVault:
             return self._key_cache[key_id]
 
         # Derive KEK from master key and key_id
-        kek = hmac.new(self._master_key, key_id.encode(), hashlib.sha256).digest()
+        kek = bytearray(hmac.new(self._master_key, key_id.encode(), hashlib.sha256).digest())
 
         self._key_cache[key_id] = kek
         return kek
@@ -426,12 +442,13 @@ class HSMVault:
         return aesgcm.decrypt(nonce, ciphertext, None)
 
     def rotate_keys(self) -> None:
-        """Periodic key rotation for forward secrecy.
+        """Clear the derived-key cache. This is NOT a key rotation.
 
-        Clears the in-memory KEK cache so the next encrypt/decrypt call
-        derives a fresh KEK from the (potentially rotated) master key.
-        Callers are responsible for re-encrypting stored secrets after
-        rotating the master key via initialize().
+        A KEK is HMAC(master key, key_id), so clearing the cache re-derives
+        the same KEK and changes no key material. It gives no forward
+        secrecy. Rotating the master key would mean re-wrapping every stored
+        secret under the new key; that is not implemented here (see
+        docs/ai/COVERAGE_ANALYSIS_2026-10-25.md, owner decision).
         """
         if not self._initialized:
             raise RuntimeError("Vault not initialised — call initialize() first")
@@ -439,13 +456,15 @@ class HSMVault:
         logger.info("HSMVault key cache cleared — KEKs will be re-derived on next use")
 
     def secure_erase(self):
-        """Cryptographic erasure of all keys"""
-        # Overwrite memory
-        if self._master_key:
-            for i in range(len(self._master_key)):
-                self._master_key = self._master_key[:i] + b"\x00" + self._master_key[i + 1 :]
-            self._master_key = None
+        """Zero the key buffers this module holds, then forget them.
 
+        Best effort. It zeroes the master key and every cached KEK in place.
+        Copies made inside the crypto library are not reachable from here.
+        """
+        for buffer in [self._master_key, *self._key_cache.values()]:
+            if buffer is not None:
+                buffer[:] = bytes(len(buffer))
+        self._master_key = None
         self._key_cache.clear()
         self._initialized = False
 

@@ -24,6 +24,7 @@ New in this version
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import logging
 import os
@@ -66,10 +67,13 @@ def _deserialize(raw: bytes) -> Any:
     """Deserialize JSON bytes back to Python object."""
     payload = json.loads(raw.decode())
     t = payload.get("__type__")
+    # StringIO, not the bare string: pandas >= 2.1 reads a string as a file
+    # path, so a cached DataFrame came back as None and every market-data read
+    # silently missed. Found by tests/unit/test_redis_cache_manager.py.
     if t == "dataframe" and PANDAS_AVAILABLE:
-        return pd.read_json(payload["data"], orient="split")
+        return pd.read_json(io.StringIO(payload["data"]), orient="split")
     if t == "series" and PANDAS_AVAILABLE:
-        return pd.read_json(payload["data"], orient="split", typ="series")
+        return pd.read_json(io.StringIO(payload["data"]), orient="split", typ="series")
     return payload.get("data")
 
 

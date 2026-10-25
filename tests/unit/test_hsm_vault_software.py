@@ -26,7 +26,7 @@ from security.vault import APICredentialManager, HSMVault
 REJECTED = (InvalidToken, InvalidTag)
 
 
-def _vault(tmp_path, password: str = "correct horse battery staple") -> HSMVault:
+def _vault(tmp_path, password: str = "correct horse battery staple") -> HSMVault:  # pragma: allowlist secret
     vault = HSMVault(hsm_type="software", key_store_path=str(tmp_path / "keys"))
     vault.initialize(password=password)
     return vault
@@ -81,3 +81,75 @@ def test_api_credentials_round_trip_through_the_manager(tmp_path):
     creds = manager.get_credential("oanda")
     assert creds["api_key"] == "key-abc"  # pragma: allowlist secret
     assert creds["api_secret"] == "secret-xyz"  # pragma: allowlist secret
+
+
+# ── restart: a vault must read what it wrote before ───────────────────────────
+
+
+def test_the_same_password_decrypts_after_a_restart(tmp_path):
+    """Before the fix, the salt was redrawn on every start, so a restarted vault
+    derived a different key and could not read what the previous one wrote."""
+    store = tmp_path / "keys"
+    first = HSMVault(hsm_type="software", key_store_path=str(store))
+    first.initialize(password="correct horse battery staple")  # pragma: allowlist secret
+    secret = first.encrypt("stored-after-first-start")
+
+    restarted = HSMVault(hsm_type="software", key_store_path=str(store))
+    restarted.initialize(password="correct horse battery staple")  # pragma: allowlist secret
+    assert restarted.decrypt(secret) == "stored-after-first-start"
+
+
+def test_the_persisted_salt_is_thirty_two_bytes_and_private(tmp_path):
+    store = tmp_path / "keys"
+    HSMVault(hsm_type="software", key_store_path=str(store)).initialize(password="a-password-of-length")
+    salt = (store / "salt.bin").read_bytes()
+    assert len(salt) == 32
+    assert (store / "salt.bin").stat().st_mode & 0o777 == 0o600
+
+
+def test_a_passwordless_vault_reuses_its_master_key_on_restart(tmp_path):
+    store = tmp_path / "keys"
+    first = HSMVault(hsm_type="software", key_store_path=str(store))
+    first.initialize()
+    secret = first.encrypt("generated-key-secret")
+
+    restarted = HSMVault(hsm_type="software", key_store_path=str(store))
+    restarted.initialize()
+    assert restarted.decrypt(secret) == "generated-key-secret"
+
+
+# ── the two methods whose names promise more than they do ─────────────────────
+
+
+def test_rotate_keys_does_not_change_key_material(tmp_path):
+    """rotate_keys clears the derived-key cache only. Nothing it does changes
+    what can be decrypted, so a secret written before it still reads after it."""
+    vault = _vault(tmp_path)
+    secret = vault.encrypt("before-rotation")
+    vault.rotate_keys()
+    assert vault.decrypt(secret) == "before-rotation"
+
+
+def test_secure_erase_zeroes_the_master_key_buffer_in_place(tmp_path):
+    vault = _vault(tmp_path)
+    master = vault._master_key
+    assert isinstance(master, bytearray) and any(master)
+    vault.secure_erase()
+    assert all(b == 0 for b in master), "the buffer the vault held must be zeroed, not replaced"
+    assert vault._master_key is None and vault._initialized is False
+
+
+def test_secure_erase_zeroes_cached_keks(tmp_path):
+    vault = _vault(tmp_path)
+    kek = vault._get_kek("credential_oanda")
+    assert any(kek)
+    vault.secure_erase()
+    assert all(b == 0 for b in kek)
+
+
+def test_an_erased_vault_refuses_to_decrypt(tmp_path):
+    vault = _vault(tmp_path)
+    secret = vault.encrypt("gone")
+    vault.secure_erase()
+    with pytest.raises(RuntimeError, match="not initialized"):
+        vault.decrypt(secret)

@@ -89,3 +89,46 @@ pytest tests/unit -m "not slow and not e2e" --cov --cov-config=/tmp/cov_wide.rc 
   --cov-report=json:/tmp/cov.json --cov-fail-under=0 -q
 python scripts/coverage_scope_report.py
 ```
+
+## Follow-up: measured modules and defects the tests found (2026-10-25)
+
+Three modules that had no tests were given them, and the tests found real defects.
+Coverage figures below are from `pytest` with `--cov` on these three modules only.
+
+| Module | Before | After |
+|---|---|---|
+| `api/schemas.py` | 0% | 98.2% (`tests/unit/test_api_schemas_contract.py`, 11 tests) |
+| `security/vault.py` | 0% | 56.6% (`tests/unit/test_hsm_vault_software.py`, 14 tests) |
+| `cache/redis_manager.py` | 0% | 40.0% (`tests/unit/test_redis_cache_manager.py`, 16 tests) |
+
+**Defects found and fixed**
+
+1. **Cached DataFrames were never read back.** `_deserialize` passed the JSON string
+   straight to `pd.read_json`, which in pandas 3 reads a string as a file path. Every
+   cached market-data read returned `None` and missed silently. Fixed with `io.StringIO`.
+2. **The vault could not decrypt its own data after a restart.** `_derive_key_software`
+   drew a new salt on every start and wrote it to `salt.bin` but never read it back. A
+   restarted vault derived a different key (`InvalidTag` on decrypt; reproduced).
+   Fixed: the salt is read back when present.
+3. **Passwordless vault regenerated its master key on every start.** Fixed: the
+   persisted `master.key` is reused.
+4. **`secure_erase` did not erase.** `bytes` are immutable, so the loop built new
+   objects and the key stayed in memory. Fixed: the master key and cached KEKs are
+   `bytearray`s zeroed in place. The docstring states the limit: copies inside the
+   crypto library are not reachable.
+5. **`rotate_keys` did not rotate keys.** A KEK is `HMAC(master, key_id)`, so clearing
+   the cache changes no key material. The docstring claimed forward secrecy. The
+   docstring is corrected, and a test pins that secrets still decrypt afterwards.
+
+**Owner decisions (recommendations)**
+
+- **Real master-key rotation.** Recommended: implement it as a re-wrap of every
+  stored secret under a new master key, with a test. It touches stored credentials,
+  so it needs explicit approval. Not done here.
+- **Is the vault wired?** No production module imports `HSMVault`. Recommended: wire
+  it into `security/key_manager.py` (which mentions it) once the fixes above are
+  reviewed, or delete it. Its tests now prove what it does; nothing in production
+  relies on it yet.
+
+**Safety control added:** `distributed_lock_refuses_a_second_holder` in
+`docs/GATE_EVIDENCE.toml`, verified on a copied tree (removing `NX` fails two tests).

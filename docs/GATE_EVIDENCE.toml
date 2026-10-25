@@ -1001,3 +1001,10 @@ kind = "runtime_guard"
 runs = "security/vault.py:HSMVault.decrypt"
 evidence = "tests/unit/test_hsm_vault_software.py::test_tampered_ciphertext_is_rejected_not_returned; tests/unit/test_hsm_vault_software.py::test_a_different_password_does_not_decrypt"
 injected = "Wrapped the Fernet decrypt in HSMVault.decrypt so that an authentication failure returns the raw ciphertext instead of raising. test_tampered_ciphertext_is_rejected_not_returned fails on the copied tree, so a modified stored credential would be returned as if it were genuine. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "distributed_lock_refuses_a_second_holder"
+kind = "runtime_guard"
+runs = "cache/redis_manager.py:DistributedLock.acquire; cache/redis_manager.py:DistributedLock.release"
+evidence = "tests/unit/test_redis_cache_manager.py::test_a_second_holder_is_refused_while_the_first_holds_the_lock; tests/unit/test_redis_cache_manager.py::test_a_non_owner_cannot_release_someone_elses_lock; tests/unit/test_redis_cache_manager.py::test_a_with_block_raises_when_the_lock_is_held_elsewhere"
+injected = "Removed nx=True from DistributedLock.acquire, so a second worker's SET no longer requires the key to be absent. test_a_second_holder_is_refused_while_the_first_holds_the_lock and test_a_with_block_raises_when_the_lock_is_held_elsewhere fail on the copied tree, so two workers could both believe they hold the order-submit lock. Verified on a copied tree on 2026-10-25."
