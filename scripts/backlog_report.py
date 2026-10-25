@@ -133,6 +133,7 @@ def _callers() -> Section:
 def _documents() -> Section:
     s = Section("3. Documentation debt  [MEASURED]")
     try:
+        from scripts.docs_registry import _needs_owner
         from scripts.docs_registry import load
 
         entries, baseline = load()
@@ -144,7 +145,8 @@ def _documents() -> Section:
         s.note = "unmeasured — the document registry is empty; run scripts/docs_registry.py --generate"
         return s
 
-    unowned = sum(1 for e in entries if not e.owner.strip())
+    # The registry's own rule (T0-T2 need an owner; T3/T4 exempt), not a raw count.
+    unowned = sum(1 for e in entries if _needs_owner(e))
     s.lines.append(f"{len(entries)} documents registered · {unowned} with no owner")
     for subject in baseline.known_duplicate_subjects:
         claimants = sorted(e.path for e in entries if e.subject == subject)
