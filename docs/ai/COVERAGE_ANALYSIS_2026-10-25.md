@@ -150,3 +150,37 @@ Coverage figures below are from `pytest` with `--cov` on these three modules onl
 
 **Safety control added:** `distributed_lock_refuses_a_second_holder` in
 `docs/GATE_EVIDENCE.toml`, verified on a copied tree (removing `NX` fails two tests).
+
+## Follow-up 3: `cache/` brought to 70% (2026-10-25)
+
+Measured with branch coverage on the unit files that import the `cache` package
+(`grep -lE "^\s*(from|import) cache(\.|\s|$)" tests/unit/*.py`), with
+`/tmp/cov_wide.rc` and `--cov=cache --cov-branch`. The file set changes as tests are
+added, so each row is a cumulative measurement on the set listed.
+
+| Step | Files | `cache/` TOTAL |
+|---|---|---|
+| First measurement, after the market-data tests (includes `test_redis_client_policy.py` and `test_market_data_cache_write_through_and_warmer.py`) | 20 | 62.29% |
+| + `test_redis_pool_singletons_and_borrow.py`, `test_stream_consumer_reprocess_pending.py` | 22 | 69.73% |
+| + `test_redis_client_pipeline_and_lua.py` | 23 | **73.19%** |
+
+Tests added: `test_market_data_cache_write_through_and_warmer.py` (15: write-through and
+read-through, a failing store, warmer counts, background refresh stop),
+`test_redis_pool_singletons_and_borrow.py` (19: TLS URL upgrade, pool and client
+singletons, reset, borrow with one retry), `test_stream_consumer_reprocess_pending.py`
+(11: poison-message dead-letter then ack, and ack even when the dead-letter write fails),
+`test_redis_client_pipeline_and_lua.py` (16: pipeline batch, `pipeline_batch`,
+`eval_script` EVALSHA, NOSCRIPT fallback).
+
+Per module at 73.19%: `market_data_cache.py` 78.46%, `redis_client.py` 65.87%,
+`redis_manager.py` 65.79%, `redis_pool.py` 96.90%.
+
+Limits, stated plainly:
+
+- The 70% figure is for this 23-file union. The full unit run can only add coverage,
+  so it is a lower bound, but the full-suite number has not been measured on this branch.
+- The earlier figure of 55.38% was from a different file set (33 files, not saved), so
+  it is not comparable to the rows above.
+- Still uncovered in `cache/`: the Sentinel and cluster connection paths in
+  `redis_client.py` (lines 124–330), the `get_connection_mode` and `_get_or_create_fakeredis`
+  branches, and the rate-limit and telemetry helpers in `redis_manager.py`.
