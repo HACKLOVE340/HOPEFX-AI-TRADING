@@ -346,6 +346,6 @@ def fit_causal_weights(
         "validation_samples": len(validation),
         "validation_brier": brier,
         "contract": "causal-v2",
-        "promotable": bool(brier < 0.25),
+        "brier_below_0_25": bool(brier < 0.25),
         "promotion_requires": "held-out promotion gates; this flag is not permission to promote",
     }
