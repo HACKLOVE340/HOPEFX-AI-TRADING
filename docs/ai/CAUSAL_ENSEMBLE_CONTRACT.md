@@ -42,7 +42,7 @@ score.
 
 `fit_causal_weights()` fits only on earlier out-of-sample rows and validates on a
 later chronological window. It returns the selected weights, Brier score, boundaries,
-sample counts, and `contract: causal-v1`. This is evidence for review; it is not an
+sample counts, and `contract: causal-v2 (adds explicit component availability: `declared_availability`, per-row `{name}_available`, `excluded_components`, `component_coverage`)`. This is evidence for review; it is not an
 automatic promotion authorization.
 
 ## RL and NLP training requirements

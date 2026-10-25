@@ -571,6 +571,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/AI_CORE_LAYOUT_DECISION_2026-10-23.md"
+tier = "T2"
+subject = "ai_core_layout_decision"
+owner = "owner"
+state = "active"
+
+[[document]]
 path = "docs/ai/AI_HUB_DECISIONS.md"
 tier = "T2"
 subject = "ai_hub_decisions"
@@ -605,6 +612,13 @@ path = "docs/ai/BACKLOG_GROUPS.md"
 tier = "T1"
 subject = "backlog_groups"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md"
+tier = "T2"
+subject = "causal_ensemble_contract"
+owner = "HACKLOVE340"
 state = "draft"
 
 [[document]]
@@ -652,6 +666,20 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/MULTI_TIMEFRAME_DATA_CONTRACT.md"
+tier = "T2"
+subject = "multi_timeframe_data_contract"
+owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/OWNER_DIRECTIVES.md"
+tier = "T1"
+subject = "owner_directives"
+owner = "owner"
+state = "active"
+
+[[document]]
 path = "docs/ai/PLATFORM_OPERATIONALIZATION_PLAN_2026-10-20.md"
 tier = "T2"
 subject = "platform_operationalization_plan"
@@ -671,6 +699,13 @@ path = "docs/ai/REFERENCE_RESEARCH.md"
 tier = "T2"
 subject = "reference_research"
 owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/RL_OOF_EVIDENCE.md"
+tier = "T2"
+subject = "rl_oof_evidence"
+owner = "owner"
 state = "draft"
 
 [[document]]
@@ -694,7 +729,33 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/CAPABILITY_REACHABILITY_2026-10-23.md"
+tier = "T2"
+subject = "capability_reachability"
+owner = "owner"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/DESIGN_REFERENCES_2026-10-23.md"
+tier = "T2"
+subject = "design_references"
+owner = "owner"
+state = "draft"
+
+[[document]]
 path = "docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md"
 tier = "T3"
 owner = "hacklove340"
 state = "draft"
@@ -712,15 +773,10 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md"
-tier = "T3"
-owner = "hacklove340"
+path = "docs/ai/research/SCREENSHOT_REVIEW_2026-10-23.md"
+tier = "T2"
+subject = "screenshot_review"
+owner = "owner"
 state = "draft"
 
 [[document]]
@@ -1647,6 +1703,13 @@ state = "draft"
 note = "Dated feature-branch evidence review; not a current runtime certification."
 
 [[document]]
+path = "docs/audit/AI_CORE_AWARENESS_WIRING_2026-10-23.md"
+tier = "T2"
+subject = "ai_core_awareness_wiring"
+owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/AI_CORE_DEFENSIVE_INTELLIGENCE_WIRING_2026-10-10.md"
 tier = "T3"
 owner = "hacklove340"
@@ -1668,13 +1731,6 @@ state = "draft"
 path = "docs/audit/AI_CORE_JOB_RUNNER_INTEGRATION_2026-10-10.md"
 tier = "T3"
 owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_AWARENESS_WIRING_2026-10-23.md"
-tier = "T2"
-subject = "ai_core_awareness_wiring"
-owner = "HACKLOVE340"
 state = "draft"
 
 [[document]]
@@ -2384,39 +2440,4 @@ state = "draft"
 path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.md"
 tier = "T4"
 owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/OWNER_DIRECTIVES.md"
-tier = "T1"
-subject = "owner_directives"
-owner = "owner"
-state = "active"
-
-[[document]]
-path = "docs/ai/research/DESIGN_REFERENCES_2026-10-23.md"
-tier = "T2"
-subject = "design_references"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/CAPABILITY_REACHABILITY_2026-10-23.md"
-tier = "T2"
-subject = "capability_reachability"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/AI_CORE_LAYOUT_DECISION_2026-10-23.md"
-tier = "T2"
-subject = "ai_core_layout_decision"
-owner = "owner"
-state = "active"
-
-[[document]]
-path = "docs/ai/research/SCREENSHOT_REVIEW_2026-10-23.md"
-tier = "T2"
-subject = "screenshot_review"
-owner = "owner"
 state = "draft"

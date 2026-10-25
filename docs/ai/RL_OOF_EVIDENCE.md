@@ -1,0 +1,101 @@
+# RL OOF evidence: generator and validator
+
+Status: **candidate-only tooling. Not a promotion path.** Nothing here writes a
+serving pointer, retrains a model, or changes what the live system trades.
+
+## What it is
+
+Two scripts turn the persisted shared-learning bundles into chronological
+out-of-fold (OOF) prediction records, and check those records before anyone
+uses them as evidence.
+
+| Script | Role |
+|---|---|
+| `scripts/generate_rl_oof_predictions.py` | Reads `ml_prediction` events with `payload.role == "oof"` from a per-symbol bundle store and writes JSONL records plus a manifest. |
+| `scripts/validate_rl_oof_evidence.py` | Fail-closed check of the records and manifest. Writes a machine-readable JSON report. |
+
+Neither script imports TensorFlow, PyTorch, or Stable-Baselines3.
+
+## Inputs
+
+- A per-symbol store `<store>/<SYMBOL>.sqlite3`, written by
+  `DurableExperienceStore.persist_bundle`, under tenant `hopefx:<SYMBOL>`.
+- The bundle `manifest_id` (`--dataset`).
+- `final_oos_start` from that manifest. The generator refuses without it.
+
+The generator reads the events with an uncapped, read-only SQLAlchemy query.
+`DurableExperienceStore.list_events` is capped and has no offset, so it cannot
+page through a full bundle.
+
+## Run
+
+```bash
+python scripts/generate_rl_oof_predictions.py \
+    --sqlite /path/to/XAU_USD.sqlite3 --tenant hopefx:XAU_USD \
+    --dataset <manifest_id> --symbol XAU_USD --timeframe H1 --out out_dir
+
+python scripts/validate_rl_oof_evidence.py \
+    --records out_dir/rl_oof_predictions.jsonl --manifest out_dir/rl_oof_manifest.json \
+    [--config thresholds.json] --out out_dir/validation.json
+```
+
+Exit codes from the validator: `0` pass or pass_with_warnings, `1` fail,
+`2` blocked. A missing report counts as blocked, not as passed.
+
+## What the generator refuses
+
+- no `final_oos_start` in the manifest
+- a probability that is not finite or is outside [0, 1]
+- a missing `model_sha256` for a fold
+
+Each record's `available_at` is set to its decision time, not to the source
+bar's time. A reward whose horizon reaches into the final OOS suffix is
+excluded.
+
+## What the validator checks
+
+Checksum match; timezone-aware timestamps; `as_of` and `available_at` not after
+the decision time; horizon not after the decision time; reward not inside the
+final OOS suffix; decisions in order with no duplicates; probabilities in range;
+entropy consistent with the probability; model hashes known; fold provenance
+present; minimum fold and record counts; no forbidden feature tokens (`label`,
+`target`, `future`, `forward`, `fwd_`, `reward`, `pnl`, `exit_price`,
+`lookahead`, `y_true`); a non-empty feature list.
+
+Thresholds come from `--config` and are not hard-coded.
+
+## Known warning (not a leak, but recorded)
+
+The `ml_prediction` event stores `available_at` equal to the source bar's
+timestamp. If candle timestamps are bar-open times, that stamp is up to one H1
+bar before the bar closes. The validator reports this as
+`pass_with_warnings`. It does not block. Whether the candle timestamps are
+bar-open or bar-close is **not verified** here; the VPS data was not available
+in the sandbox. Confirm the convention on real data before treating the warning
+as resolved.
+
+## Verification
+
+- `tests/unit/test_rl_oof_evidence.py`: 16 unit tests.
+- `tests/unit/test_rl_oof_end_to_end.py`: one end-to-end test. It builds a real
+  bundle from synthetic H1 candles, persists it through `DurableExperienceStore`,
+  runs the generator CLI on that SQLite store, and runs the validator CLI on the
+  output. It proves the plumbing and the record-level timing (each record's
+  `available_at` is no later than its decision time). It says nothing about
+  model quality. On this data the run produced 214 records, and the validator
+  returned `pass_with_warnings` with the source-stamp warning.
+- Gate row `rl_oof_evidence_fail_closed` in `docs/GATE_EVIDENCE.toml`. Injection:
+  disabling the `available_at`-after-decision check makes
+  `test_available_after_decision_fails` fail on a copied tree (run 2026-10-25).
+
+## Not done
+
+- No RL trainer, no OOF run on the real VPS bundles, and no promotion decision.
+  The end-to-end test uses synthetic candles only. The
+  The source-stamp warning is confirmed on real pipeline output, not only on the
+  fixtures. Whether candle timestamps are bar-open or bar-close is still **not
+  verified**, so no change to the persisted stamp is made here.
+- The bundle generator (`scripts/generate_shared_learning_bundles.py`) has hard-coded
+  VPS paths and cannot run from the sandbox.
+- The RL training crash log referred to in planning was not present in this
+  workspace, so no fix for it is claimed.

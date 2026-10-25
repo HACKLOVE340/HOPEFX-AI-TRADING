@@ -12,7 +12,7 @@ import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Literal, Sequence
 
 import numpy as np
@@ -60,7 +60,9 @@ class ComponentForecast:
     def is_usable(self) -> bool:
         self.validate()
         age = (self.decision_time - self.as_of).total_seconds()
-        return age >= 0 and age <= self.stale_after_seconds and self.calibration_score >= 0.70 and self.quality_score > 0.0
+        return (
+            age >= 0 and age <= self.stale_after_seconds and self.calibration_score >= 0.70 and self.quality_score > 0.0
+        )
 
 
 @dataclass(frozen=True)
@@ -138,12 +140,16 @@ def blend_causal_forecasts(
         # One forecast per component; duplicate sources are ambiguous and are
         # refused rather than silently averaged.
         if forecast.component in candidates:
-            return EnsembleDecision(symbol, None, 0.0, "neutral", True, "duplicate_component", (), 1.0, _contract_hash(config))
+            return EnsembleDecision(
+                symbol, None, 0.0, "neutral", True, "duplicate_component", (), 1.0, _contract_hash(config)
+            )
         candidates[forecast.component] = forecast
 
     supervised = candidates.get("supervised")
     if supervised is None:
-        return EnsembleDecision(symbol, None, 0.0, "neutral", True, "supervised_forecast_unusable", (), 1.0, _contract_hash(config))
+        return EnsembleDecision(
+            symbol, None, 0.0, "neutral", True, "supervised_forecast_unusable", (), 1.0, _contract_hash(config)
+        )
 
     weights = {"supervised": config.supervised_weight}
     for component in ("rl", "nlp"):
@@ -157,11 +163,83 @@ def blend_causal_forecasts(
     used = tuple(name for name in ("supervised", "rl", "nlp") if name in candidates)
 
     if disagreement > config.maximum_disagreement:
-        return EnsembleDecision(symbol, weighted, confidence, "neutral", True, "component_disagreement", used, disagreement, _contract_hash(config))
+        return EnsembleDecision(
+            symbol,
+            weighted,
+            confidence,
+            "neutral",
+            True,
+            "component_disagreement",
+            used,
+            disagreement,
+            _contract_hash(config),
+        )
     if confidence < config.minimum_confidence:
-        return EnsembleDecision(symbol, weighted, confidence, "neutral", True, "low_ensemble_confidence", used, disagreement, _contract_hash(config))
+        return EnsembleDecision(
+            symbol,
+            weighted,
+            confidence,
+            "neutral",
+            True,
+            "low_ensemble_confidence",
+            used,
+            disagreement,
+            _contract_hash(config),
+        )
     direction: Literal["long", "short"] = "long" if weighted > 0.5 else "short"
-    return EnsembleDecision(symbol, weighted, confidence, direction, False, "causal_contract_passed", used, disagreement, _contract_hash(config))
+    return EnsembleDecision(
+        symbol,
+        weighted,
+        confidence,
+        direction,
+        False,
+        "causal_contract_passed",
+        used,
+        disagreement,
+        _contract_hash(config),
+    )
+
+
+_COMPONENTS: tuple[str, ...] = ("supervised", "rl", "nlp")
+_AUXILIARY: tuple[str, ...] = ("rl", "nlp")
+
+
+def _finite_probability(value: Any) -> bool:
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(number) and 0.0 <= number <= 1.0
+
+
+def _component_present(row: dict[str, Any], name: str) -> bool:
+    """A component is present in a row when its probability is valid and it is not flagged unavailable.
+
+    ``{name}_available`` is optional. When it is absent the probability alone
+    decides, so existing rows keep working. A missing NLP column is therefore
+    treated as "not available for this row", not as a crash.
+    """
+    probability_ok = _finite_probability(row.get(f"{name}_probability"))
+    flag = row.get(f"{name}_available")
+    if flag is None or (isinstance(flag, float) and math.isnan(flag)):
+        return probability_ok
+    return bool(flag) and probability_ok
+
+
+def _blend_row(row: dict[str, Any], weights: dict[str, float]) -> float:
+    """Blend one row using only the components present in it, renormalising their weights."""
+    total = 0.0
+    accumulated = 0.0
+    for name, weight in weights.items():
+        if weight <= 0.0 or not _component_present(row, name):
+            continue
+        accumulated += weight * float(row[f"{name}_probability"])
+        total += weight
+    if total <= 0.0:
+        raise ValueError("row has no present component with positive weight")
+    return accumulated / total
 
 
 def fit_causal_weights(
@@ -170,49 +248,104 @@ def fit_causal_weights(
     symbol: str,
     fit_end: datetime,
     validation_end: datetime,
+    components: Sequence[str] = _COMPONENTS,
+    declared_availability: dict[str, bool] | None = None,
+    min_component_coverage: float = 0.8,
+    min_rows: int = 30,
 ) -> dict[str, Any]:
     """Fit a bounded blend on past OOS rows and validate only later rows.
 
-    Rows must contain ``as_of``, ``label``, and component probability columns.
+    Component availability is explicit at three levels:
+
+    * ``components`` names the components this fit may use at all.
+    * ``declared_availability`` marks a whole component unavailable (for
+      example ``{"nlp": False}`` while no NLP feed exists). That component is
+      excluded with reason ``declared_unavailable``, even if its columns exist.
+    * Per row, ``{name}_available`` (optional) and the probability decide whether
+      that row has the component. A row missing an auxiliary component is blended
+      with the remaining weights, renormalised. A row missing the supervised
+      forecast is dropped and counted, because the supervised forecast is required.
+
+    An auxiliary component whose coverage in either window is below
+    ``min_component_coverage`` is excluded with reason ``insufficient_coverage``.
+
+    ``weights`` always has all three keys. Excluded components carry weight 0.
     The returned contract is evidence, not permission to promote; callers must
     apply the same held-out promotion gates as the supervised models.
     """
     if fit_end.tzinfo is None or validation_end.tzinfo is None or validation_end <= fit_end:
         raise ValueError("fit/validation boundaries must be ordered timezone-aware timestamps")
-    parsed = [row for row in rows if row.get("symbol", symbol) == symbol and isinstance(row.get("as_of"), datetime)]
-    fit = [row for row in parsed if row["as_of"] < fit_end]
-    validation = [row for row in parsed if fit_end <= row["as_of"] < validation_end]
-    if len(fit) < 30 or len(validation) < 30:
-        raise ValueError("causal ensemble needs at least 30 fit and 30 validation rows")
+    unknown = sorted(set(components) - set(_COMPONENTS))
+    if unknown:
+        raise ValueError(f"unknown ensemble components: {unknown}")
+    if "supervised" not in components:
+        raise ValueError("the supervised forecast is required and cannot be left out")
+    declared = dict(declared_availability or {})
+    unknown_declared = sorted(set(declared) - set(_COMPONENTS))
+    if unknown_declared:
+        raise ValueError(f"unknown declared components: {unknown_declared}")
+    if declared.get("supervised", True) is False:
+        raise ValueError("the supervised forecast cannot be declared unavailable")
+    if not 0.0 < min_component_coverage <= 1.0:
+        raise ValueError("min_component_coverage must be in (0, 1]")
 
-    names = ("supervised", "rl", "nlp")
-    candidates = []
-    for aux in np.arange(0.0, 0.201, 0.05):
-        remaining = 1.0 - 2 * aux
-        if remaining <= 0:
+    parsed = [row for row in rows if row.get("symbol", symbol) == symbol and isinstance(row.get("as_of"), datetime)]
+    usable = [row for row in parsed if _component_present(row, "supervised")]
+    dropped_missing_supervised = len(parsed) - len(usable)
+    fit = [row for row in usable if row["as_of"] < fit_end]
+    validation = [row for row in usable if fit_end <= row["as_of"] < validation_end]
+    if len(fit) < min_rows or len(validation) < min_rows:
+        raise ValueError(f"causal ensemble needs at least {min_rows} fit and {min_rows} validation rows")
+
+    included: list[str] = ["supervised"]
+    excluded: dict[str, str] = {}
+    coverage: dict[str, dict[str, float]] = {}
+    for name in _AUXILIARY:
+        if name not in components:
+            excluded[name] = "not_requested"
             continue
-        weights = np.array([remaining, aux, aux])
-        pred = np.array([
-            sum(weights[i] * float(row[f"{name}_probability"]) for i, name in enumerate(names))
-            for row in fit
-        ])
-        labels = np.array([float(row["label"]) for row in fit])
-        candidates.append((float(np.mean((pred - labels) ** 2)), weights))
+        if declared.get(name, True) is False:
+            excluded[name] = "declared_unavailable"
+            continue
+        fit_cov = sum(_component_present(row, name) for row in fit) / len(fit)
+        val_cov = sum(_component_present(row, name) for row in validation) / len(validation)
+        coverage[name] = {"fit": fit_cov, "validation": val_cov}
+        if min(fit_cov, val_cov) < min_component_coverage:
+            excluded[name] = "insufficient_coverage"
+            continue
+        included.append(name)
+
+    aux_included = [name for name in included if name != "supervised"]
+    grid = list(np.arange(0.0, 0.201, 0.05)) if aux_included else [0.0]
+    labels_fit = np.array([float(row["label"]) for row in fit])
+    candidates: list[tuple[float, dict[str, float]]] = []
+    for aux in grid:
+        weights = dict.fromkeys(_COMPONENTS, 0.0)
+        weights["supervised"] = 1.0 - len(aux_included) * float(aux)
+        if weights["supervised"] <= 0:
+            continue
+        for name in aux_included:
+            weights[name] = float(aux)
+        pred = np.array([_blend_row(row, weights) for row in fit])
+        candidates.append((float(np.mean((pred - labels_fit) ** 2)), weights))
     _, best = min(candidates, key=lambda item: item[0])
-    validation_pred = np.array([
-        sum(best[i] * float(row[f"{name}_probability"]) for i, name in enumerate(names))
-        for row in validation
-    ])
+
+    validation_pred = np.array([_blend_row(row, best) for row in validation])
     validation_labels = np.array([float(row["label"]) for row in validation])
     brier = float(np.mean((validation_pred - validation_labels) ** 2))
     return {
         "symbol": symbol,
         "fit_end": fit_end.isoformat(),
         "validation_end": validation_end.isoformat(),
-        "weights": dict(zip(names, best.tolist(), strict=True)),
+        "weights": {name: float(best[name]) for name in _COMPONENTS},
+        "included_components": included,
+        "excluded_components": excluded,
+        "component_coverage": coverage,
+        "rows_dropped_missing_supervised": dropped_missing_supervised,
         "fit_samples": len(fit),
         "validation_samples": len(validation),
         "validation_brier": brier,
-        "contract": "causal-v1",
+        "contract": "causal-v2",
         "promotable": bool(brier < 0.25),
+        "promotion_requires": "held-out promotion gates; this flag is not permission to promote",
     }

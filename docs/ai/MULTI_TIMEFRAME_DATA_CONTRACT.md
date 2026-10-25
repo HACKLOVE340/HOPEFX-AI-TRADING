@@ -41,3 +41,19 @@ References:
 - https://twelvedata.com/docs
 - https://massive.com/docs/rest/stocks/aggregates/custom-bars
 - https://www.dukascopy.com/swiss/english/marketwatch/historical/
+
+## Review findings (2026-10-25)
+
+- **Higher-timeframe alignment is leak-free after `5f6d9c7`.** Measured on
+  synthetic daily data with `_resample_ohlcv` (`W-FRI`, `ME`) and
+  `_align_to_daily`: before the shift, 43 weekly and 10 monthly daily rows used
+  data from that day or later; after it, 0 do. The cost is conservatism: the
+  weekly value lags a median of 10 days and the monthly value 45 days, where a
+  rule that uses only bars closed before the decision day could lag about one
+  day less. This is a quality question, not a leak, and is not changed here.
+- **Provider keys are redacted from errors.** Polygon and Twelve Data put the
+  API key in the query string. `_provider_json` raises without the request URL,
+  so a failure cannot write the key into logs. Gate row
+  `mtf_fetcher_redacts_provider_keys`; injection verified on a copied tree.
+- **Default output path is a VPS path** (`/home/ubuntu/jobs/...`). The script
+  cannot write into the repo or the sandbox by default; pass `--output`.

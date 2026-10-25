@@ -938,3 +938,17 @@ kind = "runtime_guard"
 runs = "ml/advanced_predictor.py:AdvancedPredictor.update"
 evidence = "tests/unit/test_training_path_excludes_non_causal_features.py::test_training_update_opts_out_of_the_data_layer"
 injected = "Remove include_data_layer=False from the call in AdvancedPredictor.update, so the training path injects the non-causal data-layer groups again. test_training_update_opts_out_of_the_data_layer fails on the copied tree. Verified on a copied tree on 2026-10-24."
+
+[[gate]]
+id = "rl_oof_evidence_fail_closed"
+kind = "runtime_guard"
+runs = "scripts/validate_rl_oof_evidence.py:validate"
+evidence = "tests/unit/test_rl_oof_evidence.py::test_available_after_decision_fails; tests/unit/test_rl_oof_evidence.py::test_unknown_model_hash_fails; tests/unit/test_rl_oof_evidence.py::test_checksum_mismatch_is_blocked_not_passed"
+injected = "Disable the available_at-after-decision check in validate(). test_available_after_decision_fails fails on the copied tree, which proves the check is the thing that refuses a feature that was not yet known at decision time. Verified on a copied tree on 2026-10-25. Not tested against real RL bundles; the sandbox cannot reach the VPS job store."
+
+[[gate]]
+id = "mtf_fetcher_redacts_provider_keys"
+kind = "runtime_guard"
+runs = "scripts/fetch_multitimeframe_data.py:_provider_json"
+evidence = "tests/unit/test_fetch_multitimeframe_redaction.py::test_unreachable_provider_does_not_carry_the_key; tests/unit/test_fetch_multitimeframe_redaction.py::test_polygon_http_error_does_not_carry_the_key"
+injected = "Put the provider exception text, which includes the request URL with the API key in its query string, back into the raised error. test_unreachable_provider_does_not_carry_the_key fails on the copied tree, so the redaction is the thing that keeps the key out of logs. Verified on a copied tree on 2026-10-25."
