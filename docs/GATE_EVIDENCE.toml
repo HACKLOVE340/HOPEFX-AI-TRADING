@@ -1008,3 +1008,17 @@ kind = "runtime_guard"
 runs = "cache/redis_manager.py:DistributedLock.acquire; cache/redis_manager.py:DistributedLock.release"
 evidence = "tests/unit/test_redis_cache_manager.py::test_a_second_holder_is_refused_while_the_first_holds_the_lock; tests/unit/test_redis_cache_manager.py::test_a_non_owner_cannot_release_someone_elses_lock; tests/unit/test_redis_cache_manager.py::test_a_with_block_raises_when_the_lock_is_held_elsewhere"
 injected = "Removed nx=True from DistributedLock.acquire, so a second worker's SET no longer requires the key to be absent. test_a_second_holder_is_refused_while_the_first_holds_the_lock and test_a_with_block_raises_when_the_lock_is_held_elsewhere fail on the copied tree, so two workers could both believe they hold the order-submit lock. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "production_key_refuses_to_start"
+kind = "runtime_guard"
+runs = "security/key_manager.py:is_production_environment; security/key_manager.py:KeyManager.initialize; core/startup_factories.py:init_key_manager"
+evidence = "tests/unit/test_key_manager_vault_wiring.py::test_production_without_key_refuses_to_start; tests/unit/test_key_manager_vault_wiring.py::test_startup_registry_refuses_production_without_key; tests/unit/test_key_manager_vault_wiring.py::test_production_is_detected_from_app_env"
+injected = "Reverted the production check to read only HOPEFX_ENV, the variable deployments never set (they set APP_ENV). 4 tests fail on the copied tree: test_production_is_detected_from_app_env, test_production_without_key_refuses_to_start, test_startup_registry_refuses_production_without_key and test_secure_config_manager_uses_the_environment_guard. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "root_key_rotation_is_all_or_nothing"
+kind = "runtime_guard"
+runs = "security/key_manager.py:KeyManager.rotate; security/vault.py:APICredentialManager.rewrap_all"
+evidence = "tests/unit/test_key_manager_vault_wiring.py::test_rotate_is_all_or_nothing; tests/unit/test_key_manager_vault_wiring.py::test_rewrap_failure_leaves_the_store_untouched; tests/unit/test_key_manager_vault_wiring.py::test_rotate_rewraps_every_token_under_the_new_key"
+injected = "Made rotate skip a token that fails to decrypt instead of aborting. test_rotate_is_all_or_nothing fails on the copied tree, so a corrupt token would be silently dropped and the old key discarded. Verified on a copied tree on 2026-10-25."

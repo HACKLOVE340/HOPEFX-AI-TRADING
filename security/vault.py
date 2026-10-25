@@ -128,6 +128,22 @@ class HSMVault:
         self._initialized = True
         logger.info("HSMVault initialised: %s", self.hsm_type)
 
+    def initialize_with_master_key(self, master_key: bytes) -> None:
+        """Use a caller-supplied master key. Skips PBKDF2 and the on-disk salt.
+
+        ``KeyManager`` derives this key from ``HOPEFX_MASTER_KEY`` with HKDF, so
+        the key's provenance is the caller's responsibility. The bytes are
+        copied into a ``bytearray`` so ``secure_erase`` can zero them.
+        """
+        if self.hsm_type != "software":
+            raise ValueError("initialize_with_master_key is only supported for hsm_type='software'")
+        if len(master_key) < 32:
+            raise ValueError("Master key must be at least 32 bytes")
+        self._master_key = bytearray(master_key)
+        self._key_cache.clear()
+        self._initialized = True
+        logger.info("HSMVault initialised from a caller-supplied master key")
+
     def _derive_key_software(self, password: str, hardware_token: str | None) -> bytes:
         """PBKDF2 key derivation with hardware binding"""
         # Combine password with hardware fingerprint
@@ -448,7 +464,8 @@ class HSMVault:
         the same KEK and changes no key material. It gives no forward
         secrecy. Rotating the master key would mean re-wrapping every stored
         secret under the new key; that is not implemented here (see
-        docs/ai/COVERAGE_ANALYSIS_2026-10-25.md, owner decision).
+        the real master-key rotation is ``APICredentialManager.rewrap_all`` (for
+        stored credentials) and ``KeyManager.rotate`` (for the root key).
         """
         if not self._initialized:
             raise RuntimeError("Vault not initialised — call initialize() first")
@@ -511,6 +528,23 @@ class APICredentialManager:
         encrypted = self.credentials[name]
         plaintext = self.vault.decrypt(encrypted)
         return json.loads(plaintext)
+
+    def rewrap_all(self, new_vault: HSMVault) -> int:
+        """Re-encrypt every stored credential under ``new_vault``.
+
+        This is the real master-key rotation: each credential is decrypted with
+        the current vault and encrypted again with the new one. The change is
+        all-or-nothing. If any credential fails, nothing is replaced and the
+        current vault stays in use. Returns the number of credentials re-wrapped.
+        """
+        rewrapped: dict[str, EncryptedSecret] = {}
+        for name, secret in self.credentials.items():
+            plaintext = self.vault.decrypt(secret)
+            rewrapped[name] = new_vault.encrypt(plaintext, key_id=secret.key_id)
+        self.credentials = rewrapped
+        self.vault = new_vault
+        logger.info("Re-wrapped %d credential(s) under the new vault master key", len(rewrapped))
+        return len(rewrapped)
 
     def rotate_credential(self, name: str, new_api_key: str, new_api_secret: str) -> None:
         """Rotate credentials atomically with rollback on failure.

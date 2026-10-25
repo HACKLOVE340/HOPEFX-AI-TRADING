@@ -64,6 +64,10 @@ Each is recorded with its recommended option. None has been taken without the ow
 4. **Master-key rotation for the vault.** Recommended: implement it as a re-wrap of
    every stored secret under a new master key, with tests. Needs explicit approval,
    because it changes stored credentials. Until then the docs say rotation is not done.
+   **Status: owner chose the recommendation. Implemented as `KeyManager.rotate` and
+   `APICredentialManager.rewrap_all` (all-or-nothing, tested).**
 5. **Wiring the vault.** No production module imports `HSMVault`. Recommended: wire it
    into `security/key_manager.py` after the fixes in `COVERAGE_ANALYSIS_2026-10-25.md`
    are reviewed, or delete it.
+   **Status: owner chose wiring. Implemented: the required `key_manager` startup
+   component, with the production guard reading `APP_ENV`. See COVERAGE_ANALYSIS Follow-up 2.**

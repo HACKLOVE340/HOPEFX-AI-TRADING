@@ -130,5 +130,23 @@ Coverage figures below are from `pytest` with `--cov` on these three modules onl
   reviewed, or delete it. Its tests now prove what it does; nothing in production
   relies on it yet.
 
+**Follow-up 2 (owner decisions 4 and 5, both approved as recommended):**
+
+- `security/key_manager.py` now encrypts through `HSMVault`. The vault master is
+  HKDF-SHA256 of `HOPEFX_MASTER_KEY`. Tokens are `v2:` envelopes. Legacy Fernet
+  tokens still decrypt.
+- Startup: the `key_manager` component is registered as required, right after
+  `config`. Before this, the class had no production caller. Its production guard
+  read `HOPEFX_ENV`, which no deployment sets (they set `APP_ENV`), so the
+  "refuse to start without a key" check could never trigger. It now reads both.
+- `KeyManager.rotate` and `APICredentialManager.rewrap_all` are real re-wraps and
+  all-or-nothing. The old `rotate_key` swapped the key and re-encrypted nothing.
+- The temporary development key was printed to the log. It no longer is.
+- `scripts/gate_evidence.py --check` now resolves evidence for runtime-guard rows.
+  Those rows were copied forward and never checked, so a broken reference passed.
+- Gates: `production_key_refuses_to_start`, `root_key_rotation_is_all_or_nothing`.
+  Both verified on a copied tree (guard reverted to `HOPEFX_ENV`: 4 tests fail;
+  rotate made to skip bad tokens: 1 test fails).
+
 **Safety control added:** `distributed_lock_refuses_a_second_holder` in
 `docs/GATE_EVIDENCE.toml`, verified on a copied tree (removing `NX` fails two tests).

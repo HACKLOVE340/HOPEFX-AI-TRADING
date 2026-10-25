@@ -311,6 +311,21 @@ async def init_event_bus(s: Any) -> Any:
     return bus
 
 
+async def init_key_manager(s: Any) -> Any:
+    """
+    Attach the root-key manager that encrypts stored credentials (vault-backed).
+
+    Required component. When APP_ENV (or HOPEFX_ENV) is ``production``, a missing
+    or weak HOPEFX_MASTER_KEY raises SecurityError and startup stops. Elsewhere a
+    temporary key is used and a CRITICAL line is logged.
+    """
+    from security.key_manager import SecureConfigManager
+
+    manager = SecureConfigManager()
+    s.key_manager = manager.key_manager
+    return manager.key_manager
+
+
 async def init_config(s: Any) -> Any:
     from config import initialize_config
 
@@ -3602,6 +3617,7 @@ def build_component_registry(app, feature_flags):
     (
         registry.register("env_check", F.init_env, required=False)
         .register("config", F.init_config, required=True, deps=["env_check"])
+        .register("key_manager", F.init_key_manager, required=True, deps=["config"])
         .register("secrets", F.init_secrets_manager, required=False, deps=["config"])
         .register("database", F.init_database, required=True, deps=["config"])
         # auth_service starts immediately after the database: components run in
