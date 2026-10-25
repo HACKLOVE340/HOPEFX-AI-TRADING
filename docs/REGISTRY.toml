@@ -724,6 +724,13 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/FULL_CAUSAL_BACKTEST_INPUTS.md"
+tier = "T2"
+subject = "full_causal_backtest_inputs"
+owner = "owner"
+state = "draft"
+
+[[document]]
 path = "docs/ai/plans/OPEN_WORK_AND_BUILD_PLAN_2026-10-09.md"
 tier = "T4"
 owner = "hacklove340"
