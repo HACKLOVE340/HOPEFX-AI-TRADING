@@ -738,6 +738,20 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/SBOM.md"
+tier = "T2"
+subject = "sbom"
+owner = "owner"
+state = "draft"
+
+[[document]]
+path = "docs/ai/CAPABILITY_CALLER_INSPECTION.md"
+tier = "T2"
+subject = "capability_caller_inspection"
+owner = "owner"
+state = "draft"
+
+[[document]]
 path = "docs/ai/FULL_CAUSAL_BACKTEST_INPUTS.md"
 tier = "T2"
 subject = "full_causal_backtest_inputs"
