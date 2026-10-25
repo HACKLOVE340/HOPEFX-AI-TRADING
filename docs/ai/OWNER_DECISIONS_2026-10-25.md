@@ -71,3 +71,11 @@ Each is recorded with its recommended option. None has been taken without the ow
    are reviewed, or delete it.
    **Status: owner chose wiring. Implemented: the required `key_manager` startup
    component, with the production guard reading `APP_ENV`. See COVERAGE_ANALYSIS Follow-up 2.**
+
+6. **The AI Hub presence flag (`VITE_HUB_ENABLED`).** No page reads it. The Super Admin
+   sees the Presence tab first whatever its value (`ai_core_opens_on_presence.test.tsx`).
+   The comment in `frontend/src/hub/flag.ts` claimed otherwise, and has been corrected.
+   Options: (a) gate the presence on the flag, which changes what the Super Admin sees
+   first; (b) retire the flag and its `.env` lines. **Recommended: (b).** The presence is
+   the decided startup view, and a flag nothing reads misleads whoever sets it next.
+   Owner decision required before either change.

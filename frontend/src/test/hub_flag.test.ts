@@ -1,10 +1,10 @@
 /**
- * The flag that decides what the AI Core page opens on.
+ * The AI Hub presence flag, read in isolation.
  *
- * Decision D2, revised: the presence lives inside the existing page rather than
- * beside it. A flag that only works in one position is not a flag, so both
- * positions are pinned here — and the "off" case matters more, because it is
- * what protects every operator who has not opted in.
+ * NOTE: no page reads this flag. AI Core opens on Presence for the Super Admin
+ * whatever it is set to (see ai_core_opens_on_presence.test.tsx and the comment
+ * in hub/flag.ts). These tests pin how the value is parsed, so that if a gate is
+ * added later, a typo cannot switch it on.
  */
 
 import { describe, it, expect, afterEach } from 'vitest';

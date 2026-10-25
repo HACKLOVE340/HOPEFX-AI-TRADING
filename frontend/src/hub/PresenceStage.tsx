@@ -31,7 +31,6 @@ import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volum
 import { PresenceCore } from './PresenceCore';
 import { PresenceReferenceCards } from './PresenceReferenceCards';
 import { PresencePicture } from './PresencePicture';
-import { webglAvailable } from './themeTokens';
 
 // The live full-body figure is loaded on demand, so three.js stays out of the main bundle.
 const LivePresence3D = lazy(() => import('./LivePresence3D'));
@@ -47,7 +46,7 @@ import type { Presence } from './presence';
 import type { Surface } from './workspace';
 import { place, type LayoutName } from './layout';
 import { positionOf, type Layer, type Position } from './spatial';
-import { singleProjection, type Projection, type Representation } from './projection';
+import { selectRenderer, singleProjection, type Projection, type Representation } from './projection';
 import { SurfaceView } from './SurfaceView';
 import { useViewportWidth } from './useViewportWidth';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
@@ -686,7 +685,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   }, [onPositions, onScene, surfaces, layout, width]);
 
   // Three.js is fetched only where WebGL exists. Without it the 2D core draws alone.
-  const [threeDReady] = useState(() => webglAvailable());
+  // The 3D presence needs WebGL. selectRenderer is the one place that decides,
+  // so the stage and the renderer registry cannot disagree.
+  const [threeDReady] = useState(() => !selectRenderer('webgl').fellBack);
   const presenceCore = (
     <PresenceCore
       presence={presence}

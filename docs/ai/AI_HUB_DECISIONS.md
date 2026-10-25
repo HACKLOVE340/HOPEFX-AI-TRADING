@@ -68,7 +68,8 @@ and defeats it in practice.
 
 **Decided: the presence is the AI Core page's first tab.** Not a new route.
 
-* `AICore` opens on `Presence` when `VITE_HUB_ENABLED=true`.
+* `AICore` opens on `Presence` for the Super Admin. The `VITE_HUB_ENABLED` flag does not
+  change this, because no page reads it (owner decision 6, `docs/ai/OWNER_DECISIONS_2026-10-25.md`).
 * Its six existing tabs — Workbench, Overview, Model chain, Spend, Calls,
   Governance — are untouched and one click away.
 * With the flag off it opens on Overview, exactly as it always did.

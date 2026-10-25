@@ -71,13 +71,14 @@ needs a render test before it is called live.
 | a11y.responsive | `breakpointFor` | **reached, wired** | `capacityFor` in `hub/history.ts` (replaces a literal `640`/`1024`). Test: `hub_history.test.ts` |
 | a11y.contrast_measured | `contrastRatio` | **reached, wired** | `meetsContrast` in `surfacePalette` (`hub/a11yContrast.ts`) measures each role against the panel. Test: `hub_palette_contrast_guard.test.ts` |
 | modes.* (six mode ids) | mode ids | reached (static) | in `MODES`, `ModeId`, `readMode` in `hub/modes.ts`, which `PresencePanel.tsx` imports |
-| presence.xr_abstraction | `selectRenderer` | **still dead** | see "Open" below |
+| presence.xr_abstraction | `selectRenderer` | **reached, wired** | `PresenceStage` decides whether to mount the 3D presence with `selectRenderer('webgl')`. The probe is `probeBrowserSupport`. WebGL is implemented (`AIHubThreeScene`, `LivePresence3D`). WebXR is still unimplemented and is never listed. Test: `hub_projection.test.ts` |
 | workspace.surface_types | `RENDERED_KINDS` | **reached, wired** | `SurfaceView` decides drawability from it, and falls back to `representationFor` (§21) |
 | workspace.priority_tiers | `SPAN_BY_PRIORITY` | reached (static) | used by `rawSpan` in `hub/layout.ts` |
 | workspace.layouts | `LAYOUTS` | **reached, wired** | `PresencePanel` validates a saved named layout against it before restoring |
 
-Totals now: 15 reached, 1 dead outright (`selectRenderer`). Of the nine unreached
-modules, eight are wired (below) and one is an open owner decision (`hub/flag.ts`).
+Totals now: 16 reached, 0 dead outright. `selectRenderer` is wired (see above). Of the
+nine unreached modules, eight are wired (below). `hub/flag.ts` is no longer a gate: the
+comment is corrected, and retiring or gating it is owner decision 6.
 
 ### Unreached frontend modules: what each one now does
 
@@ -97,24 +98,16 @@ modules, eight are wired (below) and one is an open owner decision (`hub/flag.ts
 
 ### Open owner decisions (frontend)
 
-1. **`hub/flag.ts` — what `VITE_HUB_ENABLED` controls.** Its own comment says the flag
-   decides whether AI Core opens on the Presence tab. The page does not read it: a
-   superadmin lands on Presence regardless, and `pages/AICore.tsx` records that as a
-   decision (test `ai_core_opens_on_presence.test.tsx`). Production sets the flag to
-   `true`, so either reading gives the same production behaviour today.
-   **Recommendation:** keep the landing unconditional, as the test records, and change
-   `flag.ts`'s comment and its test to say so; or make the landing read the flag and
-   update that test. I did not change the landing, because the test records it as a
-   decision and reversing a recorded decision is an owner call.
-2. **`selectRenderer` and `RENDERERS` (`hub/projection.ts`).** The table says
-   **no WebGL backend exists**, but `hub/PresenceStage.tsx` mounts `AIHubThreeScene`,
-   a Three.js scene, which runs on WebGL. The table is stale. **Recommendation:**
-   make `webgl` availability a runtime feature check, then have `PresenceStage` ask
-   `selectRenderer('webgl')` before mounting the 3D scene. Alternatively, delete
-   `selectRenderer` and the table. Either change alters what the presence claims about
-   its own renderer, so I did not make it unasked.
+1. **`hub/flag.ts` — resolved in part.** The comment now says the page does not read the
+   flag, and the Super Admin lands on Presence regardless (`ai_core_opens_on_presence.test.tsx`).
+   Whether to gate on the flag or retire it is **owner decision 6** in
+   `docs/ai/OWNER_DECISIONS_2026-10-25.md`. Recommended: retire it.
+2. **`selectRenderer` / WebGL — resolved.** The table said no WebGL backend exists, but the
+   presence renders with Three.js on WebGL. `RENDERERS` now marks WebGL implemented, and
+   usable only when `probeBrowserSupport()` reports WebGL. `PresenceStage` asks
+   `selectRenderer('webgl')` before mounting the 3D scene. This is the recommended option.
 
 ### Open: next steps
 
 - Render tests exist for every wired module above. The static chain itself is still not a render proof.
-- Owner decisions 1 and 2 above, for `hub/flag.ts` and `selectRenderer`.
+- Owner decision 6 (`hub/flag.ts`: gate or retire). Items 1 and 2 are resolved as described above.
