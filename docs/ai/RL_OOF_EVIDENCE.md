@@ -93,8 +93,14 @@ as resolved.
 - No RL trainer, no OOF run on the real VPS bundles, and no promotion decision.
   The end-to-end test uses synthetic candles only. The
   The source-stamp warning is confirmed on real pipeline output, not only on the
-  fixtures. Whether candle timestamps are bar-open or bar-close is still **not
-  verified**, so no change to the persisted stamp is made here.
+  fixtures. The two providers the repo fetches from both document bar-open
+  timestamps: Twelve Data's `datetime` is "when the bar with specified interval
+  was opened" (https://twelvedata.com/docs), and Polygon's `t` is "the start of
+  the aggregate window" (https://polygon.io/docs/crypto/ws_crypto_xa). So the
+  persisted source stamp is probably one H1 bar early. The VPS candle CSVs were
+  not checked, so the convention for those files is still **not verified**. The
+  owner chose to verify before changing the stamp (2026-10-25). Blocked on VPS
+  access. Recommended fix once confirmed: stamp the source at bar close.
 - The bundle generator (`scripts/generate_shared_learning_bundles.py`) has hard-coded
   VPS paths and cannot run from the sandbox.
 - The RL training crash log referred to in planning was not present in this
