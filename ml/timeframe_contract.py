@@ -4,10 +4,10 @@ This module is deliberately independent of any provider.  Providers must return
 closed UTC OHLCV bars; downstream training and serving use the same canonical
 names.  It does not promote models or change the live signal universe.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -56,7 +56,21 @@ class TradingCostModel:
 
 def normalize_timeframe(value: str) -> str:
     raw = str(value).strip().upper().replace(" ", "")
-    aliases = {"1M": "M1", "5M": "M5", "15M": "M15", "30M": "M30", "1H": "H1", "4H": "H4", "1D": "D1", "D": "D1", "1W": "W1", "W": "W1", "1MO": "MN1", "MN": "MN1", "M": "MN1"}
+    aliases = {
+        "1M": "M1",
+        "5M": "M5",
+        "15M": "M15",
+        "30M": "M30",
+        "1H": "H1",
+        "4H": "H4",
+        "1D": "D1",
+        "D": "D1",
+        "1W": "W1",
+        "W": "W1",
+        "1MO": "MN1",
+        "MN": "MN1",
+        "M": "MN1",
+    }
     result = aliases.get(raw, raw)
     if result not in TIMEFRAMES:
         raise ValueError(f"unsupported timeframe {value!r}; expected one of {TIMEFRAMES}")
@@ -97,7 +111,14 @@ def validate_closed_ohlcv(frame: pd.DataFrame, timeframe: str, *, now: pd.Timest
     deltas = idx.to_series().diff().dropna().dt.total_seconds() / 60.0
     expected = timeframe_minutes(tf)
     gaps = int((deltas > expected * 1.5).sum())
-    return {"timeframe": tf, "rows": int(len(frame)), "start": idx[0].isoformat() if len(idx) else None, "end": idx[-1].isoformat() if len(idx) else None, "gaps_gt_1_5x": gaps, "provider_bars_are_closed": True}
+    return {
+        "timeframe": tf,
+        "rows": int(len(frame)),
+        "start": idx[0].isoformat() if len(idx) else None,
+        "end": idx[-1].isoformat() if len(idx) else None,
+        "gaps_gt_1_5x": gaps,
+        "provider_bars_are_closed": True,
+    }
 
 
 def make_cost_aware_scalping_labels(
@@ -121,12 +142,20 @@ def make_cost_aware_scalping_labels(
         raise ValueError("horizon and ATR barriers must be positive")
     validate_closed_ohlcv(frame.copy(), tf)
     out = frame.copy()
-    tr = pd.concat([out.high - out.low, (out.high - out.close.shift()).abs(), (out.low - out.close.shift()).abs()], axis=1).max(axis=1)
+    # A bar with a missing high, low, or close has no true range. Mark it NaN
+    # explicitly; rolling(min_periods=14) then yields NaN for the windows it touches.
+    valid_bar = out[["high", "low", "close"]].notna().all(axis=1)
+    tr = pd.concat(
+        [out.high - out.low, (out.high - out.close.shift()).abs(), (out.low - out.close.shift()).abs()], axis=1
+    ).max(axis=1)
+    tr = tr.where(valid_bar)
     atr = tr.rolling(14, min_periods=14).mean()
     delay = costs.latency_bars(tf)
     n = len(out)
-    long_label = np.full(n, np.nan); short_label = np.full(n, np.nan)
-    net_long = np.full(n, np.nan); net_short = np.full(n, np.nan)
+    long_label = np.full(n, np.nan)
+    short_label = np.full(n, np.nan)
+    net_long = np.full(n, np.nan)
+    net_short = np.full(n, np.nan)
     for i in range(n):
         entry_i = i + delay
         end_i = entry_i + horizon_bars
@@ -139,21 +168,32 @@ def make_cost_aware_scalping_labels(
         short_tp, short_sl = entry - take_profit_atr * risk, entry + stop_loss_atr * risk
         highs = out.high.iloc[entry_i + 1 : end_i + 1].to_numpy(float)
         lows = out.low.iloc[entry_i + 1 : end_i + 1].to_numpy(float)
+
         def outcome(tp: float, sl: float, side: int) -> tuple[float, float]:
             for hi, lo in zip(highs, lows, strict=True):
                 hit_tp = hi >= tp if side == 1 else lo <= tp
                 hit_sl = lo <= sl if side == 1 else hi >= sl
-                if hit_tp and hit_sl: return 0.0, -cost
-                if hit_tp: return float(max(0.0, take_profit_atr * risk - cost)), 1.0
-                if hit_sl: return float(-(stop_loss_atr * risk + cost)), 0.0
+                if hit_tp and hit_sl:
+                    return 0.0, -cost
+                if hit_tp:
+                    return float(max(0.0, take_profit_atr * risk - cost)), 1.0
+                if hit_sl:
+                    return float(-(stop_loss_atr * risk + cost)), 0.0
             exit_price = float(out.close.iloc[end_i])
             gross = (exit_price - entry) * side
             return gross - cost, float(gross > cost)
+
         net_long[i], long_label[i] = outcome(long_tp, long_sl, 1)
         net_short[i], short_label[i] = outcome(short_tp, short_sl, -1)
     out[f"label_{tf}_long"] = long_label
     out[f"label_{tf}_short"] = short_label
     out[f"net_{tf}_long"] = net_long
     out[f"net_{tf}_short"] = net_short
-    out.attrs["label_contract"] = {"timeframe": tf, "horizon_bars": horizon_bars, "latency_bars": delay, "cost_model": costs.__dict__, "ambiguous_bar_policy": "abstain"}
+    out.attrs["label_contract"] = {
+        "timeframe": tf,
+        "horizon_bars": horizon_bars,
+        "latency_bars": delay,
+        "cost_model": costs.__dict__,
+        "ambiguous_bar_policy": "abstain",
+    }
     return out

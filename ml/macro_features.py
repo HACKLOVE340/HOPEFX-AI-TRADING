@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
 
 UTC = timezone.utc
 
@@ -172,7 +171,8 @@ def _load_macro_from_csv(start: datetime, end: datetime) -> pd.DataFrame:
     return df
 
 
-@lru_cache(maxsize=8)
+# Not cached: a cached empty frame (one transient provider failure) would stay
+# for the life of the process and silently zero every macro feature.
 def fetch_macro_history(
     start: datetime,
     end: datetime | None = None,
@@ -239,7 +239,7 @@ def fetch_macro_history(
     return csv_df
 
 
-def add_macro_features(
+def _add_macro_features_utc(
     ohlcv: pd.DataFrame,
     macro_df: pd.DataFrame | None = None,
     lookback: int = 20,
@@ -250,6 +250,7 @@ def add_macro_features(
     All level series are converted to stationary representations (returns,
     changes, z-scores). Raw price levels are never used as features.
     """
+
     def _utc_indexed(frame: pd.DataFrame, name: str) -> pd.DataFrame:
         """Return a sorted, de-duplicated frame indexed by UTC timestamps."""
         result = frame.copy()
@@ -285,6 +286,7 @@ def add_macro_features(
         macro = macro[~macro.index.duplicated(keep="last")]
     # Reindex to OHLCV dates: ffill only, then zero-fill remaining NaN.
     macro = macro.reindex(df.index, method="ffill").fillna(0.0)
+
     def _zscore(s: pd.Series, w: int) -> pd.Series:
         mu = s.rolling(w).mean()
         sig = s.rolling(w).std().replace(0, np.nan)
@@ -444,6 +446,29 @@ def add_macro_features(
             df[col] = 0.0
 
     return df
+
+
+def add_macro_features(
+    ohlcv: pd.DataFrame,
+    macro_df: pd.DataFrame | None = None,
+    lookback: int = 20,
+) -> pd.DataFrame:
+    """Merge macro features into an OHLCV DataFrame, keeping the caller's timezone.
+
+    The work runs on UTC indices. The result is returned in the caller's zone:
+    a naive index comes back naive, a zone-aware index comes back in its own
+    zone. Returning UTC for a naive caller breaks joins against the naive frame
+    (the "tz-naive with tz-aware" error this module was written to avoid).
+    """
+    original = ohlcv.index
+    out = _add_macro_features_utc(ohlcv, macro_df=macro_df, lookback=lookback)
+    if isinstance(original, pd.DatetimeIndex) and isinstance(out.index, pd.DatetimeIndex):
+        if original.tz is None:
+            if out.index.tz is not None:
+                out.index = out.index.tz_localize(None)
+        else:
+            out.index = out.index.tz_convert(original.tz)
+    return out
 
 
 def add_regime_features(df: pd.DataFrame, lookback: int = 60) -> pd.DataFrame:

@@ -63,7 +63,8 @@ def expected_calibration_error(probabilities: Any, labels: Any, bins: int = 10) 
     for bucket in range(bins):
         lo = bucket / bins
         hi = (bucket + 1) / bins
-        mask = (probs >= lo) & ((probs < hi) if bucket < bins - 1 else (probs <= hi))
+        # isfinite is explicit here, not only inherited from _finite_probability
+        mask = np.isfinite(probs) & (probs >= lo) & ((probs < hi) if bucket < bins - 1 else (probs <= hi))
         if mask.any():
             ece += float(mask.sum() / total) * abs(float(probs[mask].mean()) - float(y[mask].mean()))
     return float(ece)
@@ -82,7 +83,9 @@ def fit_isotonic_calibrator(raw_probabilities: Any, labels: Any) -> tuple[Isoton
     ece = expected_calibration_error(calibrated, y)
     score = float(max(0.0, min(1.0, 1.0 - ece)))
     passed = score >= MIN_CALIBRATION_SCORE
-    return calibrator, CalibrationReport(len(y), brier, ece, score, passed, "passed" if passed else "calibration score below floor")
+    return calibrator, CalibrationReport(
+        len(y), brier, ece, score, passed, "passed" if passed else "calibration score below floor"
+    )
 
 
 def apply_calibrator(calibrator: Any, raw_probability: float) -> float:
@@ -103,19 +106,43 @@ def abstention_decision(
 ) -> dict[str, Any]:
     """Return a signal decision; refuse to invent a probability on failure."""
     if probability is None or not feature_quality:
-        return {"abstain": True, "direction": "neutral", "probability": None, "confidence": 0.0, "reason": "unusable_features"}
+        return {
+            "abstain": True,
+            "direction": "neutral",
+            "probability": None,
+            "confidence": 0.0,
+            "reason": "unusable_features",
+        }
     try:
         probability = float(probability)
     except (TypeError, ValueError):
         probability = float("nan")
     if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
-        return {"abstain": True, "direction": "neutral", "probability": None, "confidence": 0.0, "reason": "invalid_probability"}
+        return {
+            "abstain": True,
+            "direction": "neutral",
+            "probability": None,
+            "confidence": 0.0,
+            "reason": "invalid_probability",
+        }
     report = calibration.as_dict() if isinstance(calibration, CalibrationReport) else calibration
     if not report or not bool(report.get("passed")) or float(report.get("score", 0.0)) < MIN_CALIBRATION_SCORE:
-        return {"abstain": True, "direction": "neutral", "probability": None, "confidence": 0.0, "reason": "calibration_unproven"}
+        return {
+            "abstain": True,
+            "direction": "neutral",
+            "probability": None,
+            "confidence": 0.0,
+            "reason": "calibration_unproven",
+        }
     confidence = abs(probability - 0.5) * 2.0
     if ABSTAIN_LOW <= probability <= ABSTAIN_HIGH:
-        return {"abstain": True, "direction": "neutral", "probability": probability, "confidence": confidence, "reason": "low_confidence"}
+        return {
+            "abstain": True,
+            "direction": "neutral",
+            "probability": probability,
+            "confidence": confidence,
+            "reason": "low_confidence",
+        }
     return {
         "abstain": False,
         "direction": "long" if probability > 0.5 else "short",
