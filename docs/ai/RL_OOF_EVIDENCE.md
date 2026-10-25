@@ -16,6 +16,33 @@ uses them as evidence.
 
 Neither script imports TensorFlow, PyTorch, or Stable-Baselines3.
 
+## Local run (no VPS)
+
+The VPS is not reachable, so the chain was run on the repo's own local data.
+This is **a daily (D1) run on XAUUSD only**, not the H1 production run. It shows
+the plumbing and the promotion gates work end to end. It is not model evidence.
+
+```bash
+python scripts/generate_shared_learning_bundles.py \
+    --input-dir /home/user/rl-local/candles --timeframe D1 \
+    --stores-root /home/user/rl-local/stores --out-root /home/user/rl-local/bundles \
+    --symbols XAU_USD GC_F --since 2020-01-01
+```
+
+- Input: `data/XAUUSD_40Y.csv` rows from 2020-01-01 onward. This is the window
+  `CLEAN_SINCE` in `ml/cached_series.py` marks as containing no impossible bars. The
+  unclamped file was used. Nothing was reconstructed.
+- Result: XAU_USD persisted, 1567 daily bars, 2020-01-02 to 2026-03-25, 3394
+  events. GC_F reported `missing_input`, because no GC_F candle file exists here.
+  It is not invented.
+- The RL OOF generator then wrote 601 chronological records. The validator
+  returned `pass_with_warnings`, with no failures. The only warning is the
+  source-stamp warning below.
+
+The generator no longer has any host-specific default path. Every input and
+output is a required argument. `--code-revision` defaults to the git HEAD of this
+repo, and a bundle is refused without a 7 to 64 character hex revision.
+
 ## Inputs
 
 - A per-symbol store `<store>/<SYMBOL>.sqlite3`, written by

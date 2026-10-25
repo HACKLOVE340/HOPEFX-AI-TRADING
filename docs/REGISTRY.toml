@@ -717,6 +717,13 @@ state = "active"
 note = "Implementation contract for the tenant-scoped, provenance-backed supervised OOF to RL candidate pipeline."
 
 [[document]]
+path = "docs/ai/STAGED_MACRO_HISTORY.md"
+tier = "T2"
+subject = "staged_macro_history"
+owner = "owner"
+state = "draft"
+
+[[document]]
 path = "docs/ai/plans/OPEN_WORK_AND_BUILD_PLAN_2026-10-09.md"
 tier = "T4"
 owner = "hacklove340"

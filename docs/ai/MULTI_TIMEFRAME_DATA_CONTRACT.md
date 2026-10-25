@@ -55,5 +55,5 @@ References:
   API key in the query string. `_provider_json` raises without the request URL,
   so a failure cannot write the key into logs. Gate row
   `mtf_fetcher_redacts_provider_keys`; injection verified on a copied tree.
-- **Default output path is a VPS path** (`/home/ubuntu/jobs/...`). The script
-  cannot write into the repo or the sandbox by default; pass `--output`.
+- **No host default path.** `--output` is now required. The fetcher previously
+  defaulted to a VPS path under `/home/ubuntu/jobs`.

@@ -161,7 +161,11 @@ def fetch(symbol: str, interval: str, apikey: str, outputsize: int = 5000) -> pd
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", default="/home/ubuntu/jobs/mtf-provider-fetch-latest")
+    parser.add_argument(
+        "--output",
+        required=True,
+        help="directory for the fetched CSVs (no default: nothing is written to a fixed host path)",
+    )
     parser.add_argument("--sleep", type=float, default=1.1)
     parser.add_argument("--max-points", type=int, default=5000)
     args = parser.parse_args()

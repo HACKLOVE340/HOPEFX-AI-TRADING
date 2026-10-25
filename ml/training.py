@@ -24,6 +24,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from ml.macro_history_staging import load_staged_macro_history
 from ml.model_artifact_integrity import record_artifact, verify_artifact as _verify_integrity
 
 warnings.filterwarnings("ignore")
@@ -1402,8 +1403,10 @@ def train_ml_pipeline(
                 _start = _end - _td(days=len(df) + 30)
 
             macro_override = os.getenv("ML_MACRO_HISTORY_CSV")
-            if macro_override and Path(macro_override).exists():
-                macro_hist = pd.read_csv(macro_override, index_col=0, parse_dates=True)
+            if macro_override:
+                # A configured staged file is authoritative: any defect raises here,
+                # and nothing falls back to a live fetch.
+                macro_hist = load_staged_macro_history(macro_override, start=_start, end=_end)
                 logger.info("Using staged historical macro CSV: %s", macro_override)
             else:
                 macro_hist = fetch_macro_history(_start, _end, interval="1d")
@@ -1411,9 +1414,7 @@ def train_ml_pipeline(
                 required_macro = {"dxy", "yield_10y", "yield_5y", "gold", "silver"}
                 missing_macro = sorted(required_macro - set(macro_hist.columns))
                 if missing_macro:
-                    raise RuntimeError(
-                        "Required cross-asset macro series unavailable: " + ", ".join(missing_macro)
-                    )
+                    raise RuntimeError("Required cross-asset macro series unavailable: " + ", ".join(missing_macro))
                 macro_hist = macro_hist.replace([np.inf, -np.inf], np.nan).dropna(how="all")
                 if macro_hist.empty:
                     raise RuntimeError("Historical macro data contained no finite observations")

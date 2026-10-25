@@ -952,3 +952,10 @@ kind = "runtime_guard"
 runs = "scripts/fetch_multitimeframe_data.py:_provider_json"
 evidence = "tests/unit/test_fetch_multitimeframe_redaction.py::test_unreachable_provider_does_not_carry_the_key; tests/unit/test_fetch_multitimeframe_redaction.py::test_polygon_http_error_does_not_carry_the_key"
 injected = "Put the provider exception text, which includes the request URL with the API key in its query string, back into the raised error. test_unreachable_provider_does_not_carry_the_key fails on the copied tree, so the redaction is the thing that keeps the key out of logs. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "staged_macro_history_fails_loudly"
+kind = "runtime_guard"
+runs = "ml/macro_history_staging.py:load_staged_macro_history; ml/training.py:train_ml_pipeline"
+evidence = "tests/unit/test_macro_history_staging.py::test_file_that_stops_early_refuses_instead_of_forward_filling; tests/unit/test_macro_history_staging.py::test_file_that_starts_late_refuses; tests/unit/test_macro_history_staging.py::test_missing_file_refuses_instead_of_falling_back"
+injected = "Remove the window-coverage check from load_staged_macro_history. test_file_that_stops_early_refuses_instead_of_forward_filling and test_file_that_starts_late_refuses fail on the copied tree, so a short staged file would again forward-fill stale macro values across the training window. Verified on a copied tree on 2026-10-25."
