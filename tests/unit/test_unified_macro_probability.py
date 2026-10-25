@@ -8,26 +8,30 @@ from ml.probability_policy import abstention_decision, fit_isotonic_calibrator
 
 
 def _ohlcv(index: pd.Index) -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "datetime": index if not isinstance(index, pd.DatetimeIndex) else None,
-            "open": [100.0, 101.0, 102.0],
-            "high": [101.0, 102.0, 103.0],
-            "low": [99.0, 100.0, 101.0],
-            "close": [100.5, 101.5, 102.5],
-            "volume": [10.0, 11.0, 12.0],
-        },
-        index=index,
-    ).drop(columns=["datetime"]) if isinstance(index, pd.DatetimeIndex) else pd.DataFrame(
-        {
-            "datetime": index,
-            "open": [100.0, 101.0, 102.0],
-            "high": [101.0, 102.0, 103.0],
-            "low": [99.0, 100.0, 101.0],
-            "close": [100.5, 101.5, 102.5],
-            "volume": [10.0, 11.0, 12.0],
-        },
-        index=pd.RangeIndex(3),
+    return (
+        pd.DataFrame(
+            {
+                "datetime": index if not isinstance(index, pd.DatetimeIndex) else None,
+                "open": [100.0, 101.0, 102.0],
+                "high": [101.0, 102.0, 103.0],
+                "low": [99.0, 100.0, 101.0],
+                "close": [100.5, 101.5, 102.5],
+                "volume": [10.0, 11.0, 12.0],
+            },
+            index=index,
+        ).drop(columns=["datetime"])
+        if isinstance(index, pd.DatetimeIndex)
+        else pd.DataFrame(
+            {
+                "datetime": index,
+                "open": [100.0, 101.0, 102.0],
+                "high": [101.0, 102.0, 103.0],
+                "low": [99.0, 100.0, 101.0],
+                "close": [100.5, 101.5, 102.5],
+                "volume": [10.0, 11.0, 12.0],
+            },
+            index=pd.RangeIndex(3),
+        )
     )
 
 
@@ -59,7 +63,10 @@ def test_macro_alignment_accepts_datetime_column_instead_of_range_index() -> Non
     )
     result = add_macro_features(_ohlcv(dates), macro)
     assert isinstance(result.index, pd.DatetimeIndex)
-    assert str(result.index.tz) == "UTC"
+    # Naive input comes back naive. This used to assert UTC, and a naive caller's
+    # join against its own index then raised "Cannot join tz-naive with tz-aware".
+    assert result.index.tz == dates.tz
+    assert result.index.equals(dates)
 
 
 def test_probability_policy_abstains_without_calibration_and_in_neutral_band() -> None:
