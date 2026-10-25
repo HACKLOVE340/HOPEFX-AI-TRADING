@@ -5,7 +5,7 @@
  * loading skeleton, granular error messages, and role-based post-login routing.
  *
  * Role landing pages:
- *   superadmin → /superadmin
+ *   superadmin → /ai-core (Presence startup)
  *   admin      → /audit
  *   trader     → /dashboard
  *   user       → /dashboard
@@ -110,7 +110,7 @@ const Login: React.FC = () => {
         (!isSuperAdminRoute && !isAdminRoute);
       if (canAccess) return requestedFrom;
     }
-    if (role === 'superadmin') return '/superadmin';
+    if (role === 'superadmin') return '/ai-core';
     if (role === 'admin')      return '/audit';
     return '/trading-terminal';
   }

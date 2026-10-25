@@ -35,7 +35,6 @@ import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
 import { CouncilPanel } from '../components/ai/CouncilPanel';
-import { hubEnabled } from '../hub/flag';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import { PanelSkeleton } from '../components/ui/Skeleton';
@@ -236,13 +235,11 @@ export const AICore: React.FC = () => {
     && new URLSearchParams(window.location.search).get('prototype') === 'transparent-operator';
   // What this page opens on.
   //
-  // It used to land on Overview. With the flag on, the existing route opens on
-  // the Hub presence; with the flag off it opens exactly where it always did.
-  // The owner remains the ultimate authority, and this page's other tabs stay
-  // available for AI Core observability and governance.
-  //
-  // Every other tab is untouched and one click away, which is what makes this
-  // reading of §4 cost nothing.
+  // The Super Admin's first view is the AI Core Presence command room. It is
+  // the product's high-level intelligence surface: the artwork provides the
+  // spatial frame, while the live evidence blocks explain what is reachable,
+  // what is measured, and what is unavailable. Every observability and
+  // governance tab remains one click away.
   // The Presence tab IS the AI Hub. Owner decision 2026-10-18 (AI_HUB_DECISIONS D5):
   // the Hub is the Super Admin's alone, so for every other operator this page
   // has no Presence tab and never opens on one. The server refuses the Hub's
@@ -252,7 +249,7 @@ export const AICore: React.FC = () => {
     return user ? isSuperAdmin(user.role) : false;
   });
   const tabs = TABS.filter(({ key }) => key !== 'Presence' || hubOperator);
-  const [tab, setTab] = useState<Tab>(hubEnabled() && hubOperator ? 'Presence' : 'Overview');
+  const [tab, setTab] = useState<Tab>(hubOperator ? 'Presence' : 'Overview');
   const navigate = useNavigate();
 
   const summary = useQuery<Summary>({

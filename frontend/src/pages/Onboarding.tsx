@@ -4,7 +4,7 @@
  * Steps: broker → risk level → prop firm rules → first backtest → paper trading
  *
  * Post-onboarding destination is role-aware:
- *   superadmin → /superadmin
+ *   superadmin → /ai-core (Presence startup)
  *   admin      → /audit
  *   trader/user → /dashboard
  */
@@ -17,7 +17,7 @@ import { extractApiError } from '../lib/utils';
 import type { UserRole } from '../store';
 import { BarChart3, Check, Play, Shield, TrendingUp, X, Zap } from 'lucide-react';
 function resolvePostOnboardingPath(role: UserRole | undefined): string {
-  if (role === 'superadmin') return '/superadmin';
+  if (role === 'superadmin') return '/ai-core';
   if (role === 'admin') return '/audit';
   return '/trading-terminal';
 }
