@@ -1022,3 +1022,10 @@ kind = "runtime_guard"
 runs = "security/key_manager.py:KeyManager.rotate; security/vault.py:APICredentialManager.rewrap_all"
 evidence = "tests/unit/test_key_manager_vault_wiring.py::test_rotate_is_all_or_nothing; tests/unit/test_key_manager_vault_wiring.py::test_rewrap_failure_leaves_the_store_untouched; tests/unit/test_key_manager_vault_wiring.py::test_rotate_rewraps_every_token_under_the_new_key"
 injected = "Made rotate skip a token that fails to decrypt instead of aborting. test_rotate_is_all_or_nothing fails on the copied tree, so a corrupt token would be silently dropped and the old key discarded. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "redis_tls_refuses_plaintext_to_routable_host"
+kind = "runtime_guard"
+runs = "cache/redis_client.py:_enforce_tls; cache/redis_client.py:is_private_redis_host"
+evidence = "tests/unit/test_redis_client_policy.py::test_production_refuses_plaintext_to_a_routable_host; tests/unit/test_redis_client_policy.py::test_production_allows_plaintext_to_a_private_destination; tests/unit/test_redis_client_policy.py::test_routable_hosts_are_not_private"
+injected = "Disabled the production refusal in _enforce_tls, so plaintext redis:// to a routable host is accepted. test_production_refuses_plaintext_to_a_routable_host fails on the copied tree. Separately, made is_private_redis_host return True for every host: test_routable_hosts_are_not_private fails for 8.8.8.8 and the empty host. Verified on a copied tree on 2026-10-25."

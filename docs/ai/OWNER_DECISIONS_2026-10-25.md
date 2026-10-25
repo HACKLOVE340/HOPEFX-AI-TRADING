@@ -79,3 +79,14 @@ Each is recorded with its recommended option. None has been taken without the ow
    first; (b) retire the flag and its `.env` lines. **Recommended: (b).** The presence is
    the decided startup view, and a flag nothing reads misleads whoever sets it next.
    Owner decision required before either change.
+
+7. **`security/production_config.py` (`ProductionConfigManager`).** Nothing imports it, and
+   no test does. It requires `HOPEFX_ENCRYPTION_KEY` and `HOPEFX_SALT`, which the app
+   never reads. `.env.production.example` wrongly named it as the reader, and that claim
+   is corrected. Wiring it in would make new variables hard requirements for production boot.
+   It also checks things `init_env` does not: `DEBUG` off, a non-localhost database, HTTPS
+   API base URL. `init_env` already enforces the JWT secret and `CONFIG_ENCRYPTION_KEY`.
+   Options: (a) delete it, after porting the DEBUG, database host and HTTPS checks into
+   `init_env`; (b) wire it in as-is, which adds new production requirements and needs a
+   matching env change. **Recommended: (a).** It is not reached, and the checks worth keeping
+   belong in the path that actually runs.
