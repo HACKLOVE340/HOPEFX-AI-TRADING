@@ -2198,7 +2198,7 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 263 registered · **196 unowned** · 3 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 551 registered · **75 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
@@ -2351,7 +2351,7 @@ written and the evidence locator resolves, but the row is not claimed live.
 ## §E — Constitutional invariants not yet AVAILABLE
 
 Eleven of twenty-one. INV-03 (*every subsystem has an owner or governance
-authority*) is the only **NEW** one, and it is the same fact as the 196 unowned
+authority*) is the only **NEW** one, and it is the same fact as the 75 unowned (T0–T2)
 documents in §C — one gap, two views. The other ten are PARTIAL: they exist and
 under-reach, with the shortfall named per row in `GROUP4_CONSTITUTION.md`.
 
@@ -4422,7 +4422,7 @@ INV-01 (purpose), INV-02 (inputs and outputs), INV-03 (owner — the only NEW
 one), INV-04 (KPIs), INV-07 (versioning and lifecycle) and INV-14 (retirement
 dependencies) are all per-subsystem declarations, which is what Group 2 Chapter
 1's **package ownership register** is. It also retires ADR 0011's compromise,
-gives the 196 unowned documents an owner to follow, turns the caller screen's
+gives the 75 unowned T2 documents an owner to follow, turns the caller screen's
 "inspect this" into "ask this person", and is the input Group 2 item 18 (debt
 budget) and item 22 (`data/` ÷ `data_layer/`) both need.
 
@@ -6748,7 +6748,7 @@ run, not a recollection.
 |---|---|
 | Specification capabilities | 233 rows · **233 live** · 0 staged · 0 planned · 0 discrepancies |
 | Live capabilities with no production caller | 157 screened · **38 flagged** → **37** after this change |
-| Documentation debt | 227 registered · 197 with no owner · 3 duplicate subjects · 36 stale refs |
+| Documentation debt | 551 registered · 75 with no owner (T0–T2 rule) · 0 duplicate subjects · freshness check passes |
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |

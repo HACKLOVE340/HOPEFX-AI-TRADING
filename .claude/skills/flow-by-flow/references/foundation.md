@@ -18,13 +18,13 @@ Web and mobile share product language but use platform-native navigation, input,
 
 1. Read the brief, transcripts, current docs, brand assets, screenshots, and any existing code or runnable artifact.
 2. Select mode, paradigm, target platforms, target users, and proof environment.
-3. Build `00_Source_Inventory.md` from `templates/foundation-pack.md`. Hash and classify every supplied item as `AUTHORITATIVE`, `DIRECTIONAL`, `BEHAVIOR_ONLY`, `CONTENT_ONLY`, or `SUPERSEDED`.
+3. Build `00_Source_Inventory.md` from templates/foundation-pack.md (not shipped in this repo). Hash and classify every supplied item as `AUTHORITATIVE`, `DIRECTIONAL`, `BEHAVIOR_ONLY`, `CONTENT_ONLY`, or `SUPERSEDED`.
 4. Use the artifact-appropriate inspection method. Extract text from PDFs, create labeled contact sheets for large screen sets, inspect archives, and mine routes, manifests, API clues, permissions, and behavior from supplied apps or binaries. Treat extraction as evidence, not permission to reuse code.
 5. Record contradictions and precedence. Link recovered evidence IDs into later design, flow, route, and backend decisions.
-6. Create the applicable artifact tree from `templates/foundation-pack.md` only after the target workspace is known.
+6. Create the applicable artifact tree from templates/foundation-pack.md (not shipped in this repo) only after the target workspace is known.
 7. Log missing inputs as named gaps. Do not silently invent them.
 
-For human-facing products, create or update `PROJECT_BIBLE.md` from `templates/foundation-pack.md`. It is the compact source map for product intent, navigation, components, tokens, interaction grammar, motion, haptics, architecture, state, APIs, roles, permissions, and durable decisions. Link to authoritative project documents instead of duplicating them. Do not create it for a Micro Task unless the project already has one or the task establishes a reusable product rule.
+For human-facing products, create or update `PROJECT_BIBLE.md` from templates/foundation-pack.md (not shipped in this repo). It is the compact source map for product intent, navigation, components, tokens, interaction grammar, motion, haptics, architecture, state, APIs, roles, permissions, and durable decisions. Link to authoritative project documents instead of duplicating them. Do not create it for a Micro Task unless the project already has one or the task establishes a reusable product rule.
 
 Write `00_Brief_Analysis.md` with:
 
@@ -39,9 +39,9 @@ Write `00_Brief_Analysis.md` with:
 - Decision register with `LOCKED`, `APPROVED`, or `ASSUMED`
 - Open questions, each with a recommended reversible default
 
-Use `templates/foundation-pack.md` so the validator and build route share one schema.
+Use templates/foundation-pack.md (not shipped in this repo) so the validator and build route share one schema.
 
-Write `CLIENT_QUESTIONS.md` from `templates/foundation-pack.md`. Ask one batch with at most 7 true unblockers for a typical product or 10 for a complex or regulated product. Explain each question in plain language and recommend an answer. Deduplicate questions across flows. Continue under reversible `ASSUMED` defaults unless correctness, authority, authentication, sensitive data, secrets, cost, public behavior, or destructive action requires a stop.
+Write `CLIENT_QUESTIONS.md` from templates/foundation-pack.md (not shipped in this repo). Ask one batch with at most 7 true unblockers for a typical product or 10 for a complex or regulated product. Explain each question in plain language and recommend an answer. Deduplicate questions across flows. Continue under reversible `ASSUMED` defaults unless correctness, authority, authentication, sensitive data, secrets, cost, public behavior, or destructive action requires a stop.
 
 ## Phase 1: Asset checkpoint and visual direction
 
@@ -98,9 +98,9 @@ For products with persistent data or external services, prose is not enough. Cre
 - Auth and authorization smoke tests using real caller roles
 - Reset and rollback safeguards
 
-Create the product's `verification/commands.json` from the foundation-execution manifest schema in `templates/foundation-pack.md`. This is the foundation execution manifest exercised by Gate 2 in `references/verification.md`, not the later build-evidence manifest. It is an object keyed by `bootstrap`, `migration_replay`, and `auth_smoke`, each holding the product's own project-owned command (for example `["make", "bootstrap"]`).
+Create the product's `verification/commands.json` from the foundation-execution manifest schema in templates/foundation-pack.md (not shipped in this repo). This is the foundation execution manifest exercised by Gate 2 in `references/verification.md`, not the later build-evidence manifest. It is an object keyed by `bootstrap`, `migration_replay`, and `auth_smoke`, each holding the product's own project-owned command (for example `["make", "bootstrap"]`).
 
-Gate 2 runs `bootstrap` twice to prove idempotency, then runs migration replay and authorization smoke once. `auth_smoke` must use `FLOW_BY_FLOW_REPORT_DIR` and write `$FLOW_BY_FLOW_REPORT_DIR/authorization.json` proving `unauthenticated_denied`, `wrong_role_denied`, and `cross_object_denied`, in the report shape given in `templates/foundation-pack.md`. Each check must exercise the real caller role against the normal authorization boundary. A hard-coded report is not proof.
+Gate 2 runs `bootstrap` twice to prove idempotency, then runs migration replay and authorization smoke once. `auth_smoke` must use `FLOW_BY_FLOW_REPORT_DIR` and write `$FLOW_BY_FLOW_REPORT_DIR/authorization.json` proving `unauthenticated_denied`, `wrong_role_denied`, and `cross_object_denied`, in the report shape given in templates/foundation-pack.md (not shipped in this repo). Each check must exercise the real caller role against the normal authorization boundary. A hard-coded report is not proof.
 
 Run the local bootstrap before declaring the foundation build-ready. If credentials are unavailable, prove the local adapter and state exactly what remains unverified.
 
@@ -121,9 +121,9 @@ Use a fresh architecture critic and security critic when agents are available. T
 
 ## Phase 4: Decompose by actor goal
 
-Write `00_Flow_Map.md` using `templates/foundation-pack.md`.
+Write `00_Flow_Map.md` using templates/foundation-pack.md (not shipped in this repo).
 
-For human-facing products, write `00_Surface_Coverage.md` using `templates/foundation-pack.md`. Give every required supplied screen, route, modal, sheet, viewport, and system state exactly one primary flow. Shared elements may be referenced by multiple flows, but primary ownership remains unique and explicit.
+For human-facing products, write `00_Surface_Coverage.md` using templates/foundation-pack.md (not shipped in this repo). Give every required supplied screen, route, modal, sheet, viewport, and system state exactly one primary flow. Shared elements may be referenced by multiple flows, but primary ownership remains unique and explicit.
 
 A flow passes only if it has:
 
@@ -143,7 +143,7 @@ Research independent flows in parallel only when agents have bounded questions a
 
 Each agent returns:
 
-- One `flows/Flow_XX_<name>.md` using `templates/foundation-pack.md`
+- One `flows/Flow_XX_<name>.md` using templates/foundation-pack.md (not shipped in this repo)
 - One `Sub_Interactions/Flow_XX_sub_interactions.md` for human-facing flows
 - Proposed questions with recommended defaults
 - Conflicts with shared contracts or terminology
@@ -155,7 +155,7 @@ UI specialists also return the interaction container decision, transition contra
 
 ## Phase 6: Contract the seams
 
-Write the shared-foundation registry and one directed contract for every edge in the flow map using `templates/foundation-pack.md`. Give identity/session, errors, observability, notifications, and analytics one canonical owner. Then verify both neighboring flow documents agree with it.
+Write the shared-foundation registry and one directed contract for every edge in the flow map using templates/foundation-pack.md (not shipped in this repo). Give identity/session, errors, observability, notifications, and analytics one canonical owner. Then verify both neighboring flow documents agree with it.
 
 A contract change is a cross-flow change. Update the contract and both consumers, then re-run cross-flow review.
 
@@ -169,7 +169,7 @@ Use this conflict hierarchy unless the user's repository already defines a stric
 user instruction > repository constitution > security and data rules > flow contracts > backend and design references > individual flow notes > builder judgment
 ```
 
-Write both build directives from `templates/foundation-pack.md`:
+Write both build directives from templates/foundation-pack.md (not shipped in this repo):
 
 - `BUILD_AGENT.md`: the full autonomous operating prompt with order, per-flow loop, backend activation, stop points, proof, and completion criteria.
 - `BUILD_PROMPT.txt`: a compact adapter for constrained goal fields. Keep it at 60 lines and 4000 characters or fewer unless the target declares a smaller limit. Record the target and actual character count in `00_Brief_Analysis.md`.

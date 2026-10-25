@@ -68,14 +68,20 @@ EXCLUDED: Final[tuple[str, ...]] = (
     "site",
     "dashboard/dist",
     "_vendor",
-    # Agent skill library. Whether it is governed documentation is an owner
-    # decision, not a registry default. See docs/ai/CAPABILITY_CALLER_INSPECTION.md.
-    ".claude",
     ".pytest_cache",
     ".mypy_cache",
     ".ruff_cache",
     "sbom",
 )
+
+#: Owner decision, 2026-10-25: the owner rule applies to T0, T1 and T2. T3 (dated
+#: records) and T4 (working material) are exempt, so they never count as unowned.
+OWNED_TIERS: Final[tuple[str, ...]] = ("T0", "T1", "T2")
+
+
+def _needs_owner(entry: Entry) -> bool:
+    return entry.tier in OWNED_TIERS and not entry.owner.strip()
+
 
 #: Tiers, ordered by how the document AGES — see Group 3 Chapter 1. This ordering
 #: is the taxonomy: T0 changes by amendment, T3 never changes at all.
@@ -360,7 +366,7 @@ def check(
                 )
             )
 
-    unowned = [e.path for e in entries if not e.owner.strip()]
+    unowned = [e.path for e in entries if _needs_owner(e)]
     if len(unowned) > baseline.unowned_count:
         findings.append(
             Finding(
@@ -395,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
         entries = generate(entries, discovered)
         if args.adopt:
             baseline.adopted = date.today().isoformat()
-            baseline.unowned_count = sum(1 for e in entries if not e.owner.strip())
+            baseline.unowned_count = sum(1 for e in entries if _needs_owner(e))
             dupes = {
                 e.subject
                 for e in entries

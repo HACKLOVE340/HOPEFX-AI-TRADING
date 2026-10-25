@@ -18,13 +18,13 @@ Create only the subdirectories that are actually needed.
 
 ## Migration steps
 
-1. Classify the source with `scripts/inspect-source.mjs`.
+1. Classify the source with scripts/inspect-source.mjs (not shipped in this repo).
 2. Identify the single reusable capability the skill should represent.
 3. Normalize the skill name to a stable kebab-case folder name.
 4. Draft `SKILL.md` with a precise `name` and `description`.
 5. Move deep detail into `references/`, deterministic operations into `scripts/`, and reusable output resources into `assets/`.
 6. Preserve enough source context that another maintainer can understand where the new skill came from.
-7. Run `scripts/validate-skill.mjs` before mounting the result.
+7. Run scripts/validate-skill.mjs (not shipped in this repo) before mounting the result.
 
 Before writing the migrated result, summarize the proposed skill name, target folder, and major file moves, then ask the user to confirm.
 
