@@ -44,6 +44,7 @@ This phase makes the AI Core Presence snapshot server-owned for risk and market 
 - Backend AI Core plus trading E2E: `python3 -m pytest -q tests/unit/test_ai_core_surface.py tests/e2e/test_trading_flow.py` — **74 passed**
 - Core account/risk/execution regression suite, including the new live provider: `python3 -m pytest -q tests/unit/test_account_risk_snapshot_provider.py tests/unit/test_ai_core_surface.py tests/unit/test_account_stats_are_nullable.py tests/unit/test_account_read_paths_are_coherent.py tests/unit/test_account_isolation.py tests/unit/test_trading_route_safety_parity.py tests/unit/test_kill_switch_integration.py tests/unit/test_order_gateway_integration.py` — **137 passed**
 - Risk/data integration selection: `python3 -m pytest -q tests/integration/test_api_routing.py tests/integration/test_compliance_risk.py tests/e2e/test_trading_flow.py` — **12 passed, 2 skipped**
+- Latest broader integration/E2E run: **288 passed, 21 failed, 42 errors, 13 skipped**. The 21 failures are auth-service initialization failures that prevent registration, so dependent billing/trading E2E cases do not reach their target assertions. The 42 errors are repository integration setup failures caused by missing `aiosqlite`.
 - Frontend typecheck: `npm run typecheck` — **passed**
 - Focused frontend Presence/AI Core suite — **282 passed across 19 files**
 - Full frontend Playwright browser suite: `npm run test:e2e` — **45 passed**; API calls were intentionally unavailable in the sandbox, so the specs exercised the UI's unauthenticated/loading fallback paths.
@@ -59,7 +60,7 @@ After installing the declared test dependencies needed for collection, `python3 
 - A live browser session authenticated against a running backend with real provider credentials; the browser suite itself passed 45/45 against the frontend dev server, but backend proxy calls were refused in this sandbox.
 - A real market provider returning a fresh XAUUSD tick through production infrastructure.
 - A clean full repository backend suite; the exact non-passing counts are recorded above.
-- Push/commit of the entire accumulated arena diff (pending final commit operation).
+- The generated `ai-core-presence-startup-preview.png` is a deterministic visual mockup, not a live telemetry capture; its healthy labels are illustrative until the Presence endpoint supplies current evidence.
 
 ## Classification
 
@@ -99,7 +100,7 @@ HOPEFX validation still required: yes
 
 ## Remaining work before push
 
-1. Finish the full repository validation matrix required by the supplied prompt: lint, full backend suite, full frontend suite, production build, route/guard tests, page-operation tests, and unresolved TODO/placeholder scan.
+1. Finish the full repository validation matrix required by the supplied prompt: lint, full backend suite, full frontend suite, route/guard tests, page-operation tests, and unresolved TODO/placeholder scan.
 2. Add live-browser verification where the backend and provider credentials are available; record blocked tests rather than treating skips as passes.
-3. Review the accumulated arena diff as one change set, commit with repository attribution, and push only to the currently selected latest arena branch.
+3. Resolve the auth-service initialization and `aiosqlite` environment blockers, then rerun the integration/E2E matrix.
 4. Produce the final changed-file list, exact commands, counts of passed/failed/skipped/blocked/unverified tests, and a remaining-risk report. No “everything complete” claim will be made without that evidence.
