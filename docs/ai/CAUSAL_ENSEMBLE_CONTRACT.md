@@ -1,6 +1,6 @@
 # Causal Ensemble Contract
 
-Status: design and implementation scaffold, not a serving promotion.
+Status: implementation scaffold with supervised candidate diagnostics complete; not a serving promotion.
 
 ## Purpose
 
@@ -63,3 +63,17 @@ active serving artifacts until the promotion gate accepts:
 The installed RL and NLP libraries are available in the environment. They are not
 silently promoted or mixed into live probabilities until they produce these records
 and pass the chronological held-out gates.
+
+## Evidence status (2026-10-25)
+
+The 91 calibrated supervised candidate datasets have verified model checksums and
+two explicit feature schemas (103 and 106 features). No persisted shared-learning
+manifest or durable experience-store database is present for generating the required
+RL OOF/final-OOS directional record, so the legacy raw-bar RL path remains refused.
+
+RSS sentiment ingestion now rejects articles without a provider publication or
+updated timestamp instead of substituting ingestion time. Historical attachment uses
+backward as-of alignment and right-labeled time buckets, so a price row can only see
+news published at or before that row. This makes the NLP path causally safe, but it
+does not create a historical NLP calibration set from live RSS; publication-timestamped
+archive rows are still required before the NLP component can enter the ensemble.
