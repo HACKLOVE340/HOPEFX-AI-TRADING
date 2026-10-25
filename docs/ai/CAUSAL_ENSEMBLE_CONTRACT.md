@@ -77,3 +77,11 @@ backward as-of alignment and right-labeled time buckets, so a price row can only
 news published at or before that row. This makes the NLP path causally safe, but it
 does not create a historical NLP calibration set from live RSS; publication-timestamped
 archive rows are still required before the NLP component can enter the ensemble.
+
+The Finnhub historical forex-news archive probe for 2024-01-01 through 2026-10-24
+returned one usable publication-timestamped row, which is retained as an archive
+but is below the chronological calibration minimum. Fourteen empty tenant-scoped
+SQLite experience stores have been initialized by `scripts/init_shared_rl_stores.py`.
+They contain zero manifests and zero events by design; shared-learning manifests
+remain blocked until immutable source candles and supervised OOF/final-OOS events
+are persisted into those stores.
