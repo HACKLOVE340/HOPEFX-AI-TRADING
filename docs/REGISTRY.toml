@@ -14,6 +14,1161 @@ unowned_count = 196
 known_duplicate_subjects = []
 
 [[document]]
+path = ".claude/skills/README.md"
+tier = "T2"
+subject = "claude-skills-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/api-design-principles/SKILL.md"
+tier = "T2"
+subject = "claude-skills-api-design-principles-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/api-design-principles/assets/api-design-checklist.md"
+tier = "T2"
+subject = "claude-skills-api-design-principles-assets-api-design-checklist"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/api-design-principles/references/details.md"
+tier = "T2"
+subject = "claude-skills-api-design-principles-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/api-design-principles/references/graphql-schema-design.md"
+tier = "T2"
+subject = "claude-skills-api-design-principles-references-graphql-schema-design"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/api-design-principles/references/rest-best-practices.md"
+tier = "T2"
+subject = "claude-skills-api-design-principles-references-rest-best-practices"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/async-python-patterns/SKILL.md"
+tier = "T2"
+subject = "claude-skills-async-python-patterns-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/async-python-patterns/references/details.md"
+tier = "T2"
+subject = "claude-skills-async-python-patterns-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/backtesting-frameworks/SKILL.md"
+tier = "T2"
+subject = "claude-skills-backtesting-frameworks-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/backtesting-frameworks/references/details.md"
+tier = "T2"
+subject = "claude-skills-backtesting-frameworks-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/brainstorming/SKILL.md"
+tier = "T2"
+subject = "claude-skills-brainstorming-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/brainstorming/spec-document-reviewer-prompt.md"
+tier = "T2"
+subject = "claude-skills-brainstorming-spec-document-reviewer-prompt"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/brainstorming/visual-companion.md"
+tier = "T2"
+subject = "claude-skills-brainstorming-visual-companion"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/code-review-excellence/SKILL.md"
+tier = "T2"
+subject = "claude-skills-code-review-excellence-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/code-review-excellence/references/review-templates-and-summary.md"
+tier = "T2"
+subject = "claude-skills-code-review-excellence-references-review-templates-and-summary"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/SKILL.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/references/classification.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-references-classification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/references/dependency-audit.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-references-dependency-audit"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/references/issue-workflow.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-references-issue-workflow"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/references/review-strategy.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-references-review-strategy"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/references/security-severity-checklist.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-references-security-severity-checklist"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/references/verification.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-references-verification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/codebase-audit/references/worktree-fix.md"
+tier = "T2"
+subject = "claude-skills-codebase-audit-references-worktree-fix"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/data-quality-frameworks/SKILL.md"
+tier = "T2"
+subject = "claude-skills-data-quality-frameworks-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/data-quality-frameworks/references/details.md"
+tier = "T2"
+subject = "claude-skills-data-quality-frameworks-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/distributed-tracing/SKILL.md"
+tier = "T2"
+subject = "claude-skills-distributed-tracing-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/distributed-tracing/references/details.md"
+tier = "T2"
+subject = "claude-skills-distributed-tracing-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/doc-freshness-review/SKILL.md"
+tier = "T2"
+subject = "claude-skills-doc-freshness-review-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/doc-freshness-review/references/review-scope.md"
+tier = "T2"
+subject = "claude-skills-doc-freshness-review-references-review-scope"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/e2e-testing-patterns/SKILL.md"
+tier = "T2"
+subject = "claude-skills-e2e-testing-patterns-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/e2e-testing-patterns/references/details.md"
+tier = "T2"
+subject = "claude-skills-e2e-testing-patterns-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/executing-plans/SKILL.md"
+tier = "T2"
+subject = "claude-skills-executing-plans-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/fastapi-templates/SKILL.md"
+tier = "T2"
+subject = "claude-skills-fastapi-templates-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/fastapi-templates/references/details.md"
+tier = "T2"
+subject = "claude-skills-fastapi-templates-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/LICENSE.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-license"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/SKILL.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/references/audit.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-references-audit"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/references/build.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-references-build"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/references/delivery.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-references-delivery"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/references/foundation.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-references-foundation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/references/orchestration.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-references-orchestration"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/references/review.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-references-review"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/references/verification.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-references-verification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-by-flow/templates/foundation-pack.md"
+tier = "T2"
+subject = "claude-skills-flow-by-flow-templates-foundation-pack"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-prototype/LICENSE.md"
+tier = "T2"
+subject = "claude-skills-flow-prototype-license"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-prototype/SKILL.md"
+tier = "T2"
+subject = "claude-skills-flow-prototype-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/flow-prototype/references/flow-ui.md"
+tier = "T2"
+subject = "claude-skills-flow-prototype-references-flow-ui"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/frontend-design/SKILL.md"
+tier = "T2"
+subject = "claude-skills-frontend-design-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/grafana-dashboards/SKILL.md"
+tier = "T2"
+subject = "claude-skills-grafana-dashboards-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/hopefx-dead-controls/SKILL.md"
+tier = "T2"
+subject = "claude-skills-hopefx-dead-controls-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/hopefx-dead-controls/references/catalogue.md"
+tier = "T2"
+subject = "claude-skills-hopefx-dead-controls-references-catalogue"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/hopefx-fix-bridge/SKILL.md"
+tier = "T2"
+subject = "claude-skills-hopefx-fix-bridge-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/hopefx-invariants/SKILL.md"
+tier = "T2"
+subject = "claude-skills-hopefx-invariants-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/hopefx-money-precision/SKILL.md"
+tier = "T2"
+subject = "claude-skills-hopefx-money-precision-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/incident-runbook-templates/SKILL.md"
+tier = "T2"
+subject = "claude-skills-incident-runbook-templates-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/incident-runbook-templates/references/details.md"
+tier = "T2"
+subject = "claude-skills-incident-runbook-templates-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/k8s-security-policies/SKILL.md"
+tier = "T2"
+subject = "claude-skills-k8s-security-policies-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/k8s-security-policies/references/rbac-patterns.md"
+tier = "T2"
+subject = "claude-skills-k8s-security-policies-references-rbac-patterns"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/lightweight-charts/SKILL.md"
+tier = "T2"
+subject = "claude-skills-lightweight-charts-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/lightweight-charts/references/recipes-and-answer-contract.md"
+tier = "T2"
+subject = "claude-skills-lightweight-charts-references-recipes-and-answer-contract"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/manage-local-skills/SKILL.md"
+tier = "T2"
+subject = "claude-skills-manage-local-skills-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/manage-local-skills/references/cli-alignment.md"
+tier = "T2"
+subject = "claude-skills-manage-local-skills-references-cli-alignment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/manage-local-skills/references/install-workflow.md"
+tier = "T2"
+subject = "claude-skills-manage-local-skills-references-install-workflow"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/manage-local-skills/references/mapping-extension.md"
+tier = "T2"
+subject = "claude-skills-manage-local-skills-references-mapping-extension"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/manage-local-skills/references/migration-playbook.md"
+tier = "T2"
+subject = "claude-skills-manage-local-skills-references-migration-playbook"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/manage-local-skills/references/source-classification.md"
+tier = "T2"
+subject = "claude-skills-manage-local-skills-references-source-classification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/ml-pipeline-workflow/SKILL.md"
+tier = "T2"
+subject = "claude-skills-ml-pipeline-workflow-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-accessing-mlflow/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-accessing-mlflow-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-benchmark-model-kernels/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-benchmark-model-kernels-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-common/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-common-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-compare-results/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-compare-results-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-day0-release/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-day0-release-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-debug/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-debug-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-deployment/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-deployment-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-evaluation/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-evaluation-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-launching-evals/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-launching-evals-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-monitor/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-monitor-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-ptq/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-ptq-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-qad/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-qad-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-quant-recipe-search/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-quant-recipe-search-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-release-cherry-pick/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-release-cherry-pick-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-run-agentx/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-run-agentx-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/modelopt-speculative-decoding/SKILL.md"
+tier = "T2"
+subject = "claude-skills-modelopt-speculative-decoding-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/on-call-handoff-patterns/SKILL.md"
+tier = "T2"
+subject = "claude-skills-on-call-handoff-patterns-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/on-call-handoff-patterns/references/details.md"
+tier = "T2"
+subject = "claude-skills-on-call-handoff-patterns-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pci-compliance/SKILL.md"
+tier = "T2"
+subject = "claude-skills-pci-compliance-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pci-compliance/references/details.md"
+tier = "T2"
+subject = "claude-skills-pci-compliance-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/postgresql-table-design/SKILL.md"
+tier = "T2"
+subject = "claude-skills-postgresql-table-design-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/postmortem-writing/SKILL.md"
+tier = "T2"
+subject = "claude-skills-postmortem-writing-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/postmortem-writing/references/details.md"
+tier = "T2"
+subject = "claude-skills-postmortem-writing-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pr-review-fix/SKILL.md"
+tier = "T2"
+subject = "claude-skills-pr-review-fix-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pr-review-fix/references/ci-pipeline.md"
+tier = "T2"
+subject = "claude-skills-pr-review-fix-references-ci-pipeline"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pr-review-fix/references/discovery.md"
+tier = "T2"
+subject = "claude-skills-pr-review-fix-references-discovery"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pr-review-fix/references/fix-recipes.md"
+tier = "T2"
+subject = "claude-skills-pr-review-fix-references-fix-recipes"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pr-review-fix/references/fix-workflow.md"
+tier = "T2"
+subject = "claude-skills-pr-review-fix-references-fix-workflow"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/pr-review-fix/references/triage.md"
+tier = "T2"
+subject = "claude-skills-pr-review-fix-references-triage"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/prometheus-configuration/SKILL.md"
+tier = "T2"
+subject = "claude-skills-prometheus-configuration-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/prometheus-configuration/references/details.md"
+tier = "T2"
+subject = "claude-skills-prometheus-configuration-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-anti-patterns/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-anti-patterns-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-background-jobs/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-background-jobs-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-background-jobs/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-background-jobs-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-error-handling/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-error-handling-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-error-handling/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-error-handling-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-observability/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-observability-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-observability/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-observability-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-performance-optimization/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-performance-optimization-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-performance-optimization/references/advanced-patterns.md"
+tier = "T2"
+subject = "claude-skills-python-performance-optimization-references-advanced-patterns"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-performance-optimization/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-performance-optimization-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-resilience/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-resilience-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-resilience/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-resilience-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-resource-management/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-resource-management-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-resource-management/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-resource-management-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-testing-patterns/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-testing-patterns-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-testing-patterns/references/advanced-patterns.md"
+tier = "T2"
+subject = "claude-skills-python-testing-patterns-references-advanced-patterns"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-testing-patterns/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-testing-patterns-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-type-safety/SKILL.md"
+tier = "T2"
+subject = "claude-skills-python-type-safety-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/python-type-safety/references/details.md"
+tier = "T2"
+subject = "claude-skills-python-type-safety-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/receiving-code-review/SKILL.md"
+tier = "T2"
+subject = "claude-skills-receiving-code-review-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/requesting-code-review/SKILL.md"
+tier = "T2"
+subject = "claude-skills-requesting-code-review-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/requesting-code-review/code-reviewer.md"
+tier = "T2"
+subject = "claude-skills-requesting-code-review-code-reviewer"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/risk-metrics-calculation/SKILL.md"
+tier = "T2"
+subject = "claude-skills-risk-metrics-calculation-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/risk-metrics-calculation/references/details.md"
+tier = "T2"
+subject = "claude-skills-risk-metrics-calculation-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/sast-configuration/SKILL.md"
+tier = "T2"
+subject = "claude-skills-sast-configuration-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/slo-implementation/SKILL.md"
+tier = "T2"
+subject = "claude-skills-slo-implementation-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/slo-implementation/references/details.md"
+tier = "T2"
+subject = "claude-skills-slo-implementation-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/stripe-integration/SKILL.md"
+tier = "T2"
+subject = "claude-skills-stripe-integration-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/stripe-integration/references/details.md"
+tier = "T2"
+subject = "claude-skills-stripe-integration-references-details"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/CREATION-LOG.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-creation-log"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/SKILL.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/condition-based-waiting.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-condition-based-waiting"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/defense-in-depth.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-defense-in-depth"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/root-cause-tracing.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-root-cause-tracing"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/test-academic.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-test-academic"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/test-pressure-1.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-test-pressure-1"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/test-pressure-2.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-test-pressure-2"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/systematic-debugging/test-pressure-3.md"
+tier = "T2"
+subject = "claude-skills-systematic-debugging-test-pressure-3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/test-driven-development/SKILL.md"
+tier = "T2"
+subject = "claude-skills-test-driven-development-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/test-driven-development/writing-good-tests.md"
+tier = "T2"
+subject = "claude-skills-test-driven-development-writing-good-tests"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/threat-modelling/SKILL.md"
+tier = "T2"
+subject = "claude-skills-threat-modelling-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/threat-modelling/references/attack-trees.md"
+tier = "T2"
+subject = "claude-skills-threat-modelling-references-attack-trees"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/threat-modelling/references/mitigation-mapping.md"
+tier = "T2"
+subject = "claude-skills-threat-modelling-references-mitigation-mapping"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/threat-modelling/references/security-requirements.md"
+tier = "T2"
+subject = "claude-skills-threat-modelling-references-security-requirements"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/threat-modelling/references/stride.md"
+tier = "T2"
+subject = "claude-skills-threat-modelling-references-stride"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/ui-ux-pro-max/SKILL.md"
+tier = "T2"
+subject = "claude-skills-ui-ux-pro-max-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/using-git-worktrees/SKILL.md"
+tier = "T2"
+subject = "claude-skills-using-git-worktrees-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/verification-before-completion/SKILL.md"
+tier = "T2"
+subject = "claude-skills-verification-before-completion-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/webapp-testing/SKILL.md"
+tier = "T2"
+subject = "claude-skills-webapp-testing-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-plans/SKILL.md"
+tier = "T2"
+subject = "claude-skills-writing-plans-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-plans/plan-document-reviewer-prompt.md"
+tier = "T2"
+subject = "claude-skills-writing-plans-plan-document-reviewer-prompt"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/SKILL.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-skill"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/anthropic-best-practices.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-anthropic-best-practices"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/examples/CLAUDE_MD_TESTING.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-examples-claude-md-testing"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/persuasion-principles.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-persuasion-principles"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/references/evaluation.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-references-evaluation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/references/examples.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-references-examples"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/references/frontmatter-patterns.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-references-frontmatter-patterns"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/references/repo-skill-review.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-references-repo-skill-review"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/references/structure-patterns.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-references-structure-patterns"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/references/templates.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-references-templates"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/references/testing-and-repo-review.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-references-testing-and-repo-review"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".claude/skills/writing-skills/testing-skills-with-subagents.md"
+tier = "T2"
+subject = "claude-skills-writing-skills-testing-skills-with-subagents"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".github/PULL_REQUEST_TEMPLATE.md"
+tier = "T2"
+subject = "github-pull-request-template"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".github/copilot-instructions.md"
+tier = "T2"
+subject = "github-copilot-instructions"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".github/instructions/codacy.instructions.md"
+tier = "T2"
+subject = "github-instructions-codacy-instructions"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = ".greptile/rules.md"
+tier = "T2"
+subject = "greptile-rules"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "AGENTS-IMPROVEMENT-SPEC.md"
 tier = "T2"
 subject = "agents-improvement-spec"
@@ -119,6 +1274,34 @@ tier = "T4"
 owner = "hacklove340"
 state = "archived"
 note = "Historical handoff with stale branch and test state; not the current backlog."
+
+[[document]]
+path = "ai/assistant/platform_facts.md"
+tier = "T2"
+subject = "ai-assistant-platform-facts"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "backtesting/README.md"
+tier = "T2"
+subject = "backtesting-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "deployment/lowlatency/README.md"
+tier = "T2"
+subject = "deployment-lowlatency-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "deployments/DEPLOY_VPS.md"
+tier = "T2"
+subject = "deployments-deploy-vps"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/AB_ML_VS_BASELINE.md"
@@ -578,6 +1761,13 @@ owner = "owner"
 state = "active"
 
 [[document]]
+path = "docs/ai/AI_CORE_PRESENCE_PHASE1_REPORT_2026-10-25.md"
+tier = "T2"
+subject = "ai_core_presence_phase1"
+owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/AI_HUB_DECISIONS.md"
 tier = "T2"
 subject = "ai_hub_decisions"
@@ -615,10 +1805,24 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/CAPABILITY_CALLER_INSPECTION.md"
+tier = "T2"
+subject = "capability_caller_inspection"
+owner = "owner"
+state = "draft"
+
+[[document]]
 path = "docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md"
 tier = "T2"
 subject = "causal_ensemble_contract"
 owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/FULL_CAUSAL_BACKTEST_INPUTS.md"
+tier = "T2"
+subject = "full_causal_backtest_inputs"
+owner = "owner"
 state = "draft"
 
 [[document]]
@@ -709,6 +1913,13 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/SBOM.md"
+tier = "T2"
+subject = "sbom"
+owner = "owner"
+state = "draft"
+
+[[document]]
 path = "docs/ai/SHARED_ML_RL_TRAINING.md"
 tier = "T1"
 subject = "shared_ml_rl_training_lifecycle"
@@ -724,37 +1935,9 @@ owner = "owner"
 state = "draft"
 
 [[document]]
-path = "docs/ai/AI_CORE_PRESENCE_PHASE1_REPORT_2026-10-25.md"
-tier = "T2"
-subject = "ai_core_presence_phase1"
-owner = "HACKLOVE340"
-state = "draft"
-
-[[document]]
 path = "docs/ai/WALLET_OPENING_RECONCILIATION.md"
 tier = "T2"
 subject = "wallet_opening_reconciliation"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/SBOM.md"
-tier = "T2"
-subject = "sbom"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/CAPABILITY_CALLER_INSPECTION.md"
-tier = "T2"
-subject = "capability_caller_inspection"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/FULL_CAUSAL_BACKTEST_INPUTS.md"
-tier = "T2"
-subject = "full_causal_backtest_inputs"
 owner = "owner"
 state = "draft"
 
@@ -2481,5 +3664,61 @@ state = "draft"
 [[document]]
 path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.md"
 tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "execution/cpp_shim/README.md"
+tier = "T2"
+subject = "execution-cpp-shim-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/MODEL_IDENTITY.md"
+tier = "T2"
+subject = "ml-saved-models-model-identity"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/rl/README.md"
+tier = "T2"
+subject = "ml-saved-models-rl-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "mobile-app/README.md"
+tier = "T2"
+subject = "mobile-app-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "redis/WINDOWS_SETUP.md"
+tier = "T2"
+subject = "redis-windows-setup"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "research/README.md"
+tier = "T2"
+subject = "research-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "research/results/README.md"
+tier = "T2"
+subject = "research-results-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "tooling/agent_sdk/README.md"
+tier = "T2"
+subject = "tooling-agent-sdk-readme"
 owner = "hacklove340"
 state = "draft"
