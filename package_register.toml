@@ -353,7 +353,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "redis", "research", "risk", "security", "strategies", "tutorials", "whitelabel"]
+imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "payments", "redis", "research", "risk", "security", "strategies", "tutorials", "whitelabel"]
 forbidden_importers = []
 
 [package.security]

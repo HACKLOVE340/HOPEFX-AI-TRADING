@@ -731,6 +731,13 @@ owner = "HACKLOVE340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/WALLET_OPENING_RECONCILIATION.md"
+tier = "T2"
+subject = "wallet_opening_reconciliation"
+owner = "owner"
+state = "draft"
+
+[[document]]
 path = "docs/ai/FULL_CAUSAL_BACKTEST_INPUTS.md"
 tier = "T2"
 subject = "full_causal_backtest_inputs"
