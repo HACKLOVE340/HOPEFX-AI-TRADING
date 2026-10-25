@@ -85,3 +85,15 @@ SQLite experience stores have been initialized by `scripts/init_shared_rl_stores
 They contain zero manifests and zero events by design; shared-learning manifests
 remain blocked until immutable source candles and supervised OOF/final-OOS events
 are persisted into those stores.
+
+The candidate-only shared-learning run has now persisted full bundles for all 14
+symbols. It generated 29,742 matured labels, 21,971 OOF predictions, 10,987 final-OOS
+predictions, and 117,627 immutable learning events. These bundles remain
+`candidate_requires_review`; they do not overwrite serving models or alter
+`SIGNAL_ENGINE_SYMBOLS`.
+
+The alternative timestamped archive combines Google News RSS with MarketWatch,
+Investing.com, and Yahoo Finance RSS. It contains 1,265 deduplicated rows across
+219 publication days with zero fetch errors. This is sufficient for archive-level
+chronological testing, but provider/source relevance and symbol mapping still
+require per-symbol NLP quality gates before promotion.
