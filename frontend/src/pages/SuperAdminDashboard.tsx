@@ -41,6 +41,7 @@ const AuditTrailSection      = lazy(() => import('./superadmin/AuditTrailSection
 const SystemHealthSection    = lazy(() => import('./superadmin/SystemHealthSection'));
 const AutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSection'));
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
+const ImproveSection         = lazy(() => import('./superadmin/ImproveSection'));
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
@@ -67,6 +68,7 @@ const TABS: TabDef[] = [
   { id: 'financial',         label: 'Financial',      icon: <Banknote size={16} aria-hidden />, description: 'Revenue, payments, refunds',      accent: '#f59e0b', group: 'core' },
   { id: 'security',          label: 'Security',       icon: <Shield size={16} aria-hidden />, description: 'Events, IPs, sessions',           accent: '#dc2626', group: 'core' },
   { id: 'logs',              label: 'Logs',           icon: <ClipboardList size={16} aria-hidden />, description: 'System logs & log levels',        accent: 'var(--link)', group: 'core' },
+  { id: 'self-improvement',  label: 'Self-Improvement', icon: <Brain size={16} aria-hidden />, description: 'Loop status, run once, halt', accent: 'var(--accent)', group: 'core' },
   { id: 'feature-flags',     label: 'Feature Flags',  icon: <Flag size={16} aria-hidden />, description: 'Global flags & overrides',        accent: '#f59e0b', group: 'core' },
   { id: 'compliance',        label: 'Compliance',     icon: <Scale size={16} aria-hidden />, description: 'KYC, AML, sanctions',             accent: '#fbbf24', group: 'compliance' },
   { id: 'audit-trail',       label: 'Audit Trail',    icon: <Link2 size={16} aria-hidden />, description: 'Immutable hash-chained log',      accent: '#a78bfa', group: 'compliance' },
@@ -308,6 +310,7 @@ const SuperAdminDashboard: React.FC = () => {
       case 'security':          return <SecuritySection />;
       case 'logs':              return <LogsSection />;
       case 'feature-flags':     return <FeatureFlagsSection />;
+      case 'self-improvement':  return <ImproveSection />;
       case 'compliance':        return <ComplianceSection />;
       case 'risk-management':   return <RiskManagementSection />;
       case 'broker-management': return <BrokerManagementSection />;

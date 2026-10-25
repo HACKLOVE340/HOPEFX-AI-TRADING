@@ -68,6 +68,9 @@ EXCLUDED: Final[tuple[str, ...]] = (
     "site",
     "dashboard/dist",
     "_vendor",
+    # Agent skill library. Whether it is governed documentation is an owner
+    # decision, not a registry default. See docs/ai/CAPABILITY_CALLER_INSPECTION.md.
+    ".claude",
     ".pytest_cache",
     ".mypy_cache",
     ".ruff_cache",

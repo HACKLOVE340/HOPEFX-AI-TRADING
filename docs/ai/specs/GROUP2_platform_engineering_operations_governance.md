@@ -2069,7 +2069,7 @@ of the whole specification.
 | 13 | Latency budgets per stage | 17 | Medium | Measurement exists; enforcement does not |
 | 14 | Nightly `slow`/`e2e` run — `slow` tier now nightly (`slow-tests.yml`, ADR 0014); `e2e` not yet run in CI (needs live broker and network) | 5, 19 | Medium | Process isolation is specified and unexercised |
 | 15 | Routing decisions record the reason they chose a path | 30 | Medium | A router that cannot say why cannot be debugged when it chooses badly |
-| 16 | SBOM and dependency provenance — SBOM generated and strict-checked in CI (`scripts/generate_sbom.py`); dependency-provenance check and transitive-addition policy still open | 12 | Medium | Turns advisory response from search into query |
+| 16 | SBOM and dependency provenance — SBOM generated and strict-checked in CI (`scripts/generate_sbom.py`); CI installs from a hashed lock (`requirements-ci.lock.txt`, owner decision 2026-10-25; first runner install unverified for `ed25519-blake2b`); transitive-addition policy still open | 12 | Medium | Turns advisory response from search into query |
 | 17 | Administrator console, starting with refusals | 26 | Medium | Governance evidence is invisible today |
 | 18 | Debt measurement and budget | 22 | Medium | Feeds Group 1 §21 |
 | 19 | Execution-target abstraction and capability probe | 29 | Medium | No target may be claimed until something has run on it |

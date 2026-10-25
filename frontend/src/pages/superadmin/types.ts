@@ -24,6 +24,7 @@ export type SuperAdminTab =
   | 'security'
   | 'logs'
   | 'feature-flags'
+  | 'self-improvement'
   // Institutional-grade additions
   | 'compliance'
   | 'risk-management'

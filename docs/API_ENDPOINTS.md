@@ -60,6 +60,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/admin/feature-flags/{flag_name}/disable` | JWT | Disable a feature flag at runtime. Admin only. | Platform, Platform |
 | `POST` | `/api/admin/feature-flags/{flag_name}/enable` | JWT | Enable a feature flag at runtime (sets env var for this process). Admin only. | Platform, Platform |
 | `POST` | `/api/admin/feature-flags/{flag_name}/override` | JWT | Set a per-user feature flag override (e.g. give beta users early access). Admin only. | Platform, Platform |
+| `POST` | `/api/admin/improve/halt` | JWT | Halt or resume the self-improvement loop. Refused with 503 when Redis is down. | admin, self-improvement |
+| `POST` | `/api/admin/improve/run-once` | JWT | Run one self-improvement cycle now. Files proposals for two-approver review; applies nothing. | admin, self-improvement |
+| `GET` | `/api/admin/improve/status` | JWT | Whether the self-improvement loop is scheduled, halted, and able to author patches. Reads only. | admin, self-improvement |
 | `GET` | `/api/admin/jobs` | JWT |  | Admin Jobs |
 | `GET` | `/api/admin/jobs/runs/{run_id}` | JWT |  | Admin Jobs |
 | `POST` | `/api/admin/jobs/runs/{run_id}/cancel` | JWT |  | Admin Jobs |

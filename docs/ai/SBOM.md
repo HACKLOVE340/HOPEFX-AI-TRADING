@@ -40,12 +40,24 @@ Measured, not assumed:
   not audit `requirements-ci.txt`, `requirements.lock` or `uv.lock`, so the packages
   CI actually installs beyond that base are not audited by it.
 
-**Decision needed (owner, Group 2 item 16):** make CI install a hashed lock
-(`uv export` with hashes, installed with `--require-hashes`), or keep ranged
-installs and accept the drift. Recommendation: hashed lock for CI. It removes the
-unlocked runtime packages and makes the installed set match what the SBOM lists.
-Cost: CI install is pinned, so every dependency bump becomes a deliberate lock
-update. Not done here because it changes what CI installs.
+**Decided by the owner, 2026-10-25: hashed lock.** Implemented as follows.
+
+- `requirements-ci.lock.txt` is generated with
+  `uv pip compile requirements-ci.txt --universal --generate-hashes --python-version 3.11`.
+  It pins 251 packages with 4,883 sha256 hashes, and covers the nine packages that
+  were missing from `uv.lock`.
+- All 15 CI install sites in `.github/workflows/` use
+  `pip install --require-hashes -r requirements-ci.lock.txt`.
+  `tests/unit/test_requirements_ci_lock.py` fails if a direct requirement is unpinned,
+  a pin lacks a hash, or a workflow reinstalls the unhashed file.
+- **Verified here:** a fresh Python 3.11 venv installed 249 of the 251 pins with
+  `--require-hashes`, exit 0. The other eight are `hdwallet` and its source-only
+  dependency `ed25519-blake2b`. That build needs `Python.h`, which this sandbox lacks.
+  **Not verified here:** the install of those two on a runner with Python headers. The
+  GitHub runners have them, and the unlocked install built the same package before.
+  The first CI run after this change is the real check.
+- `pip-audit` in `ci.yml` still audits only `requirements.txt`. Extending it to the lock
+  is a separate, open step.
 
 ## What is still open (not claimed here)
 

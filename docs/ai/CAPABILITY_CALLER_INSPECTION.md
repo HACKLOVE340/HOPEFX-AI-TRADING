@@ -17,18 +17,35 @@ importers in production, and follow the chain to a route or entry point.
 | memory.user_controls | `ForgetResult` | returned by `governance.forget()`, which `api/ai_memory.py:157` calls |
 | debate.no_forced_consensus | `DECISIVE_RATIO` | used inside `ai/debate/session.py`; that module is imported by `api/safe_agent_platform.py` and `ai/agent/orchestrator.py` |
 
-## NOT reached (a real finding)
+## Improve loop: corrected verdict, and what was wired
 
-| Row | Symbol | Finding |
-|---|---|---|
-| improve.honest_cycle_report | `CycleReport` | `ai/improve/cycle.py:run_cycle` has **no production caller**. Its only references are its own definition and an import inside `ai/improve/patcher.py`. |
-| improve.patch_generator | `GatewayPatcher` | Imported only by `ai/improve/cycle.py` and its own module. Unreached because `run_cycle` is unreached. |
+**Correction (2026-10-25).** The first pass said `ai/improve/cycle.py:run_cycle` had
+no production caller. That was wrong. The chain is:
 
-**Decision needed (owner):** wire the self-improvement cycle to an operator-triggered
-route, or delete `ai/improve/cycle.py` and `ai/improve/patcher.py` and their capability rows.
-Recommendation: delete, unless an owner wants the loop. A capability that answers
-"live" with nothing calling it is the dead-control shape `AGENTS.md` warns about.
-Left open here because it removes or grows a feature.
+`core/startup_factories.py` registers `init_ai_improvement_cycle` (line ~3846)
+→ `cycle.run_forever` → `cycle.run_cycle`.
+
+The loop is gated by `AI_IMPROVE_CYCLE_HOURS`, which is off unless set to a positive
+number. So the code is reached, behind a switch that is off by default. The first
+screen missed it because the call goes through a startup-factory registration, not a
+direct import. That is a limit of the screen, and it is recorded here.
+
+What was missing was operator control. The owner's decision (2026-10-25) was to wire
+the loop, not delete it. Wired now:
+
+- `api/admin_improve.py`: `GET /api/admin/improve/status`, `POST /api/admin/improve/run-once`,
+  `POST /api/admin/improve/halt`. Superadmin with 2FA. Writes are audited. Halt fails
+  closed with 503 when Redis is down. Tests: `tests/unit/test_admin_improve_route.py` (8).
+- Gate evidence: `improve_operator_halt_fails_closed` in `docs/GATE_EVIDENCE.toml`, with
+  an injection verified on a copied tree (fail-open halt and missing audit both fail).
+- `frontend/src/pages/superadmin/ImproveSection.tsx`, `ImproveRoom3D.tsx`, and the pure
+  model `improveRoom.ts`, mounted as the superadmin tab "Self-Improvement". The 3D room
+  draws each loop section as a block. The list beside it carries the same numbers.
+  An unrun cycle is drawn as "not run", never as zero. Tests: `superadmin_improve_room.test.ts` (7).
+
+Still open, and stated plainly: the loop still does not run unless the owner sets
+`AI_IMPROVE_CYCLE_HOURS`. This change does not turn it on. The 3D room is a picture of
+the last cycle run from this page; it has no persistent history yet.
 
 ## Frontend trace (17 rows, traced 2026-10-25)
 

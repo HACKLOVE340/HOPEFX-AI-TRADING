@@ -276,7 +276,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install CI requirements
-        run: pip install -r requirements-ci.txt
+        run: pip install --require-hashes -r requirements-ci.lock.txt
 
       - name: Generate and check the SBOM
         run: |

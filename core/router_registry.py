@@ -212,6 +212,7 @@ def register_routers(
     from api.accounts import router as accounts_router
     from api.admin import router as admin_router
     from api.admin_jobs import router as admin_jobs_router
+    from api.admin_improve import router as admin_improve_router
     from api.analysis import router as analysis_router
     from api.backtesting import _compat_router as backtesting_compat_router
     from api.backtesting import router as backtesting_router
@@ -321,6 +322,7 @@ def register_routers(
         trading_router,
         admin_router,
         admin_jobs_router,
+        admin_improve_router,
         analysis_router,
         monetization_router,
         backtesting_router,
