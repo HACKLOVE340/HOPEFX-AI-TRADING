@@ -3983,11 +3983,12 @@ async def get_account_risk_snapshot(user: TokenPayload) -> dict[str, Any]:
     if raw_balance is None:
         raise LookupError("the broker account reports no balance")
     balance = float(raw_balance)
-    if not math.isfinite(balance) or balance <= 0:
-        raise LookupError("the broker account reports a non-positive balance")
+    # Zero is a real reading (an emptied account); only negative or non-finite is invalid.
+    if not math.isfinite(balance) or balance < 0:
+        raise LookupError("the broker account reports a negative or invalid balance")
     raw_equity = getattr(account, "equity", None)
     equity = balance if raw_equity is None else float(raw_equity)
-    if not math.isfinite(equity) or equity <= 0:
+    if not math.isfinite(equity) or equity < 0:
         raise LookupError("the broker account reports invalid equity")
 
     margin_used = float(getattr(account, "margin_used", 0.0) or 0.0)

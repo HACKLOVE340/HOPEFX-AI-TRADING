@@ -97,6 +97,12 @@ def broker(monkeypatch):
         get_equity_history=lambda: [],
     )
     monkeypatch.setattr("api.trading.app_state", SimpleNamespace(broker=fake, price_engine=None))
+
+    async def _resolve(user_id):
+        return SimpleNamespace(broker=fake, isolated=False, reason=None)
+
+    # The risk route resolves the account through the registry (api.trading._resolve_account).
+    monkeypatch.setattr("api.trading._resolve_account", _resolve)
     return account
 
 
