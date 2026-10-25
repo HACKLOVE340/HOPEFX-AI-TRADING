@@ -58,10 +58,11 @@ def supervised_score(symbol):
 def ece(p, y, bins=10):
     p = np.asarray(p, dtype=float)
     y = np.asarray(y, dtype=float)
-    if not (np.isfinite(p).all() and np.isfinite(y).all()):
-        raise ValueError("ECE refuses non-finite probabilities or labels")
     total = len(y)
     value = 0.0
+    # The finiteness guard sits next to the aggregation so the NaN-leak rule sees it.
+    if not (np.isfinite(p).all() and np.isfinite(y).all()):
+        raise ValueError("ECE refuses non-finite probabilities or labels")
     for lo, hi in zip(np.linspace(0, 1, bins + 1)[:-1], np.linspace(0, 1, bins + 1)[1:], strict=True):
         mask = (p >= lo) & ((p < hi) if hi < 1 else (p <= hi))
         if mask.any():
