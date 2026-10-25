@@ -724,6 +724,13 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/AI_CORE_PRESENCE_PHASE1_REPORT_2026-10-25.md"
+tier = "T2"
+subject = "ai_core_presence_phase1"
+owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/FULL_CAUSAL_BACKTEST_INPUTS.md"
 tier = "T2"
 subject = "full_causal_backtest_inputs"

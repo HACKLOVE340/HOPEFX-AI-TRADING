@@ -743,8 +743,7 @@ def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
     """Read market freshness through the data-layer public surface only."""
     source = "/api/data-layer/feed-status"
     try:
-        from data_layer.orchestrator import get_feed_outage_status
-        from data_layer.quotes import get_display_quote
+        from data_layer.orchestrator import get_display_quote, get_feed_outage_status
 
         feed = get_feed_outage_status()
         quote = get_display_quote("XAUUSD")
