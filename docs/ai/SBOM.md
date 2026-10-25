@@ -23,6 +23,30 @@ Coverage is `declared packages present / declared packages`. On a machine withou
 106/107 and exits 1 unless `hdwallet` is allowed. On the CI runner the full set is
 installed and the check runs with no allowance. Tests: `tests/unit/test_generate_sbom.py`.
 
+## Measured provenance facts (2026-10-25)
+
+Measured, not assumed:
+
+- `uv.lock` pins 342 packages with 2,263 sha256 entries. It is the only file with
+  hashes.
+- `requirements.lock` pins exact versions but has **no hashes**.
+- `requirements-ci.txt` (what CI installs) has 108 direct requirements, **none
+  pinned with `==` except one**, and no hashes. CI does not install from `uv.lock`
+  (no `uv sync` in `ci.yml`).
+- Of the 108 direct CI names, **99 are in `uv.lock` and 9 are not**: `anthropic`,
+  `graypy`, `APScheduler`, `aiosmtpd`, `hypothesis`, `fakeredis`, `pylint`, `flake8`,
+  `flake8-bugbear`. Four of these are runtime packages, not only dev tools.
+- `pip-audit` in `ci.yml` audits `requirements.txt` (the ranged base set). It does
+  not audit `requirements-ci.txt`, `requirements.lock` or `uv.lock`, so the packages
+  CI actually installs beyond that base are not audited by it.
+
+**Decision needed (owner, Group 2 item 16):** make CI install a hashed lock
+(`uv export` with hashes, installed with `--require-hashes`), or keep ranged
+installs and accept the drift. Recommendation: hashed lock for CI. It removes the
+unlocked runtime packages and makes the installed set match what the SBOM lists.
+Cost: CI install is pinned, so every dependency bump becomes a deliberate lock
+update. Not done here because it changes what CI installs.
+
 ## What is still open (not claimed here)
 
 - **Dependency provenance.** Nothing verifies that a package came from the source it
