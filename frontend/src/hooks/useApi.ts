@@ -632,6 +632,8 @@ export const supportApi = {
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
+  /** One auditable evidence envelope for the immersive Presence surface. */
+  presence:     ()               => api.get('/ai-core/presence'),
   /** What this caller may do, as the server would decide it. */
   capabilities: ()               => api.get('/ai-core/capabilities'),
   /** The department council: each read-only reading and one synthesis over them. */

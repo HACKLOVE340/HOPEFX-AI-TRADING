@@ -46,6 +46,20 @@ function riskLevel(headroom: number | null): number | null {
 const RISK_WORDS = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const RISK_Y = [446, 463, 476, 493];
 
+function liveStatusLabel(state: PresenceState): string {
+  switch (state) {
+    case 'idle': return 'ONLINE';
+    case 'offline': return 'OFFLINE';
+    case 'degraded': return 'DEGRADED';
+    case 'alerting': return 'ALERT';
+    case 'listening': return 'LISTENING';
+    case 'thinking': return 'THINKING';
+    case 'speaking': return 'SPEAKING';
+    case 'explaining': return 'EXPLAINING';
+    default: return 'UNKNOWN';
+  }
+}
+
 /** Theme tokens (index.css), so the picture follows the theme and branding. */
 const TONE_COLOR: Record<Presence['tone'], string> = {
   ok: 'var(--ok)',
@@ -93,6 +107,7 @@ export function PresencePicture({ presence, onOpen, aiBudget = null }: PresenceP
   const level = useMemo(() => riskLevel(presence.riskHeadroom), [presence.riskHeadroom]);
   const activeWord = WORD_FOR_STATE[presence.state] ?? null;
   const tone = TONE_COLOR[presence.tone];
+  const statusLabel = liveStatusLabel(presence.state);
   const intensity = Math.min(1, Math.max(0, presence.intensity));
   // The AI budget line is live only when the server measured a positive ceiling.
   const budgetLine = aiBudget && Number.isFinite(aiBudget.headroomUsd) && Number.isFinite(aiBudget.ceilingUsd) && aiBudget.ceilingUsd > 0
@@ -147,6 +162,15 @@ export function PresencePicture({ presence, onOpen, aiBudget = null }: PresenceP
           )}
         </svg>
 
+        {/* The concept art prints ONLINE and a complete risk scale. These masks
+            keep those claims from surviving a live failure or unknown reading. */}
+        <div className="ppic-live-status" aria-label={`Presence status: ${statusLabel}`}>
+          <span className="ppic-live-status__dot" aria-hidden="true" /> {statusLabel}
+        </div>
+        <div className="ppic-live-risk" aria-label={level === null ? 'Risk level: not measured' : `Risk level: ${RISK_WORDS[level]}`}>
+          {level === null ? 'NOT MEASURED' : RISK_WORDS[level]}
+        </div>
+
         {/* core glow at the chest, pulsing with presence intensity */}
         <div className="ppic-core" aria-hidden="true" />
 
@@ -187,6 +211,18 @@ export function PresencePicture({ presence, onOpen, aiBudget = null }: PresenceP
           />
         ))}
       </div>
+      <nav className="ppic-mobile-nav" aria-label="AI Core destinations on mobile">
+        {[...PANELS, ...NODES].map((destination) => (
+          <button
+            key={`mobile-${destination.id}`}
+            type="button"
+            aria-label={`Mobile destination: ${destination.label.split(':')[0]}`}
+            onClick={() => onOpen(destination.path)}
+          >
+            {destination.label.split(':')[0]}
+          </button>
+        ))}
+      </nav>
       <figcaption className="ppic-sr">
         {`Presence: ${presence.state}. ${presence.reason}`}
         {level === null ? ' Risk headroom not measured.' : ` Risk level: ${RISK_WORDS[level]}.`}

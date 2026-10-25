@@ -267,6 +267,7 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         close();
       }
     };

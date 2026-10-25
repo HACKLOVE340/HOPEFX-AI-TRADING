@@ -146,6 +146,7 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "ai_core_mcp": _VIEW,
     # Aggregated, read-only defensive intelligence evidence for the AI Core.
     "ai_core_defensive_intelligence": _VIEW,
+    "ai_core_presence": _VIEW,
     "generate_explanation": _PROPOSE,
     "list_review_tasks": _VIEW,
     "create_review_task": _PROPOSE,

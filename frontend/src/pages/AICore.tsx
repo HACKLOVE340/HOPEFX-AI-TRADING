@@ -47,7 +47,6 @@ import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { WidgetWorkspace } from '../components/ai/WidgetWorkspace';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
-import { usePresenceRiskHeadroom } from '../hub/usePresenceRisk';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
 
@@ -176,6 +175,11 @@ interface Summary {
     eval_schedule_hours: number | null;
   };
 }
+interface PresenceSnapshot {
+  presence: { status: string; value: { providers_reachable: number; providers_total: number; reasoning_primary: string | null } };
+  risk: { status: string; value: { headroom: number | null } };
+  budget: { status: string; value: { headroom_usd: number; ceiling_usd: number } };
+}
 interface ChainLeg { position: number; provider: string; model: string; reachable: boolean; local: boolean }
 interface ChainRole { role: string; legs: ChainLeg[]; usable_legs: number; fallback_available: boolean; primary_reachable: boolean }
 interface Chain {
@@ -251,10 +255,14 @@ export const AICore: React.FC = () => {
   const [tab, setTab] = useState<Tab>(hubEnabled() && hubOperator ? 'Presence' : 'Overview');
   const navigate = useNavigate();
 
-  const presenceRisk = usePresenceRiskHeadroom();
   const summary = useQuery<Summary>({
     queryKey: ['ai-core', 'summary'],
     queryFn: async () => (await aiCoreApi.summary()).data,
+    refetchInterval: REFETCH_MS,
+  });
+  const presenceSnapshot = useQuery<PresenceSnapshot>({
+    queryKey: ['ai-core', 'presence'],
+    queryFn: async () => (await aiCoreApi.presence()).data,
     refetchInterval: REFETCH_MS,
   });
   const chain = useQuery<Chain>({
@@ -293,12 +301,13 @@ export const AICore: React.FC = () => {
   });
 
   const refreshAll = () => {
-    void summary.refetch(); void chain.refetch(); void budget.refetch();
+    void summary.refetch(); void presenceSnapshot.refetch(); void chain.refetch(); void budget.refetch();
     void calls.refetch(); void cache.refetch(); void evals.refetch(); void capabilities.refetch();
     void defensiveIntelligence.refetch();
   };
 
   const s = summary.data;
+  const p = presenceSnapshot.data;
 
   /*
    * On the standard shell, inside the instrument surface.
@@ -354,7 +363,14 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} onOpenPath={(path) => navigate(path)} aiBudget={budget.data ? { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd } : null} />)}
+        : <PresencePanel
+            providersReachable={p?.presence.value.providers_reachable}
+            ready={presenceSnapshot.isSuccess}
+            riskHeadroom={p?.risk.value.headroom ?? null}
+            onExit={() => setTab('Overview')}
+            onOpenPath={(path) => navigate(path)}
+            aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
+          />)}
 
       {tab === 'Council' && <CouncilPanel />}
 

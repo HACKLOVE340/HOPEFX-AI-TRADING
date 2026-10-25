@@ -30,6 +30,7 @@ from __future__ import annotations
 from typing import Any
 
 import logging
+import math
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -671,6 +672,163 @@ async def ai_core_summary(user: TokenPayload = Depends(_viewer)) -> dict[str, An
             # legitimate choice — every eval case is a paid model call.
             "eval_schedule_hours": (None if (interval := eval_schedule.interval_s()) is None else interval / 3600.0),
         },
+    }
+
+
+def _presence_block(
+    *,
+    status: str,
+    value: Any,
+    source: str,
+    observed_at: float,
+    reason_codes: list[str] | None = None,
+    ttl_s: int = 60,
+) -> dict[str, Any]:
+    """Build one evidence block without turning an absent reading into zero."""
+    return {
+        "status": status,
+        "value": value,
+        "source": source,
+        "observed_at": observed_at,
+        "age_s": 0,
+        "ttl_s": ttl_s,
+        "freshness": "request-time",
+        "reason_codes": reason_codes or [],
+    }
+
+
+async def _read_presence_risk(user: TokenPayload) -> tuple[str, dict[str, Any], list[str], str]:
+    """Join the existing prop-firm and account risk owners into 0..1 headroom."""
+    source = "/api/risk/prop-firm-status + /api/trading/risk"
+    try:
+        from api.prop_firm import prop_firm_status
+        from api.trading import get_risk_alias
+
+        prop = await prop_firm_status(user)
+        snapshot = await get_risk_alias(user)
+        raw = prop.model_dump() if hasattr(prop, "model_dump") else prop.dict()
+        constraints: list[float] = []
+        for used_key, limit_key in (("daily_loss_pct", "daily_loss_limit"), ("max_drawdown_pct", "max_drawdown_limit")):
+            used = float(raw[used_key])
+            limit = float(raw[limit_key])
+            if math.isfinite(used) and math.isfinite(limit) and limit > 0:
+                constraints.append(used / limit)
+        if not constraints:
+            raise LookupError("risk limits were returned without measurable thresholds")
+        headroom = min(1.0, max(0.0, 1.0 - max(constraints)))
+        snapshot_available = bool(snapshot.get("available", False))
+        status = "critical" if headroom <= 0 else "degraded" if headroom < 0.25 or not snapshot_available else "healthy"
+        reasons = []
+        if not snapshot_available:
+            reasons.append("risk_account_snapshot_unavailable")
+        if headroom < 0.25:
+            reasons.append("risk_headroom_low")
+        return status, {
+            "available": bool(snapshot.get("available", False)),
+            "headroom": round(headroom, 6),
+            "daily_loss_pct": raw["daily_loss_pct"],
+            "daily_loss_limit": raw["daily_loss_limit"],
+            "max_drawdown_pct": raw["max_drawdown_pct"],
+            "max_drawdown_limit": raw["max_drawdown_limit"],
+            "open_risk_pct": snapshot.get("open_risk_pct"),
+            "risk_score": snapshot.get("risk_score"),
+            "kill_switch": snapshot.get("kill_switch"),
+        }, reasons, source
+    except Exception as exc:
+        logger.info("Presence risk evidence unavailable: %s", type(exc).__name__)
+        return "unknown", {"available": None, "headroom": None}, ["risk_snapshot_unavailable"], source
+
+
+def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
+    """Read market freshness through the data-layer public surface only."""
+    source = "/api/data-layer/feed-status"
+    try:
+        from data_layer.orchestrator import get_feed_outage_status
+        from data_layer.quotes import get_display_quote
+
+        feed = get_feed_outage_status()
+        quote = get_display_quote("XAUUSD")
+        state = str(feed.get("state", "outage"))
+        value = {
+            "available": quote is not None,
+            "freshness": state,
+            "age_s": feed.get("age_s"),
+            "sources_up": feed.get("sources_up", 0),
+            "sources_total": feed.get("sources_total", 0),
+            "source": quote.source if quote else None,
+            "market_live": bool(quote and quote.market_live),
+            "symbol": quote.symbol if quote else "XAUUSD",
+        }
+        if state == "healthy" and quote is not None and quote.market_live:
+            return "healthy", value, [], source
+        if state == "degraded" or quote is not None:
+            return "degraded", value, ["market_feed_degraded"], source
+        return "unavailable", value, ["market_feed_outage"], source
+    except Exception as exc:
+        logger.info("Presence market evidence unavailable: %s", type(exc).__name__)
+        return "unavailable", {"available": False, "freshness": "outage", "age_s": None, "sources_up": 0, "sources_total": 0}, ["market_snapshot_unavailable"], source
+
+
+@router.get("/presence")
+async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """One auditable snapshot for the immersive Presence surface."""
+    observed_at = time.time()
+    reachable = providers.reachability()
+    chain = _chain_rows()
+    reasoning = next((row for row in chain if row["role"] == "reasoning"), None)
+    reachable_count = sum(1 for ok in reachable.values() if ok)
+    provider_status = "healthy" if reachable_count > 0 else "unavailable"
+
+    per_operator, global_ceiling = budget.limits()
+    spent = budget.spent(user.sub)
+    budget_headroom = max(0.0, per_operator - spent)
+    budget_status = "exhausted" if budget_headroom <= 0 else "healthy"
+    risk_status, risk_value, risk_reasons, risk_source = await _read_presence_risk(user)
+    market_status, market_value, market_reasons, market_source = _read_presence_market()
+
+    try:
+        from ai.departments import all_actions, implemented_actions
+
+        declared = len(all_actions())
+        implemented = len(implemented_actions())
+        agent_status = "healthy" if declared > 0 and implemented == declared else "degraded"
+        agent_value: dict[str, Any] = {"actions_declared": declared, "actions_implemented": implemented}
+        agent_reasons: list[str] = [] if agent_status == "healthy" else ["actions_not_fully_implemented"]
+    except Exception:
+        agent_status = "unavailable"
+        agent_value = {"actions_declared": None, "actions_implemented": None}
+        agent_reasons = ["department_directory_unavailable"]
+
+    return {
+        "version": 1,
+        "generated_at": observed_at,
+        "operator": user.sub,
+        "presence": _presence_block(
+            status="healthy" if reachable_count else "degraded",
+            value={"providers_reachable": reachable_count, "providers_total": len(reachable), "reasoning_primary": reasoning["legs"][0]["model"] if reasoning and reasoning["legs"] else None},
+            source="/api/ai-core/summary",
+            observed_at=observed_at,
+            reason_codes=[] if reachable_count else ["no_provider_reachable"],
+        ),
+        "model_route": _presence_block(
+            status=provider_status,
+            value={"providers_reachable": sorted(name for name, ok in reachable.items() if ok), "chain": chain},
+            source="/api/ai-core/chain",
+            observed_at=observed_at,
+            reason_codes=[] if reachable_count else ["no_provider_reachable"],
+        ),
+        "agents": _presence_block(status=agent_status, value=agent_value, source="/api/ai-core/departments", observed_at=observed_at, reason_codes=agent_reasons),
+        "risk": _presence_block(status=risk_status, value=risk_value, source=risk_source, observed_at=observed_at, reason_codes=risk_reasons),
+        "market": _presence_block(status=market_status, value=market_value, source=market_source, observed_at=observed_at, reason_codes=market_reasons),
+        "budget": _presence_block(
+            status=budget_status,
+            value={"spent_usd": round(spent, 6), "headroom_usd": round(budget_headroom, 6), "ceiling_usd": per_operator, "global_ceiling_usd": global_ceiling if _is_superadmin(user) else None},
+            source="/api/ai-core/budget",
+            observed_at=observed_at,
+            reason_codes=["budget_exhausted"] if budget_status == "exhausted" else [],
+        ),
+        "provider_state": _presence_block(status=provider_status, value={"reachable": reachable}, source="ai.gateway.providers.reachability", observed_at=observed_at, reason_codes=[] if reachable_count else ["all_providers_unreachable"]),
+        "approvals": _presence_block(status="available", value={"capabilities": _capability_rows(user.role), "server_authoritative": True}, source="/api/ai-core/capabilities", observed_at=observed_at),
     }
 
 

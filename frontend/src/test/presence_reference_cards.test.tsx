@@ -172,7 +172,7 @@ describe('colour and wiring', () => {
 
   it('is mounted by the stage only on the empty plane', () => {
     const stage = readFileSync(resolve(__dirname, '../hub/PresenceStage.tsx'), 'utf8');
-    expect(stage).toMatch(/\{!hasSurfaces && <PresenceReferenceCards onCommand=\{onCommand\} onTurn=\{setCardGaze\} \/>\}/);
+    expect(stage).toMatch(/\{!hasSurfaces && !referenceArtwork && <PresenceReferenceCards onCommand=\{onCommand\} onTurn=\{setCardGaze\} \/>\}/);
   });
 });
 

@@ -40,6 +40,7 @@ VIEW_PATHS = [
     "/api/ai-core/calls",
     "/api/ai-core/cache",
     "/api/ai-core/evals",
+    "/api/ai-core/presence",
     "/api/ai-core/telemetry",
 ]
 
@@ -186,6 +187,24 @@ def test_superadmin_telemetry_surfaces_speed_profiles_without_prompt_text() -> N
     assert profiles["models"][0]["time_to_first_chunk_ms"]["p50"] == 2.0
     assert "private speed test prompt" not in response.text
     assert _client("admin", sub="op-admin").get("/api/ai-core/telemetry").status_code == 403
+
+
+def test_presence_returns_measured_risk_and_market_evidence() -> None:
+    response = _client("superadmin", sub="op-super").get("/api/ai-core/presence")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["version"] == 1
+    assert isinstance(body["generated_at"], float)
+    assert body["risk"]["status"] in {"healthy", "degraded", "critical"}
+    assert 0 <= body["risk"]["value"]["headroom"] <= 1
+    assert body["risk"]["value"]["daily_loss_limit"] > 0
+    assert body["risk"]["value"]["max_drawdown_limit"] > 0
+    assert body["market"]["status"] in {"healthy", "degraded", "unavailable"}
+    assert body["market"]["value"]["freshness"] in {"healthy", "degraded", "outage"}
+    for name in ("presence", "model_route", "agents", "risk", "market", "budget", "provider_state", "approvals"):
+        block = body[name]
+        assert {"status", "value", "source", "observed_at", "age_s", "ttl_s", "freshness", "reason_codes"} <= set(block)
+        assert block["source"]
 
 
 # ── the panels report live state, not a fixture ───────────────────────────────

@@ -30,6 +30,7 @@ import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volum
 
 import { PresenceCore } from './PresenceCore';
 import { PresenceReferenceCards } from './PresenceReferenceCards';
+import { PresencePicture } from './PresencePicture';
 import { webglAvailable } from './themeTokens';
 
 // The live full-body figure is loaded on demand, so three.js stays out of the main bundle.
@@ -168,6 +169,10 @@ export interface PresenceStageProps {
   onPinSurface: (id: string) => void;
   /** §21 drill-down: a mark inside a panel was clicked. */
   onDrillSurface?: (surface: Surface, label: string) => void;
+  /** Opens one of the reference scene's named destinations. */
+  onOpenPath?: (path: string) => void;
+  /** Measured operator AI budget, shown only when the server returned it. */
+  aiBudget?: { headroomUsd: number; ceilingUsd: number } | null;
   onExit: () => void;
 }
 
@@ -176,19 +181,35 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
-  onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onExit,
+  onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onOpenPath, aiBudget, onExit,
 }) => {
   const [typed, setTyped] = useState('');
   // Where the figure looks while a reference card is open. Null when none is.
   const [cardGaze, setCardGaze] = useState<{ x: number; y: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
+  const exitRef = useRef<HTMLButtonElement>(null);
+
+  // The stage is a full-screen takeover. Move focus into it on entry and return
+  // focus to the invoking control on exit, rather than leaving keyboard users on
+  // a hidden sidebar/tab underneath the overlay.
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => exitRef.current?.focus());
+    return () => {
+      window.cancelAnimationFrame(frame);
+      previous?.focus();
+    };
+  }, []);
 
   // Escape leaves. A full-screen surface with no way out is a trap, and the
   // keyboard route matters more than the button for anyone not using a mouse.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onExit();
+      if (e.key !== 'Escape') return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.closest('[role="dialog"]') || target?.matches('input, textarea, select')) return;
+      onExit();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -275,6 +296,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   const stacked = visible.filter((p) => p.collapsed);
   const hidden = placements.length - visible.length;
   const hasSurfaces = visible.length > 0;
+  // The default Presence tab is the owner-approved 16:9 HOPEFX scene. Keep
+  // the older procedural plane available for standalone tests and callers that
+  // do not provide navigation, but never stack both visual systems in the app.
+  const referenceArtwork = !hasSurfaces && Boolean(onOpenPath);
 
   // Multi-display permission is requested only by an operator action. Once
   // measured, secondary surfaces render through React portals into real popup
@@ -686,14 +711,15 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
   return (
     <div
-      role="region"
+      role="dialog"
+      aria-modal="true"
       aria-label="AI presence"
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 60,
         display: 'grid',
-        gridTemplateRows: 'auto 1fr auto',
+        gridTemplateRows: referenceArtwork ? '1fr' : 'auto 1fr auto',
         background: `
           radial-gradient(120% 80% at 50% 32%, rgba(115,167,255,.11), transparent 62%),
           radial-gradient(90% 60% at 50% 100%, rgba(66,211,146,.045), transparent 70%),
@@ -717,7 +743,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
       {/* Edge rail — identity and link state, pushed to the border so the middle
           stays quiet. */}
-      <header
+      {!referenceArtwork && <header
         style={{
           position: 'relative',
           display: 'flex',
@@ -794,13 +820,40 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           )}
           <button
             type="button"
+            ref={exitRef}
             onClick={onExit}
             style={{ ...control, minHeight: 34, padding: '0 11px', fontSize: 'var(--fs-label)'}}
           >
             <Minimize2 size={12} aria-hidden /> Exit <kbd style={{ ...label, marginLeft: 2 }}>esc</kbd>
           </button>
         </div>
-      </header>
+      </header>}
+
+      {referenceArtwork && (
+        <button
+          type="button"
+          ref={exitRef}
+          onClick={onExit}
+          aria-label="Exit AI Core presence"
+          title="Exit AI Core presence"
+          style={{
+            position: 'absolute',
+            zIndex: 5,
+            top: 16,
+            right: 18,
+            minHeight: 36,
+            padding: '0 12px',
+            border: `1px solid ${C.edge2}`,
+            borderRadius: 8,
+            background: 'rgba(8,14,24,.62)',
+            color: C.text,
+            cursor: 'pointer',
+            backdropFilter: 'blur(8px)',
+          }}
+        >
+          <Minimize2 size={12} aria-hidden /> Exit
+        </button>
+      )}
 
       {/* The plane. Core centred when empty; core and surfaces side by side
           once anything has been summoned. */}
@@ -826,22 +879,47 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           gridTemplateColumns: hasSurfaces ? 'minmax(280px, 360px) 1fr' : '1fr',
           gap: 22,
           alignItems: 'center',
-          padding: hasSurfaces ? '18px 20px' : '10px 20px',
+          padding: referenceArtwork ? 0 : (hasSurfaces ? '18px 20px' : '10px 20px'),
           minHeight: 0,
           overflow: 'hidden',
         }}
       >
-        {threeDReady && (
+        {threeDReady && !referenceArtwork && (
           <div style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none' }}>
             <Suspense fallback={null}>
               <AIHubThreeScene mode="world" reducedMotion={budget.fidelity !== 'full'} />
             </Suspense>
           </div>
         )}
-        {/* The reference cards, shown on the empty plane only. Open surfaces take the room. */}
-        {!hasSurfaces && <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />}
+        {referenceArtwork && (
+          <div
+            aria-label="HOPEFX AI Core reference scene"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 0,
+              display: 'grid',
+              placeItems: 'center',
+              overflow: 'hidden',
+              pointerEvents: 'auto',
+            }}
+          >
+            <div style={{ width: 'min(100%, calc(100vh * 1.7778))', maxWidth: 1536 }}>
+              <PresencePicture
+                presence={presence}
+                aiBudget={aiBudget}
+                onOpen={(path) => onOpenPath?.(path)}
+              />
+            </div>
+          </div>
+        )}
+        {/* The procedural cards remain available to standalone stage callers;
+            the live app uses the single reference artwork above. */}
+        {!hasSurfaces && !referenceArtwork && <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />}
         <div
           style={{
+            position: 'relative',
+            zIndex: referenceArtwork ? 1 : undefined,
             display: 'grid',
             justifyItems:
               anchor === 'left' ? 'start' : anchor === 'right' || anchor === 'bottom_right' ? 'end' : 'center',
@@ -850,19 +928,20 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             minWidth: 0,
           }}
         >
-          {threeDReady ? (
+          {!referenceArtwork && (threeDReady ? (
             <Suspense fallback={presenceCore}>
               <LivePresence3D
                 presence={presence}
                 reducedMotion={budget.fidelity !== 'full'}
                 gaze={cardGaze}
                 size={Math.round((hasSurfaces ? 220 : 300) * scale)}
+                onActivate={() => inputRef.current?.focus()}
                 fallback={presenceCore}
               />
             </Suspense>
-          ) : (
-            presenceCore
-          )}
+            ) : (
+              presenceCore
+          ))}
           {lastFew.length > 0 && (
             <ol
               aria-label="Recent conversation"
@@ -1028,7 +1107,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         );
       })}
 
-      {screenOn && (
+      {!referenceArtwork && screenOn && (
         <div
           aria-label="Selected screen source preview"
           style={{ padding: '0 18px 10px', borderTop: `1px solid ${C.edge}` }}
@@ -1045,7 +1124,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
       {/* Ask. One line, always here, because the way to make something appear
           should never be hidden behind a menu. */}
-      <form
+      {!referenceArtwork && <form
         onSubmit={submit}
         style={{
           position: 'relative',
@@ -1144,7 +1223,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             {[screenReason, displayReason].filter(Boolean).join(' · ')}
           </span>
         )}
-      </form>
+      </form>}
     </div>
   );
 };

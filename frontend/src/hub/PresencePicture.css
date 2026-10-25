@@ -87,6 +87,54 @@
   filter: drop-shadow(0 0 5px var(--ppic-tone));
 }
 
+/* The reference is visual direction, not a source of live truth. These two
+   compact readouts cover the artwork's printed ONLINE and risk-scale claims. */
+.ppic-live-status,
+.ppic-live-risk {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--scene-glow) 28%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  font-size: clamp(8px, 0.72vw, 11px);
+  font-weight: 700;
+  letter-spacing: .14em;
+  line-height: 1.2;
+  text-shadow: 0 1px 2px var(--bg);
+  pointer-events: none;
+}
+.ppic-live-status {
+  left: 17.4%;
+  top: 24.1%;
+  width: 15.8%;
+  min-height: 4.2%;
+  padding: .35em .55em;
+  color: var(--ppic-tone);
+}
+.ppic-live-status__dot {
+  display: inline-block;
+  width: .55em;
+  height: .55em;
+  margin-right: .3em;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 7px currentColor;
+}
+.ppic-live-risk {
+  left: 78.8%;
+  top: 48.4%;
+  width: 8.2%;
+  min-height: 10.4%;
+  display: grid;
+  place-items: center;
+  padding: .35em;
+  color: var(--ppic-tone);
+  text-align: center;
+  letter-spacing: .08em;
+}
+
 .ppic-word {
   fill: color-mix(in srgb, var(--scene-glow) 22%, transparent);
   stroke: var(--scene-glow);
@@ -200,6 +248,48 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.ppic-mobile-nav {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .ppic {
+    padding: 0 max(10px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
+
+  .ppic-frame {
+    border-radius: 10px;
+  }
+
+  .ppic-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin-top: 10px;
+  }
+
+  .ppic-mobile-nav button {
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--scene-glow) 35%, transparent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-label);
+    text-align: left;
+  }
+
+  .ppic-mobile-nav button:focus-visible,
+  .ppic-mobile-nav button:hover {
+    border-color: var(--scene-glow-bright);
+    background: color-mix(in srgb, var(--scene-glow) 12%, var(--bg));
+    outline: 2px solid var(--scene-glow-bright);
+    outline-offset: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

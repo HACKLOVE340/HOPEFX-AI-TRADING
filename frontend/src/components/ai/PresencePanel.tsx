@@ -51,7 +51,6 @@ import { useVoice } from '../../hooks/useVoice';
 import { aiAssistantApi } from '../../hooks/useApi';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
-import { PresencePicture } from '../../hub/PresencePicture';
 
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
@@ -724,8 +723,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   );
 
   return (
-    <>
-    <PresencePicture presence={presence} onOpen={(path) => onOpenPath?.(path)} aiBudget={aiBudget ?? null} />
     <PresenceStage
       presence={presence}
       surfaces={surfaces}
@@ -780,8 +777,9 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
         workspace.pin(id, !current?.pinned);
         syncWorkspace();
       }}
+      onOpenPath={onOpenPath}
+      aiBudget={aiBudget ?? null}
       onExit={() => onExit?.()}
     />
-    </>
   );
 };
