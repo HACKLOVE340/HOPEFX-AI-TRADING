@@ -3961,6 +3961,75 @@ except Exception:  # nosec B110 — strategy sub-router registration failure is 
 # endpoint as /trading/risk-metrics inside the strategy sub-router.
 
 
+async def get_account_risk_snapshot(user: TokenPayload) -> dict[str, Any]:
+    """Return the authoritative account-risk snapshot for *user*.
+
+    Request handlers must not read ``app_state.broker`` directly: that object is
+    the deployment book and is shared by every caller on a live venue. Resolve
+    through ``AccountRegistry`` first so an isolated paper account stays
+    isolated, while a configured live venue deliberately reports its one real
+    account.  This is the provider used by both the trading alias and AI Core
+    Presence; a missing or unreadable account remains unavailable rather than a
+    fabricated flat account.
+    """
+    resolution = await _resolve_account(user.sub)
+    broker = resolution.broker
+    if broker is None:
+        raise LookupError(resolution.reason or "account provider is unavailable")
+
+    account_call = broker.get_account_info()
+    account = await account_call if asyncio.iscoroutine(account_call) else account_call
+    raw_balance = getattr(account, "balance", None)
+    if raw_balance is None:
+        raise LookupError("the broker account reports no balance")
+    balance = float(raw_balance)
+    if not math.isfinite(balance) or balance <= 0:
+        raise LookupError("the broker account reports a non-positive balance")
+    raw_equity = getattr(account, "equity", None)
+    equity = balance if raw_equity is None else float(raw_equity)
+    if not math.isfinite(equity) or equity <= 0:
+        raise LookupError("the broker account reports invalid equity")
+
+    margin_used = float(getattr(account, "margin_used", 0.0) or 0.0)
+    daily_pnl = float(getattr(account, "daily_pnl", 0.0) or 0.0)
+
+    max_dd = 0.0
+    history = broker.get_equity_history() if hasattr(broker, "get_equity_history") else []
+    if history:
+        values = [float(value) for _, value in history if value is not None]
+        if len(values) >= 2:
+            peak = values[0]
+            for value in values:
+                peak = max(peak, value)
+                drawdown = (peak - value) / peak if peak > 0 else 0.0
+                max_dd = max(max_dd, drawdown)
+
+    positions_call = broker.get_positions() if hasattr(broker, "get_positions") else []
+    positions = await positions_call if asyncio.iscoroutine(positions_call) else positions_call
+    open_count = len(positions or [])
+    try:
+        kill_switch = bool((ks := _get_kill_switch()) and ks.is_active())
+    except Exception:  # nosec B110 — an unavailable optional kill switch is not a live signal
+        kill_switch = False
+
+    return {
+        "daily_pnl": round(daily_pnl, 2),
+        "daily_pnl_pct": round((daily_pnl / balance * 100) if balance > 0 else 0.0, 4),
+        "max_drawdown": round(max_dd * 100, 3),
+        "open_positions": open_count,
+        "margin_used": round(margin_used, 2),
+        "open_risk_pct": round((margin_used / equity * 100) if equity > 0 else 0.0, 3),
+        "kill_switch": kill_switch,
+        "risk_score": min(100.0, round(max_dd * 100 * 2 + open_count * 5, 1)),
+        "balance": round(balance, 2),
+        "equity": round(equity, 2),
+        "available": True,
+        "account_id": getattr(account, "account_id", None) or getattr(account, "id", None) or user.sub,
+        "isolated": bool(resolution.isolated),
+        "provider": type(broker).__name__,
+    }
+
+
 @router.get("/risk", response_model=None, summary="Risk metrics snapshot")
 async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
     """
@@ -3978,60 +4047,7 @@ async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
     """
 
     try:
-        broker = getattr(app_state, "broker", None)
-        if broker is None:
-            raise LookupError("no broker is connected")
-
-        # Use account info (always fast — in-memory for paper broker)
-        _acct_coro = broker.get_account_info()
-        account = await _acct_coro if asyncio.iscoroutine(_acct_coro) else _acct_coro
-        raw_balance = getattr(account, "balance", None)
-        if raw_balance is None:
-            raise LookupError("the broker account reports no balance")
-        balance = float(raw_balance)
-        raw_equity = getattr(account, "equity", None)
-        equity = balance if raw_equity is None else float(raw_equity)
-        margin_used = float(getattr(account, "margin_used", 0.0) or 0.0)
-        daily_pnl = float(getattr(account, "daily_pnl", 0.0) or 0.0)
-        open_risk_pct = (margin_used / equity * 100) if equity > 0 else 0.0
-
-        # Max drawdown from equity history (fast — list in memory)
-        max_dd = 0.0
-        try:
-            history = broker.get_equity_history() if hasattr(broker, "get_equity_history") else []
-            if len(history) >= 2:
-                values = [v for _, v in history]
-                peak = values[0]
-                for v in values:
-                    peak = max(peak, v)
-                    dd = (peak - v) / peak if peak > 0 else 0.0
-                    max_dd = max(max_dd, dd)
-        except Exception:  # nosec B110  # noqa: S110
-            pass
-
-        _pos_coro = broker.get_positions() if hasattr(broker, "get_positions") else []
-        positions = await _pos_coro if asyncio.iscoroutine(_pos_coro) else _pos_coro
-        open_count = len(positions)
-        kill_switch = False
-        try:
-            ks = _get_kill_switch()
-            kill_switch = bool(ks and ks.is_active())
-        except Exception:  # nosec B110  # noqa: S110
-            pass
-
-        return {
-            "daily_pnl": round(daily_pnl, 2),
-            "daily_pnl_pct": round((daily_pnl / balance * 100) if balance > 0 else 0.0, 4),
-            "max_drawdown": round(max_dd * 100, 3),
-            "open_positions": open_count,
-            "margin_used": round(margin_used, 2),
-            "open_risk_pct": round(open_risk_pct, 3),
-            "kill_switch": kill_switch,
-            "risk_score": min(100.0, round(max_dd * 100 * 2 + open_count * 5, 1)),
-            "balance": round(balance, 2),
-            "equity": round(equity, 2),
-            "available": True,
-        }
+        return await get_account_risk_snapshot(user)
     except Exception as exc:
         if isinstance(exc, LookupError):
             # An API-only deployment has no broker by design; this route is
