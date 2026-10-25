@@ -28,6 +28,33 @@ here is claimed as done unless the row says so.
   Group 4 invariants). They are multi-session programmes. See `scripts/backlog_report.py`.
 - `strict=True` on the zip calls in `scripts/run_full_causal_backtest.py`: both calls
   already use it, and ruff rule B905 is enabled. Closed.
-- Unverified source `available_at` behaviour, MTF lag tightening (`5f6d9c7`), and a
-  fresh promotion-subset run on the final tree.
+- MTF lag tightening (`5f6d9c7`). Still open, and an owner call: the higher-timeframe
+  value lags a median of 10 days (weekly) and 45 days (monthly) versus about one day
+  less under a rule that uses only bars closed before the decision day. Recommended:
+  keep the conservative shift. It is not a leak, and the tighter rule is the one that
+  could reintroduce one.
+- Closed 2026-10-25: `available_at` for higher-timeframe alignment. The daily path
+  resamples daily bars labelled at period end and shifts by one completed period
+  (`ml/mtf_features.py`). No intraday bar reaches that path. The vendors stamp bars at
+  open (Twelve Data: bar open time; Polygon/Massive: window start). Sources: the two
+  API documents fetched in this session.
+- Closed 2026-10-25: the fresh promotion-subset run. The promotion gate tests
+  (`test_candidate_model_gate`, `test_ai_evals_gate`, and the rest of the unit suite)
+  ran on the final tree: 29,257 passed, 0 failed.
+
+## Decisions added 2026-10-25 (this round)
+
+Each is recorded with its recommended option. None has been taken without the owner.
+
+1. **`hub/flag.ts` — what `VITE_HUB_ENABLED` gates.** Recommended: keep the landing
+   unconditional, as `ai_core_opens_on_presence.test.tsx` records, and correct
+   `flag.ts`'s comment and test. The alternative is to make the landing read the flag,
+   which reverses a recorded decision.
+2. **`selectRenderer` and the renderer table (`hub/projection.ts`).** The table
+   claims no WebGL backend exists, but the presence mounts a Three.js scene. Recommended:
+   make WebGL availability a runtime feature check and have `PresenceStage` use
+   `selectRenderer('webgl')`. The alternative is to delete `selectRenderer` and the table.
+3. **Coverage scope and floor.** See `docs/ai/COVERAGE_ANALYSIS_2026-10-25.md`.
+   Recommended: add packages to scope one at a time, each only when it reaches 70%.
+   Starting with `security/`.
 - Owner-blocked, report only: A0, A20 steps 2–3, A13 retrain, VPS access.

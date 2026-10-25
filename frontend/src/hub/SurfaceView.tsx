@@ -27,6 +27,7 @@ import {
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { VIRTUALIZE_ABOVE, VirtualList } from './VirtualList';
 import { surfacePalette } from './a11yContrast';
+import { representationFor, describeChoice } from './representation';
 import { useContrastMode } from './useContrastMode';
 import {
   affordanceVisibility,
@@ -236,13 +237,21 @@ export interface SurfaceViewProps {
 export const SurfaceView: React.FC<SurfaceViewProps> = ({
   surface, span, descriptor, layoutStrategy, focused, spokenAbout = false, onClose, onPin, onDrill,
 }) => {
-  const Renderer = RENDERERS[surface.kind];
   const Table = TABLES[surface.kind];
   const [asTable, setAsTable] = React.useState(false);
   // Resolved here rather than inside each renderer, so "there is nothing to
   // show" is decided in ONE place and cannot be answered differently by a
   // sparkline and a table looking at the same absent feed.
   const data = surfaceData({ kind: surface.kind, key: surface.key, data: surface.data });
+
+  // §21: a kind this deployment cannot draw is not a dead end when the data
+  // itself says what it is. representationFor decides from the shape alone, so
+  // it is instant and works with every vendor unreachable. Only a kind that has
+  // a renderer is ever drawn, and the substitution is said aloud below.
+  const drawable = (RENDERED_KINDS as readonly string[]).includes(surface.kind);
+  const drawnAs = drawable ? surface.kind : (!data.empty ? representationFor(data) : null);
+  const Renderer = drawnAs ? RENDERERS[drawnAs] : undefined;
+  const substituted = drawnAs !== null && drawnAs !== surface.kind;
 
   // The panel-schema gate (describePanel) inspects the request payload, but
   // store-resolved surfaces (gold-chart reads priceHistory at render time)
@@ -425,12 +434,19 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
         ) : asTable && Table ? (
           <Table data={data} />
         ) : (
-          <Renderer
-            surface={surface}
-            data={data}
-            affordance={markAffordance}
-            onDrill={onDrill ? (label) => onDrill(surface, label) : undefined}
-          />
+          <>
+            {substituted && (
+              <p style={{ margin: '0 0 8px', fontSize: 'var(--fs-micro)', color: C.quiet, lineHeight: 1.5 }}>
+                Drawn as a {drawnAs}, not a {surface.kind}: {describeChoice(data)}
+              </p>
+            )}
+            <Renderer
+              surface={surface}
+              data={data}
+              affordance={markAffordance}
+              onDrill={onDrill ? (label) => onDrill(surface, label) : undefined}
+            />
+          </>
         )}
       </div>
     </section>

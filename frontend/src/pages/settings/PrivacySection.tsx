@@ -4,6 +4,7 @@ import { api } from '../../hooks/useApi';
 import type { PrivacySettings } from './types';
 import { Card, SectionHeader, Field, Input, Toggle, Button, SaveBar } from './ui';
 import { extractApiError } from '../../lib/utils';
+import { useFetch } from '../../hooks/useFetch';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { FileLock2 } from 'lucide-react';
 
@@ -20,29 +21,24 @@ const DEFAULT: PrivacySettings = {
 
 const PrivacySection: React.FC = () => {
   const [form, setForm] = useState<PrivacySettings>(DEFAULT);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [exportLoading, setExportLoading] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setLoadFailed(false);
-    api.get<PrivacySettings>('/settings/privacy')
-      .then((r) => setForm({ ...DEFAULT, ...r.data }))
-      .catch((err: unknown) => {
-        console.warn('[Settings/Privacy] load:', err);
-        // These are consent and data-sharing choices. Rendering DEFAULT after a
-        // failed GET and then saving would silently rewrite what the user agreed
-        // to share.
-        setLoadFailed(true);
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
+  // The load goes through useFetch: the request is cancelled on unmount, a
+  // retry cancels the one in flight, and a hard deadline ends a hung request.
+  // The form is filled only from data that actually arrived, so a failed GET
+  // never shows defaults that a save would then write back over real choices.
+  const privacy = useFetch<PrivacySettings>((signal) =>
+    api.get<PrivacySettings>('/settings/privacy', { signal }).then((r) => r.data),
+  );
+  const loading = privacy.loading;
+  const loadFailed = privacy.error !== null;
+  const load = privacy.run;
+  useEffect(() => {
+    if (privacy.data) setForm({ ...DEFAULT, ...privacy.data });
+  }, [privacy.data]);
 
   const update = useCallback((patch: Partial<PrivacySettings>) =>
     setForm((prev) => ({ ...prev, ...patch })), []);

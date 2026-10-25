@@ -31,7 +31,7 @@ import { derivePresence, type PresenceAlert, type PresenceInputs } from '../../h
 import { ConversationTurn, type TranscriptLine } from '../../hub/conversation';
 import { Workspace, type Surface } from '../../hub/workspace';
 import { readIntent } from '../../hub/intent';
-import { readLayout, suggestLayout, type LayoutName } from '../../hub/layout';
+import { LAYOUTS, readLayout, suggestLayout, type LayoutName } from '../../hub/layout';
 import { SnapshotStore, capacityFor, readHistoryIntent } from '../../hub/history';
 import { spokenFocus } from '../../hub/reference';
 import { warRoomSurfaces } from '../../hub/warRoom';
@@ -48,6 +48,8 @@ import {
 import { useViewportWidth } from '../../hub/useViewportWidth';
 import { useStore, selectAiJobs, selectKillSwitch } from '../../store';
 import { useVoice } from '../../hooks/useVoice';
+import { useListeningGate } from '../../hub/useListeningGate';
+import { persistSession, recallSession } from '../../hub/workspaceStore';
 import { aiAssistantApi } from '../../hooks/useApi';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
@@ -168,6 +170,14 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     }
   }, [voice.speaking]);
 
+  // The microphone goes through the listening gate (hub/listening.ts). Its
+  // adapter reads the latest voice functions through a ref, so the gate never
+  // holds a stale closure; the gate itself closes the microphone when the tab
+  // hides or the window loses focus.
+  const micFns = useRef({ start: () => {}, stop: () => {} });
+  micFns.current = { start: () => voice.startListening(), stop: () => voice.stopListening() };
+  const gate = useListeningGate({ start: () => micFns.current.start(), stop: () => micFns.current.stop() });
+
   const turnRef = useRef<ConversationTurn | null>(null);
   if (turnRef.current === null) {
     turnRef.current = new ConversationTurn(
@@ -181,7 +191,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
           voice.cancelSpeak();
         },
       },
-      { start: () => voice.startListening(), stop: () => voice.stopListening() },
+      { start: () => gate.press(), stop: () => gate.release() },
       { muted },
     );
   }
@@ -412,11 +422,59 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     const next = [...workspace.surfaces];
     setSurfaces(next);
     setFocusedId(workspace.focused);
+    // The arrangement survives a reload (hub/workspaceStore.ts). Plain data
+    // only: the content is re-resolved from each surface's key on return.
+    persistSession({
+      surfaces: next.map((s) => ({ id: s.id, kind: s.kind, intent: s.meaning, priority: s.priority, span: s.span, key: s.key })),
+      focus: workspace.focused,
+      layout: namedLayout ?? 'auto',
+    });
     // A breadcrumb pointing at a surface that was closed navigates nowhere,
     // which is worse than no breadcrumb.
     layers.prune(new Set(next.map((s) => s.id)));
     setTrail([...layers.trail]);
-  }, [workspace, layers]);
+  }, [workspace, layers, namedLayout]);
+
+  // Restore once, on the first render. A refusal or a dropped surface is said
+  // in the conversation, not left out: an arrangement that comes back one panel
+  // short without a word looks like the operator's work was lost.
+  const restoredOnce = useRef(false);
+  useEffect(() => {
+    if (restoredOnce.current) return;
+    restoredOnce.current = true;
+    const recalled = recallSession();
+    if (recalled === null) return;
+    let note = '';
+    if (!recalled.ok || !recalled.session) {
+      note = `I could not restore the saved workspace: ${recalled.reason}.`;
+    } else {
+      const idMap = new Map<string, string>();
+      const dropped = [...recalled.dropped];
+      for (const stored of recalled.session.surfaces) {
+        try {
+          idMap.set(stored.id, workspace.open({ kind: stored.kind, intent: stored.intent, priority: stored.priority, key: stored.key }));
+        } catch {
+          dropped.push({ id: stored.id, reason: 'it could not be reopened' });
+        }
+      }
+      const focusId = recalled.session.focus ? idMap.get(recalled.session.focus) : undefined;
+      if (focusId) workspace.focus(focusId);
+      // Only a layout this build still knows is restored. An unknown name is
+      // left out rather than applied as a guess.
+      const savedLayout = recalled.session.layout;
+      if (savedLayout !== 'auto' && (LAYOUTS as readonly string[]).includes(savedLayout)) {
+        setNamedLayout(savedLayout as LayoutName);
+      }
+      syncWorkspace();
+      if (dropped.length > 0) {
+        note = `I restored ${idMap.size} of ${recalled.session.surfaces.length} saved surfaces. Not restored: ${dropped.map((d) => `${d.id} (${d.reason})`).join('; ')}.`;
+      }
+    }
+    if (note) {
+      turn.say(note);
+      setTranscript([...turn.transcript]);
+    }
+  }, [workspace, syncWorkspace, turn]);
 
   /**
    * What happens when someone asks for something.

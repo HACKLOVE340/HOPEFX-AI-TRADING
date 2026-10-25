@@ -4,6 +4,19 @@ import { aiCoreApi } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import { readPresentationForm, writePresentationForm, type PresentationForm, PRESENTATION_FORM_LABEL } from '../../hub/presentationForm';
 import type { DefensiveIntelligenceData } from './DefensiveIntelligencePanel';
+import { gateFor, runsAtOnce } from '../../hub/actionPolicy';
+
+// Each action's tier (hub/actionPolicy.ts, the server's own tiers). Reading runs
+// at once; anything that changes state asks first; a submitted job needs quorum.
+// The UI only shows that; the server still enforces role, 2FA and quorum.
+const TIER_FOR: Record<string, string> = {
+  explain: 'view',
+  task: 'propose',
+  tool: 'view',
+  decision: 'approve',
+  job: 'execute',
+  'cancel-job': 'approve',
+};
 
 const button: React.CSSProperties = { minHeight: 40, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--raised)', color: 'var(--text-strong)', padding: '0 12px', fontWeight: 800 };
 const primary: React.CSSProperties = { ...button, borderColor: 'var(--accent)', background: 'var(--accent-soft)' };
@@ -30,6 +43,7 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
   const [approvalRef, setApprovalRef] = useState('');
   const [presence, setPresence] = useState<PresenceCapabilities | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ name: string; reason: string; action: () => Promise<void> } | null>(null);
   const [error, setError] = useState('');
   const [speak, setSpeak] = useState(false);
   const [haptics, setHaptics] = useState(false);
@@ -56,9 +70,29 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(new SpeechSynthesisUtterance(text.slice(0, 1200)));
   };
-  const run = async (name: string, action: () => Promise<void>) => { setBusy(name); setError(''); try { await action(); pulse(); } catch (cause) { setError(errorText(cause)); } finally { setBusy(null); } };
+  const execute = async (name: string, action: () => Promise<void>) => { setBusy(name); setError(''); try { await action(); pulse(); } catch (cause) { setError(errorText(cause)); } finally { setBusy(null); } };
+  const run = async (name: string, action: () => Promise<void>) => {
+    const tier = TIER_FOR[name] ?? 'unclassified';
+    const gate = gateFor(tier);
+    if (gate.kind === 'denied') { setError(gate.reason); return; }
+    if (!runsAtOnce(tier)) {
+      const reason = gate.kind === 'confirm' || gate.kind === 'quorum' ? gate.reason : '';
+      setPending({ name, reason: `${reason} The server checks this again on every call.`, action });
+      return;
+    }
+    await execute(name, action);
+  };
+  const confirmPending = () => { const next = pending; setPending(null); if (next) void execute(next.name, next.action); };
 
   return <div style={{ display: 'grid', gap: 10 }}>
+    {pending && <div role="alertdialog" aria-label="Confirm action" style={card}>
+      <div style={label}>Confirm before this runs</div>
+      <p style={{ margin: '7px 0 10px', color: 'var(--text-strong)', lineHeight: 1.5 }}>{pending.reason}</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <button type="button" style={primary} onClick={confirmPending}>Do it</button>
+        <button type="button" style={button} onClick={() => setPending(null)}>Cancel</button>
+      </div>
+    </div>}
     <div style={card}>
       <div style={label}>Governed actions · bounded writes</div>
       <p style={{ margin: '7px 0 12px', color: 'var(--text-dim)', lineHeight: 1.5 }}>These controls can explain evidence, create a local review task, record a human decision, or invoke a fixed read-only ToolBus action. They cannot trade, scan, or execute against external targets.</p>

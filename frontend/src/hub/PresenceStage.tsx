@@ -51,6 +51,7 @@ import { singleProjection, type Projection, type Representation } from './projec
 import { SurfaceView } from './SurfaceView';
 import { useViewportWidth } from './useViewportWidth';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { motionFor } from './a11yMotion';
 import { describePanel } from './panelSchema';
 import { geometryFor } from './layoutStrategy';
 import { CognitiveStream } from './cognitiveStream';
@@ -624,6 +625,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * disagree.
    */
   const budget = useFrameBudget({ reducedMotion });
+  // §27: the operator's preference and the measured fidelity are decided in one
+  // place, the lower of the two. Before this, the stage read fidelity alone and
+  // an operator who prefers reduced motion still got motion in the children.
+  const motion = motionFor({ prefersReduced: reducedMotion, fidelity: budget.fidelity });
 
   // The collapsed stack is a horizontal toolbar: one tab stop, arrows within.
   // Declaring the axis matters here — the plane scrolls vertically behind it,
@@ -691,7 +696,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       // moving, which is what "pause or reduce animation under load"
       // asks for. `nextFidelity` has already folded the reduced-motion
       // preference in, so it is not re-applied here.
-      reducedMotion={budget.fidelity !== 'full'}
+      reducedMotion={motion.level !== 'full'}
       size={Math.round((hasSurfaces ? 220 : 300) * scale)}
       representation={representation}
       utterance={utterance}
@@ -887,7 +892,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         {threeDReady && !referenceArtwork && (
           <div style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none' }}>
             <Suspense fallback={null}>
-              <AIHubThreeScene mode="world" reducedMotion={budget.fidelity !== 'full'} />
+              <AIHubThreeScene mode="world" reducedMotion={motion.level !== 'full'} />
             </Suspense>
           </div>
         )}
@@ -932,7 +937,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             <Suspense fallback={presenceCore}>
               <LivePresence3D
                 presence={presence}
-                reducedMotion={budget.fidelity !== 'full'}
+                reducedMotion={motion.level !== 'full'}
                 gaze={cardGaze}
                 size={Math.round((hasSurfaces ? 220 : 300) * scale)}
                 onActivate={() => inputRef.current?.focus()}

@@ -1805,6 +1805,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/COVERAGE_ANALYSIS_2026-10-25.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/ai/CAPABILITY_CALLER_INSPECTION.md"
 tier = "T2"
 subject = "capability_caller_inspection"

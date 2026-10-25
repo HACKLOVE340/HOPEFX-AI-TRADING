@@ -1,0 +1,91 @@
+# Coverage analysis, 2026-10-25
+
+**Question asked:** why is production test coverage low?
+
+**Short answer.** The 70% gate is not measuring low coverage. It measures 21
+packages, about 40% of the application's statements, and within those packages
+coverage is high. The gap that matters is outside the gate: `api/`, `data_layer/`,
+`security/`, `cache/` and the root modules, where a sizeable share of code is never
+run by the unit suite. Nothing in the gate reports that gap today, so it looked
+like good coverage.
+
+## What was measured
+
+Command: `pytest tests/unit -m "not slow and not e2e" --cov --cov-config=/tmp/cov_wide.rc`,
+where `cov_wide.rc` is `.coveragerc` with `[run] source = .` and the same `omit`.
+Result: **29,257 passed, 73 skipped, 1 xfailed, 0 failed**, in 2,370 s.
+
+| Figure | Scope | Value | How obtained |
+|---|---|---|---|
+| Whole application | 974 files, 170,450 statements | **68.34%** (lines + branches) | measured, wide run |
+| The CI gate's scope | 424 files | **79.83%** | reconstructed from the wide run's per-file data using the 21-package list and `omit` in `.coveragerc` |
+| Share of statements the gate covers | | about 40% | `scripts/coverage_scope_report.py` |
+
+Caveats. The wide run used `tests/unit` only. CI runs `tests/` with the same marker
+filter, so CI's own number will be somewhat higher. The 79.83% is reconstructed,
+not re-measured by the real gate, because a second full run was not needed to
+answer the question. The CI gate is `--cov-fail-under=70`; it is still unchanged and
+still passes.
+
+## Where the gap is (wide scope, unit suite)
+
+| Package | Statements | Missing | Covered |
+|---|---|---|---|
+| `api/` | 29,615 | 13,998 | 52.7% |
+| `data_layer/` | 8,035 | 4,370 | 45.6% |
+| root modules | 7,388 | 4,072 | 44.9% |
+| `security/` | 5,576 | 2,823 | 49.4% |
+| `charting/` | 1,446 | 1,008 | 30.3% |
+| `cache/` | 1,708 | 952 | 44.3% |
+| `payments/` | 1,872 | 871 | 53.5% |
+| `notifications/` | 1,804 | 825 | 54.3% |
+| `nocode/` | 1,000 | 610 | 39.0% |
+| `utils/` | 1,415 | 603 | 57.4% |
+| `risk/` (measured 94.0%), `ai/` 90.6%, `execution/` 88.1%, `brokers/` 87.8%, `ml/` 87.5% | | | 87–94% |
+
+Forty files have no coverage at all (4,823 statements). The largest are
+`cache/redis_manager.py` (398), `comprehensive_test_framework.py` (385),
+`charting/nuclear_ai_chart_engine.py` (353), `analysis/patterns/pattern_detector.py`
+(344), `nocode/ml_nodes.py` (282), `nocode/state_machine.py` (259), `forward_test.py`
+(237), `security/vault.py` (227), `charting/websocket_server.py` (191) and
+`social/advanced_copy_trading.py` (187).
+
+The security-relevant ones are `security/vault.py` and `cache/redis_manager.py`.
+`security/vault.py` now has a test file (`tests/unit/test_hsm_vault_software.py`,
+7 tests, 49% of the file: the software path, not the hardware or cloud paths). It is
+covered by a `GATE_EVIDENCE` entry, `vault_rejects_tampered_ciphertext`, verified by
+injection on a copied tree.
+
+## What was done in this change
+
+- Added `tests/unit/test_hsm_vault_software.py` (7 tests, all passing).
+- Added the `vault_rejects_tampered_ciphertext` gate entry.
+- **Did not** change `.coveragerc`, the 70% floor, or the scope. The repository's own
+  comment in `.coveragerc` says: if coverage drops, test the package that dropped,
+  do not remove packages from the list or lower the floor. Widening the scope now
+  would put the figure at 68.34%, below the floor, which is the trade the comment
+  rules out.
+
+## Owner decision
+
+**Should the gate measure the whole application, and at what floor?**
+
+1. **Recommended.** Keep the 70% gate on the current scope, and add `api/`,
+   `data_layer/` and `security/` to `[run] source` one package at a time, each
+   added only when its own measured coverage is at least 70%. Start with `security/`:
+   the vault tests move it. This leaves the number honest at every step, and nothing
+   is lowered.
+2. Widen the scope now and set the floor at the measured value, 68%, then ratchet it
+   up on each merge. Simpler to explain, but it lowers the floor the repository has
+   committed to, which its own comment forbids. It needs an owner override.
+3. Keep the scope and report only. Least work, but the gap stays invisible to the
+   gate.
+
+## How to reproduce
+
+```
+cp .coveragerc /tmp/cov_wide.rc  # then set [run] source = .
+pytest tests/unit -m "not slow and not e2e" --cov --cov-config=/tmp/cov_wide.rc \
+  --cov-report=json:/tmp/cov.json --cov-fail-under=0 -q
+python scripts/coverage_scope_report.py
+```

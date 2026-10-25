@@ -12,6 +12,7 @@
  *   - voice alerts (read-out)  — all users
  *   - voice trading commands   — superadmin only (gated by the caller)
  */
+import { readVoicePreferences } from '../hub/voicePrefs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from './useApi';
 import { publishSpeech } from '../hub/speechBus';
@@ -474,6 +475,16 @@ export function useVoice(lang = 'en-US'): UseVoice {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(t);
       u.lang = lang;
+      // The operator's bounded speech settings (hub/voicePrefs.ts). Defaults are
+      // 1.0 and 1.0, so an operator who has not chosen anything hears what they
+      // always heard. A named voice is used only when this browser has it.
+      const prefs = readVoicePreferences();
+      u.rate = prefs.rate;
+      u.pitch = prefs.pitch;
+      if (prefs.voice) {
+        const match = window.speechSynthesis.getVoices().find((v) => v.name === prefs.voice || v.lang === prefs.voice);
+        if (match) u.voice = match;
+      }
       // A real measurement from the engine, not a timer. Not every browser
       // emits it (Firefox historically did not), and where it does not,
       // progress stays null and the caller falls back to a whole-utterance

@@ -19,6 +19,7 @@ import { openAuthenticatedWebSocket } from '../lib/ws';
 import { ActionBanner } from '../components/ActionBanner';
 import { useVoice } from '../hooks/useVoice';
 import { useVoiceAlerts } from '../lib/voicePrefs';
+import { useOptimistic } from '../hooks/useOptimistic';
 import type { LucideIcon } from 'lucide-react';
 
 interface Notification {
@@ -48,6 +49,10 @@ const PAGE_SIZE = 20;
 const NotificationsPage: React.FC = () => {
   const navigate = useNavigate();
   const [items, setItems]         = useState<Notification[]>([]);
+  // The list shown. Changes apply at once and roll back if the server refuses,
+  // so a failed mark-read or delete no longer looks like it worked. `items`
+  // stays the server's list and is the baseline the rollback returns to.
+  const [shown, optimistic] = useOptimistic(items);
   const [loading, setLoading]     = useState(true);
   const [page, setPage]           = useState(1);
   const [hasMore, setHasMore]     = useState(false);
@@ -104,38 +109,44 @@ const NotificationsPage: React.FC = () => {
   }, [token]);
 
   const markRead = async (id: string) => {
+    optimistic.update(n => n.id === id ? { ...n, read: true } : n);
     try {
       await notificationsApi.markRead(id);
       setItems(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
       setErr('');
     } catch (e) {
+      optimistic.rollback();
       setErr(extractApiError(e, 'Could not mark that notification as read'));
     }
   };
 
   const markAllRead = async () => {
     setMarkingAll(true);
+    optimistic.update(n => ({ ...n, read: true }));
     try {
       await notificationsApi.markAllRead();
       setItems(prev => prev.map(n => ({ ...n, read: true })));
       setErr('');
     } catch (e) {
+      optimistic.rollback();
       setErr(extractApiError(e, 'Could not mark all notifications as read'));
     }
     finally { setMarkingAll(false); }
   };
 
   const deleteNotif = async (id: string) => {
+    optimistic.remove(n => n.id !== id);
     try {
       await notificationsApi.delete(id);
       setItems(prev => prev.filter(n => n.id !== id));
       setErr('');
     } catch (e) {
+      optimistic.rollback();
       setErr(extractApiError(e, 'Could not delete that notification'));
     }
   };
 
-  const unreadCount = items.filter(n => !n.read).length;
+  const unreadCount = shown.filter(n => !n.read).length;
 
   return (
     <PageShell
@@ -206,14 +217,14 @@ const NotificationsPage: React.FC = () => {
       {loading && page === 1 && (
         <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 48 }}>Loading…</div>
       )}
-      {!loading && items.length === 0 && !err && (
+      {!loading && shown.length === 0 && !err && (
         <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 64 }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}><Bell size="1em" aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-muted)' }}>No notifications</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 4 }}>You're all caught up!</div>
         </div>
       )}
-      {items.map(n => (
+      {shown.map(n => (
         <div
           key={n.id}
           onClick={() => { if (!n.read) markRead(n.id); }}

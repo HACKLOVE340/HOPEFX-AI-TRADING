@@ -980,3 +980,24 @@ kind = "runtime_guard"
 runs = "api/admin_improve.py:improve_set_halt; api/admin_improve.py:improve_run_once"
 evidence = "tests/unit/test_admin_improve_route.py::test_halt_without_redis_is_refused_and_not_audited; tests/unit/test_admin_improve_route.py::test_halt_then_resume_writes_and_audits"
 injected = "Made the no-Redis check in improve_set_halt fail open (if False) and removed the halt/resume audit call. test_halt_without_redis_is_refused_and_not_audited and test_halt_then_resume_writes_and_audits fail on the copied tree, so the operator halt could report success without writing the switch, or change the switch without a record. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "listening_gate_closes_the_microphone"
+kind = "runtime_guard"
+runs = "frontend/src/hub/useListeningGate.ts:useListeningGate; frontend/src/hub/listening.ts:Listening"
+evidence = "frontend/src/test/hub_listening_gate.test.tsx::closes the microphone when the tab is hidden; frontend/src/test/hub_listening_gate.test.tsx::closes the microphone when the window loses focus"
+injected = "Removed the visibilitychange listener in useListeningGate. The hidden-tab test fails on the copied tree, so a microphone opened by the conversation would keep recording after the operator switches tabs. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "governed_action_asks_before_state_change"
+kind = "runtime_guard"
+runs = "frontend/src/components/ai/GovernedActionPanel.tsx:GovernedActionPanel; frontend/src/hub/actionPolicy.ts:gateFor"
+evidence = "frontend/src/test/governed_action_panel.test.tsx::runs a read-only action at once, and asks before one that changes state"
+injected = "Classified the propose tier as view in GovernedActionPanel's TIER_FOR, so creating a review task ran without a confirmation. The test fails on the copied tree because createReviewTask is called before Do it. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "vault_rejects_tampered_ciphertext"
+kind = "runtime_guard"
+runs = "security/vault.py:HSMVault.decrypt"
+evidence = "tests/unit/test_hsm_vault_software.py::test_tampered_ciphertext_is_rejected_not_returned; tests/unit/test_hsm_vault_software.py::test_a_different_password_does_not_decrypt"
+injected = "Wrapped the Fernet decrypt in HSMVault.decrypt so that an authentication failure returns the raw ciphertext instead of raising. test_tampered_ciphertext_is_rejected_not_returned fails on the copied tree, so a modified stored credential would be returned as if it were genuine. Verified on a copied tree on 2026-10-25."
