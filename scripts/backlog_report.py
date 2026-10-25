@@ -54,6 +54,27 @@ class Section:
     note: str = ""
 
 
+_MISSING_MODULE = re.compile(r"No module named '([^'.]+)")
+
+
+def _split_discrepancies(discrepancies) -> tuple[list, list]:
+    """Separate unmeasured imports from real findings.
+
+    A ``ModuleNotFoundError`` for a package that is not a directory of this repository
+    means the environment lacks a dependency: unmeasured, not a finding. Anything
+    else, including a missing repository module, stays a finding.
+    """
+    root = Path(__file__).resolve().parents[1]
+    unmeasured, findings = [], []
+    for d in discrepancies:
+        match = _MISSING_MODULE.search(d.detail) if "ModuleNotFoundError" in d.detail else None
+        if match and not (root / match.group(1)).exists() and not (root / f"{match.group(1)}.py").exists():
+            unmeasured.append(d)
+        else:
+            findings.append(d)
+    return unmeasured, findings
+
+
 def _capabilities() -> Section:
     s = Section("1. Specification capabilities not yet live  [MEASURED]")
     try:
@@ -64,10 +85,18 @@ def _capabilities() -> Section:
 
     c = coverage()
     report = verify()
+    unmeasured, findings = _split_discrepancies(report.discrepancies)
     s.lines.append(
         f"{c['total']} rows · {c['live']} live · {c['staged']} staged · {c['planned']} planned "
-        f"· {report.resolved}/{report.checked} evidence resolves · {len(report.discrepancies)} discrepancies"
+        f"· {report.resolved}/{report.checked} evidence resolves · {len(findings)} discrepancies"
     )
+    if unmeasured:
+        # AGENTS.md rule 2: unmeasured is absent, never zero. A missing third-party
+        # package in this environment is not a capability defect, so it is not counted as one.
+        s.lines.append(
+            f"  {len(unmeasured)} unmeasured here: their module needs a third-party package "
+            f"this environment does not install (run in the CI environment to measure them)"
+        )
     for cap in REGISTRY:
         if cap.state != "live":
             s.lines.append(f"  §{cap.section:<4} {cap.state:<8} {cap.id:<38} {cap.title}")

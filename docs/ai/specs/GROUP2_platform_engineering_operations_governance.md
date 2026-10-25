@@ -2067,7 +2067,7 @@ of the whole specification.
 | 11 | Incident declaration, timeline, postmortem | 15 | Medium | Triggers Group 1 §50 |
 | 12 | Capacity forecasting and load-shed policy | 7, 34 | Medium | Redis is currently unbounded on a bounded host |
 | 13 | Latency budgets per stage | 17 | Medium | Measurement exists; enforcement does not |
-| 14 | Nightly `slow`/`e2e` run | 5, 19 | Medium | Process isolation is specified and unexercised |
+| 14 | Nightly `slow`/`e2e` run — `slow` tier now nightly (`slow-tests.yml`, ADR 0014); `e2e` not yet run in CI (needs live broker and network) | 5, 19 | Medium | Process isolation is specified and unexercised |
 | 15 | Routing decisions record the reason they chose a path | 30 | Medium | A router that cannot say why cannot be debugged when it chooses badly |
 | 16 | SBOM and dependency provenance — SBOM generated and strict-checked in CI (`scripts/generate_sbom.py`); dependency-provenance check and transitive-addition policy still open | 12 | Medium | Turns advisory response from search into query |
 | 17 | Administrator console, starting with refusals | 26 | Medium | Governance evidence is invisible today |
