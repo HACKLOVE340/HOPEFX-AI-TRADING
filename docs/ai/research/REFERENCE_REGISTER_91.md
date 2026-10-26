@@ -138,13 +138,13 @@ Read from each repository's own licence file through the GitHub contents API. Gi
 | R-76 | Remotion | LICENSE.md | Remotion licence: free for individuals and small companies; a company licence for larger for-profit organisations | patterns only unless a company licence is bought |
 | R-77 | FFmpeg | LICENSE.md | LGPL-2.1 or later, with GPL parts | patterns only; no code copy |
 | R-79 | Audacity | LICENSE.txt | GNU GPL v3 | patterns only; no code copy |
-| R-29 | Convai | none (404) | index URL returns 404. The current SDK is npm @convai/web-sdk 2.0.1, which the registry lists as Apache-2.0. The legacy Conv-AI/Convai-Web-SDK-Old reports no licence. | blocked at the indexed URL; candidate replacement is the npm package, to be verified by hash before any use |
+| R-29 | Convai | npm @convai/web-sdk 2.0.1 tarball | Index URL Conv-AI/Convai-Web-SDK returns 404. The npm package @convai/web-sdk 2.0.1 was fetched on 2026-10-26: its sha512 matches the registry integrity value, and the LICENSE inside the tarball is Apache License 2.0. Its one runtime dependency is livekit-client. Its source repository convai/web-sdk returns 404 from this sandbox, so the package was not checked against source. | candidate only, not adopted. Reuse needs the Apache-2.0 notice. Before any use, pin the version and integrity, and check the artifact against the source repository once it is reachable |
 
 ## Findings that need action
 
 * **Local records:** 0 of 91 exist in the checkout. Every row's rights, caveats, and pinned acceptance criteria are therefore unverified.
 * **Blocked:** R-29 (Convai: https://github.com/Conv-AI/Convai-Web-SDK returns 404). The index URL must be corrected or the reference marked unavailable.
-* **Rights read (2026-10-26):** 13 licence files were read from the repository itself, for references GitHub reports as `NOASSERTION`. 3 have no licence file at all, so there is no grant of reuse. The table below gives each reading and its rights action. This is a reading of the text, not legal advice.
+* **Rights read (2026-10-26):** 14 licence files were read from the repository itself, for references GitHub reports as `NOASSERTION`. 3 have no licence file at all, so there is no grant of reuse. The table below gives each reading and its rights action. This is a reading of the text, not legal advice.
 * **Copyleft:** GPL/LGPL references (Freqtrade, NautilusTrader, Piper GPL) are patterns-only under the repository rule.
 * **Pins:** most rows in the index give no commit. Pin one before any implementation claim, and do not follow a moving branch.
 * **Earlier claims the measurement does not support:** R-01, R-04, R-05, R-06, R-16, R-18, R-19, R-20, R-21 were claimed as `Partial` but measure as `reference-only`. Those claims have no measured evidence here.

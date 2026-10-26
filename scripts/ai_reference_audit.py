@@ -837,9 +837,9 @@ LICENCE_READ: dict[str, tuple[str, str, str]] = {
     "R-77": ("LICENSE.md", "LGPL-2.1 or later, with GPL parts", "patterns only; no code copy"),
     "R-79": ("LICENSE.txt", "GNU GPL v3", "patterns only; no code copy"),
     "R-29": (
-        "none (404)",
-        "index URL returns 404. The current SDK is npm @convai/web-sdk 2.0.1, which the registry lists as Apache-2.0. The legacy Conv-AI/Convai-Web-SDK-Old reports no licence.",
-        "blocked at the indexed URL; candidate replacement is the npm package, to be verified by hash before any use",
+        "npm @convai/web-sdk 2.0.1 tarball",
+        "Index URL Conv-AI/Convai-Web-SDK returns 404. The npm package @convai/web-sdk 2.0.1 was fetched on 2026-10-26: its sha512 matches the registry integrity value, and the LICENSE inside the tarball is Apache License 2.0. Its one runtime dependency is livekit-client. Its source repository convai/web-sdk returns 404 from this sandbox, so the package was not checked against source.",
+        "candidate only, not adopted. Reuse needs the Apache-2.0 notice. Before any use, pin the version and integrity, and check the artifact against the source repository once it is reachable",
     ),
 }
 
