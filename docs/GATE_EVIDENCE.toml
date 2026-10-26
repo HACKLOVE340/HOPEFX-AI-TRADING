@@ -1120,3 +1120,10 @@ kind = "runtime_guard"
 runs = "execution/execution.py:_check_latency_opt_gate"
 evidence = "tests/unit/test_latency_opt_gate_refusals.py::test_the_flag_off_refuses_even_when_every_count_is_met; tests/unit/test_latency_opt_gate_refusals.py::test_fewer_than_500_paper_fills_refuses; tests/unit/test_latency_opt_gate_refusals.py::test_fewer_than_the_live_minimum_refuses; tests/unit/test_latency_opt_gate_refusals.py::test_an_unreadable_paper_gate_refuses_rather_than_falling_through"
 injected = "On a copied tree, four mutants against the execution test set plus the new file: unlock flag ignored (1 failed, 4 passed); paper threshold 500 removed (1 failed); live threshold removed (1 failed); an unreadable paper gate falls through to the live check (1 failed). Before these tests, the first, second and fourth mutants passed all 188 execution tests. The flag test meets every other condition, so only the flag can refuse it. Module line coverage is 82% and unchanged; the gate lines were already executed, only their mutants were not."
+
+[[gate]]
+id = "pre_trade_gate_refusals"
+kind = "runtime_guard"
+runs = "risk/pre_trade_gate.py:PreTradeGate._check_kill_switch; PreTradeGate._check_daily_loss; PreTradeGate._check_drawdown; PreTradeGate._check_open_positions; GateOrder.__post_init__"
+evidence = "tests/unit/test_pre_trade_gate.py::TestKillSwitch::test_kill_switch_blocks; tests/unit/test_pre_trade_gate.py::TestDailyLossLimit::test_daily_loss_exceeded_blocks; tests/unit/test_pre_trade_gate.py::TestMaxDrawdown::test_drawdown_exceeded_blocks; tests/unit/test_pre_trade_gate.py::TestMaxOpenPositions::test_max_positions_blocks; tests/unit/test_pre_trade_gate.py::TestGateOrderValidation::test_zero_quantity_raises"
+injected = "On a copied tree, five mutants against the 18 pre-trade gate test files (about 480 tests): kill switch ignored (7 failed); daily loss limit ignored (2 failed); drawdown limit ignored (2 failed); open-position cap ignored (3 failed); zero quantity accepted (2 failed). Each mutant is caught. Line and branch coverage of the module is 96%; tier-1 floor 94 -> 95."

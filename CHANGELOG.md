@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `risk/pre_trade_gate.py`: five refusals (kill switch, daily loss, drawdown, open-position cap, zero quantity) are recorded with injection evidence. Coverage 96%; floor 94 -> 95.
 - Tier-1 `execution/execution.py`: the C++ shim latency gate is pinned. The flag, the 500-fill paper
   threshold, the live-fill minimum and an unreadable paper gate each refuse; before, removing any of
   the first, second or fourth left the 188 execution tests green.

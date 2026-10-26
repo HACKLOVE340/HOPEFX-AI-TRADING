@@ -6,7 +6,7 @@
     "risk/manager.py": 87,
     "risk/gatekeeper.py": 85,
     "risk/circuit_breakers.py": 91,
-    "risk/pre_trade_gate.py": 94,
+    "risk/pre_trade_gate.py": 95,
     "risk/position_sizing.py": 99,
     "execution/execution.py": 81,
     "execution/engine.py": 80,
