@@ -1092,3 +1092,10 @@ kind = "runtime_guard"
 runs = "utils/fault_guard.py:_ProtectContext.__aenter__; utils/fault_guard.py:_ProtectContext.__aexit__; utils/fault_guard.py:FaultGuard.heartbeat"
 evidence = "tests/unit/test_fault_guard.py::test_the_circuit_trips_after_the_threshold_and_publishes; tests/unit/test_fault_guard.py::test_an_open_circuit_rejects_calls_until_recovery; tests/unit/test_fault_guard.py::test_an_unregistered_module_failure_is_not_suppressed"
 injected = "On a copied tree, three mutants, each run against tests/unit/test_fault_guard.py: the circuit never trips (CLOSED to OPEN condition replaced by False): 1 failed, 5 passed; the open circuit never refuses (recovery check replaced by True): 1 failed, 7 passed; exceptions are suppressed (return True in __aexit__): 1 failed, 4 passed. The clean tree passes all 19. Tier-1 line coverage is 100%, measured 2026-10-26."
+
+[[gate]]
+id = "sharpe_circuit_breaker_trip_and_reset"
+kind = "runtime_guard"
+runs = "ml/sharpe_circuit_breaker.py:SharpeCircuitBreaker._evaluate_one; ml/sharpe_circuit_breaker.py:SharpeCircuitBreaker.is_open; ml/sharpe_circuit_breaker.py:CircuitState.rolling_sharpe"
+evidence = "tests/unit/test_sharpe_circuit_breaker.py::TestEvaluateOne::test_evaluate_one_trips_after_consecutive_windows; tests/unit/test_sharpe_circuit_breaker.py::TestEvaluateOne::test_evaluate_one_bad_sharpe_increments_counter; tests/unit/test_sharpe_circuit_breaker.py::TestSharpeCircuitBreakerAPI::test_auto_reset_after_elapsed_time; tests/unit/test_sharpe_circuit_breaker.py::TestRollingSharpeBranches::test_normal_sharpe_calculation"
+injected = "On a copied tree, four mutants, each run against tests/unit/test_sharpe_circuit_breaker.py: no window is ever bad (threshold replaced by -1e9): 1 failed, 23 passed; the circuit trips only after 1000 bad windows: 1 failed, 24 passed; the circuit never auto-resets (reset condition replaced by False): 1 failed, 13 passed; the Sharpe sign is flipped: 1 failed, 7 passed. The clean tree passes. Tier-1 line coverage for this module is 83% against a floor of 82; it is not yet 100%."
