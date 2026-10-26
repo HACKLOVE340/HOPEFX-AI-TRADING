@@ -36,6 +36,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   would refuse genuine pre-2005 gold prices.
 
 ### Fixed
+- `risk/position_sizing.py`: a measured zero was replaced by the default. `atr or Decimal(1)`,
+  `win_rate or 0.5`, `payoff_ratio or 1.0` and `stop_distance or ...` treated 0 as missing, so a
+  zero ATR was sized as 1, a 0% win rate as 50%, and a zero stop as 1% of price. Only a missing
+  argument takes the default now. The illiquid-ATR refusal is pinned by tests; it had none.
 - 34 fire-and-forget background tasks in 25 modules are now held by a module-level
   `_HELD_TASKS` set and discarded on completion. asyncio keeps only weak references,
   so an unreferenced task could be garbage-collected while it ran. The other 13 sites in
