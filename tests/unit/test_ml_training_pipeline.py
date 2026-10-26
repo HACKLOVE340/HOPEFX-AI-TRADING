@@ -73,12 +73,17 @@ def test_fetch_gold_ohlcv_uses_cache(tmp_path):
     while anchor.weekday() >= 5:  # 5=Sat, 6=Sun
         anchor -= pd.Timedelta(days=1)
     dates = pd.date_range(end=anchor, periods=n, freq="B")
+    # Valid OHLC bars: independent uniform draws for all four prices produce
+    # inverted bars, which training now refuses (bar-integrity gate).
+    opens = np.random.uniform(1800, 2000, n)
+    closes = np.random.uniform(1800, 2000, n)
+    span = np.random.uniform(0.0, 10.0, n)
     df = pd.DataFrame(
         {
-            "open": np.random.uniform(1800, 2000, n),
-            "high": np.random.uniform(1800, 2000, n),
-            "low": np.random.uniform(1800, 2000, n),
-            "close": np.random.uniform(1800, 2000, n),
+            "open": opens,
+            "high": np.maximum(opens, closes) + span,
+            "low": np.minimum(opens, closes) - span,
+            "close": closes,
             "volume": np.random.randint(1000, 5000, n),
         },
         index=dates,

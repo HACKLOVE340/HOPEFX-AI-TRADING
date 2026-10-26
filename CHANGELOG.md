@@ -7,6 +7,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] — 2026-10-07
 
+### Changed
+- Training input now refuses bad bars by default (`drop_bad_rows=False`). The
+  training loaders (`ml/train_advanced.py`, `ml/train_with_macro.py`) reject NaN
+  OHLC, inverted bars, OHLC-consistency violations, non-positive prices,
+  out-of-order and future timestamps with `CorruptTrainingDataError`, rather
+  than dropping rows. `DataValidator.validate_pipeline_input` now defaults to
+  refusing. Backtest loaders and the price engine still pass `drop_bad_rows=True`
+  explicitly.
+- Operators running `--years 25` or `--years 50` against `data/XAUUSD_40Y.csv`
+  now get a refusal: 441 bars in 2001-2011 are structurally impossible. The
+  documented clean window is `CLEAN_SINCE` (2020-01-01); `--years 7` is the
+  nearest window that loads (from 2019-10-29).
+- The absolute XAUUSD price band is not applied to training input, because it
+  would refuse genuine pre-2005 gold prices.
+
 ### Corrected
 - README and roadmap no longer present historical accuracy, Sharpe and
   backtest figures as proof of a current deployable edge. The A0 investigation

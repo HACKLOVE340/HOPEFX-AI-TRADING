@@ -279,14 +279,22 @@ def test_failing_feature_input_is_recorded_exactly_once():
     assert len(status["recent_failures"]) == 1
 
 
-def test_default_pipeline_mode_drops_bad_rows_rather_than_refusing():
-    # Documented behaviour: drop_bad_rows defaults to True, so an inverted
-    # bar is removed and the stage passes. Pinned so that a change to the
-    # default is a deliberate, visible decision.
+def test_default_pipeline_mode_refuses_bad_rows_rather_than_dropping():
+    # Owner decision: training input refuses by default (drop_bad_rows=False).
+    # An inverted bar must raise, not be silently removed.
     v = DataValidator(strict=True)
     df = _ohlcv([1800.0, 1810.0, 1820.0])
     df.iloc[1, df.columns.get_loc("high")] = 1700.0
-    out = v.validate_pipeline_input(df, stage="ingest", symbol="XAUUSD")
+    with pytest.raises(PriceSanityError):
+        v.validate_pipeline_input(df, stage="ingest", symbol="XAUUSD")
+
+
+def test_explicit_drop_bad_rows_true_still_drops_for_non_training_callers():
+    # Non-training callers (backtest loaders, price engine) keep dropping.
+    v = DataValidator(strict=True)
+    df = _ohlcv([1800.0, 1810.0, 1820.0])
+    df.iloc[1, df.columns.get_loc("high")] = 1700.0
+    out = v.validate_pipeline_input(df, stage="ingest", symbol="XAUUSD", drop_bad_rows=True)
     assert len(out) == 2
 
 

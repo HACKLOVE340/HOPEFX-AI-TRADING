@@ -580,12 +580,17 @@ class DataValidator:
         df: pd.DataFrame,
         stage: str = "unknown",
         symbol: str = "",
-        drop_bad_rows: bool = True,
+        drop_bad_rows: bool = False,
     ) -> pd.DataFrame:
         """
         Validate OHLCV data at a pipeline stage.
 
         Records the result and publishes alerts for failures.
+
+        ``drop_bad_rows`` defaults to False: bad bars REFUSE (raise) rather than
+        being silently removed, because a dropped bar is a gap a model would
+        train across. Callers that intentionally drop bad rows (for example the
+        backtest loaders) must pass ``drop_bad_rows=True`` explicitly.
         """
         result = ValidationResult(passed=False, stage=stage, symbol=symbol, rows_checked=len(df))
         try:

@@ -106,6 +106,11 @@ def fetch_gold_ohlcv(symbol: str, years: int) -> pd.DataFrame:
         raise ValueError(f"No data returned for {symbol}")
     raw.columns = [c.lower() if isinstance(c, str) else c[0].lower() for c in raw.columns]
     raw.index = pd.to_datetime(raw.index).tz_localize(None)
+    # Refuse-by-default training gate (shared with ml/train_advanced.py): bar
+    # integrity with drop_bad_rows=False, then the spike / flat-bar checks.
+    from ml.train_advanced import _assert_price_history_is_plausible
+
+    _assert_price_history_is_plausible(raw, f"yahoo:{symbol}")
     actual_years = (raw.index[-1] - raw.index[0]).days / 365.25
     logger.info(
         "Downloaded %d bars for %s (%.1f years: %s → %s)",
