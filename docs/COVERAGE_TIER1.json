@@ -11,7 +11,7 @@
     "execution/execution.py": 81,
     "execution/engine.py": 80,
     "execution/fix_router.py": 89,
-    "execution/algo_orders.py": 83,
+    "execution/algo_orders.py": 86,
     "utils/fault_guard.py": 99,
     "ml/sharpe_circuit_breaker.py": 82
   }

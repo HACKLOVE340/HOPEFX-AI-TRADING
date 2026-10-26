@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `execution/algo_orders.py`: a child order is believed only when the broker reply
+  is a real fill. The four refusals (zero price, zero quantity, rejection-as-fill, sub-minimum child)
+  were unpinned: removing each left the execution tests green. Now pinned. Tier-1 floor 83 -> 86.
 - Reference register (`docs/ai/research/REFERENCE_REGISTER_91.md`) gains three citation
   columns: local record, intended use, rights action. Each shows only what the repository
   records. Intended use is "not recorded" for all 91 rows, and a rights action appears only
