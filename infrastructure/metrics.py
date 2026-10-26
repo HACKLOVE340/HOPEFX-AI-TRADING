@@ -20,6 +20,9 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
+# Strong references to the background collection task (asyncio keeps only weak refs).
+_HELD_TASKS: set = set()
+
 try:
     import psutil
 
@@ -110,6 +113,12 @@ class Counter(MetricCollector):
         with self._lock:
             return self._totals.get(label_key, 0.0)
 
+    def clear(self):
+        """Clear observations and the running total, so no stale reading survives."""
+        super().clear()
+        with self._lock:
+            self._totals.clear()
+
 
 class Gauge(MetricCollector):
     """Gauge metric (can go up or down)"""
@@ -139,6 +148,12 @@ class Gauge(MetricCollector):
     def dec(self, amount: float = 1.0, labels: dict[str, str] | None = None):
         """Decrement gauge"""
         self.inc(-amount, labels)
+
+    def clear(self):
+        """Clear observations and the current reading, so no stale value survives."""
+        super().clear()
+        with self._lock:
+            self._current.clear()
 
     def get_value(self, labels: dict[str, str] | None = None) -> float:
         """Get current gauge value"""
@@ -535,7 +550,8 @@ class MetricsRegistry:
                 await asyncio.sleep(interval)
 
         _t = asyncio.create_task(collect())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
 
     def clear(self):
         """Clear all metrics (use with caution)"""
