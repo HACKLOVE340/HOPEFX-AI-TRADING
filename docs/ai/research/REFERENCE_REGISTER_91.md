@@ -116,11 +116,35 @@ The index points to `docs/ai/research/2026-10-17/…`, and that directory is abs
 | R-90 | Lottie web player | **reference-only** | [airbnb/lottie-web](https://github.com/airbnb/lottie-web) | MIT | none | none | none | no pin in index | not claimed |
 | R-91 | Voice playback ownership | **reference-only** | none recorded | n/a | none | none | none | no pin in index | not claimed |
 
+## Licence reading (2026-10-26)
+
+Read from each repository's own licence file through the GitHub contents API. GitHub reported these as `NOASSERTION`, or reported no licence for R-29. The rights action is a plain reading of the licence text. It is not legal advice, and an owner should confirm any reuse decision.
+
+| ID | Reference | Licence file read | Reading | Rights action |
+|---|---|---|---|---|
+| R-13 | WAI-ARIA Authoring Practices Guide | LICENSE.md | W3C Software and Document License | reuse with the W3C notice |
+| R-82 | WAI-ARIA Authoring Practices Guide (item) | LICENSE.md | W3C Software and Document License | reuse with the W3C notice |
+| R-21 | Bops | LICENSE | FSL-1.1-ALv2: source-available, with a non-compete; converts to Apache-2.0 later | patterns only while the non-compete applies; no code copy |
+| R-24 | HeyGen Interactive Avatar / LiveAvatar | none found | no licence file under LICENSE, COPYING or LICENCE variants | no grant; no reuse or copy |
+| R-26 | NVIDIA ACE | none found | no licence file under LICENSE, COPYING or LICENCE variants | no grant; no reuse or copy |
+| R-28 | Inworld AI | LICENSE | Inworld AI Software License Terms: proprietary terms | no reuse; reference only |
+| R-32 | Wav2Lip | none found | no licence file under LICENSE, COPYING or LICENCE variants | no grant; no reuse or copy |
+| R-33 | MuseTalk | LICENSE | MIT for the code; model weights not read | reuse the code with the MIT notice; read the weights' licence separately |
+| R-34 | SadTalker | LICENSE | Apache-2.0, except the third-party components the file lists | reuse with notice; check the third-party list before any copy |
+| R-35 | Rhubarb Lip Sync | LICENSE.md | MIT for Rhubarb Lip Sync itself | reuse with the MIT notice |
+| R-59 | BrowserGym | LICENSE | Apache-2.0 | reuse with notice |
+| R-61 | Model Context Protocol specification | LICENSE | MIT for older contributions, Apache-2.0 for new code and specifications, CC-BY-4.0 for documentation | licence depends on each file's origin; the spec is a reference |
+| R-74 | Blender | COPYING | GNU GPL | patterns only; no code copy |
+| R-76 | Remotion | LICENSE.md | Remotion licence: free for individuals and small companies; a company licence for larger for-profit organisations | patterns only unless a company licence is bought |
+| R-77 | FFmpeg | LICENSE.md | LGPL-2.1 or later, with GPL parts | patterns only; no code copy |
+| R-79 | Audacity | LICENSE.txt | GNU GPL v3 | patterns only; no code copy |
+| R-29 | Convai | none (404) | index URL returns 404. The current SDK is npm @convai/web-sdk 2.0.1, which the registry lists as Apache-2.0. The legacy Conv-AI/Convai-Web-SDK-Old reports no licence. | blocked at the indexed URL; candidate replacement is the npm package, to be verified by hash before any use |
+
 ## Findings that need action
 
 * **Local records:** 0 of 91 exist in the checkout. Every row's rights, caveats, and pinned acceptance criteria are therefore unverified.
 * **Blocked:** R-29 (Convai: https://github.com/Conv-AI/Convai-Web-SDK returns 404). The index URL must be corrected or the reference marked unavailable.
-* **Rights unresolved:** 16 references report `NOASSERTION` from GitHub, and 0 more could not be read. Read the licence file in each repository before any reuse.
+* **Rights read (2026-10-26):** 13 licence files were read from the repository itself, for references GitHub reports as `NOASSERTION`. 3 have no licence file at all, so there is no grant of reuse. The table below gives each reading and its rights action. This is a reading of the text, not legal advice.
 * **Copyleft:** GPL/LGPL references (Freqtrade, NautilusTrader, Piper GPL) are patterns-only under the repository rule.
 * **Pins:** most rows in the index give no commit. Pin one before any implementation claim, and do not follow a moving branch.
 * **Earlier claims the measurement does not support:** R-01, R-04, R-05, R-06, R-16, R-18, R-19, R-20, R-21 were claimed as `Partial` but measure as `reference-only`. Those claims have no measured evidence here.

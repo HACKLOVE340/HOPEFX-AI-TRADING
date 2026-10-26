@@ -795,6 +795,55 @@ PRIOR_CLAIMS: dict[str, str] = {
 }
 
 
+# Licence readings for the references whose GitHub licence is NOASSERTION (or absent for R-29).
+# Each entry is (file read, reading of the text, rights action). Read on 2026-10-26 with the
+# GitHub contents API. "none found" means no licence file under the common names, so there is
+# no grant of reuse. These readings are data, not legal advice.
+LICENCE_READ: dict[str, tuple[str, str, str]] = {
+    "R-13": ("LICENSE.md", "W3C Software and Document License", "reuse with the W3C notice"),
+    "R-82": ("LICENSE.md", "W3C Software and Document License", "reuse with the W3C notice"),
+    "R-21": (
+        "LICENSE",
+        "FSL-1.1-ALv2: source-available, with a non-compete; converts to Apache-2.0 later",
+        "patterns only while the non-compete applies; no code copy",
+    ),
+    "R-24": ("none found", "no licence file under LICENSE, COPYING or LICENCE variants", "no grant; no reuse or copy"),
+    "R-26": ("none found", "no licence file under LICENSE, COPYING or LICENCE variants", "no grant; no reuse or copy"),
+    "R-28": ("LICENSE", "Inworld AI Software License Terms: proprietary terms", "no reuse; reference only"),
+    "R-32": ("none found", "no licence file under LICENSE, COPYING or LICENCE variants", "no grant; no reuse or copy"),
+    "R-33": (
+        "LICENSE",
+        "MIT for the code; model weights not read",
+        "reuse the code with the MIT notice; read the weights' licence separately",
+    ),
+    "R-34": (
+        "LICENSE",
+        "Apache-2.0, except the third-party components the file lists",
+        "reuse with notice; check the third-party list before any copy",
+    ),
+    "R-35": ("LICENSE.md", "MIT for Rhubarb Lip Sync itself", "reuse with the MIT notice"),
+    "R-59": ("LICENSE", "Apache-2.0", "reuse with notice"),
+    "R-61": (
+        "LICENSE",
+        "MIT for older contributions, Apache-2.0 for new code and specifications, CC-BY-4.0 for documentation",
+        "licence depends on each file's origin; the spec is a reference",
+    ),
+    "R-74": ("COPYING", "GNU GPL", "patterns only; no code copy"),
+    "R-76": (
+        "LICENSE.md",
+        "Remotion licence: free for individuals and small companies; a company licence for larger for-profit organisations",
+        "patterns only unless a company licence is bought",
+    ),
+    "R-77": ("LICENSE.md", "LGPL-2.1 or later, with GPL parts", "patterns only; no code copy"),
+    "R-79": ("LICENSE.txt", "GNU GPL v3", "patterns only; no code copy"),
+    "R-29": (
+        "none (404)",
+        "index URL returns 404. The current SDK is npm @convai/web-sdk 2.0.1, which the registry lists as Apache-2.0. The legacy Conv-AI/Convai-Web-SDK-Old reports no licence.",
+        "blocked at the indexed URL; candidate replacement is the npm package, to be verified by hash before any use",
+    ),
+}
+
+
 def render_markdown(rows: list[dict]) -> str:
     """Render the register as a Markdown document. Every figure in it is measured by this script."""
     counts: dict[str, int] = {}
@@ -846,17 +895,35 @@ def render_markdown(rows: list[dict]) -> str:
         )
     lines += [
         "",
+        "## Licence reading (2026-10-26)",
+        "",
+        "Read from each repository's own licence file through the GitHub contents API. GitHub reported these as `NOASSERTION`, or reported no licence for R-29. The rights action is a plain reading of the licence text. It is not legal advice, and an owner should confirm any reuse decision.",
+        "",
+        "| ID | Reference | Licence file read | Reading | Rights action |",
+        "|---|---|---|---|---|",
+    ]
+    for rid, (fname, reading, action) in LICENCE_READ.items():
+        title = next((r["title"] for r in rows if r["id"] == rid), rid).replace("|", "/")
+        lines.append(f"| {rid} | {title} | {fname} | {reading} | {action} |")
+    lines += [
+        "",
         "## Findings that need action",
         "",
         "* **Local records:** 0 of 91 exist in the checkout. Every row's rights, caveats, and pinned acceptance criteria are therefore unverified.",
         "* **Blocked:** "
         + ", ".join(f"{r['id']} ({r['title']}: {r['upstream']} returns 404)" for r in rows if r["status"] == "blocked")
         + ". The index URL must be corrected or the reference marked unavailable.",
-        "* **Rights unresolved:** "
-        + str(sum(1 for r in rows if r["upstream"] and r["licence_spdx"] == "NOASSERTION"))
-        + " references report `NOASSERTION` from GitHub, and "
-        + str(sum(1 for r in rows if r["upstream"] and r["licence_spdx"] is None and r["status"] != "blocked"))
-        + " more could not be read. Read the licence file in each repository before any reuse.",
+        "* **Rights read (2026-10-26):** "
+        + str(
+            sum(
+                1
+                for r in rows
+                if r["id"] in LICENCE_READ and LICENCE_READ[r["id"]][0] not in ("none found", "none (404)")
+            )
+        )
+        + " licence files were read from the repository itself, for references GitHub reports as `NOASSERTION`. "
+        + str(sum(1 for r in LICENCE_READ.values() if r[0] == "none found"))
+        + " have no licence file at all, so there is no grant of reuse. The table below gives each reading and its rights action. This is a reading of the text, not legal advice.",
         "* **Copyleft:** GPL/LGPL references (Freqtrade, NautilusTrader, Piper GPL) are patterns-only under the repository rule.",
         "* **Pins:** most rows in the index give no commit. Pin one before any implementation claim, and do not follow a moving branch.",
         "* **Earlier claims the measurement does not support:** "
