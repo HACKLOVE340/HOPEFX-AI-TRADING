@@ -1033,6 +1033,20 @@ injected = "Disabled the production refusal in _enforce_tls, so plaintext redis:
 [[gate]]
 id = "fix_approval_requires_a_pending_record"
 kind = "runtime_guard"
-runs = "security/global_fortress.py:_build_router (approve_fix, decline_fix)"
-evidence = "tests/unit/test_security_global_fortress_actions_and_approval.py::test_approving_a_fix_that_is_not_pending_is_a_404; tests/unit/test_security_global_fortress_actions_and_approval.py::test_the_security_router_refuses_an_anonymous_caller; tests/unit/test_security_global_fortress_actions_and_approval.py::test_approving_a_pending_fix_publishes_it_and_records_the_pr"
-injected = "Removed the 404 guard in approve_fix, so an approve with no pending record still publishes: test_approving_a_fix_that_is_not_pending_is_a_404 fails on the copied tree. Separately, made approve_fix accept a record of any status instead of only 'pending': the same test fails. Verified on a copied tree on 2026-10-26."
+runs = "api/security/fixes.py:approve_fix (live /api/security/fixes/approve)"
+evidence = "tests/unit/test_fixes_router_pr_failure_keeps_fix_pending.py::test_no_pending_record_is_a_404_not_an_approval; tests/unit/test_a_finding_becomes_a_proposal_two_humans_approve.py::test_one_admin_no_longer_approves_an_ai_authored_fix"
+injected = "On a copied tree: (1) removed the no-match 404 in approve_fix, so an approve with no pending record is not refused: test_no_pending_record_is_a_404_not_an_approval fails. (2) let one admin satisfy the quorum by adding a superadmin approval: test_one_admin_no_longer_approves_an_ai_authored_fix fails, with six other quorum tests (7 in all). Verified 2026-10-26."
+
+[[gate]]
+id = "shadow_fix_approval_refuses_without_quorum"
+kind = "runtime_guard"
+runs = "security/global_fortress.py:_build_router approve_fix; security/global_fortress.py:_build_eager_router _fixes_approve"
+evidence = "tests/unit/test_security_global_fortress_actions_and_approval.py::test_the_router_refuses_to_approve_a_fix_and_publishes_nothing; tests/unit/test_security_global_fortress_actions_and_approval.py::test_the_eager_router_refuses_to_approve_a_fix_either"
+injected = "On a copied tree: made the router copy of approve_fix return approved instead of refusing with 410. test_the_router_refuses_to_approve_a_fix_and_publishes_nothing fails. Verified 2026-10-26."
+
+[[gate]]
+id = "totp_secret_codec_refuses_plaintext_and_temp_key_writes"
+kind = "runtime_guard"
+runs = "core/totp_secret_codec.py:encrypt_totp_secret; core/totp_secret_codec.py:_persistent_key_manager; scripts/migrate_totp_secrets_to_vault.py:apply_plan"
+evidence = "tests/unit/test_totp_secret_migration.py::test_missing_config_key_refuses_plaintext; tests/unit/test_totp_secret_migration.py::test_temporary_key_still_writes_legacy; tests/unit/test_totp_secret_migration.py::test_apply_refuses_when_any_value_unreadable"
+injected = "On a copied tree, three injections, each caught: (A) encrypt_totp_secret returns plaintext when CONFIG_ENCRYPTION_KEY is unset -> test_missing_config_key_refuses_plaintext fails; (B) apply_plan skips the unreadable check -> test_apply_refuses_when_any_value_unreadable fails; (C) the temporary development key is used for writes -> test_temporary_key_still_writes_legacy fails. Restored code passes 15/15. Verified 2026-10-26."

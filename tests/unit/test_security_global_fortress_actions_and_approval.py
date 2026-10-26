@@ -9,8 +9,9 @@ LLM-drafted code change becomes a GitHub PR. The tests pin:
 - the rule-based thresholds, and that the RL observation carries the lockdown flag,
 - each action writes exactly the Redis state it promises; the nuclear action locks down,
 - lockdown sets the flag, blocks the IP, and treats a failed ArgoCD webhook as non-fatal,
-- approve_fix removes the record from the queue, publishes it, and records the PR;
-  a missing pending fix is a 404; decline archives the record without publishing,
+- both copies of the approve route refuse with 410 and publish nothing: approval is a
+  quorum decision and belongs to api/security/fixes.py (the live route),
+- decline archives the record without publishing,
 - the admin router refuses anonymous callers.
 
 Redis, the RL agent, the LLM, the PR publisher and httpx are replaced by fakes.
@@ -303,45 +304,34 @@ def _admit(client):
     return client
 
 
-def test_approving_a_pending_fix_publishes_it_and_records_the_pr(monkeypatch, redis, brain):
+def test_the_router_refuses_to_approve_a_fix_and_publishes_nothing(monkeypatch, redis, brain):
+    """Approval needs a quorum. This copy of the route must not approve on one admin's say-so."""
     publisher = _FakePublisher()
     monkeypatch.setattr("security.github_pr_publisher.get_pr_publisher", lambda: publisher)
     rec = _queue_fix(redis)
     client = _admit(_client(brain, redis))
     r = client.post("/api/security/fixes/approve", json={"endpoint": "/api/orders", "approved_by": "alice"})
 
-    assert r.status_code == 200
-    body = r.json()
-    assert body["status"] == "approved"
-    assert body["pr_url"] == "https://github.example/pr/7"
-    assert body["pr_number"] == 7
-    assert publisher.calls[0]["approved_by"] == "alice"
-    assert publisher.calls[0]["fix_code"] == rec["fix"]
-    assert redis.lists["fixes:queue"] == []
-    approved = json.loads(redis.lists["fixes:approved"][0])
-    assert approved["status"] == "approved" and approved["approved_by"] == "alice"
+    assert r.status_code == 410
+    assert "two distinct approvers" in r.json()["detail"]
+    assert publisher.calls == []
+    assert redis.lists["fixes:queue"] == [json.dumps(rec)]
+    assert "fixes:approved" not in redis.lists
 
 
-def test_approving_a_fix_that_is_not_pending_is_a_404(monkeypatch, redis, brain):
+def test_the_eager_router_refuses_to_approve_a_fix_either(monkeypatch, redis, brain):
+    """The second copy of the route, built with get_brain(), refused the same way."""
     publisher = _FakePublisher()
     monkeypatch.setattr("security.github_pr_publisher.get_pr_publisher", lambda: publisher)
-    _queue_fix(redis, status="declined")
-    client = _admit(_client(brain, redis))
-    r = client.post("/api/security/fixes/approve", json={"endpoint": "/api/orders"})
-    assert r.status_code == 404
-    assert publisher.calls == []
-
-
-def test_a_failed_pr_publish_is_reported_not_hidden(monkeypatch, redis, brain):
-    publisher = _FakePublisher(error=RuntimeError("github 500 with internal detail"))
-    monkeypatch.setattr("security.github_pr_publisher.get_pr_publisher", lambda: publisher)
+    monkeypatch.setattr(gf, "get_brain", lambda: brain)
     _queue_fix(redis)
-    client = _admit(_client(brain, redis))
+    app = FastAPI()
+    app.include_router(gf._build_eager_router())
+    client = _admit(TestClient(app))
     r = client.post("/api/security/fixes/approve", json={"endpoint": "/api/orders"})
-    body = r.json()
-    assert body["pr_status"] == "error"
-    assert body["pr_error"] == "PR publish failed — check server logs"
-    assert "internal detail" not in r.text
+
+    assert r.status_code == 410
+    assert publisher.calls == []
 
 
 def test_declining_archives_the_fix_without_publishing(monkeypatch, redis, brain):

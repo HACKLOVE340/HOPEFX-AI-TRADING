@@ -90,3 +90,44 @@ Each is recorded with its recommended option. None has been taken without the ow
    `init_env`; (b) wire it in as-is, which adds new production requirements and needs a
    matching env change. **Recommended: (a).** It is not reached, and the checks worth keeping
    belong in the path that actually runs.
+
+## 2026-10-26 resolutions
+
+Each entry below records the owner's answer, what was built, and what is still open.
+
+**Decision 6: AI Hub presence flag (`VITE_HUB_ENABLED`).** Owner answer: keep it as a gate,
+scoped to the AI Hub navigation entry only. The flag does not change startup. The Super Admin
+still lands on the Presence tab.
+- Built: `visibleHubs(flagOn)` in `frontend/src/components/sidebar/navConfig.ts` removes the
+  AI Hub from the sidebar when the flag is off. `Sidebar.tsx` uses it.
+- Tests: `frontend/src/test/hub_flag_gates_sidebar.test.ts`. Injection on a copied tree (dropping the
+  filter) fails the "drops the AI Core hub when the flag is off" case.
+- Open: none.
+
+**Decision 7: `security/production_config.py`.** Owner answer: port, then delete.
+- Built: `production_env_problems()` in `core/startup_factories.py` checks DEBUG off, a non-localhost
+  `DATABASE_URL`, an HTTPS `API_BASE_URL` when set, and `SECURITY_JWT_SECRET` of at least 32 characters
+  without a `CHANGE_ME` prefix. `init_env` runs it when `APP_ENV=production` and exits on failure.
+- Deleted: `security/production_config.py` (`git rm`). Its line in `docs/COVERAGE_UNMEASURABLE.txt`
+  is removed.
+- Note: `.env.production.example` ships `SECURITY_JWT_SECRET=CHANGE_ME_64_hex_chars`. An untouched
+  template now fails the check. That is intended.
+- Tests: `tests/unit/test_production_env_checks.py` (17 cases).
+
+**Approval path (fix PR failure).** Owner answer: `approval_failed`.
+- Finding: the live route, `api/security/fixes.py`, already enforces two-approver quorum. The
+  single-admin approve lived only in the `security/global_fortress.py` duplicates. Those now refuse
+  with 410.
+- Renamed: `approval_complete_pr_failed` is now `approval_failed` in the backend, `FixApprovalQueue.tsx`
+  and the tests.
+- Tests: `tests/unit/test_fixes_router_pr_failure_keeps_fix_pending.py`. Gate row
+  `shadow_fix_approval_refuses_without_quorum`.
+
+**Item 4: TOTP secrets at rest.** Owner answer: approved, with a dry run first.
+- Built: one codec, `core/totp_secret_codec.py`, used by `auth/service.py` and `api/db_store.py`.
+  The migration is `scripts/migrate_totp_secrets_to_vault.py`. Runbook: `docs/runbooks/totp-secret-vault-migration.md`.
+- Status: code and tests are done. The migration has **not** been run against a database. That is an
+  operator step: dry run first, then `--apply --backup`.
+- Gate row: `totp_secret_codec_refuses_plaintext_and_temp_key_writes`.
+
+**Item 3: rotation CLI.** Not built. It waits for item 4 to be applied.

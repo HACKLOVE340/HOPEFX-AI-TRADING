@@ -80,6 +80,8 @@ class KeyManager:
         self._key_id: str | None = None
         self._rotation_date: str | None = None
         self._key_store_path = key_store_path or os.getenv("HOPEFX_KEY_STORE_PATH", "data/keys/")
+        # True when initialize() fell back to a per-process key (development only).
+        self.is_temporary_key: bool = False
 
     def initialize(self, require_production_key: bool | None = None) -> None:
         """Load the root key and attach the vault.
@@ -101,6 +103,7 @@ class KeyManager:
                 "DEVELOPMENT MODE: HOPEFX_MASTER_KEY is not set. Using a temporary key. "
                 "Anything encrypted now becomes unreadable after a restart."
             )
+            self.is_temporary_key = True
             key = self._generate_temporary_key()
 
         self._adopt_root_key(key)

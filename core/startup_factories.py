@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any
 
 import secrets as _secrets_mod
@@ -37,6 +38,53 @@ logger = logging.getLogger(__name__)
 
 
 # ── Environment / config ──────────────────────────────────────────────────────
+
+
+_PLACEHOLDER_PREFIX = (
+    "CHANGE_ME"  # healer: ignore — name of the .env template placeholder this check refuses, not a value
+)
+_TRUTHY = ("true", "1", "yes")
+
+
+def production_env_problems(env: Mapping[str, str]) -> list[str]:
+    """Return every production configuration problem, or an empty list.
+
+    These are the checks ``security/production_config.py`` used to carry. That
+    module had no caller, so they were not enforced anywhere, and the owner
+    chose to port them here (decision 7, 2026-10-26). A problem here refuses
+    startup in production, the same as a missing JWT secret does.
+
+    * ``DEBUG`` must not be on.
+    * ``DATABASE_URL``, when set, must not point at localhost. The production
+      compose file builds it against the ``postgres`` service instead.
+    * ``API_BASE_URL``, when set, must be https.
+    * ``SECURITY_JWT_SECRET`` must be at least 32 characters and must not be
+      the ``CHANGE_ME`` template placeholder. The legacy ``JWT_SECRET_KEY`` alias
+      is not read here, because ``init_env`` reads only the canonical name.
+    """
+    problems: list[str] = []
+
+    if str(env.get("DEBUG", "false")).strip().lower() in _TRUTHY:
+        problems.append("DEBUG must be disabled in production")
+
+    db_url = env.get("DATABASE_URL", "") or ""
+    if db_url and ("localhost" in db_url or "127.0.0.1" in db_url):
+        problems.append("DATABASE_URL points at localhost; production must use the external database host")
+
+    api_url = env.get("API_BASE_URL", "") or ""
+    if api_url and not api_url.startswith("https://"):
+        problems.append("API_BASE_URL must use https in production")
+
+    jwt_secret = (env.get("SECURITY_JWT_SECRET", "") or "").strip()
+    if jwt_secret:
+        if len(jwt_secret) < 32:
+            problems.append(f"SECURITY_JWT_SECRET is too short ({len(jwt_secret)} characters); it needs 32 or more")
+        if jwt_secret.startswith(_PLACEHOLDER_PREFIX):
+            problems.append(
+                "SECURITY_JWT_SECRET still holds the CHANGE_ME template placeholder; replace it"
+            )  # healer: ignore — message text naming the placeholder
+
+    return problems
 
 
 async def init_env(s: Any) -> bool:
@@ -108,6 +156,14 @@ async def init_env(s: Any) -> bool:
             "Credentials encrypted in previous sessions cannot be decrypted after restart. "
             "Set CONFIG_ENCRYPTION_KEY in .env before deploying to production."
         )
+
+    # ── Production hardening checks (ported from security/production_config.py) ──
+    if is_production:
+        problems = production_env_problems(os.environ)
+        if problems:
+            for problem in problems:
+                logger.critical("STARTUP ABORTED: %s", problem)
+            sys.exit(1)
 
     # ── STRIPE_SECRET_KEY ─────────────────────────────────────────────────────
     stripe_key = os.getenv("STRIPE_SECRET_KEY", "")
@@ -323,6 +379,9 @@ async def init_key_manager(s: Any) -> Any:
 
     manager = SecureConfigManager()
     s.key_manager = manager.key_manager
+    from core.totp_secret_codec import register_key_manager
+
+    register_key_manager(manager.key_manager)
     return manager.key_manager
 
 

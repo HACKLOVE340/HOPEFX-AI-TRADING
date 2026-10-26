@@ -19,7 +19,8 @@ import {
 import { ChevronDown, Star, Search, X, History, Power, LogIn, ArrowLeft } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
 import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
-import { NAV_ITEMS, NAV_GROUPS, HUBS, topLevelItems } from './navConfig';
+import { NAV_ITEMS, NAV_GROUPS, visibleHubs, topLevelItems } from './navConfig';
+import { hubEnabled } from '../../hub/flag';
 import type { NavItem } from './navConfig';
 import { authApi, notificationsApi } from '../../hooks/useApi';
 import type { Plan } from '../../lib/subscription';
@@ -453,7 +454,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
   const sidebarItems = useMemo<NavItem[]>(
     () => [
       ...topLevelItems(),
-      ...HUBS.map((h) => ({
+      ...visibleHubs(hubEnabled()).map((h) => ({
         path: h.path,
         label: h.label,
         icon: h.icon,

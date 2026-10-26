@@ -30,7 +30,7 @@ async function fetchFixes(): Promise<FixRecord[]> {
 }
 
 interface ApprovalResult {
-  status: 'awaiting_approval' | 'approved' | 'approval_complete_pr_failed';
+  status: 'awaiting_approval' | 'approved' | 'approval_failed';
   reason?: string;
   pr_error?: string;
 }
@@ -82,7 +82,7 @@ export const FixApprovalQueue: React.FC = () => {
       // distinct people and at least one superadmin. Likewise, a complete
       // quorum whose PR failed stays pending. Reload the queue rather than
       // inventing a local status that disagrees with the server.
-      if (result.status === 'approval_complete_pr_failed') {
+      if (result.status === 'approval_failed') {
         setError(result.pr_error || result.reason || `Pull request was not created for ${endpoint}`);
       } else {
         setError(null);

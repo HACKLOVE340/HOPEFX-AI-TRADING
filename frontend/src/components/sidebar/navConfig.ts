@@ -164,6 +164,17 @@ export const HUBS: HubMeta[] = [
   },
 ];
 
+/**
+ * The hubs the sidebar column shows. The AI Core hub is the AI Hub's entry
+ * point, and it is shown only when the presence flag (`VITE_HUB_ENABLED`) is
+ * on. The flag hides the column entry only: `/ai-core` still opens on Presence
+ * for the Super Admin, as owner decision D2 says, and the Operations hub still
+ * lists AI Core for admins.
+ */
+export function visibleHubs(flagOn: boolean): HubMeta[] {
+  return HUBS.filter((h) => h.id !== 'ai' || flagOn);
+}
+
 /** Items the sidebar shows directly — the daily ones. */
 export function topLevelItems(): NavItem[] {
   return NAV_ITEMS.filter((i) => !i.hub);

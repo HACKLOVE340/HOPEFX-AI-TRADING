@@ -213,53 +213,24 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-# ── TOTP secret encryption at rest ───────────────────────────────────────────
-# Uses Fernet (AES-128-CBC + HMAC-SHA256) keyed from CONFIG_ENCRYPTION_KEY.
-# Falls back to base64 identity encoding when cryptography is not installed.
-
-
-def _get_fernet():
-    try:
-        import base64
-
-        from cryptography.fernet import Fernet
-
-        raw_key = os.getenv("CONFIG_ENCRYPTION_KEY", "")
-        if not raw_key:
-            return None
-        # Derive a 32-byte key from the env var via SHA-256, then base64url-encode
-        key_bytes = hashlib.sha256(raw_key.encode()).digest()
-        fernet_key = base64.urlsafe_b64encode(key_bytes)
-        return Fernet(fernet_key)
-    except Exception:
-        logger.debug("_get_fernet: key derivation failed", exc_info=True)
-        return None
+# ── TOTP secret encryption at rest ────────────────────────────────────────
+# Delegates to core/totp_secret_codec.py, the single codec for TOTP secrets.
+# Writes use the KeyManager vault when the root key is persistent; reads accept
+# the legacy CONFIG_ENCRYPTION_KEY Fernet format until the migration has run.
 
 
 def encrypt_totp_secret(plain: str) -> str:
-    """Encrypt a TOTP secret for database storage.
+    """Encrypt a TOTP secret for database storage (refuses plaintext)."""
+    from core.totp_secret_codec import encrypt_totp_secret as _encrypt
 
-    TOTP secrets are bearer credentials. Falling back to plaintext would make
-    a database read equivalent to bypassing the second factor, so enrolment is
-    refused when the encryption key is not configured.
-    """
-    f = _get_fernet()
-    if f is None:
-        raise RuntimeError("CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage")
-    return f.encrypt(plain.encode()).decode()
+    return _encrypt(plain)
 
 
 def decrypt_totp_secret(stored: str) -> str:
     """Decrypt a stored TOTP secret, refusing plaintext or invalid ciphertext."""
-    f = _get_fernet()
-    if f is None:
-        raise RuntimeError(
-            "CONFIG_ENCRYPTION_KEY is required before reading a TOTP secret; refusing unverified plaintext"
-        )
-    try:
-        return f.decrypt(stored.encode()).decode()
-    except Exception as exc:
-        raise ValueError("Stored TOTP secret is not valid encrypted data") from exc
+    from core.totp_secret_codec import decrypt_totp_secret as _decrypt
+
+    return _decrypt(stored)
 
 
 # ── Password hashing ─────────────────────────────────────────────────────────

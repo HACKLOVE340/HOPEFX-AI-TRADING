@@ -1,10 +1,9 @@
 /**
  * The AI Hub presence flag, read in isolation.
  *
- * NOTE: no page reads this flag. AI Core opens on Presence for the Super Admin
- * whatever it is set to (see ai_core_opens_on_presence.test.tsx and the comment
- * in hub/flag.ts). These tests pin how the value is parsed, so that if a gate is
- * added later, a typo cannot switch it on.
+ * The flag gates the AI Core sidebar entry (visibleHubs). These tests pin how
+ * the value is parsed, so a typo cannot switch the gate on. The gate itself is
+ * tested in hub_flag_gates_sidebar.test.ts.
  */
 
 import { describe, it, expect, afterEach } from 'vitest';

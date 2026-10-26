@@ -44,7 +44,7 @@ from typing import Any
 
 import httpx
 import numpy as np
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -566,93 +566,20 @@ def _build_router(brain: HOPEFXBrain) -> APIRouter:
 
     @router.post("/fixes/approve")
     async def approve_fix(payload: dict):
+        """Refused. Approval is a quorum decision, and only api/security/fixes.py makes it.
+
+        This copy used to approve on one admin's say-so. It is shadowed by the live
+        router in normal operation, but if that router ever failed to load, this copy
+        would have become the approval path. ``ai/policy/roles.py`` names exactly that
+        single-admin approval as the overtake case, so this now refuses.
         """
-        Approve an LLM-generated fix.
-
-        Triggers the GitHubPRPublisher pipeline:
-          1. Creates a branch auto-heal/{timestamp}-{slug}
-          2. Commits the patched file
-          3. Opens a GitHub PR
-          4. Updates the fix record in Redis with pr_url + pr_number
-          5. Moves the record from fixes:queue to fixes:approved
-
-        Returns the PR URL on success.
-        """
-        endpoint = payload.get("endpoint", "")
-        approved_by = payload.get("approved_by", "dashboard")
-        redis = await _get_redis()
-
-        # Find the matching fix record in the queue
-        fix_record: dict[str, Any] | None = None
-        if redis:
-            raw_list = await redis.lrange("fixes:queue", 0, 99)
-            for _i, raw in enumerate(raw_list):
-                try:
-                    rec = json.loads(raw)
-                    if rec.get("endpoint") == endpoint and rec.get("status") == "pending":
-                        fix_record = rec
-                        # Remove this entry from the queue
-                        await redis.lrem("fixes:queue", 1, raw)
-                        break
-                except json.JSONDecodeError:
-                    continue
-
-        if fix_record is None:
-            from fastapi import HTTPException
-
-            raise HTTPException(
-                status_code=404,
-                detail=f"No pending fix found for endpoint '{endpoint}'",
-            )
-
-        # Trigger GitHub PR pipeline
-        pr_result: dict[str, Any] = {"status": "skipped"}
-        try:
-            from security.github_pr_publisher import get_pr_publisher
-
-            pr_result = await get_pr_publisher().publish(
-                endpoint=endpoint,
-                original_code=fix_record.get("original", ""),
-                fix_code=fix_record.get("fix", ""),
-                approved_by=approved_by,
-                fix_ts=fix_record.get("ts"),
-            )
-        except Exception as exc:
-            logger.error("HOPEFXBrain: PR publisher error for %s: %s", endpoint, exc)
-            pr_result = {"status": "error", "error": "PR publish failed — check server logs"}
-
-        # Persist approved record with PR metadata
-        approved_record = {
-            **fix_record,
-            "status": "approved",
-            "approved_by": approved_by,
-            "approved_at": datetime.now(UTC).isoformat(),
-            "pr_url": pr_result.get("pr_url"),
-            "pr_number": pr_result.get("pr_number"),
-            "pr_branch": pr_result.get("branch"),
-            "pr_status": pr_result.get("status"),
-        }
-        if redis:
-            await redis.rpush("fixes:approved", json.dumps(approved_record))
-            # Keep approved list bounded
-            await redis.ltrim("fixes:approved", -500, -1)
-
-        logger.info(
-            "HOPEFXBrain: fix approved endpoint=%s pr_status=%s pr_url=%s",
-            endpoint,
-            pr_result.get("status"),
-            pr_result.get("pr_url"),
+        raise HTTPException(
+            status_code=410,
+            detail=(
+                "Fix approval moved to /api/security/fixes/approve, which requires two "
+                "distinct approvers including a superadmin."
+            ),
         )
-
-        return {
-            "status": "approved",
-            "endpoint": endpoint,
-            "pr_url": pr_result.get("pr_url"),
-            "pr_number": pr_result.get("pr_number"),
-            "pr_branch": pr_result.get("branch"),
-            "pr_status": pr_result.get("status"),
-            "pr_error": pr_result.get("error"),
-        }
 
     @router.post("/fixes/decline")
     async def decline_fix(payload: dict):
@@ -843,20 +770,14 @@ def _build_eager_router() -> APIRouter:
 
     @r.post("/fixes/approve")
     async def _fixes_approve(payload: dict):
-        brain = get_brain()
-        if brain is None:
-            from fastapi import HTTPException as _HTTPException
-
-            raise _HTTPException(status_code=503, detail="Security brain not started")
-        # Delegate to the live router handler by re-using the same logic
-        router = _build_router(brain)
-        # Find the approve handler and call it
-        for route in router.routes:
-            if hasattr(route, "path") and route.path == "/api/security/fixes/approve":
-                return await route.endpoint(payload)
-        from fastapi import HTTPException as _HTTPException
-
-        raise _HTTPException(status_code=503, detail="Fix approval handler unavailable")
+        """Refused, for the same reason as the router copy: approval needs a quorum."""
+        raise HTTPException(
+            status_code=410,
+            detail=(
+                "Fix approval moved to /api/security/fixes/approve, which requires two "
+                "distinct approvers including a superadmin."
+            ),
+        )
 
     @r.post("/fixes/decline")
     async def _fixes_decline(payload: dict):

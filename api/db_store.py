@@ -25,11 +25,8 @@ connection on every call.
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import logging
-import os
 from contextlib import contextmanager
 from typing import Any, Generator
 
@@ -42,46 +39,24 @@ def _is_totp_secret_key(key: str) -> bool:
     return key.startswith(_TOTP_SECRET_PREFIX)
 
 
-def _fernet():
-    """Return the Fernet instance required to protect TOTP secrets."""
-    try:
-        from cryptography.fernet import Fernet
-
-        raw_key = os.getenv("CONFIG_ENCRYPTION_KEY", "")
-        if not raw_key:
-            return None
-        key = base64.urlsafe_b64encode(hashlib.sha256(raw_key.encode()).digest())
-        return Fernet(key)
-    except Exception as exc:
-        logger.debug("db_store: TOTP encryption setup failed: %s", type(exc).__name__)
-        return None
-
-
 def _encode_value(key: str, value: Any) -> str:
     serialized = json.dumps(value)
     if not _is_totp_secret_key(key):
         return serialized
-    fernet = _fernet()
-    if fernet is None:
-        raise RuntimeError("CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage")
-    return json.dumps(fernet.encrypt(serialized.encode()).decode())
+    from core.totp_secret_codec import encrypt_totp_secret
+
+    return json.dumps(encrypt_totp_secret(serialized))
 
 
 def _decode_value(key: str, serialized: str) -> Any:
     if not _is_totp_secret_key(key):
         return json.loads(serialized)
-    fernet = _fernet()
-    if fernet is None:
-        raise RuntimeError(
-            "CONFIG_ENCRYPTION_KEY is required before reading a TOTP secret; refusing unverified plaintext"
-        )
+    from core.totp_secret_codec import decrypt_totp_secret
+
     ciphertext = json.loads(serialized)
     if not isinstance(ciphertext, str):
         raise ValueError("Stored TOTP secret is not encrypted ciphertext")
-    try:
-        return json.loads(fernet.decrypt(ciphertext.encode()).decode())
-    except Exception as exc:
-        raise ValueError("Stored TOTP secret is not valid encrypted data") from exc
+    return json.loads(decrypt_totp_secret(ciphertext))
 
 
 @contextmanager
