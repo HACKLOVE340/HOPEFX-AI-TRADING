@@ -227,3 +227,59 @@ would rotate nothing live and would look like a working control. It should be bu
 the item 4 migration, so the store list it rewraps is known and complete.
 
 **Also verified this round:** `scripts/verify_skill_claims.py`: 54 claims checked, 0 stale.
+
+## Follow-up 5: the five packages outside the gate, measured (2026-10-26)
+
+The gate's `source` list (`.coveragerc`) leaves out `api/`, `data_layer/`, `security/`,
+`cache/` and `charting/`. This follow-up measures them and tests two modules with
+production callers. It does not bring any of them into the gate, because the gate's floor
+still holds only with them out.
+
+**Measurement.** Branch coverage, `--cov` on the five packages, on the 322 unit files that
+import one of them (the method used in Follow-up 3). Unit marker `not slow and not e2e`.
+Commit `83c17de` plus the two files added below.
+
+| Package | Statements | Line coverage (this subset) |
+|---|---:|---:|
+| `api/` | 29,594 | 50.0% |
+| `data_layer/` | 8,035 | 39.4% |
+| `security/` | 5,517 | 57.3% |
+| `cache/` | 1,709 | 75.1% |
+| `charting/` | 1,446 | 46.4% |
+
+**These are lower bounds, and the run was not green.** The subset run ended with 25 failed
+and 74 errors, all in `support/`-importing and app-surface tests. `support.answering` is
+present and `test_support_api.py` passes alone (39 passed), so the failures depend on
+test order within the subset. The full unit suite passed on the same code without coverage
+flags (29,419 passed, 0 failed). A green coverage run of the full suite has not been
+measured, so no figure in this table is a gate figure.
+
+**Tests added.**
+
+- `tests/unit/test_nuclear_chart_engine.py` (23). `charting/nuclear_ai_chart_engine.py`
+  had no test file, and `app.py` and `api/nuclear.py` call it on the live path. Covered:
+  the singleton, broadcast callbacks (one raising callback does not stop the rest;
+  removal is by identity), news injection (the unavailable-scorer refusal, recording,
+  the 200-character truncation, and immediate broadcast only at the alert severity),
+  the equity curve (drawdown, zero balance, cap), the gauge thresholds, and start/stop
+  with a tick error. Every component getter is replaced, so nothing reaches a live service.
+  Two injected defects were caught: a broadcast loop without the per-callback guard, and
+  a drawdown measured against equity.
+- `tests/unit/test_charting_indicators_math.py` (16). Known-answer tests for SMA, WMA,
+  EMA (seed and smoothing constant), DEMA and TEMA (length and flat-series value), RSI
+  (100 for rising, 0 for falling), Bollinger Bands (population standard deviation), OBV,
+  and the indicator registry. Two injected defects were caught: the EMA constant
+  `2/(p+1)` changed to `2/p`, and the OBV down-close sign flipped.
+
+Alone, the two files raise `charting/indicators.py` from 31.4% to 43.2% line coverage, and
+`charting/nuclear_ai_chart_engine.py` from no test file to 63.4%. Those figures are for
+the two files alone, not added to the subset total.
+
+**Gap, stated plainly.** Lifting the five packages to the 70% floor is roughly 46,000
+statements of work. This follow-up adds a few hundred covered lines, measured per file
+(the two figures above), and does not measure the total. The largest uncovered
+blocks are `api/` (about 15,000 uncovered statements) and `data_layer/` (about 4,900).
+Modules with production callers and no test file are the next targets:
+`charting/websocket_server.py` (named in one test file only), `data_layer/validation.py`
+(three tests, five callers), and `charting/nuclear_explainability.py` (0%).
+`security/encryption.py` has no production caller at all, so it is not a target.
