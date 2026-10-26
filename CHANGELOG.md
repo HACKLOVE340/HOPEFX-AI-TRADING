@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `execution/execution.py`: the C++ shim latency gate is pinned. The flag, the 500-fill paper
+  threshold, the live-fill minimum and an unreadable paper gate each refuse; before, removing any of
+  the first, second or fourth left the 188 execution tests green.
 - Tier-1 `execution/algo_orders.py`: a child order is believed only when the broker reply
   is a real fill. The four refusals (zero price, zero quantity, rejection-as-fill, sub-minimum child)
   were unpinned: removing each left the execution tests green. Now pinned. Tier-1 floor 83 -> 86.
