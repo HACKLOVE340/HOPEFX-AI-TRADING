@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 _MONITOR_MAX_CONSECUTIVE_FAILURES = int(os.getenv("CB_MONITOR_MAX_FAILURES", "5"))
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 def _send_circuit_breaker_telegram(reason: str, message: str) -> None:
     """Fire-and-forget Telegram notification for circuit-breaker events.
 
@@ -388,7 +391,8 @@ class CircuitBreaker:
 
             # Schedule recovery attempt
             _t = asyncio.create_task(self._schedule_recovery())
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
 
     async def _execute_kill_switch(self, reason: str):
         """
@@ -535,7 +539,8 @@ class CircuitBreaker:
 
             # Schedule full recovery check
             _t = asyncio.create_task(self._check_recovery())
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
 
     async def _check_recovery(self):
         """Check if conditions allow full recovery"""
@@ -558,7 +563,8 @@ class CircuitBreaker:
                 self.state = CircuitState.OPEN
                 logger.warning("🔴 Recovery failed - circuit breaker re-opened")
                 _t = asyncio.create_task(self._schedule_recovery())
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
 
     def pre_trade_check(self, order: dict) -> tuple[bool, str | None]:
         """
@@ -686,7 +692,8 @@ class CircuitBreaker:
                 "state remains as set (fail-closed)"
             )
             return
-        task.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(task)
+        task.add_done_callback(_HELD_TASKS.discard)
 
     # ── Operator controls ────────────────────────────────────────────────────
     #

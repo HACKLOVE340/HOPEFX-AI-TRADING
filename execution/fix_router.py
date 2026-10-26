@@ -77,6 +77,9 @@ _PAPER_MODE: bool = os.environ.get("PAPER_TRADING", "false").lower() == "true"
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class _OandaFallback:
     """
     Sends market orders via OANDA v20 REST when FIX is unavailable.
@@ -222,7 +225,8 @@ class FIXRouter:
         )
         # Listen for kill/breach events in background
         _t = asyncio.create_task(self._breach_listener())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         # Main order consumer
         await self._order_consumer()
 

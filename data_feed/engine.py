@@ -45,7 +45,8 @@ Usage
     engine.subscribe(brain)
     engine.subscribe(risk_manager)
     _t = asyncio.create_task(engine.start())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 """
 
 import asyncio
@@ -95,6 +96,9 @@ _HYSTERESIS_COUNT = int(os.getenv("FEED_HYSTERESIS_COUNT", "3"))
 
 # Health score EMA alpha
 _HEALTH_ALPHA = float(os.getenv("FEED_HEALTH_ALPHA", "0.2"))
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class _SourceHealth:

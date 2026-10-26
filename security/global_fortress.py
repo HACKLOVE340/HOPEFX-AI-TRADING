@@ -23,7 +23,8 @@ Start the brain in connect_to_life.py::
 
     from security.global_fortress import start_brain
     _t = asyncio.create_task(start_brain(app))
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 
 The sub-router is mounted automatically when ``start_brain`` is called.
 """
@@ -79,6 +80,9 @@ LLM_FIX_PROMPT = (
 
 _redis_client: Any | None = None
 _redis_lock: asyncio.Lock | None = None  # created lazily inside the event loop
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _get_redis_lock() -> asyncio.Lock:
@@ -682,7 +686,8 @@ async def start_brain(app: FastAPI) -> HOPEFXBrain:
 
         from security.global_fortress import start_brain
         _t = asyncio.create_task(start_brain(app))
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
     """
     global _brain_instance  # pylint: disable=global-statement
     if _brain_instance is not None:
@@ -710,7 +715,8 @@ async def start_brain(app: FastAPI) -> HOPEFXBrain:
 
         # Start the eternal loop
         _t = asyncio.create_task(brain.monitor_24_7(), name="hopefx-brain-24-7")
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         logger.info("HOPEFXBrain: 24/7 monitor task created")
 
         return brain

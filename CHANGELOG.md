@@ -22,6 +22,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The absolute XAUUSD price band is not applied to training input, because it
   would refuse genuine pre-2005 gold prices.
 
+### Fixed
+- 34 fire-and-forget background tasks in 25 modules are now held by a module-level
+  `_HELD_TASKS` set and discarded on completion. asyncio keeps only weak references,
+  so an unreferenced task could be garbage-collected while it ran. The other 13 sites in
+  11 modules are unchanged until those modules have tests (the coverage gate). Ratchet
+  baseline 47 -> 13.
+- Training input refusal also uses the public `data_layer.orchestrator` re-exports, as the
+  import-discipline gate requires.
+
 ### Corrected
 - README and roadmap no longer present historical accuracy, Sharpe and
   backtest figures as proof of a current deployable edge. The A0 investigation

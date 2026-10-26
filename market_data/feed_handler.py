@@ -65,6 +65,9 @@ except ImportError:
 # ── Enumerations ──────────────────────────────────────────────────────────────
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class TradeSide(str, Enum):
     BUY = "buy"
     SELL = "sell"
@@ -762,7 +765,8 @@ class ExchangeFeed:
 
         # Start receive loop
         _t = asyncio.create_task(self._receive_loop())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
 
     async def disconnect(self):
         """Close WebSocket and underlying HTTP session."""

@@ -30,6 +30,9 @@ except ImportError:
     aiofiles = None  # type: ignore[assignment]
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class AuditLevel(Enum):
     DEBUG = 0  # Internal debugging
     INFO = 1  # Normal operations
@@ -412,7 +415,8 @@ class TradeReporting:
         # Check reporting thresholds
         if self._requires_immediate_reporting(trade):
             _t = asyncio.create_task(self._submit_to_regulator(trade))
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
 
     def _requires_immediate_reporting(self, trade: dict) -> bool:
         """Check if trade requires immediate regulatory reporting"""

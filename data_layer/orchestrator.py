@@ -112,6 +112,8 @@ from data_layer.sentiment.engine import (  # noqa: F401 — FinBERTScorer re-exp
 from data_layer.validation import (  # noqa: F401 — public re-exports for callers outside data_layer/
     MAX_PLAUSIBLE_FLAT_BAR_RATE,
     SYNTHETIC_MEAN_TOLERANCE,
+    PriceSanityError,
+    TemporalOrderError,
     detect_price_spikes,
     detect_synthetic_bars,
     validate_features,

@@ -116,7 +116,7 @@ def _assert_ohlc_integrity_for_training(df, source) -> None:
     price-level-independent checks run. Overrides are the same as for the
     plausibility gate: ``TRAIN_ALLOW_CORRUPT_HISTORY=true``.
     """
-    from data_layer.validation import PriceSanityError, TemporalOrderError, validate_ohlcv
+    from data_layer.orchestrator import PriceSanityError, TemporalOrderError, validate_ohlcv
 
     frame = df.copy()
     frame.columns = [str(c).lower() for c in frame.columns]

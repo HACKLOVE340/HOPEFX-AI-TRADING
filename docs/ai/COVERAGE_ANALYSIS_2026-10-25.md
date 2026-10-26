@@ -354,13 +354,16 @@ verified on a copied tree by reintroducing the defect, with the named tests fail
 checker resolves both references, and `scripts/gate_evidence.py --check` reports 41 of 41
 proven, with 0 unproven.
 
-**Open, not fixed here: 47 fire-and-forget tasks.** The same unsafe pattern
+**Partly fixed 2026-10-26 (was open: 47 fire-and-forget tasks).** 34 sites in 25 modules are converted. The same unsafe pattern
 (`_t.add_done_callback(lambda _: None)`, which holds no reference to the task) appears at
 47 sites in 36 source modules (`app.py`, `kill_switch.py`, `risk/circuit_breakers.py`,
-`security/self_healer.py` and others). Each needs the module-set fix from `_spawn`, and
-each module needs its own test run. `tests/unit/test_background_task_references_only_fall.py`
-holds the count at 47 and fails when it grows. The baseline must be lowered in the same
-commit as each conversion.
+`security/self_healer.py` and others). The converted sites hold their task in a module-level `_HELD_TASKS` set that the done-callback
+discards from. The remaining 13 sites in 11 modules (`app.py`, `brain/brain.py`, `connect_to_life.py`,
+`core/acceleration/__init__.py`, `data/market_ingest.py`, `data/scheduler.py`,
+`data_feed/nuclear_streamer.py`, `execution/async_engine.py`, `infrastructure/metrics.py`,
+`trader_full.py`, `utils/fault_guard.py`) are unconverted: the per-module coverage gate would refuse
+those modules, so they need tests first. `tests/unit/test_background_task_references_only_fall.py`
+holds the count at 13 and fails when it grows.
 
 **Full unit suite.** `pytest tests/unit -m "not slow and not e2e"` on 2 CPUs, 31 minutes:
 29,540 passed, 82 skipped, 78 deselected, 16 failed. The 16 failures were all in

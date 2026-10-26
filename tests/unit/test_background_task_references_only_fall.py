@@ -10,9 +10,10 @@ a future nobody else holds can be garbage-collected while it runs. Python's own
 documentation says to keep a reference. The fix is to add the task to a module
 set and discard it on completion (see ``charting/websocket_server.py:_spawn``).
 
-Measured on 2026-10-26: 47 source sites still use the unsafe form. Fixing them is open
-work (see docs/ai/COVERAGE_ANALYSIS_2026-10-25.md, Follow-up 6). This ratchet
-keeps the count from growing while that work is scheduled. It may only fall.
+Measured on 2026-10-26: 47 source sites used the unsafe form. 34 are now converted to a
+module-level ``_HELD_TASKS`` set (25 modules). The other 13 sites in 11 modules remain
+unconverted: those modules are below the per-module coverage gate, so converting them
+first needs tests (owner decision). The baseline is 13. It may only fall.
 When a site is converted, lower ``BASELINE`` in the same commit.
 """
 
@@ -23,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-BASELINE = 47
+BASELINE = 13
 
 _UNSAFE = re.compile(r"add_done_callback\(lambda _: None\)")
 _SKIP_DIRS = {".claude", "node_modules", "tests", ".git", "frontend", "build", "dist", "venv", ".venv"}

@@ -46,6 +46,9 @@ _PLACEHOLDER_PREFIX = (
 _TRUTHY = ("true", "1", "yes")
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 def production_env_problems(env: Mapping[str, str]) -> list[str]:
     """Return every production configuration problem, or an empty list.
 
@@ -2400,7 +2403,8 @@ async def init_price_engine(s: Any) -> Any:
             # inspect it; run() is launched as a background task.
             s.nuclear_streamer = streamer
             _t = asyncio.create_task(streamer.run(), name="nuclear_streamer")
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
             logger.info(
                 "init_price_engine: NuclearStreamer started — symbol=%s finnhub=%s twelvedata=%s polygon=%s",
                 primary_symbol,

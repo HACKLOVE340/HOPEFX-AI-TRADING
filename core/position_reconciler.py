@@ -56,6 +56,9 @@ _MAX_SYMBOL_EXPOSURE_USD = float(os.getenv("RISK_MAX_SYMBOL_EXPOSURE_USD", "1000
 _APPROVED_VAR_USD = float(os.getenv("RISK_APPROVED_VAR_USD", "0"))
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class PositionReconciler:
     """
     Lightweight reconciler that keeps the DB positions table in sync with
@@ -97,7 +100,8 @@ class PositionReconciler:
         self._running = True
         logger.info("Position reconciler started (interval=%ds)", self._interval)
         _t = asyncio.create_task(self._loop())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
 
     async def stop(self) -> None:
         self._running = False
@@ -545,7 +549,9 @@ class PositionReconciler:
         reconciliation cycles. The count is the number of consecutive cycles it has
         persisted. Reads the mismatch state; does not check the broker or the DB."""
         prefix = "broker-orphan:"
-        return sorted(k[len(prefix):] for k, n in self._consecutive_mismatches.items() if k.startswith(prefix) and n >= 1)
+        return sorted(
+            k[len(prefix) :] for k, n in self._consecutive_mismatches.items() if k.startswith(prefix) and n >= 1
+        )
 
     @property
     def stats(self) -> dict:

@@ -31,7 +31,8 @@ Usage
     from core.outbox import OutboxRelay
     relay = OutboxRelay()
     _t = asyncio.create_task(relay.run())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 """
 
 from __future__ import annotations
@@ -53,6 +54,9 @@ logger = logging.getLogger(__name__)
 RELAY_INTERVAL_SECONDS: float = float(os.getenv("OUTBOX_RELAY_INTERVAL_SECONDS", "2.0"))
 MAX_ATTEMPTS: int = int(os.getenv("OUTBOX_MAX_ATTEMPTS", "10"))
 BATCH_SIZE: int = int(os.getenv("OUTBOX_BATCH_SIZE", "50"))
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _get_batch_config() -> tuple[float, int, int]:

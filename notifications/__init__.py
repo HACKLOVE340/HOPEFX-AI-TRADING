@@ -23,6 +23,9 @@ import aiohttp
 logger = logging.getLogger(__name__)
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class NotificationLevel(Enum):
     INFO = "info"
     WARNING = "warning"
@@ -85,7 +88,8 @@ class NotificationManager:
         """Start notification processor"""
         self._running = True
         _t = asyncio.create_task(self._process_queue())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         logger.info("NotificationManager started")
 
     async def stop(self):

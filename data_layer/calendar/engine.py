@@ -66,6 +66,9 @@ _REFRESH_INTERVAL_S = float(os.getenv("CALENDAR_REFRESH_S", "3600.0"))
 _HTTP_TIMEOUT = aiohttp.ClientTimeout(total=10.0)
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 def _finnhub_key() -> str:
     """Read FINNHUB_API_KEY at call time so .env loading order doesn't matter."""
     return os.getenv("FINNHUB_API_KEY", "").strip()
@@ -297,7 +300,8 @@ class MacroCalendarEngine:
     async def start(self) -> None:
         self._running = True
         _t = asyncio.create_task(self._refresh_loop(), name="macro_calendar_refresh")
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         logger.info("MacroCalendarEngine started")
 
     async def stop(self) -> None:

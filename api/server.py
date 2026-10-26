@@ -34,6 +34,9 @@ except ImportError:
 
 
 # Pydantic models
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class TradeRequest(BaseModel):
     symbol: str
     side: str  # buy or sell
@@ -184,7 +187,8 @@ def create_api_app(trading_app=None) -> Any | None:
         logger.info("API server starting...")
         if trading_app:
             _t = asyncio.create_task(health_checker.start_monitoring())
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
 
         # ── NuclearStreamer — live tick stream → EventBus → WebSocket clients ──
         # Streams XAUUSD from Finnhub / Twelve Data / Polygon concurrently.

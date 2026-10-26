@@ -243,6 +243,9 @@ SKIP_PATHS: set[str] = {
 # ── Entropy calculator ────────────────────────────────────────────────────────
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 def _shannon_entropy(data: bytes) -> float:
     if not data:
         return 0.0
@@ -293,7 +296,8 @@ class AntivirusScanner:
         # /api/security/av/* via get_scanner() delegation — no re-mount needed.
         self._running = True
         _t = asyncio.create_task(self._scan_loop(), name="av-scanner")
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         logger.info("AntivirusScanner: started (YARA=%s, ClamAV=%s)", YARA_AVAILABLE, CLAMD_AVAILABLE)
 
     def _load_yara_rules(self) -> None:

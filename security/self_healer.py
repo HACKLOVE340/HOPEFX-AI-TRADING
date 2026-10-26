@@ -29,7 +29,8 @@ Start from connect_to_life.py or global_fortress.py::
     from security.self_healer import SelfHealer
     healer = SelfHealer()
     _t = asyncio.create_task(healer.run())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 
 The FastAPI sub-router is mounted automatically when ``mount_router`` is
 called with the app instance.
@@ -68,6 +69,9 @@ logger = logging.getLogger(__name__)
 _LOG_DIR = Path(__file__).parent.parent / "logs"
 _LOG_FILE = _LOG_DIR / "app.log"
 _file_handler_installed = False
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _ensure_file_logging() -> None:
@@ -520,7 +524,8 @@ class SelfHealer:
 
         healer = SelfHealer()
         _t = asyncio.create_task(healer.run())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         healer.mount_router(app)
     """
 
@@ -2235,7 +2240,8 @@ async def start_healer(app: FastAPI) -> None:
     """
     healer = get_healer()
     _t = asyncio.create_task(healer.run(), name="self-healer")
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
     logger.info("SelfHealer: background task started")
 
 

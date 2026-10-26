@@ -56,6 +56,9 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 def _write_kill_switch_audit(*, actor: str, action: str, detail: str) -> None:
     """Commit one hash-chained audit row, or raise.
 
@@ -99,6 +102,7 @@ def _write_kill_switch_audit(*, actor: str, action: str, detail: str) -> None:
         raise
     finally:
         db.close()
+
 
 # --------------------------------------------------------------------------- #
 # Pydantic request models — module-scope so Pydantic v2 can resolve them      #
@@ -1000,7 +1004,8 @@ class KillSwitch:
             try:
                 loop = asyncio.get_running_loop()
                 _t = loop.create_task(_redis_bus.publish_breach(payload))
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
                 logger.info("Kill switch breach event scheduled on Redis CH_BREACH")
                 return
             except RuntimeError:
@@ -1031,7 +1036,8 @@ class KillSwitch:
                 try:
                     loop = asyncio.get_running_loop()
                     _t = loop.create_task(self._event_bus.publish(event))
-                    _t.add_done_callback(lambda _: None)
+                    _HELD_TASKS.add(_t)
+                    _t.add_done_callback(_HELD_TASKS.discard)
                 except RuntimeError:
                     import inspect as _inspect
 
@@ -1239,7 +1245,8 @@ class KillSwitch:
         try:
             loop = asyncio.get_running_loop()
             _t = loop.create_task(_async_patch(), name="kill_switch_k8s_patch")
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
         except RuntimeError:
             # No running loop — use sync kubernetes client
             try:

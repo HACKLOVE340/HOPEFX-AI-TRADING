@@ -52,7 +52,8 @@ Usage
 
     cb = get_sharpe_cb()
     _t = asyncio.create_task(cb.run())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 
     # In trade executor, after every fill:
     cb.record_trade(pnl=42.5, model_version="advanced_oos_v4")
@@ -91,6 +92,9 @@ MIN_TRADES: int = int(os.getenv("SHARPE_CB_MIN_TRADES", "20"))
 RESET_AFTER_S: float = float(os.getenv("SHARPE_CB_RESET_AFTER_S", "3600"))
 # Annualisation: sqrt(252) for daily, sqrt(252*24) for hourly, etc.
 ANNUALISE_FACTOR: float = float(os.getenv("SHARPE_CB_ANNUALISE_FACTOR", str(math.sqrt(252))))
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 @dataclass

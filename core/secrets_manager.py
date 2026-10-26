@@ -68,7 +68,8 @@ Usage
     # Start background refresh at startup:
     from core.secrets_manager import secrets
     _t = asyncio.create_task(secrets.refresh_loop())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 """
 
 from __future__ import annotations
@@ -103,6 +104,9 @@ _ENV_FALLBACK: dict[str, str] = {
     "telegram_bot_token": "TELEGRAM_BOT_TOKEN",  # nosec B105 - env var name string, not a hardcoded secret
     "openai_api_key": "OPENAI_API_KEY",  # pragma: allowlist secret
 }
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class SecretsManager:

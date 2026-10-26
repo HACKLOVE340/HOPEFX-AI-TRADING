@@ -51,6 +51,9 @@ SIGNAL_DISCLAIMER: str = (
 )
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 def _with_disclaimer(response: dict) -> dict:
     """Inject the regulatory disclaimer into any signal API response dict."""
     response["disclaimer"] = SIGNAL_DISCLAIMER
@@ -404,7 +407,8 @@ class RealTimeSignalService:
             try:
                 loop = _asyncio.get_running_loop()
                 _t = loop.create_task(_persist_signal())
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
             except RuntimeError:  # nosec B110
                 pass  # No running loop — skip async persist in sync context
         except Exception as _pe:
