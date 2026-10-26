@@ -838,8 +838,8 @@ LICENCE_READ: dict[str, tuple[str, str, str]] = {
     "R-79": ("LICENSE.txt", "GNU GPL v3", "patterns only; no code copy"),
     "R-29": (
         "npm @convai/web-sdk 2.0.1 tarball",
-        "Index URL Conv-AI/Convai-Web-SDK returns 404. The npm package @convai/web-sdk 2.0.1 was fetched on 2026-10-26: its sha512 matches the registry integrity value, and the LICENSE inside the tarball is Apache License 2.0. Its one runtime dependency is livekit-client. Its source repository convai/web-sdk returns 404 from this sandbox, so the package was not checked against source.",
-        "candidate only, not adopted. Reuse needs the Apache-2.0 notice. Before any use, pin the version and integrity, and check the artifact against the source repository once it is reachable",
+        "Index URL Conv-AI/Convai-Web-SDK returns 404. The npm package @convai/web-sdk 2.0.1 was fetched on 2026-10-26: its registry integrity is sha512-n8KwdutvY5viIOKA9+Zd1bYz0br2cLtLqoDtWuRIJ+C6DNdvNmTTUySoZzSCUzRXpdUabVd26VSVcKd/VzOBjg== (re-read from the registry on 2026-10-26), and the registry reports Apache-2.0. The LICENSE file inside the tarball was read in an earlier session and was not re-read today. Its one runtime dependency is livekit-client. Its source repository convai/web-sdk returns 404 from this sandbox, so the package was not checked against source.",
+        "candidate only, not adopted. Reuse needs the Apache-2.0 notice. Before any use, pin `@convai/web-sdk@2.0.1` with that integrity value, carry the Apache-2.0 notice, and check the artifact against the source repository once it is reachable. The adoption decision itself is the owner's; nothing in this repository imports the package.",
     ),
 }
 
@@ -874,8 +874,8 @@ def render_markdown(rows: list[dict]) -> str:
         "",
         "## Register",
         "",
-        "| ID | Reference | Measured status | Upstream | Licence (GitHub) | Dependency | Endpoint | Source mentions | Pin resolves | Earlier claim (R-01–R-37 only) |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| ID | Reference | Measured status | Upstream | Licence (GitHub) | Dependency | Endpoint | Source mentions | Pin resolves | Earlier claim (R-01–R-37 only) | Local record | Intended use | Rights action |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         upstream = f"[{r['upstream'].split('github.com/')[1]}]({r['upstream']})" if r["upstream"] else "none recorded"
@@ -890,8 +890,20 @@ def render_markdown(rows: list[dict]) -> str:
         )
         prior = PRIOR_CLAIMS.get(r["id"], "not claimed")
         title = r["title"].replace("|", "/")
+        # Citation columns. Only what the repository records is shown; everything else says so.
+        if r["local_record_present"]:
+            record = f"`{r['local_record']}` (present)"
+        else:
+            record = f"`{r['local_record']}` (absent from checkout)"
+        intended = "not recorded"
+        if r["id"] in LICENCE_READ:
+            rights = LICENCE_READ[r["id"]][2]
+        elif r["licence_spdx"] and r["licence_spdx"] != "NOASSERTION":
+            rights = f"not recorded (GitHub reports `{r['licence_spdx']}`; no reading of the text)"
+        else:
+            rights = "not recorded"
         lines.append(
-            f"| {r['id']} | {title} | **{r['status']}** | {upstream} | {lic} | {dep} | {endpoint} | {mentions} | {pins} | {prior} |"
+            f"| {r['id']} | {title} | **{r['status']}** | {upstream} | {lic} | {dep} | {endpoint} | {mentions} | {pins} | {prior} | {record} | {intended} | {rights} |"
         )
     lines += [
         "",
@@ -909,7 +921,7 @@ def render_markdown(rows: list[dict]) -> str:
         "",
         "## Findings that need action",
         "",
-        "* **Local records:** 0 of 91 exist in the checkout. Every row's rights, caveats, and pinned acceptance criteria are therefore unverified.",
+        "* **Local records:** 0 of 91 exist in the checkout. Every row's rights, caveats, and pinned acceptance criteria are therefore unverified. The owner's citation fields are not in the source index: the register shows `Intended use` as not recorded for all 91 rows, and `Rights action` only where a licence file was read.",
         "* **Blocked:** "
         + ", ".join(f"{r['id']} ({r['title']}: {r['upstream']} returns 404)" for r in rows if r["status"] == "blocked")
         + ". The index URL must be corrected or the reference marked unavailable.",

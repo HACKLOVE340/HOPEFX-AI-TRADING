@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Reference register (`docs/ai/research/REFERENCE_REGISTER_91.md`) gains three citation
+  columns: local record, intended use, rights action. Each shows only what the repository
+  records. Intended use is "not recorded" for all 91 rows, and a rights action appears only
+  where a licence file was read. R-29 now records the re-read npm integrity value for
+  `@convai/web-sdk@2.0.1`. It is still a candidate, not adopted.
 - Coverage policy is tiered. Tier 1 (money path and safety controls, listed in
   `docs/COVERAGE_TIER1.json`) has a 100% line and branch target, enforced by a
   per-module floor that may only rise; tier-1 modules also need an injection
