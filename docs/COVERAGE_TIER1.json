@@ -3,7 +3,7 @@
   "target": 100,
   "floors": {
     "kill_switch.py": 85,
-    "risk/manager.py": 87,
+    "risk/manager.py": 90,
     "risk/gatekeeper.py": 85,
     "risk/circuit_breakers.py": 93,
     "risk/pre_trade_gate.py": 95,
