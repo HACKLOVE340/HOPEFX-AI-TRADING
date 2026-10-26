@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `risk/circuit_breakers.py`: floor 93 -> 94 (measured 94.3% over the circuit-breaker test set). The five pre-trade survivors recorded earlier are killed by `tests/unit/test_circuit_breaker_pre_trade_refusals.py`.
 - Tier-1 `execution/fix_router.py`: a rejection after a partial fill, and routing while the FIX breaker is open, had no test that failed when the guard was removed. Both are now pinned by `tests/unit/test_fix_router_partial_fill_and_breaker.py`. Floor 89 -> 91. Added `scripts/mutation_probe.py` to run injected mutants on a copied tree.
 - Tier-1 `risk/manager.py`: the position-size check's fail-closed branch, which had no test that failed when it was made to pass, is now pinned. Floor 87 -> 90.
 - Tier-1 `kill_switch.py`: `test_wrong_token_rejected` never called `KillSwitch`; it compared two HMACs it had just computed, so it could not fail. It now calls the production token check, and a no-token-configured test is added.
