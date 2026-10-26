@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `kill_switch.py`: `test_wrong_token_rejected` never called `KillSwitch`; it compared two HMACs it had just computed, so it could not fail. It now calls the production token check, and a no-token-configured test is added.
 - Tier-1 `risk/circuit_breakers.py`: the inline pre-trade check is pinned for eight refusals. Before,
   an unreadable or non-positive balance, a drawdown past its limit, and an oversize order each passed
   the whole breaker test set, and an unreadable balance was not proven to fail closed. Floor 91 -> 93.
