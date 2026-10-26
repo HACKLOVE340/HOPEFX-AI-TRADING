@@ -1162,3 +1162,10 @@ kind = "runtime_guard"
 runs = "execution/fix_router.py:FixRouter (partial-fill rejection path; open FIX breaker routing)"
 evidence = "tests/unit/test_fix_router_partial_fill_and_breaker.py::test_a_rejection_after_a_partial_fill_never_falls_back_to_rest; tests/unit/test_fix_router_partial_fill_and_breaker.py::test_a_rejection_with_no_fill_still_uses_the_rest_fallback; tests/unit/test_fix_router_partial_fill_and_breaker.py::test_an_open_fix_breaker_routes_to_rest_without_sending_fix"
 injected = "On a copied tree via scripts/mutation_probe.py, against the fix_router test set plus the new file: partial-fill rejection retried as zero-fill (1 failed, 2 passed in the new file, caught); open FIX breaker ignored (1 failed, 2 passed in the new file, caught). Before the new file both mutants survived the 479-test set. Module line-plus-branch coverage is 91.5%; floor raised 89 -> 91 in docs/COVERAGE_TIER1.json."
+
+[[gate]]
+id = "pre_trade_gate_risk_per_trade_cap"
+kind = "runtime_guard"
+runs = "risk/pre_trade_gate.py:PreTradeGate._check_risk_per_trade"
+evidence = "tests/unit/test_pre_trade_gate_risk_per_trade_cap.py::test_risk_over_the_cap_is_refused_with_its_own_reason_code; tests/unit/test_pre_trade_gate_risk_per_trade_cap.py::test_without_a_stop_loss_the_full_notional_is_the_risk"
+injected = "On a copied tree via scripts/mutation_probe.py: risk-per-trade cap ignored. Against the 240 tests of the pre-trade gate files it SURVIVED: the only tests that reached this check were accepting either RISK_PER_TRADE or POSITION_SIZE, and the position-size check refused first. With tests/unit/test_pre_trade_gate_risk_per_trade_cap.py added, the mutant is caught (2 failed, 73 passed). Refusal is strictly greater-than: an order exactly at the cap is allowed."

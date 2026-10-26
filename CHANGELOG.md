@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `risk/pre_trade_gate.py`: the risk-per-trade cap (`RISK_PER_TRADE_CAP`) had no test that reached it; the position-size check refused first and the existing tests accepted either code. A new test file calls the check directly and asserts the code. Recorded in GATE_EVIDENCE as `pre_trade_gate_risk_per_trade_cap`.
 - Tier-1 `risk/circuit_breakers.py`: floor 93 -> 94 (measured 94.3% over the circuit-breaker test set). The five pre-trade survivors recorded earlier are killed by `tests/unit/test_circuit_breaker_pre_trade_refusals.py`.
 - Tier-1 `execution/fix_router.py`: a rejection after a partial fill, and routing while the FIX breaker is open, had no test that failed when the guard was removed. Both are now pinned by `tests/unit/test_fix_router_partial_fill_and_breaker.py`. Floor 89 -> 91. Added `scripts/mutation_probe.py` to run injected mutants on a copied tree.
 - Tier-1 `risk/manager.py`: the position-size check's fail-closed branch, which had no test that failed when it was made to pass, is now pinned. Floor 87 -> 90.
