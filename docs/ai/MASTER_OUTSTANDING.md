@@ -868,6 +868,15 @@ refactor can wait; the rule cannot.
 
 > Nightly, not per-PR. Measured: **209 tests** carry those markers and have
 > never gated anything. The reasoning below is kept as the record.
+>
+> **Status 2026-10-26: built.** `.github/workflows/slow-tests.yml` runs the
+> `slow` job and the backend `e2e` job (`tests/e2e`, 161 tests) on a nightly
+> cron at 03:17 UTC, and on demand. The reference at the end of this section
+> that says no nightly exists is out of date. The Playwright job in `ci.yml`
+> (`e2e`) is a different suite, and it stays on every push and pull request. It
+> is a required input to deployment evidence (`scripts/ci/verify_deploy_evidence.py`
+> requires every CI job to succeed). Moving it to nightly would weaken the deploy
+> gate, so it was not moved.
 
 **The measurement.** Both markers are skipped in CI, always. Process isolation
 (`ai/jobs/isolation.py`) is specified in detail and **exercised by nothing that
