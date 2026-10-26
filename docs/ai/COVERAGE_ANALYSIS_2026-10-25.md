@@ -283,3 +283,94 @@ Modules with production callers and no test file are the next targets:
 `charting/websocket_server.py` (named in one test file only), `data_layer/validation.py`
 (three tests, five callers), and `charting/nuclear_explainability.py` (0%).
 `security/encryption.py` has no production caller at all, so it is not a target.
+
+## Follow-up 6: the order dependency found, three real defects fixed (2026-10-26)
+
+**The order dependency is a `sys.path` defect, now root-caused.** Follow-up 5 recorded
+`No module named 'support.answering'` in subset runs without a cause. Three test files
+(`tests/unit/test_backtesting_ext.py`, `tests/unit/test_execution.py`,
+`tests/unit/test_validation.py`) inserted `Path(__file__).parent.parent`, which is the
+`tests/` directory, at the front of `sys.path`. `tests/support/` is a package, so from
+that point `import support` resolved to it instead of the top-level `support/` package,
+and `support.answering` was missing. Reproduced: `test_backtesting_ext.py` then
+`test_support_answering.py` gives **6 failed, 16 errors**; `test_support_answering.py`
+alone gives **22 passed**. The three files now insert the repository root
+(`parents[2]`), which is what they import from. `test_tests_dir_is_never_on_sys_path.py`
+fails if any test module reintroduces the pattern, and passes after the fix. With the fix,
+the same pair plus `test_support_api.py` gives **101 passed**.
+
+**Defect: every failure in `DataValidator` was recorded and alerted twice.**
+`validate_pipeline_input` and `validate_features` called `_record(result)` in the `except`
+branch and again in `finally`. The history held two entries per failure and the Redis
+alert was republished. Fixed by recording once, in `finally`.
+`tests/unit/test_data_layer_validation_contract.py` pins this (both tests failed before
+the fix). `data_layer/validation.py` coverage, measured with the pre-existing tests
+alone, went from **42.40%** to **97.07%** with the new file.
+
+**Defect: the nuclear WebSocket dropped every authenticated session.**
+`charting/websocket_server.py` called `ws.accept()` in the endpoint and again in
+`NuclearConnectionManager.connect`. The second `accept` is an ASGI protocol error. Measured
+against a real uvicorn 0.54 server, the original module sent `auth_ok` and then closed the
+socket (`ConnectionClosedError`). Server log: `RuntimeError: Expected ASGI message
+"websocket.send" or "websocket.close", but got 'websocket.accept'`. The fixed module sends
+`auth_ok`, then the snapshot, and stays open. The frontend (`useNuclearWS.ts`) consumes this
+endpoint. From the code, a session that authenticated would be closed right after `auth_ok`
+and the client would retry; this is inferred from the server and client code, not observed in a browser.
+
+The same change fixes four smaller faults on this endpoint:
+
+- The connection slot in the rate limiter leaked when registration failed, because the
+  release sat inside a loop that the failure never reached. It is now released in a
+  `finally` that covers the whole post-auth section.
+- A JSON message that is not an object (an array, a number) raised `AttributeError` and
+  dropped the session. It now gets an `INVALID_MESSAGE` reply.
+- A non-string token raised before the `try` in `_validate_ws_token`. It is now refused.
+- A non-numeric `vol`, `sentiment` or `n` raised `ValueError` and dropped the session. It
+  now gets a `BAD_NUMERIC` reply, and non-finite floats are refused.
+
+Fire-and-forget tasks in this module (the broadcast and the standalone engine's
+`start()`) are now held in a module set through `_spawn`. asyncio keeps only weak
+references to tasks.
+
+`tests/unit/test_nuclear_ws_server.py` (32 tests) drives the endpoint through Starlette's
+test client, with the JWT decode and the rate limiter replaced by fakes. Before the fix,
+11 of its tests failed. Coverage of `charting/websocket_server.py` went from **0.00%** to
+**92.22%** with the new file. The baseline (0.00%) was measured with the pre-existing tests alone.
+The module is removed from the debt record in `docs/COVERAGE_UNMEASURABLE.txt`, as is
+`charting/nuclear_explainability.py`, and `data_layer/validation.py` (97%).
+
+**Module with no defect found: `charting/nuclear_explainability.py`.** It had 0% coverage.
+`tests/unit/test_nuclear_explainability.py` (33 tests) pins the summary, the seven-step
+trace, the severity tiers, the analogues, the feature ranking, the confidence breakdown and
+the serialisation. Expected values are worked by hand from the formulas. Three injected
+faults were caught: `exposure >= 0.3`, the exposure cap changed from 0.2 to 0.5, and the
+analogue threshold changed from `>=` to `>`. Coverage is now **100%** of lines and branches.
+The engine is reached through `NuclearAIChartEngine.inject_news_event` (called by
+`connect_to_life.py`) and the snapshot path served by `api/nuclear.py`.
+
+**Gate evidence.** Two `runtime_guard` rows are added to `docs/GATE_EVIDENCE.toml`:
+`data_validation_failure_recorded_once` and `nuclear_ws_session_survives_auth`. Each was
+verified on a copied tree by reintroducing the defect, with the named tests failing. The
+checker resolves both references, and `scripts/gate_evidence.py --check` reports 41 of 41
+proven, with 0 unproven.
+
+**Open, not fixed here: 47 fire-and-forget tasks.** The same unsafe pattern
+(`_t.add_done_callback(lambda _: None)`, which holds no reference to the task) appears at
+47 sites in 36 source modules (`app.py`, `kill_switch.py`, `risk/circuit_breakers.py`,
+`security/self_healer.py` and others). Each needs the module-set fix from `_spawn`, and
+each module needs its own test run. `tests/unit/test_background_task_references_only_fall.py`
+holds the count at 47 and fails when it grows. The baseline must be lowered in the same
+commit as each conversion.
+
+**Full unit suite.** `pytest tests/unit -m "not slow and not e2e"` on 2 CPUs, 31 minutes:
+29,540 passed, 82 skipped, 78 deselected, 16 failed. The 16 failures were all in
+`test_frontend_page_shell_ratchet.py`, and they were environmental: the checker refuses to run
+without `frontend/node_modules/typescript`, which this sandbox lacked. After installing the
+locked version (5.9.3, `--no-save`, lockfile untouched) the file passes, 19 of 19. The
+`support/` tests that failed in subset runs pass in the full run. The run began before the
+last WebSocket test additions and the formatter pass, so every touched file and the guard and
+ratchet tests were re-run on the final tree: 476 passed, 9 skipped, 0 failed.
+
+**Still open from this area:** `charting/websocket_server.py` now has a test file, but
+`api/nuclear.py`'s HTTP routes are not covered by this follow-up. `data_layer/validation.py`
+has five production callers; this follow-up tests the module, not those callers.

@@ -367,9 +367,7 @@ chaos/controller.py
 chaos/injector.py
 chaos/mutation_runner.py
 charting/nuclear_ai_chart_engine.py
-charting/nuclear_explainability.py
 charting/templates.py
-charting/websocket_server.py
 config/settings.py
 config/vault.py
 core/__init__.py
@@ -393,7 +391,6 @@ data_layer/feeds/news/manager.py
 data_layer/feeds/news/newsapi.py
 data_layer/feeds/news/newsdata.py
 data_layer/orchestrator.py
-data_layer/validation.py
 database/async_connection.py
 database/connection.py
 database/encryption.py

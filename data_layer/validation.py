@@ -603,9 +603,11 @@ class DataValidator:
             result.passed = False
             result.errors.append(str(exc))
             self._total_failed += 1
-            self._record(result)
             raise
         finally:
+            # Single recording point: success and failure both land here
+            # exactly once. Recording in the except branch as well doubled
+            # every failure in the history and republished its alert.
             self._record(result)
 
     def validate_features(
@@ -633,9 +635,11 @@ class DataValidator:
             result.passed = False
             result.errors.append(str(exc))
             self._total_failed += 1
-            self._record(result)
             raise
         finally:
+            # Single recording point: success and failure both land here
+            # exactly once. Recording in the except branch as well doubled
+            # every failure in the history and republished its alert.
             self._record(result)
 
     def _record(self, result: ValidationResult) -> None:

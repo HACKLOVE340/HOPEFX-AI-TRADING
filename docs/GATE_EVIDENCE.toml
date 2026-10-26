@@ -366,6 +366,20 @@ runs = "scripts/pre_commit_healer.py"
 evidence = "tests/unit/test_pre_commit_healer_docstrings.py"
 injected = "A real hardcoded placeholder is still blocked, while exempt docstring shapes are not"
 
+[[gate]]
+id = "data_validation_failure_recorded_once"
+kind = "runtime_guard"
+runs = "data_layer/validation.py:DataValidator.validate_pipeline_input; DataValidator.validate_features"
+evidence = "tests/unit/test_data_layer_validation_contract.py::test_failing_pipeline_input_raises_and_is_recorded_exactly_once; tests/unit/test_data_layer_validation_contract.py::test_failing_feature_input_is_recorded_exactly_once"
+injected = "On a copied tree, reintroduced the _record call in the except branch of both DataValidator methods, so each failure was recorded and its Redis alert published twice. Both named tests fail (2 failed, 44 passed in the module). The same two tests failed on the unmodified tree before repair, and pass after it. This does not certify the Redis alert transport, and drop_bad_rows=True remains the documented default that drops rows without refusing."
+
+[[gate]]
+id = "nuclear_ws_session_survives_auth"
+kind = "runtime_guard"
+runs = "charting/websocket_server.py:nuclear_ws_endpoint; NuclearConnectionManager.connect; _handle_client_message"
+evidence = "tests/unit/test_nuclear_ws_server.py::test_good_token_is_acknowledged_with_the_subject_and_then_gets_a_snapshot; tests/unit/test_nuclear_ws_server.py::test_the_connection_slot_is_released_when_a_session_ends; tests/unit/test_nuclear_ws_server.py::test_the_connection_slot_is_released_when_registration_fails"
+injected = "On a copied tree: (A) second ws.accept() by re-passing already_accepted=False: 14 endpoint tests fail, including the good-token handshake. (B) limiter release removed from the endpoint's finally: the session-end and registration-failure slot tests fail. Before repair, a real uvicorn server running the original module closed every authenticated /ws/nuclear session right after auth_ok (RuntimeError: Expected ASGI message websocket.send or websocket.close, but got websocket.accept), and the slot leaked on registration failure. This does not certify the alert fan-out to a real browser client."
+
 [baseline]
 # Gates with no injection evidence, as at adoption. May only fall.
 unproven_count = 0
