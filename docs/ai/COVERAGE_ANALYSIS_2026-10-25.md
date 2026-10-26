@@ -184,3 +184,35 @@ Limits, stated plainly:
 - Still uncovered in `cache/`: the Sentinel and cluster connection paths in
   `redis_client.py` (lines 124–330), the `get_connection_mode` and `_get_or_create_fakeredis`
   branches, and the rate-limit and telemetry helpers in `redis_manager.py`.
+
+## Follow-up 4: `security/` modules with production callers (2026-10-26)
+
+Three modules that production code imports had no tests of their own.
+Measured with branch coverage on the three new test files, `--cov-config=/tmp/cov_wide.rc`:
+
+| Module | Before (wide run) | After | Tests |
+|---|---|---|---|
+| `security/llm_wrapper.py` | 0% | 100% | `tests/unit/test_security_llm_wrapper.py` (6) |
+| `security/antivirus.py` | 0% | 37.4% | `tests/unit/test_security_antivirus_scan_and_quarantine.py` (14) |
+| `security/global_fortress.py` | 24.5% | 42.3% | `tests/unit/test_security_global_fortress_actions_and_approval.py` (29) |
+
+What the tests cover, and what they do not:
+
+- **Fix approval gate.** `approve_fix` refuses an approve with no pending record (404), and
+  the admin router refuses anonymous callers. Both are pinned. The gate is recorded as
+  `fix_approval_requires_a_pending_record` in `docs/GATE_EVIDENCE.toml`. Both injections
+  (removing the 404, and accepting any status) fail the 404 test on a copied tree.
+- **Lockdown and actions.** Each action writes the Redis state it promises. Lockdown sets
+  the flag and the block. A failing ArgoCD webhook does not undo the lockdown.
+- **Quarantine.** Moves the file under the project root, is idempotent, and does not expose
+  the OS error text.
+- **Not covered:** the clamd and YARA layers of `antivirus.py` (lines 290–395, need the
+  daemon or the rule files), the routes for scan and status, and the RL-agent loader in
+  `global_fortress.py`.
+
+**Observation, not changed here (owner input needed).** `approve_fix` marks a fix
+`status: approved` even when the PR publish fails; the record then carries
+`pr_status: error`. The approval is still recorded, and no PR exists. Whether an
+approval with no PR should be recorded as approved is a product decision. The test pins the
+current behaviour and the error is visible in the response. Recommended: store it as
+`approval_failed`, so the approved list only holds fixes that reached GitHub.

@@ -1029,3 +1029,10 @@ kind = "runtime_guard"
 runs = "cache/redis_client.py:_enforce_tls; cache/redis_client.py:is_private_redis_host"
 evidence = "tests/unit/test_redis_client_policy.py::test_production_refuses_plaintext_to_a_routable_host; tests/unit/test_redis_client_policy.py::test_production_allows_plaintext_to_a_private_destination; tests/unit/test_redis_client_policy.py::test_routable_hosts_are_not_private"
 injected = "Disabled the production refusal in _enforce_tls, so plaintext redis:// to a routable host is accepted. test_production_refuses_plaintext_to_a_routable_host fails on the copied tree. Separately, made is_private_redis_host return True for every host: test_routable_hosts_are_not_private fails for 8.8.8.8 and the empty host. Verified on a copied tree on 2026-10-25."
+
+[[gate]]
+id = "fix_approval_requires_a_pending_record"
+kind = "runtime_guard"
+runs = "security/global_fortress.py:_build_router (approve_fix, decline_fix)"
+evidence = "tests/unit/test_security_global_fortress_actions_and_approval.py::test_approving_a_fix_that_is_not_pending_is_a_404; tests/unit/test_security_global_fortress_actions_and_approval.py::test_the_security_router_refuses_an_anonymous_caller; tests/unit/test_security_global_fortress_actions_and_approval.py::test_approving_a_pending_fix_publishes_it_and_records_the_pr"
+injected = "Removed the 404 guard in approve_fix, so an approve with no pending record still publishes: test_approving_a_fix_that_is_not_pending_is_a_404 fails on the copied tree. Separately, made approve_fix accept a record of any status instead of only 'pending': the same test fails. Verified on a copied tree on 2026-10-26."
