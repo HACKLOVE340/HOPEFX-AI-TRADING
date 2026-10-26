@@ -733,7 +733,10 @@ def main(argv: list[str]) -> int:
         below = len(failures) - len(unmeasured)
         parts = []
         if below:
-            parts.append(f"{below} module(s) below {_THRESHOLD}% coverage threshold")
+            parts.append(
+                f"{below} module(s) below their coverage threshold "
+                f"({_THRESHOLD}% general; tier-1 floors in docs/COVERAGE_TIER1.json)"
+            )
         if unmeasured:
             parts.append(f"{len(unmeasured)} module(s) whose coverage could not be measured")
         print(f"\npre_commit_coverage: {' · '.join(parts)}:", file=sys.stderr)

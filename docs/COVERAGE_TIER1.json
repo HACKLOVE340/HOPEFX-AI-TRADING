@@ -9,7 +9,7 @@
     "risk/pre_trade_gate.py": 95,
     "risk/position_sizing.py": 99,
     "execution/execution.py": 81,
-    "execution/engine.py": 80,
+    "execution/engine.py": 82,
     "execution/fix_router.py": 91,
     "execution/algo_orders.py": 86,
     "utils/fault_guard.py": 99,

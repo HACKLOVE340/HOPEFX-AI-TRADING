@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `execution/engine.py`: a self-trade refusal in `_check_pre_trade_gate` had no test; removing the branch passed all 939 engine tests. `tests/unit/test_engine_self_trade_refusal_stops_order.py` pins it. Floor 80 -> 82 (measured 82.1%). Gate row `execution_engine_pre_trade_refusals`.
+- `scripts/pre_commit_coverage.py`: the summary line said `N module(s) below 80% coverage threshold`, although tier-1 modules have their own floors. It now names the 80% general threshold and points to `docs/COVERAGE_TIER1.json`.
 - Tier-1 `risk/pre_trade_gate.py`: the risk-per-trade cap (`RISK_PER_TRADE_CAP`) had no test that reached it; the position-size check refused first and the existing tests accepted either code. A new test file calls the check directly and asserts the code. Recorded in GATE_EVIDENCE as `pre_trade_gate_risk_per_trade_cap`.
 - Tier-1 `risk/circuit_breakers.py`: floor 93 -> 94 (measured 94.3% over the circuit-breaker test set). The five pre-trade survivors recorded earlier are killed by `tests/unit/test_circuit_breaker_pre_trade_refusals.py`.
 - Tier-1 `execution/fix_router.py`: a rejection after a partial fill, and routing while the FIX breaker is open, had no test that failed when the guard was removed. Both are now pinned by `tests/unit/test_fix_router_partial_fill_and_breaker.py`. Floor 89 -> 91. Added `scripts/mutation_probe.py` to run injected mutants on a copied tree.
