@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `risk/circuit_breakers.py`: the inline pre-trade check is pinned for eight refusals. Before,
+  an unreadable or non-positive balance, a drawdown past its limit, and an oversize order each passed
+  the whole breaker test set, and an unreadable balance was not proven to fail closed. Floor 91 -> 93.
 - Tier-1 `risk/gatekeeper.py`: eight signal refusals (both drawdown limits, data quality, news blackout, trade cap, confidence floor, spread, post-breach pause) are recorded with injection evidence. Coverage 86%.
 - Tier-1 `risk/pre_trade_gate.py`: five refusals (kill switch, daily loss, drawdown, open-position cap, zero quantity) are recorded with injection evidence. Coverage 96%; floor 94 -> 95.
 - Tier-1 `execution/execution.py`: the C++ shim latency gate is pinned. The flag, the 500-fill paper
