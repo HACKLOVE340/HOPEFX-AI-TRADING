@@ -216,3 +216,14 @@ What the tests cover, and what they do not:
 approval with no PR should be recorded as approved is a product decision. The test pins the
 current behaviour and the error is visible in the response. Recommended: store it as
 `approval_failed`, so the approved list only holds fixes that reached GitHub.
+
+**Not built: an operator entry point for root-key rotation.** `KeyManager.rotate` and
+`APICredentialManager.rewrap_all` are implemented and tested, but nothing can run them
+from an operator console. A CLI was considered and not written. The reason: rotation
+re-wraps only the tokens it is handed, and no production code encrypts or decrypts through
+the `key_manager` component today. The live secrets (`CONFIG_ENCRYPTION_KEY`, TOTP
+secrets) are still under the Fernet path, which is item 4 and approval-gated. A CLI now
+would rotate nothing live and would look like a working control. It should be built with
+the item 4 migration, so the store list it rewraps is known and complete.
+
+**Also verified this round:** `scripts/verify_skill_claims.py`: 54 claims checked, 0 stale.
