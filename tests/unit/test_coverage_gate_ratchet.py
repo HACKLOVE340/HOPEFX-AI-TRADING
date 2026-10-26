@@ -40,8 +40,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 
 
-@pytest.fixture(scope="module")
-def hook():
+def _load_hook():
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("pre_commit_coverage", REPO / "scripts" / "pre_commit_coverage.py")
@@ -51,6 +50,43 @@ def hook():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture(scope="module")
+def hook():
+    """The judge with NO tier-1 floors, so these tests measure the generic rule.
+
+    `risk/gatekeeper.py` is a real tier-1 module with a floor of 85 in
+    docs/COVERAGE_TIER1.json. Using it here without disabling the floors made
+    these tests about the repository's floor data instead of the judge.
+    """
+    module = _load_hook()
+    module._TIER1_PATH = REPO / "docs" / "__no_tier1_floors_for_unit_tests__.json"
+    return module
+
+
+@pytest.fixture(scope="module")
+def real_hook():
+    """The judge as the pre-commit hook runs it, reading the real floor file."""
+    return _load_hook()
+
+
+class TestTierOneFloors:
+    """A tier-1 floor raises the bar for its module and can never lower it."""
+
+    def test_the_real_floor_file_is_read(self, real_hook) -> None:
+        assert real_hook._threshold_for("risk/gatekeeper.py") == 85.0
+
+    def test_a_floor_never_lowers_the_global_threshold(self, real_hook) -> None:
+        assert real_hook._threshold_for("execution/engine.py") == 80.0
+        assert real_hook._threshold_for("ml/train_advanced.py") == 80.0
+
+    def test_a_module_below_its_floor_is_recorded_and_blocks(self, real_hook) -> None:
+        assert real_hook._records_debt(84.0, "risk/gatekeeper.py")
+        assert not real_hook._judge(pathlib.Path("risk/gatekeeper.py"), TEST, 84.0, recorded=False).ok
+
+    def test_a_module_at_its_floor_passes(self, real_hook) -> None:
+        assert real_hook._judge(pathlib.Path("risk/gatekeeper.py"), TEST, 85.0, recorded=False).ok
 
 
 PATH = pathlib.Path("risk/gatekeeper.py")

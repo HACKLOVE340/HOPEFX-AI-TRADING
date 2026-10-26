@@ -43,6 +43,7 @@ Usage (called by pre-commit framework)
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess  # nosec B404 — pytest subprocess, fixed args
@@ -516,7 +517,30 @@ def _coveragerc_omits(module_path: Path, *, config: Path | None = None) -> bool:
     return False
 
 
-def _records_debt(pct: float | None) -> bool:
+_TIER1_PATH = Path(__file__).resolve().parents[1] / "docs" / "COVERAGE_TIER1.json"
+
+
+def _tier1_floors() -> dict[str, float]:
+    """Per-module floors for the money path and safety controls.
+
+    A floor can only raise the bar above `_THRESHOLD`, never lower it. Tier-1
+    modules target 100% line and branch coverage; the floor records what has
+    been reached so far and may only rise toward that target.
+    """
+    if not _TIER1_PATH.exists():
+        return {}
+    data = json.loads(_TIER1_PATH.read_text(encoding="utf-8"))
+    return {str(k): float(v) for k, v in data.get("floors", {}).items()}
+
+
+def _threshold_for(module: str | None) -> float:
+    """The bar a module is judged against: the global threshold, or its tier-1 floor if higher."""
+    if module is None:
+        return _THRESHOLD
+    return max(float(_THRESHOLD), _tier1_floors().get(str(module).replace("\\", "/"), 0.0))
+
+
+def _records_debt(pct: float | None, module: str | None = None) -> bool:
     """Does this measurement belong in the record? Pure, so it can be asserted.
 
     This is the *writing* half of the record, and it has to agree with `_judge`,
@@ -529,7 +553,7 @@ def _records_debt(pct: float | None) -> bool:
     measures 0.0, which is a number, not ``None``. A writer and a reader
     disagreeing about one record is how a ratchet stops meaning what it says.
     """
-    return pct is None or pct < _THRESHOLD
+    return pct is None or pct < _threshold_for(module)
 
 
 def _judge(
@@ -562,6 +586,7 @@ def _judge(
     nobody notices the gate stopped saying anything.
     """
     shown = f"{module_path}"
+    threshold = _threshold_for(str(module_path))
     # `_run_coverage` measures across EVERY resolved test file; `main` passes
     # `test_files[0]`. Naming just that one attributed a figure measured over
     # twenty files to whichever sorted first — `infrastructure/__init__.py`
@@ -605,25 +630,25 @@ def _judge(
             )
         return Verdict(False, why, unmeasured=True)
 
-    if pct >= _THRESHOLD:
+    if pct >= threshold:
         if recorded:
             return Verdict(
                 False,
-                f"{shown}: now measures {pct:.0f}% >= {_THRESHOLD}% and must leave the record. "
+                f"{shown}: now measures {pct:.0f}% >= {threshold}% and must leave the record. "
                 f"Delete its line from docs/{BASELINE_PATH.name} — the list may only shrink, "
                 "and an entry that no longer describes anything is how a ratchet quietly stops "
                 "being one.",
             )
-        return Verdict(True, f"OK   {shown}: {pct:.0f}% >= {_THRESHOLD}%")
+        return Verdict(True, f"OK   {shown}: {pct:.0f}% >= {threshold}%")
 
     if recorded:
         return Verdict(
             True,
-            f"DEBT {shown}: {pct:.0f}% < {_THRESHOLD}% ({where}). Recorded in "
+            f"DEBT {shown}: {pct:.0f}% < {threshold}% ({where}). Recorded in "
             f"docs/{BASELINE_PATH.name}. Not permission — raise it and delete the line.",
             debt=True,
         )
-    return Verdict(False, f"{shown}: coverage {pct:.0f}% < {_THRESHOLD}% threshold ({where})")
+    return Verdict(False, f"{shown}: coverage {pct:.0f}% < {threshold}% threshold ({where})")
 
 
 def main(argv: list[str]) -> int:

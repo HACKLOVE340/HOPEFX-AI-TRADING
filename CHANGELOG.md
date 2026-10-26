@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Coverage policy is tiered. Tier 1 (money path and safety controls, listed in
+  `docs/COVERAGE_TIER1.json`) has a 100% line and branch target, enforced by a
+  per-module floor that may only rise; tier-1 modules also need an injection
+  record in `docs/GATE_EVIDENCE.toml`. All other modules keep the 80% per-module gate.
+- `Counter.clear()` and `Gauge.clear()` now reset their totals, so `registry.clear()`
+  no longer leaves stale readings.
+- 36 fire-and-forget tasks (27 modules) are held in module-level sets. The ratchet
+  baseline is 11 in 9 modules.
 - Training input now refuses bad bars by default (`drop_bad_rows=False`). The
   training loaders (`ml/train_advanced.py`, `ml/train_with_macro.py`) reject NaN
   OHLC, inverted bars, OHLC-consistency violations, non-positive prices,
