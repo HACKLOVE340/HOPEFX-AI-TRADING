@@ -28,8 +28,6 @@ _HELPERS = {"redis_url_with_password", "inject_redis_password"}
 #: exist. Each file leaves this set in the commit that wraps it. Only shrink it.
 _DEFERRED = frozenset(
     {
-        "api/admin.py",
-        "celery_app.py",
         "data_layer/stream/publisher.py",
     }
 )
