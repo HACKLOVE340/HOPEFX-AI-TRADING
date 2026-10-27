@@ -21,6 +21,9 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+# Strong references to fire-and-forget tasks; discarded on completion.
+_HELD_TASKS: set = set()
+
 try:
     import torch
     from torch import nn
@@ -104,7 +107,7 @@ class GPUInferenceEngine:
             100,
             512,
             device=self.device,
-            dtype=torch.float16 if config.mixed_precision else torch.float32,
+            dtype=torch.float16 if self.config.mixed_precision else torch.float32,
         )
 
         self.batch_queue: asyncio.Queue = asyncio.Queue(maxsize=1000)
@@ -167,7 +170,9 @@ class GPUInferenceEngine:
 
         # Transfer to GPU
         cpu_tensor = torch.from_numpy(np.stack(batch)).float()
-        self.input_buffer[:actual_size] = cpu_tensor.to(self.device)
+        # The batch was padded to batch_size above, so it fills the whole buffer.
+        # Copying it into [:actual_size] raised on every partial batch.
+        self.input_buffer[:] = cpu_tensor.to(self.device)
 
         # Inference with autocast for speed
         with torch.cuda.amp.autocast(enabled=self.config.mixed_precision), torch.no_grad():
@@ -192,7 +197,8 @@ class GPUInferenceEngine:
     def start(self):
         self.running = True
         _t = asyncio.create_task(self.batch_processor())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+        _t.add_done_callback(_HELD_TASKS.discard)
 
     def stop(self):
         self.running = False
@@ -207,7 +213,13 @@ class GPUFeatureEngine:
         self.cp = cp
 
     def compute(self, prices: np.ndarray, volumes: np.ndarray) -> np.ndarray:
-        """Calculate 40+ technical indicators on GPU"""
+        """Calculate 40+ technical indicators on GPU
+
+        Each rolling ("valid") window shortens its series, so the features are
+        aligned to the most recent bars before stacking. Returns shorten by one
+        bar, and each window shortens the series again. Without this alignment
+        the division and the stack raise on any input.
+        """
         cp = self.cp
 
         # Transfer to GPU
@@ -218,17 +230,24 @@ class GPUFeatureEngine:
 
         # Price-based features
         for window in [5, 10, 20, 50]:
-            # Returns
+            # Returns (length n-1)
             ret = cp.diff(p) / p[:-1]
             features.append(self._rolling_mean(ret, window))
             features.append(self._rolling_std(ret, window))
 
-            # Moving averages
-            features.append(self._rolling_mean(p, window))
-            features.append(p / self._rolling_mean(p, window) - 1)
+            # Moving averages (length n-window+1) and the price's deviation from
+            # its own average, over the same most recent bars.
+            mean_p = self._rolling_mean(p, window)
+            features.append(mean_p)
+            features.append(p[window - 1 :] / mean_p - 1)
 
-        # Volume features
-        features.append(v / self._rolling_mean(v, 20))
+        # Volume features: ratio to its 20-bar average, over the same bars
+        mean_v = self._rolling_mean(v, 20)
+        features.append(v[19:] / mean_v)
+
+        # Trim every feature to the shortest series so they stack
+        common = min(f.shape[0] for f in features)
+        features = [f[-common:] for f in features]
 
         # Stack and return
         result = cp.stack(features, axis=-1)

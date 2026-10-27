@@ -15,13 +15,14 @@ module-level ``_HELD_TASKS`` set (27 modules). Converted since, one module at a 
 ``data/market_ingest.py`` (1 site; its tests in tests/unit/test_market_ingest_loops.py) and
 ``connect_to_life.py`` (1 site; tests/unit/test_connect_to_life_supervisor.py);
 ``execution/async_engine.py`` (1 site, held in the engine's ``self._tasks``; tests in
-tests/unit/test_async_engine_delayed_fill.py); ``brain/brain.py`` (2 sites, held in the
-module-level ``_HELD_TASKS``; tests in tests/unit/test_brain_control_loop.py and
-tests/unit/test_brain_decisions_and_regimes.py). The streamer's module-docstring example
+tests/unit/test_async_engine_delayed_fill.py); ``brain/brain.py`` (2 sites, held in the module-level ``_HELD_TASKS``; tests in
+tests/unit/test_brain_control_loop.py and tests/unit/test_brain_decisions_and_regimes.py);
+``core/acceleration/__init__.py`` (1 site, held in ``_HELD_TASKS``; tests in
+tests/unit/test_core_acceleration_engines.py). The streamer's module-docstring example
 now holds its task. The scheduler's docstring example stays until that 924-line module
-has tests (it measures 17%). So 5 remain: 4 runtime sites in 3 modules (app x2,
-core/acceleration, trader_full) and the scheduler docstring. Each waits for its module's
-tests, since those modules are below the per-module coverage gate. The baseline is 5.
+has tests (it measures 17%). So 4 remain: 3 runtime sites in 2 modules (app x2,
+trader_full) and the scheduler docstring. Each waits for its module's tests, since those
+modules are below the per-module coverage gate. The baseline is 4.
 It may only fall.
 When a site is converted, lower ``BASELINE`` in the same commit.
 """
@@ -33,7 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-BASELINE = 5
+BASELINE = 4
 
 _UNSAFE = re.compile(r"add_done_callback\(lambda _: None\)")
 _SKIP_DIRS = {".claude", "node_modules", "tests", ".git", "frontend", "build", "dist", "venv", ".venv"}
