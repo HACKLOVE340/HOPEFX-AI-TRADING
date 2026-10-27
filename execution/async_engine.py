@@ -375,6 +375,13 @@ class AsyncExecutionEngine:
             order.metadata["reject_reason"] = "no_market_data"
             return
 
+        # A LIMIT order with no price cannot be compared with the market. Refuse it
+        # rather than raise TypeError from the comparison below.
+        if order.order_type == OrderType.LIMIT and order.price is None:
+            order.status = OrderStatus.REJECTED
+            order.metadata["reject_reason"] = "limit_without_price"
+            return
+
         # Determine fill price with realistic slippage
         base_price = market["ask"] if order.side == "buy" else market["bid"]
 

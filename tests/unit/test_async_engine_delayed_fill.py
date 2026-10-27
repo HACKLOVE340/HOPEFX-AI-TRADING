@@ -285,3 +285,30 @@ def test_format_order_maps_each_order_type_to_the_broker_code():
     stop_payload = engine._format_order(stop, broker)
     assert stop_payload["type"] == "STP"
     assert stop_payload["stopPrice"] == 2100.0
+
+
+@pytest.mark.asyncio
+async def test_limit_order_without_price_is_refused_not_raised():
+    """A paper LIMIT order with no price used to raise TypeError in the price comparison.
+
+    It must be rejected with a reason and never filled.
+    """
+    engine = _engine()
+    engine._rng = _ScriptedRng()
+    engine.price_cache["XAUUSD"] = _market(2000.0)
+    engine._apply_fill = AsyncMock()
+    order = Order(
+        id="lim-noprice",
+        symbol="XAUUSD",
+        side="buy",
+        quantity=2.0,
+        order_type=OrderType.LIMIT,
+        price=None,
+    )
+    order.status = OrderStatus.SUBMITTED
+
+    await engine._simulate_fill(order)
+
+    assert order.status == OrderStatus.REJECTED
+    assert order.metadata["reject_reason"] == "limit_without_price"
+    engine._apply_fill.assert_not_called()
