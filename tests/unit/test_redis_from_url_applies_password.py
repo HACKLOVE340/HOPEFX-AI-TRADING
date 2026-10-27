@@ -32,7 +32,6 @@ _DEFERRED = frozenset(
         "celery_app.py",
         "data_layer/stream/publisher.py",
         "data_layer/tick_store.py",
-        "whitelabel/api_auth.py",
     }
 )
 

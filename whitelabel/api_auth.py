@@ -58,6 +58,7 @@ from fastapi import Depends, Header, HTTPException, status
 
 from whitelabel.config import TierConfig, TierName, get_tier_config
 from utils.redaction import redact_url
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +91,7 @@ try:
 
     _REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
     _redis_client: _redis.Redis | None = _redis.from_url(  # type: ignore[assignment]
-        _REDIS_URL, decode_responses=True, socket_connect_timeout=2
+        redis_url_with_password(_REDIS_URL), decode_responses=True, socket_connect_timeout=2
     )
     _redis_client.ping()
     _REDIS_AVAILABLE = True
