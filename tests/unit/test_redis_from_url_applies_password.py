@@ -34,8 +34,6 @@ _DEFERRED = frozenset(
         "data/news_calendar_feed.py",
         "data_layer/stream/publisher.py",
         "data_layer/tick_store.py",
-        "rate_limiting/advanced.py",
-        "rate_limiting/websocket_limiter.py",
         "resilience/auto_rollback.py",
         "security/diagnostics.py",
         "whitelabel/api_auth.py",

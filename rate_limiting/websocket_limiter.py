@@ -68,6 +68,7 @@ import logging
 import os
 import time
 from collections import defaultdict, deque
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,7 @@ class WebSocketConnectionLimiter:
             redis_url = os.getenv("REDIS_URL", _default_url)
 
             self._redis = aioredis.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 socket_connect_timeout=0.5,
                 socket_timeout=1.0,
                 decode_responses=True,
