@@ -12,9 +12,10 @@ set and discard it on completion (see ``charting/websocket_server.py:_spawn``).
 
 Measured on 2026-10-26: 47 source sites used the unsafe form. 36 were converted to a
 module-level ``_HELD_TASKS`` set (27 modules). Converted since, one module at a time:
-``data/market_ingest.py`` (1 site; its tests in tests/unit/test_market_ingest_loops.py).
-The other 10 sites in 8 modules remain unconverted: those modules are below the
-per-module coverage gate, so converting them first needs tests. The baseline is 10.
+``data/market_ingest.py`` (1 site; its tests in tests/unit/test_market_ingest_loops.py) and
+``connect_to_life.py`` (1 site; tests/unit/test_connect_to_life_supervisor.py).
+The other 9 sites in 7 modules remain unconverted: those modules are below the
+per-module coverage gate, so converting them first needs tests. The baseline is 9.
 It may only fall.
 When a site is converted, lower ``BASELINE`` in the same commit.
 """
@@ -26,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-BASELINE = 10
+BASELINE = 9
 
 _UNSAFE = re.compile(r"add_done_callback\(lambda _: None\)")
 _SKIP_DIRS = {".claude", "node_modules", "tests", ".git", "frontend", "build", "dist", "venv", ".venv"}

@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- `scripts/pre_commit_coverage.py`: a root-level module (`connect_to_life.py`, `app.py`, ...) was measured with `--cov=.`, which covers the whole repository. Its tests took 12 s and the gate timed out at 60 s. Root modules now use their own stem; a directory of the same name keeps the old target. `kill_switch.py` reads the same 86%. Pinned by `tests/unit/test_coverage_target_root_module.py`.
 - Tier-1 `execution/engine.py`: a self-trade refusal in `_check_pre_trade_gate` had no test; removing the branch passed all 939 engine tests. `tests/unit/test_engine_self_trade_refusal_stops_order.py` pins it. Floor 80 -> 82 (measured 82.1%). Gate row `execution_engine_pre_trade_refusals`.
 - `scripts/pre_commit_coverage.py`: the summary line said `N module(s) below 80% coverage threshold`, although tier-1 modules have their own floors. It now names the 80% general threshold and points to `docs/COVERAGE_TIER1.json`.
 - Tier-1 `risk/pre_trade_gate.py`: the risk-per-trade cap (`RISK_PER_TRADE_CAP`) had no test that reached it; the position-size check refused first and the existing tests accepted either code. A new test file calls the check directly and asserts the code. Recorded in GATE_EVIDENCE as `pre_trade_gate_risk_per_trade_cap`.
@@ -37,9 +38,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   record in `docs/GATE_EVIDENCE.toml`. All other modules keep the 80% per-module gate.
 - `Counter.clear()` and `Gauge.clear()` now reset their totals, so `registry.clear()`
   no longer leaves stale readings.
-- 37 fire-and-forget tasks (28 modules) are held in module-level sets. The ratchet
-  baseline is 10 in 8 modules. `data/market_ingest.py` converted, with
+- 38 fire-and-forget tasks (29 modules) are held in module-level sets. The ratchet
+  baseline is 9 in 7 modules. `data/market_ingest.py` converted, with
   `tests/unit/test_market_ingest_loops.py` (35 tests; module coverage 98%).
+  `connect_to_life.py` converted, with `tests/unit/test_connect_to_life_supervisor.py`
+  (63 tests; module coverage 97%).
 - Training input now refuses bad bars by default (`drop_bad_rows=False`). The
   training loaders (`ml/train_advanced.py`, `ml/train_with_macro.py`) reject NaN
   OHLC, inverted bars, OHLC-consistency violations, non-positive prices,

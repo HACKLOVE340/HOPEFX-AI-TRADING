@@ -343,9 +343,16 @@ def _coverage_target(module_path: Path) -> str:
     parts = Path(str(module_path).replace("\\", "/")).parts
     if len(parts) > 1:
         return str(Path(*parts[:-1]))
-    # A module at the repository root has no package to name, and its bare stem
-    # would be a dotted module again. `.` measures the tree; the row is read the
-    # same way either way.
+    # A module at the repository root has no package to name. Its bare stem is a
+    # single-segment name, which `find_spec` resolves without importing a parent
+    # (see the docstring above), so `--cov=connect_to_life` measures that one
+    # file. `.` measured the whole tree instead: about 65 s for a module whose
+    # tests take 12 s, which timed out the gate. If a directory of the same name
+    # exists, coverage would resolve the package rather than the module, so `.`
+    # stays as the fallback in that case.
+    stem = parts[0].removesuffix(".py")
+    if len(parts) == 1 and not Path(stem).is_dir() and stem.isidentifier():
+        return stem
     return "."
 
 

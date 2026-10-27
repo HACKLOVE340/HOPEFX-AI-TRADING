@@ -105,6 +105,9 @@ CHECKPOINT_FILE: str = "state/connect_to_life_checkpoint.json"
 # Log message constant — used in multiple except blocks throughout this module
 _SUPPRESSED_EXC_MSG = "Suppressed exception: %s"
 
+# Strong references to fire-and-forget tasks; discarded on completion.
+_HELD_TASKS: set = set()
+
 # Nuclear supervisor — controls whether it is active
 NUCLEAR_SUPERVISOR_ENABLED: bool = os.environ.get("NUCLEAR_SUPERVISOR_ENABLED", "1") != "0"
 
@@ -300,7 +303,8 @@ class LifeSupervisor:
         # Start nuclear chart engine tick loop as a background task
         if self._chart_engine is not None:
             _t = asyncio.create_task(self._chart_engine.start(), name="nuclear-chart-engine")
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+            _t.add_done_callback(_HELD_TASKS.discard)
             logger.info("NuclearAIChartEngine tick loop started")
 
         # Start HOPEFXBrain — 24/7 security engine (global_fortress)
