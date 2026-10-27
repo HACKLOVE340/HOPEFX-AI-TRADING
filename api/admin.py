@@ -10,6 +10,8 @@ Admin endpoints for system control and monitoring.
 All endpoints require role >= 'admin'.
 """
 
+from redis_url import redis_url_with_password
+
 import asyncio
 import json
 import logging
@@ -933,8 +935,6 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
     Return platform-wide KPIs for the admin landing dashboard.
     Aggregates data from trading engine, subscription manager, and system metrics.
     """
-    import time as _time
-
     total_users = 0
     active_users_24h = 0
     active_subscriptions = 0
@@ -942,13 +942,31 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
     open_positions = 0
     revenue_today_usd = 0.0
     revenue_mtd_usd = 0.0
-    platform_uptime_pct = 99.9
+    platform_uptime_pct: float | None = None
     pending_withdrawals = 0
     flagged_accounts = 0
     ml_model_accuracy = 0.0
     ws_connections = 0
 
-    # Users from subscription manager
+    # Users come from the SQL user table: the record login checks. The previous
+    # source was the subscription manager, which counts subscriptions, not users.
+    try:
+        from datetime import datetime as _dtu
+        from datetime import timedelta as _tdu
+
+        from database.connection import SessionLocal
+        from database.user_models import User
+
+        db = SessionLocal()
+        try:
+            total_users = db.query(User).count()
+            # last_login_at is stored as naive UTC.
+            cutoff = _dtu.now(_tz_utc()).replace(tzinfo=None) - _tdu(hours=24)
+            active_users_24h = db.query(User).filter(User.last_login_at >= cutoff).count()
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.debug("admin overview users: %s", exc)
     try:
         from monetization.subscription import subscription_manager
 
@@ -957,10 +975,9 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
             if hasattr(subscription_manager, "get_all_subscriptions")
             else []
         )
-        total_users = len(subs)
         active_subscriptions = sum(1 for s in subs if getattr(s, "status", "") in ("active", "trialing"))
     except Exception as exc:
-        logger.debug("admin overview users: %s", exc)
+        logger.debug("admin overview subscriptions: %s", exc)
 
     # Trading stats from engine
     try:
@@ -1007,10 +1024,9 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
     except Exception as exc:
         logger.debug("admin overview ml: %s", exc)
 
-    # Uptime
-    uptime_secs = _time.time() - _start_time
-    total_secs = max(uptime_secs, 1)
-    platform_uptime_pct = min(99.99, round(uptime_secs / total_secs * 100, 2))
+    # Uptime: no availability probe exists, so none is reported. The old value
+    # was uptime/uptime, always 99.99 by construction.
+    platform_uptime_pct = None
 
     return {
         "total_users": total_users,
@@ -1025,6 +1041,9 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
         "flagged_accounts": flagged_accounts,
         "ml_model_accuracy": round(ml_model_accuracy, 4),
         "ws_connections": ws_connections,
+        # Fields above that are not measured here stay at zero; they are listed
+        # so a client can show them as unknown rather than as a real count.
+        "unmeasured": ["pending_withdrawals", "flagged_accounts", "ws_connections"],
     }
 
 
@@ -1112,25 +1131,38 @@ def export_audit_log(
     """Export the audit log as a CSV file."""
     import csv
     import io
-    from fastapi.responses import StreamingResponse
-    from api.db_store import db_keys_prefix, db_get
 
-    events = []
+    from fastapi.responses import StreamingResponse
+
+    from database.connection import SessionLocal
+    from database.models import AuditLogEntry
+
+    # Same source as GET /audit-log: the hash-chained AuditLogEntry table. The
+    # export previously read the ``audit_event:`` db_store prefix, which nothing
+    # writes, so every export was a header-only file.
+    limit = min(max(1, limit), 10000)
+    db = SessionLocal()
     try:
-        keys = db_keys_prefix("audit_event:")
-        for key in sorted(keys, reverse=True)[:limit]:
-            ev = db_get(key)
-            if ev:
-                events.append(ev)
-    except Exception as exc:
-        logger.debug("audit log export: %s", exc)
+        rows = db.query(AuditLogEntry).order_by(AuditLogEntry.created_at.desc()).limit(limit).all()
+        events = [_normalise_audit_row(r) for r in rows]
+    finally:
+        db.close()
 
     output = io.StringIO()
     fieldnames = ["event_id", "user_id", "event_type", "detail", "ip_address", "created_at"]
     writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
     writer.writeheader()
     for ev in events:
-        writer.writerow(ev)
+        writer.writerow(
+            {
+                "event_id": ev.get("id"),
+                "user_id": ev.get("user_id"),
+                "event_type": ev.get("event_type"),
+                "detail": ev.get("detail"),
+                "ip_address": ev.get("ip_address"),
+                "created_at": ev.get("timestamp"),
+            }
+        )
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),
@@ -1139,7 +1171,57 @@ def export_audit_log(
     )
 
 
-# ── User management endpoints ─────────────────────────────────────────────────
+# ── User management endpoints ───────────────────────────────────
+#
+# These read and write the SQL ``User`` row, the same record login checks
+# (``auth/service.py`` refuses any status other than ``active``). They previously
+# wrote a ``user:{id}`` key-value overlay that nothing in authentication reads, so
+# a ban reported success while the user could still sign in. ``POST
+# /api/superadmin/users/{id}/ban`` already writes the SQL row; these now match it.
+
+_USER_ROLE_RANK: dict[str, int] = {"user": 0, "trader": 0, "admin": 1, "superadmin": 2}
+_USER_STATUS_VALUES = frozenset({"active", "banned", "suspended", "pending_verification"})
+
+
+def _tz_utc():
+    from datetime import timezone
+
+    return timezone.utc
+
+
+def _user_rank(role: str | None) -> int:
+    return _USER_ROLE_RANK.get(role or "", 0)
+
+
+def _assert_can_manage(caller_role: str, target_role: str | None) -> None:
+    """Who may act on whom.
+
+    Only a superadmin may act on a superadmin account. Anyone else may act only on
+    users strictly below their own role.
+    """
+    if target_role == "superadmin" and caller_role != "superadmin":
+        raise HTTPException(status_code=403, detail="Only a superadmin can manage a superadmin account")
+    if caller_role != "superadmin" and _user_rank(target_role) >= _user_rank(caller_role):
+        raise HTTPException(status_code=403, detail="Cannot manage a user with a role at or above your own")
+
+
+def _user_summary(u) -> dict:
+    return {
+        "user_id": u.id,
+        "email": u.email,
+        "username": u.username,
+        "role": u.role,
+        "status": u.status,
+        "plan": u.plan,
+        "created_at": u.created_at.isoformat() if u.created_at else None,
+        "last_login": u.last_login_at.isoformat() if u.last_login_at else None,
+    }
+
+
+def _user_session():
+    from database.connection import SessionLocal
+
+    return SessionLocal()
 
 
 @router.get("/users", summary="List all platform users")
@@ -1151,69 +1233,34 @@ async def list_users(
     status: str | None = None,
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
-    """Return paginated user list with optional filters."""
-    from api.db_store import db_keys_prefix, db_get as _db_get
+    """Return paginated users from the SQL user table, with optional filters."""
+    from sqlalchemy import func, or_
 
-    all_users: list[dict] = []
+    from database.user_models import User
 
-    # Try subscription manager first
+    page = max(1, page)
+    limit = min(max(1, limit), 500)
     try:
-        from monetization.subscription import subscription_manager
-
-        subs = (
-            subscription_manager.get_all_subscriptions()
-            if hasattr(subscription_manager, "get_all_subscriptions")
-            else []
-        )
-        for s in subs:
-            uid = getattr(s, "user_id", None) or (s.get("user_id") if isinstance(s, dict) else None)
-            if not uid:
-                continue
-            all_users.append(
-                {
-                    "user_id": uid,
-                    "email": getattr(s, "email", "") or (s.get("email", "") if isinstance(s, dict) else ""),
-                    "role": getattr(s, "role", "trader")
-                    or (s.get("role", "trader") if isinstance(s, dict) else "trader"),
-                    "status": getattr(s, "status", "active")
-                    or (s.get("status", "active") if isinstance(s, dict) else "active"),
-                    "plan": getattr(s, "plan", "free") or (s.get("plan", "free") if isinstance(s, dict) else "free"),
-                    "created_at": str(
-                        getattr(s, "created_at", "") or (s.get("created_at", "") if isinstance(s, dict) else "")
-                    ),
-                    "last_login": str(
-                        getattr(s, "last_login", "") or (s.get("last_login", "") if isinstance(s, dict) else "")
-                    ),
-                }
-            )
+        db = _user_session()
     except Exception as exc:
-        logger.warning("list_users subscription_manager: %s", exc)
-
-    # Fallback: scan DB user keys
-    if not all_users:
-        try:
-            keys = db_keys_prefix("user:")
-            for key in keys:
-                u = _db_get(key)
-                if u and isinstance(u, dict):
-                    all_users.append(u)
-        except Exception as exc:
-            logger.warning("list_users db scan: %s", exc)
-
-    # Apply filters
-    if search:
-        q = search.lower()
-        all_users = [u for u in all_users if q in u.get("email", "").lower() or q in u.get("user_id", "").lower()]
-    if role:
-        all_users = [u for u in all_users if u.get("role") == role]
-    if status:
-        all_users = [u for u in all_users if u.get("status") == status]
-
-    total = len(all_users)
-    offset = (page - 1) * limit
-    page_data = all_users[offset : offset + limit]
-
-    return {"users": page_data, "total": total, "page": page, "limit": limit}
+        logger.error("list_users: user store unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="User store unavailable") from None
+    try:
+        q = db.query(User)
+        if search:
+            like = f"%{search.lower()}%"
+            q = q.filter(
+                or_(func.lower(User.email).like(like), func.lower(User.username).like(like), User.id == search)
+            )
+        if role:
+            q = q.filter(User.role == role)
+        if status:
+            q = q.filter(User.status == status)
+        total = q.count()
+        rows = q.order_by(User.created_at.desc()).offset((page - 1) * limit).limit(limit).all()
+        return {"users": [_user_summary(u) for u in rows], "total": total, "page": page, "limit": limit}
+    finally:
+        db.close()
 
 
 @router.get("/users/{user_id}", summary="Get a specific user")
@@ -1221,31 +1268,21 @@ async def get_user(
     user_id: str,
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
-    """Return full profile for a single user."""
-    from api.db_store import db_get as _db_get2
+    """Return the profile for one user from the SQL user table."""
+    from database.user_models import User
 
-    u = _db_get2(f"user:{user_id}")
-    if u and isinstance(u, dict):
-        return u
-
-    # Try subscription manager
     try:
-        from monetization.subscription import subscription_manager
-
-        sub = subscription_manager.get_subscription(user_id)
-        if sub:
-            return {
-                "user_id": user_id,
-                "email": getattr(sub, "email", ""),
-                "role": getattr(sub, "role", "trader"),
-                "status": getattr(sub, "status", "active"),
-                "plan": getattr(sub, "plan", "free"),
-                "created_at": str(getattr(sub, "created_at", "")),
-            }
+        db = _user_session()
     except Exception as exc:
-        logger.debug("get_user subscription_manager: %s", exc)
-
-    raise HTTPException(status_code=404, detail="User not found")
+        logger.error("get_user: user store unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="User store unavailable") from None
+    try:
+        row = db.query(User).filter_by(id=user_id).first()
+        if row is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        return _user_summary(row)
+    finally:
+        db.close()
 
 
 @router.patch("/users/{user_id}", summary="Update a user's role or status")
@@ -1254,28 +1291,87 @@ async def update_user(
     payload: dict,
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
-    """Update role, status, or plan for a user."""
-    from api.db_store import db_get as _db_g, db_set as _db_s
+    """Update role, status, plan or email on the SQL user row.
 
-    u = _db_g(f"user:{user_id}") or {"user_id": user_id}
-    _ROLE_HIERARCHY = ("user", "affiliate", "analyst", "admin", "superadmin")
-    allowed_fields = {"role", "status", "plan", "email"}
+    Role changes cannot exceed the caller's own role, and the caller may only act
+    on users below their own role (see ``_assert_can_manage``). Unknown fields are
+    ignored.
+    """
+    from database.user_models import User
+
     applied: dict = {}
-    for k, v in payload.items():
-        if k not in allowed_fields:
-            continue
-        if k == "role":
-            caller_rank = _ROLE_HIERARCHY.index(user.role) if user.role in _ROLE_HIERARCHY else 0
-            target_rank = _ROLE_HIERARCHY.index(v) if v in _ROLE_HIERARCHY else 0
-            if target_rank > caller_rank:
-                raise HTTPException(
-                    status_code=403,
-                    detail=f"Cannot assign role '{v}' that exceeds your own role '{user.role}'",
-                )
-        u[k] = v
-        applied[k] = v
-    _db_s(f"user:{user_id}", u)
+    if "role" in payload and payload["role"] not in _USER_ROLE_RANK:
+        raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of: {sorted(_USER_ROLE_RANK)}")
+    if "status" in payload and payload["status"] not in _USER_STATUS_VALUES:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {sorted(_USER_STATUS_VALUES)}")
+    if "email" in payload and not (isinstance(payload["email"], str) and "@" in payload["email"]):
+        raise HTTPException(status_code=400, detail="email must be a valid address")
+
+    try:
+        db = _user_session()
+    except Exception as exc:
+        logger.error("update_user: user store unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="User store unavailable") from None
+    try:
+        row = db.query(User).filter_by(id=user_id).first()
+        if row is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        _assert_can_manage(user.role, row.role)
+        if "role" in payload and _user_rank(payload["role"]) > _user_rank(user.role):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Cannot assign role '{payload['role']}' that exceeds your own role '{user.role}'",
+            )
+        for key in ("role", "status", "plan", "email"):
+            if key in payload:
+                setattr(row, key, payload[key])
+                applied[key] = payload[key]
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        logger.error("update_user failed for %s: %s", user_id, exc)
+        raise HTTPException(status_code=500, detail="User update failed — check server logs") from None
+    finally:
+        db.close()
+    log_activity(f"User {user_id} updated by {user.sub}: {sorted(applied)}")
     return {"ok": True, "user_id": user_id, "updated": applied}
+
+
+def _set_user_status(user_id: str, caller: TokenPayload, status: str, reason: str = "") -> dict:
+    from database.user_models import User
+
+    if status == "banned" and user_id == caller.sub:
+        raise HTTPException(status_code=400, detail="You cannot ban your own account")
+    try:
+        db = _user_session()
+    except Exception as exc:
+        logger.error("set_user_status: user store unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="User store unavailable") from None
+    try:
+        row = db.query(User).filter_by(id=user_id).first()
+        if row is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        _assert_can_manage(caller.role, row.role)
+        if status == "banned" and row.role == "superadmin":
+            # Same rule as POST /api/superadmin/users/{id}/ban.
+            raise HTTPException(status_code=403, detail="Cannot ban another superadmin")
+        row.status = status
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        logger.error("set_user_status failed for %s: %s", user_id, exc)
+        raise HTTPException(status_code=500, detail="User update failed — check server logs") from None
+    finally:
+        db.close()
+    suffix = f" — {reason}" if reason else ""
+    log_activity(f"User {user_id} set to {status} by {caller.sub}{suffix}")
+    return {"ok": True, "user_id": user_id, "status": status}
 
 
 @router.post("/users/{user_id}/ban", summary="Ban a user")
@@ -1284,15 +1380,9 @@ async def ban_user(
     payload: dict = None,
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
-    """Set user status to 'banned'."""
-    from api.db_store import db_get as _db_g2, db_set as _db_s2
-
+    """Set the user's SQL status to ``banned``; login refuses any non-active status."""
     payload = payload or {}
-    u = _db_g2(f"user:{user_id}") or {"user_id": user_id}
-    u["status"] = "banned"
-    u["ban_reason"] = payload.get("reason", "")
-    _db_s2(f"user:{user_id}", u)
-    return {"ok": True, "user_id": user_id, "status": "banned"}
+    return _set_user_status(user_id, user, "banned", str(payload.get("reason", "")))
 
 
 @router.post("/users/{user_id}/unban", summary="Unban a user")
@@ -1300,14 +1390,8 @@ async def unban_user(
     user_id: str,
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
-    """Set user status back to 'active'."""
-    from api.db_store import db_get as _db_g3, db_set as _db_s3
-
-    u = _db_g3(f"user:{user_id}") or {"user_id": user_id}
-    u["status"] = "active"
-    u.pop("ban_reason", None)
-    _db_s3(f"user:{user_id}", u)
-    return {"ok": True, "user_id": user_id, "status": "active"}
+    """Set the user's SQL status back to ``active``."""
+    return _set_user_status(user_id, user, "active")
 
 
 def _lookup_user_email(user_id: str) -> str | None:
@@ -1589,13 +1673,15 @@ def _load_system_settings() -> dict:
     return dict(_SYSTEM_SETTINGS_DEFAULTS)
 
 
-def _save_system_settings(data: dict) -> None:
+def _save_system_settings(data: dict) -> bool:
+    """Persist system settings. Returns False when the store did not accept them."""
     try:
         from core.config_store import config_store as _cs
 
-        _cs.set(_SYSTEM_SETTINGS_KEY, data)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+        return bool(_cs.set(_SYSTEM_SETTINGS_KEY, data))
+    except Exception as exc:
+        logger.warning("system settings not persisted: %s", exc)
+        return False
 
 
 @router.get("/settings/system", summary="Get system-level admin settings")
@@ -1616,8 +1702,10 @@ def update_system_settings(
         if k in _SYSTEM_SETTINGS_ALLOWED:
             current[k] = v
             updated_keys[k] = v
-    _save_system_settings(current)
-    return {"ok": True, "updated": updated_keys}
+    persisted = _save_system_settings(current)
+    # ok reports whether the change was stored. A refused write is a failure,
+    # not a success with nothing saved.
+    return {"ok": persisted, "persisted": persisted, "updated": updated_keys}
 
 
 # ── Maintenance mode ──────────────────────────────────────────────────────────
@@ -1649,25 +1737,31 @@ def set_maintenance(
     message = str(payload.get("message", ""))
     state = {"maintenance_mode": enabled, "maintenance_message": message}
     _maintenance_state.update(state)
+    persisted = False
     try:
         from core.config_store import config_store as _cs
 
-        _cs.set("admin:maintenance", state)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+        persisted = bool(_cs.set("admin:maintenance", state))
+    except Exception as exc:
+        logger.warning("maintenance state not persisted: %s", exc)
+    # propagated: other pods read this key. False means they will not see the change.
+    propagated = False
     try:
         import redis as _redis
 
         rc = _redis.Redis.from_url(
-            _os.environ.get("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=0.5, socket_timeout=1.5
+            redis_url_with_password(_os.environ.get("REDIS_URL", "redis://localhost:6379/0")),
+            socket_connect_timeout=0.5,
+            socket_timeout=1.5,
         )
         import json as _json
 
         rc.set("platform:maintenance", _json.dumps(state))
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+        propagated = True
+    except Exception as exc:
+        logger.warning("maintenance state not published to Redis: %s", exc)
     log_activity(f"Maintenance mode {'enabled' if enabled else 'disabled'} by {user.sub}")
-    return {"ok": True, **state}
+    return {"ok": persisted or propagated, "persisted": persisted, "propagated": propagated, **state}
 
 
 # ── Broadcast message ─────────────────────────────────────────────────────────
@@ -1697,20 +1791,25 @@ def broadcast_message(
         "created_by": user.sub,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
+    delivered = False
     try:
         import redis as _redis
 
         rc = _redis.Redis.from_url(
-            _os.environ.get("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=0.5, socket_timeout=1.5
+            redis_url_with_password(_os.environ.get("REDIS_URL", "redis://localhost:6379/0")),
+            socket_connect_timeout=0.5,
+            socket_timeout=1.5,
         )
         rc.lpush("platform:broadcasts", _json.dumps(msg))
         rc.ltrim("platform:broadcasts", 0, 49)
         rc.publish("platform:broadcast", _json.dumps(msg))
-    except Exception as exc:  # nosec B110
-        logger.debug("broadcast redis error: %s", exc)
+        delivered = True
+    except Exception as exc:
+        logger.warning("broadcast not delivered: %s", exc)
 
     log_activity(f"Broadcast sent by {user.sub}: [{msg_type}] {title}")
-    return {"ok": True, "message_id": msg["id"]}
+    # delivered is False when Redis was unreachable: logged, but no pod received it.
+    return {"ok": delivered, "delivered": delivered, "message_id": msg["id"]}
 
 
 # ── Test SMTP ─────────────────────────────────────────────────────────────────
