@@ -97,6 +97,11 @@ ANNUALISE_FACTOR: float = float(os.getenv("SHARPE_CB_ANNUALISE_FACTOR", str(math
 _HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
+def _wall_time_of(monotonic_reading: float) -> float:
+    """Convert a time.monotonic() reading to the wall-clock time it corresponds to."""
+    return time.time() - (time.monotonic() - monotonic_reading)
+
+
 @dataclass
 class CircuitState:
     """Per-model circuit breaker state."""
@@ -259,7 +264,11 @@ class SharpeCircuitBreaker:
                 "total_trades": s.total_trades,
                 "window_trades": len(s.pnl_window),
                 "trip_reason": s.trip_reason,
-                "opened_at": datetime.fromtimestamp(s.opened_at, tz=UTC).isoformat() if s.opened_at else None,
+                "opened_at": (
+                    datetime.fromtimestamp(_wall_time_of(s.opened_at), tz=UTC).isoformat()
+                    if s.opened_at is not None
+                    else None
+                ),
                 "last_evaluated_at": s.last_evaluated_at.isoformat() if s.last_evaluated_at else None,
                 "sharpe_history": [
                     {"ts": ts.isoformat(), "sharpe": sh}
@@ -318,7 +327,10 @@ class SharpeCircuitBreaker:
             payload = json.dumps(
                 {
                     "is_open": state.is_open,
-                    "opened_at": state.opened_at,
+                    # opened_at is a monotonic reading, which means nothing in another
+                    # process or after a reboot. Persist the wall-clock time the circuit
+                    # opened, so a restart keeps the true elapsed time.
+                    "opened_at_wall": _wall_time_of(state.opened_at) if state.opened_at is not None else None,
                     "consecutive_bad_windows": state.consecutive_bad_windows,
                     "trip_reason": state.trip_reason,
                     "total_trades": state.total_trades,
@@ -348,7 +360,16 @@ class SharpeCircuitBreaker:
                     version = key[len(self._REDIS_KEY_PREFIX) :]
                     state = CircuitState(model_version=version)
                     state.is_open = bool(data.get("is_open", False))
-                    state.opened_at = data.get("opened_at")
+                    opened_wall = data.get("opened_at_wall")
+                    if state.is_open and opened_wall is not None:
+                        # Keep the elapsed time across restarts and reboots.
+                        state.opened_at = time.monotonic() - max(0.0, time.time() - float(opened_wall))
+                    elif state.is_open:
+                        # Legacy record: its stored value was a monotonic reading from
+                        # another process, so its elapsed time is unknown. Treat the
+                        # circuit as just opened: it stays open for the full cooldown
+                        # rather than resetting early.
+                        state.opened_at = time.monotonic()
                     state.consecutive_bad_windows = int(data.get("consecutive_bad_windows", 0))
                     state.trip_reason = data.get("trip_reason", "")
                     state.total_trades = int(data.get("total_trades", 0))

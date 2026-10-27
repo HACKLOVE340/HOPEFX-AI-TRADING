@@ -1101,6 +1101,13 @@ evidence = "tests/unit/test_sharpe_circuit_breaker.py::TestEvaluateOne::test_eva
 injected = "On a copied tree, four mutants, each run against tests/unit/test_sharpe_circuit_breaker.py: no window is ever bad (threshold replaced by -1e9): 1 failed, 23 passed; the circuit trips only after 1000 bad windows: 1 failed, 24 passed; the circuit never auto-resets (reset condition replaced by False): 1 failed, 13 passed; the Sharpe sign is flipped: 1 failed, 7 passed. The clean tree passes. Tier-1 line coverage for this module is 83% against a floor of 82; it is not yet 100%."
 
 [[gate]]
+id = "sharpe_circuit_breaker_restart_keeps_trip"
+kind = "runtime_guard"
+runs = "ml/sharpe_circuit_breaker.py:SharpeCircuitBreaker._persist_state; ml/sharpe_circuit_breaker.py:SharpeCircuitBreaker._restore_all; ml/sharpe_circuit_breaker.py:_wall_time_of"
+evidence = "tests/unit/test_sharpe_circuit_breaker_persistence.py::test_an_open_circuit_stays_open_after_a_restart; tests/unit/test_sharpe_circuit_breaker_persistence.py::test_the_elapsed_time_of_an_open_circuit_is_kept_across_a_restart; tests/unit/test_sharpe_circuit_breaker_persistence.py::test_a_circuit_open_past_its_cooldown_auto_resets_after_a_restart; tests/unit/test_sharpe_circuit_breaker_persistence.py::test_a_legacy_record_with_a_bare_monotonic_open_time_fails_closed; tests/unit/test_sharpe_circuit_breaker_persistence.py::test_the_persisted_open_time_is_wall_clock_not_monotonic; tests/unit/test_sharpe_circuit_breaker_persistence.py::test_status_reports_the_open_time_as_a_real_utc_timestamp"
+injected = "Before this fix the persisted open time was a monotonic reading. A restart could read it as hours old and reset a tripped breaker early (fail-open). On a fresh git archive of HEAD (the pre-fix ml/sharpe_circuit_breaker.py, checked byte-identical) with tests/unit/test_sharpe_circuit_breaker_persistence.py overlaid: 3 failed, 49 passed (legacy fail-open, wall-clock field, 1970 status timestamp). The fixed tree passes all 52: the 13 new tests and the 39 in tests/unit/test_sharpe_circuit_breaker.py."
+
+[[gate]]
 id = "position_sizing_refuses_frozen_and_zero_inputs"
 kind = "runtime_guard"
 runs = "risk/position_sizing.py:PositionSizer.calculate_size; risk/position_sizing.py:PositionSizer._atr_size; risk/position_sizing.py:PositionSizer._kelly_size; risk/position_sizing.py:PositionSizer._percent_size"

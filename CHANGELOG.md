@@ -48,6 +48,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (12 tests, including the live submit path). Module coverage 72% -> 81%. The ratchet
   baseline is 7: 6 runtime sites in 4 modules, plus the `data/scheduler.py` docstring
   example (that module measures 17%, so it waits for tests).
+- Tier-1 `ml/sharpe_circuit_breaker.py`: a restart could fail open. The persisted open time was a monotonic reading (meaningless in another process or after a reboot), so a restored tripped breaker could auto-reset early. The open time is now stored as wall-clock time, and a legacy record stays open for the full cooldown. `get_status()` also reported a 1970 timestamp; it now reports the real UTC time. Tests: `tests/unit/test_sharpe_circuit_breaker_persistence.py` (13); injection on a fresh archive of HEAD: 3 failed, 49 passed. Module coverage 83% -> 96%; floor 82 -> 95.
+- Tier-1 `risk/pre_trade_gate.py`: measured 96.6% over its 11 paired files; floor 95 -> 96.
 - `brain/brain.py`: the resume and emergency-stop tasks are held in a module-level
   `_HELD_TASKS` set. Tests: `tests/unit/test_brain_control_loop.py` (12) and
   `tests/unit/test_brain_decisions_and_regimes.py` (24). Module coverage 65% -> 81%.
