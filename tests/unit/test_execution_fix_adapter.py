@@ -222,6 +222,22 @@ def _make_fake_fix() -> tuple[types.SimpleNamespace, types.SimpleNamespace, list
     return fix, fix44, sent
 
 
+@pytest.fixture(autouse=True)
+def _backend_globals_match_the_ci_environment(monkeypatch: pytest.MonkeyPatch):
+    """Pin the module's backend globals to the CI state: no quickfix, no pyfixmsg.
+
+    These tests describe the no-library environment that CI runs in. Whether
+    quickfix is installed locally (runtime lock pins quickfix==1.15.1) must not
+    change their outcome. Tests that need a backend opt in through `fake_fix`
+    or their own monkeypatching.
+    """
+    monkeypatch.setattr(fa, "_FIX_BACKEND", "none")
+    monkeypatch.setattr(fa, "fix", None)
+    monkeypatch.setattr(fa, "fix44", None)
+    monkeypatch.setattr(fa, "pyfixmsg", None, raising=False)
+    monkeypatch.setattr(fa, "FixMessage", None, raising=False)
+
+
 @pytest.fixture
 def fake_fix(monkeypatch: pytest.MonkeyPatch):
     """Install the FIX 4.4 stand-in over the module's backend globals."""

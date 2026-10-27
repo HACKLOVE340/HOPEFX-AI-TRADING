@@ -715,6 +715,47 @@ class FIXAdapter:
                 logger.error("fix_adapter.stop: initiator.stop() raised: %s", exc)
         logger.info("fix_adapter.stopped")
 
+    def _first_session_id(self) -> Any:
+        """Return the initiator's first session ID, or None when it has none.
+
+        quickfix 1.15.x returns ``getSessions()`` as an opaque SWIG pointer that
+        cannot be iterated from Python (``TypeError``). In that case the session
+        is the one the configuration names, so it is read from there instead.
+        """
+        try:
+            for sid in self._initiator.getSessions():
+                return sid
+        except TypeError:
+            return self._configured_session_id()
+        return None
+
+    def _configured_session_id(self) -> Any:
+        """Build the SessionID named by the configuration.
+
+        Reads the first [SESSION] section of a settings file (BeginString,
+        SenderCompID, TargetCompID, optional SessionQualifier). When there is no
+        file, the adapter's own sender and target IDs are used.
+        """
+        import configparser
+
+        begin = "FIX.4.4"
+        sender = self.sender_comp_id
+        target = self.target_comp_id
+        qualifier = ""
+        if Path(self.config_file).exists():
+            parser = configparser.ConfigParser(interpolation=None, strict=False)
+            parser.read(self.config_file)
+            sessions = [name for name in parser.sections() if name.upper().startswith("SESSION")]
+            if sessions:
+                section = parser[sessions[0]]
+                begin = section.get("BeginString", begin)
+                sender = section.get("SenderCompID", sender)
+                target = section.get("TargetCompID", target)
+                qualifier = section.get("SessionQualifier", "")
+        if qualifier:
+            return fix.SessionID(begin, sender, target, qualifier)
+        return fix.SessionID(begin, sender, target)
+
     def _start_quickfix(self) -> None:
         """Initialise quickfix initiator from config file or generated settings."""
         self._app = _QuickfixApp(
@@ -755,18 +796,22 @@ class FIXAdapter:
 
         store_factory = fix.FileStoreFactory(settings)
         log_factory = fix.FileLogFactory(settings)
-        self._initiator = fix.SocketInitiator(
-            self._app,
-            store_factory,
-            settings,
-            log_factory,
-        )
+        try:
+            self._initiator = fix.SocketInitiator(
+                self._app,
+                store_factory,
+                settings,
+                log_factory,
+            )
+        except fix.ConfigError as exc:
+            # quickfix.ConfigError is not a RuntimeError/ValueError/OSError, so
+            # callers (FIXRouter._init_fix) would not fall back to REST on it.
+            raise RuntimeError(f"FIX configuration rejected by quickfix: {exc}") from exc
         self._initiator.start()
 
-        # Capture session ID
-        for sid in self._initiator.getSessions():
-            self._session_id = sid
-            break
+        # Capture the session ID: the initiator's own first session when its
+        # session list is iterable; otherwise the one named by the configuration.
+        self._session_id = self._first_session_id()
 
     def _start_pyfixmsg(self) -> None:
         """
