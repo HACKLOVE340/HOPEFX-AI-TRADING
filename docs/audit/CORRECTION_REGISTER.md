@@ -233,7 +233,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### MODEL-166-DAYS-OLD · The model the platform ships is months past its own freshness limit
 
 - **Priority** OWNER · **Area** ML
-- **Measured now** the shipped model is 122 days old against a 30-day limit
+- **Measured now** the shipped model is 123 days old against a 30-day limit
 - **Fix** The active model's age is measured at runtime from sha-bound `trained_at` provenance, not file mtime or non-authoritative historical registry rows. The current artifact exceeds the 30-day policy; the probe prints the current age rather than freezing a number in this explanation. `STALE_MODEL_BLOCK` defaults to true, so inference is refused until the owner resolves the finding. Lowering the check or raising `MODEL_MAX_AGE_DAYS` to make the platform trade again would restore the behaviour the fix removed. The owner may retrain and register a model, deliberately change the limit with its rationale recorded, or use `MODEL_MAX_AGE_DAYS=0` only in a non-trading deployment. This entry remains OWNER while the measured age exceeds the limit and cannot be closed by editing a document.
 - **Write this test first** No test — a test asserting the model is fresh would fail for a true reason and be deleted. The probe measures the shipped artifact directly, so it closes itself when a current model is registered.
 - **Verify** `python scripts/correction_register.py --id MODEL-166-DAYS-OLD`
@@ -994,7 +994,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F108 · Test files that define tests and assert nothing
 
 - **Priority** P2 · **Area** Tests
-- **Measured now** all 1332 unit-test files that define a test also assert
+- **Measured now** all 1365 unit-test files that define a test also assert
 - **Fix** Two files remain. A test that cannot fail is a measurement that cannot fail — the defining defect of this codebase, in the suite that is supposed to catch it. Give each an assertion or delete it.
 - **Write this test first** The probe is the test: assert no unit-test file defines a test without asserting.
 - **Verify** `python scripts/correction_register.py --id F108`
