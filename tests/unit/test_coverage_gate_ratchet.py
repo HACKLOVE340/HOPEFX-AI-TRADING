@@ -234,10 +234,21 @@ class TestReadingTheOmitList:
 
         assert hook._coveragerc_omits(pathlib.Path("core/router_registry.py")) is False
 
-    def test_a_glob_entry_matches(self, hook) -> None:
+    def test_a_glob_entry_matches(self, hook, tmp_path) -> None:
         import pathlib
 
-        assert hook._coveragerc_omits(pathlib.Path("whitelabel/anything.py")) is True
+        cfg = tmp_path / "coveragerc"
+        cfg.write_text("[run]\nomit =\n    demo/*\n", encoding="utf-8")
+        assert hook._coveragerc_omits(pathlib.Path("demo/anything.py"), config=cfg) is True
+        assert hook._coveragerc_omits(pathlib.Path("other/anything.py"), config=cfg) is False
+
+    def test_the_whitelabel_package_is_measured_except_the_named_exclusions(self, hook) -> None:
+        """Explicit files, not a glob: the rest of whitelabel/ must stay in the gate."""
+        import pathlib
+
+        assert hook._coveragerc_omits(pathlib.Path("whitelabel/branding.py")) is True
+        assert hook._coveragerc_omits(pathlib.Path("whitelabel/tenant_isolation.py")) is True
+        assert hook._coveragerc_omits(pathlib.Path("whitelabel/anything.py")) is False
 
     def test_a_missing_config_is_not_an_exclusion(self, hook, tmp_path) -> None:
         """Fail toward measuring, not toward excusing."""

@@ -24,8 +24,9 @@ Covers
 
 from __future__ import annotations
 
-import re
 import json
+import os
+import re
 import subprocess  # nosec B404 - test file
 import sys
 from pathlib import Path
@@ -403,8 +404,13 @@ def test_preserve_saved_models_left_no_scribble():
 
 @pytest.mark.slow
 @pytest.mark.usefixtures("_preserve_saved_models")
-def test_retrain_model_smoke_exits_zero():
-    """retrain_model.py --smoke --advanced completes without error."""
+def test_retrain_model_smoke_exits_zero(tmp_path):
+    """retrain_model.py --smoke --advanced completes without error.
+
+    The run writes its weights to ML_MODEL_DIR. That is pointed at ``tmp_path``:
+    without it the smoke run overwrote the committed artefacts in ml/saved_models.
+    """
+    env = {**os.environ, "ML_MODEL_DIR": str(tmp_path / "saved_models")}
     result = subprocess.run(  # nosec B603 - test file
         [
             sys.executable,
@@ -417,6 +423,7 @@ def test_retrain_model_smoke_exits_zero():
         timeout=300,
         cwd=str(ROOT),
         check=False,
+        env=env,
     )
     assert result.returncode == 0, (
         f"retrain_model.py --smoke --advanced failed:\nSTDOUT: {result.stdout[-2000:]}\nSTDERR: {result.stderr[-2000:]}"
