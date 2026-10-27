@@ -47,8 +47,10 @@ Usage
     asyncio.run(streamer.run())
 
     # Or as a background task inside an existing event loop:
+    background: set = set()  # asyncio holds only weak refs to tasks
     _t = asyncio.create_task(streamer.run())
-    _t.add_done_callback(lambda _: None)
+    background.add(_t)
+    _t.add_done_callback(background.discard)
 
 Environment variables
 ---------------------

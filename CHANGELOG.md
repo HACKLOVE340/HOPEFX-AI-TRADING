@@ -38,11 +38,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   record in `docs/GATE_EVIDENCE.toml`. All other modules keep the 80% per-module gate.
 - `Counter.clear()` and `Gauge.clear()` now reset their totals, so `registry.clear()`
   no longer leaves stale readings.
-- 38 fire-and-forget tasks (29 modules) are held in module-level sets. The ratchet
-  baseline is 9 in 7 modules. `data/market_ingest.py` converted, with
+- 38 fire-and-forget tasks (29 modules) are held in module-level sets. `data/market_ingest.py` converted, with
   `tests/unit/test_market_ingest_loops.py` (35 tests; module coverage 98%).
   `connect_to_life.py` converted, with `tests/unit/test_connect_to_life_supervisor.py`
-  (63 tests; module coverage 97%).
+  (63 tests; module coverage 97%). The `data_feed/nuclear_streamer.py` docstring
+  example, which taught the unheld form, now holds its task. The ratchet baseline is
+  8: 7 runtime sites in 5 modules, plus the `data/scheduler.py` docstring example
+  (that module measures 17%, so it waits for tests).
+- `data_feed/nuclear_streamer.py`: the Finnhub, Twelve Data and Polygon WebSocket loops
+  (handshakes, every message type, timestamp normalisation, error frames) are tested in
+  `tests/unit/test_nuclear_streamer_protocols.py` (32 tests). Module coverage 56% -> 90%.
 - Training input now refuses bad bars by default (`drop_bad_rows=False`). The
   training loaders (`ml/train_advanced.py`, `ml/train_with_macro.py`) reject NaN
   OHLC, inverted bars, OHLC-consistency violations, non-positive prices,
