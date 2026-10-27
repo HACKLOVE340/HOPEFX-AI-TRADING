@@ -2030,10 +2030,32 @@ class HopeFXEngine:
 
     # ── status / snapshot helpers ─────────────────────────────────────────────
 
+    def _brain_stats(self) -> dict:
+        """The brain's stats mapping, or {} when the brain does not expose one.
+
+        startup_factories injects the canonical brain.brain.HOPEFXBrain, which
+        has no `stats`; the per-bar helper (brain.hopefx_brain) does. Status and
+        stop must not raise on either.
+        """
+        brain = self._brain
+        if brain is None:
+            return {}
+        value = getattr(brain, "stats", None)
+        if callable(value):
+            value = value()
+        return dict(value) if isinstance(value, dict) else {}
+
+    def _brain_recent_decisions(self, n: int) -> list:
+        brain = self._brain
+        reader = getattr(brain, "recent_decisions", None) if brain is not None else None
+        if not callable(reader):
+            return []
+        return list(reader(n) or [])
+
     def _get_status(self) -> dict:
         tl_stats = self._trade_logger.stats if self._trade_logger else {}
-        brain_stats = self._brain.stats if self._brain else {}
-        last_decision = (self._brain.recent_decisions(1) or [{}])[0] if self._brain else {}
+        brain_stats = self._brain_stats()
+        last_decision = (self._brain_recent_decisions(1) or [{}])[0]
         return {
             "equity": tl_stats.get("equity", 0),
             "balance": tl_stats.get("balance", 0),
@@ -2093,7 +2115,7 @@ class HopeFXEngine:
         logger.info(
             "HOPEFX Engine stopped — bars=%d signals=%d",
             self._bar_count,
-            self._brain.stats.get("signal_count", 0) if self._brain else 0,
+            self._brain_stats().get("signal_count", 0),
         )
 
 
