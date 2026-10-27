@@ -48,6 +48,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (12 tests, including the live submit path). Module coverage 72% -> 81%. The ratchet
   baseline is 7: 6 runtime sites in 4 modules, plus the `data/scheduler.py` docstring
   example (that module measures 17%, so it waits for tests).
+- `brain/brain.py`: the resume and emergency-stop tasks are held in a module-level
+  `_HELD_TASKS` set. Tests: `tests/unit/test_brain_control_loop.py` (12) and
+  `tests/unit/test_brain_decisions_and_regimes.py` (24). Module coverage 65% -> 81%.
+  The ratchet baseline is 5: 4 runtime sites in 3 modules (app x2, core/acceleration,
+  trader_full), plus the `data/scheduler.py` docstring example.
 - `data_feed/nuclear_streamer.py`: the Finnhub, Twelve Data and Polygon WebSocket loops
   (handshakes, every message type, timestamp normalisation, error frames) are tested in
   `tests/unit/test_nuclear_streamer_protocols.py` (32 tests). Module coverage 56% -> 90%.

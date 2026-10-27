@@ -28,6 +28,9 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# Strong references to fire-and-forget tasks (resume, emergency stop); discarded on completion.
+_HELD_TASKS: set = set()
+
 # Rate-limit repeated "strategy decision timeout" warnings to once per 5 minutes.
 _DECISION_TIMEOUT_LOG_INTERVAL: float = 300.0
 _decision_timeout_last_logged: float = 0.0
@@ -1123,7 +1126,8 @@ class HOPEFXBrain:
             await self._safe_notify("info", "Trading resumed", {})
 
         _t = asyncio.create_task(_resume())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+        _t.add_done_callback(_HELD_TASKS.discard)
 
     def emergency_stop(self):
         """Manual emergency stop — sets flag synchronously, schedules cleanup async."""
@@ -1131,7 +1135,8 @@ class HOPEFXBrain:
         self._emergency_stop = True
         with contextlib.suppress(RuntimeError):
             _t = asyncio.create_task(self._execute_emergency_stop())
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+            _t.add_done_callback(_HELD_TASKS.discard)
 
     async def shutdown(self):
         """Graceful shutdown"""
