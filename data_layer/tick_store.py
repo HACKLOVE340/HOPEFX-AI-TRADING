@@ -71,6 +71,7 @@ Environment variables
 """
 
 from __future__ import annotations
+from redis_url import redis_url_with_password
 
 import concurrent.futures
 import logging
@@ -245,10 +246,12 @@ class _TimescaleBackend:
         sql = (
             "SELECT"
             " (ts_ns / %s) * %s AS bar_ts_ns,"
-            " FIRST(mid, ts_ns) AS open,"
+            # open/close via ARRAY_AGG ... ORDER BY: standard PostgreSQL, so the
+            # query does not depend on the TimescaleDB-only FIRST()/LAST().
+            " (ARRAY_AGG(mid ORDER BY ts_ns ASC))[1] AS open,"
             " MAX(mid) AS high,"
             " MIN(mid) AS low,"
-            " LAST(mid, ts_ns) AS close,"
+            " (ARRAY_AGG(mid ORDER BY ts_ns DESC))[1] AS close,"
             " SUM(volume) AS volume,"
             " COUNT(*) AS tick_count"
             " FROM ticks"
@@ -311,7 +314,8 @@ class _RedisTimeSeriesBackend:
 
         self._retention_ms = retention_ms
         self._url = url
-        self._client = redis.Redis.from_url(url, decode_responses=True)
+        self._created_keys: set[str] = set()
+        self._client = redis.Redis.from_url(redis_url_with_password(url), decode_responses=True)
         self._has_ts = self._check_timeseries()
         logger.info(
             "TickStore: Redis backend ready | timeseries=%s retention=%ds",
@@ -325,7 +329,11 @@ class _RedisTimeSeriesBackend:
             self._client.execute_command("TS.INFO", "probe_key_hopefx_init")
             return True
         except Exception as exc:
-            if "Unknown command" in str(exc) or "ERR" in str(exc):
+            # Redis reports a missing command as "unknown command `TS.INFO`" (lower
+            # case, no ERR prefix) in 6.x; matching only "Unknown command" marked a
+            # plain Redis as TimeSeries-capable and every tick went to TS.ADD and was
+            # dropped without the sorted-set fallback.
+            if "unknown command" in str(exc).lower() or "ERR" in str(exc):
                 logger.info("TickStore: RedisTimeSeries module not available — using sorted set fallback")
                 return False
             # Key does not exist but command is known
@@ -336,6 +344,10 @@ class _RedisTimeSeriesBackend:
 
     def _ensure_ts_key(self, key: str) -> None:
         """Create a TimeSeries key with retention if it does not exist."""
+        # Once created, a key stays created: issuing TS.CREATE on every tick cost
+        # three extra round trips per insert on the hot path.
+        if key in self._created_keys:
+            return
         try:
             self._client.execute_command(
                 "TS.CREATE",
@@ -348,8 +360,12 @@ class _RedisTimeSeriesBackend:
                 "LAST",
             )
         except Exception as exc:
-            if "already exists" not in str(exc).lower():
+            if "already exists" in str(exc).lower():
+                self._created_keys.add(key)
+            else:
                 logger.debug("TickStore: TS.CREATE %s: %s", key, exc)
+        else:
+            self._created_keys.add(key)
 
     def insert(
         self,
@@ -399,10 +415,13 @@ class _RedisTimeSeriesBackend:
             try:
                 bid_key = self._ts_key(symbol, "bid")
                 ask_key = self._ts_key(symbol, "ask")
-                bids = self._client.execute_command("TS.RANGE", bid_key, since_ms, until_ms, "COUNT", limit)
-                asks_raw = self._client.execute_command("TS.RANGE", ask_key, since_ms, until_ms, "COUNT", limit)
+                # TS.REVRANGE, not TS.RANGE: with COUNT, TS.RANGE returns the OLDEST
+                # samples in the window, so latest() handed back the oldest tick.
+                # REVRANGE returns newest-first, the order the callers expect.
+                bids = self._client.execute_command("TS.REVRANGE", bid_key, since_ms, until_ms, "COUNT", limit)
+                asks_raw = self._client.execute_command("TS.REVRANGE", ask_key, since_ms, until_ms, "COUNT", limit)
                 asks = {int(r[0]): float(r[1]) for r in asks_raw}
-                for ts_ms_raw, bid_val in reversed(bids[-limit:]):
+                for ts_ms_raw, bid_val in bids[:limit]:
                     ts_ms = int(ts_ms_raw)
                     bid = float(bid_val)
                     ask = asks.get(ts_ms, bid)
@@ -907,13 +926,13 @@ def _patch_timescale_batch_insert() -> None:
         for t in ticks:
             ts_ns = t.get("ts_ns") or int(t.get("timestamp", _time.time()) * 1_000_000_000)
             rows.append(
+                # mid and spread are GENERATED ALWAYS columns: PostgreSQL rejects
+                # an explicit value for them, so they are not written.
                 (
                     ts_ns,
                     t.get("symbol", ""),
                     float(t.get("bid", 0.0)),
                     float(t.get("ask", 0.0)),
-                    float(t.get("mid", (t.get("bid", 0.0) + t.get("ask", 0.0)) / 2.0)),
-                    float(t.get("spread", t.get("ask", 0.0) - t.get("bid", 0.0))),
                     float(t.get("volume", 0.0)),
                     str(t.get("source", "")),
                     str(t.get("quality", "unknown")),  # TickQuality.UNKNOWN — not imported here
@@ -927,9 +946,9 @@ def _patch_timescale_batch_insert() -> None:
                 cur.executemany(
                     """
                     INSERT INTO ticks
-                        (ts_ns, symbol, bid, ask, mid, spread, volume,
+                        (ts_ns, symbol, bid, ask, volume,
                          source, quality, confidence, lineage_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT DO NOTHING
                     """,
                     rows,
@@ -998,7 +1017,7 @@ class AsyncTickStore:
 
         return await loop.run_in_executor(self._get_executor(), functools.partial(fn, *args, **kwargs))
 
-    async def insert(self, **kwargs: Any) -> bool:
+    async def insert(self, **kwargs: Any) -> None:
         """Async insert a single tick."""
         return await self._run(self._store.insert, **kwargs)
 
