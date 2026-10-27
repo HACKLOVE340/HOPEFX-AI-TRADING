@@ -462,7 +462,8 @@ async def _migrate_or_refuse(engine: Any, conn_str: str, base: Any) -> Any:
         return _schema_fallback_or_refuse(engine, base, exc, what="alembic is not installed", current=None, head=None)
 
     alembic_cfg = AlembicConfig("alembic.ini")
-    alembic_cfg.set_main_option("sqlalchemy.url", conn_str)
+    # Escape "%" for ConfigParser interpolation (see alembic/env.py).
+    alembic_cfg.set_main_option("sqlalchemy.url", conn_str.replace("%", "%%"))
     current_rev = head_rev = None
     try:
         script = ScriptDirectory.from_config(alembic_cfg)

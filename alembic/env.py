@@ -49,7 +49,9 @@ if db_url:
         # Heroku/Railway use "postgres://" which SQLAlchemy 1.4+ rejects
         .replace("postgres://", "postgresql://", 1)
     )
-    config.set_main_option("sqlalchemy.url", db_url)
+    # ConfigParser treats "%" as interpolation syntax; a percent-encoded
+    # URL (password with %40, unix-socket host=%2Ftmp) must be escaped.
+    config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)

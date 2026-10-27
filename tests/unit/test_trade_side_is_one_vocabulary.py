@@ -183,7 +183,7 @@ def _pg_unavailable(reason: str) -> None:
 
 def _migrate(url: str) -> None:
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     # alembic/env.py lets DATABASE_URL override the ini — pin it to this database.
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)

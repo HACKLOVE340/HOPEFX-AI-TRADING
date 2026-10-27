@@ -432,7 +432,8 @@ async def _check_db_migrations() -> ComponentStatus:
             .replace("postgres://", "postgresql://", 1)
         )
         alembic_cfg = AlembicConfig("alembic.ini")
-        alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+        # Escape "%" for ConfigParser interpolation (see alembic/env.py).
+        alembic_cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
         script = ScriptDirectory.from_config(alembic_cfg)
         head_rev = script.get_current_head()
 
