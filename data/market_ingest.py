@@ -54,6 +54,9 @@ logger = logging.getLogger(__name__)
 # and publish duplicate ticks to hopefx:tick, corrupting downstream consumers.
 _INGEST_RUNNING: bool = False
 
+# Strong references to fire-and-forget tasks; discarded on completion.
+_HELD_TASKS: set = set()
+
 # ── config ────────────────────────────────────────────────────────────────────
 SYMBOL: str = os.environ.get("INGEST_SYMBOL", "XAU/USD")
 EXCHANGE_ID: str = os.environ.get("INGEST_EXCHANGE", "oanda")
@@ -204,7 +207,8 @@ class MarketIngest:
 
         # Run staleness checker in background
         _t = asyncio.create_task(self._staleness_loop())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+        _t.add_done_callback(_HELD_TASKS.discard)
 
         try:
             if CCXT_PRO_AVAILABLE:

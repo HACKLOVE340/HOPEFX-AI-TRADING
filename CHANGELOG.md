@@ -37,8 +37,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   record in `docs/GATE_EVIDENCE.toml`. All other modules keep the 80% per-module gate.
 - `Counter.clear()` and `Gauge.clear()` now reset their totals, so `registry.clear()`
   no longer leaves stale readings.
-- 36 fire-and-forget tasks (27 modules) are held in module-level sets. The ratchet
-  baseline is 11 in 9 modules.
+- 37 fire-and-forget tasks (28 modules) are held in module-level sets. The ratchet
+  baseline is 10 in 8 modules. `data/market_ingest.py` converted, with
+  `tests/unit/test_market_ingest_loops.py` (35 tests; module coverage 98%).
 - Training input now refuses bad bars by default (`drop_bad_rows=False`). The
   training loaders (`ml/train_advanced.py`, `ml/train_with_macro.py`) reject NaN
   OHLC, inverted bars, OHLC-consistency violations, non-positive prices,

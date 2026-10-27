@@ -10,10 +10,12 @@ a future nobody else holds can be garbage-collected while it runs. Python's own
 documentation says to keep a reference. The fix is to add the task to a module
 set and discard it on completion (see ``charting/websocket_server.py:_spawn``).
 
-Measured on 2026-10-26: 47 source sites used the unsafe form. 36 are now converted to a
-module-level ``_HELD_TASKS`` set (27 modules). The other 11 sites in 9 modules remain
-unconverted: those modules are below the per-module coverage gate, so converting them
-first needs tests. The baseline is 11. It may only fall.
+Measured on 2026-10-26: 47 source sites used the unsafe form. 36 were converted to a
+module-level ``_HELD_TASKS`` set (27 modules). Converted since, one module at a time:
+``data/market_ingest.py`` (1 site; its tests in tests/unit/test_market_ingest_loops.py).
+The other 10 sites in 8 modules remain unconverted: those modules are below the
+per-module coverage gate, so converting them first needs tests. The baseline is 10.
+It may only fall.
 When a site is converted, lower ``BASELINE`` in the same commit.
 """
 
@@ -24,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-BASELINE = 11
+BASELINE = 10
 
 _UNSAFE = re.compile(r"add_done_callback\(lambda _: None\)")
 _SKIP_DIRS = {".claude", "node_modules", "tests", ".git", "frontend", "build", "dist", "venv", ".venv"}

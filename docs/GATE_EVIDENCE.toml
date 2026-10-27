@@ -1075,9 +1075,9 @@ injected = "Feed training loaders an inverted bar, a NaN OHLC value, out-of-orde
 [[gate]]
 id = "background_tasks_strongly_referenced"
 kind = "runtime_guard"
-runs = "kill_switch.py; risk/circuit_breakers.py; security/self_healer.py; and 22 other modules that hold fire-and-forget tasks in a module-level _HELD_TASKS set (36 sites in 27 modules)"
+runs = "kill_switch.py; risk/circuit_breakers.py; security/self_healer.py; and 22 other modules that hold fire-and-forget tasks in a module-level _HELD_TASKS set (37 sites in 28 modules)"
 evidence = "tests/unit/test_background_task_references_only_fall.py::test_unreferenced_background_tasks_do_not_grow; tests/unit/test_background_task_references_only_fall.py::test_the_baseline_is_not_stale"
-injected = "Reintroduce one add_done_callback(lambda _: None) site, a task held by no strong reference, on a copied tree: both ratchet tests fail (count 12 against baseline 11). The clean tree passes. The baseline is 11 and may only fall. Measured 2026-10-26: 36 of 47 sites converted; 11 remain in 9 modules below the per-module gate."
+injected = "Reintroduce one add_done_callback(lambda _: None) site, a task held by no strong reference, on a copied tree: both ratchet tests fail (count 11 against baseline 10). The clean tree passes. The baseline is 10 and may only fall. 37 of 47 sites are converted; 10 remain in 8 modules below the per-module gate (data/market_ingest.py converted with tests/unit/test_market_ingest_loops.py)."
 
 [[gate]]
 id = "tier1_coverage_floor_ratchet"
