@@ -13,6 +13,7 @@
     "execution/fix_router.py": 91,
     "execution/algo_orders.py": 86,
     "utils/fault_guard.py": 99,
-    "ml/sharpe_circuit_breaker.py": 95
+    "ml/sharpe_circuit_breaker.py": 95,
+    "ml/train_advanced.py": 81
   }
 }

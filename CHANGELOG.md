@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased] — 2026-10-07
 
 ### Changed
+- Tier-1 `execution/engine.py`: measured 81.7%, below its 82 floor, after recent feature commits added refusal code without tests. `tests/unit/test_execution_engine_refusal_paths.py` (10 tests) pins the gate-error fail-closed branch, the circuit-breaker refusal, the self-trade refusal, the live-mode confirmation refusal and the kill-switch reason. Measured 83%. Injection on a copied tree: gate-error made fail-open (1 failed) and self-trade ignored (1 failed).
+- Tier-1 `risk/pre_trade_gate.py`: the CVaR refusal (`CVAR_LIMIT`) had no GATE_EVIDENCE row. Row `pre_trade_gate_cvar_limit` added; a copied-tree injection that ignores the breach fails 2 tests.
+- Tier-1 `ml/train_advanced.py`: measured 79% (debt). `tests/unit/test_train_advanced_macro_and_stacking.py` (4 tests) covers the macro-fetch degrade paths and the stacking ensemble wiring. Now 82%; floor 81; line removed from `docs/COVERAGE_UNMEASURABLE.txt`.
+- `docs/ai/COVERAGE_ANALYSIS_2026-10-25.md`: the fire-and-forget note was stale (said 13 sites). Updated to the current ratchet value of 4 and the remaining sites.
 - `scripts/pre_commit_coverage.py`: a root-level module (`connect_to_life.py`, `app.py`, ...) was measured with `--cov=.`, which covers the whole repository. Its tests took 12 s and the gate timed out at 60 s. Root modules now use their own stem; a directory of the same name keeps the old target. `kill_switch.py` reads the same 86%. Pinned by `tests/unit/test_coverage_target_root_module.py`.
 - Tier-1 `execution/engine.py`: a self-trade refusal in `_check_pre_trade_gate` had no test; removing the branch passed all 939 engine tests. `tests/unit/test_engine_self_trade_refusal_stops_order.py` pins it. Floor 80 -> 82 (measured 82.1%). Gate row `execution_engine_pre_trade_refusals`.
 - `scripts/pre_commit_coverage.py`: the summary line said `N module(s) below 80% coverage threshold`, although tier-1 modules have their own floors. It now names the 80% general threshold and points to `docs/COVERAGE_TIER1.json`.

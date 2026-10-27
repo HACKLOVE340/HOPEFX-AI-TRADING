@@ -354,16 +354,18 @@ verified on a copied tree by reintroducing the defect, with the named tests fail
 checker resolves both references, and `scripts/gate_evidence.py --check` reports 41 of 41
 proven, with 0 unproven.
 
-**Partly fixed 2026-10-26 (was open: 47 fire-and-forget tasks).** 34 sites in 25 modules are converted. The same unsafe pattern
-(`_t.add_done_callback(lambda _: None)`, which holds no reference to the task) appears at
-47 sites in 36 source modules (`app.py`, `kill_switch.py`, `risk/circuit_breakers.py`,
-`security/self_healer.py` and others). The converted sites hold their task in a module-level `_HELD_TASKS` set that the done-callback
-discards from. The remaining 13 sites in 11 modules (`app.py`, `brain/brain.py`, `connect_to_life.py`,
-`core/acceleration/__init__.py`, `data/market_ingest.py`, `data/scheduler.py`,
-`data_feed/nuclear_streamer.py`, `execution/async_engine.py`, `infrastructure/metrics.py`,
-`trader_full.py`, `utils/fault_guard.py`) are unconverted: the per-module coverage gate would refuse
-those modules, so they need tests first. `tests/unit/test_background_task_references_only_fall.py`
-holds the count at 13 and fails when it grows.
+**Partly fixed 2026-10-26, further fixed 2026-10-27 (was open: 47 fire-and-forget tasks).** The
+unsafe pattern (`_t.add_done_callback(lambda _: None)`, which holds no reference to the task) was
+found at 47 matches. Converted sites hold their task in a strong-reference set that the done-callback
+discards from: a module-level `_HELD_TASKS` in most modules, or the engine's own `self._tasks` where
+the engine already cancels its tasks on shutdown (`execution/async_engine.py`). Converted since
+2026-10-26, each with tests: `connect_to_life.py`, `data/market_ingest.py`, `execution/async_engine.py`,
+`brain/brain.py` (2 sites), `core/acceleration/__init__.py`, and the module-docstring example in
+`data_feed/nuclear_streamer.py`. The ratchet in `tests/unit/test_background_task_references_only_fall.py`
+is now 4, and the four matches that remain are `app.py` (2 sites), `trader_full.py` (1 site) and the
+docstring example in `data/scheduler.py`. `app.py` cannot be measured by the per-module gate as things
+stand: the gate pairs it with 217 test files and times out. `trader_full.py` measures 19%, and
+`data/scheduler.py` 17%. Both need tests before conversion, because the gate refuses modules below 80%.
 
 **Full unit suite.** `pytest tests/unit -m "not slow and not e2e"` on 2 CPUs, 31 minutes:
 29,540 passed, 82 skipped, 78 deselected, 16 failed. The 16 failures were all in

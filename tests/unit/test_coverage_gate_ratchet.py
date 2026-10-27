@@ -79,7 +79,9 @@ class TestTierOneFloors:
 
     def test_a_floor_never_lowers_the_global_threshold(self, real_hook) -> None:
         assert real_hook._threshold_for("execution/engine.py") >= 80.0
-        assert real_hook._threshold_for("ml/train_advanced.py") == 80.0
+        # ml/train_advanced.py measures 82%, so it gets its tier-1 floor (81) rather than
+        # the bare 80% general threshold. Its floor must never be below the general threshold.
+        assert real_hook._threshold_for("ml/train_advanced.py") >= 80.0
 
     def test_a_module_below_its_floor_is_recorded_and_blocks(self, real_hook) -> None:
         assert real_hook._records_debt(84.0, "risk/gatekeeper.py")
