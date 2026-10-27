@@ -71,6 +71,7 @@ _REPEATED_ERROR_THRESHOLD = 3
 # (e.g. in tests) never raises ValueError on duplicate metric registration.
 
 from core.prom_registry import prom_counter as _pc, prom_gauge as _pg
+from redis_url import redis_url_with_password
 
 _ROLLBACK_TOTAL = _pc(
     "hopefx_rollback_total",
@@ -604,7 +605,7 @@ class AutoRollbackManager:
             import redis as _redis_sync
 
             _rc = _redis_sync.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 decode_responses=True,
                 socket_connect_timeout=2,
             )
@@ -627,7 +628,7 @@ class AutoRollbackManager:
             import redis as _redis_sync
 
             _rc = _redis_sync.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 decode_responses=True,
                 socket_connect_timeout=2,
             )

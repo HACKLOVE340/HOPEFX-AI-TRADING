@@ -44,6 +44,7 @@ UTC = timezone.utc
 from typing import ClassVar
 
 import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -234,7 +235,7 @@ class NewsCalendarFeed:
         iso_strings = [dt.isoformat() for dt in sorted(events)]
 
         try:
-            r = aioredis.from_url(self._redis_url, decode_responses=True, socket_timeout=5)
+            r = aioredis.from_url(redis_url_with_password(self._redis_url), decode_responses=True, socket_timeout=5)
             async with r.pipeline(transaction=True) as pipe:
                 pipe.delete(REDIS_KEY)
                 pipe.rpush(REDIS_KEY, *iso_strings)
@@ -254,7 +255,7 @@ class NewsCalendarFeed:
     async def list_events(self) -> list[str]:
         """Return all stored event timestamps from Redis (for debugging)."""
         try:
-            r = aioredis.from_url(self._redis_url, decode_responses=True, socket_timeout=5)
+            r = aioredis.from_url(redis_url_with_password(self._redis_url), decode_responses=True, socket_timeout=5)
             events = await r.lrange(REDIS_KEY, 0, -1)
             await r.aclose()
             return events
