@@ -42,6 +42,7 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 from pathlib import Path
 from typing import Any
+from redis_url import redis_url_with_password
 
 try:
     import redis.asyncio as aioredis  # redis-py >= 4.2  # pylint: disable=no-name-in-module
@@ -396,7 +397,7 @@ def _make_redis() -> aioredis.Redis:
     # socket_timeout=None: pub/sub connections must not time out on idle channels.
     # socket_connect_timeout=5: fail fast if Redis is unreachable at connect time.
     return aioredis.from_url(
-        url,
+        redis_url_with_password(url),
         decode_responses=True,
         socket_connect_timeout=0.5,
         socket_timeout=None,
