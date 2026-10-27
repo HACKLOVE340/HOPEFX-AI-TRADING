@@ -43,6 +43,7 @@ What it does (idempotent — safe to re-run)
 
 from __future__ import annotations
 
+import base64
 import os
 import platform
 import re
@@ -84,6 +85,17 @@ def _hex(n: int = 32) -> str:
 
 def _urlsafe(n: int = 32) -> str:
     return secrets.token_urlsafe(n)
+
+
+def _aes256_key() -> str:
+    """A key that base64-urlsafe-decodes to exactly 32 bytes, with its padding.
+
+    ``token_urlsafe(32)`` is 43 characters with no ``=`` padding, and
+    ``base64.urlsafe_b64decode`` rejects that ("Incorrect padding"), so the
+    application refused to start on a fresh clone. security/key_manager.py
+    decodes HOPEFX_MASTER_KEY this way. Same helper as scripts/bootstrap_env.py.
+    """
+    return base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
 
 
 def _password(n: int = 16) -> str:
@@ -171,7 +183,7 @@ HOPEFX_ENCRYPTION_KEY={_urlsafe(32)}
 # PLAINTEXT with no error and no log line. token_urlsafe(32) is 43 characters
 # that decode to 32 bytes, which is what that loader expects.
 DB_ENCRYPTION_KEY={_urlsafe(32)}
-HOPEFX_MASTER_KEY={_urlsafe(32)}
+HOPEFX_MASTER_KEY={_aes256_key()}
 WHITELABEL_KEY_HASH_SECRET={_hex(32)}
 AUTH_TOKEN={_urlsafe(24)}
 API_KEY={_urlsafe(24)}
