@@ -42,9 +42,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `tests/unit/test_market_ingest_loops.py` (35 tests; module coverage 98%).
   `connect_to_life.py` converted, with `tests/unit/test_connect_to_life_supervisor.py`
   (63 tests; module coverage 97%). The `data_feed/nuclear_streamer.py` docstring
-  example, which taught the unheld form, now holds its task. The ratchet baseline is
-  8: 7 runtime sites in 5 modules, plus the `data/scheduler.py` docstring example
-  (that module measures 17%, so it waits for tests).
+  example, which taught the unheld form, now holds its task.
+- `execution/async_engine.py`: the paper delayed-fill task is held in the engine's
+  `self._tasks` (cancelled on shutdown). Tests: `tests/unit/test_async_engine_delayed_fill.py`
+  (12 tests, including the live submit path). Module coverage 72% -> 81%. The ratchet
+  baseline is 7: 6 runtime sites in 4 modules, plus the `data/scheduler.py` docstring
+  example (that module measures 17%, so it waits for tests).
 - `data_feed/nuclear_streamer.py`: the Finnhub, Twelve Data and Polygon WebSocket loops
   (handshakes, every message type, timestamp normalisation, error frames) are tested in
   `tests/unit/test_nuclear_streamer_protocols.py` (32 tests). Module coverage 56% -> 90%.
