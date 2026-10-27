@@ -45,6 +45,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from typing import Any
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -343,7 +344,7 @@ def _get_redis():
         import redis as _redis
 
         url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        client = _redis.from_url(url, decode_responses=True, socket_timeout=2)
+        client = _redis.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=2)
         client.ping()
         return client
     except Exception:  # nosec B110 - Redis may be unavailable at startup

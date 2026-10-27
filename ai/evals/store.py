@@ -47,6 +47,7 @@ import logging
 from typing import Any, Protocol
 
 from ai.evals.suite import SuiteReport
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -105,11 +106,10 @@ def build_from_env() -> RedisEvalReportStore | None:
     try:
         from redis import Redis
 
-        from cache.redis_client import _enforce_tls, inject_redis_password
+        from cache.redis_client import _enforce_tls
 
         url = _enforce_tls(url)
-        url = inject_redis_password(url, os.getenv("REDIS_PASSWORD"))
-        client = Redis.from_url(url, socket_timeout=2.0, socket_connect_timeout=2.0)
+        client = Redis.from_url(redis_url_with_password(url), socket_timeout=2.0, socket_connect_timeout=2.0)
         client.ping()
         return RedisEvalReportStore(client)
     except Exception as exc:

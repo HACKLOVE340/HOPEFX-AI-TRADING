@@ -63,6 +63,7 @@ import logging
 import os
 import time
 from typing import Any
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ def _build_client() -> Any:
         raise RuntimeError("REDIS_URL is empty")
     url = inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None)
 
-    client = _redis_lib.from_url(url, decode_responses=True, socket_timeout=1.0)
+    client = _redis_lib.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=1.0)
     client.ping()
     return client
 

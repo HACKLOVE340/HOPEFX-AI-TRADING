@@ -34,6 +34,8 @@ import subprocess  # nosec B404
 import sys
 from pathlib import Path
 import logging
+from redis_url import redis_url_with_password
+from redis_url import redact_redis_url
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +148,7 @@ def check_redis() -> bool:
     try:
         import redis
 
-        r = redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        r = redis.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
         r.ping()
         return True
     except Exception:
@@ -186,7 +188,9 @@ def main() -> int:
     # ── Redis ─────────────────────────────────────────────────────────────────
     logger.info("\n=== Redis ===")
     if check_redis():
-        logger.info("  %s  Redis connected — %s", OK, os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        logger.info(
+            "  %s  Redis connected — %s", OK, redact_redis_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        )
     else:
         logger.warning("  %s  Redis not reachable — start with: redis-server", WARN)
         logger.info("       Paper trading will work without Redis but caching is disabled")

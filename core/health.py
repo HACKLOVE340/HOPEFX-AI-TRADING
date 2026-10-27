@@ -21,6 +21,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -252,7 +253,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
             import redis as _redis_sync
 
             _r = _redis_sync.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 socket_connect_timeout=1,
                 socket_timeout=1,
             )

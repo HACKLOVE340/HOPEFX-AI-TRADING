@@ -80,6 +80,7 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 
 import numpy as np
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -193,7 +194,9 @@ class SharpeCircuitBreaker:
                 import redis as _redis_lib
 
                 _url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-                self._redis = _redis_lib.from_url(_url, decode_responses=True, socket_connect_timeout=2)
+                self._redis = _redis_lib.from_url(
+                    redis_url_with_password(_url), decode_responses=True, socket_connect_timeout=2
+                )
             except Exception as _e:
                 logger.debug("SharpeCircuitBreaker: Redis unavailable, state not persisted: %s", _e)
                 self._redis = None

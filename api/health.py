@@ -38,6 +38,7 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +206,7 @@ async def _check_redis() -> ComponentStatus:
         redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
         import redis.asyncio as aioredis  # type: ignore[import]  # pylint: disable=no-name-in-module
 
-        client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
+        client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
         pong = await asyncio.wait_for(client.ping(), timeout=_CHECK_TIMEOUT_SEC)
         await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
@@ -1056,7 +1057,7 @@ async def _deep_check_redis() -> DeepCheckResult:
         import redis.asyncio as aioredis  # type: ignore[import]
 
         redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
+        client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
         probe_key = "hopefx:health:deep:probe"
         probe_val = str(time.time())
         await asyncio.wait_for(client.set(probe_key, probe_val, ex=10), timeout=_CHECK_TIMEOUT_SEC)

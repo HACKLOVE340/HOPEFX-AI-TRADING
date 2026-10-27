@@ -66,6 +66,7 @@ UTC = timezone.utc
 from typing import Any
 
 from pydantic import BaseModel
+from redis_url import redis_url_with_password
 
 # FastAPI types imported at module level so `from __future__ import annotations`
 # doesn't turn them into unresolvable forward references in endpoint signatures.
@@ -620,7 +621,9 @@ def create_replay_router():
             import os
 
             c = _r.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=1, socket_timeout=1
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
+                socket_connect_timeout=1,
+                socket_timeout=1,
             )
             c.ping()
             return c

@@ -98,6 +98,7 @@ from brokers.base import (
     OrderType,
     Position,
 )
+from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
@@ -602,7 +603,7 @@ class CMEComexConnector(BrokerConnector):
             from market_data.redis_cache import MarketDataCache
 
             r = _redis_lib.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 socket_connect_timeout=1,
                 socket_timeout=1,
                 decode_responses=False,

@@ -49,6 +49,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -280,7 +281,9 @@ def build_from_env() -> RedisJobStore | None:
 
         url = _enforce_tls(url)
         url = inject_redis_password(url, os.getenv("REDIS_PASSWORD"))
-        client = Redis.from_url(url, socket_timeout=2.0, socket_connect_timeout=2.0, decode_responses=True)
+        client = Redis.from_url(
+            redis_url_with_password(url), socket_timeout=2.0, socket_connect_timeout=2.0, decode_responses=True
+        )
         client.ping()
         return RedisJobStore(client)
     except Exception as exc:

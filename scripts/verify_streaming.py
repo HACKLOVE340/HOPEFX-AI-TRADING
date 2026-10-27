@@ -35,6 +35,7 @@ import os
 import sys
 from pathlib import Path
 import logging
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +258,7 @@ def check_redis() -> None:
     try:
         import redis
 
-        r = redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        r = redis.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
         r.ping()
         record(OK, "Redis", f"Connected — {os.getenv('REDIS_URL', 'redis://localhost:6379/0')}")
     except ImportError:

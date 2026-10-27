@@ -139,7 +139,7 @@ def get_redis_pool() -> ConnectionPool:
     with _lock:
         if _sync_pool is None:
             _sync_pool = ConnectionPool.from_url(
-                _REDIS_URL,
+                redis_url_with_password(_REDIS_URL),
                 max_connections=_MAX_CONNECTIONS,
                 socket_timeout=_SOCKET_TIMEOUT,
                 socket_connect_timeout=_SOCKET_CONNECT_TIMEOUT,
@@ -198,7 +198,7 @@ async def get_async_client() -> aioredis.Redis:  # type: ignore[name-defined]
     async with _get_async_lock():
         if _async_client is None:
             _async_client = aioredis.from_url(
-                _REDIS_URL,
+                redis_url_with_password(_REDIS_URL),
                 max_connections=_MAX_CONNECTIONS,
                 socket_timeout=_SOCKET_TIMEOUT,
                 socket_connect_timeout=_SOCKET_CONNECT_TIMEOUT,
@@ -261,6 +261,7 @@ def pool_stats() -> dict:
 
 
 import contextlib
+from redis_url import redis_url_with_password
 
 
 @contextlib.contextmanager

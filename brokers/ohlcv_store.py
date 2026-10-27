@@ -46,6 +46,7 @@ from typing import Any
 
 import pandas as pd
 from utils.redaction import redact_url
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,7 @@ class OHLCVStore:
             from market_data.redis_cache import MarketDataCache
 
             r = _redis_lib.from_url(
-                _REDIS_URL,
+                redis_url_with_password(_REDIS_URL),
                 socket_connect_timeout=1,
                 socket_timeout=1,
                 decode_responses=False,

@@ -33,6 +33,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 import logging
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -289,7 +290,7 @@ def check_redis_connectivity() -> None:
     try:
         import redis as _redis
 
-        client = _redis.from_url(redis_url, socket_connect_timeout=5, socket_timeout=5)
+        client = _redis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=5, socket_timeout=5)
         response = client.ping()
         if response:
             _good(f"Redis PING → PONG  ({redis_url.split('@')[-1]})")

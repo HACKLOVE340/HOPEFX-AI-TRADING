@@ -79,6 +79,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from execution.redis_state import RedisStateStore, _balance_key
+from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 
@@ -102,7 +103,7 @@ def connect_redis(url: str | None = None):
     from cache.redis_client import inject_redis_password
 
     redis_url = inject_redis_password(redis_url, password)
-    client = redis_lib.from_url(redis_url, decode_responses=True, socket_connect_timeout=5)
+    client = redis_lib.from_url(redis_url_with_password(redis_url), decode_responses=True, socket_connect_timeout=5)
     client.ping()
     return client
 

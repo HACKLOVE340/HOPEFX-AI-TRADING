@@ -361,7 +361,6 @@ brokers/oanda.py
 brokers/oanda_stream.py
 cache/redis_client.py
 cache/redis_manager.py
-cache/redis_pool.py
 chaos/__init__.py
 chaos/controller.py
 chaos/injector.py

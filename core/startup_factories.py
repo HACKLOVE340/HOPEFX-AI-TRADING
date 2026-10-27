@@ -33,6 +33,7 @@ from typing import Any
 import secrets as _secrets_mod
 import contextlib
 from utils.redaction import redact_url
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -2677,7 +2678,9 @@ async def init_position_manager(s: Any) -> Any:
         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
         redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        redis_client = aioredis.from_url(redis_url, decode_responses=False, socket_connect_timeout=2)
+        redis_client = aioredis.from_url(
+            redis_url_with_password(redis_url), decode_responses=False, socket_connect_timeout=2
+        )
         # Inject the Redis store into the existing singleton
         from execution.redis_state import AsyncRedisStateStore
 

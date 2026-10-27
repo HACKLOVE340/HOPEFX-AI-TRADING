@@ -121,6 +121,7 @@ from data_layer.validation import (  # noqa: F401 — public re-exports for call
 )
 from data_layer.types import FeedSource, GoldTick, QualityReport, TickQuality
 from utils.redaction import redact_url
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -461,7 +462,7 @@ class MarketDataOrchestrator:
         try:
             import redis as redis_lib
 
-            r = redis_lib.from_url(_REDIS_URL, decode_responses=False)
+            r = redis_lib.from_url(redis_url_with_password(_REDIS_URL), decode_responses=False)
             r.ping()
             self._redis = r
             self._redis_store._r = r

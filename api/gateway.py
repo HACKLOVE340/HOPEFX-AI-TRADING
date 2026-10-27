@@ -39,6 +39,7 @@ from fastapi import Depends, FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ class APIGateway:
             try:
                 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
                 self._redis_client = _redis_lib.from_url(
-                    redis_url,
+                    redis_url_with_password(redis_url),
                     socket_connect_timeout=2,
                     socket_timeout=2,
                 )

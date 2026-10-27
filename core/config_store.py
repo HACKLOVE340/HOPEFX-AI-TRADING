@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from typing import Any
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ class ConfigStore:
             url = inject_redis_password(url, password)
 
             return _redis.from_url(
-                url,
+                redis_url_with_password(url),
                 decode_responses=True,
                 socket_timeout=2,
                 socket_connect_timeout=2,

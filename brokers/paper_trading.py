@@ -33,6 +33,7 @@ from .base import (
     OrderType,
     Position,
 )
+from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 
@@ -557,7 +558,7 @@ class PaperTradingBroker(BrokerConnector):
             redis_url = inject_redis_password(redis_url, password)
 
             r = _redis_lib.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 decode_responses=False,
                 socket_connect_timeout=2,
                 socket_timeout=2,

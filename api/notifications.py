@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -34,7 +35,11 @@ def _redis():
         import redis as _r
         import os
 
-        c = _r.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=1, socket_timeout=1)
+        c = _r.from_url(
+            redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
+            socket_connect_timeout=1,
+            socket_timeout=1,
+        )
         c.ping()
         return c
     except Exception:

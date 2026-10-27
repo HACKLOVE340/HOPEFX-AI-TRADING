@@ -36,6 +36,7 @@ import logging
 import os
 from pathlib import Path
 from typing import Any
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ def _resolve_token_store() -> Any | None:
     try:
         import redis as _redis_lib
 
-        client = _redis_lib.from_url(url, decode_responses=True, socket_timeout=1.0)
+        client = _redis_lib.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=1.0)
         client.ping()
     except Exception as exc:
         logger.info(

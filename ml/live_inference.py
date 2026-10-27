@@ -121,10 +121,10 @@ class _FeatureCache:
             import redis as _redis_lib
 
             url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-            client = _redis_lib.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+            client = _redis_lib.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
             client.ping()
             self._redis = client
-            logger.debug("Feature cache: Redis connected at %s", url)
+            logger.debug("Feature cache: Redis connected at %s", redact_redis_url(url))
         except Exception as exc:
             logger.debug("Feature cache: Redis unavailable (%s) — using in-memory LRU", exc)
 
@@ -750,6 +750,8 @@ import asyncio
 import threading
 from collections.abc import Callable
 from datetime import timezone
+from redis_url import redis_url_with_password
+from redis_url import redact_redis_url
 
 UTC = timezone.utc
 

@@ -46,6 +46,7 @@ from typing import Any
 import httpx
 import numpy as np
 from fastapi import APIRouter, FastAPI, HTTPException
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,7 @@ async def _get_redis() -> Any:
                     try:
                         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
-                        _redis_client = aioredis.from_url(REDIS_URL, decode_responses=True)
+                        _redis_client = aioredis.from_url(redis_url_with_password(REDIS_URL), decode_responses=True)
                     except Exception as exc:
                         logger.warning("Redis unavailable for HOPEFXBrain: %s", exc)
     return _redis_client

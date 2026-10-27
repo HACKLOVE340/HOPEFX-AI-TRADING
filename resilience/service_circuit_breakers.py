@@ -50,6 +50,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable
+from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
@@ -277,7 +278,7 @@ class ServiceCircuitBreaker:
                 import os as _os
 
                 _rc = _redis_sync.from_url(
-                    _os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    redis_url_with_password(_os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                     decode_responses=True,
                     socket_connect_timeout=2,
                 )

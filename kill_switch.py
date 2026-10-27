@@ -45,6 +45,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
+from redis_url import redis_url_with_password
 
 # FastAPI Request imported at module scope so route annotations resolve correctly
 # under Pydantic v2 (inner-function imports create unresolvable ForwardRefs).
@@ -620,7 +621,7 @@ class KillSwitch:
 
             # socket_connect_timeout prevents indefinite blocking when Redis is down.
             return _redis_lib.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 decode_responses=True,
                 socket_connect_timeout=2,
                 socket_timeout=2,

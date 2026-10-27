@@ -53,6 +53,8 @@ import logging
 import os
 import time
 from typing import Any
+from redis_url import redis_url_with_password
+from redis_url import redact_redis_url
 
 logger = logging.getLogger(__name__)
 
@@ -238,10 +240,10 @@ class DataLayerRedisStore:
             }
             if redis_password:
                 kwargs["password"] = redis_password
-            client = _redis_lib.from_url(url, **kwargs)
+            client = _redis_lib.from_url(redis_url_with_password(url), **kwargs)
             client.ping()
             self._r = client
-            logger.debug("DataLayerRedisStore: auto-connected to %s", url)
+            logger.debug("DataLayerRedisStore: auto-connected to %s", redact_redis_url(url))
             # Emit startup warning if maxmemory is unlimited
             self.get_memory_info()
         except Exception as exc:

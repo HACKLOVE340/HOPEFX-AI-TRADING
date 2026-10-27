@@ -241,6 +241,7 @@ def decrypt_totp_secret(stored: str) -> str:
 # the same scheme verified at login — previously this module used pbkdf2_sha256
 # while auth.jwt used bcrypt, causing "hash could not be identified" on login.
 from auth.jwt import hash_password, verify_password
+from redis_url import redis_url_with_password
 
 # ── Login timing: an unknown email must cost what a known one costs ─────────
 #
@@ -507,7 +508,7 @@ class AuthService:
                 import redis as _redis_sync
 
                 _rc_candidate = _redis_sync.from_url(
-                    os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                     decode_responses=True,
                     socket_connect_timeout=0.5,
                     socket_timeout=1,
@@ -646,7 +647,7 @@ class AuthService:
                     import redis as _redis_sync
 
                     _clear_rc = _redis_sync.from_url(
-                        os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                        redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                         decode_responses=True,
                         socket_connect_timeout=0.5,
                         socket_timeout=1,

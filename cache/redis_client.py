@@ -44,36 +44,9 @@ import os
 import time
 from typing import Any
 
+from redis_url import inject_redis_password  # single implementation, re-exported
+
 logger = logging.getLogger(__name__)
-
-
-def inject_redis_password(url: str, password: str | None) -> str:
-    """Return *url* with *password* injected, or *url* unchanged.
-
-    The one implementation. This logic was copy-pasted into six modules —
-    cache/redis_client.py, brokers/paper_trading.py, kill_switch.py,
-    core/config_store.py, core/event_bus.py and
-    scripts/adopt_legacy_positions.py — and every copy was wrong the same way::
-
-        if password and "@" not in url.split("://", 1)[-1]:
-            <scheme>, <rest> = url.split("://", 1)
-
-    ``"".split("://", 1)`` is ``[""]``, one element, so unpacking it into two
-    names raises ``ValueError: not enough values to unpack``. The same holds for
-    any schemeless URL such as ``localhost:6379``. In ``get_sync_redis`` the
-    unpack sat outside the ``try``, so a function documented to "fall back
-    gracefully to None" raised instead — and in ``kill_switch.py`` it did so on
-    the component whose entire job is working when things are going wrong.
-
-    A URL with no ``://`` is returned untouched: there is nowhere to put the
-    credential, and refusing to guess beats raising.
-    """
-    if not password or not url or "://" not in url:
-        return url
-    scheme, _, rest = url.partition("://")
-    if "@" in rest:
-        return url  # a credential is already embedded
-    return f"{scheme}://:{password}@{rest}"
 
 
 # Module-level singletons — one client per process
@@ -373,7 +346,7 @@ async def _try_direct(
                 ssl_kwargs["ssl_keyfile"] = client_key
 
             pool = aioredis.ConnectionPool.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 decode_responses=decode_responses,
                 db=db,
                 socket_timeout=1.0,
@@ -384,7 +357,7 @@ async def _try_direct(
         else:
             # Plaintext connection — from_url() is sufficient.
             client = aioredis.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 decode_responses=decode_responses,
                 db=db,
                 socket_timeout=1.0,
@@ -764,7 +737,7 @@ def get_sync_redis() -> Any | None:
 
     try:
         client = _redis_sync.Redis.from_url(
-            redis_url,
+            redis_url_with_password(redis_url),
             decode_responses=True,
             socket_connect_timeout=0.5,
             socket_timeout=1.0,
@@ -985,6 +958,7 @@ async def eval_script(script_name: str, keys: list[str], args: list[str]) -> Any
 # ── Connection health telemetry ───────────────────────────────────────────────
 
 import threading as _threading
+from redis_url import redis_url_with_password
 
 
 class RedisHealthTelemetry:

@@ -58,7 +58,7 @@ def _get_redis():
         import redis as _redis
 
         url = _os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        client = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+        client = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
         client.ping()
         return client
     except Exception:  # nosec B110 — Redis optional
@@ -479,6 +479,7 @@ async def status_page():
 
 
 import os as _os
+from redis_url import redis_url_with_password
 
 _STATUS_CHECK_TIMEOUT_SEC: float = float(_os.getenv("HEALTH_CHECK_TIMEOUT_SEC", "15.0"))
 # Each individual probe has a 3s timeout (infrastructure/health.py).
@@ -558,7 +559,7 @@ async def _run_checks() -> dict[str, Any]:
             import redis as _redis
 
             url = _os.getenv("REDIS_URL", "redis://localhost:6379/0")
-            r = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+            r = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
             info = r.info("server")
             version = info.get("redis_version", "?")
             return {"status": "healthy", "message": f"Redis {version} connected"}

@@ -61,6 +61,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -208,7 +209,7 @@ async def _get_redis() -> Any | None:
                 import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
                 _redis_client = aioredis.from_url(
-                    os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                     decode_responses=True,
                 )
             except Exception as exc:
