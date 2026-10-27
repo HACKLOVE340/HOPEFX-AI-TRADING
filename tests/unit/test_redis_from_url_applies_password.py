@@ -33,7 +33,6 @@ _DEFERRED = frozenset(
         "core/event_bus.py",
         "data_layer/stream/publisher.py",
         "data_layer/tick_store.py",
-        "security/diagnostics.py",
         "whitelabel/api_auth.py",
     }
 )
