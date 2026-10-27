@@ -34,6 +34,7 @@ import mmap
 import os
 import struct
 import threading
+import time
 from collections import defaultdict
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
@@ -104,6 +105,10 @@ ALL_CHANNELS = (
 # ── retry / back-off config ───────────────────────────────────────────────────
 MAX_RETRIES: int = 5
 BASE_BACKOFF_S: float = 0.25  # first retry after 250 ms
+# While degraded, the bus re-attempts Redis at most this often. Before this, a single
+# failed startup ping left publish() and subscribe() on the in-process fallback for the
+# life of the process, even after Redis came back.
+RECOVER_INTERVAL_S: float = 5.0
 MAX_BACKOFF_S: float = 30.0  # cap at 30 s
 
 
@@ -439,6 +444,7 @@ class EventBus:
     def __init__(self) -> None:
         self._redis: aioredis.Redis | None = None
         self._degraded: bool = False
+        self._next_recover_at: float = 0.0
         self._metrics: dict[str, int] = {
             "published": 0,
             "delivered": 0,
@@ -475,6 +481,7 @@ class EventBus:
                     exc,
                 )
             self._degraded = True
+            self._next_recover_at = time.monotonic() + RECOVER_INTERVAL_S
 
     async def close(self) -> None:
         """Close Redis connection gracefully."""
@@ -516,6 +523,8 @@ class EventBus:
         # straight to the local fallback.  This prevents the log from being
         # flooded with "attempt N/5 failed" lines when Redis is persistently
         # unavailable — the degraded state is already logged at connect time.
+        if self._degraded:
+            await self._maybe_recover()
         if self._degraded or self._redis is None:
             self._metrics["published"] += 1  # counts as delivered via local bus
             logger.debug("EventBus: Redis degraded — routing %s to local fallback.", channel)
@@ -558,6 +567,26 @@ class EventBus:
 
     # ── subscribe ─────────────────────────────────────────────────────────────
 
+    async def _maybe_recover(self) -> bool:
+        """Re-attempt the Redis connection if degraded, at most every RECOVER_INTERVAL_S.
+
+        Returns True when the bus is connected (not degraded) after the attempt.
+        """
+        if not self._degraded:
+            return True
+        now = time.monotonic()
+        # getattr: some tests build a bus with __new__, which skips __init__.
+        if now < getattr(self, "_next_recover_at", 0.0):
+            return False
+        self._next_recover_at = now + RECOVER_INTERVAL_S
+        try:
+            await asyncio.wait_for(self.connect(), timeout=RECOVER_INTERVAL_S)
+        except TimeoutError:
+            self._degraded = True
+        if not self._degraded:
+            logger.info("EventBus: Redis recovered — publish and subscribe use Redis again.")
+        return not self._degraded
+
     async def subscribe(self, *channels: str) -> AsyncIterator[dict]:
         """
         Async generator yielding decoded dicts from the given channels.
@@ -594,9 +623,15 @@ class EventBus:
             for ch in channels:
                 _local_bus.subscribe_local(ch, _enqueue)
 
+            recovered = False
             try:
-                while True:
-                    msg = await queue.get()
+                while not recovered:
+                    try:
+                        msg = await asyncio.wait_for(queue.get(), timeout=RECOVER_INTERVAL_S)
+                    except TimeoutError:
+                        # Quiet period: use it to check whether Redis is back.
+                        recovered = await self._maybe_recover()
+                        continue
                     self._metrics["delivered"] += 1
                     yield msg
             finally:
@@ -605,7 +640,7 @@ class EventBus:
                 # growth and the associated memory leak.
                 for ch in channels:
                     _local_bus.unsubscribe_local(ch, _enqueue)
-            return  # unreachable; satisfies type checker
+            # Redis is back: fall through to the Redis subscription below.
 
         # Redis path with auto-reconnect.
         # Circuit-breaker: after _RECONNECT_MAX_ATTEMPTS consecutive failures the
