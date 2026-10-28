@@ -43,7 +43,7 @@ The repository contains substantial native AI Core, Hub, Presence, workspace, ag
 
 ### 3.2 Reference records are missing from the checkout
 
-The supplied index points to local research records under `docs/ai/research/2026-10-17/...`. Completed audits repeatedly found that the exact indexed record is absent. The missing record means the reference’s detailed comparison, rights analysis, caveats, and pinned source-specific acceptance criteria cannot be treated as present merely because a summary or URL appears elsewhere.
+The supplied index points to local research records under docs/ai/research/2026-10-17/... (record not in this checkout). Completed audits repeatedly found that the exact indexed record is absent. The missing record means the reference’s detailed comparison, rights analysis, caveats, and pinned source-specific acceptance criteria cannot be treated as present merely because a summary or URL appears elsewhere.
 
 Required treatment:
 
@@ -75,7 +75,7 @@ Environment variable names, generic OpenAI dependencies, model names, or configu
 
 ## 4. Completed audit breakdowns
 
-The following rows summarize findings from the generated reports. Each detailed report remains in `audit/reference-NN.md`.
+The following rows summarize findings from the generated reports. Each detailed report remains in the per-reference files audit/reference-NN.md (one per reference).
 
 | Reference | Current disposition | What exists | What is missing / required next |
 |---|---|---|---|
@@ -241,7 +241,7 @@ The approved workflow `a4f93ea3909f` stopped on 2026-10-27 with `creditNotEnough
 - `audit/reference-42.md`
 - `audit/reference-43.md`
 
-No workflow reducer output was produced, so `audit/REFERENCE_AUDIT_38_91_SYNTHESIS.md` remains intentionally absent. The matrix is now complete as an evidence inventory (43 substantive, 48 static-only, 0 missing), while the 48 static-only rows remain open for deeper source/runtime verification.
+No workflow reducer output was produced, so audit/REFERENCE_AUDIT_38_91_SYNTHESIS.md remains intentionally absent. The matrix is now complete as an evidence inventory (43 substantive, 48 static-only, 0 missing), while the 48 static-only rows remain open for deeper source/runtime verification.
 
 ## 9. Evidence locations
 

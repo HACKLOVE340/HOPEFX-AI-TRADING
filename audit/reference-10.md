@@ -77,7 +77,7 @@ The repository has real chart components and data plumbing, but they are not ECh
 
 The frontend route registry exposes adjacent chart surfaces:
 
-- `frontend/src/App.tsx:77-79` lazy-loads `ChartDashboard` from `./features/chart-bot` and `AIChartDashboard` from `./pages/AIChartDashboard`.
+- `frontend/src/App.tsx:77-79` lazy-loads `ChartDashboard` from `frontend/src/features/chart-bot` and `AIChartDashboard` from `./pages/AIChartDashboard`.
 - `frontend/src/App.tsx:617-620` registers the `Chart Bot` and `Chart Dashboard` workspace entries, both gated by the `ai-chart` feature key.
 - `frontend/src/pages/AIChartDashboard.tsx:7-13,22` describes a grid of `AIChart` panels and imports the Lightweight Charts-backed `AIChart` component.
 - `frontend/src/pages/TraderTerminal.tsx:23,218` uses `CandleChart`.

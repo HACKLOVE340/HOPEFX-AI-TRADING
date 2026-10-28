@@ -3681,6 +3681,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/BALANCE_SOURCE_MEASUREMENT_2026-10-28.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
 tier = "T2"
 subject = "code_reading_findings"
@@ -4093,6 +4099,34 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/decisions/0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen.md"
+tier = "T2"
+subject = "0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for.md"
+tier = "T2"
+subject = "0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0025-position-sizing-does-not-depend-on-the-detected-regime.md"
+tier = "T2"
+subject = "0025-position-sizing-does-not-depend-on-the-detected-regime"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree.md"
+tier = "T2"
+subject = "0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4243,6 +4277,34 @@ state = "active"
 path = "docs/decisions/outcomes/0022.md"
 tier = "T3"
 subject = "outcome-0022"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0023.md"
+tier = "T2"
+subject = "0023"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0024.md"
+tier = "T2"
+subject = "0024"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0025.md"
+tier = "T2"
+subject = "0025"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0026.md"
+tier = "T2"
+subject = "0026"
 owner = "hacklove340"
 state = "active"
 

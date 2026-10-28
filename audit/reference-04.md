@@ -82,7 +82,7 @@ The repository has native equivalents and adjacent infrastructure, but no eviden
 1. Restore or provide the exact local record `docs/ai/research/2026-10-17/deep/04-48.md`, including its capability findings and license/rights disposition.
 2. Decide and document whether R-04 is informative only or whether HOPEFX requires a bounded AgentOps adapter. Do not label native OpenTelemetry as AgentOps equivalence without that decision.
 3. If AgentOps is required, add a reviewed/pinned dependency and adapter with explicit initialization, session/trace/span mapping, prompt-redaction policy, authorization, failure behavior, provider/runtime requirements, and tests. No such adapter is present now.
-4. Mount or remove the dedicated `api/tracing.router`; if it is intended to be operational, add route registration and authorization/integration tests for `/api/tracing/config`, `/spans`, and `/test`. Current evidence only proves middleware installation and standalone router definitions.
+4. Mount or remove the dedicated tracing router (api/tracing.py); if it is intended to be operational, add route registration and authorization/integration tests for `/api/tracing/config`, `/spans`, and `/test`. Current evidence only proves middleware installation and standalone router definitions.
 5. Run the focused Python and frontend tests in an environment with declared dependencies, then record results. Existing test files are not execution evidence.
 6. Run a non-trading observability canary against a real collector/provider only if credentials and infrastructure are intentionally supplied; verify trace export, correlation, latency, fallback, durable audit acknowledgment, and failure visibility. No such runtime evidence is available here.
 
