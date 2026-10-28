@@ -203,6 +203,27 @@ SUSPICIOUS_PATTERNS: list[tuple[str, re.Pattern, str]] = [
 
 # File extensions to scan
 SCAN_EXTENSIONS: set[str] = {".py", ".js", ".ts", ".sh", ".bash", ".php", ".rb", ".pl"}
+# Reviewed YARA false positives, scoped to one file and one rule each. A match
+# outside this list is still reported. Each entry was read by hand on review.
+YARA_REVIEWED_ALLOWLIST: dict[str, dict[str, str]] = {
+    "scripts/runtime_invariant_check.py": {
+        "PythonReverseShell": (
+            "socket.socket() only probes for a free port and subprocess.Popen only starts the "
+            "app under test; no outbound shell or reverse connection"
+        ),
+    },
+    "ml/shared_learning.py": {
+        "SuspiciousImport": ('__import__("os") with a literal module name to read APP_ENV; not obfuscated'),
+    },
+    "monetization/marketplace_submission.py": {
+        "SuspiciousImport": (
+            "the file is the checker that denies __import__ and names it in comments and a "
+            "denylist string; the pattern is quoted, not executed"
+        ),
+    },
+}
+
+
 SCAN_BINARY_EXTENSIONS: set[str] = {".exe", ".dll", ".so", ".dylib", ".bin", ".elf"}
 
 # Paths to skip — relative path segments that should never be scanned.
@@ -565,7 +586,11 @@ rule SuspiciousImport {
         if self._yara_rules is not None:
             try:
                 matches = self._yara_rules.match(data=raw)
+                reviewed = YARA_REVIEWED_ALLOWLIST.get(rel.replace("\\", "/"), {})
                 for m in matches:
+                    if m.rule in reviewed:
+                        logger.debug("AV: YARA %s on %s is a reviewed false positive", m.rule, rel)
+                        continue
                     severity = m.meta.get("severity", "medium")
                     threats.append(
                         self._make_threat(
