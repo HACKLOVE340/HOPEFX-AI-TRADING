@@ -284,6 +284,20 @@ def _train_advanced_writes() -> set[str]:
     return set(re.findall(r'MODEL_DIR\s*/\s*"([^"]+)"', source))
 
 
+def _snapshot_dir(directory: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in directory.iterdir() if p.is_file()}
+
+
+def _restore_dir(directory: Path, saved: dict[Path, bytes]) -> None:
+    """Put back every snapshotted byte and remove anything created since."""
+    for path, original in saved.items():
+        if not path.exists() or path.read_bytes() != original:
+            path.write_bytes(original)
+    for path in directory.iterdir():
+        if path.is_file() and path not in saved:
+            path.unlink()
+
+
 @pytest.fixture
 def _preserve_saved_models():
     """Restore ml/saved_models/ after a test that retrains in place.
@@ -305,7 +319,7 @@ def _preserve_saved_models():
     that has to be kept in step with a writer is a list that falls out of step.
     Files the run creates are removed; files it changes are written back.
     """
-    saved = {p: p.read_bytes() for p in MODELS.iterdir() if p.is_file()}
+    saved = _snapshot_dir(MODELS)
     # tests/conftest.py refuses writes to the checksum-verified artifacts, because
     # a test rewriting one makes production refuse to load it (SUITE-REWRITES-MODEL).
     # This fixture is the one writer that may: it restores every byte below. The
@@ -323,12 +337,7 @@ def _preserve_saved_models():
         # damage — and the fixture would leave the tree dirty in the name of
         # keeping it clean.
         try:
-            for path, original in saved.items():
-                if not path.exists() or path.read_bytes() != original:
-                    path.write_bytes(original)
-            for path in MODELS.iterdir():
-                if path.is_file() and path not in saved:
-                    path.unlink()
+            _restore_dir(MODELS, saved)
         finally:
             if _prior is None:
                 _os.environ.pop("HOPEFX_TEST_ALLOW_MODEL_REWRITE", None)
@@ -336,70 +345,52 @@ def _preserve_saved_models():
                 _os.environ["HOPEFX_TEST_ALLOW_MODEL_REWRITE"] = _prior
 
 
-def test_the_snapshot_covers_every_artefact_train_advanced_writes(_preserve_saved_models):
-    """The regression for the leak: mutate everything, and get it all back.
+def _scratch_models(tmp_path: Path) -> Path:
+    """A copy of ml/saved_models that tests may scribble on.
 
-    The old fixture named six artefacts and train_advanced writes eight, so this
-    fails on the pre-fix tree for `calibration_report.json` and
-    `feature_importances.json` — the two that were escaping.
+    The snapshot mechanics are tested here, not on the committed directory:
+    scribbling on tracked artefacts raced the other xdist workers, which read
+    the same files while they were wrong (provenance, retrain, and macro tests
+    failed intermittently in full runs).
     """
+    directory = tmp_path / "saved_models"
+    directory.mkdir()
+    for p in MODELS.iterdir():
+        if p.is_file():
+            (directory / p.name).write_bytes(p.read_bytes())
+    return directory
+
+
+def test_restore_covers_every_artefact_train_advanced_writes(tmp_path):
+    """Scribble every artefact train_advanced writes, and get all of it back."""
+    directory = _scratch_models(tmp_path)
     writes = _train_advanced_writes()
     assert len(writes) >= 8, f"expected train_advanced to write 8 artefacts, found {writes}"
 
+    saved = _snapshot_dir(directory)
+    originals = {name: (directory / name).read_bytes() for name in writes if (directory / name).exists()}
     for name in sorted(writes):
-        (MODELS / name).write_bytes(b'{"scribbled-by": "the test"}')
+        (directory / name).write_bytes(b'{"scribbled-by": "the test"}')
 
-    # Teardown restores; the companion below sees the result.
+    _restore_dir(directory, saved)
 
-
-def test_the_snapshot_left_no_scribble():
-    """Runs after the test above and sees the restored state."""
-    for name in sorted(_train_advanced_writes()):
-        path = MODELS / name
-        if not path.exists():
-            continue
-        assert b"scribbled-by" not in path.read_bytes(), (
-            f"{name} was not restored — the smoke retrain will leak it into the "
-            "working tree, and it will be committed alongside unrelated work"
-        )
+    for name in sorted(writes):
+        path = directory / name
+        if name in originals:
+            assert path.read_bytes() == originals[name], f"{name} was not restored"
+        else:
+            assert not path.exists(), f"{name} was created by the run and not removed"
 
 
-def test_the_snapshot_removes_a_file_the_run_created(_preserve_saved_models):
+def test_restore_removes_a_file_the_run_created_without_naming_it(tmp_path):
     """A writer added tomorrow must be cleaned up without anyone listing it."""
-    (MODELS / "invented_by_a_future_writer.json").write_text("{}", encoding="utf-8")
+    directory = _scratch_models(tmp_path)
+    saved = _snapshot_dir(directory)
+    (directory / "invented_by_a_future_writer.json").write_text("{}", encoding="utf-8")
 
+    _restore_dir(directory, saved)
 
-def test_no_file_invented_by_the_previous_test_survives():
-    assert not (MODELS / "invented_by_a_future_writer.json").exists()
-
-
-def test_preserve_saved_models_actually_restores(_preserve_saved_models):
-    """The guard above is only worth having if it really puts the bytes back.
-
-    Mutates a tracked artefact inside the fixture's scope; the fixture's
-    teardown must restore it. Without this, the fixture could rot into a no-op
-    and the pollution would come back unnoticed.
-    """
-    victim = MODELS / "feature_stats.json"
-    if not victim.exists():
-        pytest.skip("feature_stats.json not present in this checkout")
-
-    original = victim.read_bytes()
-    victim.write_bytes(original + b"\n// scribble\n")
-    assert victim.read_bytes() != original, "test setup failed to mutate the file"
-    # Teardown restores it; the assertion lives in the companion test below.
-
-
-def test_preserve_saved_models_left_no_scribble():
-    """Runs after the test above and sees the restored state."""
-    victim = MODELS / "feature_stats.json"
-    if not victim.exists():
-        pytest.skip("feature_stats.json not present in this checkout")
-
-    assert b"scribble" not in victim.read_bytes(), (
-        "_preserve_saved_models did not restore the artefact it was given — the "
-        "smoke retrain will start leaving the working tree dirty again"
-    )
+    assert not (directory / "invented_by_a_future_writer.json").exists()
 
 
 @pytest.mark.slow
@@ -409,7 +400,13 @@ def test_retrain_model_smoke_exits_zero(tmp_path):
 
     The run writes its weights to ML_MODEL_DIR. That is pointed at ``tmp_path``:
     without it the smoke run overwrote the committed artefacts in ml/saved_models.
+
+    Advanced training ignores ML_MODEL_DIR and writes the committed directory in
+    place (see _preserve_saved_models). Under xdist that write races the other
+    workers' reads of the same files, so this test runs only in a serial run.
     """
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        pytest.skip("writes tracked ml/saved_models in place; runs in the serial run only")
     env = {**os.environ, "ML_MODEL_DIR": str(tmp_path / "saved_models")}
     result = subprocess.run(  # nosec B603 - test file
         [

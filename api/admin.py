@@ -66,7 +66,19 @@ _RISK_LIMIT_RANGES: dict[str, tuple[type, float, float]] = {
 
 
 class RiskSettingError(ValueError):
-    """A risk setting failed validation. The message names the key and the rule."""
+    """A risk setting failed validation. The message names the key and the rule.
+
+    ``args[0]`` is the caller-facing message; it is built here, never a raw
+    exception, and ``status_code`` is the HTTP status for the refusal.
+    """
+
+    status_code = 422
+
+
+class RiskSwitchToLiveError(RiskSettingError):
+    """Paper -> live through a settings route is refused (a 400, not a 422)."""
+
+    status_code = 400
 
 
 def _validate_risk_values(values: dict[str, Any]) -> dict[str, Any]:
@@ -104,7 +116,7 @@ def _validate_risk_values(values: dict[str, Any]) -> dict[str, Any]:
 def _check_no_switch_to_live(current: dict[str, Any], new: dict[str, Any]) -> None:
     """Refuse paper -> live through this route. Going live is an approval-gated change."""
     if new.get("paper_trading_mode") is False and current.get("paper_trading_mode", True) is True:
-        raise RiskSettingError(
+        raise RiskSwitchToLiveError(
             "switching to live trading is not done through this route; it requires the approval path"
         )
 
@@ -437,7 +449,7 @@ async def update_risk_settings(
         current = _get_risk_settings()
         _check_no_switch_to_live(current, clean)
     except RiskSettingError as exc:
-        raise HTTPException(status_code=422 if "live" not in str(exc) else 400, detail=str(exc)) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.args[0]) from exc
 
     # Merge with current settings and persist; a refused write is not a success.
     current.update(clean)
@@ -674,7 +686,7 @@ def save_settings(
         current = _get_risk_settings()
         _check_no_switch_to_live(current, clean)
     except RiskSettingError as exc:
-        raise HTTPException(status_code=400 if "live" in str(exc) else 422, detail=str(exc)) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.args[0]) from exc
     try:
         current.update(payload)
         ok = _save_risk_settings(current, changed_by=user.sub)
