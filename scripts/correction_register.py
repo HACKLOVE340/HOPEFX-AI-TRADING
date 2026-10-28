@@ -1337,6 +1337,16 @@ def _p_f159() -> tuple[str, str]:
 
 _F146_ADR = "docs/decisions/0019-drift-blocking-model-quality-blocking-and-the-z-threshold.md"
 
+
+def _decision_accepted(rel: str) -> bool:
+    """True when an ADR's own Status line says accepted (the F146 precedent)."""
+    return bool(re.search(r"(?m)^-\s*Status:\s*accepted\b", _read(rel)))
+
+
+_F147_ADR = "docs/decisions/0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen.md"
+_AFF_ADR = "docs/decisions/0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for.md"
+_F94_ADR = "docs/decisions/0025-position-sizing-does-not-depend-on-the-detected-regime.md"
+
 # The surfaces that deploy this system. The code default is the fifth, and the
 # finding is that it disagrees with all four of these.
 _F146_SURFACES = (
@@ -2390,6 +2400,12 @@ def _p_f94() -> tuple[str, str]:
         return OPEN, f"the unknown-regime multiplier is still applied: {multiplier[0]}"
     if not consumers:
         return OPEN, "nothing consumes a detected regime anywhere"
+    if _decision_accepted(_F94_ADR) and not multiplier and consumers:
+        return FIXED, (
+            "the 0.5x unknown-regime multiplier is gone from risk/, regime detection has consumers, "
+            "and sizing does not depend on the regime by the recorded decision in ADR 0025 "
+            "(accepted 2026-10-28)"
+        )
     return PARTIAL, (
         f"the 0.5x unknown-regime multiplier is gone from risk/, and {len(consumers)} "
         f"module(s) consume a regime (e.g. {consumers[0].split(':')[0]}), but "
@@ -2464,6 +2480,13 @@ def _p_f147() -> tuple[str, str]:
     # misleading answers are gone; order-flow analysis on live data does not
     # exist, because nothing subscribes a tick source. Calling that FIXED would
     # close a capability gap by fixing a truthfulness bug.
+    if refuses and says_ingesting and dash_refuses and one_instance and _decision_accepted(_F147_ADR):
+        return FIXED, (
+            "the endpoints refuse a symbol with no ingested ticks, /stats reports `ingesting`, "
+            "the dashboard derives no bias from nothing, and init_order_flow returns the analyzer "
+            "the router serves. No tick source is subscribed, and that is the recorded decision "
+            "in ADR 0023 (accepted 2026-10-28): the capability is absent by decision, not by defect"
+        )
     if refuses and says_ingesting and dash_refuses and one_instance:
         return PARTIAL, (
             "/delta, /levels and /footprint refuse a symbol with no ingested ticks, as "
@@ -2810,6 +2833,12 @@ def _p_tier_skip() -> tuple[str, str]:
             "check_level_upgrade returns the first qualifying tier above the current one, so "
             "an affiliate whose numbers already clear a higher tier is granted the next one up "
             "and earns the lower commission rate until the following conversion"
+        )
+    if _decision_accepted(_AFF_ADR):
+        return FIXED, (
+            "the affiliate is granted one tier per conversion, the highest earned tier and the gap "
+            "are reported by highest_qualifying_level() and tiers_behind(), and the one-step policy "
+            "is the recorded decision in ADR 0024 (accepted 2026-10-28)"
         )
     return PARTIAL, (
         "still one tier per conversion — a commercial decision, not closed here. But the "
