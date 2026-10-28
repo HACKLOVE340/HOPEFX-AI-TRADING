@@ -2,10 +2,10 @@
 
 **Document status:** Live working document — update after every audit, validation run, and implementation checkpoint.
 
-**Created:** 2026-10-26  
-**Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
-**Verified commit:** `08d8eb0aa592334bc9e9e7b7ba83615cdf841838`  
+**Created:** 2026-10-26
+**Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
+**Verified commit:** `4d5b96b8e90b2f107fa72764726b088ea8c1d4c7`
 **Audit inputs:** `/home/ubuntu/upload/Pasted_content_07.txt`, `/home/ubuntu/upload/Pasted_content_08.txt`
 
 ## 1. Purpose
@@ -25,10 +25,10 @@ A capability must not be called complete because a file, route, button, visual a
 | Area | Current finding |
 |---|---|
 | Source branch | Confirmed latest remote `arena/eeb9ce1b-hopefx-ai-trading` branch |
-| Commit | Confirmed at `08d8eb0aa592334bc9e9e7b7ba83615cdf841838` |
-| Local code changes | Presence evidence integration, backend provider/risk tests, AICore hierarchy source contract, continuation handoff, and audit artifacts are present in the worktree and awaiting commit |
-| Reference audit | Reports R-01 through R-43 exist. The approved R-38–R-91 workflow generated R-38 through R-43, then stopped with `creditNotEnough`; R-44 through R-91 remain unaudited |
-| Synthesis matrix | The deterministic R-01–R-91 matrix artifacts exist; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
+| Commit | Confirmed at `4d5b96b8e90b2f107fa72764726b088ea8c1d4c7` |
+| Local code changes | Presence evidence integration, backend provider/risk tests, AICore hierarchy source contract, ensemble fail-closed fix, acceptance validator, static reference inventory, continuation handoff, and audit artifacts are pushed to the arena branch |
+| Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
+| Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
 | Test execution | Backend and frontend environments were restored; focused and broad non-live validation passed as recorded below. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
@@ -172,6 +172,7 @@ To preserve credits, work will continue in this order:
 | 2026-10-26 20:19 +01:00 | Added backend integration coverage for the next model-provider/risk slice: no reachable provider produces `unavailable` model/provider evidence with explicit reason codes; failed risk sources produce `unknown` headroom rather than zero or healthy. `tests/unit/test_ai_core_surface.py` passed **64/64** including the new cases. |
 | 2026-10-27 06:16 +01:00 | Completion validation: the non-live backend run reached **30,024 passed, 78 skipped, 240 deselected**; its only 16 failures were frontend shell-ratchet checks blocked by missing `frontend/node_modules/typescript`. Installed the frontend lockfile with `npm ci`; the shell-ratchet file then passed **19/19**, frontend typecheck passed, production build passed, and the complete frontend suite passed **246 files / 3,426 tests**. Restored the missing AI surface hierarchy source statement in `frontend/src/pages/AICore.tsx`. No known deterministic test failures remain in the validated non-live scope. |
 | 2026-10-28 15:18 +01:00 | Implemented the remaining local fail-closed ensemble defect identified in `docs/ai/MASTER_OUTSTANDING.md`: `ml/models/ensemble.py::_combine_predictions` now returns `prediction=None` when model members exist but all confidence/history values are unmeasured, instead of fabricating numeric `0.0`; measured and empty-input behavior remain unchanged. Added the regression assertion in `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py`. Focused ensemble/ML validation: **219 passed, 1 skipped**. |
+| 2026-10-28 16:19 +01:00 | Unified the complete continuation handoff with this live register. Added the explicit R-44–R-91 capability-promotion mission: registry, contracts, governed adapters, permissions, evidence, persistence, UI truth states, subagent workstreams, and per-reference acceptance gates. The static-only inventory is not being promoted as implementation; the next agent must implement product-relevant capabilities through bounded adapters and preserve all runtime blockers. |
 
 ## 8.2 First implementation slice
 
@@ -248,4 +249,4 @@ No workflow reducer output was produced, so `audit/REFERENCE_AUDIT_38_91_SYNTHES
 - Supplied reference index: `/home/ubuntu/upload/Pasted_content_07.txt`
 - Supplied completion plan: `/home/ubuntu/upload/Pasted_content_08.txt`
 - Branch: `arena/eeb9ce1b-hopefx-ai-trading`
-- Commit: `08d8eb0aa592334bc9e9e7b7ba83615cdf841838`
+- Commit: `4d5b96b8e90b2f107fa72764726b088ea8c1d4c7`
