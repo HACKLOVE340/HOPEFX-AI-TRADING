@@ -30,7 +30,9 @@ mutmut>=2.4.0,<3.0.0
 
 # Security Scanning
 bandit>=1.8.0,<2.0.0
-safety>=3.3.0,<4.0.0
+# safety removed: unused in CI and scripts (CI audits with pip-audit), and safety
+# 3.8.1, the newest release, caps filelock below 4.0, which blocks the filelock
+# security floor in requirements.txt.
 pip-audit>=2.7.0,<3.0.0
 
 # Documentation

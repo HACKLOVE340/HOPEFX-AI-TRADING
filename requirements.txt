@@ -146,7 +146,7 @@ matplotlib>=3.8.0
 python-dotenv>=1.2.2  # CVE: SNYK-PYTHON-PYTHONDOTENV-16115271 fixed in 1.2.2+
 pyyaml>=6.0.1
 keyring>=24.0.0
-msgpack>=1.2.1
+msgpack>=1.2.3  # CVE-2026-114613 fixed in 1.2.3
 lz4>=4.0.0
 numba>=0.59.0
 pillow>=13.0.0  # 2026-10 OSV advisories require the patched 13.0.0 release
@@ -281,7 +281,7 @@ scipy>=1.12.0
 # instrumentation 0.(N+21)b0. Without ceilings a future pip upgrade could
 # install mismatched versions and cause ImportError at runtime.
 opentelemetry-sdk>=1.24.0,<2.0.0
-opentelemetry-api>=1.24.0,<2.0.0
+opentelemetry-api>=1.45.1,<2.0.0  # CVE-2026-114603 fixed in 1.45.1
 # OTLP exporters — gRPC exporter excluded: grpcio raises SIGBUS on some platforms.
 # opentelemetry-exporter-otlp-proto-grpc>=1.24.0,<2.0.0
 opentelemetry-exporter-otlp-proto-http>=1.24.0,<2.0.0
@@ -311,3 +311,8 @@ sympy>=1.12 # not directly required, pinned by Snyk to avoid a vulnerability
 zipp>=3.19.1 # not directly required, pinned by Snyk to avoid a vulnerability
 idna>=3.19 # not directly required, pinned by Snyk to avoid a vulnerability
 pygments>=2.20.0 # not directly required, pinned by Snyk to avoid a vulnerability
+
+# ── Transitive floors for fixed advisories (pinned in requirements.lock) ──
+brotli>=1.2.1  # PYSEC-2026-4322 / GHSA-9v8h-qqgm-4m35 fixed in 1.2.1
+dnspython>=2.9.0  # CVE-2026-114605 fixed in 2.9.0
+filelock>=4.2.1  # CVE-2026-112940, CVE-2026-112913, CVE-2026-112907 fixed in 4.2.1

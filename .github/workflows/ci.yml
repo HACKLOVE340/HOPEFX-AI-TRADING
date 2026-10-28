@@ -378,7 +378,7 @@ jobs:
       # --disable=all --enable=W1300 ensures only this specific check runs.
       - name: pylint W1300 — bad-format-string gate
         run: |
-          pip install --retries 5 --timeout 60 "pylint>=3.2.0,<4.0.0"
+          pip install --retries 5 --timeout 60 "pylint>=4.0.9,<5.0.0"
           pylint \
             --disable=all \
             --enable=W1300 \

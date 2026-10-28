@@ -194,8 +194,9 @@ fakeredis[lua]>=2.20.0
 
 # ── Linting ───────────────────────────────────────────────────────────────────
 # pylint: W1300 (bad-format-string) catches %-format mismatches that ruff/mypy
-# do not detect.  Pinned to a minor range to avoid unexpected rule changes.
-pylint>=3.2.0,<4.0.0
+# do not detect. Verified present in pylint 4.1.3 (bad-format-string-key, W1300).
+# Lower bound lifted to 4.x because pylint 3.3.x carries CVE-2026-114608 (fixed in 4.0.9).
+pylint>=4.0.9,<5.0.0
 # ruff: fast linter used by test_bug_fixes_session3.py::test_ruff_clean_on_all_fixed_files
 # and other lint-gate tests.  Must be present in CI so `python3 -m ruff` works.
 ruff>=0.9.0

@@ -4,7 +4,7 @@ Record of the Dependabot remediation pass and the one **deliberately accepted**
 advisory, so the decision is documented and auditable rather than silently
 ignored. Update this file whenever the dependency posture changes.
 
-_Last updated: 2026-06-26._
+_Last updated: 2026-10-28._
 
 ---
 
@@ -42,6 +42,54 @@ removed and replaced with an in-repo, version-agnostic shim
 | @tootallnate/once | override `>=2.0.1 <3` | incorrect control-flow scoping (consumer `http-proxy-agent@4` imports via `__importDefault().default`, compatible) |
 
 `mobile-app` npm audit: **0 high, 0 critical, 0 low**.
+
+---
+
+## Pass of 2026-10-28 (audit of `requirements*.lock`, `package-lock.json`)
+
+Audited with `pip-audit --no-deps --disable-pip` against the pinned lock files,
+and with `npm audit` in each Node project. GitHub's Dependabot alerts endpoint
+returned 403 to this integration, so these tools are the source of truth here.
+
+### Fixed
+
+| Ecosystem | Package | Was | Now | Advisory |
+|-----------|---------|-----|-----|----------|
+| Python (runtime) | opentelemetry-api (+ SDK, exporters, instrumentation) | 1.44.0 | **1.45.1** (instrumentation 0.66b1) | CVE-2026-114603 |
+| Python (runtime) | msgpack | 1.2.2 | **1.2.4** (floor `>=1.2.3`) | CVE-2026-114613 |
+| Python (runtime) | brotli | 1.2.0 | **1.2.1** (floor) | PYSEC-2026-4322, GHSA-9v8h-qqgm-4m35 |
+| Python (runtime) | dnspython | 2.8.0 | **2.9.0** (floor) | CVE-2026-114605 |
+| Python (runtime) | filelock | 4.0.1 | **4.2.4** (floor `>=4.2.1`) | CVE-2026-112940, CVE-2026-112913, CVE-2026-112907 |
+| Python (CI/dev) | pylint | 3.3.9 | **4.1.3** (`>=4.0.9,<5`) | CVE-2026-114608 |
+| Node (`mobile-app`) | zod (via `@expo/cli`) | 3.25.76 | **4.6.7** (npm `overrides`, `>=4.6.6`) | GHSA-mrhx-c7xc-m3w5 |
+
+Verification for each:
+
+- Lock files regenerated with `uv` against the existing pins, changing only the
+  packages above and the packages they require. `requirements.lock` keeps its
+  sys_platform markers and passes `scripts/lock_marker_propagation.py --check`.
+- `pylint` 4.1.3 still reports W1300 (`bad-format-string-key`); the CI gate
+  command was run unchanged on the codebase (rated 10.00) and on a probe file
+  that the rule flags. The CI pin in `.github/workflows/ci.yml` was raised to
+  match.
+- `mobile-app`: `tsc --noEmit` clean, Jest 30/30, `expo config` runs.
+- `safety` was removed from `requirements-dev.txt`. It was not invoked by any
+  script or workflow (CI audits with `pip-audit`), and its newest release
+  (3.8.1) caps `filelock` below 4.0, which blocked the `filelock` fix.
+
+### Accepted: no patched release exists
+
+| Package | Advisory | Where it is reached | Why accepted |
+|---------|----------|---------------------|--------------|
+| deepmerge 4.3.1 (`<=4.3.1`) | GHSA-gcqx-w48m-w2h4, prototype poisoning in `mergeObject()` | `frontend`: `vite-plugin-pwa` → `workbox-build` → `@rollup/plugin-node-resolve` (build time). `mobile-app`: `@expo/config` (CLI tooling) and Jest. Not in the shipped bundle. | No version after 4.3.1 is published on the registry (`npm view deepmerge versions`). Nothing in the app calls `mergeObject()` on untrusted input. Re-check on each dependency pass. |
+| zod 3.x (Expo SDK 55 pins `^3.25.76`) | covered by the zod fix above | `@expo/cli` | Resolved by the override. SDK 57 still pins zod 3, so an Expo upgrade alone does not fix it. |
+
+### Open: needs the Expo SDK migration
+
+`docs/MOBILE_UPGRADE.md` already sets out the SDK 56 path. It is a framework
+migration (React 19.2, React Native 0.86, every `expo-*` package) and needs an
+on-device check. It is not done in this pass, and the zod override above covers
+the advisory in the meantime.
 
 ---
 
