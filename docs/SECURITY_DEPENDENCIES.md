@@ -41,7 +41,7 @@ removed and replaced with an in-repo, version-agnostic shim
 | uuid | override `>=11.1.1 <12` | missing buffer bounds check in v3/v5/v6 (consumer `xcode` uses `uuid.v4()`, verified present) |
 | @tootallnate/once | override `>=2.0.1 <3` | incorrect control-flow scoping (consumer `http-proxy-agent@4` imports via `__importDefault().default`, compatible) |
 
-`mobile-app` npm audit: **0 high, 0 critical, 0 low**.
+`mobile-app` npm audit (measured 2026-10-28, after the SDK 57 migration below): **0 critical, 0 high, 0 moderate, 14 low**. The js-yaml advisory is no longer reported.
 
 ---
 
@@ -85,12 +85,28 @@ Verification for each:
 | zod 3.x (Expo SDK 55 pins `^3.25.76`) | covered by the zod fix above | `@expo/cli` | Resolved by the override. SDK 57 still pins zod 3, so an Expo upgrade alone does not fix it. |
 | `dashboard` (dev/build chain): deepmerge (`>=4.2.0`), `workbox-build`, `@rollup/plugin-node-resolve`, `vite-plugin-pwa` (`>=0.3.0`) | GHSA-gcqx-w48m-w2h4 and the related `vite-plugin-pwa` advisories, all rated low | Build-time PWA tooling only. `npm audit --json` reports 4 low and 0 at higher severity. The reported fix is `vite-plugin-pwa@0.2.1`, a semver-major downgrade, so it is not applied. The dashboard bundle has no deepmerge code (checked by grep on `dashboard/dist`). | No patched deepmerge exists. The reported fix is a major downgrade of the PWA plugin, and the dependency is build-time only. |
 
-### Open: needs the Expo SDK migration
+### Expo SDK migration: applied in code, device gate open
 
-`docs/MOBILE_UPGRADE.md` already sets out the SDK 56 path. It is a framework
-migration (React 19.2, React Native 0.86, every `expo-*` package) and needs an
-on-device check. It is not done in this pass, and the zod override above covers
-the advisory in the meantime.
+`mobile-app` is on Expo SDK 57.0.31 (React Native 0.86.3, React 19.2.3,
+jest-expo 57.0.6). The move went to SDK 57, not the SDK 56 the runbook first
+named, because SDK 56.0.24 bundles a Hermes V1 build with a known memory
+regression, and `expo-doctor` names SDK 57.0.9 or later as the fix.
+
+Measured 2026-10-28, from a clean `npm ci` on the new lockfile:
+`tsc --noEmit` 0 errors; Jest 30/30; `expo config` rc 0; `npm audit` 0 critical,
+0 high, 0 moderate, 14 low. `expo-doctor` 19/21: the two failures need
+`api.expo.dev` or the React Native Directory, and this sandbox cannot reach
+either.
+
+Not measured: the app building and booting on iOS or Android, and the core
+flows on device. That is gate 3 of `docs/MOBILE_UPGRADE.md`, and nothing here
+substitutes for it. Behaviour changes to check on device: `StatusBar` no longer
+takes `backgroundColor` or `translucent` (removed from the SDK 57 type, which is
+edge-to-edge by default), `@react-native-community/netinfo` moved 11 → 12, and
+`react-native-reanimated` moved 4.2 → 4.5.
+
+The zod override still covers the `@expo/cli` advisory. SDK 57 still pins zod 3,
+so the override stays.
 
 ---
 
@@ -137,11 +153,10 @@ pinned by cosmiconfig@5.
 not a runtime or network-facing surface. Exploitation would require an attacker
 who already controls the build machine's config.
 
-**Real fix (tracked, deferred):** a `react-native` major upgrade (0.74 →
-current) brings `@react-native-community/cli@20` → `cosmiconfig@9` → js-yaml 4,
-clearing this and the remaining ~30 Moderate expo/RN/jest toolchain transitives
-in one sweep. Do it as a separate, device-tested effort when the mobile app is
-next actively developed — not as a blind security patch.
+**Resolved (2026-10-28):** the Expo SDK 57 migration above brings
+`@react-native-community/cli@20` → `cosmiconfig@9` → js-yaml 4. `npm audit` on
+`mobile-app` no longer reports js-yaml. The device gate in that section still
+applies to this change.
 
 **Recommended Dependabot action:** dismiss alert #208 as
 *"won't fix — toolchain-locked; build-time/local-config only; tracked under RN
