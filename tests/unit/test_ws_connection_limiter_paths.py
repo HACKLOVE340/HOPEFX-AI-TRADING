@@ -275,6 +275,7 @@ def test_try_connect_prefers_an_explicit_redis_url(monkeypatch: pytest.MonkeyPat
 
     seen: dict = {}
     monkeypatch.setattr(aioredis, "from_url", lambda url, **kw: seen.setdefault("url", url) and object())
+    monkeypatch.delenv("REDIS_PASSWORD", raising=False)  # a .env password would be injected
     monkeypatch.setenv("REDIS_URL", "redis://explicit:6379/3")
     wl.WebSocketConnectionLimiter()._try_connect_redis()
     assert seen["url"] == "redis://explicit:6379/3"

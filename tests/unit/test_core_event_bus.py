@@ -222,6 +222,7 @@ async def test_event_bus_publish_success():
 async def test_event_bus_publish_degraded_uses_local_fallback():
     eb = EventBus()
     eb._degraded = True
+    eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     received = []
     _local_bus.subscribe_local(CH_TICK, lambda m: received.append(m))
     before = eb._metrics["published"]
@@ -273,7 +274,8 @@ async def test_event_bus_publish_exhausts_retries():
 @pytest.mark.asyncio
 async def test_publish_tick():
     eb = EventBus()
-    eb._degraded = True  # use local fallback
+    eb._degraded = True
+    eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_tick({"bid": 1900.0, "ask": 1900.5})
 
 
@@ -281,6 +283,7 @@ async def test_publish_tick():
 async def test_publish_signal():
     eb = EventBus()
     eb._degraded = True
+    eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_signal({"direction": "long", "confidence": 0.8})
 
 
@@ -288,6 +291,7 @@ async def test_publish_signal():
 async def test_publish_order():
     eb = EventBus()
     eb._degraded = True
+    eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_order({"symbol": "XAUUSD", "side": "buy"})
 
 
@@ -295,6 +299,7 @@ async def test_publish_order():
 async def test_publish_breach():
     eb = EventBus()
     eb._degraded = True
+    eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
     await eb.publish_breach({"reason": "kill_switch"})
 
 
@@ -329,6 +334,7 @@ def test_event_bus_subscribe_local():
 async def test_event_bus_subscribe_degraded_receives_local_messages():
     eb = EventBus()
     eb._degraded = True
+    eb._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
     messages = []
 

@@ -202,6 +202,7 @@ def test_a_redis_outage_on_persist_does_not_raise(redis_fake, caplog):
 def test_no_redis_means_nothing_is_persisted_or_restored():
     breaker = SharpeCircuitBreaker(redis_client=None)
     breaker._redis = None  # no client available: persistence is off
+    breaker._states.clear()  # the constructor may have restored a live Redis
     breaker._states["m1"] = _open_state("m1", opened_seconds_ago=0.0)
     breaker._persist_state(breaker._states["m1"])  # no client: a no-op
     breaker._restore_all()  # no client: a no-op

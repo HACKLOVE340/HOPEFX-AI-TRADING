@@ -158,6 +158,7 @@ def test_local_queue_evicts_the_oldest_message_when_full(monkeypatch: pytest.Mon
     monkeypatch.setattr(ev, "_LOCAL_QUEUE_MAXSIZE", 2)
     bus = ev.EventBus()
     bus._degraded = True
+    bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
     async def _run():
         consumer = asyncio.create_task(_collect_n(bus, ev.CH_TICK, 2))

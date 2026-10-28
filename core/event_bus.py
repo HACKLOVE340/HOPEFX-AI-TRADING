@@ -482,6 +482,33 @@ class EventBus:
                 )
             self._degraded = True
             self._next_recover_at = time.monotonic() + RECOVER_INTERVAL_S
+            self._ensure_recovery_task()
+
+    def _ensure_recovery_task(self) -> None:
+        """Start a background task that retries Redis while the bus is degraded.
+
+        Recovery on demand (publish and the degraded subscribe loop) only runs when
+        traffic arrives. A quiet process, for example one whose price feeds are down,
+        would otherwise stay on the in-process fallback indefinitely. This task
+        retries every RECOVER_INTERVAL_S and exits as soon as the bus is connected.
+        """
+        task = getattr(self, "_recovery_task", None)
+        if task is not None and not task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return  # no running loop: publish/subscribe still recover on demand
+        self._recovery_task = loop.create_task(self._recovery_loop())
+
+    async def _recovery_loop(self) -> None:
+        while self._degraded:
+            await asyncio.sleep(RECOVER_INTERVAL_S)
+            if not self._degraded:
+                break
+            self._next_recover_at = 0.0  # this attempt is due now
+            await self._maybe_recover()
+        logger.debug("EventBus recovery task finished (degraded=%s)", self._degraded)
 
     async def close(self) -> None:
         """Close Redis connection gracefully."""

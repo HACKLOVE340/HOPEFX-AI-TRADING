@@ -83,6 +83,7 @@ Verification for each:
 |---------|----------|---------------------|--------------|
 | deepmerge 4.3.1 (`<=4.3.1`) | GHSA-gcqx-w48m-w2h4, prototype poisoning in `mergeObject()` | `frontend`: `vite-plugin-pwa` → `workbox-build` → `@rollup/plugin-node-resolve` (build time). `mobile-app`: `@expo/config` (CLI tooling) and Jest. Not in the shipped bundle. | No version after 4.3.1 is published on the registry (`npm view deepmerge versions`). Nothing in the app calls `mergeObject()` on untrusted input. Re-check on each dependency pass. |
 | zod 3.x (Expo SDK 55 pins `^3.25.76`) | covered by the zod fix above | `@expo/cli` | Resolved by the override. SDK 57 still pins zod 3, so an Expo upgrade alone does not fix it. |
+| `dashboard` (dev/build chain): deepmerge (`>=4.2.0`), `workbox-build`, `@rollup/plugin-node-resolve`, `vite-plugin-pwa` (`>=0.3.0`) | GHSA-gcqx-w48m-w2h4 and the related `vite-plugin-pwa` advisories, all rated low | Build-time PWA tooling only. `npm audit --json` reports 4 low and 0 at higher severity. The reported fix is `vite-plugin-pwa@0.2.1`, a semver-major downgrade, so it is not applied. The dashboard bundle has no deepmerge code (checked by grep on `dashboard/dist`). | No patched deepmerge exists. The reported fix is a major downgrade of the PWA plugin, and the dependency is build-time only. |
 
 ### Open: needs the Expo SDK migration
 

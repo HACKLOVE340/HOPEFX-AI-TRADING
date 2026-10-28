@@ -67,6 +67,8 @@ def _clean_pool_state(monkeypatch):
 @pytest.fixture
 def fakes(monkeypatch):
     """Replace the redis classes with fakes that record how they were built."""
+    # A developer .env exports REDIS_PASSWORD; the expected URLs assume none.
+    monkeypatch.delenv("REDIS_PASSWORD", raising=False)
     monkeypatch.setattr(rp, "SYNC_REDIS_AVAILABLE", True)
     monkeypatch.setattr(rp, "ASYNC_REDIS_AVAILABLE", True)
     monkeypatch.setattr(

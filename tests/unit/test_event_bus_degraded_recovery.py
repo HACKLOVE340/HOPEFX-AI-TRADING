@@ -164,3 +164,43 @@ async def test_a_subscriber_stays_local_while_redis_is_still_down(redis_client, 
     with pytest.raises((asyncio.CancelledError, StopAsyncIteration)):
         await task
     await gen.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_quiet_degraded_bus_recovers_without_any_traffic(redis_client, monkeypatch) -> None:
+    """Regression: recovery must not depend on publish() or a subscriber waking up.
+
+    The bus degraded at startup in a live process with no feed traffic, and the
+    on-demand recovery paths never ran, so it stayed on the local fallback. The
+    background recovery task must reconnect with no publish or subscribe at all.
+    """
+    monkeypatch.setattr(eb, "RECOVER_INTERVAL_S", 0.02)
+    bus = eb.EventBus()
+    await bus.connect()
+    assert bus._degraded is True
+    redis_client["down"] = False
+
+    for _ in range(100):
+        if not bus._degraded:
+            break
+        await asyncio.sleep(0.01)
+
+    assert bus._degraded is False
+    assert redis_client["published"] == []
+    assert redis_client["subscribed"] == []
+    await asyncio.wait_for(bus._recovery_task, timeout=1)
+
+
+@pytest.mark.asyncio
+async def test_background_recovery_stops_while_redis_stays_down(redis_client, monkeypatch) -> None:
+    monkeypatch.setattr(eb, "RECOVER_INTERVAL_S", 0.02)
+    bus = eb.EventBus()
+    await bus.connect()
+    await asyncio.sleep(0.1)
+    assert bus._degraded is True
+    assert redis_client["pings"] >= 2  # retried in the background, not once
+    task = bus._recovery_task
+    assert not task.done()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
