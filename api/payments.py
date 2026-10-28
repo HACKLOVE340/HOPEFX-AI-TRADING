@@ -1010,6 +1010,8 @@ async def fiat_withdraw(
         "reference": reference,
         "destination": req.destination,
         "amount_usd": req.amount,
-        "estimated_arrival": "1-5 business days",
+        # No payout is sent by this endpoint, so no arrival time is promised. Whether the
+        # balance was reduced is stated explicitly, so a client need not infer it.
+        "balance_deducted": withdrawals_debit_ledger(),
         "message": _withdrawal_received_message(req.amount, reference),
     }

@@ -137,6 +137,8 @@ async def test_the_message_does_not_say_queued_when_the_ledger_is_off(flag_off):
     assert "queued" not in result["message"].lower()
     assert result["reference"] in result["message"]
     assert "no funds have been deducted" in result["message"]
+    assert result["balance_deducted"] is False
+    assert "estimated_arrival" not in result, "no payout is sent, so no arrival time may be promised"
 
 
 @pytest.mark.asyncio
@@ -149,4 +151,6 @@ async def test_the_message_says_deducted_when_the_ledger_is_on(flag_off, monkeyp
 
     assert len(debit_rows()) == 1, "the ledger is on, so the debit must be recorded"
     assert "has been deducted from your wallet balance" in result["message"]
+    assert result["balance_deducted"] is True
+    assert "estimated_arrival" not in result
     assert "queued" not in result["message"].lower()
