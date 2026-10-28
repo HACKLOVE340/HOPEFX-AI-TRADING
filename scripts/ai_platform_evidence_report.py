@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,6 +18,7 @@ ALLOWED_STATUS = {
     "implemented",
     "partial",
     "reference-only",
+    "static-only",
     "roadmap",
     "blocked",
     "not-applicable",
@@ -92,7 +94,10 @@ def build_rows(repo: Path, catalogue: Path, reports_dir: Path) -> list[dict[str,
         report = reports_dir / f"reference-{number:02d}.md"
         if report.exists():
             fields = extract_report_fields(report)
-            audit_state = "audited"
+            # A generated static-only report is evidence inventory, not a
+            # substantive reference audit. Keep it visible without inflating
+            # the audited count or implying runtime verification.
+            audit_state = "static-only" if fields.get("status") == "static-only" else "audited"
         else:
             fields = {
                 "report": None,
@@ -107,9 +112,21 @@ def build_rows(repo: Path, catalogue: Path, reports_dir: Path) -> list[dict[str,
     return rows
 
 
+def current_commit(repo: Path) -> str | None:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def markdown(rows: list[dict[str, object]], repo: Path, catalogue: Path) -> str:
     audited = [r for r in rows if r["audit_state"] == "audited"]
-    not_audited = [r for r in rows if r["audit_state"] != "audited"]
+    static_only = [r for r in rows if r["audit_state"] == "static-only"]
+    not_audited = [r for r in rows if r["audit_state"] == "not-audited"]
     counts: dict[str, int] = {}
     for row in audited:
         key = str(row.get("status") or "status-not-parsed")
@@ -121,11 +138,11 @@ def markdown(rows: list[dict[str, object]], repo: Path, catalogue: Path) -> str:
         f"Repository: `{repo}`",
         f"Catalogue: `{catalogue}`",
         "",
-        "This is a deterministic evidence inventory. `audited` means a per-reference report exists; it does not mean the capability is complete. Missing status fields require manual normalization from the report. `not-audited` means no claim is made about implementation.",
+        "This is a deterministic evidence inventory. `audited` means a substantive per-reference report exists; it does not mean the capability is complete. `static-only` means the checkout/catalogue was inventoried without claiming upstream or runtime verification. `not-audited` means no per-reference report exists.",
         "",
-        f"Summary: **{len(rows)} total**, **{len(audited)} report files present**, **{len(not_audited)} report files missing**.",
+        f"Summary: **{len(rows)} total**, **{len(audited)} substantive reports**, **{len(static_only)} static-only reports**, **{len(not_audited)} reports missing**.",
         "",
-        "## Parsed audited status counts",
+        "## Parsed substantive status counts",
         "",
     ]
     if counts:
@@ -158,10 +175,12 @@ def main() -> int:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "repository": str(repo),
         "branch": "arena/eeb9ce1b-hopefx-ai-trading",
-        "commit": "08d8eb0aa592334bc9e9e7b7ba83615cdf841838",
+        "commit": current_commit(repo),
         "total_references": len(rows),
         "audited_reports": sum(r["audit_state"] == "audited" for r in rows),
-        "not_audited_reports": sum(r["audit_state"] != "audited" for r in rows),
+        "static_only_reports": sum(r["audit_state"] == "static-only" for r in rows),
+        "not_audited_reports": sum(r["audit_state"] == "not-audited" for r in rows),
+        "report_files_present": sum(r["audit_state"] != "not-audited" for r in rows),
         "json_out": str(json_out),
         "markdown_out": str(markdown_out),
         "rows": rows,
@@ -170,7 +189,7 @@ def main() -> int:
     markdown_out.parent.mkdir(parents=True, exist_ok=True)
     json_out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     markdown_out.write_text(markdown(rows, repo, args.catalogue.resolve()), encoding="utf-8")
-    print(json.dumps({k: payload[k] for k in ("total_references", "audited_reports", "not_audited_reports", "json_out", "markdown_out")}, indent=2, default=str))
+    print(json.dumps({k: payload[k] for k in ("total_references", "audited_reports", "static_only_reports", "not_audited_reports", "json_out", "markdown_out")}, indent=2, default=str))
     return 0
 
 

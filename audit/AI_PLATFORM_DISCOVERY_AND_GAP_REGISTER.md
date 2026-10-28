@@ -218,12 +218,20 @@ Not promoted to “runtime ready” because these require external services or c
 - Machine-readable matrix: `audit/reference_evidence_matrix.json`
 - Human-readable matrix: `audit/REFERENCE_EVIDENCE_MATRIX.md`
 - Generator: `scripts/ai_platform_evidence_report.py`
+- Static reference inventory: `scripts/static_reference_audit.py`
+- Machine-readable acceptance evidence: `audit/ai_acceptance_evidence.json`
+- Acceptance validator: `scripts/ai_acceptance_evidence.py`
 
-The generator is deliberately conservative. It detects report presence and parses only explicit status/verification fields; it does not promote missing reports, configuration, routes, visual assets, or native analogues into runtime capability claims.
+The generators are deliberately conservative. The matrix now distinguishes 43
+substantive reports from 48 `static-only` reports. The acceptance validator
+inventories 15 canonical AI/data/trading/readiness/provider/broker contracts;
+in static mode all 15 are explicitly `unknown` for runtime state, not healthy.
+It does not promote missing reports, configuration, routes, visual assets, or
+native analogues into runtime capability claims.
 
-## 8.5 Partial R-38–R-91 workflow checkpoint
+## 8.5 R-44–R-91 deterministic static checkpoint
 
-The approved workflow `a4f93ea3909f` stopped on 2026-10-27 with `creditNotEnough` after six child audits completed and 48 child calls failed. The completed reports are:
+The approved workflow `a4f93ea3909f` stopped on 2026-10-27 with `creditNotEnough` after six child audits completed and 48 child calls failed. Rather than spending another agent budget, `scripts/static_reference_audit.py` generated explicit `static-only` reports for R-44–R-91. These reports inventory catalogue/local-record presence and checkout mentions; they do not claim upstream integration, runtime readiness, or licensing approval.
 
 - `audit/reference-38.md`
 - `audit/reference-39.md`
@@ -232,11 +240,11 @@ The approved workflow `a4f93ea3909f` stopped on 2026-10-27 with `creditNotEnough
 - `audit/reference-42.md`
 - `audit/reference-43.md`
 
-No workflow reducer output was produced, so `audit/REFERENCE_AUDIT_38_91_SYNTHESIS.md` is intentionally absent. This is a resource checkpoint, not evidence that R-44–R-91 are complete. The continuation prompt in `CONTINUATION_HANDOFF_PROMPT.md` explains how the next agent must resume without duplicating completed work.
+No workflow reducer output was produced, so `audit/REFERENCE_AUDIT_38_91_SYNTHESIS.md` remains intentionally absent. The matrix is now complete as an evidence inventory (43 substantive, 48 static-only, 0 missing), while the 48 static-only rows remain open for deeper source/runtime verification.
 
 ## 9. Evidence locations
 
-- Per-reference reports: `audit/reference-01.md` through `audit/reference-43.md` (R-44–R-91 remain pending)
+- Per-reference reports: `audit/reference-01.md` through `audit/reference-91.md` (R-44–R-91 are explicitly `static-only`)
 - Supplied reference index: `/home/ubuntu/upload/Pasted_content_07.txt`
 - Supplied completion plan: `/home/ubuntu/upload/Pasted_content_08.txt`
 - Branch: `arena/eeb9ce1b-hopefx-ai-trading`

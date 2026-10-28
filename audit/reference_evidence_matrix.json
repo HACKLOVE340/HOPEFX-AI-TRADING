@@ -1,11 +1,13 @@
 {
-  "generated_at": "2026-10-28T14:15:57.546733+00:00",
+  "generated_at": "2026-10-28T14:25:23.521350+00:00",
   "repository": "/home/ubuntu/HOPEFX-AI-TRADING",
   "branch": "arena/eeb9ce1b-hopefx-ai-trading",
-  "commit": "08d8eb0aa592334bc9e9e7b7ba83615cdf841838",
+  "commit": "1ef60c8fa4fd3cb9544b8b36ee381e28aea900b6",
   "total_references": 91,
   "audited_reports": 43,
-  "not_audited_reports": 48,
+  "static_only_reports": 48,
+  "not_audited_reports": 0,
+  "report_files_present": 91,
   "json_out": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference_evidence_matrix.json",
   "markdown_out": "/home/ubuntu/HOPEFX-AI-TRADING/audit/REFERENCE_EVIDENCE_MATRIX.md",
   "rows": [
@@ -760,626 +762,626 @@
     {
       "id": "R-44",
       "title": "29 — AudioWorklet",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-44.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/29-audio-worklet.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1127
     },
     {
       "id": "R-45",
       "title": "HTMLMediaElement playback events",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-45.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/30-html-media.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1313
     },
     {
       "id": "R-46",
       "title": "Three.js — HOPEFX AI Hub reference",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-46.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/31-threejs.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1274
     },
     {
       "id": "R-47",
       "title": "React Three Fiber — reference evaluation",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-47.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/32-react-three-fiber.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1285
     },
     {
       "id": "R-48",
       "title": "Babylon.js — research note",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-48.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/33-babylonjs.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1288
     },
     {
       "id": "R-49",
       "title": "WebGPU — HOPEFX AI Hub research",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-49.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/34-webgpu.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1270
     },
     {
       "id": "R-50",
       "title": "Theatre.js — HOPEFX AI Hub reference notes",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-50.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/35-theatrejs.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1284
     },
     {
       "id": "R-51",
       "title": "WebXR Device API",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-51.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/36-webxr.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1386
     },
     {
       "id": "R-52",
       "title": "Mozilla Hubs — source archive / HOPEFX AI Hub relevance",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-52.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/37-mozilla-hubs.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1300
     },
     {
       "id": "R-53",
       "title": "38 — React Flow",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-53.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/38-react-flow.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1236
     },
     {
       "id": "R-54",
       "title": "LangGraph — HOPEFX AI Hub reference",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-54.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/39-langgraph.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1277
     },
     {
       "id": "R-55",
       "title": "Microsoft AutoGen — HOPEFX AI Hub research",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-55.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/40-autogen.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1282
     },
     {
       "id": "R-56",
       "title": "41 — CrewAI",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-56.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/41-crewai.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1045
     },
     {
       "id": "R-57",
       "title": "OpenHands — HOPEFX AI Hub reference assessment",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-57.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/42-openhands.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1288
     },
     {
       "id": "R-58",
       "title": "Browser Use — browser-use/browser-use",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-58.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/43-browser-use.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1331
     },
     {
       "id": "R-59",
       "title": "BrowserGym",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-59.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/44-browsergym.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1046
     },
     {
       "id": "R-60",
       "title": "SWE-agent — HOPEFX AI Hub reference review",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-60.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/45-swe-agent.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1285
     },
     {
       "id": "R-61",
       "title": "46 — Model Context Protocol (MCP) specification",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-61.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/46-mcp-spec.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1286
     },
     {
       "id": "R-62",
       "title": "47 — Composio",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-62.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/47-composio.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1104
     },
     {
       "id": "R-63",
       "title": "AgentOps — HOPEFX AI Hub reference",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-63.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/48-agentops.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1275
     },
     {
       "id": "R-64",
       "title": "OpenTelemetry GenAI semantic conventions — item 49",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-64.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/49-otel-genai.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1353
     },
     {
       "id": "R-65",
       "title": "D3.js — HOPEFX AI Hub reference notes",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-65.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/50-d3.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1272
     },
     {
       "id": "R-66",
       "title": "Observable Plot — HOPEFX AI Hub reference",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-66.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/51-observable-plot.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1289
     },
     {
       "id": "R-67",
       "title": "Apache ECharts — HOPEFX AI Hub reference notes",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-67.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/52-echarts.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1286
     },
     {
       "id": "R-68",
       "title": "53 — Plotly.js",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-68.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/53-plotly.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1048
     },
     {
       "id": "R-69",
       "title": "54 — Vega-Lite",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-69.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/54-vega-lite.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1086
     },
     {
       "id": "R-70",
       "title": "Cytoscape.js — HOPEFX AI Hub assessment",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-70.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/55-cytoscape.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1281
     },
     {
       "id": "R-71",
       "title": "Mermaid — HOPEFX AI Hub reference (56)",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-71.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/56-mermaid.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1278
     },
     {
       "id": "R-72",
       "title": "ComfyUI — HOPEFX AI Hub reference notes",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-72.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/57-comfyui.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1279
     },
     {
       "id": "R-73",
       "title": "InvokeAI — HOPEFX AI Hub reference",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-73.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/58-invokeai.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1275
     },
     {
       "id": "R-74",
       "title": "Blender — HOPEFX AI Hub research",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-74.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/59-blender.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1272
     },
     {
       "id": "R-75",
       "title": "Manim Community (ManimCE)",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-75.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/60-manim.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1557
     },
     {
       "id": "R-76",
       "title": "61 — Remotion",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-76.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/61-remotion.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1049
     },
     {
       "id": "R-77",
       "title": "FFmpeg — media processing toolkit",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-77.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/62-ffmpeg.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1325
     },
     {
       "id": "R-78",
       "title": "WaveSurfer.js — reference 63",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-78.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/63-wavesurfer.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1066
     },
     {
       "id": "R-79",
       "title": "Audacity — reference evaluation",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-79.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/64-audacity.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1067
     },
     {
       "id": "R-80",
       "title": "Excalidraw — HOPEFX AI Hub reference",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-80.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/65-excalidraw.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1279
     },
     {
       "id": "R-81",
       "title": "WCAG 2.2 — HOPEFX AI Hub research item",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-81.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/66-wcag22.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1277
     },
     {
       "id": "R-82",
       "title": "67 — WAI-ARIA Authoring Practices Guide (APG)",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-82.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/67-aria-apg.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1345
     },
     {
       "id": "R-83",
       "title": "prefers-reduced-motion — HOPEFX AI Hub research",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-83.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/68-reduced-motion.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1294
     },
     {
       "id": "R-84",
       "title": "Khronos WebGL best practices",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-84.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/69-khronos-webgl.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1354
     },
     {
       "id": "R-85",
       "title": "70 — Web Vitals",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-85.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/70-web-vitals.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1200
     },
     {
       "id": "R-86",
       "title": "71 — WebKit Safari Web API support status",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-86.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/71-webkit-safari.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1306
     },
     {
       "id": "R-87",
       "title": "Apple VoiceOver on iPad",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-87.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/72-voiceover-ipad.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1423
     },
     {
       "id": "R-88",
       "title": "Apple Human Interface Guidelines (HIG)",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-88.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/73-apple-hig.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1298
     },
     {
       "id": "R-89",
       "title": "74 — Rive WASM runtime",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-89.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/74-rive.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1231
     },
     {
       "id": "R-90",
       "title": "75 — Lottie web player (lottie-web)",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-90.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/75-lottie.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1545
     },
     {
       "id": "R-91",
       "title": "Voice playback ownership — 2026-10-17",
-      "audit_state": "not-audited",
-      "report": null,
-      "status": null,
-      "verification_level": "unverified",
-      "local_records_mentioned": [],
-      "blocker_evidence": [
-        "No per-reference audit report exists in the checkout."
+      "audit_state": "static-only",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-91.md",
+      "status": "static-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/voice-playback-ownership.md"
       ],
-      "report_bytes": 0
+      "blocker_evidence": [],
+      "report_bytes": 1340
     }
   ]
 }
