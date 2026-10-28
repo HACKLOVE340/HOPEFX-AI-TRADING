@@ -692,7 +692,7 @@ const AppShell: React.FC = () => {
             <Route path="/kyc"             element={wrap(<AuthGuard><KYCPage /></AuthGuard>)} />
             <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
             <Route path="/ai-assistant"    element={<LegacyTab tab="assistant" />} />
-            <Route path="/mobile"          element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
+            <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />
 
             {/* Admin */}

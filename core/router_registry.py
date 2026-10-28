@@ -896,6 +896,17 @@ def register_routers(
             # Sub-app mount — required for WebSocket routes (/mobile/api/v2/ws/*)
             # which cannot be expressed as APIRoute objects on an APIRouter.
             # Mounted at /mobile so paths like /mobile/api/v2/ws/quotes work.
+            # The page moved to /mobile-app (F198). A bare /mobile GET used to be
+            # a JSON 404 because the mount claims that prefix; this exact-path
+            # redirect is registered before the mount so old links still land on
+            # the page. The mount itself, and every /mobile/api/v2 client path,
+            # is unchanged.
+            from fastapi.responses import RedirectResponse as _MobileRedirect
+
+            @app.get("/mobile", include_in_schema=False)
+            async def _mobile_page_moved() -> _MobileRedirect:
+                return _MobileRedirect(url="/mobile-app", status_code=308)
+
             app.mount("/mobile", mobile_v2_app)
 
             logger.info("Mobile API v2 registered: REST routes via include_router + WebSocket via mount(/mobile)")

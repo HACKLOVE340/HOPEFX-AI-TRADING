@@ -47,7 +47,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/notifications': 'What you are told about, and where it reaches you.',
   '/kyc': 'Identity verification — required before a withdrawal.',
   '/sub-accounts': 'Separate books under one login.',
-  '/mobile': 'Get the app, and pair this account with it.',
+  '/mobile-app': 'Get the app, and pair this account with it.',
   '/upgrade': 'Compare plans and change yours.',
   '/academy': 'Learn the platform and the strategy behind it.',
   '/elite': 'Elite tier tools and the desk that comes with them.',

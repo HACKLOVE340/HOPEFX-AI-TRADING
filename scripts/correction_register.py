@@ -1018,6 +1018,30 @@ def _p_f198() -> tuple[str, str]:
         return OPEN, f"the catch-all does not derive path ownership from the route table ({why})"
     if not hand_list_gone:
         return OPEN, "the hand-maintained prefix list is still what the catch-all consults"
+    # The /mobile collision is resolved by moving the PAGE, not the API mount:
+    # the page is declared at /mobile-app, a bare /mobile is a 308 to it
+    # registered ahead of the mount, and a test pins that behaviour. Measured
+    # from the source and the test file, not asserted.
+    router = _code("core/router_registry.py")
+    app_tsx = _code("frontend/src/App.tsx")
+    pinned = _code("tests/unit/test_every_spa_route_serves_the_app.py")
+    mobile_resolved = (
+        'url="/mobile-app"' in router
+        and 'path="/mobile-app"' in app_tsx
+        and "test_the_mobile_page_moved_and_bare_mobile_redirects" in pinned
+        and '"/mobile",\n' not in pinned
+    )
+    if proven and derived and hand_list_gone and mobile_resolved:
+        return FIXED, (
+            "the catch-all reads the route table instead of a hand-maintained prefix "
+            "list, so a path is the server's when something is registered at it, at "
+            "it + '/', or strictly below it, and the React router's otherwise, under a "
+            "floor of /api/ and /ws/. /kyc serves the SPA; /kyc/webhooks/sumsub still "
+            "reaches its handler. The /mobile collision is resolved by moving the PAGE "
+            "to /mobile-app: a bare /mobile is a 308 registered ahead of the mobile API "
+            "mount, which keeps /mobile/api/v2 unchanged for shipped clients; pinned by "
+            "test_the_mobile_page_moved_and_bare_mobile_redirects"
+        )
     return PARTIAL, (
         "the SHAPE is fixed: the catch-all reads the route table instead of a "
         "hand-maintained prefix list — a path is the server's when something is "

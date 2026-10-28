@@ -257,7 +257,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/support',        label: 'Support',          icon: LifeBuoy, group: 'account', plan: 'free', hub: 'account' },
   { path: '/kyc',            label: 'KYC Verification', icon: IdCard, group: 'account', plan: 'free',     featureKey: 'kyc', hub: 'account' },
   { path: '/academy',        label: 'Academy',          icon: GraduationCap, group: 'account', plan: 'free',     featureKey: 'academy', hub: 'account' },
-  { path: '/mobile',         label: 'Mobile App',       icon: Smartphone, group: 'account', plan: 'free',     featureKey: 'mobile', hub: 'account' },
+  { path: '/mobile-app',     label: 'Mobile App',       icon: Smartphone, group: 'account', plan: 'free',     featureKey: 'mobile', hub: 'account' },
   { path: '/sub-accounts',   label: 'Sub-Accounts',     icon: UsersRound, group: 'account', plan: 'elite',    featureKey: 'sub-accounts', hub: 'account' },
   { path: '/elite',          label: 'Elite Hub',        icon: Star, group: 'account', plan: 'elite',    featureKey: 'elite', hub: 'account' },
   { path: '/upgrade',        label: 'Upgrade Plan',     icon: CreditCard, group: 'account', plan: 'free',     featureKey: 'settings', hub: 'account' },

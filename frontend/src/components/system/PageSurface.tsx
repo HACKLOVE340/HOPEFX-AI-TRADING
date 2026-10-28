@@ -98,7 +98,7 @@ const AI = [
  */
 const NO_FOOTER = [
   '/login', '/register', '/forgot-password', '/reset-password', '/landing',
-  '/onboarding', '/checkout', '/kyc', '/upgrade', '/2fa-setup', '/mobile',
+  '/onboarding', '/checkout', '/kyc', '/upgrade', '/2fa-setup', '/mobile-app',
 ];
 
 /** Longest prefix wins, so `/ai-workspace` is not caught by a bare `/ai`. */
