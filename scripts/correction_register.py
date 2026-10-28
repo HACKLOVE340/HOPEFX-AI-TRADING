@@ -2916,6 +2916,18 @@ def _p_balance_source_split() -> tuple[str, str]:
     # The shown number comes from the ledger only if `balance` is assigned from it.
     derives_from_ledger = "balance = " in body and "wallet_manager.get_balance" in body.split("ledger_balance")[0]
 
+    # The ledger path exists, but only behind WITHDRAWAL_DEBITS_LEDGER (default off).
+    # Calling it FIXED would claim the shown number matches the refusal for every
+    # user today, which it does not: the ledger holds no seeded balances yet.
+    gated_on_flag = "_balance_from_ledger(" in body and "withdrawals_debit_ledger()" in body
+    if gated_on_flag:
+        return (
+            PARTIAL,
+            "with WITHDRAWAL_DEBITS_LEDGER on, the shown balance is the wallet ledger's subscription "
+            "figure, the same figure a withdrawal is checked against. The flag defaults off, and the "
+            "ledger holds no seeded balances, so enabling it needs reconciliation of existing balances "
+            "into the ledger. That writes money records and is approval-gated",
+        )
     if derives_from_ledger:
         return FIXED, "the shown balance is derived from the wallet ledger"
     if reports_split:
@@ -3283,7 +3295,10 @@ def _p_refusal_not_failure() -> tuple[str, str]:
         return UNVERIFIED, "ai_core does not declare _VIEWER_ROLE in the form this probe reads"
     if "response.status === 403" not in text:
         return OPEN, "every non-admin is told the platform failed, on every page, for a refusal by design"
-    return FIXED, f"a 403 renders an empty surface (viewer role is {role.group(1)!r}); a timeout or 500 is still reported"
+    return (
+        FIXED,
+        f"a 403 renders an empty surface (viewer role is {role.group(1)!r}); a timeout or 500 is still reported",
+    )
 
 
 def _p_link_dup_key() -> tuple[str, str]:

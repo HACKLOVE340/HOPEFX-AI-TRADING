@@ -34,6 +34,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from api.auth import TokenPayload, get_current_user, require_kyc
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
 from monetization.payment_processor import to_cents
+from payments.withdrawal_mode import withdrawals_debit_ledger
 
 # ── Withdrawal rate limit ─────────────────────────────────────────────────────
 # Enforced via Depends() on the /withdraw route so it appears in OpenAPI docs
@@ -874,7 +875,7 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
     honours HOPEFX_REQUIRE_AML_STRICT, the second cannot be bypassed by a future
     caller that forgets the first. Do not delete either.
     """
-    if os.getenv("WITHDRAWAL_DEBITS_LEDGER", "false").strip().lower() not in ("true", "1", "yes"):
+    if not withdrawals_debit_ledger():
         return
 
     from core.app_state import app_state
