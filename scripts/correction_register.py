@@ -1346,6 +1346,7 @@ def _decision_accepted(rel: str) -> bool:
 _F147_ADR = "docs/decisions/0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen.md"
 _AFF_ADR = "docs/decisions/0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for.md"
 _F94_ADR = "docs/decisions/0025-position-sizing-does-not-depend-on-the-detected-regime.md"
+_OF_VOTER_ADR = "docs/decisions/0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree.md"
 
 # The surfaces that deploy this system. The code default is the fifth, and the
 # finding is that it disagrees with all four of these.
@@ -2850,43 +2851,47 @@ def _p_tier_skip() -> tuple[str, str]:
 
 
 def _p_of_voter() -> tuple[str, str]:
-    """One of the three bias voters cannot vote, and the count must say so.
+    """The advanced voter must be able to vote, and the count must say so.
 
-    PARTIAL is the honest ceiling here. Wiring the advanced voter to a real
-    signal is a quantitative decision — choosing which of the analyzer's seven
-    methods constitutes a bullish or bearish read is a modelling choice, and
-    picking one to make the count come out right would be inventing a signal.
-    What is fixable without that decision, and now is: the voter declines
-    knowingly instead of raising AttributeError into a WARNING handler on every
-    call, and `bias_with_quorum` / `get_summary` report how many of the three
-    declared voters actually answered — so a majority of two can no longer read
-    as a majority of three.
+    Repaired under ADR 0026. The vote reads pressure AND the oscillator and
+    votes only when both agree, so it abstains when they disagree. The
+    dashboard now feeds the advanced analyzer, which the old voter never saw.
     """
     dash = _code("analysis/order_flow_dashboard.py")
     adv = _code("analysis/advanced_order_flow.py")
     if not dash or not adv:
         return UNVERIFIED, "order-flow dashboard or advanced analyzer not found"
 
-    has_analyze = re.search(r"^\s{4}def analyze\(", adv, re.M) is not None
     blind_call = re.search(r"self\._adv\.analyze\(", dash) is not None
+    # Both reads are consulted, and the vote is cast only when they agree.
+    reads_both = (
+        "get_pressure_gauges(" in dash
+        and "get_order_flow_oscillator(" in dash
+        and "pressure_read == oscillator_read" in dash
+    )
+    feeds_adv = re.search(r"self\._adv\.add_trade\(", dash) is not None
     quorum = "bias_with_quorum" in dash and "bias_voters" in dash
+    decided = _decision_accepted(_OF_VOTER_ADR)
+    tests = _exists("tests/unit/test_order_flow_says_when_it_has_no_data.py")
 
-    if blind_call and not has_analyze:
+    if blind_call:
         return OPEN, (
-            "_bias_vote_advanced calls self._adv.analyze(), which AdvancedOrderFlowAnalyzer "
-            "does not define — every call raises AttributeError into a WARNING handler and "
-            "returns None, so the majority is decided by two voters wearing three hats"
+            "_bias_vote_advanced still calls self._adv.analyze(), which the analyzer does not "
+            "define, so the vote can never be cast"
         )
+    if not feeds_adv:
+        return OPEN, "the dashboard never feeds the advanced analyzer, so its reads are empty"
     if not quorum:
         return OPEN, "the bias is reported without the number of voters that produced it"
-    if has_analyze:
-        return FIXED, "the advanced analyzer exposes a directional read and all three voters can vote"
+    if reads_both and decided and tests:
+        return FIXED, (
+            "the advanced voter votes only when pressure (60/40 over 15 minutes) and the "
+            "oscillator (+/-20) agree, abstains otherwise, and the dashboard feeds the analyzer "
+            "it reads; the thresholds are recorded in ADR 0026 (accepted 2026-10-28), unbacktested"
+        )
     return PARTIAL, (
-        "the voter declines knowingly rather than raising on every call, and the bias now "
-        "carries its quorum (bias_voters / bias_voters_total), so a two-of-three majority "
-        "cannot read as three. The vote itself is still absent: wiring it means choosing "
-        "which of the analyzer's seven methods is a directional read, which is a "
-        "quantitative decision and not a wiring fix"
+        "the vote is wired and fed, but the thresholds are not yet recorded as an accepted "
+        "decision, so the probe will not close it"
     )
 
 

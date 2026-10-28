@@ -36,6 +36,14 @@ from data.time_and_sales import TimeAndSalesService, get_time_and_sales_service
 logger = logging.getLogger(__name__)
 
 
+# OF-VOTER thresholds (ADR 0026). Pressure is a percentage of volume; the
+# oscillator is -100..+100. Changing either is a decision, recorded in that ADR.
+PRESSURE_LOOKBACK_MINUTES = 15
+PRESSURE_BULLISH_PCT = 60.0
+PRESSURE_BEARISH_PCT = 40.0
+OSCILLATOR_THRESHOLD = 20.0
+
+
 class OrderFlowDashboard:
     """
     Unified Order Flow Dashboard.
@@ -317,6 +325,15 @@ class OrderFlowDashboard:
             except Exception as exc:
                 logger.warning("Order flow add_trade error for %s: %s", symbol, exc)
 
+        # The advanced analyzer is a separate instance, and the directional vote
+        # reads it (OF-VOTER). Before this, nothing in the dashboard fed it, so
+        # its pressure and oscillator reads were always empty.
+        if self._adv is not None:
+            try:
+                self._adv.add_trade(symbol, price, volume, side, timestamp)
+            except Exception as exc:
+                logger.warning("Advanced order flow add_trade error for %s: %s", symbol, exc)
+
     # ----------------------------------------------------------------
     # `_summary_dom`, `_summary_order_flow`, `_summary_institutional` and
     # `_summary_advanced` lived here and had no callers. `get_summary` below
@@ -427,53 +444,52 @@ class OrderFlowDashboard:
     _advanced_vote_warned: bool = False
 
     def _bias_vote_advanced(self, symbol: str) -> str | None:
-        """Decline to vote: the advanced analyzer exposes no directional read.
+        """The advanced directional vote (OF-VOTER).
 
-        This used to call ``self._adv.analyze(symbol)``.
-        :class:`~analysis.advanced_order_flow.AdvancedOrderFlowAnalyzer` has no
-        ``analyze``. Its surface is ``get_aggression_metrics``,
-        ``get_pressure_gauges``, ``get_order_flow_oscillator``,
-        ``detect_delta_divergence``, ``get_stacked_imbalances``,
-        ``get_volume_clusters`` and ``get_volume_imbalance_by_level``.
+        Two reads of the same trade flow must agree before this votes:
 
-        So every call raised ``AttributeError`` into a handler that logged at
-        WARNING and returned ``None`` — one exception per invocation, and a vote
-        that was silently absent while :meth:`get_bias` read as a majority of
-        three. Two voters wearing three hats (OF-VOTER).
+        * **Pressure** — ``buy_pressure`` over the last 15 minutes. At or above
+          :data:`PRESSURE_BULLISH_PCT` it reads bullish; at or below
+          :data:`PRESSURE_BEARISH_PCT` (i.e. sellers at 60% or more) it reads
+          bearish.
+        * **Oscillator** — ``(buy - sell) / total`` over the last trades, in
+          -100..+100. Above :data:`OSCILLATOR_THRESHOLD` it reads bullish, below
+          its negative it reads bearish. The same ±20 the analyzer already uses
+          for its own ``signal`` field.
 
-        **Wiring it remains a quantitative decision and is not made here.**
-        Choosing which of those seven methods constitutes a bullish or bearish
-        read is a modelling choice; picking one to make the count come out right
-        would be inventing a signal, which is worse than declining to emit one.
-
-        What changes is honesty about the absence: the capability is checked and
-        the vote declined, so the gap is a stated condition rather than a
-        swallowed error, and :meth:`bias_with_quorum` reports that only two of
-        three voters answered.
+        If either read is missing (no ticks) or they disagree, the voter abstains
+        and returns None, so :meth:`bias_with_quorum` reports one fewer vote
+        rather than a split decided by a single read. The thresholds are a
+        modelling choice recorded in ADR 0026 and are reviewable there.
         """
         if self._adv is None:
             return None
-
-        reader = getattr(self._adv, "analyze", None)
-        if reader is None:
-            if not OrderFlowDashboard._advanced_vote_warned:
-                OrderFlowDashboard._advanced_vote_warned = True
-                logger.warning(
-                    "order flow bias: the advanced voter is not wired — %s exposes no "
-                    "directional read, so the bias is a majority of two, not three "
-                    "(OF-VOTER). get_summary reports this as bias_voters.",
-                    type(self._adv).__name__,
-                )
-            return None
-
         try:
-            analysis = reader(symbol)
+            pressure = self._adv.get_pressure_gauges(symbol, lookback_minutes=PRESSURE_LOOKBACK_MINUTES)
+            oscillator = self._adv.get_order_flow_oscillator(symbol)
         except Exception as exc:
             logger.warning("Advanced get_bias error for %s: %s", symbol, exc)
             return None
-        if analysis and getattr(analysis, "overall_bias", None) in ("bullish", "bearish"):
-            return analysis.overall_bias
-        return None
+        if pressure is None or oscillator is None:
+            return None
+
+        buy_pct = float(pressure["buy_pressure"])
+        if buy_pct >= PRESSURE_BULLISH_PCT:
+            pressure_read = "bullish"
+        elif buy_pct <= PRESSURE_BEARISH_PCT:
+            pressure_read = "bearish"
+        else:
+            return None
+
+        value = float(oscillator.value)
+        if value > OSCILLATOR_THRESHOLD:
+            oscillator_read = "bullish"
+        elif value < -OSCILLATOR_THRESHOLD:
+            oscillator_read = "bearish"
+        else:
+            return None
+
+        return pressure_read if pressure_read == oscillator_read else None
 
     def _bias_vote_institutional(self, symbol: str) -> str | None:
         """Return institutional bias vote or None."""
