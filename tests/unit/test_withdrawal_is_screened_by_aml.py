@@ -63,6 +63,20 @@ def _request(amount: float = 500.0):
     return FiatWithdrawRequest(amount=amount, destination="bank_account")
 
 
+@pytest.fixture(autouse=True)
+def _balance_guard_is_out_of_scope(monkeypatch):
+    """These tests are about the AML gate and assert nothing about the balance.
+
+    The balance guard (`_refuse_withdrawal_above_ledger_balance`) needs a funded
+    ledger, which these tests do not set up. It is tested on its own in
+    `test_withdrawal_is_checked_against_the_ledger_with_the_flag_off.py`. Stubbing
+    it here keeps each file about one gate; the AML gate itself is not stubbed.
+    """
+    from api import payments
+
+    monkeypatch.setattr(payments, "_refuse_withdrawal_above_ledger_balance", lambda user, amount: None)
+
+
 class TestTheGateIsConsulted:
     @pytest.mark.asyncio
     async def test_a_withdrawal_reaches_the_aml_gate(self):

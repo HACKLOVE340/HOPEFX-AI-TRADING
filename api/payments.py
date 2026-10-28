@@ -857,6 +857,45 @@ def _status_for_ledger_refusal(message: str) -> int:
     return 500
 
 
+def _refuse_withdrawal_above_ledger_balance(user: TokenPayload, amount: float) -> None:
+    """Refuse a withdrawal the ledger cannot cover, whatever the flag says.
+
+    With `WITHDRAWAL_DEBITS_LEDGER` off the handler used to accept any amount
+    above the minimum, so a 202 could promise a payout the account did not
+    hold. This check reads the same ledger `debit_wallet` checks, and uses the
+    same status mapping, so the refusal a user gets does not change when the
+    flag is turned on. It only ever refuses more than the flag-on path does; it
+    never writes. Fails closed when the ledger is not wired, because "cannot
+    verify the balance" is not a reason to accept a withdrawal.
+    """
+    from core.app_state import app_state
+
+    wallet_manager = getattr(app_state, "wallet_manager", None)
+    if wallet_manager is None:
+        logger.critical(
+            "Withdrawal balance check has no wallet ledger wired — refusing withdrawal for user=%s.",
+            user.sub,
+        )
+        raise HTTPException(status_code=503, detail="Withdrawal ledger is temporarily unavailable")
+
+    if wallet_manager.get_wallet(user.sub) is None:
+        raise HTTPException(status_code=404, detail="Withdrawal refused: Wallet not found")
+
+    available = Decimal(str(wallet_manager.get_balance(user.sub)["subscription_balance"]))
+    requested = Decimal(str(amount))
+    if requested > available:
+        logger.info(
+            "Withdrawal refused before reaching the ledger: user=%s requested=%s available=%s",
+            user.sub,
+            requested,
+            available,
+        )
+        raise HTTPException(
+            status_code=402,
+            detail=f"Withdrawal refused: Insufficient funds (available {available:.2f})",
+        )
+
+
 def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: str) -> None:
     """Record the withdrawal in the fiat ledger, or raise saying why not.
 
@@ -940,6 +979,7 @@ async def fiat_withdraw(
         )
 
     _screen_withdrawal_for_aml(user, req.amount)
+    _refuse_withdrawal_above_ledger_balance(user, req.amount)
 
     reference = f"WDR-{uuid.uuid4().hex[:16].upper()}"
     # Record it BEFORE reporting success. A reference returned to a caller for a
