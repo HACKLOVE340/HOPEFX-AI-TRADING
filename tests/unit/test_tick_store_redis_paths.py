@@ -37,7 +37,6 @@ class _FakeRedis:
         self.commands.append(args)
         if not self.has_timeseries:
             raise _UNKNOWN_TS
-        return None
 
     def zadd(self, key, mapping):
         self.zsets.setdefault(key, {}).update(mapping)

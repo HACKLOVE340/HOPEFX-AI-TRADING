@@ -1226,6 +1226,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "CONTINUATION_HANDOFF_PROMPT.md"
+tier = "T2"
+subject = "continuation_handoff_prompt"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "CONTRIBUTING.md"
 tier = "T0"
 subject = "contributing"
@@ -1279,6 +1286,657 @@ note = "Historical handoff with stale branch and test state; not the current bac
 path = "ai/assistant/platform_facts.md"
 tier = "T2"
 subject = "ai-assistant-platform-facts"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/AI_PLATFORM_DISCOVERY_AND_GAP_REGISTER.md"
+tier = "T2"
+subject = "ai_platform_discovery_and_gap_register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/REFERENCE_EVIDENCE_MATRIX.md"
+tier = "T2"
+subject = "reference_evidence_matrix"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-01.md"
+tier = "T2"
+subject = "reference-01"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-02.md"
+tier = "T2"
+subject = "reference-02"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-03.md"
+tier = "T2"
+subject = "reference-03"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-04.md"
+tier = "T2"
+subject = "reference-04"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-05.md"
+tier = "T2"
+subject = "reference-05"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-06.md"
+tier = "T2"
+subject = "reference-06"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-07.md"
+tier = "T2"
+subject = "reference-07"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-08.md"
+tier = "T2"
+subject = "reference-08"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-09.md"
+tier = "T2"
+subject = "reference-09"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-10.md"
+tier = "T2"
+subject = "reference-10"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-11.md"
+tier = "T2"
+subject = "reference-11"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-12.md"
+tier = "T2"
+subject = "reference-12"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-13.md"
+tier = "T2"
+subject = "reference-13"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-14.md"
+tier = "T2"
+subject = "reference-14"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-15.md"
+tier = "T2"
+subject = "reference-15"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-16.md"
+tier = "T2"
+subject = "reference-16"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-17.md"
+tier = "T2"
+subject = "reference-17"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-18.md"
+tier = "T2"
+subject = "reference-18"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-19.md"
+tier = "T2"
+subject = "reference-19"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-20.md"
+tier = "T2"
+subject = "reference-20"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-21.md"
+tier = "T2"
+subject = "reference-21"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-22.md"
+tier = "T2"
+subject = "reference-22"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-23.md"
+tier = "T2"
+subject = "reference-23"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-24.md"
+tier = "T2"
+subject = "reference-24"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-25.md"
+tier = "T2"
+subject = "reference-25"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-26.md"
+tier = "T2"
+subject = "reference-26"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-27.md"
+tier = "T2"
+subject = "reference-27"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-28.md"
+tier = "T2"
+subject = "reference-28"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-29.md"
+tier = "T2"
+subject = "reference-29"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-30.md"
+tier = "T2"
+subject = "reference-30"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-31.md"
+tier = "T2"
+subject = "reference-31"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-32.md"
+tier = "T2"
+subject = "reference-32"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-33.md"
+tier = "T2"
+subject = "reference-33"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-34.md"
+tier = "T2"
+subject = "reference-34"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-35.md"
+tier = "T2"
+subject = "reference-35"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-36.md"
+tier = "T2"
+subject = "reference-36"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-37.md"
+tier = "T2"
+subject = "reference-37"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-38.md"
+tier = "T2"
+subject = "reference-38"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-39.md"
+tier = "T2"
+subject = "reference-39"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-40.md"
+tier = "T2"
+subject = "reference-40"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-41.md"
+tier = "T2"
+subject = "reference-41"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-42.md"
+tier = "T2"
+subject = "reference-42"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-43.md"
+tier = "T2"
+subject = "reference-43"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-44.md"
+tier = "T2"
+subject = "reference-44"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-45.md"
+tier = "T2"
+subject = "reference-45"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-46.md"
+tier = "T2"
+subject = "reference-46"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-47.md"
+tier = "T2"
+subject = "reference-47"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-48.md"
+tier = "T2"
+subject = "reference-48"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-49.md"
+tier = "T2"
+subject = "reference-49"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-50.md"
+tier = "T2"
+subject = "reference-50"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-51.md"
+tier = "T2"
+subject = "reference-51"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-52.md"
+tier = "T2"
+subject = "reference-52"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-53.md"
+tier = "T2"
+subject = "reference-53"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-54.md"
+tier = "T2"
+subject = "reference-54"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-55.md"
+tier = "T2"
+subject = "reference-55"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-56.md"
+tier = "T2"
+subject = "reference-56"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-57.md"
+tier = "T2"
+subject = "reference-57"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-58.md"
+tier = "T2"
+subject = "reference-58"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-59.md"
+tier = "T2"
+subject = "reference-59"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-60.md"
+tier = "T2"
+subject = "reference-60"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-61.md"
+tier = "T2"
+subject = "reference-61"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-62.md"
+tier = "T2"
+subject = "reference-62"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-63.md"
+tier = "T2"
+subject = "reference-63"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-64.md"
+tier = "T2"
+subject = "reference-64"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-65.md"
+tier = "T2"
+subject = "reference-65"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-66.md"
+tier = "T2"
+subject = "reference-66"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-67.md"
+tier = "T2"
+subject = "reference-67"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-68.md"
+tier = "T2"
+subject = "reference-68"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-69.md"
+tier = "T2"
+subject = "reference-69"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-70.md"
+tier = "T2"
+subject = "reference-70"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-71.md"
+tier = "T2"
+subject = "reference-71"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-72.md"
+tier = "T2"
+subject = "reference-72"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-73.md"
+tier = "T2"
+subject = "reference-73"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-74.md"
+tier = "T2"
+subject = "reference-74"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-75.md"
+tier = "T2"
+subject = "reference-75"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-76.md"
+tier = "T2"
+subject = "reference-76"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-77.md"
+tier = "T2"
+subject = "reference-77"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-78.md"
+tier = "T2"
+subject = "reference-78"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-79.md"
+tier = "T2"
+subject = "reference-79"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-80.md"
+tier = "T2"
+subject = "reference-80"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-81.md"
+tier = "T2"
+subject = "reference-81"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-82.md"
+tier = "T2"
+subject = "reference-82"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-83.md"
+tier = "T2"
+subject = "reference-83"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-84.md"
+tier = "T2"
+subject = "reference-84"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-85.md"
+tier = "T2"
+subject = "reference-85"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-86.md"
+tier = "T2"
+subject = "reference-86"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-87.md"
+tier = "T2"
+subject = "reference-87"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-88.md"
+tier = "T2"
+subject = "reference-88"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-89.md"
+tier = "T2"
+subject = "reference-89"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-90.md"
+tier = "T2"
+subject = "reference-90"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/reference-91.md"
+tier = "T2"
+subject = "reference-91"
 owner = "hacklove340"
 state = "draft"
 
@@ -1805,12 +2463,6 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/ai/COVERAGE_ANALYSIS_2026-10-25.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
 path = "docs/ai/CAPABILITY_CALLER_INSPECTION.md"
 tier = "T2"
 subject = "capability_caller_inspection"
@@ -1822,6 +2474,12 @@ path = "docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md"
 tier = "T2"
 subject = "causal_ensemble_contract"
 owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/COVERAGE_ANALYSIS_2026-10-25.md"
+tier = "T3"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2002,6 +2660,13 @@ path = "docs/ai/research/QUANT_VALIDATION_RESEARCH_2026-10-09.md"
 tier = "T3"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/research/REFERENCE_REGISTER_91.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Measured register of the 91 pinned AI references, generated by scripts/ai_reference_audit.py. Local research records are absent, so no row is implemented."
 
 [[document]]
 path = "docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md"
@@ -3656,6 +4321,14 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/runbooks/totp-secret-vault-migration.md"
+tier = "T2"
+subject = "totp-secret-vault-migration"
+owner = "hacklove340"
+state = "active"
+note = "Operator runbook for moving TOTP secrets from CONFIG_ENCRYPTION_KEY to the KeyManager vault. Dry run first; --apply requires --backup."
+
+[[document]]
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
 tier = "T4"
 owner = "engineering"
@@ -3734,18 +4407,3 @@ tier = "T2"
 subject = "tooling-agent-sdk-readme"
 owner = "hacklove340"
 state = "draft"
-
-[[document]]
-path = "docs/runbooks/totp-secret-vault-migration.md"
-tier = "T2"
-subject = "totp-secret-vault-migration"
-owner = "hacklove340"
-state = "active"
-note = "Operator runbook for moving TOTP secrets from CONFIG_ENCRYPTION_KEY to the KeyManager vault. Dry run first; --apply requires --backup."
-
-[[document]]
-path = "docs/ai/research/REFERENCE_REGISTER_91.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-note = "Measured register of the 91 pinned AI references, generated by scripts/ai_reference_audit.py. Local research records are absent, so no row is implemented."

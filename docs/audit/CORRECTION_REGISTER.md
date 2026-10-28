@@ -994,7 +994,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F108 · Test files that define tests and assert nothing
 
 - **Priority** P2 · **Area** Tests
-- **Measured now** all 1381 unit-test files that define a test also assert
+- **Measured now** all 1383 unit-test files that define a test also assert
 - **Fix** Two files remain. A test that cannot fail is a measurement that cannot fail — the defining defect of this codebase, in the suite that is supposed to catch it. Give each an assertion or delete it.
 - **Write this test first** The probe is the test: assert no unit-test file defines a test without asserting.
 - **Verify** `python scripts/correction_register.py --id F108`
