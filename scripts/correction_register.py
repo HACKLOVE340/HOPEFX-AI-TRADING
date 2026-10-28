@@ -3649,7 +3649,15 @@ FINDINGS: list[Finding] = [
         "reconciliation, not a wider tolerance and not a removed check: decide what is "
         "authoritative, and make `get_balance` read that, or seed the ledger from it. "
         "Deleting the docstring's promise instead would leave two numbers and no statement "
-        "that they disagree.",
+        "that they disagree. A second defect in the same split was found on the dev server "
+        "(2026-10-28): after a process restart, `WalletManager` held no wallet until the first "
+        "movement, so a user whose journal showed 40.00 was shown 0.00 with `balance_known: true` "
+        "and every withdrawal was refused 404 \"Wallet not found\". The restore ran only inside "
+        "`create_wallet`, which nothing called for an existing user. Fixed in "
+        "`payments/wallet.py::_restore_from_ledger` (used by get_wallet, get_balance, freeze and "
+        "unfreeze), pinned by `tests/unit/test_wallet_restored_after_restart.py`, which fails "
+        "without the fix. This does not change the status above: the shown balance is still "
+        "not measured against production.",
         "Assert that the value `/billing/balance` returns and the value a withdrawal is "
         "checked against come from the same source. It fails today at the point where one "
         "reads the broker and the other reads the ledger. Until then, "

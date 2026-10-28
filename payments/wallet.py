@@ -293,6 +293,28 @@ class WalletManager:
 
         return wallet
 
+    def _restore_from_ledger(self, user_id: str) -> Wallet | None:
+        """
+        Return the user's wallet, restoring it from the ledger if this process
+        has not loaded it yet.
+
+        A restart empties ``_wallets``. ``create_wallet`` restores each balance
+        from the journal, but nothing called it for an existing user, so after
+        a restart a user with 40.00 in the ledger was shown 0.00 and refused
+        every withdrawal as \"Wallet not found\". A user with no ledger rows
+        still has no wallet, as before. Caller must hold ``self._lock``.
+        """
+        wallet_id = f"WAL-{user_id}"
+        wallet = self._wallets.get(wallet_id)
+        if wallet is not None:
+            return wallet
+        if (
+            self._load_balance_from_db(user_id, WalletType.SUBSCRIPTION) is None
+            and self._load_balance_from_db(user_id, WalletType.COMMISSION) is None
+        ):
+            return None
+        return self.create_wallet(user_id)
+
     def get_wallet(self, user_id: str) -> Wallet | None:
         """
         Get wallet for a user
@@ -305,7 +327,7 @@ class WalletManager:
         """
         wallet_id = f"WAL-{user_id}"
         with self._lock:
-            return self._wallets.get(wallet_id)
+            return self._restore_from_ledger(user_id)
 
     def get_balance(self, user_id: str, wallet_type: str | None = None) -> dict:
         """
@@ -322,7 +344,7 @@ class WalletManager:
         # between them sees a total short by the transferred amount. Locking the
         # writers is not enough — the read has to be a snapshot too.
         with self._lock:
-            wallet = self._wallets.get(f"WAL-{user_id}")
+            wallet = self._restore_from_ledger(user_id)
 
             if not wallet:
                 return {
@@ -663,7 +685,7 @@ class WalletManager:
             Tuple of (success, message)
         """
         with self._lock:
-            wallet = self._wallets.get(f"WAL-{user_id}")
+            wallet = self._restore_from_ledger(user_id)
             if not wallet:
                 return False, "Wallet not found"
 
@@ -685,7 +707,7 @@ class WalletManager:
             Tuple of (success, message)
         """
         with self._lock:
-            wallet = self._wallets.get(f"WAL-{user_id}")
+            wallet = self._restore_from_ledger(user_id)
             if not wallet:
                 return False, "Wallet not found"
 

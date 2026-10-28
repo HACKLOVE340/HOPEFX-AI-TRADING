@@ -45,29 +45,44 @@ Superadmin account (KYC exempt by role, so the request reaches the handler).
 Gap while the flag is off: repeated requests are not reserved. Several 10.00
 requests against a 20.00 balance would each pass.
 
-**Flag on (`WITHDRAWAL_DEBITS_LEDGER=true` in the local `.env`, decided 2026-10-28),
-ledger 40.00 after a synthetic credit:**
+**Flag on (`WITHDRAWAL_DEBITS_LEDGER=true` in the local `.env`, decided 2026-10-28).**
+Second run, after the restart fix in section 3. One synthetic credit of 40.00 was
+written to the journal and the server was restarted so the balance was restored from
+it. Every row created for the run was reversed afterwards (section 2, reversal).
 
-| Request | Result |
+| Step | Result |
 |---|---|
-| 50.00 | **402** "Insufficient funds (available 40.00)" |
-| 10.00 | **202**, `WDR-49EE66F9A4644917`; ledger debit row, balance 40.00 → 30.00 |
+| Balance after restart | **40.00**, `source: wallet_ledger`, `sources_agree: true`, `wallet_exists: true` |
+| Withdraw 50.00 | **402** \"Insufficient funds (available 40.00)\" |
+| Withdraw 10.00 | **202**, `WDR-7B7FDDEBDB484D7E`, `balance_deducted: true`; ledger debit, 40.00 → 30.00 |
+| Balance after 10.00 | 30.00 shown and ledger; `sources_agree: true` |
+| Withdraw 10.00 again | **202**, `WDR-D49994F959364956`; ledger debit, 30.00 → 20.00 |
+| Withdraw 25.00 | **402** \"Insufficient funds (available 20.00)\" |
+| Final balance | 20.00 shown and ledger; `sources_agree: true` |
 
-After the 10.00 debit, shown and ledger both read 30.00 and `sources_agree` is true.
-The shown figure is the ledger figure by construction when the flag is on.
+Repeated withdrawals are reserved with the flag on: the second 10.00 was debited
+against the first's remaining balance, and the 25.00 was refused against what was left.
+This is the gap the flag-off run above does not close.
 
-The 202 message no longer says "queued". It says what the ledger did: "The amount
-has been deducted from your wallet balance and is awaiting processing" (flag on), or
-"no funds have been deducted" (flag off). No payout provider is configured
-(`FIAT_PROVIDER`), so no payout is sent in either mode. The response still carries
-`estimated_arrival` is no longer returned, because it stated a payout time that nothing
-sends. The response carries `balance_deducted` (true with the ledger on, false off), and
-the wallet page reads that field, so it no longer says the balance is unchanged when it
-has been debited.
+The 202 message no longer says \"queued\". It says what the ledger did: \"The amount
+has been deducted from your wallet balance and is awaiting processing\" (flag on), or
+\"no funds have been deducted\" (flag off). No payout provider is configured
+(`FIAT_PROVIDER`), so no payout is sent in either mode. The response no longer carries
+`estimated_arrival`, because it stated a payout time that nothing sends. It carries
+`balance_deducted` (true with the ledger on, false off), and the wallet page reads that
+field, so it no longer says the balance is unchanged when it has been debited.
 
-**Dev reversal note.** Deleting ledger rows from the database does not clear the
-wallet held in the running server's memory. The server must be restarted after any
-dev ledger reversal. This was found after a reversal and fixed by a restart.
+**Restart finding (fixed in section 3).** Before the fix, a restarted process showed a
+funded user **0.00** with `balance_known: true` and refused every withdrawal as
+"Wallet not found", although the journal held 40.00. The balance restore ran only when
+a wallet was created, and nothing created it for an existing user after a restart. The
+flag-off guard has the same dependency, so this was not caused by the flag. Measured on
+the server before the fix, against the same journal row.
+
+**Dev reversal note.** The three rows of the flag-on run (the synthetic credit and the
+two debits) were deleted from `wallet_transactions` and the server restarted; the ledger
+reads 0 rows and nothing else in the database referenced those references. Deleting rows
+does not clear a wallet held in memory, so the restart is required after any reversal.
 
 ## 3. What changed in the code (same date)
 
@@ -79,6 +94,13 @@ dev ledger reversal. This was found after a reversal and fixed by a restart.
   five tests covering each refusal, the boundary, and the accepted case.
 - `tests/unit/test_withdrawal_is_screened_by_aml.py` — stubs only the new guard, with
   a comment pointing to the new tests. The AML gate is not stubbed.
+- `payments/wallet.py::_restore_from_ledger` — `get_wallet`, `get_balance`, and the
+  freeze and unfreeze paths restore a user's wallet from the journal when this process
+  has not loaded it. A user with no ledger rows still has no wallet (404). This is the
+  restart fix described above.
+- `tests/unit/test_wallet_restored_after_restart.py` — three tests. Without the fix two
+  fail (a restarted manager shows no wallet for a funded user, and a debit after restart
+  is not checked against the restored balance); with it all three pass.
 - `api/payments.py::_withdrawal_received_message` — replaces "queued" with a message
   that states what the ledger did, in both modes.
 - `frontend/src/pages/Wallet.tsx` — the withdrawal confirmation says what the server
@@ -86,8 +108,8 @@ dev ledger reversal. This was found after a reversal and fixed by a restart.
 - The local `.env` sets `WITHDRAWAL_DEBITS_LEDGER=true`. The file is git-ignored, so
   this is a local setting, not a committed one.
 
-Result: the withdrawal test files pass (42 tests), and 917 withdrawal-related tests
-passed before the message change.
+Result: after the restart fix, the 12 wallet, withdrawal, balance, billing and payment
+test files plus the new restart test pass: 166 passed, 1 skipped, 0 failed (serial run).
 
 ## 4. Not measured
 
