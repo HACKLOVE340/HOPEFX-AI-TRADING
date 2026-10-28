@@ -176,6 +176,24 @@ frontend/src/pages/AICore.tsx
 
 Do not remove or weaken that hierarchy.
 
+### Ensemble unmeasured-value fix
+
+The current branch also closes a concrete ML correctness gap identified in the
+authoritative outstanding register. `ml/models/ensemble.py::_combine_predictions`
+now returns `EnsemblePrediction.prediction = None` when model members exist but
+none has measured history, rather than fabricating numeric `0.0`. The empty-input
+sentinel remains unchanged, and measured/mixed-member combinations retain their
+numeric behavior. The public array conversion preserves `None` with object dtype.
+The regression is covered by:
+
+```text
+tests/unit/test_ensemble_unmeasured_model_has_no_weight.py
+```
+
+Focused ensemble and adjacent ML validation for this slice passed **219 tests**
+with **1 skipped** test. Preserve this fail-closed contract when continuing ML
+or prediction work.
+
 ## Current validation state
 
 ### Backend environment

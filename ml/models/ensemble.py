@@ -50,7 +50,10 @@ class ModelPrediction:
 class EnsemblePrediction:
     """Ensemble prediction result."""
 
-    prediction: float
+    # None means that model members existed but none had measured history. An
+    # unmeasured ensemble must not manufacture a numeric zero that downstream
+    # code could mistake for a real price prediction.
+    prediction: float | None
     confidence: float | None  # None when no contributing model has measured history
     predictions_by_model: dict[str, ModelPrediction]
     consensus: str  # 'strong', 'moderate', 'weak', 'divergent'
@@ -438,7 +441,10 @@ class EnsemblePredictor(BaseMLModel):
             raise ValueError("Model not trained. Call train() first.")
 
         ensemble_predictions = self.predict_with_confidence(X)
-        return np.array([p.prediction for p in ensemble_predictions])
+        # Preserve an absent prediction as None rather than coercing it into a
+        # numeric zero or NaN. Measured ensembles still produce a numeric array.
+        values = [p.prediction for p in ensemble_predictions]
+        return np.asarray(values, dtype=object if any(v is None for v in values) else float)
 
     def predict_with_confidence(self, X: np.ndarray) -> list[EnsemblePrediction]:
         """
@@ -568,7 +574,10 @@ class EnsemblePredictor(BaseMLModel):
             all_predictions.append(mp.prediction)
 
         # Ensemble prediction
-        final_prediction = weighted_sum / weight_total if weight_total > 0 else 0.0
+        # A non-empty ensemble with no measured member has no prediction. Zero
+        # is a valid measured value in some model spaces, so it cannot stand in
+        # for missing evidence (AGENTS.md Rule 2: unmeasured is absent).
+        final_prediction = weighted_sum / weight_total if weight_total > 0 else None
 
         # Calculate consensus
         if len(all_predictions) > 1:

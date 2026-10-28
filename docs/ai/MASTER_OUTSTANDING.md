@@ -26,6 +26,17 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+**Fixed 2026-10-28: all-unmeasured ensemble prediction is absent.**
+`ml/models/ensemble.py::_combine_predictions` previously returned numeric `0.0`
+when model members existed but every member had no measured history. That value
+could be mistaken for a real prediction and violated the repository rule that
+unmeasured evidence is absent, not zero. The method now returns
+`EnsemblePrediction.prediction = None` for this state, while preserving the
+existing empty-input sentinel and all measured/mixed-member behavior. The public
+array conversion preserves `None` with object dtype. Pinned by
+`tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
+ML model suites: **219 passed, 1 skipped**.
+
 ## Verification pass — 2026-10-21
 
 **Capability count corrected by code.** `ai/hub/capabilities.py` declares 233 rows

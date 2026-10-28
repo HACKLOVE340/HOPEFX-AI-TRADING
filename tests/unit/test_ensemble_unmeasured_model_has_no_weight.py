@@ -30,6 +30,7 @@ def test_an_unmeasured_model_does_not_move_the_combined_prediction():
 def test_the_ensemble_confidence_is_absent_when_no_model_has_history():
     ep = _predictor()
     result = ep._combine_predictions({"random_forest": _mp("random_forest", 10.0, None, 1.0)})
+    assert result.prediction is None
     assert result.confidence is None
 
 
