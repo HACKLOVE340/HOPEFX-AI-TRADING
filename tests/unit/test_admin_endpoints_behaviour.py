@@ -625,22 +625,99 @@ class _RiskMgr:
         }
 
 
+def _enforced_cfg() -> types.SimpleNamespace:
+    # Field names mirror RiskConfig: the *_pct fields are what decisions are checked against.
+    return types.SimpleNamespace(
+        max_drawdown=0.2,
+        max_drawdown_pct=0.1,
+        max_daily_loss_pct=0.05,
+        daily_loss_limit_pct=0.05,
+        max_position_size_pct=0.02,
+        max_open_positions=4,
+    )
+
+
 def test_risk_settings_push_known_keys_to_the_live_manager(client, su, monkeypatch) -> None:
     # update_risk_settings also writes a module-level cache; give this test its own,
     # or the test values leak into every later settings save in the process.
     _set_admin(monkeypatch, "_risk_settings", {})
-    cfg = types.SimpleNamespace(max_drawdown=0.2)
+    cfg = _enforced_cfg()
     _set_admin(monkeypatch, "app_state", types.SimpleNamespace(risk_manager=types.SimpleNamespace(config=cfg)))
     _set_admin(monkeypatch, "_save_risk_settings", lambda *a, **k: True)
-    body = client.post("/api/v1/admin/risk-settings", json={"max_drawdown": 0.05, "unknown": 1}, headers=su).json()
+    body = client.post(
+        "/api/v1/admin/risk-settings",
+        json={"max_drawdown": 5.0, "max_daily_loss": 2.0, "max_risk_per_trade": 1.0},
+        headers=su,
+    ).json()
     assert body["status"] == "success"
-    assert cfg.max_drawdown == 0.05
+    # The enforced fields change, not only the alias (the defect this guards against).
+    assert cfg.max_drawdown_pct == pytest.approx(0.05)
+    assert cfg.max_daily_loss_pct == pytest.approx(0.02)
+    assert cfg.daily_loss_limit_pct == pytest.approx(0.02)
+    assert cfg.max_position_size_pct == pytest.approx(0.01)
+
+
+def test_risk_settings_rejects_unknown_keys_and_applies_nothing(client, su, monkeypatch) -> None:
+    _set_admin(monkeypatch, "_risk_settings", {})
+    cfg = _enforced_cfg()
+    saved: list = []
+    _set_admin(monkeypatch, "app_state", types.SimpleNamespace(risk_manager=types.SimpleNamespace(config=cfg)))
+    _set_admin(monkeypatch, "_save_risk_settings", lambda s, **k: saved.append(s) or True)
+    resp = client.post("/api/v1/admin/risk-settings", json={"max_drawdown": 5.0, "unknown": 1}, headers=su)
+    assert resp.status_code == 422
+    assert "unknown" in resp.text
+    assert saved == []
+    assert cfg.max_drawdown_pct == 0.1
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"max_drawdown": 80.0},  # above the 50% ceiling
+        {"max_risk_per_trade": 0},  # zero is excluded
+        {"max_open_positions": 2.5},  # not a whole number
+        {"max_open_positions": 0},  # below the floor
+        {"max_daily_loss": True},  # bool is not a number
+        {"paper_trading_mode": "yes"},  # not a bool
+    ],
+)
+def test_risk_settings_rejects_out_of_range_values(client, su, monkeypatch, payload) -> None:
+    _set_admin(monkeypatch, "_risk_settings", {})
+    cfg = _enforced_cfg()
+    saved: list = []
+    _set_admin(monkeypatch, "app_state", types.SimpleNamespace(risk_manager=types.SimpleNamespace(config=cfg)))
+    _set_admin(monkeypatch, "_save_risk_settings", lambda s, **k: saved.append(s) or True)
+    assert client.post("/api/v1/admin/risk-settings", json=payload, headers=su).status_code == 422
+    assert saved == []
+    assert cfg.max_drawdown_pct == 0.1
+
+
+def test_risk_settings_refuses_paper_to_live_switch(client, su, monkeypatch) -> None:
+    _set_admin(monkeypatch, "_risk_settings", {})
+    _set_admin(monkeypatch, "_get_risk_settings", lambda: {"paper_trading_mode": True})
+    saved: list = []
+    _set_admin(
+        monkeypatch, "app_state", types.SimpleNamespace(risk_manager=types.SimpleNamespace(config=_enforced_cfg()))
+    )
+    _set_admin(monkeypatch, "_save_risk_settings", lambda s, **k: saved.append(s) or True)
+    assert client.post("/api/v1/admin/risk-settings", json={"paper_trading_mode": False}, headers=su).status_code == 400
+    assert saved == []
+
+
+def test_settings_save_refuses_paper_to_live_switch(client, su, monkeypatch) -> None:
+    _set_admin(monkeypatch, "_risk_settings", {})
+    _set_admin(monkeypatch, "_get_risk_settings", lambda: {"paper_trading_mode": True})
+    saved: list = []
+    _set_admin(monkeypatch, "_save_risk_settings", lambda s, **k: saved.append(s) or True)
+    assert client.post("/api/v1/admin/settings", json={"paper_trading_mode": False}, headers=su).status_code == 400
+    assert saved == []
 
 
 def test_settings_save_reports_a_failed_write_as_an_error(client, su, monkeypatch) -> None:
     _set_admin(monkeypatch, "_save_risk_settings", lambda *a, **k: False)
-    body = client.post("/api/v1/admin/settings", json={"max_drawdown": 0.1}, headers=su).json()
-    assert body["status"] == "error"
+    resp = client.post("/api/v1/admin/settings", json={"max_drawdown": 10.0}, headers=su)
+    assert resp.status_code == 503
+    assert "nothing was applied" in resp.text
 
 
 def test_settings_save_and_read_round_trip(client, su, monkeypatch) -> None:

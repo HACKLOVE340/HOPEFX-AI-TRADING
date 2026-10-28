@@ -55,6 +55,80 @@ _RISK_SETTINGS_DEFAULTS: dict[str, Any] = {
 # In-process cache — refreshed on every read from the shared store
 _risk_settings: dict[str, Any] = dict(_RISK_SETTINGS_DEFAULTS)
 
+# Admin-editable risk limits and their accepted ranges. Percent keys are whole
+# numbers (2.0 means 2%), the unit the RiskManager constructor aliases use.
+_RISK_LIMIT_RANGES: dict[str, tuple[type, float, float]] = {
+    "max_risk_per_trade": (float, 0.0, 10.0),  # percent of equity per trade; 0 excluded
+    "max_daily_loss": (float, 0.0, 50.0),  # percent; 0 excluded
+    "max_drawdown": (float, 0.0, 50.0),  # percent; 0 excluded
+    "max_open_positions": (int, 1, 100),
+}
+
+
+class RiskSettingError(ValueError):
+    """A risk setting failed validation. The message names the key and the rule."""
+
+
+def _validate_risk_values(values: dict[str, Any]) -> dict[str, Any]:
+    """Return the risk keys in ``values`` with validated, typed values.
+
+    Keys that are not risk settings are ignored here; callers decide whether
+    unknown keys are an error. Raises RiskSettingError on a bad value.
+    """
+    clean: dict[str, Any] = {}
+    for key, value in values.items():
+        if key == "paper_trading_mode":
+            if not isinstance(value, bool):
+                raise RiskSettingError("paper_trading_mode must be true or false")
+            clean[key] = value
+            continue
+        if key not in _RISK_LIMIT_RANGES:
+            continue
+        kind, low, high = _RISK_LIMIT_RANGES[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise RiskSettingError(f"{key} must be a number")
+        if kind is int:
+            if not float(value).is_integer():
+                raise RiskSettingError(f"{key} must be a whole number")
+            number = int(value)
+            if not low <= number <= high:
+                raise RiskSettingError(f"{key} must be between {int(low)} and {int(high)}")
+        else:
+            number = float(value)
+            if not (low < number <= high):
+                raise RiskSettingError(f"{key} must be above {low:g} and at most {high:g}")
+        clean[key] = number
+    return clean
+
+
+def _check_no_switch_to_live(current: dict[str, Any], new: dict[str, Any]) -> None:
+    """Refuse paper -> live through this route. Going live is an approval-gated change."""
+    if new.get("paper_trading_mode") is False and current.get("paper_trading_mode", True) is True:
+        raise RiskSettingError(
+            "switching to live trading is not done through this route; it requires the approval path"
+        )
+
+
+def _push_risk_to_manager(config: Any, values: dict[str, Any]) -> None:
+    """Write validated values to the fields the RiskManager enforces.
+
+    The constructor converts percentages to fractions, but ``setattr`` after
+    construction does not. Writing the alias alone reported success while the
+    limit that is checked on every decision stayed unchanged, so the enforced
+    ``*_pct`` fields are written here.
+    """
+    for key, value in values.items():
+        if key == "max_risk_per_trade":
+            config.max_position_size_pct = value / 100.0
+        elif key == "max_daily_loss":
+            config.max_daily_loss_pct = value / 100.0
+            config.daily_loss_limit_pct = value / 100.0
+        elif key == "max_drawdown":
+            config.max_drawdown_pct = value / 100.0
+        elif hasattr(config, key):
+            setattr(config, key, value)
+
+
 _start_time = time.time()
 
 
@@ -355,19 +429,27 @@ async def update_risk_settings(
     if not app_state or not app_state.risk_manager:
         raise HTTPException(status_code=503, detail="Risk manager not available")
 
-    # Merge with current settings and persist
-    current = _get_risk_settings()
-    current.update(settings)
-    _save_risk_settings(current, changed_by=user.sub)
+    unknown = sorted(k for k in settings if k not in _RISK_LIMIT_RANGES and k != "paper_trading_mode")
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"unknown risk setting(s): {', '.join(unknown)}")
+    try:
+        clean = _validate_risk_values(settings)
+        current = _get_risk_settings()
+        _check_no_switch_to_live(current, clean)
+    except RiskSettingError as exc:
+        raise HTTPException(status_code=422 if "live" not in str(exc) else 400, detail=str(exc)) from exc
+
+    # Merge with current settings and persist; a refused write is not a success.
+    current.update(clean)
+    if not _save_risk_settings(current, changed_by=user.sub):
+        raise HTTPException(status_code=503, detail="Config store write failed; nothing was applied")
     _risk_settings.update(current)
 
-    # Apply to live RiskManager on this pod
-    for key, value in settings.items():
-        if hasattr(app_state.risk_manager.config, key):
-            setattr(app_state.risk_manager.config, key, value)
+    # Apply to the enforced fields on this pod
+    _push_risk_to_manager(app_state.risk_manager.config, clean)
 
-    log_activity(f"Risk settings updated by {user.sub}: {list(settings.keys())}")
-    return {"status": "success", "settings": settings}
+    log_activity(f"Risk settings updated by {user.sub}: {list(clean.keys())}")
+    return {"status": "success", "settings": clean}
 
 
 # ── KYC management ────────────────────────────────────────────────────────────
@@ -585,29 +667,33 @@ def save_settings(
     Changes are immediately visible to all pods.
     Requires: role >= 'admin'.
     """
+    # The form posts the whole settings object; non-risk keys are stored as before.
+    # Risk keys present in the payload are validated, and a bad value is a 422.
     try:
+        clean = _validate_risk_values(payload)
         current = _get_risk_settings()
+        _check_no_switch_to_live(current, clean)
+    except RiskSettingError as exc:
+        raise HTTPException(status_code=400 if "live" in str(exc) else 422, detail=str(exc)) from exc
+    try:
         current.update(payload)
         ok = _save_risk_settings(current, changed_by=user.sub)
-        if ok:
-            # Update local cache
-            _risk_settings.update(current)
-            # Push to live RiskManager on this pod
-            try:
-                if app_state is not None:
-                    rm = getattr(app_state, "risk_manager", None)
-                    if rm is not None:
-                        for key, value in payload.items():
-                            if hasattr(rm, key):
-                                setattr(rm, key, value)
-            except Exception as rm_exc:
-                logger.warning("save_settings: RiskManager update failed: %s", rm_exc)
-            log_activity(f"Settings updated by {user.sub}: {list(payload.keys())}")
-            return {"status": "ok", "saved": list(payload.keys())}
-        return {"status": "error", "detail": "Config store write failed"}
-    except Exception:
+    except Exception as exc:
         logger.exception("save_settings failed")
-        return {"status": "error", "detail": "Settings save failed — check server logs"}
+        raise HTTPException(status_code=500, detail="Settings save failed — check server logs") from exc
+    if not ok:
+        raise HTTPException(status_code=503, detail="Config store write failed; nothing was applied")
+    # Update local cache
+    _risk_settings.update(current)
+    # Push the validated risk limits to the RiskManager on this pod
+    try:
+        rm = getattr(app_state, "risk_manager", None) if app_state is not None else None
+        if rm is not None and clean:
+            _push_risk_to_manager(rm.config, clean)
+    except Exception as rm_exc:
+        logger.warning("save_settings: RiskManager update failed: %s", rm_exc)
+    log_activity(f"Settings updated by {user.sub}: {list(payload.keys())}")
+    return {"status": "ok", "saved": list(payload.keys())}
 
 
 @router.get("/activity")
