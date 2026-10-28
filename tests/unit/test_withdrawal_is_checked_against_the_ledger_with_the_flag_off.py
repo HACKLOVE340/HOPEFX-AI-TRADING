@@ -121,3 +121,32 @@ async def test_flag_off_unwired_ledger_fails_closed_503(flag_off, monkeypatch):
         await _withdraw(50.0)
 
     assert exc.value.status_code == 503, "an unverifiable balance must not be accepted"
+
+
+# ── what the caller is told ──────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_the_message_does_not_say_queued_when_the_ledger_is_off(flag_off):
+    """Nothing is queued: no payout provider is configured. The message says what happened."""
+    _wm, fund, _rows = flag_off
+    fund("500.00")
+
+    result = await _withdraw(50.0)
+
+    assert "queued" not in result["message"].lower()
+    assert result["reference"] in result["message"]
+    assert "no funds have been deducted" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_the_message_says_deducted_when_the_ledger_is_on(flag_off, monkeypatch):
+    _wm, fund, debit_rows = flag_off
+    fund("500.00")
+    monkeypatch.setenv("WITHDRAWAL_DEBITS_LEDGER", "true")
+
+    result = await _withdraw(50.0)
+
+    assert len(debit_rows()) == 1, "the ledger is on, so the debit must be recorded"
+    assert "has been deducted from your wallet balance" in result["message"]
+    assert "queued" not in result["message"].lower()

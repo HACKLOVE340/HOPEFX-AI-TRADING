@@ -896,6 +896,20 @@ def _refuse_withdrawal_above_ledger_balance(user: TokenPayload, amount: float) -
         )
 
 
+def _withdrawal_received_message(amount: float, reference: str) -> str:
+    """What the caller is told about a withdrawal request, stated as it actually is.
+
+    No payout is sent by this endpoint (FIAT_PROVIDER is not configured), so the
+    message must not say the money is on its way. It says what the ledger did:
+    deducted when the ledger is on, not deducted when it is off.
+    """
+    if withdrawals_debit_ledger():
+        outcome = "The amount has been deducted from your wallet balance and is awaiting processing."
+    else:
+        outcome = "It is awaiting processing; no funds have been deducted from your wallet."
+    return f"Withdrawal request for ${amount:.2f} received (reference {reference}). {outcome}"
+
+
 def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: str) -> None:
     """Record the withdrawal in the fiat ledger, or raise saying why not.
 
@@ -997,5 +1011,5 @@ async def fiat_withdraw(
         "destination": req.destination,
         "amount_usd": req.amount,
         "estimated_arrival": "1-5 business days",
-        "message": f"Withdrawal of ${req.amount:.2f} queued with reference {reference}.",
+        "message": _withdrawal_received_message(req.amount, reference),
     }
