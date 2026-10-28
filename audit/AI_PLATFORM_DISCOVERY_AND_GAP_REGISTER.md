@@ -1,0 +1,242 @@
+# HOPEFX AI Platform — Live Discovery, Missing Work, and Gap Register
+
+**Document status:** Live working document — update after every audit, validation run, and implementation checkpoint.
+
+**Created:** 2026-10-26  
+**Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`  
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Verified commit:** `08d8eb0aa592334bc9e9e7b7ba83615cdf841838`  
+**Audit inputs:** `/home/ubuntu/upload/Pasted_content_07.txt`, `/home/ubuntu/upload/Pasted_content_08.txt`
+
+## 1. Purpose
+
+This is the live evidence register for the HOPEFX AI Core, Presence, reference capabilities, routes, providers, tools, agents, market data, risk controls, trading boundaries, observability, and operator experience.
+
+The governing completion chain is:
+
+```text
+reference → capability → route/adapter → authorization → live provider → observable evidence → canary test → UI truth state
+```
+
+A capability must not be called complete because a file, route, button, visual asset, configured provider, mock, or skipped test exists. Each claim below is classified by the strongest evidence currently available.
+
+## 2. Current execution position
+
+| Area | Current finding |
+|---|---|
+| Source branch | Confirmed latest remote `arena/eeb9ce1b-hopefx-ai-trading` branch |
+| Commit | Confirmed at `08d8eb0aa592334bc9e9e7b7ba83615cdf841838` |
+| Local code changes | Presence evidence integration, backend provider/risk tests, AICore hierarchy source contract, continuation handoff, and audit artifacts are present in the worktree and awaiting commit |
+| Reference audit | Reports R-01 through R-43 exist. The approved R-38–R-91 workflow generated R-38 through R-43, then stopped with `creditNotEnough`; R-44 through R-91 remain unaudited |
+| Synthesis matrix | The deterministic R-01–R-91 matrix artifacts exist; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
+| Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
+| Test execution | Backend and frontend environments were restored; focused and broad non-live validation passed as recorded below. Runtime/provider/browser/broker canaries remain unexecuted |
+| Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
+
+The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
+
+## 3. Confirmed cross-cutting findings
+
+### 3.1 Strong native platform foundation exists, but runtime proof is missing
+
+The repository contains substantial native AI Core, Hub, Presence, workspace, agent orchestration, memory, policy, telemetry, risk, voice, visualization, and trading-related code. This is useful implementation evidence, but most of the completed audits are only static or partial. The repository itself contains many contracts and tests, but no claim of production readiness is justified until the relevant test suites, services, providers, and canaries run successfully.
+
+### 3.2 Reference records are missing from the checkout
+
+The supplied index points to local research records under `docs/ai/research/2026-10-17/...`. Completed audits repeatedly found that the exact indexed record is absent. The missing record means the reference’s detailed comparison, rights analysis, caveats, and pinned source-specific acceptance criteria cannot be treated as present merely because a summary or URL appears elsewhere.
+
+Required treatment:
+
+1. Locate or restore the exact record where it is required.
+2. If it cannot be restored, record the missing-evidence reason.
+3. Do not infer license, implementation, or runtime requirements from a title alone.
+4. Preserve the upstream URL and mark the reference as reference-only, partial, blocked, or roadmap as appropriate.
+
+### 3.3 Native analogues are not upstream integrations
+
+The branch often contains a HOPEFX-native implementation inspired by a reference. This may be valuable, but it does not prove that the named upstream project, SDK, model, provider, or service is integrated.
+
+Examples already confirmed:
+
+- Native AI Hub/Agent Canvas is not OpenHands/OpenHands SDK integration.
+- Native observability and tracing is not AgentOps integration.
+- Native widget workspace is not OpenTerminal integration.
+- Native voice/STT/TTS and browser speech is not OpenAI Realtime, LiveKit, D-ID, HeyGen, Synthesia, Tavus, or Inworld runtime integration.
+- Native charts and visualization components are not ECharts, ManimGX, or another named upstream runtime integration.
+- A visual avatar, Three.js surface, animation, chart, or Presence preview is not evidence that a model answered or a tool/trade executed.
+
+### 3.4 Test definitions exist, but execution evidence is blocked
+
+The completed reports found frontend and Python test sources, including AI Hub, route, authorization, workspace, voice, generation, agent, risk, and visualization tests. However, the audit environment did not have the required frontend dependencies or `pytest` available for the attempted focused checks. Therefore the current verification level remains static unless an executable validation environment is restored.
+
+### 3.5 Provider configuration is not provider readiness
+
+Environment variable names, generic OpenAI dependencies, model names, or configured feature flags do not prove that a provider is reachable, that the selected model supports the requested modality, that fallback works, that budget accounting works, or that an audit event was written. Every model, voice, avatar, browser, media, and agent capability needs a non-sensitive canary or an explicit actionable blocked state.
+
+## 4. Completed audit breakdowns
+
+The following rows summarize findings from the generated reports. Each detailed report remains in `audit/reference-NN.md`.
+
+| Reference | Current disposition | What exists | What is missing / required next |
+|---|---|---|---|
+| R-01 OpenHands / Agent Canvas | Partial, static | Native typed Hub/Agent Canvas contracts, workspace engine, orchestration, guarded AI Core routes, frontend workspace and Presence surfaces, route and test definitions | Exact local record; decision whether upstream OpenHands is required; bounded adapter only if required; runtime/provider evidence; websocket/lifecycle canary; executable tests |
+| R-02 LangGraph | Audit report exists; status requires normalization | Repository contains graph/orchestration-related native structures according to the report | Normalize structured status; verify exact local record, dependency/adapter, route, authorization, runtime canary, and tests |
+| R-03 React Flow | Audit report exists; status requires normalization | Native graph/canvas-related implementation and tests were inspected | Normalize status; confirm whether direct React Flow dependency is required; test accessibility, performance, mobile behavior, and runtime route evidence |
+| R-04 AgentOps | Partial, static | Native model-call audit, tracing, telemetry, and observability patterns | No AgentOps dependency/adapter/configuration/runtime evidence; exact local record missing; inspect and mount any unmounted tracing router; execute telemetry tests |
+| R-05 OpenTerminal | Partial, static | Native widget workspace, saved layout routes, validation, authorization, command palette, failure/default handling | No direct OpenTerminal integration or full research-workspace capability; exact local record missing; add only a bounded adapter if product-required; run authenticated UI/API checks |
+| R-06 APEX-UI | Partial, static | APEX-inspired local surface, guarded route, live-read surfaces | Exact local record missing; focused tests and browser/visual runtime checks not executed; verify accessibility and mobile behavior |
+| R-07 D-ID Agents | Reference/adapter gap | Local avatar/voice-adjacent surfaces exist but are not D-ID | No D-ID SDK/adapter, credential/configuration, route, authorization contract, provider evidence, or canary; decide reference-only versus bounded integration |
+| R-08 OpenAI Realtime API | Reference-only/adjacent voice only | Browser voice, bounded TTS/STT, local voice conversation state | No Realtime session, WebRTC/session-token route, provider event stream, interruption canary, or live provider evidence; preserve voice as read-only until authorization/tool boundaries are verified |
+| R-09 LiveKit Agents | Reference/adapter gap | Internal agent and voice scaffolding only | No LiveKit room/token/session, dispatch, webhook, media route, dependency, or runtime canary |
+| R-10 Apache ECharts | Adjacent visualization only | Native chart/market surfaces and visualization contracts | No proven ECharts adapter/runtime evidence; validate chart source, freshness, accessibility, performance, and actual route behavior |
+| R-11 Three.js | Native spatial/adjacent capability | Three.js/spatial-related surfaces and native spatial contracts | Distinguish actual dependency and runtime evidence from custom spatial code; run browser/WebGL/mobile checks and reduced-motion behavior |
+| R-12 WCAG 2.2 | Accessibility reference | Accessibility-oriented tests and UI contracts exist | Full accessibility execution, keyboard/screen-reader checks, contrast/focus validation, mobile checks, and documented exceptions are still required |
+| R-13 WAI-ARIA APG | Accessibility reference | ARIA-oriented component patterns/tests exist | Execute component and browser accessibility checks; verify dialogs, live regions, focus traps, and error states on productive pages |
+| R-14 prefers-reduced-motion | Accessibility/performance reference | Reduced-motion research and related UI concerns exist | Verify every animated Presence/spatial surface responds correctly; add automated and device/browser evidence |
+| R-15 Web Vitals | Performance reference | Web-vitals-related research/telemetry direction exists | Run production browser measurement on key routes; record thresholds, devices, network conditions, and regressions |
+| R-16 APEX-UI | Partial, static | Related local UI implementation | Missing exact record and executable verification; clarify duplicate reference treatment with R-06 |
+| R-17 REA | Reference/adapter gap | Browser-observation-adjacent concepts | No proven REA integration; define safe browser observation contract only if product-required, with authorization, privacy, audit, and canary |
+| R-18 OpenTerminal | Partial, component/static | Workspace implementation and component coverage | No direct upstream integration; execute API, persistence, authorization, failure, and browser checks |
+| R-19 NautilusTrader | Partial, static | Adjacent trading/backtesting/analysis structures | No proven NautilusTrader runtime integration; verify paper-trading boundary, data truth, risk, idempotency, and broker-independent canary |
+| R-20 ManimGX | Partial, static | Evidence explanation panel and generic visualization/timeline surfaces | No ManimGX dependency/adapter/render route/artifact store/visual QA; exact record missing; implement only if required with provenance-linked deterministic artifacts |
+| R-21 Bops | Partial, static | Native mascot/interface concepts and AI surfaces | No direct Bops reuse/integration; review license/trademark/asset rights and validate truthful Presence behavior |
+| R-22 D-ID Agents | Reference-only, static | Adjacent avatar/voice concepts | No provider implementation or canary; preserve rights and credential boundaries |
+| R-23 Synthesia | Reference-only, static | Adjacent media/avatar concepts | No Synthesia integration, credentials, route, authorization, or runtime evidence |
+| R-24 HeyGen/LiveAvatar | Reference-only, static | Adjacent avatar concepts | No HeyGen/LiveAvatar integration, session/auth route, provider evidence, or canary |
+| R-25 Tavus CVI | Reference-only, unverified | Reference and adjacent presentation concepts | Exact local record/provider evidence and executable verification missing; decide whether optional or required |
+| R-26 NVIDIA ACE | Audit report exists; status requires normalization | Adjacent voice/avatar/3D concepts | Normalize status; no runtime ACE adapter or canary should be assumed |
+| R-27 MetaHuman | Audit report exists; status requires normalization | Adjacent 3D/avatar concepts | Normalize status; no Unreal/OpenRigLogic production integration should be assumed |
+| R-28 Inworld AI | Adjacent only | Voice/agent-adjacent local capability | No proven Inworld dependency/provider/session evidence |
+| R-29 Convai | Adjacent only | Character-interaction-adjacent local capability | No Convai SDK/provider/runtime canary evidence |
+| R-30 LiveKit Agents | Audit report exists; status requires normalization | Adjacent agent/voice work | No direct LiveKit runtime proof; normalize and document exact gaps |
+| R-31 OpenVoice | Audit report exists; status requires normalization | Adjacent voice capability | No direct OpenVoice provider/model/artifact evidence; normalize and document rights/runtime requirements |
+| R-32 Wav2Lip | Audit report exists; status requires normalization | Adjacent lip-sync/media concepts | No direct model/runtime/artifact canary evidence |
+| R-33 MuseTalk | Audit report exists; status requires normalization | Adjacent avatar/media concepts | No direct model/runtime/artifact canary evidence |
+| R-34 SadTalker | Audit report exists; status requires normalization | Adjacent avatar/media concepts | No direct model/runtime/artifact canary evidence |
+| R-35 Rhubarb Lip Sync | Audit report exists; status requires normalization | Adjacent media/audio concepts | No direct toolchain/artifact/rights/runtime evidence |
+| R-36 Web Speech API | Audit report exists; status requires normalization | Browser speech-related code exists | Verify browser/device permissions, fallback truth states, privacy, reduced-motion, and no false provider claims |
+| R-37 OpenAI Realtime API | Reference-only, static | Bounded HTTP TTS/STT and browser/local voice state | No Realtime session, WebRTC, live provider route, interruption streaming, or canary; exact record missing |
+
+**Normalization note:** Some reports use narrative dispositions such as `adjacent` or have structured fields that a simple parser could not extract. Those rows must be normalized into the official statuses: `implemented`, `partial`, `reference-only`, `roadmap`, `blocked`, or `not-applicable`, without upgrading their evidence level.
+
+## 5. Highest-priority missing platform capabilities
+
+These are the most important gaps because they affect the whole product rather than one optional reference:
+
+1. **Executable validation environment:** restore frontend dependencies, Python test tooling, declared `aiosqlite`, database test lifecycle, Redis/test service fixture, and reproducible commands.
+2. **Auth lifecycle readiness:** initialize the auth service in the application/integration test lifecycle and add a readiness assertion so initialization failures are visible.
+3. **Database/schema integration:** run DB integration tests after collection is restored and repair migration/schema mismatches.
+4. **Distributed rate limiting:** run Redis or a documented fixture and verify distributed behavior; do not call the in-process fallback production-ready.
+5. **Machine-readable acceptance validator:** collect AI Core, Presence, model, capability, budget, calls, telemetry, data-layer, account, positions, risk, readiness, provider, and broker evidence with status, HTTP result, latency, timestamp, freshness, source, and failure reason.
+6. **Model gateway canary:** verify discovery, shared gateway routing, correlation/audit, fallback, circuit breaker, budget reconciliation, and modality eligibility without exposing secrets.
+7. **Agent canary:** verify declaration, permission, read-only/paper-safe execution, result envelope, audit, refusal, cancellation, deadline, idempotency, tenant/operator scope, and retry behavior.
+8. **Paper trading canary:** verify fresh market data, risk admission, kill switch, idempotent order lifecycle, persistence, acknowledgement, fill/rejection, position/P&L, audit linkage, stale-data refusal, and close-out.
+9. **Presence truth wiring:** replace static healthy preview labels with server-owned evidence showing status, value/unit, source, age/freshness, reason code, retry, and drill-down.
+10. **Reference matrix completion:** finish R-38 through R-91 using deterministic inspection and explicit dispositions; do not spend another 91-agent budget.
+11. **Route and permission evidence:** verify every sidebar destination, canonical route, alias, role guard, plan guard, productive in-place action, denial state, and error state.
+12. **Audit and observability closure:** ensure request/correlation ID, user/account/tenant, route, capability, model/provider, prompt version, tool, duration, token/cost, retries, approval, execution, and final result state are recorded without secrets.
+
+## 6. What must not be done
+
+- Do not enable live trading as a test shortcut.
+- Do not treat a passing unit test, configured provider, visual asset, or route as runtime proof.
+- Do not add fake data or convert unknown values to zero.
+- Do not silently replace missing local research records with moving upstream branches.
+- Do not claim a named upstream integration when only a native analogue exists.
+- Do not remove a failing guard, permission, or test to make the suite pass.
+- Do not hide provider, database, auth, market, risk, broker, or audit outages behind a healthy preview.
+- Do not copy credentials into reports or telemetry.
+
+## 7. Next economical execution plan
+
+To preserve credits, work will continue in this order:
+
+1. Use deterministic scripts to normalize the 37 existing reports and generate a partial machine-readable matrix.
+2. Audit R-38 through R-91 with local repository searches and focused file inspection, not one agent per reference.
+3. Build the acceptance validator and evidence report as ordinary repository code/scripts.
+4. Repair the declared environment blockers in one focused implementation pass.
+5. Run available tests and record exact pass/fail/blocked results.
+6. Implement the highest-leverage runtime contracts and Presence evidence wiring.
+7. Run paper-safe canaries only where the required services and credentials exist; otherwise record actionable blockers.
+8. Update this document after every step and never promote a status without stronger evidence.
+
+## 8. Update log
+
+| Date/time | Update |
+|---|---|
+| 2026-10-26 | Created live gap register. Confirmed latest arena branch commit. Recorded 37 generated audit reports and 54 missing reports after the credit-limited workflow stopped. No implementation changes or live operations performed. |
+| 2026-10-26 20:03 +01:00 | Added `scripts/ai_platform_evidence_report.py`, a deterministic no-provider/no-trade matrix generator. It produced 91 rows: 37 report files present and 54 references not yet audited. `py_compile` and matrix assertions passed. |
+| 2026-10-26 20:03 +01:00 | Static route inventory confirmed the declared prefixes `/api/ai-core`, `/api/data-layer`, and `/api/trading`. AI Core source decorators include summary, presence, chain, models, departments, capabilities, registry, budget, calls, and telemetry; data-layer includes feed-status; trading includes account, positions, and risk. This is route-source evidence only, not runtime/readiness evidence. |
+| 2026-10-26 20:12 +01:00 | Wired the existing authenticated `GET /api/ai-core/presence` snapshot into the Super Admin Presence mount. Added typed validation for model-route, risk, and market evidence; valid server evidence now drives provider count, risk headroom, market degradation, source reason text, and HTTP status, with the previous lower-level reads retained as a safe fallback. Added malformed-evidence refusal tests. `py_compile` and `git diff --check` passed; frontend and pytest execution remain blocked by missing local dependencies/tooling. Verification: static-only. |
+| 2026-10-26 20:18 +01:00 | Created isolated `.venv` and installed declared `requirements-ci.txt` after installing `python3.12-dev` and `build-essential` for the `ed25519-blake2b` build. Verified Python 3.12.3, pytest 9.1.1, and aiosqlite 0.22.1. The focused backend suite passed **106/106** tests across AI Core, model discovery, provider credential handling, account risk snapshots, risk evidence, and no-invented-balance checks. |
+| 2026-10-26 20:19 +01:00 | Added backend integration coverage for the next model-provider/risk slice: no reachable provider produces `unavailable` model/provider evidence with explicit reason codes; failed risk sources produce `unknown` headroom rather than zero or healthy. `tests/unit/test_ai_core_surface.py` passed **64/64** including the new cases. |
+| 2026-10-27 06:16 +01:00 | Completion validation: the non-live backend run reached **30,024 passed, 78 skipped, 240 deselected**; its only 16 failures were frontend shell-ratchet checks blocked by missing `frontend/node_modules/typescript`. Installed the frontend lockfile with `npm ci`; the shell-ratchet file then passed **19/19**, frontend typecheck passed, production build passed, and the complete frontend suite passed **246 files / 3,426 tests**. Restored the missing AI surface hierarchy source statement in `frontend/src/pages/AICore.tsx`. No known deterministic test failures remain in the validated non-live scope. |
+
+## 8.2 First implementation slice
+
+Changed files:
+
+- `frontend/src/hub/presenceSources.ts`
+- `frontend/src/hub/PresenceAnywhereMount.tsx`
+- `frontend/src/test/presence_sources.test.ts`
+
+The backend contract was independently checked in `api/ai_core.py:771-831`. It returns versioned evidence blocks for `model_route`, `risk`, and `market`, including status, value, source, observed time, TTL, freshness, and reason codes. The frontend refuses malformed evidence and falls back to the existing source reads rather than fabricating a healthy state.
+
+This slice does **not** establish live runtime readiness. It still requires frontend dependency installation in an approved environment, component test execution, authenticated browser verification, and fault-injection checks against the running service.
+
+## 8.3 Backend testing environment and provider/risk integration
+
+The backend test environment is now reproducible in the repository-local `.venv` using the declared CI dependency file:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-ci.txt
+pytest -q tests/unit/test_ai_core_surface.py
+```
+
+The provider/risk integration is currently verified at the FastAPI test-client level. It proves that the server-owned Presence contract joins provider route state and risk headroom, and that degraded/unavailable inputs remain truthful. It does not yet prove network reachability to a live model vendor, live model completion, Redis availability, database persistence, or broker readiness.
+
+## 8.4 Consolidated completion status
+
+Validated in this sandbox:
+
+- Backend CI environment installed and usable.
+- Focused AI Core/provider/risk suite: 106/106 passed.
+- AI Core surface suite with provider/risk degradation coverage: 64/64 passed.
+- Broad non-live backend scope: 30,024 passed, 78 skipped, 240 deselected; the only observed failures were dependency-gated frontend shell-ratchet checks, subsequently cleared.
+- Frontend shell-ratchet: 19/19 passed after `npm ci`.
+- Frontend unit suite: 246 test files and 3,426 tests passed.
+- Frontend TypeScript typecheck: passed.
+- Frontend production build: passed.
+
+Not promoted to “runtime ready” because these require external services or credentials not invoked here: live model-provider completion and fallback/circuit canary, live Redis/distributed rate-limit verification, production database restart/migration verification, authenticated browser verification, and paper-trading/broker canaries. These remain explicit gates rather than being represented as passed by source or unit tests.
+
+## 8.1 Generated evidence artifacts
+
+- Machine-readable matrix: `audit/reference_evidence_matrix.json`
+- Human-readable matrix: `audit/REFERENCE_EVIDENCE_MATRIX.md`
+- Generator: `scripts/ai_platform_evidence_report.py`
+
+The generator is deliberately conservative. It detects report presence and parses only explicit status/verification fields; it does not promote missing reports, configuration, routes, visual assets, or native analogues into runtime capability claims.
+
+## 8.5 Partial R-38–R-91 workflow checkpoint
+
+The approved workflow `a4f93ea3909f` stopped on 2026-10-27 with `creditNotEnough` after six child audits completed and 48 child calls failed. The completed reports are:
+
+- `audit/reference-38.md`
+- `audit/reference-39.md`
+- `audit/reference-40.md`
+- `audit/reference-41.md`
+- `audit/reference-42.md`
+- `audit/reference-43.md`
+
+No workflow reducer output was produced, so `audit/REFERENCE_AUDIT_38_91_SYNTHESIS.md` is intentionally absent. This is a resource checkpoint, not evidence that R-44–R-91 are complete. The continuation prompt in `CONTINUATION_HANDOFF_PROMPT.md` explains how the next agent must resume without duplicating completed work.
+
+## 9. Evidence locations
+
+- Per-reference reports: `audit/reference-01.md` through `audit/reference-43.md` (R-44–R-91 remain pending)
+- Supplied reference index: `/home/ubuntu/upload/Pasted_content_07.txt`
+- Supplied completion plan: `/home/ubuntu/upload/Pasted_content_08.txt`
+- Branch: `arena/eeb9ce1b-hopefx-ai-trading`
+- Commit: `08d8eb0aa592334bc9e9e7b7ba83615cdf841838`

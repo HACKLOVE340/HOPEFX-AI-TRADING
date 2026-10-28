@@ -1,0 +1,1385 @@
+{
+  "generated_at": "2026-10-28T14:15:57.546733+00:00",
+  "repository": "/home/ubuntu/HOPEFX-AI-TRADING",
+  "branch": "arena/eeb9ce1b-hopefx-ai-trading",
+  "commit": "08d8eb0aa592334bc9e9e7b7ba83615cdf841838",
+  "total_references": 91,
+  "audited_reports": 43,
+  "not_audited_reports": 48,
+  "json_out": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference_evidence_matrix.json",
+  "markdown_out": "/home/ubuntu/HOPEFX-AI-TRADING/audit/REFERENCE_EVIDENCE_MATRIX.md",
+  "rows": [
+    {
+      "id": "R-01",
+      "title": "OpenHands / Agent Canvas — HOPEFX AI Hub deep assessment",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-01.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/01-42.md"
+      ],
+      "blocker_evidence": [
+        "Local-record result:** the exact cited file does not exist in this checkout. A repository-wide filename search found no `01-42.md` or OpenHands-named file. Therefore the detailed comparison, caveats, rights analysis, and source-specific notes expected from that local record are **missing evidence**,",
+        "I attempted to run the focused frontend and Python suites without installation or modification. The frontend run was blocked because `frontend/node_modules` is absent; the Python run was blocked because `pytest` is not installed (`command not found`). No test result is therefore claimed. No integrat",
+        "Missing work and blockers",
+        "R-01 is **partially represented** by HOPEFX-native Hub/workspace/orchestration code and route/test definitions, but the supplied local evidence record is absent and there is no OpenHands/SDK runtime integration or executable verification evidence. The appropriate disposition is `partial` at `static`"
+      ],
+      "report_bytes": 14724
+    },
+    {
+      "id": "R-02",
+      "title": "LangGraph — HOPEFX AI Hub deep inspection",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-02.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/02-39.md"
+      ],
+      "blocker_evidence": [
+        "blockers` | The exact local record named by the supplied index is absent, so the intended R-02 findings and capability mapping cannot be verified locally. Repository-wide non-vendored search found no `langgraph`, `StateGraph`, `MessageGraph`, or `CompiledStateGraph` match. `pyproject.toml`, `require",
+        "evidence_summary` | R-02 is not implemented as LangGraph. Static repository evidence shows a substantial native graph/orchestration substitute: `ai/bus/graph.py` rejects cycles at graph construction, refuses dangling plans, exposes ready/blocked/report state, and only treats succeeded tasks as satis",
+        "The supplied reference index names R-02 as “LangGraph — HOPEFX AI Hub deep inspection,” gives the local record path `docs/ai/research/2026-10-17/deep/02-39.md`, and supplies the LangGraph repository, pinned LICENSE/README, and two implementation source URLs (`state.py` and `types.py`) at `/home/ubun"
+      ],
+      "report_bytes": 10564
+    },
+    {
+      "id": "R-03",
+      "title": "React Flow — HOPEFX AI Hub deep inspection",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-03.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/03-38.md"
+      ],
+      "blocker_evidence": [
+        "runtime_requirements` | Frontend Node/npm toolchain declared in `frontend/package.json:7-26` with React/Vite/Vitest/Playwright scripts; the frontend dependencies at `frontend/package.json:28-57` include React, React Grid Layout, Three, Leaflet, and charting libraries but **do not include `reactflow`",
+        "blockers` | The exact local R-03 record is absent. Repository-wide text/dependency search found no `reactflow`, `@xyflow`, `xyflow`, or `ReactFlow` import/declaration. No React Flow route, adapter, node/edge editor, or upstream runtime is present. Frontend dependency directories are absent, so tests",
+        "The supplied reference index identifies R-03 as “React Flow — HOPEFX AI Hub deep inspection,” gives `docs/ai/research/2026-10-17/deep/03-38.md`, and lists the xyflow repository plus a pinned commit and source files for licensing, accessibility, stress/touch examples, handles, node/edge renderers, co",
+        "Native graph/workspace behavior has substantial test source coverage. `frontend/src/test/hub_architecture.test.ts:33-116` tests `SceneGraph` relationships and refusal conditions; `frontend/src/test/hub_viz.test.tsx:122-319` tests deterministic network-graph rendering/accessibility and declared edges"
+      ],
+      "report_bytes": 14536
+    },
+    {
+      "id": "R-04",
+      "title": "AgentOps deep inspection — HOPEFX AI Hub",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-04.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/04-48.md"
+      ],
+      "blocker_evidence": [
+        "The exact local record is **missing from this checkout**. `test -e docs/ai/research/2026-10-17/deep/04-48.md` returned `missing`; `git ls-files 'docs/ai/research/2026-10-17/deep/*'` returned no tracked files. The repository's `docs/ai/research/` directory contains broader research files but not the ",
+        "Missing work and blockers"
+      ],
+      "report_bytes": 10602
+    },
+    {
+      "id": "R-05",
+      "title": "OpenTerminal — deep inspection",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-05.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/05-03-open-terminal.md"
+      ],
+      "blocker_evidence": [
+        "The exact local record is **missing from this checkout**. Both `test -e docs/ai/research/2026-10-17/deep/05-03-open-terminal.md` and `git ls-files -- docs/ai/research/2026-10-17/deep/05-03-open-terminal.md` produced no record. Therefore the reference-specific findings, intended adapter boundary, and",
+        "Status: `partial`.** The branch contains a production native analogue for the widget-workspace portion of the OpenTerminal reference: `WidgetWorkspace`, saved layout GET/PUT routes, validation, superadmin authorization, truthful failure/default handling, command palette, and panel error-boundary pri",
+        "Missing work and blockers",
+        "{\"id\":\"R-05\",\"title\":\"OpenTerminal — deep inspection\",\"local_record\":\"docs/ai/research/2026-10-17/deep/05-03-open-terminal.md (missing from checkout; not tracked)\",\"upstream_sources\":[\"https://github.com/ErTasselli/OpenTerminal\",\"https://github.com/ErTasselli/OpenTerminal/tree/aed097c680cd8ec1c391ae"
+      ],
+      "report_bytes": 18160
+    },
+    {
+      "id": "R-06",
+      "title": "APEX-UI — HOPEFX AI Hub inspection",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-06.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/06-01.md"
+      ],
+      "blocker_evidence": [
+        "frontend/src/hub/PresenceAnywhereMount.tsx:79-208` derives the presence from WebSocket state, feed staleness, job counts, risk headroom, alerts, speech state, and live capability/source requests. It fails toward absent/unknown rather than fabricating healthy state.",
+        "A focused Vitest command was attempted for the principal Hub/presence tests, but execution was blocked because `frontend/node_modules` is absent. No dependency installation was performed per the audit constraints. No browser or live-canary evidence was run. The repository itself records this limitat",
+        "Status, missing work, and blockers",
+        "Missing work:",
+        "Blockers:",
+        "frontend/node_modules` absent, so focused Vitest execution was blocked without installing dependencies."
+      ],
+      "report_bytes": 10780
+    },
+    {
+      "id": "R-07",
+      "title": "D-ID Agents — deep inspection for HOPEFX AI Hub",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-07.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/07-07.md",
+        "docs/ai/research/2026-10-17/voice-playback-ownership.md"
+      ],
+      "blocker_evidence": [
+        "Missing work and blockers",
+        "Blockers:** missing local record; no D-ID SDK or adapter; no D-ID credential/configuration; no D-ID route or authorization contract; no D-ID provider evidence; no D-ID canary or integration test. Live provider capability cannot be claimed from the local avatar, browser speech, OpenAI/ElevenLabs voic"
+      ],
+      "report_bytes": 8854
+    },
+    {
+      "id": "R-08",
+      "title": "OpenAI Realtime API — deep inspection for HOPEFX AI Hub",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-08.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/08-22.md"
+      ],
+      "blocker_evidence": [
+        "Local-record finding:** the path does not exist in the working tree, and `git ls-tree -r --name-only HEAD` also contains no `docs/ai/research/2026-10-17/deep/08-22.md` or `reference-08` record. This is missing local evidence, not evidence that the upstream capability is implemented.",
+        "What does not exist for R-08:**",
+        "6. Runtime requirements and blockers",
+        "8. Missing work / next action",
+        "1. Restore or intentionally recreate the missing local R-08 research record at `docs/ai/research/2026-10-17/deep/08-22.md`, preserving source/license notes; current branch evidence is that it does not exist."
+      ],
+      "report_bytes": 12760
+    },
+    {
+      "id": "R-09",
+      "title": "LiveKit Agents — HOPEFX AI Hub assessment",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-09.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/09-15-livekit-agents.md"
+      ],
+      "blocker_evidence": [
+        "Local-record result:** **Missing in this checkout.** The path does not exist; `find docs` and `git ls-files` found no LiveKit or `09-15-livekit-agents` record. This is missing evidence, not evidence that the upstream reference was implemented.",
+        "ai/agent/orchestrator.py:102-122` constructs an `OrchestrationPlan`; `:161-201` tracks task state through the internal agent bus; `:204-220` merges task results and reports missing work. This is a local planning/message-bus abstraction and contains no LiveKit import, RTC transport, room/session hand",
+        "Runtime requirements and blockers",
+        "Reason:** The supplied reference is present in the index, but its named local record is absent. The repository contains internal orchestration, generic WebSockets, browser/OpenAI/ElevenLabs voice, and explicitly non-live AgentPhone scaffolding. It contains no LiveKit SDK/dependency, LiveKit adapter,",
+        "Missing work"
+      ],
+      "report_bytes": 10852
+    },
+    {
+      "id": "R-10",
+      "title": "Apache ECharts — HOPEFX AI Hub deep inspection",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-10.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/10-52.md"
+      ],
+      "blocker_evidence": [
+        "Local-record result:** **Missing in this checkout.** `docs/ai/research/2026-10-17/deep/10-52.md` does not exist. The related `docs/ai/research/` tree contains general research files such as `REFERENCE_RESEARCH.md`, `DESIGN_REFERENCES_2026-10-23.md`, `PINNED_REFERENCE_GAP_MAP_2026-10-23.md`, and `REF",
+        "ECharts-specific evidence absent",
+        "The indexed local research record `docs/ai/research/2026-10-17/deep/10-52.md` is absent, so there is no checked-in R-10 design decision, license note, or adapter contract to cite.",
+        "7. Runtime requirements and blockers",
+        "Current blockers are repository-local: the indexed R-10 record is missing, no ECharts dependency or adapter exists, and no ECharts-specific tests or runtime evidence exist. Provider credentials are not inherently required for the chart library itself, but live market-data/feed availability is requir",
+        "Rationale:** R-10 is present as an upstream reference in the supplied index, but its named local record is absent and the repository contains no Apache ECharts dependency, import, adapter, route, configuration, or ECharts-specific test/canary. The repository does contain adjacent interactive chart f",
+        "9. Missing work / next action"
+      ],
+      "report_bytes": 15063
+    },
+    {
+      "id": "R-11",
+      "title": "Three.js — HOPEFX AI Hub deep inspection",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-11.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/11-31.md"
+      ],
+      "blocker_evidence": [
+        "runtime_requirements` | Frontend Node/npm toolchain declared in `frontend/package.json:6-26`; `three: 0.186.1` and `@react-three/fiber: 9.8.2` declared in `frontend/package.json:39,56`, with `@types/three` at `:81`; React/Vite/browser runtime and an authenticated Super Admin route are required; WebG",
+        "blockers` | `docs/ai/research/2026-10-17/deep/11-31.md` is missing; `frontend/node_modules` is absent; no browser/WebGL execution or live canary was performed; no GLTFLoader, AnimationMixer, InstancedMesh, SkinnedMesh, WebGPURenderer, or animation-retargeting adapter was found in the inspected repos",
+        "evidence_summary` | R-11 has substantial local Three.js presentation code and declared dependencies, but the evidence is source-level only. `AIHubThreeScene.tsx` directly constructs a procedural `THREE.WebGLRenderer` scene, while `LivePresence3D.tsx` uses `@react-three/fiber` primitives and pose upd",
+        "The local record does not exist in this checkout (`ls`/`sed` returned “No such file or directory”). The index’s `Full GitHub source URLs` value is concatenated. Split exactly, it contains:",
+        "frontend/node_modules` and `dashboard/node_modules` are absent. No dependency installation was performed, so no test/build/runtime result is claimed."
+      ],
+      "report_bytes": 13035
+    },
+    {
+      "id": "R-12",
+      "title": "WCAG 2.2 — HOPEFX AI Hub deep inspection",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-12.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/12-66-wcag22.md"
+      ],
+      "blocker_evidence": [
+        "tests` | `frontend/src/test/hub_a11y.test.ts:40-129` measures WCAG contrast ratios and palette floors; `:131-209` tests focus-ring/target-size and roving focus; `:211-260` tests live-region ownership; `:263-329` tests reduced motion and pointer/touch parity; `:331-342` tests responsive breakpoints. ",
+        "runtime_requirements` | Declared frontend Node/npm toolchain and scripts in `frontend/package.json:6-26`; React/Vite/browser runtime for the Hub and presence surfaces; `frontend/package.json:72-96` declares Playwright, Testing Library, Vitest, ESLint and `eslint-plugin-jsx-a11y`, but these are not e",
+        "blockers` | The exact R-12 local record named by the supplied index is missing; no upstream/non-GitHub URL can be recovered from that absent record. `frontend/node_modules` is absent, so the focused test command failed with `vitest: not found`; no tests were executed in this audit. No browser, scree",
+        "evidence_summary` | R-12 is supported by substantial repository-local accessibility engineering: measured WCAG contrast functions and palette floors (`frontend/src/hub/a11yContrast.ts:31-41,184-235`), shared focus/target-size and roving-focus contracts (`frontend/src/hub/a11yFocus.ts:30-66,93-177`),"
+      ],
+      "report_bytes": 10080
+    },
+    {
+      "id": "R-13",
+      "title": "Rank 13 — WAI-ARIA Authoring Practices Guide for HOPEFX AI Hub",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-13.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/13-67.md"
+      ],
+      "blocker_evidence": [
+        "tests` | `frontend/src/test/hub_a11y.test.ts:40-129,131-209,211-260,263-329,331-342` covers measured contrast, focus-ring/target-size constants, roving-focus semantics, live-region ownership, reduced motion, pointer/touch parity, and breakpoints. `frontend/src/test/hub_a11y_guard.test.ts:103-137,174",
+        "blockers` | The exact local R-13 research record named by the supplied index is missing. `frontend/node_modules` is absent; the focused test command exited 127 with `vitest: not found`, so no tests ran. No browser, screen reader, mobile/touch, forced-colors, zoom/reflow, axe, or live accessibility c",
+        "evidence_summary` | R-13 has substantial repository-local accessibility implementation: a documented roving-focus model with one tab stop and arrow navigation (`frontend/src/hub/a11yFocus.ts:18-27,93-176`), visible focus and target-size constants (`:30-66`), single-owner polite/assertive live-region"
+      ],
+      "report_bytes": 11065
+    },
+    {
+      "id": "R-14",
+      "title": "Rank 14 — prefers-reduced-motion for HOPEFX AI Hub",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-14.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/14-68.md"
+      ],
+      "blocker_evidence": [
+        "tests` | `frontend/src/test/motion_can_be_switched_off.test.ts:45-138` statically parses `index.css` and checks a universal reduced-motion rule, pseudo-elements, `!important` animation/transition duration, iteration count, scroll behavior, unlayered placement, hover-lift removal, duration tokens, an",
+        "blockers` | The exact local R-14 research record is missing. No upstream URL is recorded in the index beyond the statement that none was recorded. `frontend/node_modules` is absent; the focused Vitest command exited 127 with `vitest: not found`, so no tests ran. Static inspection did not find a defi",
+        "evidence_summary` | R-14 has meaningful repository-local implementation. The global stylesheet declares motion tokens (`frontend/src/index.css:275-280`), zeros them for the media query (`:590-601`), adds an unlayered universal `!important` safety rule covering all elements and pseudo-elements (`:104"
+      ],
+      "report_bytes": 11544
+    },
+    {
+      "id": "R-15",
+      "title": "Rank 15 — Web Vitals for HOPEFX AI Hub",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-15.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/deep/15-70.md"
+      ],
+      "blocker_evidence": [
+        "capability` | Collect, attribute, and surface browser-side Web Vitals for the AI Hub/Presence experience—at minimum the Core Web Vitals and supporting navigation/performance measurements expected by the indexed Web Vitals reference—with route/page context, observation timestamp, availability/freshne",
+        "blockers` | The exact R-15 local record is missing, so the original research acceptance criteria cannot be checked. No `web-vitals` dependency, Web Vitals field schema, `PerformanceObserver` collector, browser reporting call, Web Vitals ingestion endpoint, or R-15 dashboard/Presence integration was ",
+        "evidence_summary` | R-15 is not reference-only: the repository contains adjacent observability work. Generic frontend telemetry explicitly avoids false zeroes and tracks measured/unavailable/partial states (`frontend/src/lib/telemetry.ts:45-90`) and has a focused contract test (`frontend/src/test/te"
+      ],
+      "report_bytes": 10673
+    },
+    {
+      "id": "R-16",
+      "title": "APEX-UI — reference assessment",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-16.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/01-apex-ui.md"
+      ],
+      "blocker_evidence": [
+        "blockers` | The exact R-16 local research record named by the supplied index is missing, so its original detailed acceptance criteria cannot be independently checked. No `ApexWorld.tsx` or other direct APEX-UI upstream source is present in the repository search; the only matching repository referenc",
+        "evidence_summary` | R-16 is not `reference-only`: the repository has a concrete, tested reimplementation of several bounded APEX-UI-inspired interaction ideas. The frontend declares pinned Three.js dependencies (`frontend/package.json:39,56,81`), provides a lazy procedural WebGL scene with cleanup a"
+      ],
+      "report_bytes": 13614
+    },
+    {
+      "id": "R-17",
+      "title": "REA — reference assessment",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-17.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/02-rea.md"
+      ],
+      "blocker_evidence": [
+        "blockers` | The exact R-17 local record named by the supplied index is missing, so its original requirements cannot be independently checked. The repository’s canonical register explicitly classifies REA as metadata-only (`docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md:15`), and the gap map e",
+        "evidence_summary` | R-17 is not `reference-only` because HOPEFX has substantial internal, tested evidence/provenance patterns inspired by the stated REA role: capability locator verification and separate consumer reachability (`ai/hub/capabilities.py:17-38,2905-3058`), digest- and scope-bound eviden"
+      ],
+      "report_bytes": 11977
+    },
+    {
+      "id": "R-18",
+      "title": "OpenTerminal — reference notes",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-18.md",
+      "status": "partial",
+      "verification_level": "component",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/03-open-terminal.md"
+      ],
+      "blocker_evidence": [
+        "Local record | **Missing:** `docs/ai/research/2026-10-17/items/03-open-terminal.md` does not exist in the checked-out repository. The supplied index names this exact path.",
+        "Missing work | Restore or supply the exact local R-18 record at `docs/ai/research/2026-10-17/items/03-open-terminal.md`; deep-inspect the four cited upstream paths and record a reviewed commit/license note rather than relying on metadata; identify a first-party adapter boundary if provider-backed re",
+        "Blockers | The exact local record is absent. `docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md:16,35-39` records OpenTerminal as metadata-only and says deep inspection remains open. `docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md:97-100` says the widget workspace is production-built bu"
+      ],
+      "report_bytes": 13212
+    },
+    {
+      "id": "R-19",
+      "title": "NautilusTrader — research item 04",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-19.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/04-nautilus-trader.md"
+      ],
+      "blocker_evidence": [
+        "Local record | **Missing:** `docs/ai/research/2026-10-17/items/04-nautilus-trader.md` is named by the supplied index but does not exist in this checkout and is not tracked by Git. The exact index record is at `/home/ubuntu/upload/Pasted_content_07.txt:722-725`.",
+        "Missing work | Restore or supply the exact indexed local record; decide whether NautilusTrader is required product functionality or patterns-only research; if required, define a bounded adapter and license/compatibility review before any linkage or reuse; capture run configuration, data lineage, sim",
+        "Blockers | Exact R-19 local record is absent. No NautilusTrader package, import, adapter, configuration key, route, or provider credential is present: repository-wide dependency/config searches found no `nautilus`, `nautilus_trader`, or `nautechsystems` entries in manifests, lockfiles, environment t",
+        "The completion plan requires one evidence-backed row per reference and says a reference cannot be called implemented from documentation/configuration alone (`/home/ubuntu/upload/Pasted_content_08.txt:29-57`). This audit therefore treats the absent local record and absent direct integration as blocke"
+      ],
+      "report_bytes": 14659
+    },
+    {
+      "id": "R-20",
+      "title": "ManimGX",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-20.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/05-manimgx.md"
+      ],
+      "blocker_evidence": [
+        "Local record | **Missing:** the supplied index names `docs/ai/research/2026-10-17/items/05-manimgx.md`, but that path does not exist in this checkout and is not tracked by Git. The exact index entry is `/home/ubuntu/upload/Pasted_content_07.txt:731-734`. Later summaries are not a substitute for the ",
+        "Missing work | Restore or supply the exact indexed local record and capture its intended acceptance criteria, reviewed upstream revision, and license/rights notes. Decide whether ManimGX is a required product capability or an informative optional reference; the pinned gap map calls it “Missing. Opti",
+        "Blockers | The exact local R-20 record is absent. Repository-wide searches found no `manim`, `manimgx`, `academa-labs`, `moviepy`, or Manim-specific renderer dependency/import in the inspected manifests, configuration, API, AI, frontend, or test surfaces; only documentation mentions occur. No dedica"
+      ],
+      "report_bytes": 14538
+    },
+    {
+      "id": "R-21",
+      "title": "Bops — mascot and interface reference",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-21.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/06-bops.md"
+      ],
+      "blocker_evidence": [
+        "Local record | **Missing:** the supplied reference index names `docs/ai/research/2026-10-17/items/06-bops.md`, but that path does not exist in this checkout and is not tracked by Git. The exact index entry is `/home/ubuntu/upload/Pasted_content_07.txt:739-742`. Repository research records the Bops p",
+        "Runtime requirements | The first-party surface requires the React/Vite frontend and authenticated app state; `/ai-core` requires Super Admin access (`frontend/src/App.tsx:712`; `tests/unit/test_ai_core_surface.py:89-106`). Live Presence evidence depends on the backend `/api/ai-core/presence`, WebSoc",
+        "Missing work | Restore or supply the exact indexed local record and preserve its intended capability, reviewed revision, license, trademark, and acceptance notes. Keep the Bops boundary patterns-only unless legal review explicitly permits reuse: the repository records FSL-1.1-ALv2 and competing-use ",
+        "Blockers | The exact R-21 local record is absent. No Bops code, asset, adapter, provider credential, cloud runtime, or Bops-specific route is present. The Bops license/trademark boundary requires legal review before code, assets, branding, or copy reuse (`docs/ai/research/AI_CORE_BOPS_PARITY_2026-10",
+        "R-21` is **partial** at **static** verification. The exact indexed local record is missing, and no Bops runtime, adapter, code, asset, branding, provider, or route is present. However, the repository contains a substantial first-party mascot/interface analogue with measured state, accessible text, p"
+      ],
+      "report_bytes": 18848
+    },
+    {
+      "id": "R-22",
+      "title": "D-ID Agents — research notes",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-22.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/07-d-id.md"
+      ],
+      "blocker_evidence": [
+        "Local record | **Missing:** the supplied reference index identifies `docs/ai/research/2026-10-17/items/07-d-id.md` as the exact local record (`/home/ubuntu/upload/Pasted_content_07.txt:751-754`), but that file and its indexed directory are absent in this checkout. The repository's later Presence rep",
+        "Missing work | Restore or supply the exact indexed R-22 record, including its reviewed upstream revision, license/rights notes, intended capability boundary, and acceptance criteria. If D-ID is product-required, decide and document whether the target is D-ID Agents SDK integration or only a first-pa",
+        "Blockers | The exact R-22 local research record is absent (`/home/ubuntu/upload/Pasted_content_07.txt:751-754`; no `docs/ai/research/2026-10-17/items/07-d-id.md` exists). No D-ID code, SDK dependency, provider config, D-ID route, session adapter, avatar-stream transport, or D-ID-specific test was fo",
+        "The later phase report has a D-ID note labelled R-07 rather than R-22. It states that its referenced local record is absent, no D-ID code was used, the upstream source is the agents SDK, and validation remains required (`docs/ai/AI_CORE_PRESENCE_PHASE1_REPORT_2026-10-25.md:77-83`). This corroborates"
+      ],
+      "report_bytes": 13954
+    },
+    {
+      "id": "R-23",
+      "title": "Synthesia — research note",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-23.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/08-synthesia.md"
+      ],
+      "blocker_evidence": [
+        "Missing work | Restore or supply the exact indexed local record, including reviewed upstream revision, license/rights/attribution notes, intended capability boundary, and acceptance criteria. If Synthesia is product-required, decide whether the target is a hosted interactive-avatar integration or on",
+        "Blockers | The exact R-23 local record is absent (`/home/ubuntu/upload/Pasted_content_07.txt:758-761`). No Synthesia code, SDK/API dependency, provider configuration, route, session adapter, media transport, or R-23-specific test was found. The upstream URL is unpinned and the index supplies no lice",
+        "The completion plan requires one row per reference with local evidence, upstream sources, capability, implementation, routes, tests, runtime requirements, status, verification level, missing work, and blockers (`/home/ubuntu/upload/Pasted_content_08.txt:29-57`). Because the exact local record is abs",
+        "A repository-wide case-insensitive search outside the audit reports found no `synthesia`, `synthesia-ai`, or `interactive-avatar-quickstarts` identifier except the generic documentation comment in `tutorials/generator.py:225`. That comment says the provider may be “e.g. HeyGen/Synthesia,” but the im",
+        "The completion plan says configuration, visual assets, and reference entries are non-operational until runtime proof exists, and requires explicit blocked/missing evidence rather than a “READY” claim (`/home/ubuntu/upload/Pasted_content_08.txt:19-27,93-117`). R-23 has no local record and no Synthesi"
+      ],
+      "report_bytes": 12816
+    },
+    {
+      "id": "R-24",
+      "title": "09 — HeyGen Interactive Avatar / LiveAvatar",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-24.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/09-heygen.md"
+      ],
+      "blocker_evidence": [
+        "Local record | **Missing in this checkout:** the supplied reference index identifies `docs/ai/research/2026-10-17/items/09-heygen.md` as the exact local record (`/home/ubuntu/upload/Pasted_content_07.txt:764-767`), but that path does not exist. A repository filename/content search found no matching ",
+        "Missing work | Restore or supply the exact indexed local record, including intended capability boundary, reviewed upstream revision, license/rights/attribution notes, and acceptance criteria. If R-24 is product-required, decide whether the target is hosted HeyGen LiveAvatar or only the existing loca",
+        "Blockers | The exact local R-24 record is absent (`/home/ubuntu/upload/Pasted_content_07.txt:764-767`). No HeyGen/LiveAvatar code, SDK dependency, provider configuration, session adapter, media transport, route, webhook, or R-24-specific test was found. The upstream URLs are unpinned and the index d",
+        "The completion plan requires one row per reference with local evidence, upstream sources, capability, implementation, routes, tests, runtime requirements, status, verification level, missing work, and blockers (`/home/ubuntu/upload/Pasted_content_08.txt:29-57`). The missing local record means the re"
+      ],
+      "report_bytes": 13243
+    },
+    {
+      "id": "R-25",
+      "title": "Tavus CVI — HOPEFX AI Hub reference",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-25.md",
+      "status": "reference-only",
+      "verification_level": "unverified",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/10-tavus.md"
+      ],
+      "blocker_evidence": [
+        "Missing work | Restore or add the supplied-index local record at `docs/ai/research/2026-10-17/items/10-tavus.md` with provenance and rights/licensing notes; decide whether Tavus is a required product capability or informative reference; if required, select and pin an approved Tavus integration, add ",
+        "Blockers | The exact local R-25 record named by the supplied index is absent. No Tavus/CVI code, dependency, configuration variable, route, provider credential evidence, session exchange, realtime transport, callback handler, or Tavus-specific test exists in the repository search. A live Tavus verif"
+      ],
+      "report_bytes": 9210
+    },
+    {
+      "id": "R-26",
+      "title": "NVIDIA ACE — reference assessment",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-26.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/11-nvidia-ace.md"
+      ],
+      "blocker_evidence": [
+        "blockers` | Exact R-26 local record is missing (`docs/ai/research/2026-10-17/items/11-nvidia-ace.md`); no NVIDIA ACE, Audio2Face-3D, or game-agent SDK dependency/import/configuration/route was found; no evidence of NVIDIA GPU/container/model assets or provider credentials; no live or integration can",
+        "evidence_summary` | The supplied index identifies R-26 as “NVIDIA ACE — reference assessment” and names two upstream NVIDIA repositories, but the exact local research record is absent. The repository does contain a meaningful local presence/voice substitute: local Three.js/react-three-fiber renderin"
+      ],
+      "report_bytes": 13017
+    },
+    {
+      "id": "R-27",
+      "title": "Unreal Engine MetaHuman — HOPEFX AI Hub reference note",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-27.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/12-metahuman.md"
+      ],
+      "blocker_evidence": [
+        "blockers` | Exact R-27 local record is missing (`docs/ai/research/2026-10-17/items/12-metahuman.md`). No MetaHuman, Unreal Engine, OpenRigLogic dependency/import/configuration/project, asset bundle, or route was found. No evidence of the required Unreal/GPU runtime, MetaHuman assets, credentials, or",
+        "evidence_summary` | The supplied index identifies R-27 as “Unreal Engine MetaHuman — HOPEFX AI Hub reference note,” names the missing local record, and lists OpenRigLogic plus its license URL (`/home/ubuntu/upload/Pasted_content_07.txt:784-787`). Repository inspection found no local record and no Me",
+        "Local record: `docs/ai/research/2026-10-17/items/12-metahuman.md` (`/home/ubuntu/upload/Pasted_content_07.txt:786`). Direct filesystem inspection found that path missing, and the research-items directory itself is absent in this checkout.",
+        "partial` is warranted because the repository contains executable, authorized, tested local presentation and voice-adjacent behavior that overlaps the reference’s broad embodiment/presence theme. `implemented` is not warranted because the named MetaHuman/Unreal/OpenRigLogic capability, exact local re"
+      ],
+      "report_bytes": 14299
+    },
+    {
+      "id": "R-28",
+      "title": "13 — Inworld AI",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-28.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/13-inworld.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The supplied reference index names `docs/ai/research/2026-10-17/items/13-inworld.md` (`/home/ubuntu/upload/Pasted_content_07.txt:791-794`). That exact path is missing from this checkout; the `docs/ai/research/2026-10-17/items/` directory and an Inworld-named local file were not found",
+        "blockers` | The exact local R-28 record is missing (`docs/ai/research/2026-10-17/items/13-inworld.md`, named at `/home/ubuntu/upload/Pasted_content_07.txt:791-794`). Repository search found no Inworld/`voice-agent-node` path or textual implementation. No Inworld dependency, configuration key, adapte",
+        "evidence_summary` | The supplied index identifies R-28 as `13 — Inworld AI`, names the missing local record, and lists the Inworld voice-agent repository plus its license URL (`/home/ubuntu/upload/Pasted_content_07.txt:791-794`). Static repository inspection found a meaningful HOPEFX-owned voice sub",
+        "Local record: `docs/ai/research/2026-10-17/items/13-inworld.md` (`/home/ubuntu/upload/Pasted_content_07.txt:793`). Direct filesystem inspection found that path missing; the named research-items directory was also absent.",
+        "partial` is warranted because HOPEFX contains executable, authorized, and focused-tested voice interaction adjacent to the reference's conversational voice theme. `implemented` is not warranted because the named Inworld integration, exact local research record, SDK/client, configuration, realtime ro"
+      ],
+      "report_bytes": 13066
+    },
+    {
+      "id": "R-29",
+      "title": "Convai — AI character interaction platform",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-29.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/14-convai.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The supplied reference index names `docs/ai/research/2026-10-17/items/14-convai.md` (`/home/ubuntu/upload/Pasted_content_07.txt:798-801`). That exact path is missing from this checkout; the `docs/ai/research/2026-10-17/items/` directory is absent and no tracked Convai-named record wa",
+        "blockers` | The exact local R-29 record is missing (`docs/ai/research/2026-10-17/items/14-convai.md`, named at `/home/ubuntu/upload/Pasted_content_07.txt:798-801`). Repository search found no `convai`, `Conv-AI`, `Convai-Web-SDK`, or `Convai-UnrealEngine-SDK` implementation text or tracked file. No ",
+        "evidence_summary` | The supplied index identifies R-29 as `Convai — AI character interaction platform`, names the missing local record, and lists the Convai Unreal and Web SDK repositories (`/home/ubuntu/upload/Pasted_content_07.txt:798-801`). Static inspection found meaningful HOPEFX-owned adjacent",
+        "Local record: `docs/ai/research/2026-10-17/items/14-convai.md` (`/home/ubuntu/upload/Pasted_content_07.txt:800`). Direct filesystem inspection found that path missing; the named research-items directory was also absent.",
+        "partial` is warranted because HOPEFX contains executable, authorized, focused-tested local voice and presence interaction adjacent to the reference's AI-character theme. `implemented` is not warranted because the named Convai record, SDK/client, configuration, provider session route, observable prov"
+      ],
+      "report_bytes": 14792
+    },
+    {
+      "id": "R-30",
+      "title": "LiveKit Agents — research note",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-30.md",
+      "status": "roadmap",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/15-livekit-agents.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The supplied index names `docs/ai/research/2026-10-17/items/15-livekit-agents.md` (`/home/ubuntu/upload/Pasted_content_07.txt:807`). That exact path is missing from this checkout; the named `docs/ai/research/2026-10-17/items/` directory is absent. A separate repository document, `doc",
+        "blockers` | The exact local R-30 record `docs/ai/research/2026-10-17/items/15-livekit-agents.md` is missing (`/home/ubuntu/upload/Pasted_content_07.txt:805-808`). Repository-wide search found no LiveKit name outside the research documents and no SDK import, dependency, `LIVEKIT_*` configuration, roo",
+        "evidence_summary` | The supplied index identifies R-30 as `LiveKit Agents — research note`, names the missing local record, and lists the LiveKit Agents repository, license, and basic voice-agent example (`/home/ubuntu/upload/Pasted_content_07.txt:805-808`). The repository’s own pinned research reco",
+        "The supplied completion plan requires the chain `reference → capability → route/adapter → authorization → live provider → observable evidence → canary test → UI truth state`, says that a capability is not complete until the chain is verified or the reason it cannot be verified is recorded, and requi",
+        "Local record: `docs/ai/research/2026-10-17/items/15-livekit-agents.md` (`/home/ubuntu/upload/Pasted_content_07.txt:807`). Direct filesystem inspection found this path missing, and the named research-items directory is absent.",
+        "roadmap` is warranted because repository documentation intentionally defers LiveKit to a later full-duplex voice project and the indexed research record is absent. `implemented` or `partial` would overstate the evidence: adjacent voice and WebSocket code does not constitute a LiveKit adapter or comp"
+      ],
+      "report_bytes": 13112
+    },
+    {
+      "id": "R-31",
+      "title": "OpenVoice — research note",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-31.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/16-openvoice.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The supplied index names `docs/ai/research/2026-10-17/items/16-openvoice.md` (`/home/ubuntu/upload/Pasted_content_07.txt:815`). That exact path is missing from this checkout; the `docs/ai/research/2026-10-17/items/` directory is absent. No substitute local OpenVoice record was found.",
+        "blockers` | The exact local R-31 record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:813-816`; filesystem check confirmed `docs/ai/research/2026-10-17/items/16-openvoice.md` is absent). Repository-wide search found no OpenVoice name, import, dependency, checkpoint, adapter, route, environm",
+        "Local record: `docs/ai/research/2026-10-17/items/16-openvoice.md` (`/home/ubuntu/upload/Pasted_content_07.txt:815`). Direct filesystem inspection found this path missing, and the named research-items directory is absent.",
+        "reference-only` is warranted because R-31 is present in the supplied external reference index but the exact local research record and all OpenVoice runtime evidence are absent. `partial` or `implemented` would conflate generic browser/cloud TTS/STT with OpenVoice voice cloning/conversion. `roadmap` "
+      ],
+      "report_bytes": 12527
+    },
+    {
+      "id": "R-32",
+      "title": "Wav2Lip — reference assessment",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-32.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/17-wav2lip.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The supplied index names `docs/ai/research/2026-10-17/items/17-wav2lip.md` (`/home/ubuntu/upload/Pasted_content_07.txt:825`). That exact path is missing from this checkout; the named research-items directory is absent. No substitute local Wav2Lip record was found.",
+        "blockers` | The exact R-32 local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:823-826`; filesystem inspection confirmed `docs/ai/research/2026-10-17/items/17-wav2lip.md` is absent). Repository-wide search found no Wav2Lip/Rudrabha identifier, model checkpoint, adapter, route, depend",
+        "Local record: `docs/ai/research/2026-10-17/items/17-wav2lip.md` (`/home/ubuntu/upload/Pasted_content_07.txt:825`). Direct filesystem inspection found this path missing, and the named research-items directory is absent.",
+        "reference-only` is warranted because R-32 appears in the supplied external reference index but its exact local research record and all Wav2Lip runtime evidence are absent. `partial` would incorrectly imply that the adjacent `presence.lip_sync` UI function is a partial Wav2Lip adapter; it is not. `im"
+      ],
+      "report_bytes": 12579
+    },
+    {
+      "id": "R-33",
+      "title": "MuseTalk — HOPEFX AI Hub reference notes",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-33.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/18-musetalk.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The supplied index names `docs/ai/research/2026-10-17/items/18-musetalk.md` (`/home/ubuntu/upload/Pasted_content_07.txt:831`). That exact path is missing from this checkout; filesystem inspection confirmed the file and its indexed research-items directory are absent. No substitute lo",
+        "blockers` | The exact R-33 local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:829-832`; filesystem inspection confirmed `docs/ai/research/2026-10-17/items/18-musetalk.md` is absent). Repository-wide search found no MuseTalk/TMElyralab identifier, model checkpoint, adapter, route, de",
+        "reference-only` is warranted because R-33 appears in the supplied external reference index while its exact local research record and all MuseTalk runtime evidence are absent. `partial` would incorrectly imply that the adjacent `presence.lip_sync` function is a partial MuseTalk adapter; it is not. `i"
+      ],
+      "report_bytes": 13455
+    },
+    {
+      "id": "R-34",
+      "title": "SadTalker — HOPEFX AI Hub reference notes",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-34.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/19-sadtalker.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The index names `docs/ai/research/2026-10-17/items/19-sadtalker.md` (`Pasted_content_07.txt:840`). That exact path is absent from this checkout; filesystem inspection found no `docs/ai/research/2026-10-17/items/` directory and no substitute SadTalker record.",
+        "blockers` | The exact indexed local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:838-841`; filesystem check found no `docs/ai/research/2026-10-17/items/19-sadtalker.md`). Repository-wide search found no SadTalker/OpenTalker identifier, model/checkpoint artifact, adapter, route, depe"
+      ],
+      "report_bytes": 9228
+    },
+    {
+      "id": "R-35",
+      "title": "Rhubarb Lip Sync",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-35.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/20-rhubarb.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The index names `docs/ai/research/2026-10-17/items/20-rhubarb.md` (`Pasted_content_07.txt:846`). That exact file is absent from this checkout; `find docs -type f` found no matching path, and the repository has no Rhubarb-specific substitute record.",
+        "blockers` | The exact indexed local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:844-847`; no `docs/ai/research/2026-10-17/items/20-rhubarb.md` exists). Repository-wide search found no Rhubarb identifier, adapter, executable, dependency, configuration, route, output schema, or canar"
+      ],
+      "report_bytes": 9596
+    },
+    {
+      "id": "R-36",
+      "title": "Web Speech API — research note",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-36.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/21-web-speech.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The index names `docs/ai/research/2026-10-17/items/21-web-speech.md` (`Pasted_content_07.txt:854`). That exact file is absent from this checkout: `find docs/ai/research/2026-10-17` returned no directory/files, and no replacement local record with that exact path was found.",
+        "runtime_requirements` | Native browser recognition/synthesis requires a browser/OS implementing the Web Speech API and user permission where microphone capture is involved; availability is feature-detected and can be absent (`frontend/src/hooks/useVoice.ts:58-69,171-181`). Cloud fallback requires au",
+        "blockers` | The exact indexed R-36 local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:852-855`; filesystem search found no `docs/ai/research/2026-10-17` record). No upstream URL or standards citation is recoverable from the supplied inputs. Existing tests use jsdom/fakes and mocked ",
+        "The repository does implement browser-native speech behavior, but that is narrower than a verified universal Web Speech runtime. `useVoice` feature-detects browser support and safely reports unavailable when recognition/synthesis is absent (`frontend/src/hooks/useVoice.ts:58-69,171-181`). Its cloud "
+      ],
+      "report_bytes": 10579
+    },
+    {
+      "id": "R-37",
+      "title": "OpenAI Realtime API",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-37.md",
+      "status": "reference-only",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/22-openai-realtime.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The index names `docs/ai/research/2026-10-17/items/22-openai-realtime.md` (`Pasted_content_07.txt:859`). That exact file is absent from this checkout; `find docs -path '*22-openai-realtime.md' -o -path '*openai*realtime*'` returned no match. The repository has general voice research,",
+        "blockers` | The exact indexed R-37 local record is missing (`Pasted_content_07.txt:857-860`; filesystem search found no `docs/ai/research/2026-10-17/items/22-openai-realtime.md`). No R-37-specific implementation or route was found. Current voice documentation explicitly excludes streaming/full-duple"
+      ],
+      "report_bytes": 10164
+    },
+    {
+      "id": "R-38",
+      "title": "23 — ElevenLabs real-time speech",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-38.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/23-elevenlabs.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The catalog names `docs/ai/research/2026-10-17/items/23-elevenlabs.md` (`Pasted_content_07.txt:865`). That exact path is absent from this checkout; a direct filesystem check reported `absent`, and no matching indexed research record was found. This is missing reference evidence, not ",
+        "blockers` | The exact local R-38 record is absent (`Pasted_content_07.txt:863-866`; filesystem check). No catalogued realtime ElevenLabs route, session, transport, or event-stream implementation was found. Existing code is explicitly bounded request/response TTS and short-clip STT (`api/voice.py:112",
+        "Direct check for `docs/ai/research/2026-10-17/items/23-elevenlabs.md`: **absent**."
+      ],
+      "report_bytes": 10538
+    },
+    {
+      "id": "R-39",
+      "title": "Whisper — research note",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-39.md",
+      "status": "partial",
+      "verification_level": "static",
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/24-whisper.md"
+      ],
+      "blocker_evidence": [
+        "local_record` | The catalog names `docs/ai/research/2026-10-17/items/24-whisper.md` (`/home/ubuntu/upload/Pasted_content_07.txt:870`). That exact path is absent from this checkout; the named research-items directory/file was not found. Missing local-record evidence is not evidence that the reference",
+        "blockers` | The exact indexed local record is absent (`/home/ubuntu/upload/Pasted_content_07.txt:870`; filesystem check). Repository search excluding virtual-environment contents and prior audit files found no `openai/whisper` checkout, `faster-whisper`, `whisperx`, local checkpoint, Whisper CLI, mo"
+      ],
+      "report_bytes": 11557
+    },
+    {
+      "id": "R-40",
+      "title": "Piper TTS — HOPEFX AI Hub research",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-40.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/25-piper.md"
+      ],
+      "blocker_evidence": [
+        "The supplied catalog identifies R-40 as **“Piper TTS — HOPEFX AI Hub research”** and names the expected local research record `docs/ai/research/2026-10-17/items/25-piper.md` (`/home/ubuntu/upload/Pasted_content_07.txt:875-878`). The named local record is absent from this checkout. The catalog lists "
+      ],
+      "report_bytes": 8144
+    },
+    {
+      "id": "R-41",
+      "title": "Coqui TTS",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-41.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/26-coqui-tts.md"
+      ],
+      "blocker_evidence": [
+        "The indexed local record is absent from the checkout. A direct check for `docs/ai/research/2026-10-17/items/26-coqui-tts.md` returned `absent`; no Coqui-named research file was found under `docs`. Therefore the report cannot recover the reference’s source-specific license interpretation, pinned mode"
+      ],
+      "report_bytes": 11555
+    },
+    {
+      "id": "R-42",
+      "title": "27 — MediaDevices.getUserMedia",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-42.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/27-mediadevices.md"
+      ],
+      "blocker_evidence": [
+        "The supplied catalog identifies R-42 as `MediaDevices.getUserMedia` and points to the local research record `docs/ai/research/2026-10-17/items/27-mediadevices.md`. That exact record is absent from this checkout. The catalog records no GitHub source URL for this item and directs the audit to use the ",
+        "partial` is the strongest supported disposition. R-42 is materially implemented as a native browser capability in source and has passing focused component/unit evidence, but it is not fully verified: the exact catalog record is absent and no real browser/device or live provider canary was executed. "
+      ],
+      "report_bytes": 10286
+    },
+    {
+      "id": "R-43",
+      "title": "28 — Web Audio API",
+      "audit_state": "audited",
+      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-43.md",
+      "status": null,
+      "verification_level": null,
+      "local_records_mentioned": [
+        "docs/ai/research/2026-10-17/items/28-webaudio.md"
+      ],
+      "blocker_evidence": [],
+      "report_bytes": 9125
+    },
+    {
+      "id": "R-44",
+      "title": "29 — AudioWorklet",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-45",
+      "title": "HTMLMediaElement playback events",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-46",
+      "title": "Three.js — HOPEFX AI Hub reference",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-47",
+      "title": "React Three Fiber — reference evaluation",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-48",
+      "title": "Babylon.js — research note",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-49",
+      "title": "WebGPU — HOPEFX AI Hub research",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-50",
+      "title": "Theatre.js — HOPEFX AI Hub reference notes",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-51",
+      "title": "WebXR Device API",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-52",
+      "title": "Mozilla Hubs — source archive / HOPEFX AI Hub relevance",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-53",
+      "title": "38 — React Flow",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-54",
+      "title": "LangGraph — HOPEFX AI Hub reference",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-55",
+      "title": "Microsoft AutoGen — HOPEFX AI Hub research",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-56",
+      "title": "41 — CrewAI",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-57",
+      "title": "OpenHands — HOPEFX AI Hub reference assessment",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-58",
+      "title": "Browser Use — browser-use/browser-use",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-59",
+      "title": "BrowserGym",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-60",
+      "title": "SWE-agent — HOPEFX AI Hub reference review",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-61",
+      "title": "46 — Model Context Protocol (MCP) specification",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-62",
+      "title": "47 — Composio",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-63",
+      "title": "AgentOps — HOPEFX AI Hub reference",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-64",
+      "title": "OpenTelemetry GenAI semantic conventions — item 49",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-65",
+      "title": "D3.js — HOPEFX AI Hub reference notes",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-66",
+      "title": "Observable Plot — HOPEFX AI Hub reference",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-67",
+      "title": "Apache ECharts — HOPEFX AI Hub reference notes",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-68",
+      "title": "53 — Plotly.js",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-69",
+      "title": "54 — Vega-Lite",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-70",
+      "title": "Cytoscape.js — HOPEFX AI Hub assessment",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-71",
+      "title": "Mermaid — HOPEFX AI Hub reference (56)",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-72",
+      "title": "ComfyUI — HOPEFX AI Hub reference notes",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-73",
+      "title": "InvokeAI — HOPEFX AI Hub reference",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-74",
+      "title": "Blender — HOPEFX AI Hub research",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-75",
+      "title": "Manim Community (ManimCE)",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-76",
+      "title": "61 — Remotion",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-77",
+      "title": "FFmpeg — media processing toolkit",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-78",
+      "title": "WaveSurfer.js — reference 63",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-79",
+      "title": "Audacity — reference evaluation",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-80",
+      "title": "Excalidraw — HOPEFX AI Hub reference",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-81",
+      "title": "WCAG 2.2 — HOPEFX AI Hub research item",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-82",
+      "title": "67 — WAI-ARIA Authoring Practices Guide (APG)",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-83",
+      "title": "prefers-reduced-motion — HOPEFX AI Hub research",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-84",
+      "title": "Khronos WebGL best practices",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-85",
+      "title": "70 — Web Vitals",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-86",
+      "title": "71 — WebKit Safari Web API support status",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-87",
+      "title": "Apple VoiceOver on iPad",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-88",
+      "title": "Apple Human Interface Guidelines (HIG)",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-89",
+      "title": "74 — Rive WASM runtime",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-90",
+      "title": "75 — Lottie web player (lottie-web)",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    },
+    {
+      "id": "R-91",
+      "title": "Voice playback ownership — 2026-10-17",
+      "audit_state": "not-audited",
+      "report": null,
+      "status": null,
+      "verification_level": "unverified",
+      "local_records_mentioned": [],
+      "blocker_evidence": [
+        "No per-reference audit report exists in the checkout."
+      ],
+      "report_bytes": 0
+    }
+  ]
+}

@@ -9,6 +9,42 @@ export interface PresenceSourceData {
   riskHttpStatus: number | null;
 }
 
+type EvidenceStatus = 'healthy' | 'degraded' | 'critical' | 'unavailable' | 'unknown' | 'exhausted' | 'available';
+interface PresenceEvidenceBlock<T> {
+  status: EvidenceStatus; value: T; source: string; observed_at: number; age_s: number; ttl_s: number; freshness: string; reason_codes: string[];
+}
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }
+function isEvidenceBlock<T>(value: unknown): value is PresenceEvidenceBlock<T> {
+  return isRecord(value) && typeof value.status === 'string' && typeof value.source === 'string'
+    && typeof value.observed_at === 'number' && typeof value.age_s === 'number' && typeof value.ttl_s === 'number'
+    && typeof value.freshness === 'string' && Array.isArray(value.reason_codes);
+}
+/** Read the joined server-owned snapshot; malformed evidence is not trusted. */
+export async function loadAiCorePresenceEvidence(fetcher: typeof fetch = fetch): Promise<PresenceSourceData | null> {
+  try {
+    const response = await fetcher('/api/ai-core/presence', { credentials: 'include' });
+    if (!response.ok) return null;
+    const body: unknown = await response.json();
+    if (!isRecord(body) || body.version !== 1 || !isEvidenceBlock(body.model_route)
+      || !isEvidenceBlock(body.risk) || !isEvidenceBlock(body.market)) return null;
+    const route = body.model_route.value; const risk = body.risk.value; const market = body.market.value;
+    if (!isRecord(route) || !Array.isArray(route.providers_reachable)
+      || !route.providers_reachable.every((provider) => typeof provider === 'string')
+      || !isRecord(risk) || (risk.headroom !== null && (typeof risk.headroom !== 'number' || !Number.isFinite(risk.headroom) || risk.headroom < 0 || risk.headroom > 1))
+      || !isRecord(market) || typeof market.freshness !== 'string') return null;
+    const marketFresh = body.market.status === 'healthy' && market.freshness === 'healthy';
+    return {
+      feedStale: !marketFresh,
+      providersReachable: route.providers_reachable.length,
+      feedReason: body.market.reason_codes.length ? `Market evidence: ${body.market.reason_codes.join(', ')}.` : '',
+      riskHeadroom: risk.headroom,
+      riskReason: body.risk.reason_codes.length ? `Risk evidence: ${body.risk.reason_codes.join(', ')}.` : (risk.headroom === null ? 'Risk headroom is unmeasured.' : ''),
+      feedHttpStatus: response.status,
+      riskHttpStatus: response.status,
+    };
+  } catch { return null; }
+}
+
 const unavailable = (reason: string): PresenceSourceData => ({
   feedStale: true,
   providersReachable: null,

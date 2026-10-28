@@ -42,7 +42,7 @@ import { readLanes, subscribeLanes } from './floatingLanes';
 import type { Rect } from './spatial';
 import { useStore } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
-import { loadPresenceSources, type PresenceSourceData } from './presenceSources';
+import { loadAiCorePresenceEvidence, loadPresenceSources, type PresenceSourceData } from './presenceSources';
 import { usePresenceRiskHeadroom } from './usePresenceRisk';
 
 const SURFACE_URL = '/api/ai-core/capabilities/app';
@@ -114,7 +114,11 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   useEffect(() => {
     if (!hubOpen) return;
     let live = true;
-    void loadPresenceSources().then((value) => { if (live) setSources(value); });
+    void Promise.all([loadPresenceSources(), loadAiCorePresenceEvidence()]).then(([fallback, serverEvidence]) => {
+      // Prefer the joined server snapshot when valid; retain compatibility with
+      // older deployments or a temporarily unavailable snapshot.
+      if (live) setSources(serverEvidence ?? fallback);
+    });
     return () => { live = false; };
   }, [hubOpen]);
 

@@ -207,6 +207,35 @@ def test_presence_returns_measured_risk_and_market_evidence() -> None:
         assert block["source"]
 
 
+def test_presence_marks_provider_route_unavailable_when_no_provider_is_reachable(monkeypatch) -> None:
+    from ai.gateway import providers
+
+    monkeypatch.setattr(providers, "reachability", lambda: {"anthropic": False, "openai": False})
+
+    body = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()
+
+    assert body["model_route"]["status"] == "unavailable"
+    assert body["model_route"]["value"]["providers_reachable"] == []
+    assert body["model_route"]["reason_codes"] == ["no_provider_reachable"]
+    assert body["provider_state"]["status"] == "unavailable"
+    assert body["provider_state"]["reason_codes"] == ["all_providers_unreachable"]
+
+
+def test_presence_keeps_risk_headroom_unknown_when_risk_sources_fail(monkeypatch) -> None:
+    from api import prop_firm
+
+    async def unavailable(_user):
+        raise LookupError("risk source unavailable")
+
+    monkeypatch.setattr(prop_firm, "prop_firm_status", unavailable)
+
+    body = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()
+
+    assert body["risk"]["status"] == "unknown"
+    assert body["risk"]["value"]["headroom"] is None
+    assert body["risk"]["reason_codes"] == ["risk_snapshot_unavailable"]
+
+
 # ── the panels report live state, not a fixture ───────────────────────────────
 
 

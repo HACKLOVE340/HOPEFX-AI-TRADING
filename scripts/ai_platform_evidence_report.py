@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Generate an evidence-only matrix for the HOPEFX AI reference catalogue.
+
+This tool never calls providers, installs dependencies, places trades, or upgrades
+an implementation claim. It reports what is present in the checkout and what has
+not yet been audited.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+ALLOWED_STATUS = {
+    "implemented",
+    "partial",
+    "reference-only",
+    "roadmap",
+    "blocked",
+    "not-applicable",
+}
+ALLOWED_VERIFICATION = {"static", "unit", "component", "integration", "live-canary", "unverified"}
+
+
+def parse_catalogue(path: Path) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    pattern = re.compile(r"^R-(\d+)\s+—\s+(.+?)\s*$")
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        match = pattern.match(line)
+        if match:
+            rows.append({"id": f"R-{int(match.group(1)):02d}", "title": match.group(2)})
+    return rows
+
+
+def first_match(text: str, patterns: list[str]) -> str | None:
+    for pattern in patterns:
+        match = re.search(pattern, text, flags=re.IGNORECASE | re.MULTILINE)
+        if match:
+            return match.group(1).strip(" `*_|").lower()
+    return None
+
+
+def extract_report_fields(report: Path) -> dict[str, object]:
+    text = report.read_text(encoding="utf-8", errors="replace")
+    status = first_match(
+        text,
+        [
+            r"\*\*status\*\*\s*[:|]\s*`?([a-z-]+)",
+            r"\|\s*`?status`?\s*\|\s*`?([a-z-]+)",
+            r"\*\*disposition\*\*\s*[:|]\s*`?([a-z-]+)",
+            r"\*\*classification\*\*\s*[:|]\s*`?([a-z-]+)",
+        ],
+    )
+    verification = first_match(
+        text,
+        [
+            r"\*\*verification level\*\*\s*[:|]\s*`?([a-z-]+)",
+            r"\|\s*`?verification_level`?\s*\|\s*`?([a-z-]+)",
+            r"\|\s*verification level\s*\|\s*`?([a-z-]+)",
+        ],
+    )
+    if status not in ALLOWED_STATUS:
+        status = None
+    if verification not in ALLOWED_VERIFICATION:
+        verification = None
+    local_records = sorted(set(re.findall(r"docs/ai/research/2026-10-17/[A-Za-z0-9_./-]+\.md", text)))
+    blockers: list[str] = []
+    for line in text.splitlines():
+        if re.search(r"blocker|missing work|missing evidence|not found|does not exist|absent", line, re.I):
+            clean = re.sub(r"^\s*[-*#|:` ]+", "", line).strip()
+            clean = clean.strip("|").strip()
+            if clean and clean not in blockers:
+                blockers.append(clean[:300])
+        if len(blockers) >= 8:
+            break
+    return {
+        "report": str(report),
+        "status": status,
+        "verification_level": verification,
+        "local_records_mentioned": local_records,
+        "blocker_evidence": blockers,
+        "report_bytes": report.stat().st_size,
+    }
+
+
+def build_rows(repo: Path, catalogue: Path, reports_dir: Path) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for item in parse_catalogue(catalogue):
+        number = int(item["id"].split("-")[1])
+        report = reports_dir / f"reference-{number:02d}.md"
+        if report.exists():
+            fields = extract_report_fields(report)
+            audit_state = "audited"
+        else:
+            fields = {
+                "report": None,
+                "status": None,
+                "verification_level": "unverified",
+                "local_records_mentioned": [],
+                "blocker_evidence": ["No per-reference audit report exists in the checkout."],
+                "report_bytes": 0,
+            }
+            audit_state = "not-audited"
+        rows.append({**item, "audit_state": audit_state, **fields})
+    return rows
+
+
+def markdown(rows: list[dict[str, object]], repo: Path, catalogue: Path) -> str:
+    audited = [r for r in rows if r["audit_state"] == "audited"]
+    not_audited = [r for r in rows if r["audit_state"] != "audited"]
+    counts: dict[str, int] = {}
+    for row in audited:
+        key = str(row.get("status") or "status-not-parsed")
+        counts[key] = counts.get(key, 0) + 1
+    lines = [
+        "# HOPEFX AI Reference Evidence Matrix",
+        "",
+        f"Generated: `{datetime.now(timezone.utc).isoformat()}`",
+        f"Repository: `{repo}`",
+        f"Catalogue: `{catalogue}`",
+        "",
+        "This is a deterministic evidence inventory. `audited` means a per-reference report exists; it does not mean the capability is complete. Missing status fields require manual normalization from the report. `not-audited` means no claim is made about implementation.",
+        "",
+        f"Summary: **{len(rows)} total**, **{len(audited)} report files present**, **{len(not_audited)} report files missing**.",
+        "",
+        "## Parsed audited status counts",
+        "",
+    ]
+    if counts:
+        lines.extend([f"- `{key}`: {value}" for key, value in sorted(counts.items())])
+    else:
+        lines.append("- None parsed")
+    lines.extend(["", "## Matrix", "", "| ID | Reference | Audit state | Status | Verification | Report | Local records mentioned |", "|---|---|---|---|---|---|---|"])
+    for row in rows:
+        records = ", ".join(str(x) for x in row["local_records_mentioned"]) or "—"
+        report = f"`{row['report']}`" if row["report"] else "—"
+        lines.append(f"| {row['id']} | {row['title']} | {row['audit_state']} | {row.get('status') or '—'} | {row.get('verification_level') or 'unverified'} | {report} | {records} |")
+    lines.extend(["", "## Evidence rules", "", "- Do not upgrade a row from static evidence to runtime readiness without executable tests or canary evidence.", "- Do not treat a native analogue as proof of named upstream integration.", "- Do not treat configuration, a route, a visual asset, or a mock as provider/runtime proof.", "- Keep missing local research records and missing reports as explicit blockers.", ""])
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--catalogue", type=Path, default=Path("/home/ubuntu/upload/Pasted_content_07.txt"))
+    parser.add_argument("--reports-dir", type=Path, default=None)
+    parser.add_argument("--json-out", type=Path, default=None)
+    parser.add_argument("--markdown-out", type=Path, default=None)
+    args = parser.parse_args()
+    repo = args.repo.resolve()
+    reports_dir = (args.reports_dir or repo / "audit").resolve()
+    json_out = (args.json_out or repo / "audit" / "reference_evidence_matrix.json").resolve()
+    markdown_out = (args.markdown_out or repo / "audit" / "REFERENCE_EVIDENCE_MATRIX.md").resolve()
+    rows = build_rows(repo, args.catalogue.resolve(), reports_dir)
+    payload = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "repository": str(repo),
+        "branch": "arena/eeb9ce1b-hopefx-ai-trading",
+        "commit": "08d8eb0aa592334bc9e9e7b7ba83615cdf841838",
+        "total_references": len(rows),
+        "audited_reports": sum(r["audit_state"] == "audited" for r in rows),
+        "not_audited_reports": sum(r["audit_state"] != "audited" for r in rows),
+        "json_out": str(json_out),
+        "markdown_out": str(markdown_out),
+        "rows": rows,
+    }
+    json_out.parent.mkdir(parents=True, exist_ok=True)
+    markdown_out.parent.mkdir(parents=True, exist_ok=True)
+    json_out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    markdown_out.write_text(markdown(rows, repo, args.catalogue.resolve()), encoding="utf-8")
+    print(json.dumps({k: payload[k] for k in ("total_references", "audited_reports", "not_audited_reports", "json_out", "markdown_out")}, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

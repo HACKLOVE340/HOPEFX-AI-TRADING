@@ -20,6 +20,10 @@
  *    workspace tabs and a refetch button, both of which do exactly what they
  *    say. Capabilities this role does not hold are rendered as text — a button
  *    the server would refuse is worse than no button.
+ *
+ * The AI Hub is the primary interface and coordinator; AI Core remains the
+ * backend capability/model/evidence service, and the owner remains the ultimate
+ * authority over approvals and execution.
  */
 
 import React, { useState } from 'react';
