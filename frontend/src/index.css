@@ -251,11 +251,34 @@
     --sp-6:  20px;
     --sp-7:  28px;
     --sp-8:  40px;
-    /* Exact-value spacing steps for literals the ultra tier has no token for.
-       Same px in every tier, so adopting them changes no pixels. */
+    /* Fixed-px spacing scale (owner decision: spacing does not follow the density tier).
+       Each step is the literal px it names, in every tier, so adopting a token
+       changes no pixels. */
+    --space-1: 1px;
+    --space-2: 2px;
+    --space-3: 3px;
+    --space-4: 4px;
+    --space-5: 5px;
+    --space-6: 6px;
+    --space-7: 7px;
+    --space-8: 8px;
+    --space-9: 9px;
+    --space-10: 10px;
+    --space-12: 12px;
+    --space-14: 14px;
+    --space-16: 16px;
+    --space-18: 18px;
     --space-20: 20px;
+    --space-22: 22px;
     --space-24: 24px;
+    --space-28: 28px;
+    --space-30: 30px;
     --space-32: 32px;
+    --space-40: 40px;
+    --space-44: 44px;
+    --space-48: 48px;
+    --space-56: 56px;
+    --space-64: 64px;
     --pad-card: 14px;   /* card and panel padding                           */
     --pad-row:   9px;   /* table row vertical padding                       */
     --gap-grid: 10px;   /* gap between sibling cards                        */

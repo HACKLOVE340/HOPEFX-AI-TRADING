@@ -76,7 +76,7 @@ const FormulaHighlight: React.FC<{ formula: string }> = ({ formula }) => (
   <div style={{
     background: '#0a0f1a', border: '1px solid var(--raised)', borderRadius: 6,
     padding: '8px 12px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', lineHeight: 1.6,
-    marginTop: 'var(--pad-chip-x)', minHeight: 36, wordBreak: 'break-all',
+    marginTop: 6, minHeight: 36, wordBreak: 'break-all',
   }}>
     {formula ? highlightFormula(formula) : <span style={{ color: 'var(--border-strong)' }}>Enter a formula above…</span>}
   </div>
@@ -201,7 +201,7 @@ const CustomIndicators: React.FC = () => {
           { label: 'Custom Indicators' },
         ]}
         actions={
-          <div style={{ display:'flex', gap: 'var(--sp-4)', alignItems:'center' }}>
+          <div style={{ display:'flex', gap:8, alignItems:'center' }}>
             <Link to="/ai-chart"
               style={{ background:'rgba(59,130,246,0.12)', border:'1px solid rgba(59,130,246,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
@@ -227,11 +227,11 @@ const CustomIndicators: React.FC = () => {
         <div style={s.card}>
           <div style={s.cardTitle}>Formula Editor</div>
           {/* Auto-preview toggle */}
-          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom: 'var(--sp-4)' }}>
+          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
             <div style={{ fontSize: 'var(--fs-label)', color:'var(--text-muted)' }}>
               Syntax: <span style={{ color:'var(--link)' }}>FUNC</span> · <span style={{ color:'var(--gain)' }}>data</span> · <span style={{ color:'var(--warn)' }}>number</span> · <span style={{ color:'var(--ai-model)' }}>operator</span>
             </div>
-            <label style={{ display:'flex', alignItems:'center', gap: 'var(--pad-chip-x)', cursor:'pointer', fontSize: 'var(--fs-label)', color:'var(--text-muted)' }}>
+            <label style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', fontSize: 'var(--fs-label)', color:'var(--text-muted)' }}>
               <input type="checkbox" aria-labelledby="customindicators-auto-preview-label"
                 checked={autoPreview} onChange={e => setAutoPreview(e.target.checked)}
                 style={{ accentColor:tokenColor('--link') }} />
@@ -239,7 +239,7 @@ const CustomIndicators: React.FC = () => {
             </label>
           </div>
 
-          <div style={{ display:'flex', gap: 'var(--pad-chip-x)', flexWrap:'wrap', marginBottom: 'var(--sp-5)' }}>
+          <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:12 }}>
             {EXAMPLES.map(ex => (
               <button key={ex.label} style={s.exBtn} onClick={() => setFormula(ex.formula)}>{ex.label}</button>
             ))}
@@ -255,12 +255,12 @@ const CustomIndicators: React.FC = () => {
           />
           {/* Syntax-highlighted preview of formula */}
           <FormulaHighlight formula={formula} />
-          <div style={{ fontSize: 'var(--fs-label)', color:'var(--text-muted)', marginTop: 'var(--pad-chip-x)' }}>
+          <div style={{ fontSize: 'var(--fs-label)', color:'var(--text-muted)', marginTop:6 }}>
             Functions: <span style={{ color:'var(--link)' }}>EMA SMA RSI MACD ATR BB</span> · Data: <span style={{ color:'var(--gain)' }}>close open high low volume</span>
           </div>
           {error && <div style={s.error}>{error}</div>}
           {msg   && <div style={s.success}>{msg}</div>}
-          <div style={{ display:'flex', gap: 'var(--sp-4)', marginTop: 'var(--sp-5)' }}>
+          <div style={{ display:'flex', gap:8, marginTop:12 }}>
             <select style={s.select} value={symbol} onChange={e => setSymbol(e.target.value)}>
               {['XAU/USD','EUR/USD','GBP/USD','BTC/USD'].map(sym => <option key={sym} value={sym}>{sym}</option>)}
             </select>
@@ -268,13 +268,13 @@ const CustomIndicators: React.FC = () => {
               aria-label="Preview line colour"
               style={{ width:40, height:36, border:'none', background:'none', cursor:'pointer' }} />
           </div>
-          <button style={{ ...s.btn, marginTop: 'var(--sp-5)' }} onClick={() => void runPreview()} disabled={loading}>
+          <button style={{ ...s.btn, marginTop:12 }} onClick={() => void runPreview()} disabled={loading}>
             {loading ? 'Computing…' : '▶ Preview'}
           </button>
           <div style={s.divider} />
           <label id="customindicators-save-as-label" htmlFor="customindicators-save-as" style={s.label}>Save as</label>
           <input id="customindicators-save-as" aria-labelledby="customindicators-save-as-label" style={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="My EMA Ratio" />
-          <button style={{ ...s.btn, background:'var(--border-strong)', marginTop: 'var(--sp-4)' }} onClick={save}>Save Indicator</button>
+          <button style={{ ...s.btn, background:'var(--border-strong)', marginTop:8 }} onClick={save}>Save Indicator</button>
         </div>
 
         {/* Preview chart */}
@@ -288,7 +288,7 @@ const CustomIndicators: React.FC = () => {
             : !loading && <div style={s.placeholder}>{autoPreview ? 'Type a formula above — preview updates automatically.' : 'Click ▶ Preview to plot the indicator on live ' + symbol + ' data.'}</div>
           }
           {preview.length > 0 && (
-            <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', marginTop: 'var(--sp-4)' }}>
+            <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', marginTop:8 }}>
               {preview.length} data points · min {(() => { const v = preview.map(d=>d.value).filter(Number.isFinite); return v.length ? Math.min(...v).toFixed(4) : '—'; })()} · max {(() => { const v = preview.map(d=>d.value).filter(Number.isFinite); return v.length ? Math.max(...v).toFixed(4) : '—'; })()}
             </div>
           )}
@@ -314,7 +314,7 @@ const CustomIndicators: React.FC = () => {
         </div>
       )}
 
-      <CrossLinkBar title="Related" style={{ marginTop: 'var(--sp-4)' }} links={[
+      <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
         { label: 'AI Strategy',     href: '/ai-strategy',      icon: Bot, color: tokenColor('--ai-model') },
         { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: '#06b6d4' },
         { label: 'Pattern Detector',href: '/pattern-detector', icon: Search, color: tokenColor('--warn') },
@@ -328,20 +328,20 @@ const CustomIndicators: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   // `page`, `header`, `title` and `subtitle` were deleted on 2026-09-18 —
   // unread since this page moved to PageShell, which draws its own header.
-  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap: 'var(--space-20)', marginBottom: 'var(--space-20)' },
-  card: { background:tokenColor('--raised'), borderRadius:12, padding: 'var(--space-24)', border:'1px solid #334155', marginBottom: 'var(--space-20)' },
-  cardTitle: { fontSize:13, fontWeight:600, color:tokenColor('--text-dim'), textTransform:'uppercase', letterSpacing:'0.05em', marginBottom: 'var(--sp-6)' },
-  label: { fontSize:12, color:tokenColor('--text-dim'), display:'block', marginBottom: 'var(--pad-chip-x)', marginTop: 'var(--sp-5)' },
+  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20, marginBottom:20 },
+  card: { background:tokenColor('--raised'), borderRadius:12, padding:24, border:'1px solid #334155', marginBottom:20 },
+  cardTitle: { fontSize:13, fontWeight:600, color:tokenColor('--text-dim'), textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
+  label: { fontSize:12, color:tokenColor('--text-dim'), display:'block', marginBottom:6, marginTop:12 },
   textarea: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
   input: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none', boxSizing:'border-box' },
   select: { flex:1, background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none' },
   btn: { width:'100%', background:tokenColor('--link'), border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
   exBtn: { background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:6, color:tokenColor('--text-dim'), padding:'4px 10px', fontSize:11, cursor:'pointer' },
   divider: { height:1, background:tokenColor('--border-strong'), margin:'16px 0' },
-  error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--loss'), marginTop: 'var(--sp-4)' },
-  success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--gain'), marginTop: 'var(--sp-4)' },
-  placeholder: { color:tokenColor('--text-muted'), fontSize:13, textAlign:'center', padding: 'var(--space-32)' },
-  indRow: { display:'flex', alignItems:'center', gap: 'var(--sp-5)', padding:'10px 0', borderBottom:'1px solid #0f172a' },
+  error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--loss'), marginTop:8 },
+  success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--gain'), marginTop:8 },
+  placeholder: { color:tokenColor('--text-muted'), fontSize:13, textAlign:'center', padding:32 },
+  indRow: { display:'flex', alignItems:'center', gap:12, padding:'10px 0', borderBottom:'1px solid #0f172a' },
   delBtn: { background:'transparent', border:'1px solid #334155', borderRadius:5, color:tokenColor('--loss'), padding:'3px 8px', fontSize:11, cursor:'pointer' },
 };
 
