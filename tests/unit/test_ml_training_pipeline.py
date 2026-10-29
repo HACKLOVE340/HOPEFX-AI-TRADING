@@ -394,19 +394,13 @@ def test_restore_removes_a_file_the_run_created_without_naming_it(tmp_path):
 
 
 @pytest.mark.slow
-@pytest.mark.usefixtures("_preserve_saved_models")
 def test_retrain_model_smoke_exits_zero(tmp_path):
     """retrain_model.py --smoke --advanced completes without error.
 
-    The run writes its weights to ML_MODEL_DIR. That is pointed at ``tmp_path``:
-    without it the smoke run overwrote the committed artefacts in ml/saved_models.
-
-    Advanced training ignores ML_MODEL_DIR and writes the committed directory in
-    place (see _preserve_saved_models). Under xdist that write races the other
-    workers' reads of the same files, so this test runs only in a serial run.
+    The run writes every artefact to ``tmp_path`` via --model-dir, so the
+    committed models in ml/saved_models are never touched. Before --model-dir
+    was forwarded on the advanced path, this test rewrote tracked artefacts.
     """
-    if os.environ.get("PYTEST_XDIST_WORKER"):
-        pytest.skip("writes tracked ml/saved_models in place; runs in the serial run only")
     env = {**os.environ, "ML_MODEL_DIR": str(tmp_path / "saved_models")}
     result = subprocess.run(  # nosec B603 - test file
         [
@@ -414,6 +408,8 @@ def test_retrain_model_smoke_exits_zero(tmp_path):
             str(ROOT / "scripts" / "retrain_model.py"),
             "--smoke",
             "--advanced",
+            "--model-dir",
+            str(tmp_path / "saved_models"),
         ],
         capture_output=True,
         text=True,
@@ -425,3 +421,37 @@ def test_retrain_model_smoke_exits_zero(tmp_path):
     assert result.returncode == 0, (
         f"retrain_model.py --smoke --advanced failed:\nSTDOUT: {result.stdout[-2000:]}\nSTDERR: {result.stderr[-2000:]}"
     )
+
+
+def test_retrain_advanced_does_not_forward_default_model_dir(monkeypatch):
+    """--advanced without --model-dir must not send the default to train_advanced.
+
+    The default may come from ML_MODEL_DIR, which the advanced path has never
+    honoured. Forwarding it would send a production retrain somewhere inference
+    does not read.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("retrain_model_fwd", ROOT / "scripts" / "retrain_model.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    captured = {}
+
+    class _Done:
+        returncode = 0
+
+    def _fake_run(cmd, **kwargs):
+        captured["cmd"] = list(cmd)
+        return _Done()
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    monkeypatch.setattr(sys, "argv", ["retrain_model.py", "--advanced"])
+    with pytest.raises(SystemExit):
+        mod.main()
+    assert "--model-dir" not in captured["cmd"]
+
+    monkeypatch.setattr(sys, "argv", ["retrain_model.py", "--advanced", "--model-dir", "/tmp/x"])
+    with pytest.raises(SystemExit):
+        mod.main()
+    i = captured["cmd"].index("--model-dir")
+    assert captured["cmd"][i + 1] == "/tmp/x"

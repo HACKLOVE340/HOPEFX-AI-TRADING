@@ -282,7 +282,7 @@ Examples:
     )
     parser.add_argument(
         "--model-dir",
-        default=_DEFAULT_MODEL_DIR,
+        default=None,
         help=f"Output directory for saved weights (default: {_DEFAULT_MODEL_DIR})",
     )
     parser.add_argument(
@@ -322,6 +322,12 @@ Examples:
         ]
         if args.smoke:
             cmd.append("--smoke")
+        # Forward --model-dir only when the operator passed it. The default is
+        # resolved below and may come from ML_MODEL_DIR, which the advanced path
+        # has never honoured; forwarding that default would send a production
+        # retrain somewhere inference does not read.
+        if args.model_dir is not None:
+            cmd += ["--model-dir", args.model_dir]
         if args.symbol and args.symbol not in ("XAU_USD", "XAUUSD"):
             # Map OANDA symbol to yfinance ticker
             _yf_map = {"XAU_USD": "GC=F", "XAUUSD": "GC=F", "EUR_USD": "EURUSD=X"}
@@ -332,6 +338,9 @@ Examples:
             cmd, check=False
         )
         sys.exit(result.returncode)
+
+    if args.model_dir is None:
+        args.model_dir = _DEFAULT_MODEL_DIR
 
     symbols = [args.symbol] if args.symbol else _DEFAULT_SYMBOLS
     symbols = [s.strip() for s in symbols]
