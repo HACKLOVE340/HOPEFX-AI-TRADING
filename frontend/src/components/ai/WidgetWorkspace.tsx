@@ -306,14 +306,14 @@ export const WidgetWorkspace: React.FC = () => {
   const available = WIDGET_CATALOGUE.filter((w) => !order.includes(w.id));
 
   return (
-    <div data-testid="widget-workspace" style={{ display: 'grid', gap: 10 }} className={reducedMotion ? 'wsw-reduced' : undefined}>
+    <div data-testid="widget-workspace" style={{ display: 'grid', gap: 'var(--space-10)' }} className={reducedMotion ? 'wsw-reduced' : undefined}>
       <style>{'.wsw-reduced .react-grid-item { transition: none !important; }'}</style>
 
       <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
         {announce}
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap', alignItems: 'center' }}>
         <button ref={addButton} type="button" style={button} onClick={() => setPicker((open) => !open)} disabled={!ready || fallback} aria-expanded={picker} aria-controls="wsw-picker">
           Add widget
         </button>
@@ -345,7 +345,7 @@ export const WidgetWorkspace: React.FC = () => {
       {layoutQuery.isLoading && <div role="status" style={{ ...card, color: 'var(--text-dim)' }}>Loading the saved layout…</div>}
 
       {picker && (
-        <div id="wsw-picker" role="dialog" aria-label="Add a widget" style={{ ...card, display: 'grid', gap: 6 }} onKeyDown={(event) => {
+        <div id="wsw-picker" role="dialog" aria-label="Add a widget" style={{ ...card, display: 'grid', gap: 'var(--space-6)' }} onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation();
             setPicker(false);
@@ -383,16 +383,16 @@ export const WidgetWorkspace: React.FC = () => {
                 const span = spans[id] ?? widget.defaultSpan;
                 return (
                   <div key={id} data-widget-id={id} data-span={span} style={{ ...card }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-6)' }}>
                       <h3 tabIndex={-1} style={{ margin: 0, fontSize: 'var(--fs-title)', color: 'var(--text-strong)', outline: 'none' }}>
-                        <span className="wsw-drag-handle" aria-hidden style={{ cursor: canEdit && !narrow ? 'grab' : 'default', marginRight: 6 }}>⠿</span>
+                        <span className="wsw-drag-handle" aria-hidden style={{ cursor: canEdit && !narrow ? 'grab' : 'default', marginRight: 'var(--space-6)' }}>⠿</span>
                         {widget.title}
                       </h3>
                       <span style={label}>position {order.indexOf(id) + 1} of {order.length}</span>
                     </div>
                     <WidgetBody widget={widget} narrow={narrow} />
                     {canEdit && (
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap', marginTop: 'var(--space-8)' }}>
                         <button type="button" style={button} onClick={() => move(id, -1)} disabled={order.indexOf(id) === 0} aria-label={`Move ${widget.title} earlier`}>Earlier</button>
                         <button type="button" style={button} onClick={() => move(id, 1)} disabled={order.indexOf(id) === order.length - 1} aria-label={`Move ${widget.title} later`}>Later</button>
                         {!narrow && <button type="button" style={button} onClick={() => resize(id, -1)} disabled={span === 3} aria-label={`Narrow ${widget.title}`}>Narrower</button>}
@@ -416,9 +416,9 @@ export const WidgetWorkspace: React.FC = () => {
       )}
 
       {confirmReset && (
-        <div role="alertdialog" aria-label="Confirm reset" style={{ ...card, display: 'grid', gap: 8 }}>
+        <div role="alertdialog" aria-label="Confirm reset" style={{ ...card, display: 'grid', gap: 'var(--space-8)' }}>
           <p style={{ margin: 0, color: 'var(--text-strong)' }}>Reset to the default layout? This is not saved until you save the layout.</p>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <button type="button" style={primary} onClick={() => { setOrder([...DEFAULT_LAYOUT]); setSpans(Object.fromEntries(DEFAULT_LAYOUT.map((id) => [id, BY_ID.get(id)!.defaultSpan]))); setConfirmReset(false); setNotice({ tone: 'info', text: 'Reset to the default layout. Not saved yet.' }); setAnnounce('Reset to default'); }}>Confirm reset</button>
             <button type="button" style={button} onClick={() => setConfirmReset(false)}>Cancel</button>
           </div>

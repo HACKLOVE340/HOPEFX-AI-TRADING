@@ -188,12 +188,12 @@ const FixRow: React.FC<FixRowProps> = ({
           // focused div is to scroll the page away from the thing they pressed.
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); }
         }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flex: 1, minWidth: 0 }}>
           <span style={{ color: statusColour, fontSize: 'var(--fs-micro)'}}>⬤</span>
           <span style={endpointStyle}>{fix.endpoint}</span>
           <span style={timeStyle}>{time}</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
           <span style={{ ...statusPillStyle, background: statusColour + '22', color: statusColour }}>
             {fix.status}
           </span>
@@ -305,7 +305,7 @@ const rowHeaderStyle: React.CSSProperties = {
   alignItems: 'center',
   cursor: 'pointer',
   display: 'flex',
-  gap: 8,
+  gap: 'var(--space-8)',
   justifyContent: 'space-between',
   padding: '10px 16px',
   userSelect: 'none',
@@ -339,14 +339,14 @@ const expandedStyle: React.CSSProperties = {
   borderTop: '1px solid var(--border, var(--border-strong))',
   display: 'flex',
   flexDirection: 'column',
-  gap: 12,
+  gap: 'var(--space-12)',
   padding: '12px 16px',
 };
 
 const diffSectionStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 4,
+  gap: 'var(--space-4)',
 };
 
 const diffLabelStyle: React.CSSProperties = {
@@ -373,9 +373,9 @@ const codeStyle: React.CSSProperties = {
 
 const actionsStyle: React.CSSProperties = {
   display: 'flex',
-  gap: 8,
+  gap: 'var(--space-8)',
   justifyContent: 'flex-end',
-  paddingTop: 4,
+  paddingTop: 'var(--space-4)',
 };
 
 const btnStyle = (colour: string): React.CSSProperties => ({

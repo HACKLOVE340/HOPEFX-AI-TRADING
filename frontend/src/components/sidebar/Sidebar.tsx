@@ -152,7 +152,7 @@ const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
         fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4,
         background: bg, color, border: `1px solid ${border}`,
         textTransform: 'uppercase', letterSpacing: '0.08em',
-        display: 'inline-flex', alignItems: 'center', gap: 4,
+        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
       }}
     >
       <span style={{
@@ -180,7 +180,7 @@ const GroupLabel: React.FC<{
       onClick={onToggle}
       aria-expanded={!groupCollapsed}
       style={{
-        display: 'flex', alignItems: 'center', gap: 6, width: '100%',
+        display: 'flex', alignItems: 'center', gap: 'var(--space-6)', width: '100%',
         background: 'transparent', border: 'none', cursor: 'pointer',
         fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase',
         letterSpacing: '0.08em', padding: '14px 14px 4px', textAlign: 'left',
@@ -244,7 +244,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
       minHeight: 'var(--nav-row)',
       textDecoration: 'none', fontSize: 'var(--fs-body)', fontWeight: 500,
       transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
-      borderRadius: '0 var(--r-sm) var(--r-sm) 0', marginRight: 8,
+      borderRadius: '0 var(--r-sm) var(--r-sm) 0', marginRight: 'var(--space-8)',
       background:  active ? 'var(--accent-soft)' : 'transparent',
       color:       active ? 'var(--link)' : locked ? 'var(--text-muted)' : 'var(--text-dim)',
       borderLeft:  active ? '3px solid var(--link)' : '3px solid transparent',
@@ -288,7 +288,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
             style={{
               background: 'transparent', border: 'none', cursor: 'pointer',
               color: isFavorite ? 'var(--warn)' : 'var(--text-faint)',
-              lineHeight: 1, padding: 2, flexShrink: 0,
+              lineHeight: 1, padding: 'var(--space-2)', flexShrink: 0,
               display: 'flex', alignItems: 'center',
             }}
           >
@@ -314,7 +314,7 @@ const SearchBox: React.FC<{ value: string; onChange: (v: string) => void }> = ({
     borderBottom: '1px solid var(--border)',
   }}>
     <div style={{
-      display: 'flex', alignItems: 'center', gap: 6,
+      display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
       background: 'var(--surface)', border: '1px solid var(--border)',
       borderRadius: 6, padding: '5px 8px',
     }}>
@@ -535,13 +535,13 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
       }}>
         {collapsed
           ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-6)' }}>
               <span style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--link)' }}>H</span>
               <TradingModeBadge collapsed={true} />
             </div>
           )
           : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', minWidth: 0, flex: 1 }}>
               <span style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5, flexShrink: 0 }}>
                 HOPE<span style={{ color: 'var(--link)' }}>FX</span>
               </span>
@@ -623,7 +623,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                 <div style={{
                   fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase',
                   letterSpacing: '0.08em', padding: '8px 14px 4px',
-                  display: 'flex', alignItems: 'center', gap: 5,
+                  display: 'flex', alignItems: 'center', gap: 'var(--space-5)',
                 }}>
                   <Star size={11} strokeWidth={2} fill="currentColor" aria-hidden style={{ color: 'var(--warn)' }} /> Favorites
                 </div>
@@ -649,7 +649,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                 <div style={{
                   fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase',
                   letterSpacing: '0.08em', padding: '8px 14px 4px',
-                  display: 'flex', alignItems: 'center', gap: 5,
+                  display: 'flex', alignItems: 'center', gap: 'var(--space-5)',
                 }}>
                   <History size={11} strokeWidth={2} aria-hidden /> Recent
                 </div>
@@ -716,7 +716,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         display: 'flex',
         flexDirection: 'column',
         alignItems: collapsed ? 'center' : 'stretch',
-        gap: 8,
+        gap: 'var(--space-8)',
         flexShrink: 0,
       }}>
         {collapsed ? (
@@ -760,7 +760,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
           <>
             {isAuth && user ? (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
                   <WsDot />
                   <span style={{
                     fontSize: 'var(--fs-body)', color: 'var(--text-dim)',
@@ -789,7 +789,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                   background: 'var(--accent-soft)', border: 'none', borderRadius: 6,
                   color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer',
                   padding: '6px 10px', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-6)',
                 }}
               >
                 Sign in
@@ -797,8 +797,8 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
               </button>
             )}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <NavLink to="/" onClick={onNavigate} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'center' }}>
+                <NavLink to="/" onClick={onNavigate} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}>
                   <ArrowLeft size={12} strokeWidth={2} aria-hidden />
                   Landing
                 </NavLink>

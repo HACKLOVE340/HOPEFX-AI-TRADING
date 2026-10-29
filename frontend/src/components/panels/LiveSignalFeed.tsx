@@ -44,7 +44,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
         position: 'fixed', inset: 0, zIndex: APP_Z_INDEX.toast,
         background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 24,
+        padding: 'var(--space-24)',
       }}
       onClick={onClose}
     >
@@ -62,13 +62,13 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
           background: `${accentColor}10`, borderBottom: `1px solid ${accentColor}30`,
           padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
             <span style={{ fontSize: 'var(--fs-head)'}}>{isLong ? '▲' : '▼'}</span>
             <div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 800, color: 'var(--text-strong)', fontFamily: 'monospace' }}>
                 {signal.symbol.replace('_', '/')}
               </div>
-              <div style={{ fontSize: 'var(--fs-label)', color: accentColor, fontWeight: 700, letterSpacing: 1, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: accentColor, fontWeight: 700, letterSpacing: 1, display: 'flex', alignItems: 'center', gap: 'var(--space-5)' }}>
                 {/* Built and never rendered, so direction was carried by the
                     word alone — and by a colour, which is not a channel a
                     red-green-deficient reader has. The glyph is the second
@@ -85,11 +85,11 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
         </div>
 
         {/* Body */}
-        <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
           {/* Confidence */}
           <div>
-            <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 6 }}>CONFIDENCE</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 'var(--space-6)' }}>CONFIDENCE</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
               <ConfidenceBar value={signal.confidence} height="sm" className="flex-1" />
               <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: confColor(signal.confidence), fontFamily: 'monospace' }}>
                 {(signal.confidence * 100).toFixed(0)}%
@@ -98,7 +98,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
           </div>
 
           {/* Price levels grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-12)' }}>
             {[
               { label: 'ENTRY', value: fmtPrice(signal.entry_price), color: '#e2e8f0' },
               { label: 'STOP LOSS', value: fmtPrice(signal.stop_loss), color: 'var(--loss)' },
@@ -108,20 +108,20 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
                 background: 'var(--raised)', border: '1px solid var(--border)',
                 borderRadius: 8, padding: '10px 12px',
               }}>
-                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>{label}</div>
+                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 'var(--space-4)' }}>{label}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color, fontFamily: 'monospace' }}>{value}</div>
               </div>
             ))}
           </div>
 
           {/* R:R + Model */}
-          <div style={{ display: 'flex', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-12)' }}>
             {rr != null && (
               <div style={{
                 flex: 1, background: 'var(--raised)', border: '1px solid var(--border)',
                 borderRadius: 8, padding: '10px 12px',
               }}>
-                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>RISK : REWARD</div>
+                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 'var(--space-4)' }}>RISK : REWARD</div>
                 <div style={{
                   fontSize: 'var(--fs-value)', fontWeight: 900, fontFamily: 'monospace',
                   color: rr >= 2 ? 'var(--bull)' : rr >= 1 ? 'var(--warn)' : 'var(--loss)',
@@ -134,7 +134,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
               flex: 2, background: 'var(--raised)', border: '1px solid var(--border)',
               borderRadius: 8, padding: '10px 12px',
             }}>
-              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>MODEL</div>
+              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 'var(--space-4)' }}>MODEL</div>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
                 {signal.model || '—'}
               </div>
@@ -147,7 +147,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
           </div>
 
           {/* Actions */}
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)' }}>
             <button
               onClick={handlePlaceTrade}
               style={{
@@ -205,8 +205,8 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
       onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = isNew ? `${accentColor}08` : 'transparent'; }}
     >
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-8)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
           <span style={{ fontSize: 'var(--fs-body)', color: accentColor }}>{isLong ? '▲' : '▼'}</span>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text)', fontFamily: 'monospace', letterSpacing: 0.5 }}>
             {signal.symbol.replace('_', '/')}
@@ -227,7 +227,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
             </span>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
           <span style={{
             fontSize: 'var(--fs-micro)', padding: '1px 6px', borderRadius: 4,
             background: signal.status === 'active' ? '#00e67618' : '#33415518',
@@ -240,7 +240,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
       </div>
 
       {/* Confidence bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
         <ConfidenceBar value={signal.confidence} height="sm" className="flex-1" />
         <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: confColor(signal.confidence), fontFamily: 'monospace', minWidth: 32, textAlign: 'right' }}>
           {(signal.confidence * 100).toFixed(0)}%
@@ -248,7 +248,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
       </div>
 
       {/* Price levels */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-4)' }}>
         <div>
           <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1 }}>ENTRY</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text)', fontFamily: 'monospace' }}>{fmtPrice(signal.entry_price)}</div>
@@ -264,11 +264,11 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
       </div>
 
       {/* Footer */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'var(--space-6)' }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>
           {signal.model}
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
           {rr != null && (
             <span style={{
               fontSize: 'var(--fs-micro)', fontWeight: 700, fontFamily: 'monospace',
@@ -294,12 +294,12 @@ function PositionRow({ pos }: { pos: import('../../types').Position }) {
       padding: '8px 12px', borderBottom: '1px solid var(--border)',
       borderLeft: `3px solid ${isLong ? 'var(--bull)' : 'var(--bear)'}`,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
         <span style={{ color: isLong ? 'var(--bull)' : 'var(--bear)', fontSize: 'var(--fs-body)'}}>{isLong ? '▲' : '▼'}</span>
         <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text)', fontFamily: 'monospace' }}>{pos.symbol.replace('_', '/')}</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontFamily: 'monospace' }}>×{pos.size}</span>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'monospace' }}>@ {fmtPrice(pos.entry_price)}</span>
         <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: pnlColor, fontFamily: 'monospace' }}>
           {(pos.unrealized_pnl ?? 0) >= 0 ? '+' : ''}${(pos.unrealized_pnl ?? 0).toFixed(2)}
@@ -356,7 +356,7 @@ export function LiveSignalFeed() {
   const openPositions = positions.filter((p) => p.unrealized_pnl !== undefined);
 
   const headerRight = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
       <span style={{ fontSize: 'var(--fs-micro)', fontFamily: 'monospace', color: 'var(--bull)', fontWeight: 700 }}>
         {activeCount} active
       </span>
@@ -384,7 +384,7 @@ export function LiveSignalFeed() {
       <Panel title="Signals & Positions" headerRight={headerRight} noPad bodyClass="p-0">
         {/* Filter tabs */}
         <div style={{
-          display: 'flex', gap: 4, padding: '8px 10px',
+          display: 'flex', gap: 'var(--space-4)', padding: '8px 10px',
           borderBottom: '1px solid var(--border)', flexWrap: 'wrap',
         }}>
           {FILTERS.map(({ id, label, color }) => (
@@ -430,7 +430,7 @@ export function LiveSignalFeed() {
           ) : (
             <div style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center',
-              justifyContent: 'center', padding: '32px 16px', gap: 8,
+              justifyContent: 'center', padding: '32px 16px', gap: 'var(--space-8)',
             }}>
               <RadioTower size={24} aria-hidden style={{ opacity: 0.3 }} />
               <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>

@@ -82,7 +82,7 @@ const label: React.CSSProperties = {
 const control: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 7,
+  gap: 'var(--space-7)',
   minHeight: 42,
   padding: '0 14px',
   borderRadius: 9,
@@ -755,18 +755,18 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 14,
+          gap: 'var(--space-14)',
           padding: '13px 18px',
           borderBottom: `1px solid ${C.edge}`,
           background: 'linear-gradient(180deg, rgba(16,26,44,.6), transparent)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', minWidth: 0 }}>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, letterSpacing: '.15em' }}>HOPEFX</span>
           {trail.length > 1 && (
             // §9 layer navigation. Rendered only when there is somewhere to go
             // back to — a breadcrumb trail of one is a label.
-            <nav aria-label="Breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <nav aria-label="Breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-5)', minWidth: 0 }}>
               {trail.map((layer, i) => (
                 <React.Fragment key={`${layer.surfaceId ?? 'root'}-${i}`}>
                   {i > 0 && <span aria-hidden style={{ ...label, color: C.edge2 }}>/</span>}
@@ -795,14 +795,14 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             </nav>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-14)' }}>
           {modeName && (
             <span style={{ ...label, color: accent ?? C.quiet }}>
               <span>{modeName}</span>
               <span aria-hidden="true"> · {registerFor(presentationForm)}</span>
             </span>
           )}
-          <div role="group" aria-label="AI presentation form" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <div role="group" aria-label="AI presentation form" style={{ display: 'flex', gap: 'var(--space-4)', alignItems: 'center' }}>
             {PRESENTATION_FORMS.map((form) => {
               const Icon = form === 'robot' ? Bot : form === 'human' ? UserRound : Eye;
               return <button key={form} type="button" aria-label={PRESENTATION_FORM_LABEL[form]} aria-pressed={presentationForm === form} title={`${PRESENTATION_FORM_LABEL[form]} — same evidence, different register`} onClick={() => onPresentationForm?.(form)} style={{ ...control, minHeight: 32, padding: '0 8px', borderColor: presentationForm === form ? (accent ?? C.core) : C.edge2, background: presentationForm === form ? 'rgba(115,167,255,.14)' : 'transparent' }}><Icon size={13} aria-hidden /> <span style={{ display: 'none' }}>{PRESENTATION_FORM_LABEL[form]}</span></button>;
@@ -830,7 +830,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             onClick={onExit}
             style={{ ...control, minHeight: 34, padding: '0 11px', fontSize: 'var(--fs-label)'}}
           >
-            <Minimize2 size={12} aria-hidden /> Exit <kbd style={{ ...label, marginLeft: 2 }}>esc</kbd>
+            <Minimize2 size={12} aria-hidden /> Exit <kbd style={{ ...label, marginLeft: 'var(--space-2)' }}>esc</kbd>
           </button>
         </div>
       </header>}
@@ -883,7 +883,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           isolation: 'isolate',
           display: 'grid',
           gridTemplateColumns: hasSurfaces ? 'minmax(280px, 360px) 1fr' : '1fr',
-          gap: 22,
+          gap: 'var(--space-22)',
           alignItems: 'center',
           padding: referenceArtwork ? 0 : (hasSurfaces ? '18px 20px' : '10px 20px'),
           minHeight: 0,
@@ -930,7 +930,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             justifyItems:
               anchor === 'left' ? 'start' : anchor === 'right' || anchor === 'bottom_right' ? 'end' : 'center',
             alignContent: anchor === 'top_left' ? 'start' : anchor === 'bottom_right' ? 'end' : 'center',
-            gap: 14,
+            gap: 'var(--space-14)',
             minWidth: 0,
           }}
         >
@@ -951,7 +951,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           {lastFew.length > 0 && (
             <ol
               aria-label="Recent conversation"
-              style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 4, maxWidth: '46ch' }}
+              style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 'var(--space-4)', maxWidth: '46ch' }}
             >
               {lastFew.map((line, i) => (
                 <li
@@ -971,8 +971,8 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           {(speaking || utterance || spokenAbout.length > 0) && (
             <aside aria-label="Current explanation" style={{ width: 'min(100%, 46ch)', border: `1px solid ${accent ?? C.edge2}`, borderRadius: 9, padding: '9px 11px', background: 'rgba(12,22,38,.72)', textAlign: 'left' }}>
               <div style={{ ...label, color: accent ?? C.core }}>Explaining now · {PRESENTATION_FORM_LABEL[presentationForm]}</div>
-              <div style={{ color: C.text, fontSize: 'var(--fs-label)', lineHeight: 1.45, marginTop: 4 }}>{utterance || 'The current measured state is being explained in the conversation.'}</div>
-              <div style={{ color: C.quiet, fontSize: 'var(--fs-micro)', marginTop: 5 }}>{spokenAbout.length ? `Focus target: ${spokenAbout.map((id) => surfaces.find((surface) => surface.id === id)?.meaning ?? id).join(', ')}` : 'No measured focus target yet.'}</div>
+              <div style={{ color: C.text, fontSize: 'var(--fs-label)', lineHeight: 1.45, marginTop: 'var(--space-4)' }}>{utterance || 'The current measured state is being explained in the conversation.'}</div>
+              <div style={{ color: C.quiet, fontSize: 'var(--fs-micro)', marginTop: 'var(--space-5)' }}>{spokenAbout.length ? `Focus target: ${spokenAbout.map((id) => surfaces.find((surface) => surface.id === id)?.meaning ?? id).join(', ')}` : 'No measured focus target yet.'}</div>
             </aside>
           )}
         </div>
@@ -983,11 +983,11 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(12, 1fr)',
-              gap: 12,
+              gap: 'var(--space-12)',
               alignContent: 'start',
               maxHeight: '100%',
               overflowY: 'auto',
-              paddingRight: 4,
+              paddingRight: 'var(--space-4)',
             }}
           >
             {stacked.length > 0 && (
@@ -1007,7 +1007,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                   gridColumn: 'span 12',
                   display: 'flex',
                   flexWrap: 'wrap',
-                  gap: 6,
+                  gap: 'var(--space-6)',
                   alignItems: 'center',
                   padding: '8px 10px',
                   borderRadius: 9,
@@ -1069,10 +1069,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             style={{
               minHeight: '100vh',
               boxSizing: 'border-box',
-              padding: 14,
+              padding: 'var(--space-14)',
               display: 'grid',
               gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-              gap: 12,
+              gap: 'var(--space-12)',
               alignContent: 'start',
               background: C.void,
               color: C.text,
@@ -1085,7 +1085,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 borderBottom: '1px solid ' + C.edge,
-                paddingBottom: 10,
+                paddingBottom: 'var(--space-10)',
               }}
             >
               <strong>HOPEFX · {screenLabel}</strong>
@@ -1135,7 +1135,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         style={{
           position: 'relative',
           display: 'flex',
-          gap: 9,
+          gap: 'var(--space-9)',
           flexWrap: 'wrap',
           alignItems: 'center',
           padding: '14px 18px 18px',

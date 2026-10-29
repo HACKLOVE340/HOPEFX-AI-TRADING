@@ -171,7 +171,7 @@ const PageFallback: React.FC = () => (
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     height: '100vh', background: 'var(--bg, var(--surface))',
   }}>
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
       <div style={{
         width: 32, height: 32, border: '3px solid var(--border-strong)',
         borderTopColor: 'var(--link)', borderRadius: '50%',
@@ -250,11 +250,11 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
       <div style={{
         minHeight: '100vh', display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
-        background: 'var(--bg)', color: 'var(--text)', padding: 40, textAlign: 'center',
+        background: 'var(--bg)', color: 'var(--text)', padding: 'var(--space-40)', textAlign: 'center',
         fontFamily: "'Inter', system-ui, sans-serif",
       }}>
         {/* Logo */}
-        <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 8 }}>
+        <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 'var(--space-8)' }}>
           HOPE<span style={{ color: 'var(--link)' }}>FX</span>
         </div>
 
@@ -262,15 +262,15 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
           width: 48, height: 48, borderRadius: '50%',
           background: '#ff3b5c22', border: '1px solid #ff3b5c44',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          marginBottom: 16,
+          marginBottom: 'var(--space-16)',
         }}>
           <AlertTriangle size={22} aria-hidden />
         </div>
 
-        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
           {this.state.isChunk ? 'Updating to the latest version' : 'Something went wrong'}
         </h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginBottom: 24, maxWidth: 420, lineHeight: 1.6 }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-24)', maxWidth: 420, lineHeight: 1.6 }}>
           {this.state.message || 'An unexpected error occurred. The page will reload when you click Retry.'}
         </p>
 
@@ -280,7 +280,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
             background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
             color: 'var(--text-dim)', fontSize: 'var(--fs-label)', lineHeight: 1.5, maxWidth: 640,
             maxHeight: 200, overflow: 'auto', padding: '12px 16px',
-            textAlign: 'left', marginBottom: 24, whiteSpace: 'pre-wrap',
+            textAlign: 'left', marginBottom: 'var(--space-24)', whiteSpace: 'pre-wrap',
           }}>
             {this.state.stack}
           </pre>
@@ -363,7 +363,7 @@ const NoLiveFeedBanner: React.FC = () => {
       style={{
         background: bg, borderBottom: `1px solid ${border}`,
         color, fontSize: 'var(--fs-body)', fontWeight: 600,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-8)',
         padding: '6px 16px', flexShrink: 0,
       }}
     >

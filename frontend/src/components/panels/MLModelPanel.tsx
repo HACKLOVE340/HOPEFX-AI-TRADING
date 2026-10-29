@@ -227,7 +227,7 @@ function TabBar({
     { id: 'models',   icon: <Bot size={16} aria-hidden />, label: 'Models',   badge: modelCount,   color: '#34d399' },
   ];
   return (
-    <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)', marginBottom: 2 }}>
+    <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)', marginBottom: 'var(--space-2)' }}>
       {tabs.map(({ id, icon, label, badge, color }) => {
         const isActive = active === id;
         return (
@@ -236,7 +236,7 @@ function TabBar({
             onClick={() => onChange(id)}
             title={label}
             style={{
-              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-4)',
               padding: '6px 4px',
               background: isActive ? `${color}12` : 'transparent',
               border: 'none',

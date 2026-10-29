@@ -28,7 +28,7 @@ const Pill: React.FC<{
   }[tone];
   return (
     <div title={title} style={{
-      display: 'flex', flexDirection: 'column', gap: 2,
+      display: 'flex', flexDirection: 'column', gap: 'var(--space-2)',
       padding: '8px 12px', borderRadius: 8,
       background: colors.bg, border: `1px solid ${colors.bd}`,
       minWidth: 110,
@@ -82,10 +82,10 @@ export const MlSafetyStrip: React.FC = () => {
   return (
     <div style={{
       background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
-      padding: 16,
+      padding: 'var(--space-16)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Brain size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 6 }} />Model Health &amp; Safety Gates</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-12)' }}>
+        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Brain size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 'var(--space-6)' }} />Model Health &amp; Safety Gates</span>
         <span style={{
           fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
           textTransform: 'uppercase', letterSpacing: '0.06em',
@@ -105,7 +105,7 @@ export const MlSafetyStrip: React.FC = () => {
         </span>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-8)' }}>
         <Pill
           label="Model loaded" value={data.model_loaded ? 'Yes' : 'No'}
           tone={data.model_loaded ? 'ok' : 'bad'}
@@ -148,7 +148,7 @@ export const MlSafetyStrip: React.FC = () => {
         />
       </div>
 
-      <div style={{ marginTop: 10, fontSize: 'var(--fs-label)', color: 'var(--text-faint)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+      <div style={{ marginTop: 'var(--space-10)', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', display: 'flex', gap: 'var(--space-16)', flexWrap: 'wrap' }}>
         <span>Long threshold: <strong style={{ color: 'var(--text-muted)' }}>{data.threshold_long.toFixed(3)}</strong></span>
         <span>Short threshold: <strong style={{ color: 'var(--text-muted)' }}>{data.threshold_short.toFixed(3)}</strong></span>
         {/* The date the freshness gate ACTED on, preferred over the meta file's.

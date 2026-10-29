@@ -139,3 +139,16 @@ Changes:
 Verification: `tsc --noEmit` exit 0. Authenticated render sweep, before = `71989f7` (pre-DENSITY spacing), after = working tree, 13 routes (`/dashboard`, `/tca`, `/indicators`, `/prop-firm`, `/walk-forward`, `/portfolio`, `/trade`, `/orders`, `/journal`, `/alerts`, `/watchlist`, `/ai-core`, `/docs`): 12 with 0 differing pixels, and `/alerts` with 1 differing pixel (a single-pixel artifact, not a layout change). No error boundaries.
 
 Scope note: the sweep samples 13 routes. Pages outside it are covered by the typecheck and by the exact-value construction, not by a render. Font sizes are not in this change.
+
+## Spacing literals in shared (non-chart) components
+
+Scope: `frontend/src/components/**`, `hub/**`, `features/**` and other non-page `.ts(x)` files, excluding chart-named files (`chart`, `candle`, `equity`, `nuclear`, `sparkline`, `plot`, `heatmap`, `bot`) and tests. 43 files, 331 sites moved to `var(--space-N)`. `components/QRCode.tsx` is excluded: the QR library reads `margin` as a number, and the typecheck caught it. Chart-named files (190 sites) are left for the chart-aware review.
+
+`tsc --noEmit` exit 0.
+
+Authenticated render sweep, before = `2027514`, after = working tree, 12 routes:
+- 0 differing pixels: `/dashboard`, `/signals`, `/watchlist`, `/ai-core`, `/sub-accounts`, `/analytics`, `/marketplace`.
+- 1 pixel: `/alerts`, `/community` (single-pixel artifacts).
+- `/wallet`: 1,879 pixels, all from the top feed banner, which read "Connecting to live feed…" in one capture and "No live broker feed…" in the other. Layout is identical. This is timing, not the change.
+- `/elite`: 1,880 pixels, same top-banner cause (not reviewed separately).
+- `/system-status`: crashes in both trees ("Cannot read properties of undefined (reading 'state')" at `StatusPage.tsx`). The difference is the stack-trace hash only. **Pre-existing bug**, not caused by this change, and not fixed here.

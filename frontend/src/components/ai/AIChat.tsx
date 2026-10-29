@@ -501,7 +501,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
       onDrop={onDrop}
     >
       {/* Messages */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: compact ? '12px 14px' : '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: compact ? '12px 14px' : '16px 20px', display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
         {empty && (
           <div style={{ color: 'var(--text-dim)', fontSize: fs, lineHeight: 1.6 }}>
             <div style={{ marginBottom: suggestions?.length ? 14 : 0 }}>{renderText(intro ?? 'Hi — how can I help?')}</div>
@@ -510,7 +510,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 key={s}
                 onClick={() => void send(s)}
                 style={{
-                  display: 'block', width: '100%', textAlign: 'left', marginBottom: 8,
+                  display: 'block', width: '100%', textAlign: 'left', marginBottom: 'var(--space-8)',
                   background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.30)',
                   borderRadius: 8, color: 'var(--focus)', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
                 }}
@@ -521,7 +521,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           </div>
         )}
         {notices.map(n => (
-          <div key={`notice-${n.id}`} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <div key={`notice-${n.id}`} style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-end' }}>
             <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: 'var(--surface)' }}>
               <Bot size="1em" aria-hidden />
             </div>
@@ -553,7 +553,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         {turns.map(t => {
           const own = t.role === 'user';
           return (
-            <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-end' }}>
+            <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 'var(--space-8)', alignItems: 'flex-end' }}>
               <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? 'var(--accent-soft)' : '#16233a' }}>
                 {own ? <User size="1em" aria-hidden /> : <Bot size="1em" aria-hidden />}
               </div>
@@ -589,7 +589,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                   </div>
                 )}
                 {!own && t.experienceEventId && !t.failed && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 'var(--sp-2)', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginTop: 'var(--sp-2)', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
                     {t.feedback ? (
                       <span role="status">Feedback recorded: {t.feedback === 'helpful' ? 'helpful' : 'needs correction'}</span>
                     ) : (
@@ -601,7 +601,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                           onClick={() => void submitFeedback(t.id, t.experienceEventId!, 'helpful')}
                           aria-label="This answer was helpful"
                           title="Helpful"
-                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 2 }}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 'var(--space-2)' }}
                         ><ThumbsUp size="1em" aria-hidden /></button>
                         <button
                           type="button"
@@ -609,7 +609,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                           onClick={() => void submitFeedback(t.id, t.experienceEventId!, 'needs_correction')}
                           aria-label="This answer needs correction"
                           title="Needs correction"
-                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 2 }}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 'var(--space-2)' }}
                         ><ThumbsDown size="1em" aria-hidden /></button>
                       </>
                     )}
@@ -621,7 +621,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           );
         })}
         {sending && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
             <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
@@ -668,7 +668,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
             {clearError}
           </div>
         )}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-end' }}>
           <input
             ref={fileRef}
             type="file"
@@ -784,23 +784,23 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         {voice.sttMode === 'cloud' && (
           <div
             id="voice-cloud-disclosure"
-            style={{ marginTop: 6, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}
+            style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}
           >
             Audio is sent to the configured speech-to-text provider after recording. Review the transcript before sending.
           </div>
         )}
         {voice.transcribing && (
-          <div role="status" aria-live="polite" style={{ marginTop: 6, fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+          <div role="status" aria-live="polite" style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
             Transcribing voice message…
           </div>
         )}
         {voice.error && (
-          <div role="alert" style={{ marginTop: 6, fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+          <div role="alert" style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
             {voice.error}
           </div>
         )}
         {!empty && (
-          <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>
+          <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 'var(--space-6)', background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>
             {clearing ? 'Clearing conversation…' : 'Clear conversation'}
           </button>
         )}

@@ -48,7 +48,7 @@ const AdminGuard: React.FC<Props> = ({ children }) => {
   return (
     <div style={{
       minHeight: '60vh', flex: '1 0 auto', display: 'flex', alignItems: 'center',
-      justifyContent: 'center', background: 'var(--surface)', padding: 40,
+      justifyContent: 'center', background: 'var(--surface)', padding: 'var(--space-40)',
     }}>
       <div style={{
         maxWidth: 420, textAlign: 'center',

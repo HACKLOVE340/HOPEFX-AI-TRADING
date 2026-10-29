@@ -36,7 +36,7 @@ const ConfidenceMeter: React.FC<{ value: number; raw?: number }> = ({ value, raw
   const color = calibrated >= 0.7 ? '#22c55e' : calibrated >= 0.55 ? '#fbbf24' : '#f87171';
   return (
     <div style={{ minWidth: 0, flex: 1 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-3)' }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
           Confidence
         </span>
@@ -86,10 +86,10 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
   return (
     <div className="hover-lift" style={{
       background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
-      padding: 14, opacity: stale ? 0.6 : 1,
+      padding: 'var(--space-14)', opacity: stale ? 0.6 : 1,
     }}>
       {/* Header: symbol + direction + strength */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-12)' }}>
         <span style={{ fontSize: 'var(--fs-value)', fontWeight: 800, color: 'var(--text-strong)' }}>{signal.symbol}</span>
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
@@ -111,12 +111,12 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
       </div>
 
       {/* Confidence meter (calibrated vs raw) */}
-      <div style={{ marginBottom: 12 }}>
+      <div style={{ marginBottom: 'var(--space-12)' }}>
         <ConfidenceMeter value={signal.confidence} raw={rawProb} />
       </div>
 
       {/* Levels */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>
         {([
           ['Entry', signal.entry_price, '#cbd5e1'],
           ['Stop',  signal.stop_loss,   '#f87171'],
@@ -136,8 +136,8 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
       </div>
 
       {/* Model consensus bar */}
-      <div style={{ marginBottom: 10 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+      <div style={{ marginBottom: 'var(--space-10)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-3)' }}>
           <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
             Model consensus
           </span>
@@ -149,14 +149,14 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
           <div style={{ width: `${consensus * 100}%`, height: '100%', background: 'var(--link)' }} />
         </div>
         {signal.strategies_agreeing.length > 0 && (
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 6 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-5)', flexWrap: 'wrap', marginTop: 'var(--space-6)' }}>
             {signal.strategies_agreeing.map((s) => <Chip key={s}>{s}</Chip>)}
           </div>
         )}
       </div>
 
       {/* Act on it — a signal you cannot act on or audit is decoration */}
-      <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-14)', alignItems: 'center', marginTop: 'var(--space-10)', paddingTop: 'var(--space-10)', borderTop: '1px solid var(--border)' }}>
         <Link
           to={`/trade?symbol=${encodeURIComponent(String(signal.symbol).replace('_', '/'))}${signal.direction === 'sell' ? '&side=sell' : signal.direction === 'buy' ? '&side=buy' : ''}`}
           style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--link)', textDecoration: 'none' }}
@@ -172,7 +172,7 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
       </div>
 
       {/* Context chips */}
-      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-5)', flexWrap: 'wrap' }}>
         {signal.regime  && <Chip title="Market regime at signal time"><TrendingUp size="1em" aria-hidden /> {signal.regime}</Chip>}
         {signal.session && <Chip title="Trading session"><Clock size="1em" aria-hidden /> {signal.session}</Chip>}
         {modelVersion   && <Chip title="Model version that produced this signal" color='var(--focus)'><Settings size="1em" aria-hidden /> {modelVersion}</Chip>}

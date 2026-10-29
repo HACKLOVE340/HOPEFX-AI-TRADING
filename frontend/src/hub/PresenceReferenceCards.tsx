@@ -72,7 +72,7 @@ const heading: React.CSSProperties = {
 };
 
 const sub: React.CSSProperties = {
-  marginTop: 4,
+  marginTop: 'var(--space-4)',
   fontSize: 'var(--fs-micro)',
   letterSpacing: '.12em',
   textTransform: 'uppercase',
@@ -84,7 +84,7 @@ const list: React.CSSProperties = {
   padding: 0,
   listStyle: 'none',
   display: 'grid',
-  gap: 3,
+  gap: 'var(--space-3)',
   fontSize: 'var(--fs-micro)',
   letterSpacing: '.1em',
   textTransform: 'uppercase',
@@ -92,7 +92,7 @@ const list: React.CSSProperties = {
 };
 
 const readout: React.CSSProperties = {
-  marginTop: 10,
+  marginTop: 'var(--space-10)',
   fontSize: 'var(--fs-label)',
   color: 'var(--presence-hue-hi)',
   lineHeight: 1.4,
@@ -143,7 +143,7 @@ const zoomBar: React.CSSProperties = {
   left: '50%',
   transform: 'translateX(-50%)',
   display: 'flex',
-  gap: 6,
+  gap: 'var(--space-6)',
   pointerEvents: 'auto',
   zIndex: 2,
 };
@@ -376,7 +376,7 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
         <div aria-label="Presence status" style={{ ...card, ...PLACEMENT.presence }}>
           <div style={heading}>Presence</div>
           <div style={sub}>Real-time state</div>
-          <div style={{ ...readout, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ ...readout, display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
             <span
               aria-hidden
               style={{
@@ -466,12 +466,12 @@ export const PresenceReferenceCards: React.FC<PresenceReferenceCardsProps> = ({ 
           >
             <div id="presence-surface-title" style={heading}>{openDetails.title}</div>
             <div style={sub}>{openDetails.sub}</div>
-            <div style={{ marginTop: 12, display: 'grid', gap: 6, fontSize: 'var(--fs-label)', color: 'var(--presence-hue-hi)', lineHeight: 1.4 }}>
+            <div style={{ marginTop: 'var(--space-12)', display: 'grid', gap: 'var(--space-6)', fontSize: 'var(--fs-label)', color: 'var(--presence-hue-hi)', lineHeight: 1.4 }}>
               {openDetails.lines.map((line) => (
                 <div key={line}>{line}</div>
               ))}
             </div>
-            <div style={{ marginTop: 18, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <div style={{ marginTop: 'var(--space-18)', display: 'flex', gap: 'var(--space-8)', justifyContent: 'flex-end' }}>
               {PHRASE[openKey] && (
                 <button
                   type="button"

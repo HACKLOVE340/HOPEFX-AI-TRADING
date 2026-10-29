@@ -62,13 +62,13 @@ const Stat: React.FC<{ label: string; value: string; sub?: string; color?: strin
     padding: '12px 14px', flex: 1, minWidth: 130,
   }}>
     <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
-    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: color ?? 'var(--text-strong)', marginTop: 2 }}>{value}</div>
-    {sub && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 1 }}>{sub}</div>}
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: color ?? 'var(--text-strong)', marginTop: 'var(--space-2)' }}>{value}</div>
+    {sub && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-1)' }}>{sub}</div>}
   </div>
 );
 
 const SectionTitle: React.FC<{ children: React.ReactNode; right?: React.ReactNode }> = ({ children, right }) => (
-  <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
+  <div style={{ display: 'flex', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
     <h2 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: 0 }}>{children}</h2>
     {right && <div style={{ marginLeft: 'auto' }}>{right}</div>}
   </div>
@@ -129,7 +129,7 @@ export const ModelHealthWorkspace: React.FC = () => {
   const totalOutcomes = a ? a.hit_rate.tp + a.hit_rate.sl + a.hit_rate.expired : 0;
 
   return (
-    <div className="fade-in" style={{ padding: 20, maxWidth: 1100, margin: '0 auto' }}>
+    <div className="fade-in" style={{ padding: 'var(--space-20)', maxWidth: 1100, margin: '0 auto' }}>
       <PageHeader
         title="AI intelligence"
         icon={Sparkles}
@@ -137,12 +137,12 @@ export const ModelHealthWorkspace: React.FC = () => {
       />
 
       {/* Risk state — what to check before acting on anything below */}
-      <div style={{ marginBottom: 16 }}>
+      <div style={{ marginBottom: 'var(--space-16)' }}>
         <RiskTransparencyStrip />
       </div>
 
       {/* ML safety gates */}
-      <div style={{ marginBottom: 22 }}>
+      <div style={{ marginBottom: 'var(--space-22)' }}>
         <MlSafetyStrip />
       </div>
 
@@ -150,7 +150,7 @@ export const ModelHealthWorkspace: React.FC = () => {
            /ml/engine-health, /ml/models, /ml/feature-importance and
            /ml/drift-report are all served by the backend and had no caller
            anywhere in the SPA (audit F185/F232). ── */}
-      <div style={{ marginBottom: 22 }}>
+      <div style={{ marginBottom: 'var(--space-22)' }}>
         <Section
           title="Model transparency"
           description="What the live model is, how it was validated, and what it says about its own inputs."
@@ -159,7 +159,7 @@ export const ModelHealthWorkspace: React.FC = () => {
             <EmptyState compact title="Loading model health…" />
           ) : engine ? (
             <>
-              <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+              <div style={{ display: 'grid', gap: 'var(--space-10)', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
                 {[
                   { k: 'Model version',   v: engine.model_version ?? '—', to: '/transparency' },
                   { k: 'Features',        v: engine.feature_count != null ? String(engine.feature_count) : '—', to: '/indicators' },
@@ -172,7 +172,7 @@ export const ModelHealthWorkspace: React.FC = () => {
                 ].map(({ k, v, to }) => (
                   <Link key={k} to={to} title="Open the page behind this number" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', display: 'block', textDecoration: 'none', color: 'inherit' }}>
                     <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)' }}>{k}</div>
-                    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 3 }}>{v}</div>
+                    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 'var(--space-3)' }}>{v}</div>
                   </Link>
                 ))}
               </div>
@@ -181,8 +181,8 @@ export const ModelHealthWorkspace: React.FC = () => {
                   numbers; when that is "uniform" it measured nothing, and
                   drawing the bars anyway would present a flat placeholder as
                   insight (F232). Say so instead. */}
-              <div style={{ marginTop: 16 }}>
-                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)', marginBottom: 8 }}>
+              <div style={{ marginTop: 'var(--space-16)' }}>
+                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)', marginBottom: 'var(--space-8)' }}>
                   Feature attribution
                 </div>
                 {impQuery.isLoading ? (
@@ -205,11 +205,11 @@ export const ModelHealthWorkspace: React.FC = () => {
                       Derived by <strong style={{ color: 'var(--text-dim)' }}>{imp.method}</strong> for model{' '}
                       <strong style={{ color: 'var(--text-dim)' }}>{imp.model}</strong>.
                     </p>
-                    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
                       {imp.features.slice(0, 12).map((f) => {
                         const max = imp.features[0]?.importance || 1;
                         return (
-                          <li key={f.feature} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <li key={f.feature} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
                             <span style={{ width: 130, flexShrink: 0, fontSize: 'var(--fs-label)', color: 'var(--text-dim)', fontFamily: 'ui-monospace, monospace', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {f.feature}
                             </span>
@@ -230,8 +230,8 @@ export const ModelHealthWorkspace: React.FC = () => {
               </div>
 
               {/* Drift — the endpoint explains itself when it has no data. */}
-              <div style={{ marginTop: 16 }}>
-                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)', marginBottom: 8 }}>
+              <div style={{ marginTop: 'var(--space-16)' }}>
+                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)', marginBottom: 'var(--space-8)' }}>
                   Feature drift
                 </div>
                 {drift?.overall_status && drift.overall_status !== 'unknown' ? (
@@ -247,7 +247,7 @@ export const ModelHealthWorkspace: React.FC = () => {
                     serverNote={drift?.message ?? null}
                   />
                 )}
-                <div style={{ marginTop: 8, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                <div style={{ marginTop: 'var(--space-8)', display: 'flex', gap: 'var(--space-14)', flexWrap: 'wrap' }}>
                   <Link to="/walk-forward" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
                     Does it survive out of sample? Walk-forward →
                   </Link>
@@ -269,7 +269,7 @@ export const ModelHealthWorkspace: React.FC = () => {
       </div>
 
       {/* Signal quality analytics */}
-      <div style={{ marginBottom: 22 }}>
+      <div style={{ marginBottom: 'var(--space-22)' }}>
         <SectionTitle right={
           a && totalOutcomes === 0
             ? <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>awaiting resolved outcomes</span>
@@ -278,11 +278,11 @@ export const ModelHealthWorkspace: React.FC = () => {
           Signal Quality
         </SectionTitle>
         {analyticsQuery.isLoading ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>
             <Spinner size="sm" /> Loading analytics…
           </div>
         ) : a ? (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap' }}>
             <Stat label="Signals generated" value={Number.isFinite(a.signals_generated) ? a.signals_generated.toLocaleString() : '—'} />
             <Stat
               label="TP hit rate"
@@ -305,7 +305,7 @@ export const ModelHealthWorkspace: React.FC = () => {
 
       {/* Signal distribution — where/when the engine finds edge */}
       {a && a.signals_generated > 0 && (
-        <div style={{ marginBottom: 22 }}>
+        <div style={{ marginBottom: 'var(--space-22)' }}>
           <SectionTitle>Signal Distribution</SectionTitle>
           <SignalDistribution analytics={a} />
         </div>
@@ -322,7 +322,7 @@ export const ModelHealthWorkspace: React.FC = () => {
         </SectionTitle>
         {signalsQuery.isLoading ? (
           <div style={{
-            display: 'grid', gap: 12,
+            display: 'grid', gap: 'var(--space-12)',
             gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
           }}>
             {Array.from({ length: 3 }).map((_, i) => <PanelSkeleton key={i} rows={5} />)}
@@ -339,7 +339,7 @@ export const ModelHealthWorkspace: React.FC = () => {
           />
         ) : (
           <div className="stagger" style={{
-            display: 'grid', gap: 12,
+            display: 'grid', gap: 'var(--space-12)',
             gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
           }}>
             {signals.map((sig) => (
@@ -349,7 +349,7 @@ export const ModelHealthWorkspace: React.FC = () => {
         )}
       </div>
 
-      <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 24, lineHeight: 1.6 }}>
+      <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-24)', lineHeight: 1.6 }}>
         Signals are model output, not financial advice. Confidence and strength reflect the model's
         internal state and historical calibration; they do not guarantee outcomes.
       </p>

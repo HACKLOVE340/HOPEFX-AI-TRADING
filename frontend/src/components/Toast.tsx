@@ -102,7 +102,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
       role="alert"
       aria-live="polite"
       style={{
-        display: 'flex', alignItems: 'flex-start', gap: 10,
+        display: 'flex', alignItems: 'flex-start', gap: 'var(--space-10)',
         background: cfg.bg, border: `1px solid ${cfg.border}`,
         borderRadius: 10, padding: '12px 14px',
         boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
@@ -118,7 +118,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
         width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
         background: `${cfg.color}22`, border: `1px solid ${cfg.border}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 'var(--fs-label)', fontWeight: 900, color: cfg.color, marginTop: 1,
+        fontSize: 'var(--fs-label)', fontWeight: 900, color: cfg.color, marginTop: 'var(--space-1)',
       }}>
         {cfg.icon}
       </div>
@@ -132,7 +132,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
           <button
             onClick={() => { item.action!.onClick(); dismiss(); }}
             style={{
-              marginTop: 6, background: 'transparent', border: 'none',
+              marginTop: 'var(--space-6)', background: 'transparent', border: 'none',
               color: cfg.color, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer',
               padding: 0, textDecoration: 'underline',
             }}
@@ -149,7 +149,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
         style={{
           background: 'transparent', border: 'none', color: 'var(--text-faint)',
           cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '0 2px', flexShrink: 0,
-          lineHeight: 1, marginTop: 1,
+          lineHeight: 1, marginTop: 'var(--space-1)',
         }}
         onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
         onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#475569'; }}
@@ -184,7 +184,7 @@ export const ToastContainer: React.FC = () => {
       aria-live="polite"
       style={{
         position: 'fixed', bottom: 24, right: 24, zIndex: APP_Z_INDEX.toast,
-        display: 'flex', flexDirection: 'column', gap: 10,
+        display: 'flex', flexDirection: 'column', gap: 'var(--space-10)',
         alignItems: 'flex-end', pointerEvents: 'none',
       }}
     >

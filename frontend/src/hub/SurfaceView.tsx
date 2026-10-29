@@ -331,8 +331,8 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
         gridColumn: `span ${span ?? surface.span}`,
         display: 'grid',
         gridTemplateRows: 'auto 1fr',
-        gap: 9,
-        padding: 12,
+        gap: 'var(--space-9)',
+        padding: 'var(--space-12)',
         borderRadius: 11,
         background: C.hull,
         border: `1px solid ${spokenAbout ? C.speak : focused ? C.core : C.edge}`,
@@ -368,7 +368,7 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
           {descriptor.a11y.description}
         </span>
       )}
-      <header style={{ display: 'flex', alignItems: 'flex-start', gap: 8, justifyContent: 'space-between' }}>
+      <header style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)', justifyContent: 'space-between' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ ...label, color: spokenAbout ? C.speak : C.quiet }}>
             {spokenAbout ? 'speaking about' : surface.kind.replace('_', ' ')}
@@ -387,7 +387,7 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
             {surface.meaning}
           </h3>
         </div>
-        <div style={{ display: 'flex', gap: 5, flex: '0 0 auto' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-5)', flex: '0 0 auto' }}>
           {Table && (
             <button
               type="button"
@@ -474,7 +474,7 @@ const Sparkline: React.FC<{ points: number[] }> = ({ points }) => {
 const Bars: React.FC<{ values: number[] }> = ({ values }) => {
   const max = Math.max(...values, 1);
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 76 }} role="img" aria-label="Distribution">
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 'var(--space-3)', height: 76 }} role="img" aria-label="Distribution">
       {values.map((v, i) => (
         <div
           key={i}
@@ -492,7 +492,7 @@ const ROW_HEIGHT = 22;
 const LIST_HEIGHT = 220;
 
 const Row: React.FC<{ pair: [string, string] }> = ({ pair: [k, v] }) => (
-  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, height: ROW_HEIGHT, alignItems: 'center' }}>
+  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-10)', height: ROW_HEIGHT, alignItems: 'center' }}>
     <span style={{ color: C.quiet }}>{k}</span>
     <span style={{ color: C.text, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
   </div>
@@ -513,9 +513,9 @@ const Rows: React.FC<{ rows: [string, string][] }> = ({ rows }) => {
   if (rows.length === 0) return <Empty>Nothing to show.</Empty>;
   if (rows.length <= VIRTUALIZE_ABOVE) {
     return (
-      <dl style={{ margin: 0, display: 'grid', gap: 5, fontSize: 'var(--fs-body)'}}>
+      <dl style={{ margin: 0, display: 'grid', gap: 'var(--space-5)', fontSize: 'var(--fs-body)'}}>
         {rows.map(([k, v]) => (
-          <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+          <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-10)' }}>
             <dt style={{ color: C.quiet }}>{k}</dt>
             <dd style={{ margin: 0, color: C.text, fontVariantNumeric: 'tabular-nums' }}>{v}</dd>
           </div>
@@ -542,7 +542,7 @@ const Headlines: React.FC<{ items: string[] }> = ({ items }) => {
   if (items.length === 0) return <Empty>No headlines.</Empty>;
   if (items.length <= VIRTUALIZE_ABOVE) {
     return (
-      <ul style={{ margin: 0, paddingLeft: 15, display: 'grid', gap: 5, fontSize: 'var(--fs-body)', color: C.dim }}>
+      <ul style={{ margin: 0, paddingLeft: 'var(--space-15)', display: 'grid', gap: 'var(--space-5)', fontSize: 'var(--fs-body)', color: C.dim }}>
         {items.map((t) => (
           <li key={t}>{t}</li>
         ))}
@@ -624,7 +624,7 @@ const Code: React.FC<{ body: string }> = ({ body }) =>
  * to prevent.
  */
 const CameraConsent: React.FC = () => (
-  <div style={{ display: 'grid', gap: 6 }}>
+  <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
     <p style={{ margin: 0, fontSize: 'var(--fs-body)', lineHeight: 1.6, color: C.dim }}>
       The camera is off. Nothing is captured, streamed or stored until you grant camera consent, and
       granting it is an action you take — opening this panel is not one.

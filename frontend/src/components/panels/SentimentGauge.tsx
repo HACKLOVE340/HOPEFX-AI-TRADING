@@ -136,7 +136,7 @@ export function SentimentGauge() {
   const extremeDir = score > 0.5 ? 'BUY' : 'SELL';
 
   const headerRight = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
       {isExtreme && (
         <button
           onClick={() => navigate('/trade', { state: { signal: { symbol: 'XAU/USD', direction: extremeDir } } })}
