@@ -167,7 +167,7 @@ const AlertingSection: React.FC = () => {
                 { value: '720',  label: '12 hours' },
                 { value: '1440', label: '24 hours' },
               ]}
-              style={{ marginTop: 6 }}
+              style={{ marginTop: 'var(--space-6)' }}
             />
           </label>
         </ConfirmDialog>
@@ -175,7 +175,7 @@ const AlertingSection: React.FC = () => {
 
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Bell size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Fired (24h)" value={fired.length} icon={<Siren size={18} aria-hidden />} accent={fired.length > 0 ? '#fbbf24' : '#22c55e'} />
         <KpiTile label="Critical Firing" value={criticalFired} icon={<Circle size={18} aria-hidden />} accent={criticalFired > 0 ? '#ef4444' : '#22c55e'} />
@@ -186,8 +186,8 @@ const AlertingSection: React.FC = () => {
       {promStatus && (
         <div style={{
           background: 'var(--surface)', border: `1px solid ${promStatus.available ? 'var(--gain)' : 'var(--loss)'}`,
-          borderRadius: 10, padding: '12px 16px', marginBottom: 16,
-          display: 'flex', alignItems: 'center', gap: 12, fontSize: 'var(--fs-body)',
+          borderRadius: 10, padding: '12px 16px', marginBottom: 'var(--space-16)',
+          display: 'flex', alignItems: 'center', gap: 'var(--space-12)', fontSize: 'var(--fs-body)',
         }}>
           {promStatus.available ? <CheckCircle2 size={16} aria-hidden /> : <XCircle size={16} aria-hidden />}
           <span style={{ color: promStatus.available ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
@@ -201,7 +201,7 @@ const AlertingSection: React.FC = () => {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-16)' }}>
         {(['rules', 'fired'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
@@ -221,7 +221,7 @@ const AlertingSection: React.FC = () => {
         <>
           {showCreate && (
             <SectionCard title="Create Alert Rule" icon={<Plus size={18} aria-hidden />} accent='var(--link)'>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <div style={{ flex: 1, minWidth: 160 }}>
                   <Input label="Rule name" placeholder="High CPU Usage" value={newRule.name} onChange={e => setNewRule(p => ({ ...p, name: e.target.value }))} />
                 </div>
@@ -262,7 +262,7 @@ const AlertingSection: React.FC = () => {
                       <Toggle checked={rule.enabled} onChange={() => toggleRule(rule)} disabled={busy === rule.rule_id} />
                     </td>
                     <td style={{ padding: '10px 16px' }}>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                         <ActionBtn label="Silence" onClick={() => setSilenceId(rule.rule_id)} accent="var(--warn)" size="sm" />
                         <ActionBtn label="Delete" onClick={() => setDeleteConfirm(rule.rule_id)} accent="var(--loss)" size="sm" />
                       </div>
@@ -278,7 +278,7 @@ const AlertingSection: React.FC = () => {
       {tab === 'fired' && (
         <SectionCard title="Fired Alerts" icon={<Siren size={18} aria-hidden />} accent="var(--warn)" noPad>
           {fired.length === 0 ? (
-            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No alerts fired recently</div>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-32)' }}>No alerts fired recently</div>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
               <thead>

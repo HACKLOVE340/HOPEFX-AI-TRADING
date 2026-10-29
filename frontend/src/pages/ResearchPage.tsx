@@ -100,14 +100,14 @@ function SignalCard({ signal }: { signal: Signal }) {
   return (
     <div style={{
       background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
-      padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 12,
+      padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)',
     }}>
       <div style={{
-        width: 8, height: 8, borderRadius: '50%', marginTop: 5, flexShrink: 0,
+        width: 8, height: 8, borderRadius: '50%', marginTop: 'var(--space-5)', flexShrink: 0,
         background: DIRECTION_COLORS[signal.direction] ?? 'var(--text-dim)',
       }} />
       <div style={{ flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-4)' }}>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{signal.type}</span>
           <span style={{ fontSize: 'var(--fs-label)', color: DIRECTION_COLORS[signal.direction] ?? 'var(--text-dim)', fontWeight: 600 }}>
             {signal.direction.toUpperCase()}
@@ -126,12 +126,12 @@ function MetricsGrid({ metrics }: { metrics: Record<string, number> }) {
   const entries = Object.entries(metrics);
   if (!entries.length) return null;
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 'var(--space-8)' }}>
       {entries.map(([key, val]) => (
         <div key={key} style={{
           background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 12px',
         }}>
-          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'capitalize' }}>
+          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)', textTransform: 'capitalize' }}>
             {key.replace(/_/g, ' ')}
           </div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
@@ -165,35 +165,35 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
   return (
     <div style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 1000,
-      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-16)',
     }}>
       <div style={{
         background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
-        padding: 24, width: '100%', maxWidth: 480,
+        padding: 'var(--space-24)', width: '100%', maxWidth: 480,
       }}>
         <h2 style={{ margin: '0 0 20px', fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
           New Research Notebook
         </h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-14)' }}>
           <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
             <span id="research-notebook-title-label">Title</span>
             <input aria-labelledby="research-notebook-title-label" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. XAUUSD Weekly Analysis"
-              style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)',
+              style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)',
                 borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)', boxSizing: 'border-box' }} />
           </label>
           <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
             Template
             <select value={template} onChange={e => setTemplate(e.target.value)}
-              style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)',
+              style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)',
                 borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
               {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </label>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)' }}>
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Symbol
               <select value={symbol} onChange={e => setSymbol(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)',
+                style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)',
                   borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                 {SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -201,7 +201,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Timeframe
               <select value={timeframe} onChange={e => setTimeframe(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)',
+                style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)',
                   borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                 {TIMEFRAMES.map(tf => <option key={tf} value={tf}>{tf}</option>)}
               </select>
@@ -210,11 +210,11 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
           <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
             <span id="research-notebook-description-label">Description (optional)</span>
             <textarea aria-labelledby="research-notebook-description-label" value={description} onChange={e => setDesc(e.target.value)} rows={2}
-              style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)',
+              style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)',
                 borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)', resize: 'vertical', boxSizing: 'border-box' }} />
           </label>
         </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-20)' }}>
           <button onClick={() => onCreate({ title, template, symbol, timeframe, description })}
             disabled={!title.trim() || !template || creating}
             style={{ flex: 1, padding: '9px 0', background: 'var(--accent)', color: '#fff', border: 'none',
@@ -293,25 +293,25 @@ const ResearchPage: React.FC = () => {
       {/* Header */}
 
 
-      <div style={{ display: 'grid', gridTemplateColumns: selected ? '320px 1fr' : '1fr', gap: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: selected ? '320px 1fr' : '1fr', gap: 'var(--space-20)' }}>
         {/* Notebook list */}
         <div>
           {nbLoading && (
-            <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 20, textAlign: 'center' }}>Loading notebooks…</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 'var(--space-20)', textAlign: 'center' }}>Loading notebooks…</div>
           )}
           {!nbLoading && notebooks.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
-              padding: 40, textAlign: 'center' }}>
-              <Microscope size={30} strokeWidth={1.5} aria-hidden style={{ marginBottom: 12, color: 'var(--text-faint)' }} />
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No research notebooks yet</div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create one to start AI-powered market analysis</div>
+              padding: 'var(--space-40)', textAlign: 'center' }}>
+              <Microscope size={30} strokeWidth={1.5} aria-hidden style={{ marginBottom: 'var(--space-12)', color: 'var(--text-faint)' }} />
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No research notebooks yet</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>Create one to start AI-powered market analysis</div>
               <button onClick={() => navigate('/ai-strategy')}
                 style={{ padding: '7px 18px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Bot size="1em" aria-hidden /> AI Strategy
               </button>
             </div>
           )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
             {notebooks.map(nb => (
               <div key={nb.notebook_id}
                 onClick={() => setSelected(nb)}
@@ -321,11 +321,11 @@ const ResearchPage: React.FC = () => {
                   borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
                   transition: 'border-color 0.15s',
                 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{nb.title}</span>
                   <StatusBadge status={nb.status} />
                 </div>
-                <div style={{ display: 'flex', gap: 8, fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-8)', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
                   <span>{nb.symbol}</span>
                   <span>·</span>
                   <span>{nb.timeframe}</span>
@@ -339,17 +339,17 @@ const ResearchPage: React.FC = () => {
 
         {/* Notebook detail */}
         {selected && (
-          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-24)' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 'var(--space-20)' }}>
               <div>
                 <h2 style={{ margin: '0 0 4px', fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{selected.title}</h2>
-                <div style={{ display: 'flex', gap: 8, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
                   <span>{selected.symbol}</span><span>·</span>
                   <span>{selected.timeframe}</span><span>·</span>
                   <StatusBadge status={selected.status} />
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                 <button
                   onClick={() => runMut.mutate(selected.notebook_id)}
                   aria-label="Run notebook"
@@ -376,24 +376,24 @@ const ResearchPage: React.FC = () => {
             </div>
 
             {!canRun && (
-              <p role="note" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 12 }}>
+              <p role="note" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-12)' }}>
                 {NOTEBOOK_RESTRICTED_MESSAGE}
               </p>
             )}
             {runMut.error && (
-              <p role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 12 }}>
+              <p role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 'var(--space-12)' }}>
                 {(runMut.error as Error).message}
               </p>
             )}
             {selected.description && (
-              <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 20 }}>{selected.description}</p>
+              <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-20)' }}>{selected.description}</p>
             )}
 
             {selected.results ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-20)' }}>
                 {/* Summary */}
-                <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 16 }}>
-                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 'var(--space-16)' }}>
+                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 'var(--space-8)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Summary
                   </div>
                   <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6 }}>{selected.results.summary}</p>
@@ -402,7 +402,7 @@ const ResearchPage: React.FC = () => {
                 {/* Metrics */}
                 {Object.keys(selected.results.metrics).length > 0 && (
                   <div>
-                    <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 'var(--space-10)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                       Metrics
                     </div>
                     <MetricsGrid metrics={selected.results.metrics} />
@@ -412,7 +412,7 @@ const ResearchPage: React.FC = () => {
                 {/* Signals */}
                 {selected.results.signals.length > 0 && (
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-10)' }}>
                       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                         Signals ({selected.results.signals.length})
                       </div>
@@ -428,7 +428,7 @@ const ResearchPage: React.FC = () => {
                         <Cpu size={14} strokeWidth={2} aria-hidden /> Convert to strategy
                       </button>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
                       {selected.results.signals.map((s, i) => <SignalCard key={i} signal={s} />)}
                     </div>
                   </div>

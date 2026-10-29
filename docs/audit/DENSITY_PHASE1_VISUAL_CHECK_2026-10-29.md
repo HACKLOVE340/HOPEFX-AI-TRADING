@@ -126,3 +126,16 @@ Same rule as TCADashboard: exact or 1px nearest ultra token only. 19 sites map: 
 Decision (owner, recommended option): add three exact-value spacing steps as root-tier tokens, `--space-20` (20px), `--space-24` (24px), `--space-32` (32px). They are new names, because `--sp-7` and `--sp-8` already exist with different values (28px and 40px). The five literals left in `CustomIndicators` (20 ×3, 24, 32) now use them.
 
 Zero-change check: authenticated `/indicators`, before = `796aa0e`, after = working tree: **0 differing pixels**. The token addition changes nothing visually, as expected for exact values. `tsc --noEmit` exit 0.
+
+## Owner decision: spacing is fixed px, not tier-dependent
+
+Decision (owner): spacing stays the same for every user, whatever their density preference. Tier tokens are not used for spacing. Reason: a user who picks comfortable or promax on a non-ULTRA page would otherwise see different spacing from the default.
+
+Changes:
+- `frontend/src/index.css` (`:root`): a fixed-px scale, `--space-N: Npx`, for every literal value used in gap, margin, and padding style keys (1–64px). The tier blocks do not redefine these.
+- `frontend/src/pages/*.tsx`: 2,462 numeric `gap`/`margin*`/`padding*` literals in 112 files now read `var(--space-N)`. Zero stays `0`.
+- `TCADashboard.tsx`, `CustomIndicators.tsx`, `Dashboard.tsx`: restored to their pre-DENSITY state first. Their earlier ultra-tier token swaps (which moved 4→5, 8→9 and similar) are reverted, so every site keeps its original pixel value.
+
+Verification: `tsc --noEmit` exit 0. Authenticated render sweep, before = `71989f7` (pre-DENSITY spacing), after = working tree, 13 routes (`/dashboard`, `/tca`, `/indicators`, `/prop-firm`, `/walk-forward`, `/portfolio`, `/trade`, `/orders`, `/journal`, `/alerts`, `/watchlist`, `/ai-core`, `/docs`): 12 with 0 differing pixels, and `/alerts` with 1 differing pixel (a single-pixel artifact, not a layout change). No error boundaries.
+
+Scope note: the sweep samples 13 routes. Pages outside it are covered by the typecheck and by the exact-value construction, not by a render. Font sizes are not in this change.

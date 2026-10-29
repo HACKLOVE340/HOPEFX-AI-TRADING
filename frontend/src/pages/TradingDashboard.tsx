@@ -68,14 +68,14 @@ const QuickActionBar: React.FC = () => {
 
   return (
     <div style={{
-      display: 'flex', alignItems: 'center', gap: 8,
+      display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
       padding: '4px 8px',
       background: 'rgba(6,13,24,0.8)',
       borderBottom: '1px solid var(--raised)',
       overflowX: 'auto', flexShrink: 0,
     }}>
       {/* Breadcrumb */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, marginRight: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexShrink: 0, marginRight: 'var(--space-4)' }}>
         <Link
           to="/dashboard"
           style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textDecoration: 'none', fontWeight: 600, letterSpacing: 0.5 }}
@@ -92,7 +92,7 @@ const QuickActionBar: React.FC = () => {
 
       {/* Today P&L */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 6,
+        display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
         padding: '3px 10px',
         background: `${pnlColor}12`,
         border: `1px solid ${pnlColor}30`,

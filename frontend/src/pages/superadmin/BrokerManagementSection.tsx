@@ -19,7 +19,7 @@ const LatencyBar: React.FC<{ ms: number; max?: number }> = ({ ms, max = 500 }) =
   const pct   = Math.min((ms / max) * 100, 100);
   const color = ms < 50 ? '#4ade80' : ms < 150 ? '#fbbf24' : '#f87171';
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
       <div style={{ flex: 1, height: 5, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${pct}%`, background: color, borderRadius: 3, transition: 'width 0.5s' }} />
       </div>
@@ -31,7 +31,7 @@ const LatencyBar: React.FC<{ ms: number; max?: number }> = ({ ms, max = 500 }) =
 const FillRateBar: React.FC<{ pct: number }> = ({ pct }) => {
   const color = pct >= 98 ? '#4ade80' : pct >= 90 ? '#fbbf24' : '#f87171';
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
       <div style={{ flex: 1, height: 5, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${pct}%`, background: color, borderRadius: 3 }} />
       </div>
@@ -137,7 +137,7 @@ const BrokerManagementSection: React.FC = () => {
 
 
       {/* KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Connected"    value={connectedCount}    icon={<CircleDot size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Degraded"     value={degradedCount}     icon={<Circle size={18} aria-hidden />} accent="var(--warn)" />
         <KpiTile label="Disconnected" value={disconnectedCount} icon={<Circle size={18} aria-hidden />} accent="var(--loss)" />
@@ -148,30 +148,30 @@ const BrokerManagementSection: React.FC = () => {
       <SectionCard title="Broker Connections" icon={<Landmark size={18} aria-hidden />} accent='var(--link)'
         subtitle="Real-time connection health per broker"
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 'var(--space-14)' }}>
           {brokers.map(b => (
             <div key={b.broker_id} style={{
               background: 'var(--raised)', borderRadius: 12, padding: '16px 18px',
               border: `1px solid ${b.status === 'connected' ? '#16a34a33' : b.status === 'degraded' ? '#d9770633' : '#dc262633'}`,
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
                 <div>
                   <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{b.name}</div>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{b.type} · {b.broker_id}</div>
                 </div>
                 <StatusBadge status={b.status} size="sm" />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)', marginBottom: 'var(--space-12)' }}>
                 <div>
-                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 3 }}>Latency</div>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-3)' }}>Latency</div>
                   <LatencyBar ms={b.latency_ms} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 3 }}>Fill Rate</div>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-3)' }}>Fill Rate</div>
                   <FillRateBar pct={b.fill_rate_pct} />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-6)', marginBottom: 'var(--space-12)' }}>
                 {[
                   { label: 'Slippage',    value: `${b.slippage_avg_pips.toFixed(1)} pips` },
                   { label: 'Orders Today', value: b.orders_today.toLocaleString() },
@@ -228,7 +228,7 @@ const BrokerManagementSection: React.FC = () => {
               ))}
             </tbody>
           </table>
-          {tca.length === 0 && <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No TCA data available.</div>}
+          {tca.length === 0 && <div style={{ textAlign: 'center', padding: 'var(--space-32)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No TCA data available.</div>}
         </div>
       </SectionCard>
 
@@ -246,7 +246,7 @@ const BrokerManagementSection: React.FC = () => {
         subtitle="Which broker receives an order, and in what proportion"
         actions={
           editRouting ? (
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
               <ActionBtn label="Cancel" size="sm" variant="ghost"
                 onClick={() => { setEditRouting(false); setRoutingDraft(routing); }} />
               <ActionBtn label={busy === 'routing' ? 'Saving…' : 'Save routing'} size="sm" variant="primary"
@@ -290,7 +290,7 @@ const BrokerManagementSection: React.FC = () => {
                   </td>
                   <td style={{ padding: '8px 12px' }}>
                     {editRouting ? (
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
                         <input
                           type="checkbox"
                           checked={r.active}
@@ -309,7 +309,7 @@ const BrokerManagementSection: React.FC = () => {
             </tbody>
           </table>
           {routing.length === 0 && (
-            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
+            <div style={{ textAlign: 'center', padding: 'var(--space-32)', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
               No routing rules configured. Orders follow the smart router&apos;s default broker selection.
             </div>
           )}

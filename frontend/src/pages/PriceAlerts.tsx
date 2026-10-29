@@ -269,7 +269,7 @@ const PriceAlerts: React.FC = () => {
 
       {/* Load / action errors */}
       {loadErr && <div style={s.errorBox}>{loadErr}</div>}
-      {actionErr && <div style={{ ...s.errorBox, marginBottom: 12 }}>{actionErr}</div>}
+      {actionErr && <div style={{ ...s.errorBox, marginBottom: 'var(--space-12)' }}>{actionErr}</div>}
 
       {/* Tabs */}
       <div style={s.tabs}>
@@ -278,7 +278,7 @@ const PriceAlerts: React.FC = () => {
         </button>
         <button onClick={() => setTab('live')} style={{ ...s.tab, ...(tab === 'live' ? s.tabActive : {}) }}>
           Live Triggers {wsTriggered.length > 0 && (
-            <span style={{ marginLeft: 6, background: 'var(--warn)', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
+            <span style={{ marginLeft: 'var(--space-6)', background: 'var(--warn)', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
               {wsTriggered.length}
             </span>
           )}
@@ -292,12 +292,12 @@ const PriceAlerts: React.FC = () => {
       {tab === 'active' && (
         loading ? <div style={s.empty}>Loading…</div> :
         alerts.length === 0 ? (
-          <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
             <div style={{ fontSize: 36 }}><Bell size="1em" aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>No alerts yet</div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Use the form above to create your first price alert.</div>
             <button onClick={() => navigate('/watchlist')}
-              style={{ padding: '7px 18px', background: 'rgba(251,191,36,0.15)', border: '1px solid rgba(251,191,36,0.4)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+              style={{ padding: '7px 18px', background: 'rgba(251,191,36,0.15)', border: '1px solid rgba(251,191,36,0.4)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)' }}>
               <Eye size="1em" aria-hidden /> Watchlist
             </button>
           </div>
@@ -307,17 +307,17 @@ const PriceAlerts: React.FC = () => {
             <div style={{ ...s.statusDot, background: STATUS_COLOR[alert.status] ?? 'var(--text-muted)' }} />
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{alert.name}</div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
                 {alert.symbol} · {(alert.conditions ?? []).map((c) => `${CONDITION_LABELS[c.type] ?? c.type} ${c.threshold}`).join(', ')}
                 {(alert.notification_channels?.length ?? 0) > 0 && <>{' · '}{alert.notification_channels!.join(', ')}</>}
               </div>
             </div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginRight: 12 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginRight: 'var(--space-12)' }}>
               Triggered {alert.trigger_count}×
             </div>
             <button
               onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(alert.symbol) } } })}
-              style={{ background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 6 }}
+              style={{ background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 'var(--space-6)' }}
               title={`Trade ${alert.symbol}`}
             >
               <Zap size="1em" aria-hidden /> Trade
@@ -351,19 +351,19 @@ const PriceAlerts: React.FC = () => {
               )
           )
           : wsTriggered.map((t) => (
-            <div key={t.id} style={{ ...s.historyRow, background: 'var(--raised)', borderRadius: 8, padding: '10px 14px', marginBottom: 6 }}>
+            <div key={t.id} style={{ ...s.historyRow, background: 'var(--raised)', borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-6)' }}>
               <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-value)'}}><Zap size="1em" aria-hidden /></span>
               <div style={{ flex: 1 }}>
                 <span style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{t.symbol}</span>
-                <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>{t.condition}</span>
-                {t.message && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>{t.message}</span>}
+                <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 'var(--space-8)' }}>{t.condition}</span>
+                {t.message && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginLeft: 'var(--space-8)' }}>{t.message}</span>}
               </div>
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
                 {new Date(t.triggered_at).toLocaleString()}
               </span>
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(t.symbol) } } })}
-                style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
+                style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 'var(--space-8)' }}
               >
                 <Zap size="1em" aria-hidden /> Trade Now
               </button>
@@ -383,7 +383,7 @@ const PriceAlerts: React.FC = () => {
             <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)'}}><Zap size="1em" aria-hidden /></span>
             <div style={{ flex: 1 }}>
               <span style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{t.alert_name}</span>
-              <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>
+              <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 'var(--space-8)' }}>
                 {t.symbol} @ {t.trigger_value}
               </span>
             </div>
@@ -402,31 +402,31 @@ const PriceAlerts: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
-  page:             { padding: 24, maxWidth: 900, margin: '0 auto' },
-  header:           { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
+  page:             { padding: 'var(--space-24)', maxWidth: 900, margin: '0 auto' },
+  header:           { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-20)' },
   title:            { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:         { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   createBtn:        { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
-  card:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
+  card:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-24)', marginBottom: 'var(--space-20)' },
   cardTitle:        { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' },
-  formGrid:         { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 },
-  label:            { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, fontWeight: 500 },
+  formGrid:         { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)', marginBottom: 'var(--space-16)' },
+  label:            { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-6)', fontWeight: 500 },
   input:            { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)', boxSizing: 'border-box' },
   select:           { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
-  channelRow:       { display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' },
+  channelRow:       { display: 'flex', gap: 'var(--space-8)', marginBottom: 'var(--space-16)', flexWrap: 'wrap' },
   channelBtn:       { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', padding: '6px 14px', fontSize: 'var(--fs-body)'},
   channelBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
-  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
-  tabs:             { display: 'flex', gap: 8, marginBottom: 16 },
+  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 'var(--space-8)' },
+  tabs:             { display: 'flex', gap: 'var(--space-8)', marginBottom: 'var(--space-16)' },
   tab:              { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
   tabActive:        { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
-  alertRow:         { display: 'flex', alignItems: 'center', gap: 12, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', marginBottom: 8 },
+  alertRow:         { display: 'flex', alignItems: 'center', gap: 'var(--space-12)', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', marginBottom: 'var(--space-8)' },
   statusDot:        { width: 8, height: 8, borderRadius: '50%', flexShrink: 0 },
   iconBtn:          { background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-value)', cursor: 'pointer', padding: '4px 6px' },
-  historyRow:       { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--border)' },
-  historyMeta:      { color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginBottom: 12 },
-  errorBox:         { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
-  empty:            { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
+  historyRow:       { display: 'flex', alignItems: 'center', gap: 'var(--space-10)', padding: '10px 0', borderBottom: '1px solid var(--border)' },
+  historyMeta:      { color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginBottom: 'var(--space-12)' },
+  errorBox:         { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)' },
+  empty:            { textAlign: 'center', color: 'var(--text-faint)', padding: 'var(--space-40)' },
 };
 
 export default PriceAlerts;

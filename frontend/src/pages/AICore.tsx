@@ -91,11 +91,11 @@ const cell: React.CSSProperties = {
   fontSize: 'var(--fs-body)', color: COLOR.dim, textAlign: 'left', whiteSpace: 'nowrap',
 };
 
-const headCell: React.CSSProperties = { ...cell, ...label, borderTop: 'none', paddingBottom: 6 };
+const headCell: React.CSSProperties = { ...cell, ...label, borderTop: 'none', paddingBottom: 'var(--space-6)' };
 
 /** 44px minimum target, visible focus, pointer cursor — all three are required. */
 const button: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 7, justifyContent: 'center',
+  display: 'inline-flex', alignItems: 'center', gap: 'var(--space-7)', justifyContent: 'center',
   minHeight: 44, padding: '0 14px', borderRadius: 8,
   background: '#172740', border: '1px solid #2c4c7a', color: '#c9dcfb',
   fontSize: 'var(--fs-body)', fontWeight: 800, cursor: 'pointer',
@@ -109,7 +109,7 @@ const button: React.CSSProperties = {
  * correctly under pressure.
  */
 const Verdict: React.FC<{ ok: boolean; yes: string; no: string }> = ({ ok, yes, no }) => (
-  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: ok ? COLOR.ok : COLOR.bad, fontWeight: 800, fontSize: 'var(--fs-body)'}}>
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)', color: ok ? COLOR.ok : COLOR.bad, fontWeight: 800, fontSize: 'var(--fs-body)'}}>
     {ok ? <CheckCircle2 size="1em" aria-hidden /> : <XCircle size="1em" aria-hidden />}
     {ok ? yes : no}
   </span>
@@ -118,8 +118,8 @@ const Verdict: React.FC<{ ok: boolean; yes: string; no: string }> = ({ ok, yes, 
 const Stat: React.FC<{ name: string; value: React.ReactNode; sub?: string; color?: string }> = ({ name, value, sub, color }) => (
   <div style={{ ...panel, padding: '12px 14px', flex: 1, minWidth: 150 }}>
     <div style={label}>{name}</div>
-    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 850, marginTop: 4, color: color ?? COLOR.text }}>{value}</div>
-    {sub && <div style={{ color: COLOR.muted, fontSize: 'var(--fs-micro)', marginTop: 3 }}>{sub}</div>}
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 850, marginTop: 'var(--space-4)', color: color ?? COLOR.text }}>{value}</div>
+    {sub && <div style={{ color: COLOR.muted, fontSize: 'var(--fs-micro)', marginTop: 'var(--space-3)' }}>{sub}</div>}
   </div>
 );
 
@@ -139,7 +139,7 @@ function PanelState({
     return (
       <div>
         <ErrorBanner level="error" message={`Could not load ${what}. This panel is showing nothing rather than a stale or assumed value.`} />
-        <button type="button" style={{ ...button, marginTop: 10 }} onClick={onRetry}>
+        <button type="button" style={{ ...button, marginTop: 'var(--space-10)' }} onClick={onRetry}>
           <RefreshCw size={14} aria-hidden /> Retry
         </button>
       </div>
@@ -149,8 +149,8 @@ function PanelState({
 }
 
 const Section: React.FC<{ title: string; icon: React.ElementType; note?: string; children: React.ReactNode }> = ({ title, icon: Icon, note, children }) => (
-  <section style={{ ...panel, marginBottom: 14 }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 4 }}>
+  <section style={{ ...panel, marginBottom: 'var(--space-14)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-9)', marginBottom: 'var(--space-4)' }}>
       <Icon size={16} color={COLOR.info} aria-hidden />
       <h2 style={{ margin: 0, fontSize: 'var(--fs-value)', color: COLOR.text }}>{title}</h2>
     </div>
@@ -337,7 +337,7 @@ export const AICore: React.FC = () => {
     >
 
       {/* Tabs. Native buttons so keyboard order matches visual order. */}
-      <div role="tablist" aria-label="AI Core workspaces" style={{ display: 'flex', gap: 8, margin: '14px 0', ...scrollBox }}>
+      <div role="tablist" aria-label="AI Core workspaces" style={{ display: 'flex', gap: 'var(--space-8)', margin: '14px 0', ...scrollBox }}>
         {tabs.map(({ key, label: text }) => (
           <button
             key={key}
@@ -387,7 +387,7 @@ export const AICore: React.FC = () => {
           <PanelState isLoading={summary.isLoading} isError={summary.isError} onRetry={() => void summary.refetch()} what="the control-plane summary">
             {s && (
               <>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-12)' }}>
                   <Stat
                     name="Reasoning primary"
                     value={s.reasoning_primary ?? 'none configured'}
@@ -408,7 +408,7 @@ export const AICore: React.FC = () => {
                   />
                   <Stat name="Spend (you)" value={`$${s.spent_usd.toFixed(2)}`} sub="this month, your operator id" />
                 </div>
-                <div style={{ display: 'grid', gap: 8, fontSize: 'var(--fs-body)', color: COLOR.dim }}>
+                <div style={{ display: 'grid', gap: 'var(--space-8)', fontSize: 'var(--fs-body)', color: COLOR.dim }}>
                   <div>
                     <strong style={{ color: COLOR.text }}>Reachable providers: </strong>
                     {s.providers_reachable.length ? s.providers_reachable.join(', ') : <span style={{ color: COLOR.bad }}>none — no model call can succeed</span>}
@@ -545,8 +545,8 @@ export const AICore: React.FC = () => {
             {chain.data && (
               <>
                 {chain.data.roles.map((role) => (
-                  <div key={role.role} style={{ marginBottom: 16 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <div key={role.role} style={{ marginBottom: 'var(--space-16)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-6)' }}>
                       <span style={{ ...label, color: COLOR.text, fontSize: 'var(--fs-body)'}}>{role.role}</span>
                       <Verdict ok={role.fallback_available} yes="fallback available" no="no usable fallback" />
                       <span style={{ color: COLOR.muted, fontSize: 'var(--fs-label)'}}>{role.usable_legs} of {role.legs.length} legs usable</span>
@@ -597,7 +597,7 @@ export const AICore: React.FC = () => {
           <PanelState isLoading={budget.isLoading} isError={budget.isError} onRetry={() => void budget.refetch()} what="spend">
             {budget.data && (
               <>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-12)' }}>
                   <Stat name="Your spend" value={`$${budget.data.spent_usd.toFixed(2)}`} sub={`ceiling $${budget.data.per_operator_ceiling_usd.toFixed(2)} / month`} />
                   <Stat
                     name="Your headroom"
@@ -710,7 +710,7 @@ export const AICore: React.FC = () => {
           >
             <PanelState isLoading={cache.isLoading} isError={cache.isError} onRetry={() => void cache.refetch()} what="cache statistics">
               {cache.data && (cache.data.enabled ? (
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap' }}>
                   <Stat name="Entries" value={cache.data.entries} sub={cache.data.max_entries ? `bound ${cache.data.max_entries}` : undefined} />
                   <Stat name="Hits" value={cache.data.hits} />
                   <Stat name="Misses" value={cache.data.misses} />
@@ -735,7 +735,7 @@ export const AICore: React.FC = () => {
             <PanelState isLoading={evals.isLoading} isError={evals.isError} onRetry={() => void evals.refetch()} what="the eval report">
               {evals.data && (
                 <>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-10)' }}>
                     <Stat
                       name={`Promotion to ${evals.data.gate_target}`}
                       value={<Verdict ok={evals.data.promotion_allowed} yes="Permitted" no="Refused" />}
@@ -774,7 +774,7 @@ export const AICore: React.FC = () => {
               {capabilities.data && (
                 <div style={scrollBox}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 620 }}>
-                    <caption style={{ ...label, textAlign: 'left', paddingBottom: 8 }}>
+                    <caption style={{ ...label, textAlign: 'left', paddingBottom: 'var(--space-8)' }}>
                       Signed in as {capabilities.data.role}
                     </caption>
                     <thead>
@@ -794,13 +794,13 @@ export const AICore: React.FC = () => {
                           <td style={cell}>{row.min_role}</td>
                           <td style={cell}>
                             {row.requires_2fa
-                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: COLOR.warn }}><KeyRound size={12} aria-hidden /> required</span>
+                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', color: COLOR.warn }}><KeyRound size={12} aria-hidden /> required</span>
                               : '—'}
                           </td>
                           <td style={cell}>
                             {row.permitted
-                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: COLOR.ok, fontWeight: 700 }}><CheckCircle2 size={12} aria-hidden /> permitted</span>
-                              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: COLOR.muted, fontWeight: 700 }}><Ban size={12} aria-hidden /> not permitted</span>}
+                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', color: COLOR.ok, fontWeight: 700 }}><CheckCircle2 size={12} aria-hidden /> permitted</span>
+                              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', color: COLOR.muted, fontWeight: 700 }}><Ban size={12} aria-hidden /> not permitted</span>}
                           </td>
                         </tr>
                       ))}

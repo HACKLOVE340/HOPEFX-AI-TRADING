@@ -126,7 +126,7 @@ export default function Support(): React.ReactElement {
 
   return (
     <PageShell title="Support" width="standard">
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', marginBottom: 'var(--space-14)', flexWrap: 'wrap' }}>
 
         <button
           type="button" data-testid="new-ticket"
@@ -136,12 +136,12 @@ export default function Support(): React.ReactElement {
             border: `1px solid ${C.accent}`, background: C.accent, color: C.onAccent, cursor: 'pointer',
           }}
         >
-          <Plus size="1em" aria-hidden="true" style={{ verticalAlign: -2, marginRight: 5 }} />
+          <Plus size="1em" aria-hidden="true" style={{ verticalAlign: -2, marginRight: 'var(--space-5)' }} />
           New ticket
         </button>
       </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 320px) 1fr', gap: 14, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 320px) 1fr', gap: 'var(--space-14)', alignItems: 'start' }}>
         {/* ── my tickets ─────────────────────────────────────────────────── */}
         <section style={{ ...panel, overflow: 'hidden' }} aria-label="My tickets">
           <h2 style={{
@@ -152,10 +152,10 @@ export default function Support(): React.ReactElement {
           </h2>
 
           {list.isLoading ? (
-            <p style={{ padding: 22, color: C.muted, margin: 0 }}>Loading your tickets…</p>
+            <p style={{ padding: 'var(--space-22)', color: C.muted, margin: 0 }}>Loading your tickets…</p>
           ) : list.isError ? (
-            <p data-testid="list-error" style={{ padding: 18, margin: 0, color: C.urgent, fontSize: 'var(--fs-body)'}}>
-              <AlertTriangle size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 6 }} />
+            <p data-testid="list-error" style={{ padding: 'var(--space-18)', margin: 0, color: C.urgent, fontSize: 'var(--fs-body)'}}>
+              <AlertTriangle size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 'var(--space-6)' }} />
               Your tickets could not be loaded, so this is not an empty list — it is an unknown one.
               {' '}{refusalText(list.error)}
             </p>
@@ -184,7 +184,7 @@ export default function Support(): React.ReactElement {
                     }}
                   >
                     <span style={{ display: 'block', fontWeight: 500, overflowWrap: 'anywhere' }}>{t.subject}</span>
-                    <span style={{ display: 'block', marginTop: 4, fontSize: 'var(--fs-label)', color: C.muted }}>
+                    <span style={{ display: 'block', marginTop: 'var(--space-4)', fontSize: 'var(--fs-label)', color: C.muted }}>
                       {t.status === 'resolved'
                         ? 'Resolved'
                         : t.needs_human
@@ -202,7 +202,7 @@ export default function Support(): React.ReactElement {
         {/* ── thread / composer ──────────────────────────────────────────── */}
         <section style={{ ...panel, display: 'flex', flexDirection: 'column', minWidth: 0 }} aria-label="Ticket">
           {composing ? (
-            <div style={{ padding: 16 }}>
+            <div style={{ padding: 'var(--space-16)' }}>
               <h2 style={{ margin: '0 0 12px', fontSize: 'var(--fs-value)'}}>Tell us what is happening</h2>
 
               {error ? (
@@ -212,7 +212,7 @@ export default function Support(): React.ReactElement {
                 }}>{error}</p>
               ) : null}
 
-              <label id="ticket-subject-label" htmlFor="ticket-subject" style={{ display: 'block', fontSize: 'var(--fs-body)', color: C.muted, marginBottom: 4 }}>
+              <label id="ticket-subject-label" htmlFor="ticket-subject" style={{ display: 'block', fontSize: 'var(--fs-body)', color: C.muted, marginBottom: 'var(--space-4)' }}>
                 Subject
               </label>
               <input aria-labelledby="ticket-subject-label"
@@ -220,11 +220,11 @@ export default function Support(): React.ReactElement {
                 onChange={(e) => setSubject(e.target.value)}
                 style={{
                   width: '100%', background: C.bg, color: C.text, border: `1px solid ${C.border}`,
-                  borderRadius: 6, padding: '8px 10px', marginBottom: 12,
+                  borderRadius: 6, padding: '8px 10px', marginBottom: 'var(--space-12)',
                 }}
               />
 
-              <label id="ticket-body-label" htmlFor="ticket-body" style={{ display: 'block', fontSize: 'var(--fs-body)', color: C.muted, marginBottom: 4 }}>
+              <label id="ticket-body-label" htmlFor="ticket-body" style={{ display: 'block', fontSize: 'var(--fs-body)', color: C.muted, marginBottom: 'var(--space-4)' }}>
                 What happened
               </label>
               <textarea aria-labelledby="ticket-body-label"
@@ -236,7 +236,7 @@ export default function Support(): React.ReactElement {
                 }}
               />
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginTop: 'var(--space-12)' }}>
                 <span style={{ flex: 1, fontSize: 'var(--fs-label)', color: C.muted }}>
                   Our assistant answers what it can. Anything about your money, your account or a
                   complaint always goes to a person.
@@ -270,13 +270,13 @@ export default function Support(): React.ReactElement {
               </div>
             </div>
           ) : !selected ? (
-            <p style={{ padding: 40, textAlign: 'center', color: C.muted, margin: 0 }}>
+            <p style={{ padding: 'var(--space-40)', textAlign: 'center', color: C.muted, margin: 0 }}>
               Pick a ticket to read it, or start a new one.
             </p>
           ) : thread.isLoading ? (
-            <p style={{ padding: 22, color: C.muted, margin: 0 }}>Loading…</p>
+            <p style={{ padding: 'var(--space-22)', color: C.muted, margin: 0 }}>Loading…</p>
           ) : thread.isError ? (
-            <p data-testid="thread-error" style={{ padding: 18, color: C.urgent, margin: 0 }}>
+            <p data-testid="thread-error" style={{ padding: 'var(--space-18)', color: C.urgent, margin: 0 }}>
               {refusalText(thread.error)}
             </p>
           ) : current ? (
@@ -290,14 +290,14 @@ export default function Support(): React.ReactElement {
                   margin: '12px 14px 0', padding: '10px 12px', borderRadius: 6, fontSize: 12.5,
                   background: C.selectedBg, border: `1px solid ${C.border}`, color: C.text,
                 }}>
-                  <UserCheck size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 6, color: C.waiting }} />
+                  <UserCheck size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 'var(--space-6)', color: C.waiting }} />
                   <strong>Someone from our team is handling this.</strong>{' '}
                   We have taken our assistant off this conversation on purpose — it is not the right
                   thing to answer it. You will get a reply here.
                 </p>
               ) : null}
 
-              <ul style={{ listStyle: 'none', margin: 0, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto', maxHeight: 420 }}>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 'var(--space-14)', display: 'flex', flexDirection: 'column', gap: 'var(--space-10)', overflowY: 'auto', maxHeight: 420 }}>
                 {(thread.data?.messages ?? []).map((m, i) => {
                   const who = AUTHOR[m.author_kind] ?? { label: 'HOPEFX', Icon: LifeBuoy, colour: C.muted };
                   const isMe = m.author_kind === 'customer';
@@ -310,7 +310,7 @@ export default function Support(): React.ReactElement {
                         borderLeft: `2px solid ${who.colour}`,
                       }}
                     >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-label)', color: who.colour, marginBottom: 4 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', fontSize: 'var(--fs-label)', color: who.colour, marginBottom: 'var(--space-4)' }}>
                         <who.Icon size={11} aria-hidden="true" />
                         {who.label}
                         {m.created_at ? <span style={{ color: C.muted }}>· {when(m.created_at)}</span> : null}
@@ -321,7 +321,7 @@ export default function Support(): React.ReactElement {
                 })}
               </ul>
 
-              <div style={{ marginTop: 'auto', borderTop: `1px solid ${C.border}`, padding: 14 }}>
+              <div style={{ marginTop: 'auto', borderTop: `1px solid ${C.border}`, padding: 'var(--space-14)' }}>
                 {error ? (
                   <p data-testid="reply-error" style={{
                     margin: '0 0 10px', padding: '8px 11px', borderRadius: 6, fontSize: 12.5,
@@ -340,7 +340,7 @@ export default function Support(): React.ReactElement {
                     border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', resize: 'vertical',
                   }}
                 />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginTop: 'var(--space-8)' }}>
                   <span style={{ flex: 1, fontSize: 'var(--fs-label)', color: C.muted }}>
                     {resolved ? 'This ticket is resolved — replying reopens it.' : 'We will reply here.'}
                   </span>

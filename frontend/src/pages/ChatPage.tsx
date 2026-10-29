@@ -174,7 +174,7 @@ const ChatPage: React.FC = () => {
           <h2 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>Chat</h2>
         </div>
         <div style={{ overflowY: 'auto', flex: 1 }}>
-          {loadingRooms && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 16 }}>Loading rooms…</div>}
+          {loadingRooms && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 'var(--space-16)' }}>Loading rooms…</div>}
           {rooms.map(room => (
             <div
               key={room.id}
@@ -187,7 +187,7 @@ const ChatPage: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                   <span style={{ fontSize: 'var(--fs-value)'}}><RoomIcon type={room.type} /></span>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{room.name}</span>
                 </div>
@@ -198,7 +198,7 @@ const ChatPage: React.FC = () => {
                 )}
               </div>
               {room.last_message && (
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {room.last_message}
                 </div>
               )}
@@ -211,7 +211,7 @@ const ChatPage: React.FC = () => {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* Room header */}
         {activeRoom && (
-          <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
             <span style={{ fontSize: 'var(--fs-head)'}}><RoomIcon type={activeRoom.type} /></span>
             <div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>{activeRoom.name}</div>
@@ -219,7 +219,7 @@ const ChatPage: React.FC = () => {
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{activeRoom.description}</div>
               )}
             </div>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 'var(--space-8)' }}>
               <button onClick={() => navigate('/trade')}
                 style={{ background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '5px 12px' }}>
                 <Zap size="1em" aria-hidden /> Trade
@@ -233,22 +233,22 @@ const ChatPage: React.FC = () => {
         )}
 
         {/* Messages */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
           {loadingMsgs && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center' }}>Loading messages…</div>}
           {!loadingMsgs && messages.length === 0 && (
-            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', marginTop: 40 }}>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', marginTop: 'var(--space-40)' }}>
               No messages yet. Be the first to say something!
             </div>
           )}
           {messages.map(msg => (
-            <div key={msg.id} style={{ display: 'flex', flexDirection: isOwn(msg) ? 'row-reverse' : 'row', gap: 10, alignItems: 'flex-end' }}>
+            <div key={msg.id} style={{ display: 'flex', flexDirection: isOwn(msg) ? 'row-reverse' : 'row', gap: 'var(--space-10)', alignItems: 'flex-end' }}>
               {/* Avatar */}
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: isOwn(msg) ? 'var(--accent-soft)' : 'var(--raised)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', fontWeight: 700, color: isOwn(msg) ? 'var(--link)' : 'var(--text-dim)', flexShrink: 0 }}>
                 {msg.username.charAt(0).toUpperCase()}
               </div>
               <div style={{ maxWidth: '70%' }}>
                 {!isOwn(msg) && (
-                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 3 }}>{msg.username}</div>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-3)' }}>{msg.username}</div>
                 )}
                 <div style={{
                   background: isOwn(msg) ? 'var(--accent-soft)' : 'var(--raised)',
@@ -258,7 +258,7 @@ const ChatPage: React.FC = () => {
                 }}>
                   {msg.content}
                 </div>
-                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 3, textAlign: isOwn(msg) ? 'right' : 'left' }}>
+                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 'var(--space-3)', textAlign: isOwn(msg) ? 'right' : 'left' }}>
                   {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   {msg.edited && ' (edited)'}
                 </div>
@@ -270,7 +270,7 @@ const ChatPage: React.FC = () => {
 
         {/* Input bar */}
         {activeRoom && (
-          <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10 }}>
+          <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 'var(--space-10)' }}>
             <input
               ref={inputRef}
               aria-label="Message"

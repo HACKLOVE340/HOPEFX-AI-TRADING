@@ -55,7 +55,7 @@ const NuclearDashboardPage: React.FC = () => (
       </span>
     }
     actions={
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
         {CROSS_LINKS.map(({ label, to, color }) => (
           <Link
             key={to + label}

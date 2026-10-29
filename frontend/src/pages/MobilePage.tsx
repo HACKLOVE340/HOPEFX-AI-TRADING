@@ -64,24 +64,24 @@ const PlatformCard: React.FC<PlatformCardProps> = ({ platform, version, url, qr,
       borderRadius: 14, padding: '28px 24px', textAlign: 'center',
       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0,
     }}>
-      <div style={{ fontSize: 52, marginBottom: 12 }}><Smartphone size="1em" aria-hidden /></div>
-      <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4 }}>
+      <div style={{ fontSize: 52, marginBottom: 'var(--space-12)' }}><Smartphone size="1em" aria-hidden /></div>
+      <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-4)' }}>
         {isIos ? 'iOS App' : 'Android App'}
       </div>
-      <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 18 }}>
+      <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-18)' }}>
         {loading ? '…' : `v${version || 'N/A'}`} · {isIos ? 'iPhone & iPad' : 'Android 8+'}
       </div>
 
       {/* QR code */}
       <div style={{
-        width: 128, height: 128, borderRadius: 10, marginBottom: 18,
+        width: 128, height: 128, borderRadius: 10, marginBottom: 'var(--space-18)',
         background: qr ? '#fff' : 'var(--raised)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         overflow: 'hidden', padding: qr ? 4 : 0,
       }}>
         {qr
           ? <img src={qr} alt={`${platform} QR`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          : <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', textAlign: 'center', padding: 8 }}>QR code<br />available<br />after login</span>
+          : <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', textAlign: 'center', padding: 'var(--space-8)' }}>QR code<br />available<br />after login</span>
         }
       </div>
 
@@ -91,7 +91,7 @@ const PlatformCard: React.FC<PlatformCardProps> = ({ platform, version, url, qr,
         rel="noopener noreferrer"
         onClick={e => { if (!url) e.preventDefault(); }}
         style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-8)',
           width: '100%', background: isIos ? '#1c1c1e' : '#0f3460',
           border: `1px solid ${isIos ? '#3a3a3c' : '#1a5276'}`,
           borderRadius: 10, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', fontWeight: 600,
@@ -114,7 +114,7 @@ const SessionRow: React.FC<{
   onRevoke: () => void;
 }> = ({ session, revoking, onRevoke }) => (
   <div style={{
-    display: 'flex', alignItems: 'center', gap: 14,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-14)',
     padding: '12px 0', borderBottom: '1px solid var(--border)',
   }}>
     <div style={{
@@ -126,7 +126,7 @@ const SessionRow: React.FC<{
       <Smartphone size="1em" aria-hidden />
     </div>
     <div style={{ flex: 1, minWidth: 0 }}>
-      <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
         {session.device_name || 'Unknown Device'}
         {session.is_current && (
           <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', background: 'var(--gain)', border: '1px solid #166534', borderRadius: 4, padding: '1px 6px', fontWeight: 700 }}>
@@ -134,7 +134,7 @@ const SessionRow: React.FC<{
           </span>
         )}
       </div>
-      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)', display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap' }}>
         <span>{session.device_os}</span>
         <span>IP: {session.ip_address}</span>
         <span>Last active: {new Date(session.last_active).toLocaleString()}</span>
@@ -150,7 +150,7 @@ const SessionRow: React.FC<{
         borderRadius: 7, color: session.is_current ? 'var(--text-faint)' : 'var(--loss)',
         cursor: session.is_current ? 'not-allowed' : 'pointer',
         fontSize: 'var(--fs-body)', padding: '5px 12px', flexShrink: 0,
-        display: 'flex', alignItems: 'center', gap: 5,
+        display: 'flex', alignItems: 'center', gap: 'var(--space-5)',
       }}
     >
       {revoking ? <Spinner size="sm" /> : 'Revoke'}
@@ -247,7 +247,7 @@ const MobilePage: React.FC = () => {
             style={{
               background: 'transparent', border: '1px solid var(--border-strong)',
               borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer',
-              fontSize: 'var(--fs-body)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 6,
+              fontSize: 'var(--fs-body)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
             }}
           >
             {loading ? <Spinner size="sm" /> : '↻'} Refresh
@@ -255,10 +255,10 @@ const MobilePage: React.FC = () => {
         }
     >
 
-      {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
+      {error && <ErrorBanner message={error} style={{ marginBottom: 'var(--space-20)' }} />}
 
       {/* Download cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 28 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--space-16)', marginBottom: 'var(--space-28)' }}>
         <PlatformCard
           platform="ios"
           version={config?.ios_version ?? ''}
@@ -276,13 +276,13 @@ const MobilePage: React.FC = () => {
       </div>
 
       {/* Features */}
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 24 }}>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 'var(--space-24)' }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
           <span><Zap size="1em" aria-hidden /></span> Mobile Features
         </h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-10)' }}>
           {features.map(f => (
-            <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+            <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               <span style={{
                 width: 20, height: 20, borderRadius: '50%',
                 background: 'var(--gain)', border: '1px solid #166534',
@@ -296,14 +296,14 @@ const MobilePage: React.FC = () => {
       </div>
 
       {/* Push token registration */}
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 24 }}>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 'var(--space-24)' }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
           <span><Bell size="1em" aria-hidden /></span> Push Notifications
         </h3>
         <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 16px', lineHeight: 1.5 }}>
           Register a device push token to receive trade alerts, signal notifications, and account updates on your mobile device.
         </p>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)' }}>
           <input aria-label="Paste device push token"
             type="text"
             value={pushToken}
@@ -325,7 +325,7 @@ const MobilePage: React.FC = () => {
               borderRadius: 8, color: pushToken.trim() ? 'var(--focus)' : 'var(--text-faint)',
               cursor: pushToken.trim() ? 'pointer' : 'not-allowed',
               fontSize: 'var(--fs-body)', fontWeight: 600, padding: '9px 18px',
-              display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
+              display: 'flex', alignItems: 'center', gap: 'var(--space-6)', flexShrink: 0,
             }}
           >
             {registering ? <Spinner size="sm" /> : 'Register'}
@@ -333,7 +333,7 @@ const MobilePage: React.FC = () => {
         </div>
         {tokenMsg && (
           <div style={{
-            marginTop: 10, fontSize: 'var(--fs-body)', padding: '8px 12px', borderRadius: 7,
+            marginTop: 'var(--space-10)', fontSize: 'var(--fs-body)', padding: '8px 12px', borderRadius: 7,
             background: tokenOk ? 'var(--gain)' : 'var(--loss)',
             border: `1px solid ${tokenOk ? '#166534' : 'var(--loss)'}`,
             color: tokenOk ? 'var(--gain)' : 'var(--loss)',
@@ -344,9 +344,9 @@ const MobilePage: React.FC = () => {
       </div>
 
       {/* Active sessions */}
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 28 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '20px 24px', marginBottom: 'var(--space-28)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-16)' }}>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
             <span><Smartphone size="1em" aria-hidden /></span> Active Mobile Sessions
           </h3>
           {sessions.length > 0 && (
@@ -355,7 +355,7 @@ const MobilePage: React.FC = () => {
         </div>
 
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0', color: 'var(--text-muted)', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0', color: 'var(--text-muted)', gap: 'var(--space-10)' }}>
             <Spinner size="sm" /> Loading sessions…
           </div>
         ) : sessions.length === 0 ? (

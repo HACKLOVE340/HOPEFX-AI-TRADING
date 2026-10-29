@@ -168,7 +168,7 @@ const NotificationsPage: React.FC = () => {
         </span>
       ) : undefined}
       actions={(
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
           {voice.ttsSupported && (
             <button
               onClick={() => {
@@ -215,13 +215,13 @@ const NotificationsPage: React.FC = () => {
 
       {/* List */}
       {loading && page === 1 && (
-        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 48 }}>Loading…</div>
+        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 'var(--space-48)' }}>Loading…</div>
       )}
       {!loading && shown.length === 0 && !err && (
-        <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 64 }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}><Bell size="1em" aria-hidden /></div>
+        <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 'var(--space-64)' }}>
+          <div style={{ fontSize: 40, marginBottom: 'var(--space-12)' }}><Bell size="1em" aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-muted)' }}>No notifications</div>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 4 }}>You're all caught up!</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 'var(--space-4)' }}>You're all caught up!</div>
         </div>
       )}
       {shown.map(n => (
@@ -231,19 +231,19 @@ const NotificationsPage: React.FC = () => {
           style={{
             background: n.read ? 'var(--surface)' : '#0f1e35',
             border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-soft)'}`,
-            borderRadius: 10, padding: '14px 16px', marginBottom: 10,
+            borderRadius: 10, padding: '14px 16px', marginBottom: 'var(--space-10)',
             cursor: n.read ? 'default' : 'pointer',
-            display: 'flex', gap: 14, alignItems: 'flex-start',
+            display: 'flex', gap: 'var(--space-14)', alignItems: 'flex-start',
             transition: 'background 0.2s',
           }}
         >
-          <div style={{ fontSize: 'var(--fs-head)', flexShrink: 0, marginTop: 2 }}>
+          <div style={{ fontSize: 'var(--fs-head)', flexShrink: 0, marginTop: 'var(--space-2)' }}>
             {(() => { const Icon = TYPE_ICON[n.type] ?? Bell; return <Icon size="1em" aria-hidden />; })()}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-8)' }}>
               <div style={{ fontWeight: n.read ? 500 : 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{n.title}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexShrink: 0 }}>
                 {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--link)', display: 'inline-block' }} />}
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{fmtDateTime(n.created_at)}</span>
                 <button
@@ -253,8 +253,8 @@ const NotificationsPage: React.FC = () => {
                 >×</button>
               </div>
             </div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>{n.message}</div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)', lineHeight: 1.5 }}>{n.message}</div>
+            <div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-6)', alignItems: 'center' }}>
               {n.link && (
                 <a href={n.link} style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', display: 'inline-block' }}>
                   View details →
@@ -274,7 +274,7 @@ const NotificationsPage: React.FC = () => {
       ))}
 
       {hasMore && (
-        <div style={{ textAlign: 'center', marginTop: 16 }}>
+        <div style={{ textAlign: 'center', marginTop: 'var(--space-16)' }}>
           <button
             onClick={() => load(page + 1, filter)}
             disabled={loading}

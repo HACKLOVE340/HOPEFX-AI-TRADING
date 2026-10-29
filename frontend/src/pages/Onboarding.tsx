@@ -64,7 +64,7 @@ const STEPS = [
 // ── Step indicator ────────────────────────────────────────────────────────────
 
 const StepIndicator: React.FC<{ current: number; total: number }> = ({ current, total }) => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 32 }}>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginBottom: 'var(--space-32)' }}>
     {Array.from({ length: total }).map((_, i) => {
       const done   = i < current;
       const active = i === current;
@@ -102,7 +102,7 @@ const Step1Broker: React.FC<{ state: WizardState; setState: (s: WizardState) => 
     <div>
       <h2 style={s.stepTitle}>Connect your broker</h2>
       <p style={s.stepSub}>Choose where HOPEFX will place trades. You can change this later.</p>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
         {brokers.map((b) => (
           <button key={b.id} onClick={() => setState({ ...state, broker: b.id })}
             style={{
@@ -111,7 +111,7 @@ const Step1Broker: React.FC<{ state: WizardState; setState: (s: WizardState) => 
               background: state.broker === b.id ? '#1c1a0a' : 'var(--raised)',
             }}>
             <div style={{ fontWeight: 600, color: 'var(--text-strong)', textAlign: 'left' }}>{b.name}</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2, textAlign: 'left' }}>{b.desc}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)', textAlign: 'left' }}>{b.desc}</div>
           </button>
         ))}
       </div>
@@ -143,7 +143,7 @@ const Step2Risk: React.FC<{ state: WizardState; setState: (s: WizardState) => vo
     <div>
       <h2 style={s.stepTitle}>Set your risk level</h2>
       <p style={s.stepSub}>This controls position sizing and kill-switch thresholds.</p>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
         {levels.map((l) => (
           <button key={l.id} onClick={() => setState({ ...state, riskLevel: l.id })}
             style={{
@@ -155,7 +155,7 @@ const Step2Risk: React.FC<{ state: WizardState; setState: (s: WizardState) => vo
               <span style={{ fontWeight: 600, color: 'var(--text-strong)' }}>{l.name}</span>
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', fontWeight: 700 }}>{l.risk} / trade</span>
             </div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2, textAlign: 'left' }}>{l.desc}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)', textAlign: 'left' }}>{l.desc}</div>
           </button>
         ))}
       </div>
@@ -182,7 +182,7 @@ const Step3PropFirm: React.FC<{ state: WizardState; setState: (s: WizardState) =
         HOPEFX applies these limits to every order before it is placed, and halts trading when one is hit.
         Market gaps and slippage can still move an account beyond a limit after the fact.
       </p>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
         {firms.map((f) => (
           <button key={f.id} onClick={() => setState({ ...state, propFirm: f.id })}
             style={{
@@ -191,7 +191,7 @@ const Step3PropFirm: React.FC<{ state: WizardState; setState: (s: WizardState) =
               background: state.propFirm === f.id ? '#1c1a0a' : 'var(--raised)',
             }}>
             <div style={{ fontWeight: 600, color: 'var(--text-strong)', textAlign: 'left' }}>{f.name}</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2, textAlign: 'left' }}>{f.desc}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)', textAlign: 'left' }}>{f.desc}</div>
           </button>
         ))}
       </div>
@@ -256,8 +256,8 @@ const Step4Backtest: React.FC<{ state: WizardState; setState: (s: WizardState) =
         </button>
       ) : (
         <div style={s.resultBox}>
-          <div style={{ color: 'var(--gain)', fontWeight: 600, marginBottom: 12 }}><Check size="1em" aria-hidden /> Backtest complete</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, textAlign: 'center' }}>
+          <div style={{ color: 'var(--gain)', fontWeight: 600, marginBottom: 'var(--space-12)' }}><Check size="1em" aria-hidden /> Backtest complete</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 'var(--space-12)', textAlign: 'center' }}>
             <div>
               <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)' }}>{result.return_pct.toFixed(1)}%</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Return</div>
@@ -309,7 +309,7 @@ const Step5Paper: React.FC<{ state: WizardState; setState: (s: WizardState) => v
       ) : (
         <div style={{ ...s.resultBox, border: '1px solid var(--gain)', background: 'var(--gain)' }}>
           <div style={{ color: 'var(--gain)', fontWeight: 600 }}><Check size="1em" aria-hidden /> Paper trading active!</div>
-          <div style={{ fontSize: 'var(--fs-body)', color: '#86efac', marginTop: 4 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: '#86efac', marginTop: 'var(--space-4)' }}>
             Head to the Dashboard to watch your first AI signals.
           </div>
         </div>
@@ -400,7 +400,7 @@ const Onboarding: React.FC = () => {
     <div style={s.shell}>
       <div style={s.wizard}>
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-24)' }}>
           <div>
             <h1 style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--warn)', margin: '0 0 4px' }}>HOPEFX Setup</h1>
             <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', margin: 0 }}>Step {step + 1} of {STEPS.length}</p>
@@ -420,7 +420,7 @@ const Onboarding: React.FC = () => {
         </div>
 
         {/* Navigation */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-16)' }}>
           <button onClick={() => saveStep(step - 1)} disabled={step === 0}
             style={{ ...s.navBtn, opacity: step === 0 ? 0.3 : 1 }}>
             ‹ Back
@@ -444,17 +444,17 @@ const Onboarding: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
-  shell:      { minHeight: '100vh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  shell:      { minHeight: '100vh', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-16)' },
   wizard:     { width: '100%', maxWidth: 520 },
-  stepCard:   { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, minHeight: 280 },
+  stepCard:   { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-24)', minHeight: 280 },
   stepTitle:  { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 8px' },
   stepSub:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 20px' },
   optionBtn:  { width: '100%', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', cursor: 'pointer', transition: 'border-color 0.15s' },
-  infoBox:    { background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--focus)', marginTop: 12 },
+  infoBox:    { background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--focus)', marginTop: 'var(--space-12)' },
   code:       { background: 'var(--raised)', borderRadius: 4, padding: '1px 5px', fontFamily: 'monospace', fontSize: 'var(--fs-body)'},
   primaryBtn: { width: '100%', background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--sunken)', fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', padding: '14px 0' },
-  resultBox:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: 16 },
-  errorBox:   { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 12 },
+  resultBox:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: 'var(--space-16)' },
+  errorBox:   { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 'var(--space-12)' },
   skipBtn:    { background: 'transparent', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 8px' },
   navBtn:     { background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '8px 12px' },
   nextBtn:    { background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--sunken)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '10px 24px' },

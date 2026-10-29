@@ -181,11 +181,11 @@ const Profile: React.FC = () => {
   if (!profile) return (
     <PageShell {...shell}>
       <div style={{ textAlign: 'center', padding: '60px 24px', color: 'var(--text-muted)' }}>
-        <div style={{ fontSize: 48, marginBottom: 16 }}><User size="1em" aria-hidden /></div>
-        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 600, color: 'var(--text-strong)', marginBottom: 8 }}>
+        <div style={{ fontSize: 48, marginBottom: 'var(--space-16)' }}><User size="1em" aria-hidden /></div>
+        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 600, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
           Profile not found
         </div>
-        <div style={{ fontSize: 'var(--fs-body)', marginBottom: 24 }}>
+        <div style={{ fontSize: 'var(--fs-body)', marginBottom: 'var(--space-24)' }}>
           This profile does not exist or has been removed.
         </div>
         <button onClick={() => navigate(-1)} style={s.retryBtn}>← Go back</button>
@@ -245,7 +245,7 @@ const Profile: React.FC = () => {
                 href={`/profile/${profile.user_id}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ ...s.editBtn, textDecoration: 'none', background: 'rgba(59,130,246,0.1)', border: '1px solid #1e3a5f', color: 'var(--link)', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-body)'}}
+                style={{ ...s.editBtn, textDecoration: 'none', background: 'rgba(59,130,246,0.1)', border: '1px solid #1e3a5f', color: 'var(--link)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-body)'}}
                 title="See how your profile looks to other traders"
               >
                 <Eye size="1em" aria-hidden /> View Public Profile
@@ -266,13 +266,13 @@ const Profile: React.FC = () => {
           <h3 style={s.cardTitle}>Edit Profile</h3>
           <label style={s.label} id="profile-display-name-label" htmlFor="profile-display-name">Display Name</label>
           <input id="profile-display-name" aria-labelledby="profile-display-name-label" value={editForm.display_name} onChange={e=>setEditForm(f=>({...f,display_name:e.target.value}))} style={s.input} placeholder="Your display name"/>
-          <label style={{...s.label,marginTop:12}} id="profile-bio-label" htmlFor="profile-bio">Bio</label>
+          <label style={{...s.label,marginTop: 'var(--space-12)'}} id="profile-bio-label" htmlFor="profile-bio">Bio</label>
           <textarea id="profile-bio" aria-labelledby="profile-bio-label" value={editForm.bio} onChange={e=>setEditForm(f=>({...f,bio:e.target.value}))} style={s.textarea} rows={3} placeholder="Tell the community about yourself…"/>
-          <label style={{...s.label,marginTop:12}} id="profile-country-label" htmlFor="profile-country">Country</label>
+          <label style={{...s.label,marginTop: 'var(--space-12)'}} id="profile-country-label" htmlFor="profile-country">Country</label>
           <input id="profile-country" aria-labelledby="profile-country-label" value={editForm.country} onChange={e=>setEditForm(f=>({...f,country:e.target.value}))} style={s.input} placeholder="e.g. United States"/>
           {saveErr && <div style={s.inlineError}>{saveErr}</div>}
           {saveOk  && <div style={s.successMsg}>Profile saved successfully.</div>}
-          <div style={{display:'flex',gap:10,marginTop:16}}>
+          <div style={{display:'flex',gap: 'var(--space-10)',marginTop: 'var(--space-16)'}}>
             <button onClick={handleSave} disabled={saving} style={{...s.saveBtn,opacity:saving?0.6:1}}>{saving?'Saving…':'Save Changes'}</button>
             <button onClick={()=>setEditing(false)} style={s.cancelBtn}>Cancel</button>
           </div>
@@ -289,7 +289,7 @@ const Profile: React.FC = () => {
           {label:'Total P&L',    value:fmtPctRaw(st.total_return_pct, 1), positive: (st.total_return_pct ?? 0) >= 0},
         ].map(({label,value,positive})=>(
           <div key={label} style={s.statCard}>
-            <div style={{fontSize: 'var(--fs-body)',color:'var(--text-muted)',marginBottom:4}}>{label}</div>
+            <div style={{fontSize: 'var(--fs-body)',color:'var(--text-muted)',marginBottom: 'var(--space-4)'}}>{label}</div>
             <div style={{fontSize: 'var(--fs-head)',fontWeight:700,color:positive===undefined?'var(--text-strong)':positive?'var(--gain)':'var(--loss)'}}>{value}</div>
           </div>
         ))}
@@ -299,13 +299,13 @@ const Profile: React.FC = () => {
       {(profile.strategies?.length ?? 0) > 0 && (
         <div style={s.card}>
           <h3 style={s.cardTitle}>Strategies ({profile.strategies?.length ?? 0})</h3>
-          <div style={{display:'flex',flexDirection:'column',gap:8}}>
+          <div style={{display:'flex',flexDirection:'column',gap: 'var(--space-8)'}}>
             {profile.strategies?.map(str=>(
               <div key={str.strategy_id} style={s.stratRow}>
                 <span style={{fontWeight:600,color:'var(--text-strong)'}}>{str.name}</span>
                 <span style={{fontSize: 'var(--fs-body)',color:'var(--text-muted)'}}>{str.subscribers ?? 0} subscribers</span>
-                <span style={{fontSize: 'var(--fs-body)',color:'var(--warn)',display:'inline-flex',alignItems:'center',gap:4}}>
-                  <span style={{display:'inline-flex',gap:1}} aria-hidden="true">
+                <span style={{fontSize: 'var(--fs-body)',color:'var(--warn)',display:'inline-flex',alignItems:'center',gap: 'var(--space-4)'}}>
+                  <span style={{display:'inline-flex',gap: 'var(--space-1)'}} aria-hidden="true">
                     {Array.from({length: str.rating != null && Number.isFinite(str.rating) ? Math.max(0, Math.min(5, Math.round(str.rating))) : 0}).map((_, i) => <Star key={i} size="1em" fill="currentColor" stroke="none" />)}
                   </span>
                   {str.rating != null && Number.isFinite(str.rating) ? str.rating.toFixed(1) : '—'}
@@ -341,7 +341,7 @@ const Profile: React.FC = () => {
 };
 
 const s: Record<string,React.CSSProperties> = {
-  header:{display:'flex',gap:20,alignItems:'flex-start',marginBottom:28,background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:12,padding:'24px'},
+  header:{display:'flex',gap: 'var(--space-20)',alignItems:'flex-start',marginBottom: 'var(--space-28)',background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:12,padding:'24px'},
   avatarWrap:{position:'relative',flexShrink:0},
   avatar:{width:80,height:80,borderRadius:'50%',objectFit:'cover',border:'2px solid var(--border-strong)'},
   avatarPlaceholder:{width:80,height:80,borderRadius:'50%',background:'var(--accent-soft)',border:'2px solid var(--border-strong)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'var(--fs-display-sm)',fontWeight:700,color:'var(--link)'},
@@ -350,30 +350,30 @@ const s: Record<string,React.CSSProperties> = {
   name:{fontSize: 'var(--fs-head)',fontWeight:700,color:'var(--text-strong)',margin:'0 0 4px'},
   username:{fontSize: 'var(--fs-body)',color:'var(--text-muted)',margin:'0 0 8px'},
   bio:{fontSize: 'var(--fs-body)',color:'var(--text-dim)',margin:'0 0 10px',lineHeight:1.5},
-  followRow:{display:'flex',gap:16},
+  followRow:{display:'flex',gap: 'var(--space-16)'},
   followStat:{fontSize: 'var(--fs-body)',color:'var(--text-muted)'},
   headerActions:{flexShrink:0},
   editBtn:{background:'var(--surface-hover)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',cursor:'pointer',fontSize: 'var(--fs-body)',fontWeight:600,padding:'8px 16px'},
   followBtn:{border:'none',borderRadius:8,color:'#fff',cursor:'pointer',fontSize: 'var(--fs-body)',fontWeight:600,padding:'8px 20px'},
-  editCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'20px 24px',marginBottom:20},
-  cardTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom:14,marginTop:0},
-  label:{display:'block',fontSize: 'var(--fs-body)',color:'var(--text-dim)',marginBottom:6},
+  editCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'20px 24px',marginBottom: 'var(--space-20)'},
+  cardTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom: 'var(--space-14)',marginTop:0},
+  label:{display:'block',fontSize: 'var(--fs-body)',color:'var(--text-dim)',marginBottom: 'var(--space-6)'},
   input:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',outline:'none',boxSizing:'border-box'},
   textarea:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',outline:'none',boxSizing:'border-box',resize:'vertical',fontFamily:'inherit'},
-  inlineError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--loss)',marginTop:8},
-  successMsg:{background:'rgba(74,222,128,0.1)',border:'1px solid var(--gain)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--gain)',marginTop:8},
+  inlineError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--loss)',marginTop: 'var(--space-8)'},
+  successMsg:{background:'rgba(74,222,128,0.1)',border:'1px solid var(--gain)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--gain)',marginTop: 'var(--space-8)'},
   saveBtn:{background:'var(--link)',border:'none',borderRadius:8,color:'#fff',cursor:'pointer',fontSize: 'var(--fs-body)',fontWeight:600,padding:'9px 20px'},
   cancelBtn:{background:'transparent',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-dim)',cursor:'pointer',fontSize: 'var(--fs-body)',padding:'9px 16px'},
-  statsGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))',gap:12,marginBottom:20},
+  statsGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))',gap: 'var(--space-12)',marginBottom: 'var(--space-20)'},
   statCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:8,padding:'12px 16px'},
-  card:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'20px 24px',marginBottom:16},
+  card:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'20px 24px',marginBottom: 'var(--space-16)'},
   stratRow:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'8px 0',borderBottom:'1px solid var(--hairline)'},
   table:{width:'100%',borderCollapse:'collapse'},
   th:{textAlign:'left',fontSize: 'var(--fs-body)',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:0.5,padding:'8px 12px',borderBottom:'1px solid var(--border-strong)'},
   tr:{borderBottom:'1px solid var(--border)'},
   td:{padding:'10px 12px',fontSize: 'var(--fs-body)',color:'var(--text-dim)'},
   errorBox:{background:'var(--loss)',border:'1px solid var(--loss)',borderRadius:10,padding:'20px 24px',color:'var(--loss)'},
-  retryBtn:{marginLeft:16,background:'transparent',border:'1px solid var(--loss)',color:'var(--loss)',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
+  retryBtn:{marginLeft: 'var(--space-16)',background:'transparent',border:'1px solid var(--loss)',color:'var(--loss)',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
 };
 
 export default Profile;

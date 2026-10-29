@@ -149,7 +149,7 @@ const SecuritySection: React.FC = () => {
       )}
 
       {/* KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Total Events"    value={events.length}    icon={<Search size={18} aria-hidden />} accent='var(--link)' />
         <KpiTile label="Critical"        value={criticalCount}    icon={<Siren size={18} aria-hidden />} accent="var(--loss)" />
         <KpiTile label="High Severity"   value={highCount}        icon={<AlertTriangle size={18} aria-hidden />} accent="var(--warn)" />
@@ -161,7 +161,7 @@ const SecuritySection: React.FC = () => {
       <SectionCard title="Security Events" icon={<Shield size={18} aria-hidden />} accent="var(--loss)"
         subtitle="Real-time threat and anomaly log"
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <Select
               value={sevFilter}
               onChange={e => setSevFilter(e.target.value)}
@@ -210,7 +210,7 @@ const SecuritySection: React.FC = () => {
       {/* Block IP */}
       <SectionCard title="IP Blocklist" icon={<Ban size={18} aria-hidden />} accent='var(--accent)'
         subtitle={`${blocked.length} IPs currently blocked`}>
-        <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', marginBottom: 'var(--space-16)', flexWrap: 'wrap' }}>
           <Input placeholder="IP address (e.g. 1.2.3.4)" value={newIP} onChange={e => setNewIP(e.target.value)} style={{ width: 200 }} />
           <Input placeholder="Reason" value={newIPReason} onChange={e => setNewIPReason(e.target.value)} style={{ flex: 1, minWidth: 160 }} />
           <ActionBtn label="Block IP" onClick={blockIP} variant="danger" icon={<Ban size={18} aria-hidden />} loading={busy === 'block-ip'} disabled={!newIP} />
@@ -246,7 +246,7 @@ const SecuritySection: React.FC = () => {
             </tbody>
           </table>
           {blocked.length === 0 && (
-            <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No IPs currently blocked.</div>
+            <div style={{ textAlign: 'center', padding: 'var(--space-24)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No IPs currently blocked.</div>
           )}
         </div>
       </SectionCard>
@@ -274,7 +274,7 @@ const SecuritySection: React.FC = () => {
                   <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDate(s.created_at)}</td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{timeAgo(s.last_active)}</td>
                   <td style={{ padding: '10px 12px' }}>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                       <ActionBtn
                         label="Revoke"
                         onClick={() => setConfirm({ type: 'revoke', id: s.session_id, label: `Revoke session for ${s.username}` })}
@@ -294,7 +294,7 @@ const SecuritySection: React.FC = () => {
             </tbody>
           </table>
           {sessions.length === 0 && (
-            <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No active sessions.</div>
+            <div style={{ textAlign: 'center', padding: 'var(--space-24)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No active sessions.</div>
           )}
         </div>
       </SectionCard>

@@ -286,7 +286,7 @@ const TradeHistory: React.FC = () => {
   };
 
   const headerRight = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
       {/* Date range */}
       <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} style={dateInputStyle}
              title="From date" aria-label="From date" />
@@ -313,7 +313,7 @@ const TradeHistory: React.FC = () => {
           key={id}
           onClick={() => setFilter(id)}
           style={{
-            display: 'inline-flex', alignItems: 'center', gap: 3,
+            display: 'inline-flex', alignItems: 'center', gap: 'var(--space-3)',
             padding: '2px 8px', borderRadius: 4,
             background: filter === id ? `${color}18` : 'transparent',
             border: `1px solid ${filter === id ? `${color}50` : 'var(--border)'}`,

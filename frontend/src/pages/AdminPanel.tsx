@@ -114,11 +114,11 @@ const KpiCard: React.FC<{
     background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
     padding: '18px 20px', borderTop: accent ? `3px solid ${accent}` : undefined,
   }}>
-    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-6)' }}>
       {label}
     </div>
     <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', lineHeight: 1 }}>{value}</div>
-    {sub && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{sub}</div>}
+    {sub && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>{sub}</div>}
   </div>
 );
 
@@ -141,8 +141,8 @@ const QuickAction: React.FC<{
       (e.currentTarget as HTMLButtonElement).style.background = '#0f172a';
     }}
   >
-    <div style={{ fontSize: 'var(--fs-head)', marginBottom: 6 }}>{icon}</div>
-    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 2 }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-head)', marginBottom: 'var(--space-6)' }}>{icon}</div>
+    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-2)' }}>{label}</div>
     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{desc}</div>
   </button>
 );
@@ -210,13 +210,13 @@ const MaintenanceBroadcastPanel: React.FC = () => {
   };
 
   return (
-    <div style={{ margin: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+    <div style={{ margin: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)' }}>
       {/* Maintenance mode */}
-      <div style={{ background: 'var(--raised)', border: `1px solid ${maint.maintenance_mode ? 'var(--warn)' : 'var(--border-strong)'}`, borderRadius: 10, padding: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+      <div style={{ background: 'var(--raised)', border: `1px solid ${maint.maintenance_mode ? 'var(--warn)' : 'var(--border-strong)'}`, borderRadius: 10, padding: 'var(--space-20)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-14)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Wrench size="1em" aria-hidden /> Maintenance Mode</div>
-            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
               {maint.maintenance_mode
                 ? <><AlertTriangle size="1em" aria-hidden /> ACTIVE — users see downtime page</>
                 : 'Platform is live'}
@@ -231,8 +231,8 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             {maint.maintenance_mode ? 'ON' : 'OFF'}
           </div>
         </div>
-        <div style={{ marginBottom: 12 }}>
-          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 5 }}>Message shown to users</label>
+        <div style={{ marginBottom: 'var(--space-12)' }}>
+          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-5)' }}>Message shown to users</label>
           <input aria-label="We're performing scheduled maintenance. Back shortly"
             style={inputStyle}
             value={maint.maintenance_message}
@@ -257,14 +257,14 @@ const MaintenanceBroadcastPanel: React.FC = () => {
       </div>
 
       {/* Broadcast */}
-      <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 20 }}>
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 14 }}><RadioTower size="1em" aria-hidden /> Broadcast Message</div>
-        <div style={{ marginBottom: 10 }}>
-          <label id="adminpanel-title-label" htmlFor="adminpanel-title" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 5 }}>Title</label>
+      <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 'var(--space-20)' }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-14)' }}><RadioTower size="1em" aria-hidden /> Broadcast Message</div>
+        <div style={{ marginBottom: 'var(--space-10)' }}>
+          <label id="adminpanel-title-label" htmlFor="adminpanel-title" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-5)' }}>Title</label>
           <input id="adminpanel-title" aria-labelledby="adminpanel-title-label" style={inputStyle} value={broadcast.title} onChange={e => setBroadcast(b => ({ ...b, title: e.target.value }))} placeholder="Important update" />
         </div>
-        <div style={{ marginBottom: 10 }}>
-          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 5 }}>Message</label>
+        <div style={{ marginBottom: 'var(--space-10)' }}>
+          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-5)' }}>Message</label>
           <textarea aria-label="Message to send to all active users"
             style={{ ...inputStyle, resize: 'vertical' as const }}
             rows={3}
@@ -273,7 +273,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             placeholder="Message to send to all active users…"
           />
         </div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', marginBottom: 'var(--space-12)' }}>
           {(['info', 'warning', 'success', 'error'] as const).map(t => (
             <button key={t} onClick={() => setBroadcast(b => ({ ...b, type: t }))} style={{
               flex: 1, padding: '5px 0', borderRadius: 5, cursor: 'pointer', fontSize: 'var(--fs-micro)', fontWeight: 700,
@@ -373,7 +373,7 @@ const AdminPanel: React.FC = () => {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
   };
   const rowStyle: React.CSSProperties = {
-    display: 'flex', alignItems: 'center', gap: 12,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
     padding: '12px 20px', borderBottom: '1px solid var(--hairline)', fontSize: 13,
   };
 
@@ -394,17 +394,17 @@ const AdminPanel: React.FC = () => {
       {error && <div style={{ padding: '0 24px 16px' }}><ErrorBanner message={error} /></div>}
 
       {loading && !overview ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-48)' }}><Spinner /></div>
       ) : (
         <>
           {/* KPI Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16, padding: '0 24px 24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-16)', padding: '0 24px 24px' }}>
             <KpiCard label="Total Users"      value={overview ? overview.total_users.toLocaleString() : '—'}          sub={overview ? `${overview.active_users_24h} active (24h)` : undefined}                                accent='var(--link)' />
             <KpiCard label="Trades Today"     value={overview ? overview.total_trades_today.toLocaleString() : '—'}    sub={overview ? `${overview.open_positions} open positions` : undefined}                              accent="var(--gain)" />
             <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="var(--warn)" />
             <KpiCard label="Active Subs"      value={overview ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? (overview.unmeasured?.includes('pending_withdrawals') ? 'withdrawals: not measured' : `${overview.pending_withdrawals} pending withdrawals`) : undefined}                    accent='var(--accent)' />
             <KpiCard label="Platform Uptime"  value={overview && overview.platform_uptime_pct != null && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? (overview.unmeasured?.includes('ws_connections') ? 'WS connections: not measured' : `${overview.ws_connections} WS connections`) : undefined}                              accent='var(--link)' />
-            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? '#f87171' : '#22c55e'} />
+            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? '#f87171' : '#22c55e'} />
           </div>
 
           {/* Active Alerts */}
@@ -421,7 +421,7 @@ const AdminPanel: React.FC = () => {
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{alert.title}</div>
-                    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 2 }}>{alert.message}</div>
+                    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-2)' }}>{alert.message}</div>
                   </div>
                   <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(alert.created_at)}</span>
                 </div>
@@ -451,7 +451,7 @@ const AdminPanel: React.FC = () => {
           </div>
 
           {/* Maintenance Mode + Broadcast */}
-          <div style={{ margin: '0 24px', marginBottom: 8 }}>
+          <div style={{ margin: '0 24px', marginBottom: 'var(--space-8)' }}>
             <div style={{ ...sectionHeader, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: '10px 10px 0 0', padding: '14px 20px' }}>
               <span><Settings size="1em" aria-hidden /> Platform Controls</span>
               <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>Maintenance mode & user broadcasts</span>
@@ -462,7 +462,7 @@ const AdminPanel: React.FC = () => {
           {/* Quick Actions */}
           <div style={sectionStyle}>
             <div style={sectionHeader}>Quick Actions</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, padding: '16px 20px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', padding: '16px 20px' }}>
               <QuickAction icon={<Search size={18} aria-hidden />} label="Audit Log"      desc="Browse all platform events"       path="/audit"      onClick={go} />
               <QuickAction icon={<Shield size={18} aria-hidden />} label="Security Ops"   desc="Threats, IPs, sessions"           path="/security"   onClick={go} />
               <QuickAction icon={<Stethoscope size={18} aria-hidden />} label="Auto-Heal"      desc="Self-healing & circuit breakers"  path="/auto-heal"  onClick={go} />

@@ -79,11 +79,11 @@ export function AIWorkspace({ tabs: allTabs }: AIWorkspaceProps) {
       width="full"
     >
       <InsideShellContext.Provider value={true}>
-        <div className="ai-workspace" style={{ display: "grid", gap: 12 }}>
+        <div className="ai-workspace" style={{ display: "grid", gap: 'var(--space-12)' }}>
           <div
             role="tablist"
             aria-label="AI workspace"
-            style={{ display: "flex", gap: 6, flexWrap: "wrap" }}
+            style={{ display: "flex", gap: 'var(--space-6)', flexWrap: "wrap" }}
           >
             {tabs.map((tab, index) => {
               const selected = tab.id === active.id;

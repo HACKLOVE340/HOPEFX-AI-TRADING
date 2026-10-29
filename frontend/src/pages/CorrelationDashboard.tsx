@@ -90,7 +90,7 @@ const CorrelationDashboard: React.FC = () => {
     <PageShell
       width="wide" title="Correlation & Sentiment"
       subtitle="Rolling correlations between gold, FX, equities, and macro indicators."
-      actions={<><div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+      actions={<><div style={{ display:'flex', alignItems:'center', gap: 'var(--space-8)', flexWrap:'wrap' }}>
           <span style={{ fontSize: 'var(--fs-body)', color:'var(--text-dim)' }}>Window:</span>
           {[14,30,60,90].map(w => (
             <button key={w} style={{ ...s.wBtn, ...(window===w ? s.wBtnActive : {}) }} onClick={() => setWindow(w)}>{w}d</button>
@@ -107,17 +107,17 @@ const CorrelationDashboard: React.FC = () => {
 
 
       {loading ? <div style={s.dim}>Loading…</div> : loadErr ? (
-        <div style={{ ...s.dim, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ ...s.dim, display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
           <span style={{ color: 'var(--loss)' }}><AlertTriangle size="1em" aria-hidden /> {loadErr}</span>
           <button onClick={load} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 16px' }}>Retry</button>
         </div>
       ) : (!corr && !cot) ? (
-        <div style={{ ...s.dim, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+        <div style={{ ...s.dim, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
           <div style={{ fontSize: 36 }}><Link2 size="1em" aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>Correlation data unavailable</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Ensure the data layer is running, then retry.</div>
           <button onClick={load}
-            style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+            style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)' }}>
             ↻ Retry
           </button>
           <button onClick={() => navigate('/ai-chart')}
@@ -137,7 +137,7 @@ const CorrelationDashboard: React.FC = () => {
                   `cot.note` was rendered, so a user waited ~20s for a blank
                   card while the remedy sat unread in the response. See F189. */}
               {(corr.symbols ?? []).length === 0 ? (
-                <div style={{ padding:'18px 4px', display:'flex', flexDirection:'column', gap:8 }}>
+                <div style={{ padding:'18px 4px', display:'flex', flexDirection:'column', gap: 'var(--space-8)' }}>
                   <div style={{ fontSize: 'var(--fs-body)', fontWeight:600, color:'var(--text-dim)' }}>
                     Not enough price history to correlate
                   </div>
@@ -154,7 +154,7 @@ const CorrelationDashboard: React.FC = () => {
                   )}
                   <button
                     onClick={() => navigate('/settings')}
-                    style={{ alignSelf:'flex-start', marginTop:4, padding:'6px 14px',
+                    style={{ alignSelf:'flex-start', marginTop: 'var(--space-4)', padding:'6px 14px',
                              background:'rgba(59,130,246,0.15)', border:'1px solid rgba(59,130,246,0.4)',
                              borderRadius:8, color:'var(--link)', fontSize:12.5, fontWeight:700, cursor:'pointer' }}
                   >
@@ -189,8 +189,8 @@ const CorrelationDashboard: React.FC = () => {
                 </table>
               </div>
               )}
-              <div style={{ marginTop:16 }}>
-                <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:8 }}>
+              <div style={{ marginTop: 'var(--space-16)' }}>
+                <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom: 'var(--space-8)' }}>
                   <div style={s.cardTitle}>Key Insights</div>
                   <button
                     onClick={() => navigate('/ai-strategy')}
@@ -205,10 +205,10 @@ const CorrelationDashboard: React.FC = () => {
                   </div>
                 ))}
               </div>
-              <div style={{ display:'flex', gap:16, marginTop:12, flexWrap:'wrap' }}>
+              <div style={{ display:'flex', gap: 'var(--space-16)', marginTop: 'var(--space-12)', flexWrap:'wrap' }}>
                 {[['≥ 0.7','Strong positive','#4ade80'],['0.3–0.7','Moderate positive','#86efac'],
                   ['-0.3–0.3','Weak / none','#94a3b8'],['-0.7–-0.3','Moderate negative','#fca5a5'],['≤ -0.7','Strong negative','#f87171']].map(([range,label,color]) => (
-                  <div key={range} style={{ display:'flex', alignItems:'center', gap:6, fontSize: 'var(--fs-label)'}}>
+                  <div key={range} style={{ display:'flex', alignItems:'center', gap: 'var(--space-6)', fontSize: 'var(--fs-label)'}}>
                     <div style={{ width:12, height:12, borderRadius:2, background: color as string }} />
                     <span style={{ color:'var(--text-muted)' }}>{range} {label}</span>
                   </div>
@@ -239,7 +239,7 @@ const CorrelationDashboard: React.FC = () => {
                 <div style={{ fontSize:'var(--fs-display)', fontWeight:800, color: cot.sentiment==='BULLISH' ? 'var(--gain)' : 'var(--loss)' }}>
                   {cot.sentiment}
                 </div>
-                <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', marginTop:4 }}>{cot.sentiment_strength}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', marginTop: 'var(--space-4)' }}>{cot.sentiment_strength}</div>
               </div>
               <div style={s.cotRow}>
                 <span style={s.cotLabel}>Net Long</span>
@@ -267,14 +267,14 @@ const CorrelationDashboard: React.FC = () => {
                 <span style={s.cotLabel}>Report Date</span>
                 <span style={{ color:'var(--text-dim)' }}>{cot.report_date}</span>
               </div>
-              <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-faint)', marginTop:12, lineHeight:1.5 }}>{cot.note}</div>
-              <div style={{ fontSize: 'var(--fs-label)', color:'var(--text-faint)', marginTop:8 }}>Source: {cot.source}</div>
+              <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-faint)', marginTop: 'var(--space-12)', lineHeight:1.5 }}>{cot.note}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color:'var(--text-faint)', marginTop: 'var(--space-8)' }}>Source: {cot.source}</div>
               <button
                 onClick={() => navigate('/trade', {
                   state: { signal: { symbol: 'XAU/USD', direction: cot.sentiment === 'BULLISH' ? 'BUY' : 'SELL' } }
                 })}
                 style={{
-                  marginTop:16, width:'100%', padding:'9px 0', borderRadius:8, fontWeight:700, fontSize: 'var(--fs-body)', cursor:'pointer',
+                  marginTop: 'var(--space-16)', width:'100%', padding:'9px 0', borderRadius:8, fontWeight:700, fontSize: 'var(--fs-body)', cursor:'pointer',
                   background: cot.sentiment === 'BULLISH' ? 'rgba(74,222,128,0.12)' : 'rgba(248,113,113,0.12)',
                   border: `1px solid ${cot.sentiment === 'BULLISH' ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.4)'}`,
                   color: cot.sentiment === 'BULLISH' ? 'var(--gain)' : 'var(--loss)',
@@ -291,20 +291,20 @@ const CorrelationDashboard: React.FC = () => {
 };
 
 const s: Record<string, React.CSSProperties> = {
-  page: { minHeight:'100vh', background:'var(--surface)', color:'var(--text-strong)', fontFamily:"'Inter',system-ui,sans-serif", padding:24 },
-  header: { display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24, flexWrap:'wrap', gap:12 },
+  page: { minHeight:'100vh', background:'var(--surface)', color:'var(--text-strong)', fontFamily:"'Inter',system-ui,sans-serif", padding: 'var(--space-24)' },
+  header: { display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom: 'var(--space-24)', flexWrap:'wrap', gap: 'var(--space-12)' },
   title: { fontSize: 'var(--fs-hero)', fontWeight:700, margin:0 },
-  subtitle: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', marginTop:4 },
-  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20 },
-  card: { background:'var(--raised)', borderRadius:12, padding:24, border:'1px solid var(--border-strong)' },
-  cardTitle: { fontSize: 'var(--fs-body)', fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
+  subtitle: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', marginTop: 'var(--space-4)' },
+  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap: 'var(--space-20)' },
+  card: { background:'var(--raised)', borderRadius:12, padding: 'var(--space-24)', border:'1px solid var(--border-strong)' },
+  cardTitle: { fontSize: 'var(--fs-body)', fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom: 'var(--space-16)' },
   mth: { padding:'8px 12px', color:'var(--text-muted)', fontWeight:600, textAlign:'center', whiteSpace:'nowrap', borderBottom:'1px solid var(--border-strong)' },
   mtd: { padding:'8px 12px', textAlign:'center', borderBottom:'1px solid var(--hairline)' },
   cotRow: { display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', borderBottom:'1px solid var(--hairline)', fontSize: 'var(--fs-body)'},
   cotLabel: { color:'var(--text-muted)', fontSize: 'var(--fs-body)'},
   wBtn: { background:'var(--raised)', border:'1px solid var(--border-strong)', borderRadius:6, color:'var(--text-muted)', padding:'5px 10px', fontSize: 'var(--fs-body)', cursor:'pointer' },
   wBtnActive: { background:'var(--link)', border:'1px solid #3b82f6', color:'#fff' },
-  dim: { color:'var(--text-faint)', textAlign:'center', padding:48 },
+  dim: { color:'var(--text-faint)', textAlign:'center', padding: 'var(--space-48)' },
 };
 
 export default CorrelationDashboard;

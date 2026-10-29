@@ -173,14 +173,14 @@ const RateLimitingSection: React.FC = () => {
 
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Lock size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Total Requests" value={stats.total_requests.toLocaleString()} icon={<BarChart3 size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Blocked Requests" value={stats.blocked_requests.toLocaleString()} icon={<Ban size={18} aria-hidden />} accent="var(--loss)" />
         <KpiTile label="Block Rate" value={`${blockRate}%`} icon={<TrendingDown size={18} aria-hidden />} accent={parseFloat(blockRate) > 5 ? '#f87171' : '#22c55e'} />
       </div>
 
-      <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-16)' }}>
         {(['rules', 'violations'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
@@ -200,7 +200,7 @@ const RateLimitingSection: React.FC = () => {
         <>
           {showCreate && (
             <SectionCard title="Create Rate Limit Rule" icon={<Plus size={18} aria-hidden />} accent='var(--link)'>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <div style={{ flex: 2, minWidth: 200 }}>
                   <Input label="Endpoint pattern" placeholder="/api/trading/orders or *" value={newRule.endpoint} onChange={e => setNewRule(p => ({ ...p, endpoint: e.target.value }))} />
                 </div>
@@ -240,7 +240,7 @@ const RateLimitingSection: React.FC = () => {
                       <td style={{ padding: '10px 16px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--link)' }}>{rule.endpoint}</td>
                       <td style={{ padding: '10px 16px' }}>
                         {draft ? (
-                          <div style={{ display: 'flex', gap: 6 }}>
+                          <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                             <input
                               type="number"
                               aria-label={`Request limit for ${rule.endpoint}`}
@@ -281,7 +281,7 @@ const RateLimitingSection: React.FC = () => {
                         <Toggle checked={rule.enabled} onChange={() => toggleRule(rule)} disabled={busy === rule.rule_id} />
                       </td>
                       <td style={{ padding: '10px 16px' }}>
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                           {draft ? (
                             <>
                               <ActionBtn label="Save" onClick={() => saveEdit(rule.rule_id)} loading={busy === rule.rule_id} accent="var(--gain)" size="sm" />
@@ -307,7 +307,7 @@ const RateLimitingSection: React.FC = () => {
       {tab === 'violations' && (
         <SectionCard title="Rate Limit Violations" icon={<Ban size={18} aria-hidden />} accent="var(--loss)" noPad>
           {violations.length === 0 ? (
-            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No violations recorded</div>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-32)' }}>No violations recorded</div>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
               <thead>

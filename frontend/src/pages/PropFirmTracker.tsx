@@ -151,8 +151,8 @@ const ProgressBar: React.FC<{
   const labelColor = achieved ? tokenColor('--gain') : danger ? tokenColor('--loss') : warn ? tokenColor('--warn') : tokenColor('--text');
 
   return (
-    <div style={{ marginBottom: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+    <div style={{ marginBottom: 'var(--space-20)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{label}</span>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, fontFamily: 'monospace', color: labelColor }}>
           {amount ?? `${(value * 100).toFixed(2)}% / ${(limit * 100).toFixed(0)}%`}
@@ -311,12 +311,12 @@ const PropFirmTracker: React.FC = () => {
             <div style={s.notice} role="status">Challenge history is stale; the last loaded result may not reflect the current server state.</div>
           )}
           {enabled && !historyQ.isLoading && !historyQ.isError && historyQ.isSuccess && (historyQ.data ?? []).length === 0 && (
-            <div style={{ textAlign: 'center', padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+            <div style={{ textAlign: 'center', padding: 'var(--space-32)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-10)' }}>
               <div style={{ fontSize: 32 }}><Trophy size="1em" aria-hidden /></div>
               <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No challenge history yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Complete a challenge phase to see your history here.</div>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)' }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             </div>
@@ -325,7 +325,7 @@ const PropFirmTracker: React.FC = () => {
             <div key={ch.challenge_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--raised)' }}>
               <div>
                 <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Phase {ch.phase} — ${fmtPrice(ch.account_size, 0)}</div>
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{new Date(ch.started_at).toLocaleDateString()} {ch.ended_at ? `→ ${new Date(ch.ended_at).toLocaleDateString()}` : '(active)'}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{new Date(ch.started_at).toLocaleDateString()} {ch.ended_at ? `→ ${new Date(ch.ended_at).toLocaleDateString()}` : '(active)'}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: ch.result === 'passed' ? 'var(--gain)' : ch.result === 'failed' ? 'var(--loss)' : 'var(--warn)' }}>
@@ -352,27 +352,27 @@ const PropFirmTracker: React.FC = () => {
             <div style={s.notice} role="status">Breach alerts are stale; the last loaded result may not reflect the current server state.</div>
           )}
           {enabled && !alertsQ.isLoading && !alertsQ.isError && alertsQ.isSuccess && (alertsQ.data ?? []).length === 0 && (
-            <div style={{ color: 'var(--text-dim)', textAlign: 'center', padding: 32 }}>No breach alerts were returned as of this check.</div>
+            <div style={{ color: 'var(--text-dim)', textAlign: 'center', padding: 'var(--space-32)' }}>No breach alerts were returned as of this check.</div>
           )}
           {(enabled && !alertsQ.isLoading && (alertsQ.data ?? []).length > 0) && (alertsQ.data ?? []).map(alert => {
             const acknowledgement = acknowledgements[alert.alert_id];
             return (
-            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : '#431407', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : '#431407', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 'var(--space-10)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)', marginBottom: 4 }}>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)', marginBottom: 'var(--space-4)' }}>
                   {alert.severity === 'critical' ? <Siren size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />} {alert.alert_type}
                 </div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{alert.message}</div>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>{new Date(alert.created_at).toLocaleString()}</div>
-                {acknowledgement === 'failed' && <div role="status" style={{ color: 'var(--loss)', fontSize: 'var(--fs-label)', marginTop: 6 }}>Acknowledgement failed. This alert remains open; retry when ready.</div>}
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-4)' }}>{new Date(alert.created_at).toLocaleString()}</div>
+                {acknowledgement === 'failed' && <div role="status" style={{ color: 'var(--loss)', fontSize: 'var(--fs-label)', marginTop: 'var(--space-6)' }}>Acknowledgement failed. This alert remains open; retry when ready.</div>}
               </div>
               {!alert.acknowledged && acknowledgement !== 'confirmed' && (
                 <button onClick={() => handleAcknowledge(alert.alert_id)} disabled={acknowledgement === 'pending'}
-                  style={{ background: 'var(--border-strong)', border: 'none', borderRadius: 6, color: 'var(--text-dim)', cursor: acknowledgement === 'pending' ? 'wait' : 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px', flexShrink: 0, marginLeft: 12 }}>
+                  style={{ background: 'var(--border-strong)', border: 'none', borderRadius: 6, color: 'var(--text-dim)', cursor: acknowledgement === 'pending' ? 'wait' : 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px', flexShrink: 0, marginLeft: 'var(--space-12)' }}>
                   {acknowledgement === 'pending' ? 'Submitting…' : acknowledgement === 'failed' ? 'Retry acknowledgement' : 'Acknowledge'}
                 </button>
               )}
-              {(alert.acknowledged || acknowledgement === 'confirmed') && <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', flexShrink: 0, marginLeft: 12 }}><Check size="1em" aria-hidden /> Acknowledged by server · alert remains open</span>}
+              {(alert.acknowledged || acknowledgement === 'confirmed') && <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', flexShrink: 0, marginLeft: 'var(--space-12)' }}><Check size="1em" aria-hidden /> Acknowledged by server · alert remains open</span>}
             </div>
             );
           })}
@@ -385,12 +385,12 @@ const PropFirmTracker: React.FC = () => {
           <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' }}>Daily P&L Stats</h3>
           {dailyQ.isLoading && <div style={s.loading}>Loading…</div>}
           {!dailyQ.isLoading && (dailyQ.data ?? []).length === 0 && (
-            <div style={{ textAlign: 'center', padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+            <div style={{ textAlign: 'center', padding: 'var(--space-32)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-10)' }}>
               <div style={{ fontSize: 32 }}><TrendingUp size="1em" aria-hidden /></div>
               <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No daily stats yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Trade to start building your daily P&amp;L record.</div>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)' }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             </div>
@@ -464,8 +464,8 @@ const PropFirmTracker: React.FC = () => {
             />
 
             {/* Trading days */}
-            <div style={{ marginBottom: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ marginBottom: 'var(--space-8)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}><Calendar size="1em" aria-hidden /> Trading Days</span>
                 <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, fontFamily: 'monospace', color: tokenColor('--text') }}>
                   {status.trading_days_completed} / {status.trading_days_required}
@@ -501,19 +501,19 @@ const PropFirmTracker: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
-  page:        { padding: 24, maxWidth: 700, margin: '0 auto' },
-  header:      { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 },
+  page:        { padding: 'var(--space-24)', maxWidth: 700, margin: '0 auto' },
+  header:      { display: 'flex', alignItems: 'center', gap: 'var(--space-12)', marginBottom: 'var(--space-24)' },
   title:       { fontSize: 'var(--fs-head)', fontWeight: 700, color: '#f1f5f9', margin: 0, flex: 1 },
-  loading:     { textAlign: 'center', color: tokenColor('--text-muted'), padding: 48 },
-  notice:      { background: tokenColor('--raised'), border: '1px solid var(--border-strong)', borderRadius: 8, color: tokenColor('--text-dim'), padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)' },
-  errorBox:    { background: tokenColor('--loss'), border: '1px solid #7f1d1d', borderRadius: 8, color: tokenColor('--loss'), padding: '12px 16px', marginBottom: 16, fontSize: 13 },
-  banner:      { borderRadius: 8, padding: '12px 16px', marginBottom: 20, fontSize: 14, fontWeight: 500 },
-  equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },
+  loading:     { textAlign: 'center', color: tokenColor('--text-muted'), padding: 'var(--space-48)' },
+  notice:      { background: tokenColor('--raised'), border: '1px solid var(--border-strong)', borderRadius: 8, color: tokenColor('--text-dim'), padding: '12px 16px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)' },
+  errorBox:    { background: tokenColor('--loss'), border: '1px solid #7f1d1d', borderRadius: 8, color: tokenColor('--loss'), padding: '12px 16px', marginBottom: 'var(--space-16)', fontSize: 13 },
+  banner:      { borderRadius: 8, padding: '12px 16px', marginBottom: 'var(--space-20)', fontSize: 14, fontWeight: 500 },
+  equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' },
   equityCard:  { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' },
-  equityLabel: { fontSize: 11, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
+  equityLabel: { fontSize: 11, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-6)' },
   equityValue: { fontSize: 'var(--fs-head)', fontWeight: 700, fontFamily: 'monospace', color: '#f1f5f9' },
-  progressCard:{ background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
-  pnlRow:      { display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0' },
+  progressCard:{ background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 12, padding: '20px 24px', marginBottom: 'var(--space-16)' },
+  pnlRow:      { display: 'flex', alignItems: 'center', gap: 'var(--space-10)', padding: '12px 0' },
 };
 
 export default PropFirmTracker;

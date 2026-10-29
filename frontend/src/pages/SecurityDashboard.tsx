@@ -214,7 +214,7 @@ const SecurityDashboard: React.FC = () => {
         title="Security Operations"
         subtitle="HOPEFXBrain — 24/7 autonomous threat monitoring"
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <button onClick={() => navigate('/')}
               style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <BarChart3 size="1em" aria-hidden /> Dashboard
@@ -228,7 +228,7 @@ const SecurityDashboard: React.FC = () => {
     >
 
       {/* Lockdown banner + toggle */}
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'center', flexWrap: 'wrap' }}>
         {lockdown.lockdown_active && (
           <div style={{ ...lockdownBannerStyle, flex: 1 }}>
             <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)'}}>
@@ -339,7 +339,7 @@ const SecurityDashboard: React.FC = () => {
             <div style={ipListStyle}>
               {blockedIPs.map(ip => (
                 <div key={ip} style={{ ...ipRowStyle, justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                     <span style={ipTextStyle}>{ip}</span>
                     <span style={blockedBadgeStyle}>blocked</span>
                   </div>
@@ -372,7 +372,7 @@ const SecurityDashboard: React.FC = () => {
             <div style={ipListStyle}>
               {alerts.slice(0, 20).map((alert, i) => (
                 <div key={i} style={alertRowStyle}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                     <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-micro)'}}>⬤</span>
                     <span style={ipTextStyle}>{(alert.type ?? 'unknown').toUpperCase()}</span>
                     <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)'}}>{alert.ip}</span>
@@ -423,7 +423,7 @@ const lockdownBannerStyle: React.CSSProperties = {
   borderRadius: 8,
   color: 'var(--loss)',
   display: 'flex',
-  gap: 16,
+  gap: 'var(--space-16)',
   justifyContent: 'space-between',
   padding: '12px 16px',
 };
@@ -451,25 +451,25 @@ const errorBannerStyle: React.CSSProperties = {
 
 const kpiGridStyle: React.CSSProperties = {
   display: 'grid',
-  gap: 12,
+  gap: 'var(--space-12)',
   gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
 };
 
 const intentRowStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
-  gap: 8,
+  gap: 'var(--space-8)',
 };
 
 const mainGridStyle: React.CSSProperties = {
   display: 'grid',
-  gap: 16,
+  gap: 'var(--space-16)',
   gridTemplateColumns: 'repeat(2, 1fr)',
 };
 
 const bottomGridStyle: React.CSSProperties = {
   display: 'grid',
-  gap: 16,
+  gap: 'var(--space-16)',
   gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
 };
 

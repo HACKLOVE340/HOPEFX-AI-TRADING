@@ -315,7 +315,7 @@ const LiveEquityBadge: React.FC<{ equity: number | undefined }> = ({ equity }) =
   return (
     <span
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 4,
+        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
         padding: '2px 8px', borderRadius: 6, fontSize: 'var(--fs-label)', fontWeight: 700,
         background: flash !== 'transparent' ? flash : 'rgba(0,230,118,0.08)',
         color: 'var(--bull)', border: '1px solid rgba(0,230,118,0.2)',
@@ -915,7 +915,7 @@ const PnLDashboard: React.FC = () => {
           </div>
         )}
 
-        <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
+        <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-8)' }} links={[
           { label: 'Performance', icon: BarChart3,    href: '/performance',     color: tokenColor('--gain') },
           { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',       color: tokenColor('--link') },
           { label: 'TCA', icon: BarChart3,            href: '/tca',             color: tokenColor('--ai-model') },

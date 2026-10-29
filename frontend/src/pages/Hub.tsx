@@ -106,7 +106,7 @@ const Hub: React.FC = () => {
       <button
         type="button"
         onClick={() => navigate('/ai-workspace?tab=assistant', { state: { hubContext: assistantContext } })}
-        style={{ marginBottom: 16, border: '1px solid var(--border-strong)', borderRadius: 8, background: 'var(--accent-soft)', color: 'var(--link)', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+        style={{ marginBottom: 'var(--space-16)', border: '1px solid var(--border-strong)', borderRadius: 8, background: 'var(--accent-soft)', color: 'var(--link)', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
       >
         Ask Assistant about this Hub
       </button>
@@ -128,7 +128,7 @@ const Hub: React.FC = () => {
                 sidebar's lock badges have always taken this view. */}
             <SubPageGrid items={toCards(locked)} label={`${groupLabel} pages on a higher plan`} />
 
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 14 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-14)', flexWrap: 'wrap', marginTop: 'var(--space-14)' }}>
         <Link to="/pricing" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
           What the locked cards unlock — plans →
         </Link>

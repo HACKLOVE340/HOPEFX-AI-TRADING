@@ -85,7 +85,7 @@ const ProfileSection: React.FC = () => {
   };
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-20)' }}>
       <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading profile…
     </div>
@@ -95,7 +95,7 @@ const ProfileSection: React.FC = () => {
     <div>
       <SectionHeader icon={<User size={18} aria-hidden />} title="Profile" description="Your public identity and account preferences." />
       <ErrorBanner message="Couldn't load your profile. Nothing has been changed — saving now would clear your bio, website and avatar." />
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 'var(--space-14)' }}>
         <Button variant="secondary" onClick={load}>Retry</Button>
       </div>
     </div>
@@ -107,7 +107,7 @@ const ProfileSection: React.FC = () => {
 
       {/* Avatar */}
       <Card>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-20)' }}>
           <div style={{
             width: 72, height: 72, borderRadius: '50%', background: 'var(--surface)',
             border: '2px solid var(--border-strong)', overflow: 'hidden', flexShrink: 0,
@@ -121,10 +121,10 @@ const ProfileSection: React.FC = () => {
             }
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
+            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 'var(--space-4)' }}>
               {form.username || 'Your Name'}
             </div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>{form.email}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-10)' }}>{form.email}</div>
             <Input
               placeholder="https://example.com/avatar.jpg"
               value={form.avatar_url}
@@ -168,7 +168,7 @@ const ProfileSection: React.FC = () => {
               fontFamily: 'inherit',
             }}
           />
-          <div style={{ textAlign: 'right', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4 }}>
+          <div style={{ textAlign: 'right', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-4)' }}>
             {form.bio.length}/500
           </div>
         </Field>
@@ -212,18 +212,18 @@ const ProfileSection: React.FC = () => {
 
       {/* Quick actions */}
       <Card>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
           <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', letterSpacing: 1, textTransform: 'uppercase' }}>
             Quick Actions
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-10)' }}>
             <button
               onClick={() => navigate('/profile')}
               style={{
                 padding: '8px 16px', borderRadius: 8,
                 background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
                 color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', gap: 6,
+                display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
                 fontFamily: 'inherit',
               }}
             >
@@ -238,7 +238,7 @@ const ProfileSection: React.FC = () => {
                 padding: '8px 16px', borderRadius: 8,
                 background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)',
                 color: 'var(--ai-model)', fontSize: 'var(--fs-body)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', gap: 6,
+                display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
               }}
             >
               <Rocket size="1em" aria-hidden /> Restart Onboarding
@@ -249,7 +249,7 @@ const ProfileSection: React.FC = () => {
                 padding: '8px 16px', borderRadius: 8,
                 background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)',
                 color: 'var(--gain)', fontSize: 'var(--fs-body)', textDecoration: 'none',
-                display: 'inline-flex', alignItems: 'center', gap: 6,
+                display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
               }}
             >
               <Library size="1em" aria-hidden /> Documentation
