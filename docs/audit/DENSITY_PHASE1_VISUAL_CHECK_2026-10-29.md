@@ -31,3 +31,11 @@ Visual review: the after-render of `/dashboard` renders fully and authenticated.
 - The check covers the empty-data state the backend returned to the harness. Pages with real data (positions, prices, signals) were not compared.
 - Only `/dashboard` was reviewed by eye. The other four pages were compared numerically, not inspected.
 - DENSITY-CANNOT-REACH stays OPEN. About 1,045 spacing values and 184 inline font sizes still need decisions, and the chart-bot components need a chart-aware review.
+
+## Correction: which tier the change was measured against
+
+The approved mapping was chosen against the `:root` tier, which is `promax`. Data pages do not render in that tier by default. `PageSurface` stamps `data-density="ultra"` on them, and in that tier the tokens are smaller: `--fs-micro` 10px, `--fs-body` 12px, `--fs-value` 13.5px, `--fs-title` 15px, `--fs-head` 19px (root: 10.5, 13, 15, 17, 21).
+
+So at the default density on data pages, the changed sites render as follows against their old literals: 14px becomes 12px, 16px becomes 13.5px, 18px becomes 15px, 22px becomes 19px, and 9px becomes 10px. That is a shift of 1–3px, larger than the "1–4px" wording above implies for every site. The pixel counts in the table are the measured effect and stand as recorded.
+
+The same check found that a root-tier substitution is not zero-pixel on data pages. `--gap-grid` is 10px at the root tier but 7px in `ultra`, so the grid-gap substitution considered during this check was reverted and is not committed.
