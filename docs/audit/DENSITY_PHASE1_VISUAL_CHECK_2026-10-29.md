@@ -79,3 +79,14 @@ Review: the after-render stays intact, with no clipping or overlap, and the layo
 This is a visible density effect, not a regression in function. The banner legibility point is open.
 
 Still not read: `/walk-forward` and `/tca` (re-measured here as 844 and 2,007; `/walk-forward` is root tier, not stamped).
+
+## Visual reviews: /walk-forward and /tca (phase 1)
+
+Same harness and tree pair as above. The earlier `/walk-forward` count (640) is also void. Both trees crashed on `folds.forEach` because the harness returned `[]` for `GET /api/backtesting/walk-forward/latest`. The harness now returns a one-fold result. With that fixed, the difference is **24,500 pixels** (full page, root tier, valid render).
+
+- `/walk-forward` review: the after-render is intact, with no clipping or overlap, and the layout holds. It is visibly tighter. The section headings are smaller, the fold table rows are shorter, and the header controls shrink. The "0.6%" accuracy and win-rate values come from the mock data, not from the change.
+- `/tca` review (2,007 pixels, ultra tier): before and after are nearly identical. The only visible differences are small, in the filter dropdown widths and the card spacing. No clipping or overlap. No visible regression.
+
+Status after this pass: all three phase-1 routes (`/prop-firm`, `/walk-forward`, `/tca`) and `/indicators` have been read. Each is intact and has no clipping. The change is visibly tighter on all four. The open point is legibility of the small AI-banner text on `/prop-firm`.
+
+DENSITY is still not closed. The non-chart migration beyond phase 1 has not started, and the per-family reviews above cover only the phase-1 sites.
