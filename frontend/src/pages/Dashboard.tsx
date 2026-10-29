@@ -197,7 +197,7 @@ const TickerItem: React.FC<{ sym: string }> = ({ sym }) => {
 
 export const PriceTicker: React.FC = () => (
   /* Outer div allows horizontal scroll on mobile without affecting the page */
-  <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', marginBottom: 12 }}>
+  <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', marginBottom: 'var(--sp-5)' }}>
     <div style={{ ...s.ticker, minWidth: 'max-content' }}>
       {WATCHED_SYMBOLS.map((sym) => <TickerItem key={sym} sym={sym} />)}
     </div>
@@ -530,7 +530,7 @@ export const MlAccuracyCard: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-5)' }}>
         <div>
           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text)' }}>{data.model_id ?? 'Model'}</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -561,7 +561,7 @@ export const MlAccuracyCard: React.FC = () => {
       {data.note && (
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 10, fontStyle: 'italic' }}>{data.note}</div>
       )}
-      <div style={{ background: 'var(--sunken)', borderRadius: 4, height: 6, marginTop: 12 }}>
+      <div style={{ background: 'var(--sunken)', borderRadius: 4, height: 6, marginTop: 'var(--sp-5)' }}>
         <div style={{
           width: `${Math.min(safeAccuracy * 100, 100)}%`, height: 6, borderRadius: 4,
           background: safeAccuracy >= 0.60 ? 'var(--gain)' : 'var(--warn)',
@@ -618,7 +618,7 @@ export const MarketRegimePanel: React.FC = () => {
     regime.regime === 'ranging'       ? tokenColor('--warn') : tokenColor('--text-dim');
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 'var(--sp-6)' }}>
       <div>
         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Regime</div>
         <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regimeColor }}>
@@ -654,7 +654,7 @@ export const RiskSnapshotPanel: React.FC = () => {
   const sentiment = useStore(selectSentiment);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--sp-5)' }}>
       {[
         {
           label: 'Daily Loss',
@@ -859,7 +859,7 @@ const Dashboard: React.FC = () => {
       <div style={s.card}>
         <div style={s.cardHeader}>
           <h2 style={s.cardTitle}>Live Equity Curve</h2>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 'var(--sp-5)', alignItems: 'center' }}>
             {has(acc?.total_pnl) && (
               <span style={{ fontSize: 'var(--fs-body)', color: acc.total_pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
                 {fmtUSD(acc.total_pnl)}
@@ -932,7 +932,7 @@ const Dashboard: React.FC = () => {
 
       <div style={s.twoCol}>
         <div style={s.card}>
-          <div style={{ ...s.cardHeader, marginBottom: 12 }}>
+          <div style={{ ...s.cardHeader, marginBottom: 'var(--sp-5)' }}>
             <h2 style={s.cardTitle}>Market Regime — XAU/USD</h2>
             <Link to="/ai-chart" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               AI Chart <ArrowRight size={12} strokeWidth={2} aria-hidden />
@@ -941,7 +941,7 @@ const Dashboard: React.FC = () => {
           <MarketRegimePanel />
         </div>
         <div style={s.card}>
-          <div style={{ ...s.cardHeader, marginBottom: 12 }}>
+          <div style={{ ...s.cardHeader, marginBottom: 'var(--sp-5)' }}>
             <h2 style={s.cardTitle}>Risk Snapshot</h2>
             <Link to="/risk-calculator" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               Calculator <ArrowRight size={12} strokeWidth={2} aria-hidden />
@@ -952,7 +952,7 @@ const Dashboard: React.FC = () => {
       </div>
 
       <div style={s.card}>
-        <div style={{ ...s.cardHeader, marginBottom: 12 }}>
+        <div style={{ ...s.cardHeader, marginBottom: 'var(--sp-5)' }}>
           <h2 style={s.cardTitle}>ML Model Accuracy</h2>
           <Link to="/performance" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               Performance <ArrowRight size={12} strokeWidth={2} aria-hidden />
@@ -962,7 +962,7 @@ const Dashboard: React.FC = () => {
       </div>
 
       <div style={s.card}>
-        <h2 style={{ ...s.cardTitle, marginBottom: 12 }}>Quick Navigation</h2>
+        <h2 style={{ ...s.cardTitle, marginBottom: 'var(--sp-5)' }}>Quick Navigation</h2>
         <QuickNav />
       </div>
 
@@ -986,7 +986,7 @@ const Dashboard: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   // Responsive page padding — overridden by media queries via className below
   page:       { padding: '12px', maxWidth: 1280, margin: '0 auto', width: '100%' },
-  header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-6)' },
   heading:    { fontSize: 'var(--fs-head)', fontWeight: 700, color: tokenColor('--text-strong'), margin: 0 },
   subheading: { fontSize: 13, color: tokenColor('--text-muted'), margin: '2px 0 0' },
 
@@ -1006,8 +1006,8 @@ const s: Record<string, React.CSSProperties> = {
   statValue:         { fontSize: 'var(--fs-title)', fontWeight: 700, color: tokenColor('--text-strong') },
   statSub:           { fontSize: 11, color: tokenColor('--text-dim'), marginTop: 2 },
 
-  card:       { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 12 },
-  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  card:       { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 'var(--sp-5)' },
+  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-5)' },
   // Rendered as <h2>. Every section title used to be a <span>, so the page
   // offered one landmark — the <h1> from PageHeader — and no way for a screen
   // reader to move between its seven regions (F173). `margin: 0` and the
@@ -1016,7 +1016,7 @@ const s: Record<string, React.CSSProperties> = {
   cardTitle:  { fontSize: 11, fontWeight: 600, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, margin: 0 },
 
   // twoCol: single column on mobile, 2 cols on sm+ — achieved via className
-  twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 12, marginBottom: 12 },
+  twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 'var(--sp-5)', marginBottom: 'var(--sp-5)' },
 
   table: { width: '100%', borderCollapse: 'collapse' },
   th:    { textAlign: 'left', fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid #334155', whiteSpace: 'nowrap' },
@@ -1037,7 +1037,7 @@ const s: Record<string, React.CSSProperties> = {
   mlGrid:    { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(160px, 100%), 1fr))', gap: 10 },
   mlCard:    { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
   mlName:    { fontSize: 13, fontWeight: 600, color: tokenColor('--text'), marginBottom: 10 },
-  mlMetrics: { display: 'flex', gap: 16 },
+  mlMetrics: { display: 'flex', gap: 'var(--sp-6)' },
   mlMetric:  { display: 'flex', flexDirection: 'column', gap: 2 },
   mlKey:     { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5 },
   mlVal:     { fontSize: 'var(--fs-value)', fontWeight: 700, color: tokenColor('--text-strong') },
