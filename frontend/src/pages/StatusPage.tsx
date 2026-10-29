@@ -437,7 +437,7 @@ const StatusPage: React.FC = () => {
       {/* Server-side market-feed truth. Kept separate from WebSocket transport:
           a socket can be connected while every price provider is down, and a
           healthy provider can exist while the browser's socket is stalled. */}
-      {feedOutage && (
+      {feedOutage?.health && feedOutage?.queue && (
         <div style={{
           display: 'flex', alignItems: 'flex-start', gap: 'var(--space-10)',
           background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,

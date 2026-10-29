@@ -152,3 +152,15 @@ Authenticated render sweep, before = `2027514`, after = working tree, 12 routes:
 - `/wallet`: 1,879 pixels, all from the top feed banner, which read "Connecting to live feed…" in one capture and "No live broker feed…" in the other. Layout is identical. This is timing, not the change.
 - `/elite`: 1,880 pixels, same top-banner cause (not reviewed separately).
 - `/system-status`: crashes in both trees ("Cannot read properties of undefined (reading 'state')" at `StatusPage.tsx`). The difference is the stack-trace hash only. **Pre-existing bug**, not caused by this change, and not fixed here.
+
+## Fix: /system-status crash on an incomplete feed payload
+
+Cause: `StatusPage.tsx` rendered the feed block on `feedOutage &&`. An empty or partial response is still truthy, so the block read `feedOutage.health.state` on `undefined` and the whole page failed ("Cannot read properties of undefined (reading 'state')").
+
+Fix: the guard is now `feedOutage?.health && feedOutage?.queue`, the two fields the block reads. TypeScript narrows the type inside the block. `tsc --noEmit` exit 0.
+
+Verification, before = `65aaa66`, after = working tree:
+- Incomplete payload (`[]` for `/data-layer/feed-status`): before crashes; after renders the page (screenshot read).
+- Complete payload: **0 differing pixels**, no error boundary. Valid rendering is unchanged.
+
+Noted, not fixed here (mock-driven when the status endpoints return `[]`): the status card shows "Checked: Invalid Date", and the provider line shows "gold: undefined". Both appear only when the backend payload is incomplete, and they should get the same guard treatment in a follow-up.
