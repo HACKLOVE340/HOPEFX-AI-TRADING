@@ -65,3 +65,17 @@ Re-run on 2026-10-29 with full-page captures (1280×900, authenticated, mocked `
 The `/prop-firm` and `/walk-forward` counts differ from the table above (1,156 and 1,154). The capture method differs (full page here), so the table above is kept as recorded, not overwritten.
 
 `/indicators` review: the after-render is tighter. The Preview button is shorter, the "Save as" input and labels use smaller type, and the lower content shifts up. Nothing is clipped, overlapped, or unreadable, and the layout holds. The change is visible, so it is a deliberate density effect, not a zero-pixel one.
+
+## Correction and visual review: /prop-firm (phase 1)
+
+The earlier `/prop-firm` count (658, then 860 in a second run) is void. In both trees the page rendered its error boundary ("Cannot read properties of undefined (reading 'toLocaleString')") because the harness returned `[]` for `GET /api/risk/prop-firm-status`, which the page reads as an object. The difference was only the stack-trace URLs. The harness now returns a status object shaped like `PropFirmStatus`.
+
+With that fixed, before = `19f633a` and after = `6b3e253` (1280×900, full page, authenticated): **119,932 differing pixels**. Both trees render the real content, so this is a valid comparison.
+
+Review: the after-render stays intact, with no clipping or overlap, and the layout holds. It is visibly tighter. Notable points:
+- The AI banner message ("AI: Within limits.") is clearly smaller and lower-contrast on the green background. This is the item to check for legibility.
+- The equity figures, the card padding, and the progress-bar rows shrink.
+
+This is a visible density effect, not a regression in function. The banner legibility point is open.
+
+Still not read: `/walk-forward` and `/tca` (re-measured here as 844 and 2,007; `/walk-forward` is root tier, not stamped).
