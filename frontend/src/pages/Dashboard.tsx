@@ -987,14 +987,14 @@ const s: Record<string, React.CSSProperties> = {
   // Responsive page padding — overridden by media queries via className below
   page:       { padding: '12px', maxWidth: 1280, margin: '0 auto', width: '100%' },
   header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  heading:    { fontSize: 22, fontWeight: 700, color: tokenColor('--text-strong'), margin: 0 },
+  heading:    { fontSize: 'var(--fs-head)', fontWeight: 700, color: tokenColor('--text-strong'), margin: 0 },
   subheading: { fontSize: 13, color: tokenColor('--text-muted'), margin: '2px 0 0' },
 
   // Ticker: no overflow here — wrapper div handles scroll
   ticker:       { display: 'flex', gap: 0, background: tokenColor('--sunken'), borderRadius: 10, border: '1px solid #1e293b' },
   tickerItem:   { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 110, padding: '10px 14px', borderRight: '1px solid #1e293b' },
   tickerSymbol: { fontSize: 10, color: tokenColor('--text-muted'), fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' },
-  tickerPrice:  { fontSize: 16, fontWeight: 700, color: tokenColor('--text-strong'), margin: '3px 0' },
+  tickerPrice:  { fontSize: 'var(--fs-value)', fontWeight: 700, color: tokenColor('--text-strong'), margin: '3px 0' },
   tickerChange: { fontSize: 12, fontWeight: 600 },
 
   // Stats row: see `.stat-row` in index.css. It is a class, not a style here,
@@ -1003,7 +1003,7 @@ const s: Record<string, React.CSSProperties> = {
   statCard:          { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '10px 12px' },
   statCardHighlight: { border: '1px solid #3b82f6', boxShadow: '0 0 12px rgba(59,130,246,0.15)' },
   statLabel:         { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
-  statValue:         { fontSize: 18, fontWeight: 700, color: tokenColor('--text-strong') },
+  statValue:         { fontSize: 'var(--fs-title)', fontWeight: 700, color: tokenColor('--text-strong') },
   statSub:           { fontSize: 11, color: tokenColor('--text-dim'), marginTop: 2 },
 
   card:       { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 12 },
@@ -1028,7 +1028,7 @@ const s: Record<string, React.CSSProperties> = {
   signalGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 },
   signalCard:   { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
   signalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  signalSymbol: { fontSize: 14, fontWeight: 700, color: tokenColor('--text') },
+  signalSymbol: { fontSize: 'var(--fs-body)', fontWeight: 700, color: tokenColor('--text') },
   signalBadge:  { fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 4, letterSpacing: 0.5 },
   signalRow:    { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 },
   signalKey:    { fontSize: 11, color: tokenColor('--text-muted'), minWidth: 72 },
@@ -1040,7 +1040,7 @@ const s: Record<string, React.CSSProperties> = {
   mlMetrics: { display: 'flex', gap: 16 },
   mlMetric:  { display: 'flex', flexDirection: 'column', gap: 2 },
   mlKey:     { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5 },
-  mlVal:     { fontSize: 16, fontWeight: 700, color: tokenColor('--text-strong') },
+  mlVal:     { fontSize: 'var(--fs-value)', fontWeight: 700, color: tokenColor('--text-strong') },
 };
 
 export default Dashboard;

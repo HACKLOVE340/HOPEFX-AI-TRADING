@@ -419,11 +419,11 @@ const s: Record<string, React.CSSProperties> = {
   searchRow: { display: 'flex', gap: 8 },
   searchInput: {
     background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 8,
-    color: tokenColor('--text-strong'), padding: '8px 12px', fontSize: 14, outline: 'none',
+    color: tokenColor('--text-strong'), padding: '8px 12px', fontSize: 'var(--fs-body)', outline: 'none',
   },
   btn: {
     background: tokenColor('--link'), border: 'none', borderRadius: 8,
-    color: '#fff', padding: '8px 16px', fontSize: 14, cursor: 'pointer',
+    color: '#fff', padding: '8px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer',
   },
   metricsRow: {
     display: 'grid',
@@ -442,7 +442,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 },
   cardTitle: {
-    fontSize: 14, fontWeight: 600, color: tokenColor('--text-dim'),
+    fontSize: 'var(--fs-body)', fontWeight: 600, color: tokenColor('--text-dim'),
     textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 16,
   },
   foldToggles: { display: 'flex', gap: 6, flexWrap: 'wrap' },

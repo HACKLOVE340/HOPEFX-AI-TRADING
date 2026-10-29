@@ -846,7 +846,7 @@ const pg: Record<string, React.CSSProperties> = {
   },
   pageBtn: {
     background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 4,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 14, lineHeight: 1,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 'var(--fs-body)', lineHeight: 1,
     padding: '2px 8px',
   },
 };
