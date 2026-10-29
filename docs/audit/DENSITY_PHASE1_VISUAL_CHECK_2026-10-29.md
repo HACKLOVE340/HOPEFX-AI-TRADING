@@ -50,3 +50,18 @@ This section records a separate change from the phase-1 numbers above. It replac
 - `npx tsc --noEmit`: exit 0. `npx vitest run`: 255 files, 3,470 tests pass.
 
 Other page families are not covered by this section. Only `/dashboard` was re-checked.
+
+## Visual review: /indicators (phase 1, re-measured)
+
+Re-run on 2026-10-29 with full-page captures (1280×900, authenticated, mocked `/api`), before = `19f633a`, after = `6b3e253`:
+
+| Route | Pixels differing (full page) | Stamp | Review |
+|---|---|---|---|
+| `/prop-firm` | 658 | none (root tier) | not yet read |
+| `/walk-forward` | 640 | none (root tier) | not yet read |
+| `/tca` | 2,007 | ultra | not yet read |
+| `/indicators` | 37,192 | ultra | read, see below |
+
+The `/prop-firm` and `/walk-forward` counts differ from the table above (1,156 and 1,154). The capture method differs (full page here), so the table above is kept as recorded, not overwritten.
+
+`/indicators` review: the after-render is tighter. The Preview button is shorter, the "Save as" input and labels use smaller type, and the lower content shifts up. Nothing is clipped, overlapped, or unreadable, and the layout holds. The change is visible, so it is a deliberate density effect, not a zero-pixel one.
