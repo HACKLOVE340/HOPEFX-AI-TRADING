@@ -114,3 +114,9 @@ Not changed in this family: a string `padding: '12px 16px'` (not a numeric liter
 Decision (owner, recommended option taken): restore the original size of the AI banner text only. The banner style `s.banner` (used once, at `PropFirmTracker.tsx`) returns from `var(--fs-body)` (12px on ultra) to its original 14px. Every other phase-1 token on the page stays as it is.
 
 Measured against the committed tree (`26c90a3`, banner at the token size): 75,765 differing pixels. The bulk is a vertical shift of about 5px below the banner, which is the expected effect of a larger line box. Review: the banner text is clearly larger and legible on the green background, with no clipping. The rest of the page is unchanged apart from that shift. Accepted.
+
+## Phase 2, family 2: CustomIndicators (spacing, ultra tier)
+
+Same rule as TCADashboard: exact or 1px nearest ultra token only. 19 sites map: 8 → `--sp-4` (9, +1), 6 → `--pad-chip-x` (6), 12 → `--sp-5` (12), 16 → `--sp-6` (16). Five sites are deliberately left: 20 (×3), 24 (×1), 32 (×1). The ultra tier has no token within 1px of those values, so nearest-token would move them 4px or more. They need the owner's spacing-scale decision.
+
+`tsc --noEmit` exit 0. Authenticated `/indicators` before (`71989f7`) vs after: **24,306 differing pixels**, all from 1px shifts. Review: the header buttons and Preview spacing sit 1px apart, nothing is clipped, and the text is unchanged. Accepted.
