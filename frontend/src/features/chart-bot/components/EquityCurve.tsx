@@ -324,7 +324,7 @@ const EquityCurve: React.FC = () => {
       </div>
 
       {/* Drawdown sub-chart */}
-      <div style={{ padding: '0 4px', marginTop: 2 }}>
+      <div style={{ padding: '0 4px', marginTop: 'var(--space-2)' }}>
         <div style={styles.ddLabel}>DRAWDOWN</div>
         <div ref={ddContainerRef} style={{ width: '100%', height: 60 }} />
       </div>
@@ -355,12 +355,12 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '10px 14px 8px',
     borderBottom: `1px solid ${canvasColor(COLORS.bg.border)}`,
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 'var(--space-8)',
   },
   headerLeft: {
     display: 'flex',
     alignItems: 'center',
-    gap: 12,
+    gap: 'var(--space-12)',
   },
   title: {
     fontFamily: '"JetBrains Mono", monospace',
@@ -377,7 +377,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   periodRow: {
     display: 'flex',
-    gap: 3,
+    gap: 'var(--space-3)',
   },
   periodBtn: {
     background: 'transparent',
@@ -417,7 +417,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.08em',
     textTransform: 'uppercase' as const,
-    marginBottom: 2,
+    marginBottom: 'var(--space-2)',
   },
   statValue: {
     fontFamily: '"JetBrains Mono", monospace',
@@ -435,14 +435,14 @@ const styles: Record<string, React.CSSProperties> = {
   },
   legend: {
     display: 'flex',
-    gap: 16,
+    gap: 'var(--space-16)',
     padding: '6px 14px 8px',
     borderTop: `1px solid ${canvasColor(COLORS.bg.border)}`,
   },
   legendItem: {
     display: 'flex',
     alignItems: 'center',
-    gap: 6,
+    gap: 'var(--space-6)',
   },
   legendLine: {
     height: 2,
@@ -463,14 +463,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 10,
     color: canvasColor(COLORS.text.muted),
-    marginBottom: 6,
+    marginBottom: 'var(--space-6)',
     letterSpacing: '0.04em',
   },
   ttRow: {
     display: 'flex',
     justifyContent: 'space-between',
-    gap: 16,
-    marginBottom: 3,
+    gap: 'var(--space-16)',
+    marginBottom: 'var(--space-3)',
   },
   ttLabel: {
     fontFamily: '"JetBrains Mono", monospace',
@@ -486,9 +486,9 @@ const styles: Record<string, React.CSSProperties> = {
     fontFamily: '"Inter", sans-serif',
     fontSize: 10,
     color: canvasColor(COLORS.neon.amber),
-    marginTop: 6,
+    marginTop: 'var(--space-6)',
     borderTop: `1px solid ${canvasColor(COLORS.bg.border)}`,
-    paddingTop: 4,
+    paddingTop: 'var(--space-4)',
   },
   loading: {
     display: 'flex',

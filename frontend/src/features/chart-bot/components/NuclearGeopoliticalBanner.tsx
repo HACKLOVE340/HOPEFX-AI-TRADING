@@ -121,7 +121,7 @@ const NuclearGeopoliticalBanner = memo(({ onClickExplain }: Props) => {
         </div>
         <div style={s.labelStack}>
           <span style={{ ...s.gaugeLabel, color }}>
-            {isAlert && <Radiation size={12} aria-hidden style={{ verticalAlign: '-1px', marginRight: 4 }} />}{gaugeLabel}
+            {isAlert && <Radiation size={12} aria-hidden style={{ verticalAlign: '-1px', marginRight: 'var(--space-4)' }} />}{gaugeLabel}
           </span>
           <span style={s.actionLabel}>
             {action.replace(/_/g, ' ').toUpperCase()}
@@ -172,7 +172,7 @@ export default NuclearGeopoliticalBanner;
 
 const s: Record<string, React.CSSProperties> = {
   banner: {
-    display: 'flex', alignItems: 'center', gap: 16,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-16)',
     padding: '10px 20px',
     borderBottom: '2px solid',
     borderTop: '1px solid',
@@ -183,7 +183,7 @@ const s: Record<string, React.CSSProperties> = {
     transition: 'border-color 0.4s ease, background 0.4s ease',
   },
   leftSection: {
-    display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-12)', flexShrink: 0,
   },
   severityBadge: {
     width: 44, height: 44, borderRadius: '50%',
@@ -193,7 +193,7 @@ const s: Record<string, React.CSSProperties> = {
     transition: 'background 0.4s ease, box-shadow 0.4s ease',
   },
   labelStack: {
-    display: 'flex', flexDirection: 'column', gap: 2,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-2)',
   },
   gaugeLabel: {
     fontSize: 'var(--fs-body)', fontWeight: 800, letterSpacing: 1,
@@ -203,7 +203,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, fontWeight: 600,
   },
   centerSection: {
-    flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0,
+    flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', minWidth: 0,
   },
   gaugeRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -228,10 +228,10 @@ const s: Record<string, React.CSSProperties> = {
     background: 'var(--surface-hover)', transform: 'translateX(-50%)',
   },
   termRow: {
-    display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2,
+    display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)', marginTop: 'var(--space-2)',
   },
   termPill: {
-    display: 'flex', alignItems: 'center', gap: 4,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-4)',
     padding: '2px 8px', borderRadius: 10,
     border: '1px solid', fontSize: 'var(--fs-micro)', color: 'var(--text-dim)',
     background: 'rgba(255,255,255,0.03)',
@@ -241,10 +241,10 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-faint)', fontSize: 'var(--fs-micro)',
   },
   rightSection: {
-    display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0,
+    display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 'var(--space-6)', flexShrink: 0,
   },
   rlBox: {
-    display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2,
+    display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 'var(--space-2)',
   },
   rlLabel: {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700,

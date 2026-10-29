@@ -368,7 +368,7 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   priceHeader: {
-    display: 'flex', alignItems: 'center', gap: 12,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
   },
   symbolLabel: {
     fontSize: 13, fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
@@ -387,7 +387,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 4, fontFamily: 'monospace',
   },
   tfRow: {
-    display: 'flex', gap: 4,
+    display: 'flex', gap: 'var(--space-4)',
   },
   tfBtn: {
     padding: '4px 10px', border: '1px solid',
@@ -406,11 +406,11 @@ const s: Record<string, React.CSSProperties> = {
   },
   legend: {
     position: 'absolute', bottom: 8, left: 12,
-    display: 'flex', gap: 12, alignItems: 'center',
+    display: 'flex', gap: 'var(--space-12)', alignItems: 'center',
     pointerEvents: 'none',
   },
   legendItem: {
-    display: 'flex', alignItems: 'center', gap: 4,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-4)',
     fontSize: 10, color: tokenColor('--text-muted'),
   },
   legendDot: {

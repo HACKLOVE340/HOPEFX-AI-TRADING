@@ -112,7 +112,7 @@ class PanelErrorBoundary extends Component<{ children: ReactNode; label: string 
 }
 
 const eb: Record<string, React.CSSProperties> = {
-  wrapper: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8, background: COLORS.bg.surface, border: `1px solid ${COLORS.bg.border}`, borderRadius: 8, minHeight: 120 },
+  wrapper: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-24)', gap: 'var(--space-8)', background: COLORS.bg.surface, border: `1px solid ${COLORS.bg.border}`, borderRadius: 8, minHeight: 120 },
   icon:    { color: COLORS.loss.base },
   label:   { fontFamily: '"JetBrains Mono", monospace', fontSize: 10, color: COLORS.text.muted, letterSpacing: '0.1em' },
   msg:     { fontFamily: '"Inter", sans-serif', fontSize: 11, color: COLORS.text.secondary, textAlign: 'center' },
@@ -143,10 +143,10 @@ const WSStatusBar = memo(({ status }: { status: string }) => {
 WSStatusBar.displayName = 'WSStatusBar';
 
 const wsb: Record<string, React.CSSProperties> = {
-  bar:   { display: 'flex', alignItems: 'center', gap: 6, padding: '4px 14px', background: COLORS.bg.surface, borderBottom: `1px solid ${COLORS.bg.border}` },
+  bar:   { display: 'flex', alignItems: 'center', gap: 'var(--space-6)', padding: '4px 14px', background: COLORS.bg.surface, borderBottom: `1px solid ${COLORS.bg.border}` },
   dot:   { width: 6, height: 6, borderRadius: '50%', flexShrink: 0 },
   label: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 700, letterSpacing: '0.1em' },
-  sub:   { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, marginLeft: 8 },
+  sub:   { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, marginLeft: 'var(--space-8)' },
 };
 
 // ─── Bottom Panel Tabs ────────────────────────────────────────────────────────
@@ -455,8 +455,8 @@ const d: Record<string, React.CSSProperties> = {
   body: {
     display: 'flex',
     flex: 1,
-    gap: 8,
-    padding: 8,
+    gap: 'var(--space-8)',
+    padding: 'var(--space-8)',
     alignItems: 'flex-start',
     overflow: 'hidden',
     minHeight: 0,
@@ -466,11 +466,11 @@ const d: Record<string, React.CSSProperties> = {
     minWidth: 0,
     display: 'flex',
     flexDirection: 'column',
-    gap: 8,
+    gap: 'var(--space-8)',
   },
   chartRow: {
     display: 'flex',
-    gap: 8,
+    gap: 'var(--space-8)',
     alignItems: 'flex-start',
   },
 };

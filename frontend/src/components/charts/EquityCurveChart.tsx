@@ -173,7 +173,7 @@ export function EquityCurveChart() {
 
   // ── Range selector ─────────────────────────────────────────────────────────
   const rangeSelector = (
-    <div style={{ display: 'flex', gap: 2 }}>
+    <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
       {RANGES.map((r) => (
         <button
           key={r}

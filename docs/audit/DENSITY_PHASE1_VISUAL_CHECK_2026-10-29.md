@@ -173,3 +173,20 @@ Noted, not fixed here (mock-driven when the status endpoints return `[]`): the s
 `tsc --noEmit` exit 0. Verification, before = `1be676a`, after = working tree:
 - Incomplete status payload (`[]`): 228 differing pixels. These are the two intended text changes.
 - Complete feed payload, status endpoint still `[]`: 465 differing pixels. The diff image shows only the same two spots ("Checked" and the provider line), because the status endpoint is still empty in both trees. Earlier the 0-pixel result compared two trees that both had these strings, so it could not show this change.
+
+## Chart-named files: spacing to `var(--space-N)` tokens
+
+19 chart-named files (`features/chart-bot/components/*`, `components/charts/*`, `LineChart.tsx`). 190 `gap` / `margin*` / `padding*` numeric literals replaced with the fixed-px root tokens (`--space-1` … `--space-64`), matching the page sweep in `2027514`. The mapping is exact to the literal px, so the spacing does not follow the density tier (owner decision: `fixed_px`).
+
+`tsc --noEmit` exit 0. Visual check vs `5a433a6`, authenticated harness:
+- `/ai-chart`, `/trading-terminal`, `/correlation`: 0 differing pixels.
+
+## Fix: `/geopolitical` and `/nuclear` crash on the list-field reads in `GeopoliticalPanel`
+
+`GeopoliticalPanel.tsx` read `.slice` / `.length` on `key_events`, `high_risk_regions`, and `trading_recommendations` without a guard. A `withListDefaults` helper, applied inside the `geoAssessment` `queryFn`, now defaults those three list fields to `[]` once. Every read below is safe without a per-field guard.
+
+Root cause of the crash in the harness: the mock returned `[]` for object endpoints (`/news/geopolitical/assessment`, `/news/geopolitical/world-monitor`). The harness now returns full typed payloads for those endpoints, matching `GeopoliticalAssessment` and `WorldMonitorViews`. With typed mocks, the baseline also renders cleanly. The panel guards are defensive only.
+
+`tsc --noEmit` exit 0. Visual check vs `5a433a6`, typed mocks:
+- `/geopolitical`: 0 differing pixels, no error boundary. Screenshot read (risk card, World Monitor panel, and links all render).
+- `/nuclear`: 0 differing pixels, no error boundary.

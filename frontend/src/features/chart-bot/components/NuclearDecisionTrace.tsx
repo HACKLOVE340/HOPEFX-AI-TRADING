@@ -171,16 +171,16 @@ export default NuclearDecisionTrace;
 
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
-    display: 'flex', flexDirection: 'column', gap: 10,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-10)',
   },
   section: {
-    display: 'flex', flexDirection: 'column', gap: 6,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-6)',
   },
   sectionTitle: {
-    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 'var(--space-4)',
   },
   featureRow: {
-    display: 'flex', alignItems: 'center', gap: 6,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
     position: 'relative', cursor: 'default',
   },
   featureName: {
@@ -206,21 +206,21 @@ const s: Record<string, React.CSSProperties> = {
     whiteSpace: 'normal',
   },
   traceList: {
-    display: 'flex', flexDirection: 'column', gap: 4,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-4)',
   },
   traceStep: {
     borderLeft: '2px solid',
-    paddingLeft: 8, paddingTop: 3, paddingBottom: 3,
+    paddingLeft: 'var(--space-8)', paddingTop: 'var(--space-3)', paddingBottom: 'var(--space-3)',
     transition: 'border-color 0.3s ease',
   },
   traceText: {
     fontSize: 'var(--fs-micro)', lineHeight: 1.6, fontFamily: 'monospace',
   },
   confGrid: {
-    display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6,
+    display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-6)',
   },
   confCell: {
-    display: 'flex', flexDirection: 'column', gap: 1,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-1)',
   },
   confLabel: {
     fontSize: 8, color: 'var(--text-faint)', letterSpacing: 1, textTransform: 'capitalize',

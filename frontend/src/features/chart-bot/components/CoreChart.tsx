@@ -666,17 +666,17 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '10px 14px 8px',
     borderBottom: `1px solid ${canvasColor(COLORS.bg.surface)}`,
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 'var(--space-8)',
   },
   headerLeft: {
     display: 'flex',
     alignItems: 'center',
-    gap: 12,
+    gap: 'var(--space-12)',
   },
   headerRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: 8,
+    gap: 'var(--space-8)',
     flexWrap: 'wrap',
   },
   symbolText: {
@@ -714,7 +714,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   tfRow: {
     display: 'flex',
-    gap: 3,
+    gap: 'var(--space-3)',
   },
   tfBtn: {
     background: 'transparent',
@@ -737,7 +737,7 @@ const styles: Record<string, React.CSSProperties> = {
   crosshairBar: {
     display: 'flex',
     alignItems: 'center',
-    gap: 14,
+    gap: 'var(--space-14)',
     padding: '5px 14px',
     background: canvasColor(COLORS.bg.surface),
     borderBottom: `1px solid ${canvasColor(COLORS.bg.border)}`,
@@ -759,7 +759,7 @@ const styles: Record<string, React.CSSProperties> = {
   chVal: {
     color: canvasColor(COLORS.text.primary),
     fontWeight: 600,
-    marginLeft: 3,
+    marginLeft: 'var(--space-3)',
   },
   loadingOverlay: {
     position: 'absolute',
@@ -767,7 +767,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 'var(--space-10)',
     background: 'rgba(2,4,8,0.7)',
     zIndex: 10,
   },

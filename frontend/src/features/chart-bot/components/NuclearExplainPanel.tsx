@@ -280,7 +280,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   scrollArea: {
     flex: 1, overflowY: 'auto', padding: '12px',
-    display: 'flex', flexDirection: 'column', gap: 10,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-10)',
   },
   explainBox: {
     background: 'rgba(255,255,255,0.03)',
@@ -288,7 +288,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 12px',
   },
   explainLabel: {
-    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 'var(--space-6)',
   },
   explainText: {
     fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.7,
@@ -301,7 +301,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   cardHeader: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 'var(--space-10)',
   },
   cardTitle: {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700,
@@ -314,10 +314,10 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 4, fontFamily: 'monospace',
   },
   decisionGrid: {
-    display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8,
+    display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-8)',
   },
   decisionCell: {
-    display: 'flex', flexDirection: 'column', gap: 2,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-2)',
   },
   cellLabel: {
     fontSize: 8, color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700,
@@ -326,10 +326,10 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', fontFamily: 'monospace',
   },
   featureList: {
-    display: 'flex', flexDirection: 'column', gap: 6,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-6)',
   },
   featureRow: {
-    display: 'flex', alignItems: 'center', gap: 8,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
   },
   featureLabel: {
     fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', width: 90, flexShrink: 0,
@@ -345,14 +345,14 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', fontFamily: 'monospace', width: 36, textAlign: 'right', flexShrink: 0,
   },
   termList: {
-    display: 'flex', flexDirection: 'column', gap: 6,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-6)',
   },
   termRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     padding: '4px 0', borderBottom: '1px solid var(--raised)',
   },
   termLeft: {
-    display: 'flex', flexDirection: 'column', gap: 1,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-1)',
   },
   termText: {
     fontSize: 'var(--fs-label)', fontWeight: 600, fontFamily: 'monospace',
@@ -361,7 +361,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'capitalize',
   },
   termRight: {
-    display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1,
+    display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 'var(--space-1)',
   },
   termWeight: {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'monospace',
@@ -370,7 +370,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'monospace',
   },
   riskGrid: {
-    display: 'flex', flexDirection: 'column', gap: 4,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-4)',
   },
   riskRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -388,13 +388,13 @@ const s: Record<string, React.CSSProperties> = {
     padding: '1px 6px', letterSpacing: 1,
   },
   eventList: {
-    display: 'flex', flexDirection: 'column', gap: 8,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-8)',
   },
   eventRow: {
     padding: '6px 0', borderBottom: '1px solid var(--bg)',
   },
   eventHeader: {
-    display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-3)',
   },
   eventSeverity: {
     fontSize: 'var(--fs-micro)', fontWeight: 800, fontFamily: 'monospace',
@@ -410,7 +410,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   emptyState: {
     display: 'flex', flexDirection: 'column', alignItems: 'center',
-    padding: '32px 16px', gap: 8,
+    padding: '32px 16px', gap: 'var(--space-8)',
   },
   emptyText: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', fontWeight: 600 },
   emptySubtext: { fontSize: 'var(--fs-label)', color: 'var(--text-faint)' },

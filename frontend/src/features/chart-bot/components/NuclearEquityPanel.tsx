@@ -246,7 +246,7 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   header: {
-    display: 'flex', alignItems: 'center', gap: 16,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-16)',
     padding: '6px 12px',
     borderBottom: '1px solid var(--surface)',
     flexShrink: 0,
@@ -256,10 +256,10 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   statsRow: {
-    display: 'flex', gap: 20, flex: 1,
+    display: 'flex', gap: 'var(--space-20)', flex: 1,
   },
   statCell: {
-    display: 'flex', flexDirection: 'column', gap: 1,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-1)',
   },
   statLabel: {
     fontSize: 8, color: tokenColor('--border-strong'), letterSpacing: 1.5, fontWeight: 700,
