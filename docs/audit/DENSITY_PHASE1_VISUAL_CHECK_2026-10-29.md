@@ -120,3 +120,9 @@ Measured against the committed tree (`26c90a3`, banner at the token size): 75,76
 Same rule as TCADashboard: exact or 1px nearest ultra token only. 19 sites map: 8 → `--sp-4` (9, +1), 6 → `--pad-chip-x` (6), 12 → `--sp-5` (12), 16 → `--sp-6` (16). Five sites are deliberately left: 20 (×3), 24 (×1), 32 (×1). The ultra tier has no token within 1px of those values, so nearest-token would move them 4px or more. They need the owner's spacing-scale decision.
 
 `tsc --noEmit` exit 0. Authenticated `/indicators` before (`71989f7`) vs after: **24,306 differing pixels**, all from 1px shifts. Review: the header buttons and Preview spacing sit 1px apart, nothing is clipped, and the text is unchanged. Accepted.
+
+## Owner decision: spacing scale extended (20, 24, 32px)
+
+Decision (owner, recommended option): add three exact-value spacing steps as root-tier tokens, `--space-20` (20px), `--space-24` (24px), `--space-32` (32px). They are new names, because `--sp-7` and `--sp-8` already exist with different values (28px and 40px). The five literals left in `CustomIndicators` (20 ×3, 24, 32) now use them.
+
+Zero-change check: authenticated `/indicators`, before = `796aa0e`, after = working tree: **0 differing pixels**. The token addition changes nothing visually, as expected for exact values. `tsc --noEmit` exit 0.

@@ -328,8 +328,8 @@ const CustomIndicators: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   // `page`, `header`, `title` and `subtitle` were deleted on 2026-09-18 —
   // unread since this page moved to PageShell, which draws its own header.
-  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20, marginBottom:20 },
-  card: { background:tokenColor('--raised'), borderRadius:12, padding:24, border:'1px solid #334155', marginBottom:20 },
+  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap: 'var(--space-20)', marginBottom: 'var(--space-20)' },
+  card: { background:tokenColor('--raised'), borderRadius:12, padding: 'var(--space-24)', border:'1px solid #334155', marginBottom: 'var(--space-20)' },
   cardTitle: { fontSize:13, fontWeight:600, color:tokenColor('--text-dim'), textTransform:'uppercase', letterSpacing:'0.05em', marginBottom: 'var(--sp-6)' },
   label: { fontSize:12, color:tokenColor('--text-dim'), display:'block', marginBottom: 'var(--pad-chip-x)', marginTop: 'var(--sp-5)' },
   textarea: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
@@ -340,7 +340,7 @@ const s: Record<string, React.CSSProperties> = {
   divider: { height:1, background:tokenColor('--border-strong'), margin:'16px 0' },
   error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--loss'), marginTop: 'var(--sp-4)' },
   success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--gain'), marginTop: 'var(--sp-4)' },
-  placeholder: { color:tokenColor('--text-muted'), fontSize:13, textAlign:'center', padding:32 },
+  placeholder: { color:tokenColor('--text-muted'), fontSize:13, textAlign:'center', padding: 'var(--space-32)' },
   indRow: { display:'flex', alignItems:'center', gap: 'var(--sp-5)', padding:'10px 0', borderBottom:'1px solid #0f172a' },
   delBtn: { background:'transparent', border:'1px solid #334155', borderRadius:5, color:tokenColor('--loss'), padding:'3px 8px', fontSize:11, cursor:'pointer' },
 };

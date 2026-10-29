@@ -251,6 +251,11 @@
     --sp-6:  20px;
     --sp-7:  28px;
     --sp-8:  40px;
+    /* Exact-value spacing steps for literals the ultra tier has no token for.
+       Same px in every tier, so adopting them changes no pixels. */
+    --space-20: 20px;
+    --space-24: 24px;
+    --space-32: 32px;
     --pad-card: 14px;   /* card and panel padding                           */
     --pad-row:   9px;   /* table row vertical padding                       */
     --gap-grid: 10px;   /* gap between sibling cards                        */
