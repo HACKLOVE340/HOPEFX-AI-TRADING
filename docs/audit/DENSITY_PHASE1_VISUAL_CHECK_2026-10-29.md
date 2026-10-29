@@ -164,3 +164,12 @@ Verification, before = `65aaa66`, after = working tree:
 - Complete payload: **0 differing pixels**, no error boundary. Valid rendering is unchanged.
 
 Noted, not fixed here (mock-driven when the status endpoints return `[]`): the status card shows "Checked: Invalid Date", and the provider line shows "gold: undefined". Both appear only when the backend payload is incomplete, and they should get the same guard treatment in a follow-up.
+
+## Fix: status-card gaps (invalid timestamp, undefined provider status)
+
+- `fmtTime` returns `—` for a missing or malformed timestamp, not "Invalid Date".
+- A provider entry with no `status` renders "not configured", not "undefined". The filter uses `provider?.configured`.
+
+`tsc --noEmit` exit 0. Verification, before = `1be676a`, after = working tree:
+- Incomplete status payload (`[]`): 228 differing pixels. These are the two intended text changes.
+- Complete feed payload, status endpoint still `[]`: 465 differing pixels. The diff image shows only the same two spots ("Checked" and the provider line), because the status endpoint is still empty in both trees. Earlier the 0-pixel result compared two trees that both had these strings, so it could not show this change.

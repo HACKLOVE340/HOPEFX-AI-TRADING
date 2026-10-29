@@ -120,8 +120,12 @@ const STATUS_TEXT: Record<string, string> = {
   unknown:   'Status unknown',
 };
 
-const fmtTime = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+// A missing or malformed timestamp reads as a dash, not "Invalid Date".
+const fmtTime = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+};
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -476,8 +480,8 @@ const StatusPage: React.FC = () => {
             {feedOutage.provider_configuration && (
               <div style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
                 {Object.entries(feedOutage.provider_configuration)
-                  .filter(([, provider]) => !provider.configured)
-                  .map(([name, provider]) => `${name.replace(/_/g, ' ')}: ${provider.status}`)
+                  .filter(([, provider]) => !provider?.configured)
+                  .map(([name, provider]) => `${name.replace(/_/g, ' ')}: ${provider?.status ?? 'not configured'}`)
                   .join(' · ')}
                 {feedOutage.paper_reference_active ? ' · Gold display: paper reference, not live spot' : ''}
               </div>
