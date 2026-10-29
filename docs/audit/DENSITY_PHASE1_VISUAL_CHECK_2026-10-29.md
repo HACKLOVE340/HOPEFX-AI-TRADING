@@ -90,3 +90,21 @@ Same harness and tree pair as above. The earlier `/walk-forward` count (640) is 
 Status after this pass: all three phase-1 routes (`/prop-firm`, `/walk-forward`, `/tca`) and `/indicators` have been read. Each is intact and has no clipping. The change is visibly tighter on all four. The open point is legibility of the small AI-banner text on `/prop-firm`.
 
 DENSITY is still not closed. The non-chart migration beyond phase 1 has not started, and the per-family reviews above cover only the phase-1 sites.
+
+## Phase 2, family 1: TCADashboard (spacing, ultra tier)
+
+Mapping, nearest ultra-tier token for each plain numeric spacing literal (`gap`, `margin*`, `padding*` in style objects):
+
+| Literal | Token (ultra value) | Shift | Sites |
+|---|---|---|---|
+| 2 | `--pad-chip-y` (2) | 0 | 1 |
+| 4 | `--pad-row` (5) | +1 | 2 |
+| 6 | `--pad-chip-x` (6) | 0 | 2 |
+| 8 | `--sp-4` (9) | +1 | 4 |
+| 10 | `--pad-card` (10) | 0 | 1 |
+| 12 | `--sp-5` (12) | 0 | 3 |
+| 16 | `--sp-6` (16) | 0 | 3 |
+
+Result: `frontend/src/pages/TCADashboard.tsx`, 16 sites. `tsc --noEmit` exit 0. Authenticated `/tca` before (`c70a6a6`) vs after: **7,054 differing pixels**, all from the two 1px shifts. Review: the layout holds. The header buttons and filter dropdowns sit 1px apart, and there is no clipping, overlap, or text change. Accepted.
+
+Not changed in this family: a string `padding: '12px 16px'` (not a numeric literal; left for a later pass).
