@@ -108,3 +108,9 @@ Mapping, nearest ultra-tier token for each plain numeric spacing literal (`gap`,
 Result: `frontend/src/pages/TCADashboard.tsx`, 16 sites. `tsc --noEmit` exit 0. Authenticated `/tca` before (`c70a6a6`) vs after: **7,054 differing pixels**, all from the two 1px shifts. Review: the layout holds. The header buttons and filter dropdowns sit 1px apart, and there is no clipping, overlap, or text change. Accepted.
 
 Not changed in this family: a string `padding: '12px 16px'` (not a numeric literal; left for a later pass).
+
+## Owner decision: /prop-firm AI banner restored
+
+Decision (owner, recommended option taken): restore the original size of the AI banner text only. The banner style `s.banner` (used once, at `PropFirmTracker.tsx`) returns from `var(--fs-body)` (12px on ultra) to its original 14px. Every other phase-1 token on the page stays as it is.
+
+Measured against the committed tree (`26c90a3`, banner at the token size): 75,765 differing pixels. The bulk is a vertical shift of about 5px below the banner, which is the expected effect of a larger line box. Review: the banner text is clearly larger and legible on the green background, with no clipping. The rest of the page is unchanged apart from that shift. Accepted.
