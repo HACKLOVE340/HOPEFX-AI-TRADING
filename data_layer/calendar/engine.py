@@ -50,9 +50,9 @@ import os
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Any, Protocol, TypedDict, cast
 
 UTC = timezone.utc
-from typing import Any
 
 import aiohttp
 
@@ -60,13 +60,26 @@ from data_layer.types import MacroEvent, MacroImpact
 
 logger = logging.getLogger(__name__)
 
+
+class _GaugeMetric(Protocol):
+    def set(self, value: float) -> None: ...
+
+
+class _RecurringEventSpec(TypedDict):
+    name: str
+    country: str
+    currency: str
+    weekday: int
+    hour: int
+    minute: int
+
 _BLACKOUT_BEFORE_MIN = int(os.getenv("NEWS_BLACKOUT_BEFORE_MIN", "5"))
 _BLACKOUT_AFTER_MIN = int(os.getenv("NEWS_BLACKOUT_AFTER_MIN", "5"))
 _REFRESH_INTERVAL_S = float(os.getenv("CALENDAR_REFRESH_S", "3600.0"))
 _HTTP_TIMEOUT = aiohttp.ClientTimeout(total=10.0)
 
 
-_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+_HELD_TASKS: set[asyncio.Task[None]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _finnhub_key() -> str:
@@ -165,7 +178,7 @@ def _classify_impact(event_name: str, finnhub_impact: str) -> MacroImpact:
     return mapping.get(finnhub_impact.lower(), MacroImpact.LOW)
 
 
-def _safe_float(val) -> float | None:
+def _safe_float(val: Any) -> float | None:
     try:
         return float(val) if val not in (None, "", "N/A", ".") else None
     except (TypeError, ValueError):
@@ -179,7 +192,7 @@ def _safe_float(val) -> float | None:
 # The engine uses these to gate trading around known high-volatility windows
 # rather than allowing all trades through when the live calendar is empty.
 
-_RECURRING_HIGH_IMPACT: list[dict] = [
+_RECURRING_HIGH_IMPACT: list[_RecurringEventSpec] = [
     # FOMC — 8 meetings/year, Wednesday 18:00 UTC
     {"name": "FOMC Rate Decision", "country": "US", "currency": "USD", "weekday": 2, "hour": 18, "minute": 0},
     # NFP — first Friday of month, 12:30 UTC
@@ -261,7 +274,7 @@ class MacroCalendarEngine:
     reaction data, and exposes ML features + risk gating signals.
     """
 
-    def __init__(self, redis_client=None) -> None:
+    def __init__(self, redis_client: Any | None = None) -> None:
         self._events: list[MacroEvent] = []
         self._redis = redis_client
         self._session: aiohttp.ClientSession | None = None
@@ -270,19 +283,22 @@ class MacroCalendarEngine:
         self._running: bool = False
 
         # Prometheus
-        self._prom_impact = None
-        self._prom_event_count = None
+        self._prom_impact: _GaugeMetric | None = None
+        self._prom_event_count: _GaugeMetric | None = None
         self._init_prometheus()
 
     def _init_prometheus(self) -> None:
         try:
             from prometheus_client import REGISTRY, Gauge
 
-            def _gauge(name: str, doc: str):
+            def _gauge(name: str, doc: str) -> _GaugeMetric:
                 try:
                     return Gauge(name, doc)
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    existing = REGISTRY._names_to_collectors.get(name)
+                    if existing is None:
+                        raise
+                    return cast(_GaugeMetric, existing)
 
             self._prom_impact = _gauge(
                 "hopefx_macro_impact_score",
@@ -623,7 +639,8 @@ class MacroCalendarEngine:
     # ── Redis persistence ─────────────────────────────────────────────────────
 
     async def _publish_to_redis(self) -> None:
-        if not self._redis:
+        redis_client = self._redis
+        if not redis_client:
             return
         try:
             import json
@@ -645,18 +662,18 @@ class MacroCalendarEngine:
             ]
             await asyncio.get_running_loop().run_in_executor(
                 None,
-                lambda: self._redis.setex("hopefx:macro_calendar", 86400, json.dumps(payload)),
+                lambda: redis_client.setex("hopefx:macro_calendar", 86400, json.dumps(payload)),
             )
             # Publish HIGH event times for gatekeeper blackout check
             high_times = [e.scheduled_at.isoformat() for e in self._events if e.impact == MacroImpact.HIGH]
             await asyncio.get_running_loop().run_in_executor(
                 None,
-                lambda: self._redis.delete("hopefx:news_events"),
+                lambda: redis_client.delete("hopefx:news_events"),
             )
             if high_times:
                 await asyncio.get_running_loop().run_in_executor(
                     None,
-                    lambda: self._redis.rpush("hopefx:news_events", *high_times),
+                    lambda: redis_client.rpush("hopefx:news_events", *high_times),
                 )
         except Exception as exc:
             logger.debug("MacroCalendarEngine Redis error: %s", exc)
@@ -914,7 +931,8 @@ class MacroCalendarEngine:
 
         Returns the number of windows persisted.
         """
-        if not self._redis:
+        redis_client = self._redis
+        if not redis_client:
             return 0
 
         high_events = [e for e in self._events if e.impact == MacroImpact.HIGH]
@@ -941,8 +959,8 @@ class MacroCalendarEngine:
                 )
                 pipe_data[member] = start.timestamp()
 
-            def _write():
-                pipe = self._redis.pipeline(transaction=False)
+            def _write() -> None:
+                pipe = redis_client.pipeline(transaction=False)
                 pipe.delete("hopefx:blackout_windows")
                 if pipe_data:
                     pipe.zadd("hopefx:blackout_windows", pipe_data)

@@ -40,7 +40,7 @@ class MyForexFundsConnector(MT5Connector):
         mff.connect()
     """
 
-    MFF_SERVERS: ClassVar[list] = [
+    MFF_SERVERS: ClassVar[list[str]] = [
         "MyForexFunds-Demo",
         "MyForexFunds-Live",
         "MyForexFunds-Server",

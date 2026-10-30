@@ -277,7 +277,7 @@ class DynamicStrategyRegistry:
         self._redis: Any = None
         self._db_session_factory: Any = None
         self._running = False
-        self._subscriber_task: asyncio.Task | None = None
+        self._subscriber_task: asyncio.Task[None] | None = None
         self._execution_boundary = StrategyExecutionBoundary()
 
     async def start(self, redis_client: Any = None, db_session_factory: Any = None) -> None:

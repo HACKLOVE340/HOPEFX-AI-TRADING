@@ -80,6 +80,7 @@ import os
 import time
 from collections import deque
 from collections.abc import Callable
+from typing import Any
 
 
 logger = logging.getLogger(__name__)
@@ -118,7 +119,7 @@ _HISTORICAL_ANALOGS: dict[int, str] = {
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _get_data_orchestrator():
+def _get_data_orchestrator() -> Any | None:
     try:
         from data_layer.orchestrator import orchestrator
 
@@ -128,7 +129,7 @@ def _get_data_orchestrator():
         return None
 
 
-def _get_nuclear_supervisor():
+def _get_nuclear_supervisor() -> Any | None:
     try:
         from brain.nuclear_supervisor import get_nuclear_supervisor
 
@@ -138,7 +139,7 @@ def _get_nuclear_supervisor():
         return None
 
 
-def _get_risk_orchestrator():
+def _get_risk_orchestrator() -> Any | None:
     try:
         from risk.orchestrator import risk_orchestrator
 
@@ -148,7 +149,7 @@ def _get_risk_orchestrator():
         return None
 
 
-def _get_wordmap_scorer():
+def _get_wordmap_scorer() -> Any | None:
     try:
         from news.nuclear_wordmap_scorer import NuclearWordMapScorer
 
@@ -158,7 +159,7 @@ def _get_wordmap_scorer():
         return None
 
 
-def _get_explainer():
+def _get_explainer() -> Any | None:
     try:
         from charting.nuclear_explainability import get_explainer
 
@@ -185,36 +186,36 @@ class NuclearAIChartEngine:
 
     def __init__(self) -> None:
         self._running = False
-        self._broadcast_callbacks: list[Callable[[dict], None]] = []
+        self._broadcast_callbacks: list[Callable[[dict[str, Any]], None]] = []
 
         # Ring buffers
-        self._bars_1m: deque[dict] = deque(maxlen=MAX_BARS)
-        self._bars_5m: deque[dict] = deque(maxlen=MAX_BARS)
-        self._bars_1h: deque[dict] = deque(maxlen=MAX_BARS)
-        self._equity_curve: deque[dict] = deque(maxlen=MAX_EQUITY_PTS)
-        self._signals: deque[dict] = deque(maxlen=MAX_SIGNALS)
-        self._nuclear_events: deque[dict] = deque(maxlen=100)
+        self._bars_1m: deque[dict[str, Any]] = deque(maxlen=MAX_BARS)
+        self._bars_5m: deque[dict[str, Any]] = deque(maxlen=MAX_BARS)
+        self._bars_1h: deque[dict[str, Any]] = deque(maxlen=MAX_BARS)
+        self._equity_curve: deque[dict[str, Any]] = deque(maxlen=MAX_EQUITY_PTS)
+        self._signals: deque[dict[str, Any]] = deque(maxlen=MAX_SIGNALS)
+        self._nuclear_events: deque[dict[str, Any]] = deque(maxlen=100)
 
         # Cached state
         self._last_price: float = 0.0
-        self._last_nuclear: dict = {}
-        self._last_risk: dict = {}
-        self._wordmap_scorer = None
+        self._last_nuclear: dict[str, Any] = {}
+        self._last_risk: dict[str, Any] = {}
+        self._wordmap_scorer: Any | None = None
         self._tick_count: int = 0
 
         # Lazy-init heavy components
-        self._data_orch = None
-        self._nuclear_sup = None
-        self._risk_orch = None
-        self._explainer = None
+        self._data_orch: Any | None = None
+        self._nuclear_sup: Any | None = None
+        self._risk_orch: Any | None = None
+        self._explainer: Any | None = None
 
     # ── Public API ────────────────────────────────────────────────────────────
 
-    def add_broadcast_callback(self, fn: Callable[[dict], None]) -> None:
+    def add_broadcast_callback(self, fn: Callable[[dict[str, Any]], None]) -> None:
         """Register a callback that receives the full NuclearChartState dict."""
         self._broadcast_callbacks.append(fn)
 
-    def remove_broadcast_callback(self, fn: Callable[[dict], None]) -> None:
+    def remove_broadcast_callback(self, fn: Callable[[dict[str, Any]], None]) -> None:
         self._broadcast_callbacks = [c for c in self._broadcast_callbacks if c is not fn]
 
     async def start(self) -> None:
@@ -238,11 +239,13 @@ class NuclearAIChartEngine:
         self._running = False
         logger.info("NuclearAIChartEngine stopped.")
 
-    def get_snapshot(self) -> dict:
+    def get_snapshot(self) -> dict[str, Any]:
         """Return the latest chart state synchronously (for HTTP polling)."""
         return self._build_state()
 
-    def inject_news_event(self, text: str, volatility: float = 1.0, sentiment: float = 0.0) -> dict:
+    def inject_news_event(
+        self, text: str, volatility: float = 1.0, sentiment: float = 0.0
+    ) -> dict[str, Any]:
         """
         Score a news event immediately and return the nuclear assessment.
         Called by connect_to_life.py when a news item arrives.
@@ -290,7 +293,7 @@ class NuclearAIChartEngine:
                 logger.warning("Chart engine tick error: %s", exc)
             await asyncio.sleep(TICK_INTERVAL_S)
 
-    def _broadcast(self, state: dict) -> None:
+    def _broadcast(self, state: dict[str, Any]) -> None:
         for cb in self._broadcast_callbacks:
             try:
                 cb(state)
@@ -299,7 +302,7 @@ class NuclearAIChartEngine:
 
     # ── State builder ─────────────────────────────────────────────────────────
 
-    def _build_state(self) -> dict:
+    def _build_state(self) -> dict[str, Any]:
         """Assemble the full NuclearChartState from all data sources."""
         ts = int(time.time() * 1000)
 
@@ -330,7 +333,9 @@ class NuclearAIChartEngine:
 
     # ── Indicator computation ─────────────────────────────────────────────────
 
-    def _compute_indicators(self, bars: dict[str, list[dict]]) -> dict[str, dict]:
+    def _compute_indicators(
+        self, bars: dict[str, list[dict[str, Any]]]
+    ) -> dict[str, dict[str, Any]]:
         """Compute the full technical indicator suite over the 1h bar series.
 
         Uses charting.indicators.IndicatorLibrary so every indicator added to
@@ -360,7 +365,7 @@ class NuclearAIChartEngine:
         start (warm-up period) are represented as null in the JSON output.
         Non-fatal: returns {} on any error.
         """
-        result: dict[str, dict] = {}
+        result: dict[str, dict[str, Any]] = {}
         try:
             from charting.indicators import (
                 ADX,
@@ -389,9 +394,9 @@ class NuclearAIChartEngine:
                 def _pad(series: list[float], length: int) -> list[float | None]:
                     """Left-pad with None so series aligns to bar timestamps."""
                     pad = length - len(series)
-                    return [None] * pad + list(series)  # type: ignore[list-item]
+                    return [None] * pad + list(series)
 
-                tf_indicators: dict[str, object] = {}
+                tf_indicators: dict[str, Any] = {}
 
                 # ── Moving averages ───────────────────────────────────────────
                 for period in (20, 50, 200):
@@ -504,7 +509,7 @@ class NuclearAIChartEngine:
 
     # ── Price data ────────────────────────────────────────────────────────────
 
-    def _get_price_data(self) -> dict:
+    def _get_price_data(self) -> dict[str, Any]:
         if self._data_orch is None:
             self._data_orch = _get_data_orchestrator()
 
@@ -542,12 +547,12 @@ class NuclearAIChartEngine:
 
     # ── OHLCV bars ────────────────────────────────────────────────────────────
 
-    def _get_bars(self) -> dict[str, list[dict]]:
+    def _get_bars(self) -> dict[str, list[dict[str, Any]]]:
         """Return bars for 1m, 5m, 1h timeframes."""
         if self._data_orch is None:
             self._data_orch = _get_data_orchestrator()
 
-        result: dict[str, list[dict]] = {"1m": [], "5m": [], "1h": []}
+        result: dict[str, list[dict[str, Any]]] = {"1m": [], "5m": [], "1h": []}
         try:
             if self._data_orch and hasattr(self._data_orch, "get_ohlcv"):
                 for tf in ("1m", "5m", "1h"):
@@ -574,13 +579,13 @@ class NuclearAIChartEngine:
 
     # ── Nuclear state ─────────────────────────────────────────────────────────
 
-    def _get_nuclear_data(self, risk_data: dict) -> dict:
+    def _get_nuclear_data(self, risk_data: dict[str, Any]) -> dict[str, Any]:
         """Get nuclear state from supervisor + wordmap scorer."""
         if self._nuclear_sup is None:
             self._nuclear_sup = _get_nuclear_supervisor()
 
         # Get supervisor state
-        sup_status: dict = {}
+        sup_status: dict[str, Any] = {}
         if self._nuclear_sup:
             try:
                 sup_status = self._nuclear_sup.get_status()
@@ -618,12 +623,12 @@ class NuclearAIChartEngine:
         severity: int,
         action: str,
         raw_score: float,
-        meta: dict,
+        meta: dict[str, Any],
         nuclear_level: int = 0,
         trading_paused: bool = False,
         rl_loaded: bool = False,
-        sup_status: dict | None = None,
-    ) -> dict:
+        sup_status: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Build the nuclear sub-object for the chart state."""
         matched_terms = meta.get("matched_terms", [])
         category_scores = meta.get("category_scores", {})
@@ -657,7 +662,7 @@ class NuclearAIChartEngine:
         )
 
         # Enrich with structured explainability engine output
-        explain_detail: dict = {}
+        explain_detail: dict[str, Any] = {}
         if self._explainer is None:
             self._explainer = _get_explainer()
         if self._explainer is not None:
@@ -719,8 +724,8 @@ class NuclearAIChartEngine:
         severity: int,
         action: str,
         rl_label: str,
-        matched_terms: list[dict],
-        category_scores: dict,
+        matched_terms: list[dict[str, Any]],
+        category_scores: dict[str, float],
         confidence: float,
         vol_factor: float,
         sentiment_factor: float,
@@ -774,7 +779,7 @@ class NuclearAIChartEngine:
 
     # ── Risk data ─────────────────────────────────────────────────────────────
 
-    def _get_risk_data(self) -> dict:
+    def _get_risk_data(self) -> dict[str, Any]:
         if self._risk_orch is None:
             self._risk_orch = _get_risk_orchestrator()
 
@@ -823,7 +828,7 @@ class NuclearAIChartEngine:
 
     # ── Signals ───────────────────────────────────────────────────────────────
 
-    def _get_signals(self) -> list[dict]:
+    def _get_signals(self) -> list[dict[str, Any]]:
         try:
             if self._data_orch and hasattr(self._data_orch, "get_ml_features"):
                 feats = self._data_orch.get_ml_features()
@@ -854,7 +859,9 @@ class NuclearAIChartEngine:
 
     # ── Prediction path ───────────────────────────────────────────────────────
 
-    def _build_prediction_path(self, price_data: dict, nuclear_data: dict) -> list[dict]:
+    def _build_prediction_path(
+        self, price_data: dict[str, Any], nuclear_data: dict[str, Any]
+    ) -> list[dict[str, Any]]:
         """
         Build a forward price prediction path with confidence cones.
         Under nuclear conditions, shows expected drawdown scenarios.
@@ -862,7 +869,7 @@ class NuclearAIChartEngine:
         mid = price_data.get("mid", self._last_price or 2650.0)
         severity = nuclear_data.get("severity", 0)
         now_s = int(time.time())
-        path: list[dict] = []
+        path: list[dict[str, Any]] = []
 
         # Base drift per minute (annualised vol ~15% for gold)
         base_vol_per_min = mid * 0.0001  # ~0.01% per minute
@@ -898,7 +905,7 @@ class NuclearAIChartEngine:
 
     # ── Geopolitical gauge ────────────────────────────────────────────────────
 
-    def _build_geopolitical_gauge(self, nuclear_data: dict) -> dict:
+    def _build_geopolitical_gauge(self, nuclear_data: dict[str, Any]) -> dict[str, Any]:
         severity = nuclear_data.get("severity", 0)
         score = min(100, int(severity * 10))
 

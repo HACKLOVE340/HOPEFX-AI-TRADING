@@ -54,6 +54,7 @@ import logging
 import math
 import os
 import time
+from collections.abc import Coroutine
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -81,7 +82,7 @@ NUCLEAR_ALERT_SEVERITY: int = 7
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _validate_ws_token(token: str) -> dict | None:
+def _validate_ws_token(token: str) -> dict[str, Any] | None:
     """Validate a Bearer token from a WS auth message. Returns payload or None."""
     if not isinstance(token, str):
         # A non-string token (e.g. a JSON number) is a refusal, not a crash.
@@ -123,7 +124,7 @@ class NuclearConnectionManager:
             self._connections.discard(ws)
         logger.info("Nuclear WS client disconnected. Total: %d", len(self._connections))
 
-    async def broadcast(self, message: dict) -> None:
+    async def broadcast(self, message: dict[str, Any]) -> None:
         """Broadcast a message to all connected clients."""
         if not self._connections:
             return
@@ -140,7 +141,7 @@ class NuclearConnectionManager:
             async with self._lock:
                 self._connections -= dead
 
-    async def send_to(self, ws: WebSocket, message: dict) -> None:
+    async def send_to(self, ws: WebSocket, message: dict[str, Any]) -> None:
         """Send a message to a single client."""
         try:
             await ws.send_text(json.dumps(message, default=str))
@@ -165,10 +166,10 @@ _manager = NuclearConnectionManager()
 # garbage-collected while it is still running, which silently drops the
 # broadcast or stops the engine. Every fire-and-forget task is held here until
 # it finishes.
-_background_tasks: set[asyncio.Task] = set()
+_background_tasks: set[asyncio.Task[None]] = set()
 
 
-def _spawn(coro) -> asyncio.Task:
+def _spawn(coro: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
     """Schedule *coro* on the running loop and keep a strong reference to it."""
     task = asyncio.get_running_loop().create_task(coro)
     _background_tasks.add(task)
@@ -176,7 +177,7 @@ def _spawn(coro) -> asyncio.Task:
     return task
 
 
-def _sync_broadcast_callback(state: dict) -> None:
+def _sync_broadcast_callback(state: dict[str, Any]) -> None:
     """
     Synchronous callback registered with NuclearAIChartEngine.
     Schedules the async broadcast on the running event loop.
@@ -188,7 +189,7 @@ def _sync_broadcast_callback(state: dict) -> None:
     _spawn(_async_broadcast(state))
 
 
-async def _async_broadcast(state: dict) -> None:
+async def _async_broadcast(state: dict[str, Any]) -> None:
     await _manager.broadcast(state)
 
     # Also send an immediate nuclear_alert if severity is high
@@ -212,7 +213,7 @@ async def _async_broadcast(state: dict) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def mount_nuclear_routes(app: Any, engine: NuclearAIChartEngine | None = None) -> None:
+def mount_nuclear_routes(app: FastAPI, engine: NuclearAIChartEngine | None = None) -> None:
     """
     Mount nuclear dashboard routes onto an existing FastAPI app.
 
@@ -235,7 +236,7 @@ def mount_nuclear_routes(app: Any, engine: NuclearAIChartEngine | None = None) -
     # ── WebSocket endpoint ────────────────────────────────────────────────────
 
     @app.websocket("/ws/nuclear")
-    async def nuclear_ws_endpoint(ws: WebSocket):
+    async def nuclear_ws_endpoint(ws: WebSocket) -> None:
         from rate_limiting.websocket_limiter import get_client_ip, get_ws_limiter
 
         limiter = get_ws_limiter()
@@ -324,7 +325,9 @@ def mount_nuclear_routes(app: Any, engine: NuclearAIChartEngine | None = None) -
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-async def _handle_client_message(ws: WebSocket, msg: dict, engine: NuclearAIChartEngine) -> None:
+async def _handle_client_message(
+    ws: WebSocket, msg: dict[str, Any], engine: NuclearAIChartEngine
+) -> None:
     if not isinstance(msg, dict):
         # Valid JSON that is not an object (an array, a number, a string) used
         # to raise AttributeError here and drop the session.
@@ -431,7 +434,7 @@ async def _heartbeat_loop(ws: WebSocket) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def create_standalone_app() -> Any:
+def create_standalone_app() -> FastAPI:
     """Create a standalone FastAPI app for the nuclear WebSocket server."""
     if not _FASTAPI_AVAILABLE:
         raise RuntimeError("FastAPI is required for standalone mode")
@@ -454,12 +457,12 @@ def create_standalone_app() -> Any:
     mount_nuclear_routes(app, engine)
 
     @app.on_event("startup")
-    async def _startup():
+    async def _startup() -> None:
         _spawn(engine.start())
         logger.info("Nuclear chart engine started on app startup.")
 
     @app.on_event("shutdown")
-    async def _shutdown():
+    async def _shutdown() -> None:
         await engine.stop()
 
     return app

@@ -214,6 +214,72 @@ jobs:
             --follow-imports=silent \
             --no-error-summary
 
+      # Strict slices for live data feeds, agent orchestration, broker adapters,
+      # and the Redis tick-writer regression suite while the backlog is reduced.
+      - name: mypy strict - feeds, orchestration, and broker connectors
+        run: |
+          mypy data_feed/ ai/agent/orchestrator.py \
+            data_layer/feeds/gold/base.py \
+            data_layer/feeds/gold/manager.py \
+            data_layer/feeds/gold/metals_dev.py \
+            data_layer/feeds/gold/yahoo.py \
+            data_layer/feeds/news/base.py \
+            data_layer/feeds/news/alpha_vantage.py \
+            data_layer/feeds/news/finnhub.py \
+            data_layer/feeds/news/fmp.py \
+            data_layer/feeds/news/manager.py \
+            data_layer/feeds/news/newsapi.py \
+            data_layer/feeds/news/newsdata.py \
+            data_layer/feeds/macro/yahoo_macro.py \
+            data_layer/feeds/macro/imf_gold.py \
+            data_layer/feeds/macro/cftc_cot.py \
+            data_layer/feeds/macro/wgc.py \
+            data_layer/feeds/macro/fred.py \
+            data_layer/feeds/macro/store_bridge.py \
+            data_layer/types.py \
+            data_layer/quotes.py \
+            data_layer/validation.py \
+            data_layer/cache/redis_store.py \
+            data_layer/quality/engine.py \
+            data_layer/calendar/engine.py \
+            data_layer/stream/publisher.py \
+            data_layer/sentiment/scorer.py \
+            core/domain_enums.py \
+            charting/timeframes.py \
+            charting/__init__.py \
+            charting/chart_engine.py \
+            charting/templates.py \
+            charting/drawing_tools.py \
+            charting/indicators.py \
+            charting/nuclear_explainability.py \
+            charting/websocket_server.py \
+            charting/nuclear_ai_chart_engine.py \
+            strategies/base.py \
+            strategies/base_enhanced.py \
+            strategies/manager.py \
+            strategies/registry.py \
+            strategies/dynamic_registry.py \
+            strategies/strategy_brain.py \
+            strategies/ema_crossover.py \
+            strategies/mean_reversion.py \
+            strategies/breakout.py \
+            strategies/stochastic.py \
+            strategies/bollinger_bands.py \
+            strategies/macd_strategy.py \
+            strategies/rsi_strategy.py \
+            strategies/pullback_strategy.py \
+            strategies/ma_crossover.py \
+            brokers/prop_firms/myforexfunds.py \
+            brokers/prop_firms/the5ers.py \
+            brokers/prop_firms/topstep.py \
+            tests/unit/test_redis_tick_writer.py \
+            tests/unit/test_gold_feed_base_types.py \
+            tests/unit/test_data_layer_redis_store_types.py \
+            --strict \
+            --ignore-missing-imports \
+            --follow-imports=silent \
+            --no-error-summary
+
       # Non-strict gates: surface regressions but don't block CI
       - name: mypy - api/
         run: mypy api/ --ignore-missing-imports --allow-untyped-decorators --no-error-summary || true

@@ -42,7 +42,7 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import aiohttp
 import yaml
@@ -50,8 +50,40 @@ import yaml
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
 
+
+class _GaugeChild(Protocol):
+    """Operations used on a labeled Prometheus gauge."""
+
+    def set(self, value: float) -> None: ...
+
+    def inc(self, amount: float = 1) -> None: ...
+
+
+class _CounterChild(Protocol):
+    """Operations used on a labeled Prometheus counter."""
+
+    def inc(self, amount: float = 1) -> None: ...
+
+
+class _GaugeMetric(Protocol):
+    """Labeled gauge surface used by this module."""
+
+    def labels(self, *labelvalues: str, **labelkwargs: str) -> _GaugeChild: ...
+
+
+class _CounterMetric(Protocol):
+    """Labeled counter surface used by this module."""
+
+    def labels(self, *labelvalues: str, **labelkwargs: str) -> _CounterChild: ...
+
+
 # ── Prometheus metrics ────────────────────────────────────────────────────────
 
+_PG: _GaugeMetric | None
+_LG: _GaugeMetric | None
+_SG: _GaugeMetric | None
+_CBG: _GaugeMetric | None
+_EG: _CounterMetric | None
 try:
     from prometheus_client import Counter as _Counter
     from prometheus_client import Gauge as _Gauge
@@ -64,7 +96,7 @@ try:
     _CBG = _Gauge("msf_circuit_breaker_open", "MSF circuit breaker open=1 closed=0", ["symbol", "source"])
 except Exception:
     _PROM = False
-    _PG = _LG = _SG = _EG = _CBG = None  # type: ignore
+    _PG = _LG = _SG = _EG = _CBG = None
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -93,7 +125,7 @@ def _resolve_env(v: Any, _depth: int = 0) -> str:
     callers already treat as "not configured".
     """
     if not isinstance(v, str):
-        return v
+        return str(v) if v is not None else ""
     if not (v.startswith("${") and v.endswith("}")):
         return v
     if _depth > 8:  # pathological nesting — do not spin
@@ -110,12 +142,15 @@ def _resolve_env(v: Any, _depth: int = 0) -> str:
     return _resolve_env(default, _depth + 1)
 
 
-def _load_config(path: Path = _CONFIG_PATH) -> dict:
+def _load_config(path: Path = _CONFIG_PATH) -> dict[str, Any]:
     if not path.exists():
         logger.warning("multi_source_feed.yaml not found at %s", path)
         return {}
     with path.open("r", encoding="utf-8") as fh:
-        return yaml.safe_load(fh) or {}
+        loaded: object = yaml.safe_load(fh)
+    if not isinstance(loaded, dict):
+        return {}
+    return {str(key): value for key, value in loaded.items()}
 
 
 def _required_param_count(handler: Any) -> int:
@@ -132,10 +167,10 @@ def _required_param_count(handler: Any) -> int:
         return 1
 
 
-def provider_configuration(cfg: dict | None = None) -> dict:
+def provider_configuration(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """Read-only, non-secret config diagnostics; configured is NOT healthy."""
     cfg = cfg if cfg is not None else _load_config().get("multi_source_feed", {})
-    providers = {}
+    providers: dict[str, dict[str, Any]] = {}
     envs = {
         "twelve_data": ("TWELVE_API_KEY",),
         "alpha_vantage": ("ALPHA_VANTAGE_KEY", "ALPHA_VANTAGE_API_KEY"),
@@ -159,7 +194,7 @@ def provider_configuration(cfg: dict | None = None) -> dict:
         "alpha_vantage": "alpha_vantage_symbol",
         "yfinance": "yfinance_ticker",
     }
-    symbols = {}
+    symbols: dict[str, dict[str, Any]] = {}
     for symbol, settings in cfg.get("symbols", {}).items():
         order = [
             name
@@ -200,7 +235,7 @@ class _SymbolState:
         self.active_source: str = _FALLBACK_ORDER[0]
         self.fail_counts: dict[str, int] = dict.fromkeys(_FALLBACK_ORDER, 0)
         self.circuit_open_at: dict[str, float | None] = dict.fromkeys(_FALLBACK_ORDER, None)
-        self.history: deque = deque(maxlen=history_size)
+        self.history: deque[tuple[float, datetime | None]] = deque(maxlen=history_size)
         self.price_min = price_min
         self.price_max = price_max
         self.last_price_for_anomaly: float | None = None
@@ -262,7 +297,7 @@ class _SymbolState:
             return False
         return abs((price - self.last_price_for_anomaly) / self.last_price_for_anomaly) * 100.0 > jump_pct
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         return {
             "symbol": self.symbol,
             "current_price": self.current_price,
@@ -325,7 +360,7 @@ class MultiSourceTickFeed:
 
         symbols_cfg = self._cfg.get("symbols", {})
         active = symbols or list(symbols_cfg.keys()) or ["XAUUSD"]
-        self._symbol_cfgs: dict[str, dict] = {s: symbols_cfg.get(s, {}) for s in active}
+        self._symbol_cfgs: dict[str, dict[str, Any]] = {s: symbols_cfg.get(s, {}) for s in active}
         self._states: dict[str, _SymbolState] = {
             sym: _SymbolState(
                 sym,
@@ -343,7 +378,7 @@ class MultiSourceTickFeed:
         # Subscribers stored as (component, param_count) tuples.
         self._subscribers: list[tuple[Any, int]] = []
         self._running: bool = False
-        self._tasks: list[asyncio.Task] = []
+        self._tasks: list[asyncio.Task[Any]] = []
 
         logger.info(
             "MultiSourceTickFeed init | symbols=%s | chain=%s | enabled=%s",
@@ -541,7 +576,7 @@ class MultiSourceTickFeed:
         st = self._states.get(symbol)
         return st.last_update if st else None
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         symbols = {sym: st.status() for sym, st in self._states.items()}
         for sym, entry in symbols.items():
             serviceable = self._serviceable_order(sym, self._symbol_cfgs[sym])
@@ -576,7 +611,9 @@ class MultiSourceTickFeed:
             "max_stale_seconds": self._max_stale_s,
         }
 
-    def _health_summary(self, symbols: dict, redis: dict) -> tuple[bool, str]:
+    def _health_summary(
+        self, symbols: dict[str, dict[str, Any]], redis: dict[str, Any]
+    ) -> tuple[bool, str]:
         """Reduce the status snapshot to one boolean and one sentence.
 
         Healthy means the feed is running *and* at least one symbol has ticked
@@ -616,7 +653,7 @@ class MultiSourceTickFeed:
 
     # ── Internal polling ──────────────────────────────────────────────────────
 
-    def _serviceable_order(self, symbol: str, sym_cfg: dict) -> list[str]:
+    def _serviceable_order(self, symbol: str, sym_cfg: dict[str, Any]) -> list[str]:
         """The subset of the fallback chain that *could* price *symbol*.
 
         A source with no ticker mapping for this symbol — or, for the keyed
@@ -753,7 +790,7 @@ class MultiSourceTickFeed:
 
             await asyncio.sleep(self._refresh_s)
 
-    async def _fetch_with_retry(self, symbol: str, source: str, sym_cfg: dict) -> float | None:
+    async def _fetch_with_retry(self, symbol: str, source: str, sym_cfg: dict[str, Any]) -> float | None:
         adapter = self._sources.get(source)
         if adapter is None:
             return None
@@ -761,8 +798,8 @@ class MultiSourceTickFeed:
         for attempt in range(1, self._max_retries + 1):
             try:
                 price = await adapter.fetch(symbol, sym_cfg)
-                if price is not None:
-                    return price
+                if isinstance(price, int | float) and not isinstance(price, bool):
+                    return float(price)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -797,7 +834,7 @@ class MultiSourceTickFeed:
         if not self._subscribers:
             return
 
-        tasks: list[asyncio.Task] = []
+        tasks: list[asyncio.Task[Any]] = []
         for component, n_params in self._subscribers:
             handler = getattr(component, "on_new_price", None)
             if handler is None:
@@ -873,7 +910,7 @@ def get_multi_source_feed(
     return _feed_instance
 
 
-def get_feed_status() -> dict:
+def get_feed_status() -> dict[str, Any]:
     """
     Return a status snapshot of the module-level feed singleton.
 

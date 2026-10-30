@@ -28,11 +28,11 @@ logger = logging.getLogger(__name__)
 
 # yfinance is a [CORE] dependency — always available.
 try:
-    import yfinance as _yf  # type: ignore
+    import yfinance as _yf
 
     _YF_AVAILABLE = True
 except ImportError:
-    _yf = None  # type: ignore
+    _yf = None
     _YF_AVAILABLE = False
     logger.warning("yfinance not installed — YFinanceSource unavailable. pip install yfinance")
 

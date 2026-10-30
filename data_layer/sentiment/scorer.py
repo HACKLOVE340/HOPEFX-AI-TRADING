@@ -364,11 +364,24 @@ class GoldSentimentScorer:
         return self._vader_available
 
 
-def _replace(article: NewsArticle, **kwargs) -> NewsArticle:
-    """Return a new NewsArticle with updated fields (frozen dataclass workaround)."""
+def _replace(
+    article: NewsArticle,
+    *,
+    gold_relevance: float,
+    sentiment_score: float,
+    sentiment_label: str,
+    impact_score: float,
+) -> NewsArticle:
+    """Return a scored copy of a NewsArticle (frozen dataclass workaround)."""
     import dataclasses
 
-    return dataclasses.replace(article, **kwargs)
+    return dataclasses.replace(
+        article,
+        gold_relevance=gold_relevance,
+        sentiment_score=sentiment_score,
+        sentiment_label=sentiment_label,
+        impact_score=impact_score,
+    )
 
 
 # Module-level singleton

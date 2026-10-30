@@ -37,6 +37,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -83,7 +84,7 @@ class YahooMacroFeed:
     def __init__(self) -> None:
         self._running = False
         self._last_fetch: datetime | None = None
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[Any] | None = None
 
     def _fetch_sync(self, years: int) -> dict[str, pd.Series]:
         """Synchronous yfinance download — runs in executor."""
@@ -267,7 +268,7 @@ class YahooMacroFeed:
             if self._running:
                 await self.fetch_and_inject(years=1)
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         return {
             "last_fetch": self._last_fetch.isoformat() if self._last_fetch else None,
             "running": self._running,

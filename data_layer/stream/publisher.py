@@ -59,9 +59,16 @@ from utils.redaction import redact_url
 
 logger = logging.getLogger(__name__)
 
+
+def _require_redis_client(client: Any | None) -> Any:
+    """Narrow a connected Redis client at dynamic API-call boundaries."""
+    if client is None:
+        raise RuntimeError("Redis client is not connected")
+    return client
+
 # ── Optional async Redis ───────────────────────────────────────────────────────
 try:
-    import redis.asyncio as aioredis  # type: ignore[import]
+    import redis.asyncio as aioredis
 
     _REDIS_AVAILABLE = True
 except ImportError:
@@ -163,7 +170,7 @@ class TickPublisher:
     async def close(self) -> None:
         """Close the Redis connection."""
         if self._redis:
-            await self._redis.aclose()
+            await _require_redis_client(self._redis).aclose()
             self._connected = False
             logger.info("TickPublisher closed")
 
@@ -218,7 +225,7 @@ class TickPublisher:
         msg_id: str | None = None
 
         try:
-            pipe = self._redis.pipeline(transaction=False)
+            pipe = _require_redis_client(self._redis).pipeline(transaction=False)
             if self.config.publish_per_symbol:
                 pipe.xadd(
                     self._stream_key(symbol),
@@ -265,7 +272,7 @@ class TickPublisher:
         if not ticks:
             return 0
 
-        pipe = self._redis.pipeline(transaction=False)
+        pipe = _require_redis_client(self._redis).pipeline(transaction=False)
         for symbol, tick in ticks:
             fields = self._tick_to_fields(symbol, tick)
             if self.config.publish_per_symbol:
@@ -302,7 +309,7 @@ class TickPublisher:
         """
         stream_key = self._stream_key(symbol)
         try:
-            await self._redis.xgroup_create(
+            await _require_redis_client(self._redis).xgroup_create(
                 stream_key,
                 self.config.group_name,
                 id="0",
@@ -327,7 +334,7 @@ class TickPublisher:
     async def stream_info(self, symbol: str) -> dict[str, Any]:
         """Return XINFO STREAM summary for *symbol*'s stream."""
         try:
-            info = await self._redis.xinfo_stream(self._stream_key(symbol))
+            info = await _require_redis_client(self._redis).xinfo_stream(self._stream_key(symbol))
             return dict(info) if info else {}
         except Exception as exc:
             logger.error("stream_info error: %s", exc)
@@ -413,7 +420,7 @@ class TickConsumer:
     async def close(self) -> None:
         self._running = False
         if self._redis:
-            await self._redis.aclose()
+            await _require_redis_client(self._redis).aclose()
 
     async def __aenter__(self) -> TickConsumer:
         await self.connect()
@@ -441,7 +448,7 @@ class TickConsumer:
 
     async def _ensure_group(self, stream_key: str) -> None:
         try:
-            await self._redis.xgroup_create(
+            await _require_redis_client(self._redis).xgroup_create(
                 stream_key,
                 self.config.group_name,
                 id="0",
@@ -487,7 +494,7 @@ class TickConsumer:
         while self._running:
             try:
                 # Read a batch of new messages.
-                results = await self._redis.xreadgroup(
+                results = await _require_redis_client(self._redis).xreadgroup(
                     groupname=self.config.group_name,
                     consumername=self.config.consumer_name,
                     streams=streams_arg,
@@ -533,7 +540,7 @@ class TickConsumer:
 
                 # Acknowledge the message.
                 try:
-                    await self._redis.xack(stream_key, self.config.group_name, msg_id)
+                    await _require_redis_client(self._redis).xack(stream_key, self.config.group_name, msg_id)
                     self.ack_count += 1
                 except Exception as exc:
                     logger.error("XACK error for msg_id=%s: %s", msg_id, exc)
@@ -546,7 +553,7 @@ class TickConsumer:
         for stream_key in stream_keys:
             try:
                 # Try XAUTOCLAIM (Redis 7+).
-                result = await self._redis.xautoclaim(
+                result = await _require_redis_client(self._redis).xautoclaim(
                     stream_key,
                     self.config.group_name,
                     self.config.consumer_name,
@@ -580,7 +587,7 @@ class TickConsumer:
         counts: dict[str, int] = {}
         for msg_id in msg_ids:
             try:
-                rows = await self._redis.xpending_range(
+                rows = await _require_redis_client(self._redis).xpending_range(
                     stream_key,
                     self.config.group_name,
                     min=msg_id,
@@ -621,7 +628,7 @@ class TickConsumer:
                     except Exception as exc:
                         logger.error("Reclaim handler error: %s", exc)
                 try:
-                    await self._redis.xack(stream_key, self.config.group_name, msg_id)
+                    await _require_redis_client(self._redis).xack(stream_key, self.config.group_name, msg_id)
                     self.ack_count += 1
                 except Exception as exc:
                     logger.error("XACK reclaim error: %s", exc)
@@ -635,7 +642,7 @@ class TickConsumer:
         pending, so they were never reprocessed.
         """
         try:
-            pending = await self._redis.xpending_range(
+            pending = await _require_redis_client(self._redis).xpending_range(
                 stream_key,
                 self.config.group_name,
                 min="-",
@@ -646,7 +653,7 @@ class TickConsumer:
             if not pending:
                 return
             ids = [entry["message_id"] for entry in pending]
-            claimed = await self._redis.xclaim(
+            claimed = await _require_redis_client(self._redis).xclaim(
                 stream_key,
                 self.config.group_name,
                 self.config.consumer_name,
@@ -673,13 +680,13 @@ class TickConsumer:
         dlq_fields["_original_id"] = msg_id
         dlq_fields["_dlq_at"] = str(time.time())
         try:
-            await self._redis.xadd(
+            await _require_redis_client(self._redis).xadd(
                 self.config.dlq_stream,
                 dlq_fields,
                 maxlen=10000,
                 approximate=True,
             )
-            await self._redis.xack(source_stream, self.config.group_name, msg_id)
+            await _require_redis_client(self._redis).xack(source_stream, self.config.group_name, msg_id)
             self.dlq_count += 1
             logger.warning("Message %s moved to DLQ from stream %s", msg_id, source_stream)
         except Exception as exc:

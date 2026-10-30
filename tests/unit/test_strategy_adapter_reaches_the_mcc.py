@@ -178,6 +178,15 @@ class TestTheAdapterSatisfiesWhatTheMccCalls:
         assert adapter.config.name == "unknown"
         assert isinstance(adapter.config.name, str)
 
+    def test_non_string_symbol_and_timeframe_use_safe_defaults(self):
+        from unittest.mock import MagicMock
+
+        from strategies.base_enhanced import StrategyAdapter
+
+        adapter = StrategyAdapter(MagicMock())
+        assert adapter.config.symbol == "XAUUSD"
+        assert adapter.config.timeframe == "5m"
+
     def test_an_object_with_no_name_at_all_becomes_unknown(self):
         from strategies.base_enhanced import StrategyAdapter
 

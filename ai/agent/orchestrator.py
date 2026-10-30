@@ -122,7 +122,7 @@ def decompose(request: str, steps: list[Step] | tuple[Step, ...]) -> Orchestrati
     )
 
 
-def _allocate(steps) -> tuple[tuple[Assignment, ...], tuple[tuple[str, str], ...]]:
+def _allocate(steps: list[Step] | tuple[Step, ...]) -> tuple[tuple[Assignment, ...], tuple[tuple[str, str], ...]]:
     """Match each step to an implemented, read-only department action."""
     from ai.departments import DEPARTMENTS, implemented_actions
 

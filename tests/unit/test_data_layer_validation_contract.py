@@ -9,6 +9,8 @@ one documented rule so that a regression in the rule shows up here.
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -268,6 +270,36 @@ def test_failing_pipeline_input_raises_and_is_recorded_exactly_once():
     # One failure is one entry in the history. Recording it in both the
     # except branch and the finally clause doubled it.
     assert len(status["recent_failures"]) == 1
+
+
+def test_failed_validation_publishes_alert_through_sync_redis(monkeypatch):
+    from cache import redis_client
+
+    class RecordingRedis:
+        def __init__(self):
+            self.pushed = []
+            self.trimmed = []
+
+        def rpush(self, key, value):
+            self.pushed.append((key, value))
+
+        def ltrim(self, key, start, end):
+            self.trimmed.append((key, start, end))
+
+    client = RecordingRedis()
+    monkeypatch.setattr(redis_client, "get_sync_redis", lambda: client)
+    validator = DataValidator(strict=True)
+    invalid = _ohlcv([1800.0, 1810.0])
+    invalid.iloc[0, invalid.columns.get_loc("high")] = 1700.0
+
+    with pytest.raises(PriceSanityError):
+        validator.validate_pipeline_input(invalid, stage="ingest", symbol="XAUUSD")
+
+    assert len(client.pushed) == 1
+    key, payload = client.pushed[0]
+    assert key == "alerts:critical"
+    assert json.loads(payload)["detail"]["stage"] == "ingest"
+    assert client.trimmed == [("alerts:critical", -1000, -1)]
 
 
 def test_failing_feature_input_is_recorded_exactly_once():

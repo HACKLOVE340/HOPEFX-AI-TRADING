@@ -77,33 +77,42 @@ import logging
 import os
 import time
 from collections import deque
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Protocol
 
 import websockets
 from prometheus_client import Gauge, Histogram, start_http_server
 
 logger = logging.getLogger(__name__)
 
+
+class _WebSocketReceiver(Protocol):
+    """Minimal receive interface used by the Polygon status handshake."""
+
+    async def recv(self) -> str | bytes: ...
+
+
 # ── Optional dependencies ──────────────────────────────────────────────────────
 
 try:
-    from twelvedata import TDClient as _TDClient  # type: ignore
+    from twelvedata import TDClient as _TDClient
 
     _TWELVE_AVAILABLE = True
 except ImportError:
-    _TDClient = None  # type: ignore
+    _TDClient = None
     _TWELVE_AVAILABLE = False
     logger.warning(
         "twelvedata package not installed — Twelve Data stream will be skipped. Install with: pip install twelvedata"
     )
 
+_aioredis: Any
 try:
-    import redis.asyncio as _aioredis  # type: ignore
+    import redis.asyncio as _aioredis
 
     _REDIS_AVAILABLE = True
 except ImportError:
-    _aioredis = None  # type: ignore
+    _aioredis = None
     _REDIS_AVAILABLE = False
     logger.warning("redis package not installed — Redis publishing will be skipped. Install with: pip install redis")
 
@@ -199,10 +208,10 @@ _CONSENSUS_WINDOW_SECONDS: float = float(os.environ.get("NUCLEAR_CONSENSUS_WINDO
 
 
 async def _polygon_recv_status(
-    ws,
+    ws: _WebSocketReceiver,
     expected: str | tuple[str, ...],
     timeout: float = 10.0,
-) -> dict | None:
+) -> dict[str, Any] | None:
     """
     Read frames from a Polygon WebSocket until one matches *expected* status.
 
@@ -223,19 +232,20 @@ async def _polygon_recv_status(
             raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
         except TimeoutError:
             return None
-        frames = json.loads(raw)
-        if not isinstance(frames, list):
-            frames = [frames]
+        decoded: object = json.loads(raw)
+        frames = decoded if isinstance(decoded, list) else [decoded]
         for frame in frames:
+            if not isinstance(frame, dict):
+                continue
             status = frame.get("status", "")
             if status in expected:
-                return frame
+                return {str(key): value for key, value in frame.items()}
             # Skip known preamble frames silently.
             if status == "connected":
                 logger.debug("Polygon: skipping 'connected' preamble frame")
                 continue
             # Any other unexpected status — return it so the caller can raise.
-            return frame
+            return {str(key): value for key, value in frame.items()}
 
 
 class NuclearStreamer:
@@ -310,7 +320,7 @@ class NuclearStreamer:
         # Per-source ring-buffer of (fingerprint, received_at) tuples.
         # A tick is a duplicate if its fingerprint appears in the buffer and
         # the prior occurrence is within _DEDUP_WINDOW_SECONDS.
-        self._dedup_cache: dict[str, deque] = {}
+        self._dedup_cache: dict[str, deque[tuple[str, float]]] = {}
         self._dedup_counts: dict[str, int] = {}
 
         # ── Sequence gap detection ────────────────────────────────────────────
@@ -458,7 +468,7 @@ class NuclearStreamer:
 
     # ── Back-off wrapper ───────────────────────────────────────────────────────
 
-    async def _run_with_backoff(self, source: str, coro_fn) -> None:
+    async def _run_with_backoff(self, source: str, coro_fn: Callable[[], Awaitable[None]]) -> None:
         """
         Run *coro_fn* in a reconnect loop with exponential back-off.
 
@@ -1036,7 +1046,7 @@ class NuclearStreamer:
             "sample_count": len(self._latency_samples.get(source) or []),
         }
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         """Return a snapshot of streamer health for monitoring / dashboards."""
         sources = ("finnhub", "twelvedata", "polygon")
         return {

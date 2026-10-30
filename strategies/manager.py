@@ -129,7 +129,7 @@ class Signal:
     timestamp: float = field(default_factory=lambda: datetime.now(UTC).timestamp())
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "symbol": self.symbol,
             "action": self.action,
@@ -576,7 +576,7 @@ class StrategyManager:
         market_regimes: dict[str, Any],
         price_engine: Any,
         user_plan: str = "starter",
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """
         Generate signals from all enabled, running strategies.
 
@@ -589,7 +589,7 @@ class StrategyManager:
             price_engine:   Object with get_ohlcv(symbol, timeframe, limit) method
             user_plan:      User's subscription tier (trial/starter/professional/enterprise/elite)
         """
-        all_signals: list[dict] = []
+        all_signals: list[dict[str, Any]] = []
 
         for symbol, regime in market_regimes.items():
             regime_value = regime.value if hasattr(regime, "value") else str(regime)
@@ -667,9 +667,9 @@ class StrategyManager:
 
         return self._deduplicate_signals(all_signals)
 
-    def _deduplicate_signals(self, signals: list[dict]) -> list[dict]:
+    def _deduplicate_signals(self, signals: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Keep the strongest signal per (symbol, action) pair."""
-        seen: dict[tuple, dict] = {}
+        seen: dict[tuple[str, str], dict[str, Any]] = {}
         for sig in signals:
             key = (sig["symbol"], sig["action"])
             if key not in seen or sig["strength"] > seen[key]["strength"]:
@@ -682,13 +682,13 @@ class StrategyManager:
     # Performance
     # ------------------------------------------------------------------
 
-    def get_strategy_performance(self, name: str | None = None) -> dict:
+    def get_strategy_performance(self, name: str | None = None) -> dict[str, Any]:
         if name:
             s = self.strategies.get(name)
             return s.performance_metrics if s else {}
         return {n: s.performance_metrics for n, s in self.strategies.items()}
 
-    def update_strategy_performance(self, strategy_name: str, trade_result: dict) -> None:
+    def update_strategy_performance(self, strategy_name: str, trade_result: dict[str, Any]) -> None:
         s = self.strategies.get(strategy_name)
         if s:
             s.update_performance(trade_result)
@@ -711,13 +711,13 @@ class StrategyManager:
         return status
 
     @staticmethod
-    def _strategy_metrics(s: Any) -> dict:
+    def _strategy_metrics(s: Any) -> dict[str, Any]:
         """Return performance_metrics dict, defaulting to empty dict if absent."""
         metrics = getattr(s, "performance_metrics", None)
         return metrics if isinstance(metrics, dict) else {}
 
     @property
-    def performance_summary(self) -> dict:
+    def performance_summary(self) -> dict[str, Any]:
         """Aggregate performance across all registered strategies."""
         total = len(self.strategies)
         active = sum(1 for s in self.strategies.values() if self._strategy_status(s) == StrategyStatus.RUNNING)
@@ -740,7 +740,7 @@ class StrategyManager:
             },
         }
 
-    def list_strategies(self, user_plan: str = "starter") -> list[dict]:
+    def list_strategies(self, user_plan: str = "starter") -> list[dict[str, Any]]:
         """
         List all registered strategies with their plan requirement and availability.
 

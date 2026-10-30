@@ -27,11 +27,11 @@ logger = logging.getLogger(__name__)
 
 # Attempt to import the MT5 SDK once at module load.
 try:
-    import MetaTrader5 as _mt5  # type: ignore
+    import MetaTrader5 as _mt5
 
     _MT5_AVAILABLE = True
 except ImportError:
-    _mt5 = None  # type: ignore
+    _mt5 = None
     _MT5_AVAILABLE = False
     logger.warning(
         "MetaTrader5 SDK not installed — MT5Backup provider will be unavailable. Install with: pip install MetaTrader5"
@@ -62,7 +62,7 @@ class MT5Backup:
         MT5 symbol to quote (default: ``XAUUSD``).
     """
 
-    def __init__(self, config: dict, symbol: str = "XAUUSD") -> None:
+    def __init__(self, config: dict[str, Any], symbol: str = "XAUUSD") -> None:
         self._config = config
         self.symbol = symbol
         self.connected: bool = False
@@ -160,11 +160,11 @@ class MT5Backup:
             tick.ask,
             mid,
         )
-        return mid
+        return float(mid)
 
     # ── Diagnostics ───────────────────────────────────────────────────────────
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         """Return a health snapshot for monitoring."""
         return {
             "provider": "mt5_demo",
