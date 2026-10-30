@@ -9222,3 +9222,37 @@ filter removed, zero-close guard removed, dedup keeping the weakest, unknown pla
 satisfying everything, IDLE strategies no longer asked). Coverage 31.7 →
 **90.6%** on the most-imported module in the package — 234 production importers,
 more than the rest of `strategies/` combined.
+
+### F146 — measured 2026-10-30: the guard is not running, so the default decides nothing yet
+
+`python scripts/drift_guard_report.py`, run for the first time in this checkout (it needed `fastapi`, `pyjwt`, `passlib`, `bcrypt`, `httpx`, `scipy`, `python-dotenv`, `email_validator` — the report imports `ml.inference_engine`, which imports the API):
+
+```
+DATA    XAUUSD · cached daily · 1567 bars · 2020-01-02 → 2026-03-25 (219d old)
+        NOT LIVE — ends 219 days ago.
+
+FLAGS AS IMPORTED
+  DRIFT_BLOCK            False
+  MODEL_QUALITY_BLOCK    False
+  STALE_MODEL_BLOCK      True
+  DRIFT_Z_THRESHOLD      4.0
+  DRIFT_MIN_COVERAGE     0.5
+  DRIFT_WINDOW           50
+
+IS THE GUARD RUNNING?
+  active         False   reason: no_training_stats
+  coverage       0/0 (n/a), floor 50%
+  drift_detected False   z_max 0.0
+  buffer         0/50 — z_max above is NOT a clean result, it is 'not measured yet'.
+  -> DRIFT_BLOCK cannot act: the guard is not running. Fix coverage first.
+```
+
+Read carefully, this **changes what the open decision is**:
+
+1. `active: False`, reason `no_training_stats`. With no `feature_stats.json` the guard never computes a z at all. Whether `DRIFT_BLOCK` is `true` or `false`, today it cannot refuse a prediction, because there is nothing to refuse on. Flipping the default is therefore not a live risk *and* not a live protection — it is a change to what happens once the stats file exists.
+2. The earlier measurement in this register (12 of 14 over-threshold features zero-filled) was taken when a stats file was present in the working tree. It is not present in this checkout, which is the same state `test_drift_guard_has_a_writer.py` describes: nothing in the repo writes `feature_stats.json`.
+3. So the register's two riders stand, and one more does: **the default cannot be evaluated until the guard can run.** Making the guard run (a writer for the stats file) is the prerequisite, and it is not the same change as the default.
+
+Not done here, because it is the owner's decision: `DRIFT_BLOCK` and `MODEL_QUALITY_BLOCK` stay `false`, `DRIFT_Z_THRESHOLD` stays `4.0`. ADR 0019 remains `proposed`.
+
+Added `tests/unit/test_drift_block_flag_is_wired.py`, the test the register asked for. It asserts the wiring between the surfaces that set `DRIFT_BLOCK=true` and the engine that reads it: the flag is defined once, read from that exact variable, unset meaning off, each use is either a refusal or the status field that reports the mode, and both refusal paths consult it. It reads the source rather than importing the module, so it runs without the app's dependency tree. Verified it fails when the variable is renamed (`DRIFT_BLOCKING`), so it is not vacuous. 5 passed.
