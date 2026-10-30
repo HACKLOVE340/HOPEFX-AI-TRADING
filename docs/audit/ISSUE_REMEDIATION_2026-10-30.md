@@ -1,6 +1,6 @@
 # Open issue triage and remediation · 2026-10-30
 
-This snapshot is for the session branch `arena/eeb9ce1b-hopefx-ai-trading`. It records all 13 issues open on GitHub at review time. Fixes on this branch do not change the default branch, so remote issues are not closed before the work is integrated. No issue or source branch was deleted.
+This snapshot is for the session branch `arena/eeb9ce1b-hopefx-ai-trading`. It records all 13 issues open on GitHub at review time. Fixes on this branch do not change the default branch, so remote issues are not closed before the work is integrated. Attempts to post progress comments to the issues returned GitHub 403 `Resource not accessible by integration`; the issue records themselves remain unchanged. No issue or source branch was deleted.
 
 ## Code findings and local verification
 
