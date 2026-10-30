@@ -139,7 +139,14 @@ export default function SupportConsole(): React.ReactElement {
 
   const queue = useQuery({
     queryKey: ['support', 'queue', unassignedOnly],
-    queryFn: async () => (await supportApi.queue(unassignedOnly)).data as { tickets: Ticket[]; count: number },
+    // Same guard as the customer page: the queue payload can arrive without
+    // its `tickets` envelope, and the render reads `.length` and `.map`.
+    queryFn: async () => {
+      const d = (await supportApi.queue(unassignedOnly)).data as unknown;
+      const tickets = Array.isArray((d as { tickets?: unknown })?.tickets)
+        ? ((d as { tickets: Ticket[] }).tickets) : [];
+      return { tickets, count: tickets.length };
+    },
     // Polling is not a fallback bolted on after a failure — it is what keeps
     // the page correct when the socket is quiet, and the pill says which is
     // feeding it.

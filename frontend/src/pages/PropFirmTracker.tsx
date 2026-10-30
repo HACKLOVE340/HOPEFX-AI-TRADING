@@ -68,6 +68,12 @@ interface DailyStat {
 
 // ── Daily P&L histogram (lightweight-charts) ──────────────────────────────────
 
+// Every figure below comes from a prop-firm status payload that can be
+// partial. `undefined.toFixed()` threw the whole page away, so all of them
+// render through here and a missing figure shows as a dash.
+const nf = (v: number | null | undefined, d = 2): string =>
+  (v == null || !Number.isFinite(v)) ? '—' : v.toFixed(d);
+
 const DailyPnlChart: React.FC<{ data: DailyStat[] }> = ({ data }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartApiRef  = useRef<IChartApi | null>(null);
@@ -403,7 +409,7 @@ const PropFirmTracker: React.FC = () => {
               <span style={{ color: 'var(--text-dim)' }}>{d.date}</span>
               <span style={{ color: d.pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>{fmtPnl(d.pnl)}</span>
               <span style={{ color: 'var(--text-muted)' }}>{d.trades} trades</span>
-              <span style={{ color: 'var(--loss)' }}>DD: {d.drawdown_pct.toFixed(2)}%</span>
+              <span style={{ color: 'var(--loss)' }}>DD: {nf(d.drawdown_pct)}%</span>
             </div>
           ))}
         </div>
@@ -430,13 +436,17 @@ const PropFirmTracker: React.FC = () => {
             <div style={s.equityCard}>
               <div style={s.equityLabel}>Current Equity</div>
               <div style={s.equityValue}>
-                ${status.current_equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {Number.isFinite(status.current_equity)
+                  ? `$${status.current_equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                  : '—'}
               </div>
             </div>
             <div style={s.equityCard}>
               <div style={s.equityLabel}>Starting Equity</div>
               <div style={{ ...s.equityValue, color: 'var(--text-dim)' }}>
-                ${status.starting_equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {Number.isFinite(status.starting_equity)
+                  ? `$${status.starting_equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+                  : '—'}
               </div>
             </div>
           </div>
@@ -447,20 +457,20 @@ const PropFirmTracker: React.FC = () => {
               label="Daily Loss"
               value={status.daily_loss_pct}
               limit={status.daily_loss_limit}
-              amount={`${(status.daily_loss_pct * 100).toFixed(2)}% / ${(status.daily_loss_limit * 100).toFixed(0)}% limit`}
+              amount={`${nf((status.daily_loss_pct ?? NaN) * 100)}% / ${nf((status.daily_loss_limit ?? NaN) * 100, 0)}% limit`}
             />
             <ProgressBar
               label="Max Drawdown"
               value={status.max_drawdown_pct}
               limit={status.max_drawdown_limit}
-              amount={`${(status.max_drawdown_pct * 100).toFixed(2)}% / ${(status.max_drawdown_limit * 100).toFixed(0)}% limit`}
+              amount={`${nf((status.max_drawdown_pct ?? NaN) * 100)}% / ${nf((status.max_drawdown_limit ?? NaN) * 100, 0)}% limit`}
             />
             <ProgressBar
               label="Profit Target"
               value={status.profit_target_pct}
               limit={1.0}
               invert
-              amount={`$${status.profit_target_amount.toFixed(0)} / $${status.profit_target_goal.toFixed(0)}`}
+              amount={`$${nf(status.profit_target_amount, 0)} / $${nf(status.profit_target_goal, 0)}`.replace(/\$—/g, '—')}
             />
 
             {/* Trading days */}

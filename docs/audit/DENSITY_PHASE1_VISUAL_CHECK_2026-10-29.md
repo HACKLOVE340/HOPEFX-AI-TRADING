@@ -241,3 +241,29 @@ Both are ultra data pages and were on the outstanding list.
 Fixed at the state boundary: the fetch normalises `folds` to an array once, and the chart call also defaults. `tsc --noEmit` exit 0. Before: error boundary. After: page renders, empty state shown.
 
 This and the `/pnl` and `/intelligence` fixes are one class: **a payload field the render assumes, reached by a response that does not carry it.** All three were invisible until a partial payload was served, which is why the visual pass is what found them and the typecheck could not — the declared response types say the fields are always there.
+
+## Sweep: every route rendered against a partial payload
+
+Fixing `/pnl`, `/intelligence` and `/walk-forward` one at a time was the slow way, so the last step was to render **all 87 authenticated routes** on the working tree with the same partial-payload mocks and list every one that reaches an error boundary. 5 of 87 crashed. All 5 are fixed, and the sweep now returns 0 (run twice, plus the route subset re-checked after each fix).
+
+| route | what it threw | cause |
+|---|---|---|
+| `/transparency` | `Cannot convert undefined or null to object` | `data?.entries ?? []` — see below |
+| `/admin` | `undefined.toLocaleString()` | three KPI values read straight off the overview |
+| `/prop-firm` | `undefined.toLocaleString()`, then `undefined.toFixed()` | equity cards and limit bars |
+| `/support` | `undefined.length` | `data?.tickets.length` — the payload had no `tickets` envelope |
+| `/support-console` | `undefined.length` | same, on the agent queue |
+
+### The `/transparency` one is worth naming
+
+`setAudit(a.value.data?.entries ?? [])` looks guarded and is not. When the endpoint answers with a **bare list**, `data.entries` is not `undefined` — it is `Array.prototype.entries`, a function. `??` passes it through, `setAudit` stores a function, and React treats a function passed to a state setter as an updater, so it calls it and throws inside the reducer. Optional chaining only protects the case where `data` is null, which is not the case that happens. The fix checks `Array.isArray` on the field, which is what every other normalised query in this codebase already does.
+
+Only one site in the app had this exact shape (searched for `?.<arrayMethod> ??`); the rest were missing-envelope and missing-number reads.
+
+`tsc --noEmit` exit 0.
+
+### What this says about the rest
+
+Five pages could be blanked by a response that is merely incomplete, and none of them was found by the typecheck, the ratchet, or a bug report — the declared response types say every field is always present, so nothing local could disagree. Three of the five were pages the density work had already touched and reviewed, which is why the review is now a sweep rather than a per-page read.
+
+Not fixed here: the pages still *render* with a partial payload rather than reporting it. A missing figure shows `—` and a missing list shows the empty state, so a genuinely broken response looks like a quiet account. That is the honest behaviour today and it is one step better than a blank page, but it is not the same as surfacing the failure.

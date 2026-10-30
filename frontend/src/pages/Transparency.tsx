@@ -65,9 +65,17 @@ const Transparency: React.FC = () => {
       transparencyApi.auditLog({ limit: 50 }),
     ]);
     if (!mountedRef.current) return;
-    if (s.status === 'fulfilled') setStats(s.value.data ?? null);
-    if (d.status === 'fulfilled') setDecisions(d.value.data?.decisions ?? []);
-    if (a.status === 'fulfilled') setAudit(a.value.data?.entries ?? []);
+    // `data?.entries ?? []` is not a guard: when the endpoint answers with a
+    // bare list, `data.entries` is Array.prototype.entries — a FUNCTION — and
+    // `??` passes it straight through. React then treats the function as a
+    // state updater and throws inside the reducer, which blanked this page.
+    const asList = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+    if (s.status === 'fulfilled') {
+      const st = s.value.data as unknown;
+      setStats(st && typeof st === 'object' && !Array.isArray(st) ? (st as Stats) : null);
+    }
+    if (d.status === 'fulfilled') setDecisions(asList<Decision>((d.value.data as { decisions?: unknown })?.decisions));
+    if (a.status === 'fulfilled') setAudit(asList<AuditEntry>((a.value.data as { entries?: unknown })?.entries));
     if (s.status === 'rejected' && d.status === 'rejected' && a.status === 'rejected') {
       setErr(extractApiError(s.reason, 'Failed to load transparency data.'));
     }

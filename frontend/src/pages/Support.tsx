@@ -91,7 +91,14 @@ export default function Support(): React.ReactElement {
 
   const list = useQuery({
     queryKey: ['support', 'mine'],
-    queryFn: async () => (await supportApi.myTickets()).data as { tickets: MyTicket[] },
+    // A response without the envelope (`{}`, or a bare list) must still render:
+    // the page reads `tickets.length` and `.map`, and both threw.
+    queryFn: async () => {
+      const d = (await supportApi.myTickets()).data as unknown;
+      const tickets = Array.isArray((d as { tickets?: unknown })?.tickets)
+        ? ((d as { tickets: MyTicket[] }).tickets) : [];
+      return { tickets };
+    },
   });
 
   const thread = useQuery({
