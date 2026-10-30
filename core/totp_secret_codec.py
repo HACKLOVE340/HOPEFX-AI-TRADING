@@ -29,36 +29,47 @@ import base64
 import hashlib
 import logging
 import os
-from typing import Any
+from typing import Protocol
+
+from cryptography.fernet import Fernet
 
 logger = logging.getLogger(__name__)
 
 V2_PREFIX = "v2:"
 
-_active_key_manager: Any | None = None
+
+class _KeyManager(Protocol):
+    """Narrow interface required by the TOTP secret codec."""
+
+    is_temporary_key: bool
+
+    def encrypt(self, data: str) -> str: ...
+
+    def decrypt(self, token: str) -> str: ...
 
 
-def register_key_manager(key_manager: Any | None) -> None:
+_active_key_manager: _KeyManager | None = None
+
+
+def register_key_manager(key_manager: _KeyManager | None) -> None:
     """Attach the process ``KeyManager`` (called from ``init_key_manager``)."""
     global _active_key_manager
     _active_key_manager = key_manager
 
 
-def _persistent_key_manager() -> Any | None:
+def _persistent_key_manager() -> _KeyManager | None:
     km = _active_key_manager
     if km is None or getattr(km, "is_temporary_key", True):
         return None
     return km
 
 
-def legacy_fernet() -> Any | None:
+def legacy_fernet() -> Fernet | None:
     """Return the legacy Fernet instance, or ``None`` when the key is not configured."""
     raw = os.getenv("CONFIG_ENCRYPTION_KEY", "")
     if not raw:
         return None
     try:
-        from cryptography.fernet import Fernet
-
         return Fernet(base64.urlsafe_b64encode(hashlib.sha256(raw.encode()).digest()))
     except Exception:
         logger.debug("totp codec: legacy key derivation failed", exc_info=True)

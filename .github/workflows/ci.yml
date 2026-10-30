@@ -258,6 +258,7 @@ jobs:
             core/app_state.py \
             core/account_metrics.py \
             core/analytics/realtime_heatmap.py \
+            core/totp_secret_codec.py \
             charting/timeframes.py \
             charting/__init__.py \
             charting/chart_engine.py \
