@@ -267,3 +267,14 @@ Only one site in the app had this exact shape (searched for `?.<arrayMethod> ??`
 Five pages could be blanked by a response that is merely incomplete, and none of them was found by the typecheck, the ratchet, or a bug report — the declared response types say every field is always present, so nothing local could disagree. Three of the five were pages the density work had already touched and reviewed, which is why the review is now a sweep rather than a per-page read.
 
 Not fixed here: the pages still *render* with a partial payload rather than reporting it. A missing figure shows `—` and a missing list shows the empty state, so a genuinely broken response looks like a quiet account. That is the honest behaviour today and it is one step better than a blank page, but it is not the same as surfacing the failure.
+
+## Ratchet banked
+
+`scripts/frontend_size_ratchet.py --check` **failed** after the font-size pass, and correctly: 19 files reached zero unreachable sizes and were still listed in `docs/FRONTEND_SIZE_DEBT.json`. An entry at zero is how a ratchet stops ratcheting. `--adopt` banked the progress:
+
+- `_total` 1244 → **1154**
+- inline `fontSize` sites 199 → **109**
+- numeric spacing utilities unchanged at 1045 (the spacing sweeps moved literals to `var(--space-N)`, which this counter does not measure; that is a gap in the ratchet, not progress in it)
+- four files left the record entirely: `EmptyState`, `FixApprovalQueue`, `ModelHealthWorkspace`, `VisualIntelligenceWorkspaces`
+
+`--check` now exits 0 at baseline 1154. The 29 remaining sites beyond the type scale are icons at `1em`, not type.
