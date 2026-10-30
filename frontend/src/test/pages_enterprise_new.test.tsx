@@ -358,7 +358,7 @@ describe('ReplayPage', () => {
   });
 });
 
-describe('ReplayPage failure recovery (issue #387)', () => {
+describe('ReplayPage failure recovery (issue 387)', () => {
   const { replayApi } = useApiModule as any;
   const session = {
     session_id: 'repair-r-1', symbol: 'XAUUSD', timeframe: 'H1',

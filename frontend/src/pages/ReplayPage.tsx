@@ -376,7 +376,7 @@ const ReplayPage: React.FC = () => {
           {isError && (
             <div style={{ textAlign: 'center', padding: 'var(--space-24)' }}>
               <div role="alert" style={{ color: 'var(--loss)', marginBottom: 'var(--space-12)' }}>{extractApiError(error, 'Failed to load replay sessions')}</div>
-              <button type="button" onClick={() => { void refetch(); }} style={{ padding: '8px 14px', background: 'var(--link)', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer' }}>Retry loading sessions</button>
+              <button type="button" onClick={() => { void refetch(); }} style={{ padding: '8px 14px', background: 'var(--link)', color: 'var(--text-strong)', border: 'none', borderRadius: 6, cursor: 'pointer' }}>Retry loading sessions</button>
             </div>
           )}
           {!isLoading && !isError && sessions.length === 0 && (

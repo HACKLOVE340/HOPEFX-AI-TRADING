@@ -48,7 +48,7 @@ Final documentation checks: `docs_registry.py --check` **0 blocking**, `docs_fre
 
 - Frontend `tsc --noEmit` and production build: **pass**.
 - Most recent full frontend run: **255 files / 3,493 tests passed** before the final two Replay regressions were added. Current focused enterprise-page suite: **29/29 passed**.
-- All five frontend ratchets (`size`, `colour`, `emoji`, `page-shell`, `drilldown`) were **0** on the prior accepted branch; spacing/layout primitives were not changed by Replay remediation. No browser visual check was available in this environment.
+- All five frontend ratchets (`size`, `colour`, `emoji`, `page-shell`, `drilldown`) pass on the current tree (colour: 1,456/1,456; size: 1,154/1,154; zero emoji; shell and drilldown at baseline). Spacing/layout primitives were not changed by Replay remediation. No browser visual check was available in this environment.
 - Focused order authorization suites: **91 passed**.
 - Repository-wide mypy remains open and fails on substantial pre-existing debt; see `docs/audit/ISSUE_REMEDIATION_2026-10-30.md` and issue #324.
 - The 160-failure frontend run belongs only to the aborted full `arena/340` trial, not this final branch tree.
