@@ -29,6 +29,17 @@ from __future__ import annotations
 import logging
 import os
 import ssl
+from typing import TypedDict
+
+
+class SMTPConfig(TypedDict):
+    host: str
+    port: int
+    user: str
+    password: str
+    from_email: str
+    use_tls: bool
+
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +77,7 @@ def _send_via_sendgrid(to: str, subject: str, html: str, text: str) -> bool:
         return False
 
 
-def _smtp_config() -> dict | None:
+def _smtp_config() -> SMTPConfig | None:
     host = os.getenv("SMTP_HOST")
     if not host:
         return None
