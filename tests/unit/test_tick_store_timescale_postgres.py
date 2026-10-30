@@ -62,6 +62,53 @@ def symbol(store: ts.TickStore) -> str:
 _SEC = 1_000_000_000
 
 
+def test_batch_insert_commits_on_connection_current_after_cursor_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    class RecordingConnection:
+        def __init__(self) -> None:
+            self.commits = 0
+            self.rollbacks = 0
+
+        def commit(self) -> None:
+            self.commits += 1
+
+        def rollback(self) -> None:
+            self.rollbacks += 1
+
+    class RecordingCursor:
+        def __init__(self) -> None:
+            self.rows = []
+
+        def __enter__(self) -> RecordingCursor:
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback) -> bool:
+            return False
+
+        def executemany(self, sql: str, rows) -> None:
+            self.rows.extend(rows)
+
+    stale_connection = RecordingConnection()
+    active_connection = RecordingConnection()
+    cursor = RecordingCursor()
+    backend = object.__new__(ts._TimescaleBackend)
+    backend._conn = stale_connection
+
+    def reconnecting_cursor() -> RecordingCursor:
+        backend._conn = active_connection
+        return cursor
+
+    monkeypatch.setattr(backend, "_cur", reconnecting_cursor)
+    ticks = [
+        {"symbol": "XAUUSD", "ts_ns": 1_700_000_000_000_000_000, "bid": 1900.0, "ask": 1900.2},
+        {"symbol": "XAUUSD", "ts_ns": 1_700_000_001_000_000_000, "bid": 1901.0, "ask": 1901.2},
+    ]
+
+    assert backend.batch_insert(ticks) == 2
+    assert active_connection.commits == 1
+    assert stale_connection.commits == 0
+    assert len(cursor.rows) == 2
+
+
 def test_a_tick_round_trips_through_postgres(store: ts.TickStore, symbol: str) -> None:
     base = 1_700_000_000 * _SEC
     store.insert(symbol, base, 1900.0, 1900.4, volume=2.0, source="oanda")

@@ -99,6 +99,10 @@ Verification: the expanded strict mypy command passed; existing publisher/consum
 
 The local remediation commit was rebased onto the newer remote session branch after a non-fast-forward push rejection; the remote work and local scoped commit are both retained. After the sync, the expanded strict CI mypy command still passes and the combined charting/quote/validation/cache/stream/quality test selection passed **318/318**. The new global scan remains failing at **56,256 errors / 2,042 files / 47,334 test diagnostics** (`/tmp/hopefx-mypy-current-final14.txt`); `charting/` and `data_feed/` remain at zero, while `data_layer/` has 167 diagnostics outside the strict targets. Hosted CI was not triggered.
 
+### #324 follow-up — tick-store strict slice
+
+`data_layer/tick_store.py` now passes strict mypy without suppressions, removing its previous 58 direct diagnostics. The strict CI slice now includes the tick store. Tick-store tests passed **54**, with **7** PostgreSQL integration tests skipped because no `PGHOST` server is configured; a new PostgreSQL-independent batch-insert test verifies commit uses the currently active connection after reconnect. Ruff, workflow YAML parsing, and `git diff --check` passed. The repository-wide scan was not rerun after restoring the preserved uncommitted workspace; the last committed-tree scan above remains nonzero and is not acceptance. Hosted CI was not triggered.
+
 ## Documentation ownership debt
 
 The 75 previously ownerless T2 registry entries were assigned to the repository account `hacklove340` at the owner's direction. `scripts/docs_registry.py --check` reports 0 ownerless T0–T2 entries. This satisfies the registry ownership requirement; naming subject-specific maintainers remains a separate organizational handoff, not silently inferred from the account-level owner.

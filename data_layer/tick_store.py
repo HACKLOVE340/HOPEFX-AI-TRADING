@@ -57,7 +57,7 @@ API
     TickStore.insert(symbol, ts_ns, bid, ask, *, volume=0.0, source="")
     TickStore.query(symbol, *, since_ns=0, until_ns=0, limit=500) → pd.DataFrame
     TickStore.ohlcv(symbol, timeframe_s, *, since_ns=0, limit=200)  → pd.DataFrame
-    TickStore.latest(symbol) → dict | None
+    TickStore.latest(symbol) → dict[str, Any] | None
     TickStore.flush(symbol)   → int   (ticks deleted / evicted)
     TickStore.health()        → dict
 
@@ -80,11 +80,12 @@ import time
 from collections import defaultdict, deque
 from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, TypeVar
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
+_R = TypeVar("_R")
 
 UTC = timezone.utc
 
@@ -138,9 +139,11 @@ class _TimescaleBackend:
     def __init__(self, url: str) -> None:
         import threading
 
+        self._psycopg2: Any
+        self._extras: Any
         try:
-            import psycopg2  # type: ignore[import]
-            import psycopg2.extras  # type: ignore[import]
+            import psycopg2
+            import psycopg2.extras
 
             self._psycopg2 = psycopg2
             self._extras = psycopg2.extras
@@ -150,7 +153,7 @@ class _TimescaleBackend:
             ) from exc
 
         self._url = url
-        self._conn = None
+        self._conn: Any | None = None
         self._lock = threading.Lock()
         self._connect()
         self._ensure_schema()
@@ -159,21 +162,28 @@ class _TimescaleBackend:
     def _connect(self) -> None:
         """Establish or re-establish the database connection."""
         try:
-            self._conn = self._psycopg2.connect(self._url)
-            self._conn.autocommit = True
+            connection = self._psycopg2.connect(self._url)
+            connection.autocommit = True
+            self._conn = connection
         except Exception as exc:
             logger.error("TickStore: TimescaleDB connect failed: %s", exc)
             raise
 
-    def _cur(self):
+    def _cur(self) -> Any:
         """Return a DictCursor, reconnecting if the connection was lost."""
         with self._lock:
+            connection = self._conn
             try:
-                _ = self._conn.isolation_level  # type: ignore[union-attr]  # poke the connection
+                if connection is None:
+                    raise ConnectionError("TimescaleDB connection is not initialized")
+                _ = connection.isolation_level  # poke the connection
             except Exception:
                 logger.warning("TickStore: reconnecting to TimescaleDB")
                 self._connect()
-            return self._conn.cursor(cursor_factory=self._extras.RealDictCursor)  # type: ignore[union-attr]
+            connection = self._conn
+            if connection is None:
+                raise ConnectionError("TimescaleDB connection could not be established")
+            return connection.cursor(cursor_factory=self._extras.RealDictCursor)
 
     def _ensure_schema(self) -> None:
         with self._cur() as cur:
@@ -207,7 +217,7 @@ class _TimescaleBackend:
         since_ns: int = 0,
         until_ns: int = 0,
         limit: int = 500,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         conditions = ["symbol = %s"]
         params: list[Any] = [symbol]
         if since_ns:
@@ -232,7 +242,7 @@ class _TimescaleBackend:
         *,
         since_ns: int = 0,
         limit: int = 200,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """Aggregate ticks into OHLCV bars using SQL time bucketing."""
         bucket_ns = timeframe_s * 1_000_000_000
         conditions = ["symbol = %s"]
@@ -266,7 +276,7 @@ class _TimescaleBackend:
             cur.execute(sql, params)
             return [dict(row) for row in cur.fetchall()]
 
-    def latest(self, symbol: str) -> dict | None:
+    def latest(self, symbol: str) -> dict[str, Any] | None:
         sql = "SELECT ts_ns, bid, ask, mid, spread, volume FROM ticks WHERE symbol = %s ORDER BY ts_ns DESC LIMIT 1"
         with self._cur() as cur:
             cur.execute(sql, (symbol,))
@@ -277,9 +287,63 @@ class _TimescaleBackend:
         sql = "DELETE FROM ticks WHERE symbol = %s"
         with self._cur() as cur:
             cur.execute(sql, (symbol,))
-            return cur.rowcount
+            return int(cur.rowcount or 0)
 
-    def health(self) -> dict:
+    def batch_insert(self, ticks: list[dict[str, Any]]) -> int:
+        """Insert multiple ticks using one parameterized multi-row operation."""
+        if not ticks:
+            return 0
+        if self._conn is None:
+            self._connect()
+        connection = self._conn
+        if connection is None:
+            return 0
+
+        rows: list[tuple[Any, ...]] = []
+        for tick in ticks:
+            ts_ns = tick.get("ts_ns") or int(tick.get("timestamp", time.time()) * 1_000_000_000)
+            rows.append(
+                (
+                    ts_ns,
+                    tick.get("symbol", ""),
+                    float(tick.get("bid", 0.0)),
+                    float(tick.get("ask", 0.0)),
+                    float(tick.get("volume", 0.0)),
+                    str(tick.get("source", "")),
+                    str(tick.get("quality", "unknown")),
+                    float(tick.get("confidence", 1.0)),
+                    str(tick.get("lineage_id", "")),
+                )
+            )
+
+        try:
+            with self._cur() as cur:
+                cur.executemany(
+                    """
+                    INSERT INTO ticks
+                        (ts_ns, symbol, bid, ask, volume,
+                         source, quality, confidence, lineage_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT DO NOTHING
+                    """,
+                    rows,
+                )
+            connection = self._conn
+            if connection is None:
+                return 0
+            connection.commit()
+            return len(rows)
+        except Exception as exc:
+            logger.warning("_TimescaleBackend.batch_insert failed: %s", exc)
+            import contextlib
+
+            connection = self._conn
+            if connection is not None:
+                with contextlib.suppress(Exception):  # nosec B110
+                    connection.rollback()
+            return 0
+
+    def health(self) -> dict[str, Any]:
         try:
             with self._cur() as cur:
                 cur.execute("SELECT 1")
@@ -304,9 +368,7 @@ class _RedisTimeSeriesBackend:
 
     def __init__(self, url: str, retention_ms: int = _REDIS_RETENTION_MS) -> None:
         try:
-            import redis  # type: ignore[import]
-
-            self._redis = redis
+            from redis.client import Redis
         except ImportError as exc:
             raise ImportError(
                 "redis is required for Redis TimeSeries backend. Install with: pip install 'redis[hiredis]>=4.2'"
@@ -315,7 +377,7 @@ class _RedisTimeSeriesBackend:
         self._retention_ms = retention_ms
         self._url = url
         self._created_keys: set[str] = set()
-        self._client = redis.Redis.from_url(redis_url_with_password(url), decode_responses=True)
+        self._client: Any = Redis.from_url(redis_url_with_password(url), decode_responses=True)
         self._has_ts = self._check_timeseries()
         logger.info(
             "TickStore: Redis backend ready | timeseries=%s retention=%ds",
@@ -406,10 +468,10 @@ class _RedisTimeSeriesBackend:
         since_ns: int = 0,
         until_ns: int = 0,
         limit: int = 500,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         since_ms = (since_ns // 1_000_000) if since_ns else "-"
         until_ms = (until_ns // 1_000_000) if until_ns else "+"
-        rows: list[dict] = []
+        rows: list[dict[str, Any]] = []
 
         if self._has_ts:
             try:
@@ -479,12 +541,12 @@ class _RedisTimeSeriesBackend:
         *,
         since_ns: int = 0,
         limit: int = 200,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """Aggregate tick data into OHLCV bars."""
         ticks = self.query(symbol, since_ns=since_ns, limit=limit * 200)
         return _aggregate_ohlcv(ticks, timeframe_s, limit)
 
-    def latest(self, symbol: str) -> dict | None:
+    def latest(self, symbol: str) -> dict[str, Any] | None:
         rows = self.query(symbol, limit=1)
         return rows[0] if rows else None
 
@@ -495,7 +557,7 @@ class _RedisTimeSeriesBackend:
             deleted += self._client.delete(key)
         return deleted
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         try:
             self._client.ping()
             return {"backend": "redis_timeseries", "status": "ok", "ts_module": self._has_ts}
@@ -515,7 +577,7 @@ class _MemoryBackend:
 
     def __init__(self, max_per_symbol: int = _MEMORY_MAX) -> None:
         self._max = max_per_symbol
-        self._store: dict[str, deque[dict]] = defaultdict(lambda: deque(maxlen=self._max))
+        self._store: dict[str, deque[dict[str, Any]]] = defaultdict(lambda: deque(maxlen=self._max))
         logger.info("TickStore: in-memory backend ready (max_per_symbol=%d)", max_per_symbol)
 
     def insert(
@@ -546,7 +608,7 @@ class _MemoryBackend:
         since_ns: int = 0,
         until_ns: int = 0,
         limit: int = 500,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         ticks = list(self._store[symbol])
         if since_ns:
             ticks = [t for t in ticks if t["ts_ns"] >= since_ns]
@@ -561,11 +623,11 @@ class _MemoryBackend:
         *,
         since_ns: int = 0,
         limit: int = 200,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         ticks = self.query(symbol, since_ns=since_ns, limit=limit * 500)
         return _aggregate_ohlcv(ticks, timeframe_s, limit)
 
-    def latest(self, symbol: str) -> dict | None:
+    def latest(self, symbol: str) -> dict[str, Any] | None:
         try:
             return self._store[symbol][-1]
         except IndexError:
@@ -576,7 +638,7 @@ class _MemoryBackend:
         self._store[symbol].clear()
         return n
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         total = sum(len(v) for v in self._store.values())
         return {
             "backend": "memory",
@@ -587,7 +649,7 @@ class _MemoryBackend:
 
 
 # ── Shared OHLCV aggregation ──────────────────────────────────────────────────
-def _aggregate_ohlcv(ticks: list[dict], timeframe_s: int, limit: int) -> list[dict]:
+def _aggregate_ohlcv(ticks: list[dict[str, Any]], timeframe_s: int, limit: int) -> list[dict[str, Any]]:
     """
     Aggregate a list of tick dicts (with 'ts_ns' and 'mid' fields) into
     OHLCV bars of ``timeframe_s`` seconds.  Returns the most recent ``limit``
@@ -600,7 +662,7 @@ def _aggregate_ohlcv(ticks: list[dict], timeframe_s: int, limit: int) -> list[di
         return []
 
     bucket_ns = timeframe_s * 1_000_000_000
-    bars: dict[int, dict] = {}
+    bars: dict[int, dict[str, Any]] = {}
 
     for tick in ticks:
         bar_key = (tick["ts_ns"] // bucket_ns) * bucket_ns
@@ -665,7 +727,7 @@ class TickStore:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _init_backend():
+    def _init_backend() -> _TimescaleBackend | _RedisTimeSeriesBackend | _MemoryBackend:
         """Select and initialise the highest-priority available backend."""
         if _FORCE_BACKEND == "timescaledb" or (not _FORCE_BACKEND and _TIMESCALEDB_URL):
             try:
@@ -775,7 +837,7 @@ class TickStore:
         df["bar_ts"] = pd.to_datetime(df["bar_ts_ns"], unit="ns", utc=True)
         return df.sort_values("bar_ts_ns", ascending=False).reset_index(drop=True)
 
-    def latest(self, symbol: str) -> dict | None:
+    def latest(self, symbol: str) -> dict[str, Any] | None:
         """Return the most recent tick for a symbol, or None."""
         try:
             return self._backend.latest(symbol)
@@ -791,7 +853,7 @@ class TickStore:
             logger.error("TickStore.flush: %s", exc)
             return 0
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         """Return a health-check dict for the active backend."""
         try:
             info = self._backend.health()
@@ -819,7 +881,7 @@ class TickStore:
         df = df.set_index("datetime")[["open", "high", "low", "close", "volume"]]
         return df.sort_index()
 
-    def batch_insert(self, ticks: list[dict]) -> int:
+    def batch_insert(self, ticks: list[dict[str, Any]]) -> int:
         """
         Insert multiple ticks in a single operation.
 
@@ -902,73 +964,6 @@ class TickStore:
         return result
 
 
-# ── TimescaleDB batch insert ──────────────────────────────────────────────────
-
-
-def _patch_timescale_batch_insert() -> None:
-    """
-    Monkey-patch _TimescaleBackend with a batch_insert method that uses a
-    single multi-row INSERT for maximum throughput.
-
-    Called once at module load time.
-    """
-    import time as _time
-
-    def batch_insert(self: _TimescaleBackend, ticks: list[dict]) -> int:
-        if not ticks:
-            return 0
-        if self._conn is None:
-            self._connect()
-        if self._conn is None:
-            return 0
-
-        rows = []
-        for t in ticks:
-            ts_ns = t.get("ts_ns") or int(t.get("timestamp", _time.time()) * 1_000_000_000)
-            rows.append(
-                # mid and spread are GENERATED ALWAYS columns: PostgreSQL rejects
-                # an explicit value for them, so they are not written.
-                (
-                    ts_ns,
-                    t.get("symbol", ""),
-                    float(t.get("bid", 0.0)),
-                    float(t.get("ask", 0.0)),
-                    float(t.get("volume", 0.0)),
-                    str(t.get("source", "")),
-                    str(t.get("quality", "unknown")),  # TickQuality.UNKNOWN — not imported here
-                    float(t.get("confidence", 1.0)),
-                    str(t.get("lineage_id", "")),
-                )
-            )
-
-        try:
-            with self._cur() as cur:
-                cur.executemany(
-                    """
-                    INSERT INTO ticks
-                        (ts_ns, symbol, bid, ask, volume,
-                         source, quality, confidence, lineage_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                    ON CONFLICT DO NOTHING
-                    """,
-                    rows,
-                )
-            self._conn.commit()
-            return len(rows)
-        except Exception as exc:
-            logger.warning("_TimescaleBackend.batch_insert failed: %s", exc)
-            import contextlib
-
-            with contextlib.suppress(Exception):  # nosec B110
-                self._conn.rollback()
-            return 0
-
-    _TimescaleBackend.batch_insert = batch_insert  # type: ignore[attr-defined]
-
-
-_patch_timescale_batch_insert()
-
-
 # ── Async wrapper ─────────────────────────────────────────────────────────────
 
 
@@ -1009,7 +1004,7 @@ class AsyncTickStore:
             self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="async-tick-store")
         return self._executor
 
-    async def _run(self, fn: Callable, *args: Any, **kwargs: Any) -> Any:
+    async def _run(self, fn: Callable[..., _R], *args: Any, **kwargs: Any) -> _R:
         import asyncio
 
         loop = asyncio.get_running_loop()
@@ -1021,7 +1016,7 @@ class AsyncTickStore:
         """Async insert a single tick."""
         return await self._run(self._store.insert, **kwargs)
 
-    async def batch_insert(self, ticks: list[dict]) -> int:
+    async def batch_insert(self, ticks: list[dict[str, Any]]) -> int:
         """Async batch insert."""
         return await self._run(self._store.batch_insert, ticks)
 
@@ -1072,11 +1067,11 @@ class AsyncTickStore:
         """Async multi-timeframe OHLCV."""
         return await self._run(self._store.ohlcv_multi_timeframe, symbol, timeframes_s, limit=limit)
 
-    async def latest(self, symbol: str) -> dict | None:
+    async def latest(self, symbol: str) -> dict[str, Any] | None:
         """Async latest tick."""
         return await self._run(self._store.latest, symbol)
 
-    async def health(self) -> dict:
+    async def health(self) -> dict[str, Any]:
         """Async health check."""
         return await self._run(self._store.health)
 
