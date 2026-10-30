@@ -63,7 +63,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 from data_layer.types import GoldTick, MacroEvent, NewsArticle
 
@@ -113,7 +113,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 
-def _content_id(payload: dict) -> str:
+def _content_id(payload: dict[str, Any]) -> str:
     """SHA-256 content address of a payload dict."""
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
@@ -130,7 +130,7 @@ class DataLineageStore:
     def __init__(self, db_path: Path | None = None) -> None:
         self._db_path: Path = Path(db_path) if db_path else _DB_PATH
         self._pg_url: str = _DB_URL  # PostgreSQL dual-write URL
-        self._queue: queue.Queue = queue.Queue(maxsize=_QUEUE_MAXSIZE)
+        self._queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=_QUEUE_MAXSIZE)
         self._conn: sqlite3.Connection | None = None
         self._worker: threading.Thread | None = None
         self._pruner: threading.Thread | None = None
@@ -142,6 +142,12 @@ class DataLineageStore:
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
+    def _require_connection(self) -> sqlite3.Connection:
+        connection = self._conn
+        if connection is None:
+            raise RuntimeError("DataLineageStore has not been started")
+        return connection
+
     def _migrate_schema(self) -> None:
         """Apply incremental schema migrations to an existing database.
 
@@ -150,7 +156,8 @@ class DataLineageStore:
         created.  This method detects and applies those missing columns so
         existing databases are upgraded in-place without data loss.
         """
-        cursor = self._conn.execute("PRAGMA table_info(lineage_records)")
+        connection = self._require_connection()
+        cursor = connection.execute("PRAGMA table_info(lineage_records)")
         existing_columns = {row[1] for row in cursor.fetchall()}
 
         migrations: list[str] = []
@@ -170,7 +177,7 @@ class DataLineageStore:
 
         for sql in migrations:
             try:
-                self._conn.execute(sql)
+                connection.execute(sql)
                 logger.info("DataLineageStore migration applied: %s", sql[:60])
             except sqlite3.OperationalError as exc:
                 # "duplicate column name" or "index already exists" are safe to ignore.
@@ -180,7 +187,7 @@ class DataLineageStore:
                     raise
 
         if migrations:
-            self._conn.commit()
+            connection.commit()
 
     def _create_indexes(self) -> None:
         """Create all indexes individually via execute() (not executescript).
@@ -190,6 +197,7 @@ class DataLineageStore:
         Running each statement via execute() avoids that implicit commit and
         ensures the index creation sees the fully-migrated schema.
         """
+        connection = self._require_connection()
         index_stmts = [
             "CREATE INDEX IF NOT EXISTS idx_lineage_timestamp  ON lineage_records(timestamp)",
             "CREATE INDEX IF NOT EXISTS idx_lineage_type       ON lineage_records(record_type)",
@@ -201,7 +209,7 @@ class DataLineageStore:
         ]
         for stmt in index_stmts:
             try:
-                self._conn.execute(stmt)
+                connection.execute(stmt)
             except sqlite3.OperationalError as exc:
                 if "already exists" in str(exc):
                     logger.debug("DataLineageStore index already exists: %s", exc)
@@ -263,7 +271,7 @@ class DataLineageStore:
         # PostgreSQL dual-write: verify connection at startup if URL is set
         if self._pg_url:
             try:
-                import psycopg2  # type: ignore
+                import psycopg2
 
                 conn = psycopg2.connect(self._pg_url)
                 conn.close()
@@ -417,11 +425,12 @@ class DataLineageStore:
         since: datetime | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
-        if not self._conn:
+        connection = self._conn
+        if connection is None:
             return []
 
-        clauses: ClassVar[list[str]] = []
-        params: ClassVar[list[Any]] = []
+        clauses: list[str] = []
+        params: list[Any] = []
 
         if record_type:
             clauses.append("record_type = ?")
@@ -445,7 +454,7 @@ class DataLineageStore:
         params.append(limit)
 
         try:
-            cursor = self._conn.execute(sql, params)
+            cursor = connection.execute(sql, params)
             return [
                 {
                     "id": r[0],
@@ -618,8 +627,8 @@ class DataLineageStore:
             );
         """
         try:
-            import psycopg2  # type: ignore
-            import psycopg2.extras  # type: ignore
+            import psycopg2
+            import psycopg2.extras
         except ImportError:
             logger.warning(
                 "DataLineageStore.export_to_postgres: psycopg2 not installed. Run: pip install psycopg2-binary"
@@ -680,7 +689,7 @@ class DataLineageStore:
             cur.close()
             conn.close()
             logger.info("DataLineageStore.export_to_postgres: inserted %d rows", inserted)
-            return inserted
+            return int(inserted)
         except Exception as exc:
             logger.error("DataLineageStore.export_to_postgres error: %s", exc)
             return 0
@@ -764,7 +773,7 @@ class DataLineageStore:
         if not self._conn:
             return
 
-        batch: ClassVar[list[dict]] = []
+        batch: list[dict[str, Any]] = []
         try:
             while len(batch) < _BATCH_SIZE:
                 batch.append(self._queue.get_nowait())
