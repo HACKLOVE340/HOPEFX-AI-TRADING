@@ -715,6 +715,21 @@ class TestOHLCVBuilder:
         assert builder.get_open_bar("XAUUSD", "1m") is not None
 
     @pytest.mark.asyncio
+    async def test_closed_history_accessor_returns_sliceable_list(self):
+        from data_layer.aggregator.ohlcv_builder import OHLCVBuilder
+
+        builder = OHLCVBuilder(timeframes=["1s"])
+        base = float(int(time.time()))
+        await builder.on_tick("XAUUSD", 1900.0, timestamp=base + 0.1)
+        await builder.on_tick("XAUUSD", 1901.0, timestamp=base + 1.1)
+
+        history = builder.get_closed_bars("XAUUSD", "1s", n=10)
+        assert len(history) == 1
+        assert history[-1] is builder.get_latest_closed_bar("XAUUSD", "1s")
+        assert builder.get_closed_bars("EURUSD", "1s") == []
+        assert builder.get_latest_closed_bar("EURUSD", "1s") is None
+
+    @pytest.mark.asyncio
     async def test_stats_keys(self):
         from data_layer.aggregator.ohlcv_builder import OHLCVBuilder
 

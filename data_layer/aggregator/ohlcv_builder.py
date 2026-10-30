@@ -217,14 +217,14 @@ class OHLCVBuilder:
         # Build the active timeframe registry.
         self._tf_registry: dict[str, TimeframeConfig] = dict(STANDARD_TIMEFRAMES)
         if custom_timeframes:
-            for tf in custom_timeframes:
-                self._tf_registry[tf.name] = tf
+            for config in custom_timeframes:
+                self._tf_registry[config.name] = config
 
         self._active_timeframes: list[str] = timeframes or list(STANDARD_TIMEFRAMES.keys())
-        for tf in self._active_timeframes:
-            if tf not in self._tf_registry:
+        for tf_name in self._active_timeframes:
+            if tf_name not in self._tf_registry:
                 raise ValueError(
-                    f"Unknown timeframe '{tf}'. "
+                    f"Unknown timeframe '{tf_name}'. "
                     f"Register it via custom_timeframes or use one of: "
                     f"{list(self._tf_registry.keys())}"
                 )
@@ -234,18 +234,11 @@ class OHLCVBuilder:
         # (symbol, timeframe) → BarState
         self._open_bars: dict[tuple[str, str], BarState] = {}
 
-        class _SliceableBarHistory(deque[BarState]):
-            """Deque-backed history that preserves slice access for callers."""
-
-            def __getitem__(self, index: int | slice) -> BarState | list[BarState]:
-                if isinstance(index, slice):
-                    return list(self)[index]
-                return super().__getitem__(index)
-
-        # Closed bar history per (symbol, timeframe): bounded deque of BarState
+        # Closed bar history per (symbol, timeframe): bounded deque of BarState.
+        # Public slice access is provided by get_closed_bars(), which returns a list.
         self._max_history: int = 500
-        self._closed_bars: dict[tuple[str, str], _SliceableBarHistory] = defaultdict(
-            lambda: _SliceableBarHistory(maxlen=self._max_history)
+        self._closed_bars: dict[tuple[str, str], deque[BarState]] = defaultdict(
+            lambda: deque(maxlen=self._max_history)
         )
 
         # Callbacks
@@ -336,13 +329,14 @@ class OHLCVBuilder:
         n: int = 100,
     ) -> list[BarState]:
         """Return the last *n* closed bars in chronological order."""
-        history = self._closed_bars.get((symbol, timeframe), [])
-        # Convert deque to list for slicing support
+        history = self._closed_bars.get((symbol, timeframe))
+        if history is None:
+            return []
         return list(history)[-n:]
 
     def get_latest_closed_bar(self, symbol: str, timeframe: str) -> BarState | None:
         """Return the most recently closed bar, or None."""
-        history = self._closed_bars.get((symbol, timeframe), [])
+        history = self._closed_bars.get((symbol, timeframe))
         return history[-1] if history else None
 
     def symbols(self) -> list[str]:
