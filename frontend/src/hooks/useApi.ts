@@ -629,6 +629,35 @@ export const supportApi = {
   say:       (id: string, body: string) => api.post(`/support/tickets/${id}/messages`, { body }),
 };
 
+export type AiCoreJobType = 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check';
+export type AiCoreRuntime = { configured: boolean; available: boolean };
+export type AiCoreTrustRoot = {
+  type: 'runner_commit_pinned_digest_allowlist';
+  version: 1;
+  allowlist_sha256: string;
+  runner_commit: string | null;
+};
+export type AiCoreExecutionKit = {
+  job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo';
+  kit_id: string;
+  source_revision: string;
+  source_tree_sha256: string;
+  handler_sha256: string;
+  contract_sha256: string;
+  artifact_name: string;
+  snapshot_id: string;
+  snapshot_sha256: string;
+  classification: string;
+  parameters: Record<string, number>;
+};
+
+export type AiCoreJobCatalog = {
+  jobs: unknown[];
+  runtime: AiCoreRuntime;
+  trust_root: AiCoreTrustRoot;
+  execution_kits: AiCoreExecutionKit[];
+};
+
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
@@ -663,8 +692,10 @@ export const aiCoreApi = {
     api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
   safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
   presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
-  jobCatalog:     ()               => api.get('/ai-core/jobs/catalog'),
-  submitJob:      (payload: { job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
+  /** Local fixed-kit catalog and runner availability; never submit its identities from the browser. */
+  jobCatalog:     ()               => api.get<AiCoreJobCatalog>('/ai-core/jobs/catalog'),
+  /** Backend resolves kit identity and fixed parameters; browser sends only job, opaque reference and operator. */
+  submitJob:      (payload: { job_type: AiCoreJobType; approval_ref: string; requested_by: string }) => api.post('/ai-core/jobs', payload),
   getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
   cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),
   /** Which models each vendor currently serves. `provider` narrows it to one. */
