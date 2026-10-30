@@ -1169,14 +1169,6 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/runbooks/shared-state-scale.md"
-tier = "T2"
-subject = "shared_state_scale_acceptance"
-owner = "hacklove340"
-state = "active"
-note = "Support ownership, AI worker liveness/cancellation and Helm prerequisites; bounded local proof and pending production gates."
-
-[[document]]
 path = "AGENTS-IMPROVEMENT-SPEC.md"
 tier = "T2"
 subject = "agents-improvement-spec"
@@ -3698,6 +3690,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/BRANCH_CONSOLIDATION_2026-10-30.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
 tier = "T2"
 subject = "code_reading_findings"
@@ -3710,6 +3708,12 @@ tier = "T1"
 subject = "correction_register"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/audit/DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md"
+tier = "T3"
+owner = ""
+state = "draft"
 
 [[document]]
 path = "docs/audit/FIX_PHASES.md"
@@ -3759,6 +3763,12 @@ state = "draft"
 path = "docs/audit/OPEN_PR_WALK_2026-10-18.md"
 tier = "T3"
 owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/OWNER_DECISIONS_2026-10-30.md"
+tier = "T3"
+owner = ""
 state = "draft"
 
 [[document]]
@@ -4392,6 +4402,14 @@ subject = "rollback-state-recovery"
 owner = "hacklove340"
 state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/runbooks/shared-state-scale.md"
+tier = "T2"
+subject = "shared_state_scale_acceptance"
+owner = "hacklove340"
+state = "active"
+note = "Support ownership, AI worker liveness/cancellation and Helm prerequisites; bounded local proof and pending production gates."
 
 [[document]]
 path = "docs/runbooks/totp-secret-vault-migration.md"

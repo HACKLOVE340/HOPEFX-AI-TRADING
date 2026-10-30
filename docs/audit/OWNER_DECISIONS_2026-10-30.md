@@ -117,7 +117,7 @@ If the 64-bit id turns out not to be stable across retries, the fallback is **dr
 
 | item | what it needs | who can unblock |
 |---|---|---|
-| F61 / F107 | a practice order on the venue, and `docs/VENUE_EVIDENCE.toml` | account access |
+| F61 / F107 | a practice order on the venue and a populated venue-evidence record based on `docs/VENUE_EVIDENCE.example.toml` | account access |
 | Dev-ledger check | dev environment access | account access |
 | `hdwallet` import | the dependency available in the environment | engineering, when installed |
 

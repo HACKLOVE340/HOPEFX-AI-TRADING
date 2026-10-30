@@ -76,7 +76,7 @@ The index also cross-references `mrdoob/three.js` with R-11/R-46 at `/home/ubunt
 
 `frontend/package.json:39` declares `@react-three/fiber` `9.8.2`; `:56` declares `three` `0.186.1`; `:81` declares `@types/three` `0.186.0`. Build/typecheck/test/e2e scripts are declared at `:10-25`. No DCC/GLTF-specific loader package is needed for the current primitive scene, and no direct `GLTFLoader`, `AnimationMixer`, `InstancedMesh`, `SkinnedMesh`, or `WebGPURenderer` usage was found in the inspected source. The repository’s research handover explicitly limits the current scene: `docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md:23,52,58` describes a lazy procedural outer/chamber layer and says it is not a fully authored navigable 3D city/GLB interior. `docs/ai/AI_HUB_DECISIONS.md:587,602-604` records the procedural scope, full-body presence, lazy loading and fallback.
 
-`frontend/node_modules` and `dashboard/node_modules` are absent. No dependency installation was performed, so no test/build/runtime result is claimed.
+Frontend and dashboard dependencies were not installed during this audit. No dependency installation was performed, so no test/build/runtime result is claimed.
 
 ## Test evidence and verification boundary
 

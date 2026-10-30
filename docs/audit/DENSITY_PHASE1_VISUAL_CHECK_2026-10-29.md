@@ -208,7 +208,7 @@ Root cause of the crash in the harness: the mock returned `[]` for object endpoi
 
 One site was left: `NuclearAlertOverlay.tsx:221` `fontSize: 32` sizes a glyph, which the type scale explicitly does not cover.
 
-Three sites were canvas options, not DOM styles, and the typecheck caught them (`string` is not assignable to `number` in `lightweight-charts`): `CoreChart.tsx:258`, `NuclearCandleChart.tsx:134`, `NuclearEquityPanel.tsx:87`. A new `canvasPx('var(--fs-label)', 11.5)` in `utils/design-tokens.ts` resolves a token to its computed pixel size, so canvas text follows the density tier too instead of freezing at one number. It falls back to the promax value when there is no DOM.
+Three sites were canvas options, not DOM styles, and the typecheck caught them (`string` is not assignable to `number` in `lightweight-charts`): `CoreChart.tsx:258`, `NuclearCandleChart.tsx:134`, `NuclearEquityPanel.tsx:87`. A new `canvasPx('var(--fs-label)', 11.5)` in `frontend/src/features/chart-bot/utils/design-tokens.ts` resolves a token to its computed pixel size, so canvas text follows the density tier too instead of freezing at one number. It falls back to the promax value when there is no DOM.
 
 `tsc --noEmit` exit 0.
 
