@@ -57,7 +57,14 @@ def measure() -> dict[str, dict]:
             clicks = len(re.findall(r"onClick", t))
             navs = len(re.findall(r"navigate\(|<Link|useNavigate", t))
             links = len(re.findall(r"<a |href=", t))
-            inter = clicks + navs + links
+            # A form control the user can change is an affordance: a radio
+            # group, a select or a disclosure extends what is on screen just
+            # as a click does. Omitting them counted an interactive list as
+            # inert (WorkspacePrototype's preview-mode radios), which is a
+            # false positive of exactly the kind this script's docstring
+            # warns about.
+            controls = len(re.findall(r"onChange|onSubmit|<select|<details", t))
+            inter = clicks + navs + links + controls
             rel = str(f.relative_to(ROOT))
             if inter == 0:
                 out[rel] = {"class": "display-only", "lists": maps}
