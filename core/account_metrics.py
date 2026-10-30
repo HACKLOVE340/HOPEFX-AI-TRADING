@@ -70,7 +70,7 @@ def tick_age_seconds(ts_value: object, *, now: float | None = None) -> float | N
     value past 1e11 is milliseconds and past 1e14 is microseconds. Both are far
     beyond any plausible second-denominated timestamp.
     """
-    if ts_value is None:
+    if not isinstance(ts_value, (int, float, str, bytes)):
         return None
     try:
         raw = float(ts_value)
