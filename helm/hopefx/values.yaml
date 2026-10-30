@@ -30,18 +30,11 @@ networkPolicy:
   ingressNamespace: ingress-nginx
 
 # ── Trading engine (core/main_loop.py) ───────────────────────────────────────
-# replicaCount: 2 enables hot-standby mode.
-# HotStandbyReplicator uses Redis SET NX leader election so only one pod
-# executes trades at a time. The second pod monitors the primary heartbeat
-# and promotes itself automatically if the primary misses
-# STANDBY_HEARTBEAT_MISS_THRESHOLD consecutive beats (default: 3 × 5s = 15s).
-#
-# STANDBY_ROLE=auto  — each pod resolves its own role at startup via Redis.
-# Set STANDBY_POD_ID to the pod name (e.g. via Downward API) so heartbeat
-# keys are unique per pod.
+# The deployed writer is single-replica and Recreate. The hot-standby module
+# exists, but multiple trading writers are not approved by this chart.
 trading:
   enabled: true
-  replicaCount: 2
+  replicaCount: 1
   command: ["python", "-m", "core.main_loop"]
   resources:
     requests:
@@ -53,6 +46,10 @@ trading:
 
 # ── Redis sidecar ────────────────────────────────────────────────────────────
 redis:
+  # Development compatibility only. Multi-replica APIs require one separately
+  # provisioned Redis endpoint in env.REDIS_URL, used by every pod.
+  sidecar:
+    enabled: true
   image: redis:7-alpine
   port: 6379
   resources:
@@ -85,6 +82,7 @@ env:
   LOG_LEVEL: "INFO"
   TRADING_MODE: "paper"          # paper | live
   REDIS_URL: "redis://localhost:6379/0"
+  HOPEFX_AI_REQUIRE_SHARED_JOBS: "true"
   DB_PATH: "/app/data/hopefx.db"
   PROP_FIRM_CONFIG: "/app/data/prop_firm_mode.json"
   ML_MODEL_DIR: "/app/data/models"
@@ -204,6 +202,11 @@ autoscaling:
   minReplicas: 1
   maxReplicas: 3
   targetCPUUtilizationPercentage: 70
+
+# Shared services are prerequisites, not evidence of safe scale. Set this only
+# after the runbook's isolation, capacity, recovery and staffing gates pass.
+scaling:
+  readinessConfirmed: false
 
 nodeSelector: {}
 tolerations: []
