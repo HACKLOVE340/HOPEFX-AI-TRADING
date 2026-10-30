@@ -255,6 +255,7 @@ jobs:
             data_layer/sentiment/engine.py \
             core/domain_enums.py \
             core/exceptions.py \
+            core/app_state.py \
             charting/timeframes.py \
             charting/__init__.py \
             charting/chart_engine.py \

@@ -16,6 +16,7 @@ Import the singleton via:
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Callable
 
 
@@ -85,7 +86,7 @@ class AppState:
         # Populated by init_multi_source_feed() in startup_factories.py
         self.multi_source_feed = None
         # Background asyncio tasks — populated at startup, cancelled at shutdown
-        self.background_tasks: list = []
+        self.background_tasks: list[asyncio.Task[Any]] = []
 
 
 # Module-level singleton — imported by app.py and all API modules
