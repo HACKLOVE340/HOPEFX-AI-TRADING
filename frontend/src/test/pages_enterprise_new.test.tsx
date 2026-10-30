@@ -324,7 +324,7 @@ describe('ReplayPage', () => {
     await waitFor(() => screen.getByText(/\+ new session/i));
     fireEvent.click(screen.getByText(/\+ new session/i));
     await waitFor(() => {
-      expect(screen.getByText(/new replay session/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'New Replay Session' })).toBeInTheDocument();
     });
   });
 
@@ -355,5 +355,87 @@ describe('ReplayPage', () => {
       expect(screen.getByRole('button', { name: /step/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /play|pause/i })).toBeInTheDocument();
     });
+  });
+});
+
+describe('ReplayPage failure recovery (issue #387)', () => {
+  const { replayApi } = useApiModule as any;
+  const session = {
+    session_id: 'repair-r-1', symbol: 'XAUUSD', timeframe: 'H1',
+    start_date: '2024-01-01', end_date: '2024-06-30', current_bar: 4,
+    total_bars: 100, status: 'running', current_price: 2050, equity: 10000,
+    pnl: 0, trades: [], bars: [],
+  };
+
+  beforeEach(() => {
+    replayApi.listSessions.mockReset().mockResolvedValue({ data: { sessions: [] } });
+    replayApi.createSession.mockReset().mockResolvedValue({ data: session });
+    replayApi.stepSession.mockReset().mockResolvedValue({ data: session });
+    replayApi.runSession.mockReset().mockResolvedValue({ data: session });
+    replayApi.deleteSession.mockReset().mockResolvedValue({ data: {} });
+  });
+
+  it('opens creation from the empty-state action without navigating away', async () => {
+    const ReplayPage = (await import('../pages/ReplayPage')).default;
+    render(wrap(<ReplayPage />, '/replay'));
+    await waitFor(() => screen.getByText(/no replay sessions/i));
+    fireEvent.click(screen.getByRole('button', { name: /new replay session/i }));
+    expect(await screen.findByRole('heading', { name: 'New Replay Session' })).toBeInTheDocument();
+    expect(replayApi.createSession).not.toHaveBeenCalled();
+  });
+
+  it('does not mislabel a failed list request as an empty state and retries', async () => {
+    replayApi.listSessions
+      .mockRejectedValueOnce({ response: { data: { detail: 'Replay store unavailable' } } })
+      .mockResolvedValueOnce({ data: { sessions: [] } });
+    const ReplayPage = (await import('../pages/ReplayPage')).default;
+    render(wrap(<ReplayPage />));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Replay store unavailable');
+    expect(screen.queryByText(/no replay sessions/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry loading sessions/i }));
+    await waitFor(() => expect(screen.getByText(/no replay sessions/i)).toBeInTheDocument());
+    expect(replayApi.listSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a create refusal and retains the entered fields', async () => {
+    replayApi.createSession.mockRejectedValueOnce({ response: { data: { detail: 'History unavailable' } } });
+    const ReplayPage = (await import('../pages/ReplayPage')).default;
+    render(wrap(<ReplayPage />));
+    fireEvent.click(await screen.findByRole('button', { name: /\+ new session/i }));
+    fireEvent.change(screen.getByLabelText('Timeframe'), { target: { value: 'D1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('History unavailable');
+    expect(screen.getByLabelText('Timeframe')).toHaveValue('D1');
+    expect(screen.getByRole('heading', { name: 'New Replay Session' })).toBeInTheDocument();
+  });
+
+  it('creates with the existing payload, selects the session, and refreshes the list', async () => {
+    const ReplayPage = (await import('../pages/ReplayPage')).default;
+    render(wrap(<ReplayPage />));
+    await screen.findByText(/no replay sessions/i);
+    fireEvent.click(screen.getByRole('button', { name: /\+ new session/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Session' }));
+    await waitFor(() => expect(replayApi.createSession).toHaveBeenCalledWith({
+      symbol: 'XAUUSD', timeframe: 'H1', start_date: '2024-01-01', end_date: '2024-06-30',
+    }));
+    expect(await screen.findByText(/XAUUSD · H1/i)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'New Replay Session' })).not.toBeInTheDocument();
+    await waitFor(() => expect(replayApi.listSessions).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([
+    ['stepSession', /step/i],
+    ['runSession', /run 10/i],
+    ['deleteSession', /^delete$/i],
+  ])('announces a failed %s action and keeps the selected session visible', async (method, buttonName) => {
+    replayApi.listSessions.mockResolvedValue({ data: { sessions: [session] } });
+    replayApi[method].mockRejectedValue({ response: { data: { detail: 'Replay action refused' } } });
+    const ReplayPage = (await import('../pages/ReplayPage')).default;
+    render(wrap(<ReplayPage />));
+    fireEvent.click(await screen.findByText(/XAUUSD · H1/i));
+    fireEvent.click(screen.getByRole('button', { name: buttonName }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Replay action refused');
+    expect(screen.getByRole('button', { name: /step/i })).toBeInTheDocument();
+    expect(replayApi[method]).toHaveBeenCalled();
   });
 });

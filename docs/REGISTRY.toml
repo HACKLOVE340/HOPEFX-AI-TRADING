@@ -1172,7 +1172,7 @@ state = "draft"
 path = "AGENTS-IMPROVEMENT-SPEC.md"
 tier = "T2"
 subject = "agents-improvement-spec"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1194,14 +1194,14 @@ note = "Branch-aware static AI safety audit; no production execution or incident
 path = "ARCHITECTURE.md"
 tier = "T2"
 subject = "architecture_module_map"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "CHANGELOG.md"
 tier = "T2"
 subject = "changelog"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1272,7 +1272,7 @@ state = "draft"
 path = "README.md"
 tier = "T2"
 subject = "readme"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1965,21 +1965,21 @@ state = "draft"
 path = "docs/AB_ML_VS_BASELINE.md"
 tier = "T2"
 subject = "ab_ml_vs_baseline"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/AI_PROVIDER.md"
 tier = "T2"
 subject = "ai_provider"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/API.md"
 tier = "T2"
 subject = "api-overview"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 note = "One-page overview."
 
@@ -1987,7 +1987,7 @@ note = "One-page overview."
 path = "docs/API_ENDPOINTS.md"
 tier = "T2"
 subject = "api"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 note = "Generated from the routers by scripts/api_documentation_generator.py. Canonical."
 
@@ -1995,7 +1995,7 @@ note = "Generated from the routers by scripts/api_documentation_generator.py. Ca
 path = "docs/API_GUIDE.md"
 tier = "T2"
 subject = "api-guide"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 note = "Narrative: auth, quickstart, walkthroughs."
 
@@ -2003,7 +2003,7 @@ note = "Narrative: auth, quickstart, walkthroughs."
 path = "docs/API_REFERENCE.md"
 tier = "T2"
 subject = "api-reference"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 note = "Curated subset, ~190 endpoints with worked examples."
 
@@ -2011,7 +2011,7 @@ note = "Curated subset, ~190 endpoints with worked examples."
 path = "docs/ASSET_DIVERSIFICATION.md"
 tier = "T2"
 subject = "asset_diversification"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2036,7 +2036,7 @@ state = "draft"
 path = "docs/AUDIT_PLAYBOOK.md"
 tier = "T2"
 subject = "audit_playbook"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2055,35 +2055,35 @@ state = "draft"
 path = "docs/BACKTESTING_GUIDE.md"
 tier = "T2"
 subject = "backtesting"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/COMMUNITY.md"
 tier = "T2"
 subject = "community"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/COMPREHENSIVE_FIXES.md"
 tier = "T2"
 subject = "comprehensive_fixes"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/CONSTITUTION_COVERAGE.md"
 tier = "T2"
 subject = "constitution_coverage"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/CONTRIBUTING.md"
 tier = "T2"
 subject = "contributing"
-owner = ""
+owner = "hacklove340"
 state = "superseded"
 superseded_by = "CONTRIBUTING.md"
 
@@ -2099,21 +2099,21 @@ note = "Ratchet: modules whose coverage cannot be measured. May only shrink; a n
 path = "docs/DEBUGGING.md"
 tier = "T2"
 subject = "debugging"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/DEEP_ANALYSIS.md"
 tier = "T2"
 subject = "deep_analysis"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/DEPLOYMENT.md"
 tier = "T2"
 subject = "deployment"
-owner = ""
+owner = "hacklove340"
 state = "superseded"
 superseded_by = "DEPLOYMENT.md"
 
@@ -2121,91 +2121,91 @@ superseded_by = "DEPLOYMENT.md"
 path = "docs/DIAGNOSTIC_REPORT.md"
 tier = "T2"
 subject = "diagnostic_report"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/ELITE_ARCHITECTURE_ASSESSMENT.md"
 tier = "T2"
 subject = "elite_architecture_assessment"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/ENTERPRISE_CAPABILITIES.md"
 tier = "T2"
 subject = "enterprise_capabilities"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/FAQ.md"
 tier = "T2"
 subject = "faq"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/FOLD2_REGIME_ANALYSIS.md"
 tier = "T2"
 subject = "fold2_regime_analysis"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/FRONTEND_AUDIT_PLAYBOOK.md"
 tier = "T2"
 subject = "frontend_audit_playbook"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/GRAFANA_SETUP.md"
 tier = "T2"
 subject = "grafana_setup"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/HARDENING_BACKLOG.md"
 tier = "T2"
 subject = "hardening_backlog"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/INSTALLATION.md"
 tier = "T2"
 subject = "installation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/INSTITUTIONAL_COMPARISON.md"
 tier = "T2"
 subject = "institutional_comparison"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/INSTITUTIONAL_READINESS.md"
 tier = "T2"
 subject = "institutional_readiness"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/INVARIANT_ROLLOUT.md"
 tier = "T2"
 subject = "invariant_rollout"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/KELLY_SIZING_COMPARISON.txt"
 tier = "T2"
 subject = "kelly_sizing_comparison"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2220,7 +2220,7 @@ note = "Interim repository-maintainer custodian; subject-specific stewardship re
 path = "docs/LIVE_DATA_SETUP.md"
 tier = "T2"
 subject = "live_data_setup"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2235,14 +2235,14 @@ note = "Authoritative for macOS and Windows (and Linux desktop) local runs; DEPL
 path = "docs/MASTER_INVARIANT_TRIAGE.md"
 tier = "T2"
 subject = "master_invariant_triage"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/ML_GUIDE.md"
 tier = "T2"
 subject = "ml"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2256,21 +2256,21 @@ note = "Point-in-time retraining evidence; the candidate failed promotion gates 
 path = "docs/MOBILE_GUIDE.md"
 tier = "T2"
 subject = "mobile"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/MOBILE_UPGRADE.md"
 tier = "T2"
 subject = "mobile_upgrade"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/MONETIZATION.md"
 tier = "T2"
 subject = "monetization"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2284,35 +2284,35 @@ state = "draft"
 path = "docs/ONBOARDING.md"
 tier = "T2"
 subject = "onboarding"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/ORDER_FLOW_GUIDE.md"
 tier = "T2"
 subject = "order_flow"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/PLATFORM_AUDIT.md"
 tier = "T2"
 subject = "platform_audit"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/PROP_FIRM_GUIDE.md"
 tier = "T2"
 subject = "prop_firm"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/QUICKSTART.md"
 tier = "T2"
 subject = "quickstart"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2327,28 +2327,28 @@ note = "Current quote-source safety and remediation evidence; provider-key avail
 path = "docs/RISK_MANAGEMENT.md"
 tier = "T2"
 subject = "risk_management"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/ROADMAP_GAPS.md"
 tier = "T2"
 subject = "roadmap_gaps"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/SAMPLE_STRATEGIES.md"
 tier = "T2"
 subject = "sample_strategies"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/SECURITY.md"
 tier = "T2"
 subject = "security"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2361,7 +2361,7 @@ state = "draft"
 path = "docs/SECURITY_DEPENDENCIES.md"
 tier = "T2"
 subject = "security_dependencies"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2375,42 +2375,42 @@ state = "draft"
 path = "docs/SETUP_GUIDE.md"
 tier = "T2"
 subject = "setup"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/TRADING_STACK_REFERENCE.md"
 tier = "T2"
 subject = "trading_stack"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/TROUBLESHOOTING.md"
 tier = "T2"
 subject = "troubleshooting"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/UPDATE_RUNBOOK.md"
 tier = "T2"
 subject = "update_runbook"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/VIDEO_TUTORIALS.md"
 tier = "T2"
 subject = "video_tutorials"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/WORLD_MONITOR_INTEGRATION.md"
 tier = "T2"
 subject = "world_monitor_integration"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2431,7 +2431,7 @@ state = "draft"
 path = "docs/ai/AI_HUB_DECISIONS.md"
 tier = "T2"
 subject = "ai_hub_decisions"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2446,7 +2446,7 @@ note = "Interim repository-maintainer custodian; subject-specific stewardship re
 path = "docs/ai/AI_HUB_REMAINING_PLAN.md"
 tier = "T2"
 subject = "ai_hub_remaining_plan"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2532,7 +2532,7 @@ state = "draft"
 path = "docs/ai/MODEL_CATALOGUE.md"
 tier = "T2"
 subject = "model_catalogue"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2755,14 +2755,14 @@ note = "3D creation, simulation and world modelling as a native AI OS capability
 path = "docs/ai_change_ledger.md"
 tier = "T2"
 subject = "ai_change_ledger"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/architecture.md"
 tier = "T2"
 subject = "architecture"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3380,7 +3380,7 @@ state = "archived"
 path = "docs/audit-2026-08-remediation.md"
 tier = "T2"
 subject = "audit-2026-08-remediation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3642,21 +3642,21 @@ state = "draft"
 path = "docs/audit/AI_CORE_REMAINING.md"
 tier = "T2"
 subject = "ai_core_remaining"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/audit/AI_CORE_SPEC.md"
 tier = "T2"
 subject = "ai_core_spec"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/audit/AI_CORE_SPEC_INTAKE.md"
 tier = "T2"
 subject = "ai_core_spec_intake"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3699,7 +3699,7 @@ state = "draft"
 path = "docs/audit/CODE_READING_FINDINGS.md"
 tier = "T2"
 subject = "code_reading_findings"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3719,7 +3719,7 @@ state = "draft"
 path = "docs/audit/FIX_PHASES.md"
 tier = "T2"
 subject = "fix_phases"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3738,6 +3738,12 @@ state = "draft"
 path = "docs/audit/HOPEFX_NEXT_AI_ENGINEERING_PROMPT_2026-10-18.md"
 tier = "T3"
 owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/ISSUE_REMEDIATION_2026-10-30.md"
+tier = "T3"
+owner = ""
 state = "draft"
 
 [[document]]
@@ -3783,7 +3789,7 @@ note = "Interim repository-maintainer custodian; subject-specific stewardship re
 path = "docs/audit/PLATFORM_ARCHITECTURE.md"
 tier = "T2"
 subject = "platform_architecture"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3796,7 +3802,7 @@ state = "draft"
 path = "docs/audit/REMEDIATION_PLAN.md"
 tier = "T2"
 subject = "remediation_plan"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3817,7 +3823,7 @@ state = "active"
 path = "docs/audit/TODO.md"
 tier = "T2"
 subject = "todo"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -3961,7 +3967,7 @@ note = "Provider-neutral security remediation sequence; planning only until priv
 path = "docs/ci_cd_pipeline.md"
 tier = "T2"
 subject = "ci_cd_pipeline"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4340,14 +4346,14 @@ state = "draft"
 path = "docs/index.md"
 tier = "T2"
 subject = "index"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/live_trading_gate.md"
 tier = "T2"
 subject = "live_trading_gate"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4362,21 +4368,21 @@ note = "Interim repository-maintainer custodian; subject-specific stewardship re
 path = "docs/model_performance.md"
 tier = "T2"
 subject = "model_performance"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/oanda_paper_trading_setup.md"
 tier = "T2"
 subject = "oanda_paper_trading_setup"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/roadmap.md"
 tier = "T2"
 subject = "roadmap"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]

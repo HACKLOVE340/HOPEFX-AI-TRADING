@@ -906,7 +906,7 @@ class OllamaAdapter(_HttpAdapter):
             body["keep_alive"] = keep_alive
         if images:
             # Ollama takes raw base64 strings, no data-URL prefix and no media
-            # type: the server sniffs the format itself.
+            # type. The server sniffs the format itself.
             body["images"] = [image.data_b64 for image in images]
         return body
 

@@ -38,7 +38,7 @@ Audited all repository Markdown files present on this branch after the accepted 
 - **777** `.md` files found outside `.git` and `node_modules` (including this consolidation report).
 - **661** governed paths discovered by `scripts/docs_registry.py`; all **661** have one registry entry, with **0** unregistered and **0** dangling entries.
 - The remaining 116 files are outside the registry's governed set (primarily explicitly excluded vendor/tool material); they were not silently added as project-owned documentation.
-- The 75 existing unowned T0/T1/T2 entries remain at the recorded baseline of 75; no new ownership debt was introduced. The two previously unregistered owner-decision / density-audit documents are registered as dated T3 records. The shared-state runbook remains registered as an active T2 document.
+- At the owner's direction on 2026-10-30, the 75 previously ownerless T2 records now name `hacklove340` as accountable repository owner; 0 ownerless T0–T2 records remain. Subject-specific maintainer assignment remains a separate follow-up. The owner-decision / density-audit documents are registered as dated T3 records. The shared-state runbook remains registered as an active T2 document.
 - Corrected five stale path references found by `scripts/docs_freshness.py`: three historical dependency-install statements are now prose rather than machine-readable nonexistent paths; the design-token helper path now names its actual location; the venue blocker points to the real example file without claiming the populated owner-evidence artifact exists.
 - Refreshed eight measured figures in `docs/ai/MASTER_OUTSTANDING.md` without removing the surrounding text.
 
