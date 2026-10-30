@@ -93,13 +93,17 @@ const PAGE_SIZE = 25;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// A summary field can arrive absent (an older server, a partial payload).
+// A missing figure renders as a dash rather than throwing the page away.
 function fmtUSD(n: number): string {
+  if (!Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     style: 'currency', currency: 'USD', minimumFractionDigits: 2,
   });
 }
 
 function fmtNum(n: number, decimals = 2): string {
+  if (!Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -470,7 +474,12 @@ const PnLDashboard: React.FC = () => {
   // ── Drawdown curve ─────────────────────────────────────────────────────────
   const drawdownQ = useQuery<DrawdownPoint[]>({
     queryKey:        ['pnl', 'drawdown-curve'],
-    queryFn:         async () => (await pnlApi.drawdownCurve()).data as DrawdownPoint[],
+    // A wrapped or empty payload must not reach the chart as a non-array: the
+    // render calls .filter on it, and one bad response blanked the whole page.
+    queryFn:         async () => {
+      const d = (await pnlApi.drawdownCurve()).data as unknown;
+      return Array.isArray(d) ? (d as DrawdownPoint[]) : [];
+    },
     enabled,
     refetchInterval: 60_000,
     staleTime:       30_000,
@@ -480,7 +489,14 @@ const PnLDashboard: React.FC = () => {
   const fillsQ = useQuery<FillEntry[]>({
     queryKey:        ['pnl', 'trade-log', page],
     queryFn:         async () =>
-      (await pnlApi.tradeLog({ limit: PAGE_SIZE, offset: page * PAGE_SIZE })).data as FillEntry[],
+      // A paged endpoint can answer {items: [...]} or an empty body; the
+      // render calls .map on this, so a non-array answer must not reach it.
+      (await (async () => {
+        const d = (await pnlApi.tradeLog({ limit: PAGE_SIZE, offset: page * PAGE_SIZE })).data as unknown;
+        if (Array.isArray(d)) return d as FillEntry[];
+        const items = (d as { items?: unknown })?.items;
+        return Array.isArray(items) ? (items as FillEntry[]) : [];
+      })()),
     enabled,
     refetchInterval: 30_000,
     staleTime:       15_000,
@@ -489,7 +505,10 @@ const PnLDashboard: React.FC = () => {
   // ── Open positions ─────────────────────────────────────────────────────────
   const positionsQ = useQuery<OpenPosition[]>({
     queryKey:        ['pnl', 'open-positions'],
-    queryFn:         async () => (await pnlApi.openPositions()).data as OpenPosition[],
+    queryFn:         async () => {
+      const d = (await pnlApi.openPositions()).data as unknown;
+      return Array.isArray(d) ? (d as OpenPosition[]) : [];
+    },
     enabled,
     refetchInterval: 10_000,
     staleTime:       5_000,

@@ -7,6 +7,7 @@
 
 import React, { useEffect, useRef, memo } from 'react'
 import { tokenColor } from '../../../lib/tokenColor';
+import { canvasPx } from '../utils/design-tokens';
 import {
   createChart,
   IChartApi,
@@ -84,7 +85,7 @@ const NuclearEquityPanel = memo(() => {
         background: { color: tokenColor('--sunken') },
         textColor: tokenColor('--text-muted'),
         fontFamily: 'monospace',
-        fontSize: 10,
+        fontSize: canvasPx('var(--fs-micro)', 10.5),
       },
       grid: {
         vertLines: { color: tokenColor('--bg') },
@@ -252,7 +253,7 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   title: {
-    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: tokenColor('--text-muted'),
+    fontSize: 'var(--fs-micro)', fontWeight: 800, letterSpacing: 2, color: tokenColor('--text-muted'),
     flexShrink: 0,
   },
   statsRow: {
@@ -262,10 +263,10 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 'var(--space-1)',
   },
   statLabel: {
-    fontSize: 8, color: tokenColor('--border-strong'), letterSpacing: 1.5, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', color: tokenColor('--border-strong'), letterSpacing: 1.5, fontWeight: 700,
   },
   statValue: {
-    fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
+    fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'monospace',
   },
   canvas: {
     flex: 1, minHeight: 0,

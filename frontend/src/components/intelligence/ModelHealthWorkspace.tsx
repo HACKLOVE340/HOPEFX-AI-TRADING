@@ -235,7 +235,7 @@ export const ModelHealthWorkspace: React.FC = () => {
                   Feature drift
                 </div>
                 {drift?.overall_status && drift.overall_status !== 'unknown' ? (
-                  <p style={{ fontSize: 12.5, color: 'var(--text-dim)', margin: 0 }}>
+                  <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: 0 }}>
                     Status: <strong>{drift.overall_status}</strong>
                     {drift.requires_retrain ? ' — retrain recommended' : ''}
                   </p>

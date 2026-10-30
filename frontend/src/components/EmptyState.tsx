@@ -83,7 +83,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     )}
     {serverNote && (
       <p style={{
-        fontSize: 12.5, margin: 0, maxWidth: 520, lineHeight: 1.6,
+        fontSize: 'var(--fs-body)', margin: 0, maxWidth: 520, lineHeight: 1.6,
         color: 'var(--text-dim)', textAlign: 'left',
         background: 'var(--surface)', border: '1px solid var(--border)',
         borderRadius: 8, padding: '8px 12px',

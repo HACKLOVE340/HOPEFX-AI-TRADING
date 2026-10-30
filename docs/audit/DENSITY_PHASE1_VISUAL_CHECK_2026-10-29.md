@@ -190,3 +190,39 @@ Root cause of the crash in the harness: the mock returned `[]` for object endpoi
 `tsc --noEmit` exit 0. Visual check vs `5a433a6`, typed mocks:
 - `/geopolitical`: 0 differing pixels, no error boundary. Screenshot read (risk card, World Monitor panel, and links all render).
 - `/nuclear`: 0 differing pixels, no error boundary.
+
+## Font-size literals outside `pages/`: `var(--fs-*)` tokens
+
+`fontSize: <number>` outside `pages/` was 77 sites in 20 files. `scripts/frontend_size_codemod.py` reports zero for these files because every one of them sits in a chart-named file and the codemod skips declarations it cannot prove are CSS (the same rule that protects canvas text). None of these files reads a canvas `font` at all (checked), so all of them are DOM styles and the rule was not protecting anything here.
+
+76 sites migrated by nearest token. The mapping is the one the ratchet and the codemod already use, so a value lands on the closest step and not on a convenience:
+
+| literal | token | base size | sites |
+|---|---|---|---|
+| 7, 8, 9, 9.5, 10 | `--fs-micro` | 10.5px | 50 |
+| 11, 12 | `--fs-label` | 11.5px | 15 |
+| 12.5, 13, 14 | `--fs-body` | 13px | 7 |
+| 15 | `--fs-value` | 15px | 1 |
+| 18 | `--fs-title` | 17px | 1 |
+| 20, 22 | `--fs-head` | 21px | 2 |
+
+One site was left: `NuclearAlertOverlay.tsx:221` `fontSize: 32` sizes a glyph, which the type scale explicitly does not cover.
+
+Three sites were canvas options, not DOM styles, and the typecheck caught them (`string` is not assignable to `number` in `lightweight-charts`): `CoreChart.tsx:258`, `NuclearCandleChart.tsx:134`, `NuclearEquityPanel.tsx:87`. A new `canvasPx('var(--fs-label)', 11.5)` in `utils/design-tokens.ts` resolves a token to its computed pixel size, so canvas text follows the density tier too instead of freezing at one number. It falls back to the promax value when there is no DOM.
+
+`tsc --noEmit` exit 0.
+
+Visual check, before = `e41f020`, after = working tree, both trees authenticated against the same typed mocks:
+- `/ai-chart` (chart bot mounts; 7 canvases): 15,725 differing pixels. The diff is text reflow from 8px→10.5px and 12px→11.5px in the AI-bot panel, signal feed and chart chrome. No layout break, no clipping (overflow scan: 0 on both sides).
+- `/nuclear`: 1,986 pixels, text only.
+- `/intelligence`: baseline crashes (error boundary); working tree renders the full page.
+- `/pnl`: baseline crashes (error boundary); working tree renders the full page.
+
+## Fix: /pnl and /intelligence blanked the page on a partial payload
+
+Found by the visual pass above, not by a report. Both are the same defect shape as `/system-status` in `5a433a6`: a formatter or a list read reached a value the payload did not have, and the error boundary took the whole page.
+
+- `PnLDashboard.tsx`: `fmtUSD` and `fmtNum` render `—` for a non-finite value. The drawdown, trade-log and open-positions queries normalise to an array (trade log accepts `{items: [...]}`); the equity query already did this and the others had been missed.
+- `MlSafetyStrip.tsx`: a `num()` helper renders every figure on the strip, so one absent number no longer throws. `predict_count` renders `—` when absent.
+
+Neither crash can come from the shipped backend: `api/ml.py` always sends `predict_count`, and the equity endpoint already had its guard. They are only reachable when a response is partial, which is exactly the case that used to blank the page. In the harness, the baseline shows the error boundary and the working tree renders.

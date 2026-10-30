@@ -44,6 +44,12 @@ const Pill: React.FC<{
 const pct = (v: number | null | undefined) =>
   (v == null || !Number.isFinite(v)) ? '—' : `${(v * 100).toFixed(0)}%`;
 
+// Every figure on this strip comes from a health payload that can be partial
+// (an older server, a cold engine). One absent number used to blank the page,
+// so all of them render through here.
+const num = (v: number | null | undefined, d = 0, unit = '') =>
+  (v == null || !Number.isFinite(v)) ? '—' : `${v.toFixed(d)}${unit}`;
+
 export const MlSafetyStrip: React.FC = () => {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['ml', 'health'],
@@ -101,7 +107,7 @@ export const MlSafetyStrip: React.FC = () => {
           </span>
         )}
         <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
-          {data.predict_count.toLocaleString()} inferences
+          {Number.isFinite(data.predict_count) ? data.predict_count.toLocaleString() : '—'} inferences
         </span>
       </div>
 
@@ -132,7 +138,7 @@ export const MlSafetyStrip: React.FC = () => {
           title="Whether the isotonic probability calibrator is active. Off = confidence values are raw model output."
         />
         <Pill
-          label="Latency" value={`${data.last_latency_ms.toFixed(0)} ms`}
+          label="Latency" value={num(data.last_latency_ms, 0, ' ms')}
           tone={latencyTone}
           title="Wall-clock latency of the most recent inference."
         />
@@ -149,8 +155,8 @@ export const MlSafetyStrip: React.FC = () => {
       </div>
 
       <div style={{ marginTop: 'var(--space-10)', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', display: 'flex', gap: 'var(--space-16)', flexWrap: 'wrap' }}>
-        <span>Long threshold: <strong style={{ color: 'var(--text-muted)' }}>{data.threshold_long.toFixed(3)}</strong></span>
-        <span>Short threshold: <strong style={{ color: 'var(--text-muted)' }}>{data.threshold_short.toFixed(3)}</strong></span>
+        <span>Long threshold: <strong style={{ color: 'var(--text-muted)' }}>{num(data.threshold_long, 3)}</strong></span>
+        <span>Short threshold: <strong style={{ color: 'var(--text-muted)' }}>{num(data.threshold_short, 3)}</strong></span>
         {/* The date the freshness gate ACTED on, preferred over the meta file's.
             They disagree: `model_provenance_at` is the sha256-bound timestamp in
             registry.json (2026-04-01 for the committed artifact), while

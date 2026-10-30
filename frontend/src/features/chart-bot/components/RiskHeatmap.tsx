@@ -312,11 +312,11 @@ const rh: Record<string, React.CSSProperties> = {
 
   topSection: { display: 'flex', alignItems: 'center', gap: 'var(--space-12)' },
   ringWrapper: { display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 },
-  ringLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.1em' },
+  ringLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.1em' },
 
   cvarGrid: { flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' },
   cvarCell: { borderRadius: 5, padding: '6px 8px', display: 'flex', flexDirection: 'column' as const, gap: 'var(--space-2)' },
-  cvarLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.06em' },
+  cvarLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.06em' },
   cvarValue: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-label)', fontWeight: 700 },
 
   dlMeter: { display: 'flex', flexDirection: 'column' as const, gap: 'var(--space-5)' },

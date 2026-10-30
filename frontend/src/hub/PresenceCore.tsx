@@ -927,7 +927,7 @@ function headroomWord(fraction: number): string {
 }
 
 const LABEL: React.CSSProperties = {
-  fontSize: 10,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 800,
   letterSpacing: '.13em',
   textTransform: 'uppercase',

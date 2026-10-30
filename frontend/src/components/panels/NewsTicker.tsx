@@ -66,7 +66,7 @@ export function NewsTicker() {
         flexShrink: 0,
         background: 'var(--surface)',
       }}>
-        <span style={{ fontSize: 8, color: 'var(--bear)', fontWeight: 900, letterSpacing: 2 }}>● LIVE</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--bear)', fontWeight: 900, letterSpacing: 2 }}>● LIVE</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 700, letterSpacing: 1.5 }}>NEWS</span>
       </div>
 

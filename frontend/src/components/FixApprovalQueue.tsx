@@ -267,7 +267,7 @@ const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
   color: hasPending ? '#facc15' : 'var(--text-muted)',
   border: `1px solid ${hasPending ? '#facc15' : '#334155'}`,
   borderRadius: 12,
-  fontSize: 11,
+  fontSize: 'var(--fs-label)',
   fontWeight: 600,
   padding: '2px 8px',
 });
@@ -384,7 +384,7 @@ const btnStyle = (colour: string): React.CSSProperties => ({
   borderRadius: 6,
   color: colour,
   cursor: 'pointer',
-  fontSize: 12,
+  fontSize: 'var(--fs-label)',
   fontWeight: 700,
   padding: '6px 14px',
   transition: 'background 0.15s',

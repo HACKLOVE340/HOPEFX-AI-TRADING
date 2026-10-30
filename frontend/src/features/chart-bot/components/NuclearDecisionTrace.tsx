@@ -223,7 +223,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 'var(--space-1)',
   },
   confLabel: {
-    fontSize: 8, color: 'var(--text-faint)', letterSpacing: 1, textTransform: 'capitalize',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1, textTransform: 'capitalize',
   },
   confValue: {
     fontSize: 'var(--fs-body)', fontWeight: 700, fontFamily: 'monospace',

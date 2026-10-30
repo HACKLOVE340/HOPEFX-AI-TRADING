@@ -364,14 +364,14 @@ const styles: Record<string, React.CSSProperties> = {
   },
   title: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     fontWeight: 700,
     color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.12em',
   },
   equityVal: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 18,
+    fontSize: 'var(--fs-title)',
     fontWeight: 700,
     letterSpacing: '-0.02em',
   },
@@ -386,7 +386,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: canvasColor(COLORS.text.muted),
     cursor: 'pointer',
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     fontWeight: 600,
     padding: '3px 7px',
     letterSpacing: '0.06em',
@@ -413,7 +413,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   statLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9,
+    fontSize: 'var(--fs-micro)',
     color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.08em',
     textTransform: 'uppercase' as const,
@@ -421,13 +421,13 @@ const styles: Record<string, React.CSSProperties> = {
   },
   statValue: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 12,
+    fontSize: 'var(--fs-label)',
     fontWeight: 700,
     letterSpacing: '-0.01em',
   },
   ddLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9,
+    fontSize: 'var(--fs-micro)',
     color: canvasColor(COLORS.loss.base),
     letterSpacing: '0.1em',
     padding: '4px 8px 0',
@@ -449,7 +449,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   legendLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9,
+    fontSize: 'var(--fs-micro)',
     letterSpacing: '0.06em',
   },
   tooltip: {
@@ -461,7 +461,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   ttDate: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     color: canvasColor(COLORS.text.muted),
     marginBottom: 'var(--space-6)',
     letterSpacing: '0.04em',
@@ -474,17 +474,17 @@ const styles: Record<string, React.CSSProperties> = {
   },
   ttLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     color: canvasColor(COLORS.text.muted),
   },
   ttVal: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     fontWeight: 700,
   },
   ttAnnotation: {
     fontFamily: '"Inter", sans-serif',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     color: canvasColor(COLORS.neon.amber),
     marginTop: 'var(--space-6)',
     borderTop: `1px solid ${canvasColor(COLORS.bg.border)}`,
@@ -496,7 +496,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
     height: 200,
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 12,
+    fontSize: 'var(--fs-label)',
     color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.08em',
   },

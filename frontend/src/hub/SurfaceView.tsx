@@ -126,7 +126,7 @@ const RENDERERS: Record<string, React.FC<RendererProps>> = {
   table: ({ data }) => <Rows rows={data.rows ?? []} />,
   news: ({ data }) => <Headlines items={data.items ?? []} />,
   text: ({ surface, data }) => (
-    <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.6, color: C.dim }}>
+    <p style={{ margin: 0, fontSize: 'var(--fs-body)', lineHeight: 1.6, color: C.dim }}>
       {data.body ?? surface.meaning}
     </p>
   ),
@@ -575,7 +575,7 @@ const Prose: React.FC<{ body: string }> = ({ body }) =>
           key={i}
           // 65-75 characters is the readable measure; 1.6 is inside the
           // 1.5-1.75 band for body text.
-          style={{ margin: i === 0 ? 0 : '9px 0 0', fontSize: 12.5, lineHeight: 1.6, color: C.dim, maxWidth: '70ch' }}
+          style={{ margin: i === 0 ? 0 : '9px 0 0', fontSize: 'var(--fs-body)', lineHeight: 1.6, color: C.dim, maxWidth: '70ch' }}
         >
           {paragraph}
         </p>

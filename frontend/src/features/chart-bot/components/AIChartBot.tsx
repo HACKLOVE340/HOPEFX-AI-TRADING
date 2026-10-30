@@ -398,7 +398,7 @@ const ab: Record<string, React.CSSProperties> = {
   },
   pendingBadge: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 8, color: COLORS.neon.cyan,
+    fontSize: 'var(--fs-micro)', color: COLORS.neon.cyan,
     background: `${COLORS.neon.cyan}18`,
     border: `1px solid ${COLORS.neon.cyan}44`,
     padding: '1px 6px', borderRadius: 3,
@@ -431,7 +431,7 @@ const ab: Record<string, React.CSSProperties> = {
   actionText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', fontWeight: 900, letterSpacing: '0.08em' },
   confBar: { flex: 1, height: 4, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   confFill: { height: '100%', borderRadius: 2, transition: 'width 600ms ease' },
-  confLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, letterSpacing: '0.06em', flexShrink: 0 },
+  confLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', letterSpacing: '0.06em', flexShrink: 0 },
   summaryBox: {
     background: COLORS.bg.elevated,
     border: `1px solid ${COLORS.bg.divider}`,
@@ -439,7 +439,7 @@ const ab: Record<string, React.CSSProperties> = {
   },
   summaryLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 8, color: COLORS.neon.purple,
+    fontSize: 'var(--fs-micro)', color: COLORS.neon.purple,
     letterSpacing: '0.12em', display: 'block', marginBottom: 'var(--space-6)',
   },
   summaryText: {
@@ -451,7 +451,7 @@ const ab: Record<string, React.CSSProperties> = {
   section: { display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
   sectionLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 8, color: COLORS.text.muted,
+    fontSize: 'var(--fs-micro)', color: COLORS.text.muted,
     letterSpacing: '0.12em', textTransform: 'uppercase',
   },
   driverList: { margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
@@ -473,7 +473,7 @@ const ab: Record<string, React.CSSProperties> = {
   },
   provItem: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.06em',
+    fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.06em',
   },
   featureNote: {
     fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)',
@@ -486,7 +486,7 @@ const ab: Record<string, React.CSSProperties> = {
   featureImportance: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, width: 28, textAlign: 'right' },
   targetsGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-6)', marginTop: 'var(--space-6)' },
   targetItem: { borderRadius: 6, padding: '8px 10px', background: COLORS.bg.elevated, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' },
-  targetLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, fontWeight: 700, letterSpacing: '0.1em' },
+  targetLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em' },
   targetPrice: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', fontWeight: 700 },
   targetDiff:  { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)'},
   riskBox: {
@@ -505,7 +505,7 @@ const ab: Record<string, React.CSSProperties> = {
     borderRadius: 4, padding: '5px 8px',
   },
   warnIcon: { flexShrink: 0, fontSize: 'var(--fs-micro)'},
-  timestamp: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.06em', textAlign: 'right' },
+  timestamp: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.06em', textAlign: 'right' },
   clickPrompt: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px 20px', gap: 'var(--space-12)', textAlign: 'center' },
   promptIcon: { opacity: 0.7 },
   promptTitle: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', color: COLORS.text.secondary, margin: 0, letterSpacing: '0.04em' },

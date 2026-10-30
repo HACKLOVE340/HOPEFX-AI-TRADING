@@ -320,7 +320,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 'var(--space-2)',
   },
   cellLabel: {
-    fontSize: 8, color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700,
   },
   cellValue: {
     fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', fontFamily: 'monospace',

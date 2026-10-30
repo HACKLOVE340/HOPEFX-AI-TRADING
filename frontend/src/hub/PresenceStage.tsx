@@ -72,7 +72,7 @@ const C = {
 } as const;
 
 const label: React.CSSProperties = {
-  fontSize: 9.5,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 800,
   letterSpacing: '.14em',
   textTransform: 'uppercase',
@@ -89,7 +89,7 @@ const control: React.CSSProperties = {
   border: `1px solid ${C.edge2}`,
   background: 'linear-gradient(160deg, rgba(24,40,66,.9), rgba(18,30,51,.9))',
   color: C.text,
-  fontSize: 12.5,
+  fontSize: 'var(--fs-body)',
   fontWeight: 700,
   letterSpacing: '.04em',
   cursor: 'pointer',
