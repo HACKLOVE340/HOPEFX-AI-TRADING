@@ -248,6 +248,7 @@ jobs:
             data_layer/lineage/store.py \
             data_layer/microstructure/engine.py \
             data_layer/normalization/pipeline.py \
+            data_layer/replay/engine.py \
             data_layer/sentiment/scorer.py \
             core/domain_enums.py \
             charting/timeframes.py \
