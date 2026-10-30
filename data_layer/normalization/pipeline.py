@@ -197,11 +197,13 @@ class NormalizationPipeline:
                     logger.warning("NormalizationPipeline: cannot parse timestamp index")
                     return pd.DataFrame()
 
-        # Ensure UTC
-        if d.index.tz is None:
-            d.index = d.index.tz_localize("UTC")
+        # Ensure UTC after constructing a concrete datetime index for pandas stubs.
+        datetime_index = pd.DatetimeIndex(d.index)
+        if datetime_index.tz is None:
+            datetime_index = datetime_index.tz_localize("UTC")
         else:
-            d.index = d.index.tz_convert("UTC")
+            datetime_index = datetime_index.tz_convert("UTC")
+        d.index = datetime_index
 
         d = d.sort_index()
 
@@ -237,7 +239,8 @@ class NormalizationPipeline:
         prev_close = d["close"].shift(1)
         gap_pct = (d["open"] - prev_close).abs() / prev_close.replace(0, np.nan)
         rolling_gap_mean = gap_pct.rolling(_GAP_WINDOW, min_periods=3).mean()
-        d["gap_flag"] = ((gap_pct > rolling_gap_mean * _GAP_MULTIPLIER) & gap_pct.notna()).astype(int)
+        gap_mask = gap_pct.gt(rolling_gap_mean * _GAP_MULTIPLIER).fillna(False)
+        d["gap_flag"] = gap_mask.astype(int)
         d["gap_flag"] = d["gap_flag"].fillna(0).astype(int)
 
         # ── 9. Log returns (causal — uses shift(1)) ────────────────────────
@@ -246,9 +249,9 @@ class NormalizationPipeline:
 
         # ── 10. OHLCV validity flag ────────────────────────────────────────
         ohlcv_cols = ["open", "high", "low", "close"]
-        d["ohlcv_valid"] = (
-            d[ohlcv_cols].notna().all(axis=1) & (d[ohlcv_cols] > 0).all(axis=1) & np.isfinite(d[ohlcv_cols]).all(axis=1)
-        ).astype(int)
+        price_valid = d[ohlcv_cols].notna().all(axis=1) & (d[ohlcv_cols] > 0).all(axis=1)
+        finite_valid = pd.Series(np.isfinite(d[ohlcv_cols]).all(axis=1), index=d.index, dtype=bool)
+        d["ohlcv_valid"] = (price_valid & finite_valid).astype(int)
 
         # ── 11. Final NaN/inf cleanup ──────────────────────────────────────
         numeric_cols = d.select_dtypes(include=[np.number]).columns
@@ -415,15 +418,13 @@ class NormalizationPipeline:
         df = df.set_index("timestamp").sort_index()
 
         freq = f"{timeframe_minutes}min"
-        ohlcv = (
-            df["close"]
-            .resample(freq)
-            .agg(
-                open="first",
-                high="max",
-                low="min",
-                close="last",
-            )
+        ohlcv = pd.DataFrame(
+            {
+                "open": df["close"].resample(freq).first(),
+                "high": df["close"].resample(freq).max(),
+                "low": df["close"].resample(freq).min(),
+                "close": df["close"].resample(freq).last(),
+            }
         )
         ohlcv["volume"] = df["volume"].resample(freq).sum()
         ohlcv = ohlcv.dropna(subset=["open", "close"])
@@ -543,11 +544,13 @@ class NormalizationPipeline:
         freq = f"{timeframe_minutes}min"
 
         # Build OHLCV via resample
-        ohlcv = prices.resample(freq).agg(
-            open="first",
-            high="max",
-            low="min",
-            close="last",
+        ohlcv = pd.DataFrame(
+            {
+                "open": prices.resample(freq).first(),
+                "high": prices.resample(freq).max(),
+                "low": prices.resample(freq).min(),
+                "close": prices.resample(freq).last(),
+            }
         )
 
         if volume_col and volume_col in tick_df.columns:
@@ -669,7 +672,11 @@ class NormalizationPipeline:
             return pd.Series(False, index=df.index if df is not None else [])
 
         prev_close = df["close"].shift(1)
-        log_gap = np.log(df["open"] / prev_close.replace(0, np.nan)).abs()
+        log_gap = pd.Series(
+            np.log(df["open"] / prev_close.replace(0, np.nan)),
+            index=df.index,
+            dtype=float,
+        ).abs()
         threshold = threshold_pct / 100.0
         gaps = log_gap > threshold
         gaps.iloc[0] = False  # first bar has no previous close
