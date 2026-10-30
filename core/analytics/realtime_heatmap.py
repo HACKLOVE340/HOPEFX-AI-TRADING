@@ -11,6 +11,7 @@ Live correlation, regime detection, and risk visualization
 
 from collections import deque
 from datetime import datetime, timezone
+from typing import Any
 
 UTC = timezone.utc
 
@@ -20,15 +21,15 @@ import numpy as np
 class RealtimeHeatmapEngine:
     """Generate real-time heatmap data for dashboard"""
 
-    def __init__(self, orchestra, risk_engine, event_bus):
+    def __init__(self, orchestra: Any, risk_engine: Any, event_bus: Any) -> None:
         self.orchestra = orchestra
         self.risk_engine = risk_engine
         self.event_bus = event_bus
 
         # Data buffers
-        self.price_history: dict[str, deque] = {}
-        self.returns_history: dict[str, deque] = {}
-        self.regime_history: deque = deque(maxlen=1000)
+        self.price_history: dict[str, deque[tuple[datetime, float]]] = {}
+        self.returns_history: dict[str, deque[float]] = {}
+        self.regime_history: deque[tuple[datetime, str]] = deque(maxlen=1000)
 
         # Configuration
         self.lookback_windows = {
@@ -38,7 +39,7 @@ class RealtimeHeatmapEngine:
             "1d": 8640,
         }
 
-    def on_price(self, symbol: str, price: float, timestamp: datetime):
+    def on_price(self, symbol: str, price: float, timestamp: datetime) -> None:
         """Process new price data"""
         if symbol not in self.price_history:
             self.price_history[symbol] = deque(maxlen=10000)
@@ -55,7 +56,7 @@ class RealtimeHeatmapEngine:
         # Detect regime
         self._detect_regime(symbol)
 
-    def _detect_regime(self, symbol: str):
+    def _detect_regime(self, symbol: str) -> None:
         """Detect current market regime"""
         if len(self.price_history[symbol]) < 50:
             return
@@ -134,7 +135,7 @@ class RealtimeHeatmapEngine:
 
         return np.corrcoef(matrix)
 
-    def get_heatmap_data(self) -> dict:
+    def get_heatmap_data(self) -> dict[str, Any]:
         """Generate comprehensive heatmap data"""
         symbols = list(self.price_history.keys())
 
