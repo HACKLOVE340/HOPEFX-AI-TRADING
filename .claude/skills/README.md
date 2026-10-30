@@ -15,7 +15,7 @@ directories, CI, and conventions, and will confidently give wrong instructions.
 | Skill | Upstream | What it does |
 |-------|----------|--------------|
 | `ui-ux-pro-max` | [regutierrez/ui-ux-skill] | UI/UX design intelligence: a BM25 search over ~800 rows of styles, palettes, font pairings, chart types, UX guidelines, and per-stack best practices. Relevant here because `frontend/` is React 19 + Vite + Tailwind. |
-| `codebase-audit` | [CloudBase-AI-Toolkit] | Full-codebase review, severity classification, issue filing, worktree-isolated fixes. |
+| `codebase-audit` | [CloudBase-AI-Toolkit] | Evidence-led lifecycle audits across the actual repositories and stacks, with bounded scope, risk-first review, and authorized remediation. |
 | `pr-review-fix` | [CloudBase-AI-Toolkit] | Triage open PRs: CI failures, review comments, batch repair. |
 | `doc-freshness-review` | [CloudBase-AI-Toolkit] | Audit docs for drift against the code. |
 | `manage-local-skills` | [CloudBase-AI-Toolkit] | Inspect, validate, and install skills across agent directories. Ships a working Node validator. |

@@ -3371,6 +3371,60 @@ owner = ""
 state = "archived"
 
 [[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/README.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--SKILL.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--classification.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--dependency-audit.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--issue-workflow.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--review-strategy.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--verification.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--worktree-fix.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/skills-README.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
 path = "docs/archive/test_results.txt"
 tier = "T4"
 owner = ""

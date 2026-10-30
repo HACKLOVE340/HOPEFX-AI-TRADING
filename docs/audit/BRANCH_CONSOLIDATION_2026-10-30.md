@@ -17,28 +17,28 @@ The owner asked to consolidate open PRs and other branches into this branch, but
 | `arena/hopefx-ai-chart-provenance-group1-20261022` | Reconciled by tree-empty merge `9db10742d`: the fail-closed chart-provenance change was already represented here as `489ce44c8`, with a newer test suite. | No duplicate code was introduced. |
 | `arena/hopefx-ai-mobile-group0-20261022` | Reconciled by tree-empty merge `377f74f19`: the authenticated read-only assistant was already represented here as `5ccb49f`. This branch's newer Expo 57 / React Native 0.86 dependency set was kept rather than downgraded to Expo 55. | Source-screen hashes match. |
 
-These are integrations into the current branch only. The four corresponding GitHub PRs remain open; no `gh pr merge` or close operation was performed.
+These are integrations into the current branch only. PRs #385, #386, and #388 remain open. PR #389 is closed as superseded after its guidance was applied here with the previous content archived; no PR was merged into `main`.
 
-## Not integrated — owner decision required
+## Deferred work and guarded recovery
 
 ### PR #389 · `chore/lifecycle-audit-guidance-20261020`
 
-The change edits 8 Markdown files but removes **772 lines** while adding 197. Because the owner said not to delete anything until they decide, its local merge was reverted in `3c07638e7`. The original guidance is restored and the PR remains open. Recommendation: keep it out until the owner chooses either (a) approve the 772-line condensation, or (b) preserve the removed guidance in an explicitly archived section before accepting the new structure.
+Integrated into this session branch after the owner asked to clear the held work. Its eight source documents are updated in place; before doing so, byte-exact pre-integration copies were added at `docs/archive/lifecycle-audit-guidance-2026-10-30/`. The archive index maps every copy to its original path. This preserves all 772 removed lines while retaining the PR's 197 additions and edits. No source file or branch was deleted. The PR is closed as superseded by this branch, not merged into `main`; its source branch remains on `origin`.
 
 ### `arena/340fc2bc-hopefx-ai-trading`
 
-This is a much larger, older snapshot: 1,540 paths changed in a trial merge, including 511 `audit-2026-10` evidence files and 496 frontend paths. A no-file-deletion merge attempt still produced an incompatible result. In the temporary merged worktree, TypeScript initially found malformed auto-merges; after targeted repairs and keeping this branch's newer implementations where overlap was ambiguous, the full frontend suite reported **160 failures / 4,161 passes / 27 skips** across 367 files. The 160 failures span routing, theme/accessibility tokens, controls, private `braces` hardening, voice ownership, and page behavior. I aborted that trial merge instead of committing a knowingly red branch.
+This is a much larger, older snapshot: 1,540 paths changed in a trial merge, including 511 `audit-2026-10` evidence files and 496 frontend paths. The full trial had **160 failures / 4,161 passes / 27 skips** across 367 files, spanning routing, theme/accessibility tokens, controls, private `braces` hardening, voice ownership, and page behavior. I did not bulk-merge it. The source branch remains untouched on `origin`; the exact trial delta is still backed up at `/home/user/preabort-arena340-merge-20261030.patch` (60 MB).
 
-The source branch remains untouched on `origin`. For recovery/inspection, the exact uncommitted trial delta was saved at `/home/user/preabort-arena340-merge-20261030.patch` (60 MB). It contains no committed changes; use the source branch as the authoritative copy. Recommendation: do not bulk-merge this older 7,133-commit delta. Decide whether to (a) import selected, named capabilities after their tests are reconciled, or (b) mark the branch superseded and later approve deletion. No deletion has happened.
+Recovered only its focused Replay repair handoff for issue #387 and reconciled it against the current page rather than force-applying its stale patch. The resulting local repair covers the empty-state CTA, failed-list retry, and visible create/step/run/delete errors, with 29 focused page-family tests passing and the production build passing. This does **not** certify the 1,540-path branch or close #387 before mainline integration and browser/API proof. Keep the source branch; no branch deletion or main merge was performed.
 
 ## Markdown inventory and registration
 
 Audited all repository Markdown files present on this branch after the accepted integrations:
 
-- **777** `.md` files found outside `.git` and `node_modules` (including this consolidation report).
-- **661** governed paths discovered by `scripts/docs_registry.py`; all **661** have one registry entry, with **0** unregistered and **0** dangling entries.
+- **787** `.md` files found outside `.git` and `node_modules` (including this report, the issue audit, and the lifecycle archive).
+- **671** governed paths discovered by `scripts/docs_registry.py`; all **671** have one registry entry, with **0** unregistered and **0** dangling entries.
 - The remaining 116 files are outside the registry's governed set (primarily explicitly excluded vendor/tool material); they were not silently added as project-owned documentation.
-- At the owner's direction on 2026-10-30, the 75 previously ownerless T2 records now name `hacklove340` as accountable repository owner; 0 ownerless T0–T2 records remain. Subject-specific maintainer assignment remains a separate follow-up. The owner-decision / density-audit documents are registered as dated T3 records. The shared-state runbook remains registered as an active T2 document.
+- At the owner's direction on 2026-10-30, the 75 previously ownerless T2 records now name `hacklove340` as accountable repository owner; 0 ownerless T0–T2 records remain. Subject-specific maintainer assignment remains a separate follow-up. The eight pre-condensation guidance files and archive index are all registered as T3 records; the owner-decision / density-audit documents are registered as dated T3 records. The shared-state runbook remains registered as an active T2 document.
 - Corrected five stale path references found by `scripts/docs_freshness.py`: three historical dependency-install statements are now prose rather than machine-readable nonexistent paths; the design-token helper path now names its actual location; the venue blocker points to the real example file without claiming the populated owner-evidence artifact exists.
 - Refreshed eight measured figures in `docs/ai/MASTER_OUTSTANDING.md` without removing the surrounding text.
 
@@ -46,11 +46,12 @@ Final documentation checks: `docs_registry.py --check` **0 blocking**, `docs_fre
 
 ## Final engineering verification on the accepted branch tree
 
-- Frontend `tsc --noEmit`: **0**.
-- Full frontend suite: **255 files passed; 3,488 tests passed**.
-- All five frontend ratchets (`size`, `colour`, `emoji`, `page-shell`, `drilldown`): **0**.
-- Combined focused runner/shared-state/support suites: **201 passed, 35 skipped** (external-service/opt-in cases).
-- The 160-failure frontend run belongs only to the aborted `arena/340` trial, not this final branch tree.
+- Frontend `tsc --noEmit` and production build: **pass**.
+- Most recent full frontend run: **255 files / 3,493 tests passed** before the final two Replay regressions were added. Current focused enterprise-page suite: **29/29 passed**.
+- All five frontend ratchets (`size`, `colour`, `emoji`, `page-shell`, `drilldown`) were **0** on the prior accepted branch; spacing/layout primitives were not changed by Replay remediation. No browser visual check was available in this environment.
+- Focused order authorization suites: **91 passed**.
+- Repository-wide mypy remains open and fails on substantial pre-existing debt; see `docs/audit/ISSUE_REMEDIATION_2026-10-30.md` and issue #324.
+- The 160-failure frontend run belongs only to the aborted full `arena/340` trial, not this final branch tree.
 
 ## Source branches still present
 
