@@ -15,19 +15,24 @@ Verified 2026-10-30 against commit `6a2352f` on `arena/eeb9ce1b-hopefx-ai-tradin
 The measurement changed the question. Ran `python scripts/drift_guard_report.py` (first successful run in this checkout):
 
 ```
-active         False   reason: no_training_stats
+active         False   reason: not_measured
 coverage       0/0 (n/a), floor 50%
 buffer         0/50
--> DRIFT_BLOCK cannot act: the guard is not running. Fix coverage first.
+-> DRIFT_BLOCK cannot act: the guard is cold, not broken — no prediction has
+   been scored yet. Run predictions through it and re-read.
 ```
 
-The guard has no `feature_stats.json` to measure against — and nothing in the repo writes that file (`test_drift_guard_has_a_writer.py`). So `DRIFT_BLOCK` cannot refuse anything today whether it is `true` or `false`. Flipping the default changes nothing that happens and would look like a protection that is in force while the guard is idle.
+The artifact is **present and correct** — `ml/saved_models/feature_stats.json` is tracked, holds 176 features, and loads. What is missing is predictions: the guard needs a full 50-prediction window before it computes a z, so on a freshly started process it has not measured anything yet. That is its state after every restart, and it is why `DRIFT_BLOCK` cannot refuse anything today whether it is set `true` or `false`.
+
+So flipping the default is not dangerous *right now* — but it is also not a protection right now. It would show as "in force" while the guard is idle, which is the worst of the three states: safe-looking and unevaluated.
+
+*(This paragraph corrected an earlier draft of this document, which said the stats file was absent. It is not; the reason string said so, and the reason string was wrong. Fixed in `fd56e13` — see `CODE_READING_FINDINGS.md`.)*
 
 What to decide, in order:
 
 | # | decision | recommendation |
 |---|---|---|
-| 1a | Write `feature_stats.json` from the training pipeline so the guard runs | **Yes** — this is the prerequisite for 1b. It is engineering work, not a policy call, but it changes what the guard can do, so it is yours to authorise. |
+| 1a | Get the guard to actually run one cycle and read the split it reports | **Yes** — `feature_stats.json` already exists and loads; what has not happened is 50 predictions through the guard. Nothing to authorise yet: this is observation, and it is the prerequisite for 1b. |
 | 1b | Once it runs: block on drift, warn, or block with the zero-filled features excluded | **Warn first, for one release, and read the split.** 12 of the 14 features over the old threshold were features nothing supplied. Blocking today converts a feed outage into a trading halt reported as `feature_drift`. |
 | 1c | `DRIFT_Z_THRESHOLD` 4.0 (code) vs 3.0 (deployed chart) | **4.0** until 1b is settled. 3.0 on zero-filled features is noisier, not stricter. |
 | 1d | `MODEL_QUALITY_BLOCK` | **Leave `false`** with the same reasoning; the code comment already ties it to this default. |
