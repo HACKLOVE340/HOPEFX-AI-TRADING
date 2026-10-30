@@ -283,6 +283,7 @@ jobs:
             brokers/prop_firms/topstep.py \
             brokers/prop_firms/ftmo.py \
             brokers/prop_firms/all_brokers.py \
+            utils/disaster_recovery.py \
             tests/unit/test_redis_tick_writer.py \
             tests/unit/test_gold_feed_base_types.py \
             tests/unit/test_data_layer_redis_store_types.py \
