@@ -454,7 +454,14 @@ class InferenceEngine:
         # is part of "active" rather than a separate diagnostic.
         self._drift_covered: int = 0
         self._drift_total: int = 0
-        self._drift_reason: str = "no_training_stats"
+        # Until the guard actually runs there is no diagnosis to report. This
+        # used to start at "no_training_stats", which is the reason for a
+        # MISSING artifact — so a freshly built engine with a perfectly good
+        # feature_stats.json reported that the file was absent, and an
+        # operator was sent to retrain a model that was fine. The buffer
+        # needs _DRIFT_WINDOW predictions before any z exists, and that
+        # interval is the normal state after every restart.
+        self._drift_reason: str = "not_measured"
         self._drift_coverage_warned: bool = False
         # Names of the live features with no training stats, so an operator can
         # see *which* are unwatched rather than only how many.
@@ -883,10 +890,24 @@ class InferenceEngine:
         — regenerate it by retraining. ``insufficient_coverage`` means the
         artifact is present but describes features the model no longer
         produces — the schema moved and the stats were not regenerated with it.
+        ``not_measured`` means the artifact is present and the guard has simply
+        not seen ``_DRIFT_WINDOW`` predictions yet — the normal state after every
+        restart. It used to be reported as ``no_training_stats``, which named
+        the wrong remedy.
         """
+        reason = self._drift_reason
+        if reason == "not_measured":
+            # "not measured" is not a diagnosis until we know whether the input
+            # actually exists. Resolve it here rather than guessing at
+            # construction time, so the answer describes the tree that is
+            # running rather than the one the object was built beside.
+            reason = "no_training_stats" if self._load_train_stats() is None else "not_measured"
+            self._drift_reason = reason
         return {
             "active": self.drift_guard_active(),
-            "reason": self._drift_reason,
+            "reason": reason,
+            "buffer": len(getattr(self, "_drift_buffer", ())),
+            "window": _DRIFT_WINDOW,
             "covered": self._drift_covered,
             "total": self._drift_total,
             "min_coverage": _DRIFT_MIN_COVERAGE,

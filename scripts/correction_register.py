@@ -1416,6 +1416,21 @@ def _p_f146() -> tuple[str, str]:
     adr = _read(_F146_ADR)
     accepted = bool(re.search(r"(?m)^-\s*Status:\s*accepted\b", adr))
 
+    # The guard reads its training distribution from this file. When the file is
+    # absent the guard never computes a z, so DRIFT_BLOCK cannot refuse anything
+    # whatever it is set to — the default is not the binding constraint. Nothing
+    # in the repository writes this file (test_drift_guard_has_a_writer.py), so
+    # this is the normal state rather than a local omission, and it is the first
+    # thing an operator deciding the default needs to know.
+    _stats = ROOT / "ml" / "saved_models" / "feature_stats.json"
+    _guard_can_run = _stats.exists()
+    _inert = (
+        ""
+        if _guard_can_run
+        else " The guard cannot fire at all: ml/saved_models/feature_stats.json is absent "
+        "and nothing writes it, so no z is ever computed and DRIFT_BLOCK has nothing to act on."
+    )
+
     if not accepted:
         detail = (
             f"the block path exists; code defaults DRIFT_BLOCK={str(drift_on).lower()}, "
@@ -1431,7 +1446,7 @@ def _p_f146() -> tuple[str, str]:
             OWNER,
             detail + ". ADR 0019 is proposed, not accepted — the decision is the owner's and the "
             "measured z is dominated by zero-filled features "
-            "(python scripts/drift_guard_report.py)",
+            "(python scripts/drift_guard_report.py)." + _inert,
         )
 
     # Accepted: the ADR's decision is now the requirement.

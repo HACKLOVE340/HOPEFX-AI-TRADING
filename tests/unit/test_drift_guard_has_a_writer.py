@@ -587,3 +587,67 @@ def test_full_coverage_reports_no_uncovered_features():
     status = eng.drift_status()
     assert status["uncovered"] == []
     assert status["uncovered_by_prefix"] == {}
+
+
+# ── A cold guard is not a missing artifact ───────────────────────────────────
+#
+# `_drift_reason` used to be initialised to "no_training_stats" and only
+# rewritten once the guard ran. With a good feature_stats.json in the tree and
+# no prediction scored yet, `drift_status()` therefore reported the reason for
+# an ABSENT artifact — and `analysis/chart_analysis.py` turned that into "no
+# training-stats artifact (ml/saved_models/feature_stats.json)", sending an
+# operator to retrain a model whose stats file was sitting right there. The
+# buffer needs _DRIFT_WINDOW predictions, so this is the state after every
+# restart, not an edge case.
+
+
+def test_a_cold_guard_with_a_good_artifact_reports_not_measured():
+    """The artifact is present and the guard has simply not run yet."""
+    import ml.inference_engine as ie
+
+    eng = _engine()
+    assert eng._load_train_stats() is not None, (
+        "this test assumes a feature_stats.json is present; the absent-artifact "
+        "case is covered by test_a_missing_file_and_a_stale_schema_report_different_reasons"
+    )
+
+    status = eng.drift_status()
+    assert status["active"] is False
+    assert status["reason"] == "not_measured", (
+        "a cold guard reported the missing-artifact reason, which names the wrong remedy"
+    )
+    assert status["buffer"] == 0
+
+
+def test_the_status_reports_the_buffer_against_the_window():
+    """An operator needs to know how far off the guard is, not just that it is off."""
+    import ml.inference_engine as ie
+
+    eng = _engine()
+    status = eng.drift_status()
+    assert status["window"] == ie._DRIFT_WINDOW
+    assert status["buffer"] <= status["window"]
+
+
+def test_not_measured_still_says_no_training_stats_when_the_artifact_is_absent(tmp_path, monkeypatch):
+    """The new state must not swallow the old one: absent still says absent."""
+    import ml.inference_engine as ie
+
+    monkeypatch.setattr(ie, "_SAVED", tmp_path)
+    eng = _engine()
+    eng._train_stats = None
+
+    assert eng.drift_status()["reason"] == "no_training_stats"
+
+
+def test_a_cold_guard_does_not_blame_the_artifact_in_the_warning():
+    """The sentence an operator reads must not send them to retrain."""
+    text = _warning(
+        {"active": False, "reason": "not_measured", "buffer": 3, "window": 50,
+         "covered": 0, "total": 0}
+    )
+    assert "feature_stats.json" not in text, (
+        f"a cold guard named the artifact, which it has: {text}"
+    )
+    assert "3 of 50" in text
+    assert "predictions" in text
