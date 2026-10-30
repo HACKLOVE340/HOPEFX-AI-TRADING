@@ -244,6 +244,7 @@ jobs:
             data_layer/calendar/engine.py \
             data_layer/stream/publisher.py \
             data_layer/tick_store.py \
+            data_layer/orchestrator.py \
             data_layer/sentiment/scorer.py \
             core/domain_enums.py \
             charting/timeframes.py \

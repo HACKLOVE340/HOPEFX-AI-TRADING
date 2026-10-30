@@ -63,7 +63,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
-from typing import Any
+from typing import Any, Protocol
 
 from data_layer.feeds.news.alpha_vantage import AlphaVantageNewsFeed
 from data_layer.feeds.news.base import NewsFeedBase
@@ -103,6 +103,10 @@ _POLL_INTERVALS: dict[NewsSource, float] = {
     NewsSource.NEWSAPI: 120.0,
     NewsSource.NEWSAPI_AI: 120.0,
 }
+
+
+class _LineageRecorder(Protocol):
+    def record_news(self, article: NewsArticle) -> None: ...
 
 
 class FinBERTScorer:
@@ -323,7 +327,7 @@ class NewsSentimentEngine:
         self._tasks: list[asyncio.Task] = []
         self._running = False
         self._redis = None
-        self._lineage = None
+        self._lineage: _LineageRecorder | None = None
         self._lock = asyncio.Lock()
         # Geopolitical risk provider — use the module-level singleton so all
         # consumers share one instance and _all_sources_warned fires only once.
