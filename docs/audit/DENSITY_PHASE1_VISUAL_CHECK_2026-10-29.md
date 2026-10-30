@@ -226,3 +226,18 @@ Found by the visual pass above, not by a report. Both are the same defect shape 
 - `MlSafetyStrip.tsx`: a `num()` helper renders every figure on the strip, so one absent number no longer throws. `predict_count` renders `—` when absent.
 
 Neither crash can come from the shipped backend: `api/ml.py` always sends `predict_count`, and the equity endpoint already had its guard. They are only reachable when a response is partial, which is exactly the case that used to blank the page. In the harness, the baseline shows the error boundary and the working tree renders.
+
+## Review: /walk-forward and /tca
+
+Both are ultra data pages and were on the outstanding list.
+
+- `/tca`: **0 differing pixels** against `e41f020`. Read, not just counted: the page renders the metric row, broker and session panels, and the empty-fills state, unchanged.
+- `/walk-forward`: the baseline **crashed** (error boundary, "Cannot read properties of undefined (reading 'forEach')"). The working tree renders the metric cards, the fold-equity panel and the fold table. So this route has no pixel comparison to make until the crash is fixed, which is below.
+
+### Fix: /walk-forward blanked the page when the result has no folds
+
+`WalkForward.tsx` guards `data.folds` in five places and passes `data.folds` straight to `<EquityChart>` in a sixth. When the payload has no `folds` list the chart effect calls `.forEach` on `undefined` and the error boundary takes the page — including the "no results yet" copy that exists to explain exactly this state.
+
+Fixed at the state boundary: the fetch normalises `folds` to an array once, and the chart call also defaults. `tsc --noEmit` exit 0. Before: error boundary. After: page renders, empty state shown.
+
+This and the `/pnl` and `/intelligence` fixes are one class: **a payload field the render assumes, reached by a response that does not carry it.** All three were invisible until a partial payload was served, which is why the visual pass is what found them and the typecheck could not — the declared response types say the fields are always there.

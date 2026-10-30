@@ -177,8 +177,11 @@ const WalkForward: React.FC = () => {
         : '/backtesting/walk-forward/latest';
       const res = await api.get(endpoint);
       if (!mountedRef.current) return;
-      setData(res.data);
-      setVisible(new Set((res.data.folds ?? []).map((f: FoldResult) => f.fold)));
+      // `folds` is read in six places and every one but the chart call guarded
+      // it; normalise once here so the chart cannot receive an absent list.
+      const payload = res.data as WalkForwardData;
+      setData({ ...payload, folds: Array.isArray(payload?.folds) ? payload.folds : [] });
+      setVisible(new Set((payload?.folds ?? []).map((f: FoldResult) => f.fold)));
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       const status = (err as { response?: { status?: number } })?.response?.status;
@@ -329,7 +332,7 @@ const WalkForward: React.FC = () => {
             ))}
           </div>
         </div>
-        <EquityChart folds={data.folds} visibleFolds={visibleFolds} />
+        <EquityChart folds={data.folds ?? []} visibleFolds={visibleFolds} />
       </div>
 
       {/* Fold table */}
