@@ -251,6 +251,7 @@ jobs:
             data_layer/replay/engine.py \
             data_layer/aggregator/ohlcv_builder.py \
             data_layer/sentiment/scorer.py \
+            data_layer/sentiment/engine.py \
             core/domain_enums.py \
             charting/timeframes.py \
             charting/__init__.py \
