@@ -33,11 +33,11 @@ Recovered only its focused Replay repair handoff for issue #387 and reconciled i
 
 ## Markdown inventory and registration
 
-Audited all repository Markdown files present on this branch after the accepted integrations:
+Audited the tracked repository Markdown set on this branch after the accepted integrations (using `git ls-files '*.md'`, so installed dependencies and local caches are excluded):
 
-- **787** `.md` files found outside `.git` and `node_modules` (including this report, the issue audit, and the lifecycle archive).
+- **729** tracked `.md` files, including this report, the issue audit, and the lifecycle archive.
 - **671** governed paths discovered by `scripts/docs_registry.py`; all **671** have one registry entry, with **0** unregistered and **0** dangling entries.
-- The remaining 116 files are outside the registry's governed set (primarily explicitly excluded vendor/tool material); they were not silently added as project-owned documentation.
+- The remaining 58 tracked files are outside the registry's governed set (primarily explicitly excluded vendor/tool material); they were not silently added as project-owned documentation.
 - At the owner's direction on 2026-10-30, the 75 previously ownerless T2 records now name `hacklove340` as accountable repository owner; 0 ownerless T0–T2 records remain. Subject-specific maintainer assignment remains a separate follow-up. The eight pre-condensation guidance files and archive index are all registered as T3 records; the owner-decision / density-audit documents are registered as dated T3 records. The shared-state runbook remains registered as an active T2 document.
 - Corrected five stale path references found by `scripts/docs_freshness.py`: three historical dependency-install statements are now prose rather than machine-readable nonexistent paths; the design-token helper path now names its actual location; the venue blocker points to the real example file without claiming the populated owner-evidence artifact exists.
 - Refreshed eight measured figures in `docs/ai/MASTER_OUTSTANDING.md` without removing the surrounding text.

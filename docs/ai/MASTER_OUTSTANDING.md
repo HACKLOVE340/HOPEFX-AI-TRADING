@@ -2231,7 +2231,7 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 661 registered · **0 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 671 registered · **0 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
@@ -2384,7 +2384,7 @@ written and the evidence locator resolves, but the row is not claimed live.
 ## §E — Constitutional invariants not yet AVAILABLE
 
 Eleven of twenty-one. INV-03 (*every subsystem has an owner or governance
-authority*) is the only **NEW** one. The 75 formerly unowned T0–T2 documents now
+authority*) is the only **NEW** one. The 75 formerly unowned T2 documents now
 have the repository account recorded as owner; domain-specific maintainer mapping
 remains open, so registry ownership does not yet prove subsystem ownership. The other ten are PARTIAL: they exist and
 under-reach, with the shortfall named per row in `GROUP4_CONSTITUTION.md`.
