@@ -111,7 +111,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
+imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.dashboard]
@@ -223,6 +223,13 @@ tier = "supporting"
 imports = ["redis", "utils"]
 forbidden_importers = []
 
+[package.migrations]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
 [package.ml]
 domain = "trading"
 status = "canonical"
@@ -291,6 +298,13 @@ domain = "commerce"
 status = "canonical"
 tier = "core"
 imports = ["compliance", "core", "database", "invariants", "utils"]
+forbidden_importers = []
+
+[package.persistence]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
 forbidden_importers = []
 
 [package.portfolio]

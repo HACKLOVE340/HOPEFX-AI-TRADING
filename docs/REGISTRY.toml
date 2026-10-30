@@ -2249,7 +2249,8 @@ state = "draft"
 path = "docs/ML_RETRAIN_2026-10-12.md"
 tier = "T3"
 owner = "hacklove340"
-state = "draft"
+state = "archived"
+note = "Point-in-time retraining evidence; the candidate failed promotion gates and was not copied into serving models. Recheck data and runtime before relying on this snapshot."
 
 [[document]]
 path = "docs/MOBILE_GUIDE.md"
@@ -2319,7 +2320,8 @@ path = "docs/QUOTE_PROVIDER_REMEDIATION.md"
 tier = "T2"
 subject = "quote_provider_remediation"
 owner = "hacklove340"
-state = "draft"
+state = "active"
+note = "Current quote-source safety and remediation evidence; provider-key availability and market-live status still require runtime revalidation."
 
 [[document]]
 path = "docs/RISK_MANAGEMENT.md"
@@ -3595,7 +3597,8 @@ state = "draft"
 path = "docs/audit/2026-10-10-cross-repository-integration-gates.md"
 tier = "T3"
 owner = "hacklove340"
-state = "draft"
+state = "archived"
+note = "Point-in-time local integration-gate evidence; it does not prove deployed isolation, production caller wiring, or hosted CI."
 
 [[document]]
 path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
