@@ -1,35 +1,94 @@
-# Verification and Final Report
+# Verification & Final Report
 
-## Verification status vocabulary
+## Post-push CI verification
 
-Use these states precisely:
+After pushing each fix and creating a PR, verify CI:
 
-- **Passed** — the named command/check completed successfully for the stated commit/environment.
-- **Failed** — the named check ran and returned a failure; diagnose whether it is code, test, configuration, or infrastructure before assigning cause.
-- **Blocked** — the check could not run because a dependency, permission, service, credential, or environment prerequisite was absent.
-- **Not run** — the check was not attempted.
-- **Unknown/unverified** — evidence is missing or inaccessible (for example, a hosted job failed before emitting steps/logs, or deployment is not observable).
+```bash
+# Wait ~2 minutes for CI to trigger
+gh pr checks <number>
+```
 
-A passing unit suite does not prove a successful deployment, isolation, production safety, profitability, or live integration. A red job with no steps/logs does not establish a source-code defect.
+### CI status handling
 
-## Local verification
+| Status | Action |
+|--------|--------|
+| ✅ All checks pass | Mark PR as verified, move to next issue |
+| ❌ Check failed | Re-enter worktree, diagnose, fix, push again |
+| ⏳ Pending | Wait and re-check in 2 minutes |
+| ⚠️ Some checks skipped | OK if skipped checks are env-dependent (e.g., cloud API tests) |
 
-For each modified repository, record the exact commit, environment, commands, test counts, and results. Run targeted regression tests plus the relevant project-native lint/type/build/security/documentation checks. Check the diff and working tree. For blocked prerequisites, report the actual failure and do not claim the suite passed.
+### Re-fix loop
 
-## Hosted verification
+If CI fails after your push:
 
-After an authorized PR is opened, inspect `gh pr checks <number>` and the associated run logs. Report each required/optional check’s current state. If pending, leave it pending rather than declaring success. If hosted logs or security alerts are inaccessible, state that limitation. Do not automatically loop, push further commits, change repo settings, merge, or deploy without authorization.
+1. Read the failure log:
+   ```bash
+   gh run list --branch fix/<slug>-<N> --limit 1 --json databaseId --jq '.[0].databaseId'
+   gh run view <run-id> --log-failed 2>/dev/null | tail -100
+   ```
 
-## Final report
+2. Re-enter the worktree:
+   ```bash
+   cd ../<repo>-audit-fix-<N>
+   ```
 
-Include:
+3. Fix, verify locally, commit, push again.
+4. Maximum 3 retry loops per issue. If still failing, note it in the report.
 
-1. audit scope: repositories, branches, commit SHAs, PRs, depth, and exclusions;
-2. executive lifecycle-readiness conclusion with a clear go/no-go boundary;
-3. findings grouped by priority, each with evidence, certainty, impact, and closure criteria;
-4. tests/scans by repository with command and verification state;
-5. current open PR/branch dependencies and external CI status;
-6. changes made, PR/issue links only when created, and remaining owner decisions;
-7. unknowns and evidence needed to close them.
+## Final audit report
 
-Do not claim “all files reviewed,” “all tests pass,” “secure,” “production-ready,” or equivalent unless the evidence actually supports that scope and wording.
+After all issues are processed, generate a comprehensive report:
+
+```markdown
+# Codebase Audit Report — <date>
+
+## Executive summary
+
+- Files reviewed: N
+- Total findings: N (Critical: X, High: Y, Medium: Z, Low: W)
+- GitHub issues created: N
+- PRs submitted: N
+- PRs verified (CI passing): N
+
+## Issues & PRs
+
+| Issue | PR | Title | Severity | Status |
+|-------|-----|-------|----------|--------|
+| #101 | #201 | Path traversal fixes | Critical | ✅ CI passing |
+| #102 | #202 | Error handling gaps | High | ✅ CI passing |
+| #103 | — | Architecture concern | Medium | 📋 Issue only (needs discussion) |
+
+## Findings not actioned
+
+These findings were identified but not fixed in this session:
+
+| Finding | Reason |
+|---------|--------|
+| <description> | Requires architectural decision |
+| <description> | Low priority, deferred |
+
+## Recommendations
+
+1. <Strategic recommendation based on patterns observed>
+2. <Process improvement suggestion>
+3. <Areas to watch in future audits>
+```
+
+## Report delivery
+
+1. Save the report to the workspace (e.g., `specs/audit-<date>/report.md`).
+2. Present it to the user via `open_result_view`.
+3. Summarize key metrics in the chat message.
+
+## Audit completeness checklist
+
+Before declaring the audit complete:
+
+- [ ] All files in scope were reviewed (not sampled)
+- [ ] All Critical and High findings have GitHub issues
+- [ ] All actionable issues have PRs submitted
+- [ ] All PRs have CI verification (pass or documented failure)
+- [ ] Worktrees are cleaned up
+- [ ] Final report is generated and presented
+- [ ] User has been informed of any findings that need human judgment

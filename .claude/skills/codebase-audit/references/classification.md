@@ -35,7 +35,7 @@ After deduplication, the finding list should be **actionable** — each entry re
 
 ## Batching into fix groups
 
-When remediation is requested or authorized, group related findings into reviewable fix batches. A batch may become one focused PR; create a GitHub issue only when requested or explicitly authorized. Do not turn every finding into a separate issue by default.
+Group findings into fix batches for PR submission. Each batch becomes one GitHub issue and one PR.
 
 ### Batching rules
 

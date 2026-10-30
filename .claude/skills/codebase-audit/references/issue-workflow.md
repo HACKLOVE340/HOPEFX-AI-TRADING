@@ -1,19 +1,108 @@
-# Optional GitHub Issue Workflow
+# Issue Creation Workflow
 
-Use this reference only when the user requests issue creation or clearly authorizes it. An audit finding does not automatically require an issue. A user-authorized PR may be opened without first filing an issue.
+## Prerequisites
 
-## Before creating an issue
+- `gh` CLI authenticated: `gh auth status`
+- Remote `github` configured and reachable
 
-- Confirm the target repository and intended base branch.
-- Check existing issues and PRs for duplicates or active remediation.
-- Prefer one actionable issue per independent root cause or coherent work batch; do not create one issue for every occurrence of a repeated defect.
-- Use existing repository issue templates and labels. Do not invent labels or change repository settings to make a label command succeed.
-- Do not include credentials, personal data, or private artifacts in the issue body.
+## Issue template
 
-## Issue content
+Each fix batch maps to one GitHub issue.
 
-Include a concise problem statement, evidence and affected paths, certainty, severity/priority with rationale, user/system impact, suggested remediation, and acceptance evidence. Use the project’s actual test/build/security commands rather than generic npm assumptions.
+### Title format
 
-## Create and report
+```
+<type>(<scope>): <summary>
+```
 
-Use `gh issue create --repo <owner>/<repo> --title ... --body-file <path>` only after the required authorization is present. Capture the resulting number/URL and report it. If issue creation fails, do not repeatedly retry blindly and do not switch to another repository.
+Examples:
+- `fix(security): 🔒 Path traversal vulnerabilities in file operation tools`
+- `fix(error-handling): 🛡️ Missing error handling in tool handlers`
+- `fix(type-safety): 🔧 Unsafe type casts across database tools`
+- `fix(code-quality): 🧹 Dead code and duplication in the execution module`
+
+### Body structure
+
+```markdown
+## Problem
+
+<1-2 sentence summary of what's wrong and why it matters>
+
+## Affected files
+
+| File | Lines | Issue |
+|------|-------|-------|
+| `api/routes/orders.py` | 42-55 | Missing input validation |
+| `execution/oms.py` | 100-120 | Same pattern |
+
+## Severity
+
+**<Critical|High|Medium|Low>** — <one sentence justification>
+
+## Suggested fix
+
+<Concrete description of the fix approach. Include code snippets when helpful.>
+
+## Acceptance criteria
+
+- [ ] All affected files updated
+- [ ] Build passes: `npm run build`
+- [ ] Tests pass: `npm run test`
+- [ ] No new `as any` or unsafe casts introduced
+- [ ] <Additional criteria specific to this issue>
+
+## Context
+
+Found during codebase audit on <date>.
+Related findings: #<other-issue-numbers> (if any)
+```
+
+## Creating the issue
+
+```bash
+gh issue create \
+  --repo <owner>/<repo> \
+  --title "fix(<scope>): 🔒 <summary>" \
+  --body "$(cat /tmp/issue-body.md)" \
+  --label "bug,<severity>"
+```
+
+Tips:
+- Write the body to a temp file first to avoid shell escaping issues.
+- Add labels: `bug` + severity (`critical`, `high`, `medium`, `low`) + category (`security`, `error-handling`, `type-safety`, `code-quality`).
+- If labels don't exist yet, create them or skip labeling.
+
+## Linking related issues
+
+When findings are related (e.g., same root cause manifesting differently):
+
+```bash
+# Add a cross-reference in the body
+"Related to #<number>"
+```
+
+## Batch creation
+
+When creating multiple issues in one session:
+
+1. Create issues in priority order (Critical first).
+2. Track created issue numbers.
+3. After all issues are created, present a summary table:
+
+```markdown
+## Issues created
+
+| # | Title | Severity | Files |
+|---|-------|----------|-------|
+| #101 | fix(security): Path traversal | Critical | 5 |
+| #102 | fix(error-handling): Missing catches | High | 3 |
+```
+
+4. Confirm with user before proceeding to fix phase.
+
+## Rate limiting
+
+GitHub API has rate limits. If creating many issues:
+- Pause 2 seconds between issue creation calls.
+- If rate-limited, wait and retry.
+- Maximum 10 issues per session to keep things manageable.
