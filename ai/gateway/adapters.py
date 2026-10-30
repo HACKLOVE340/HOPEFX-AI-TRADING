@@ -42,7 +42,6 @@ import threading
 from typing import Any, Final
 import httpx
 from ai.gateway.client import ProviderError
-
 logger = logging.getLogger(__name__)
 
 # Provider adapters are rebuilt for each gateway call. Keep the underlying
