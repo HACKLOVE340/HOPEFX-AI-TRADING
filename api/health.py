@@ -521,10 +521,9 @@ def _check_ready_sync() -> bool:
 
     # Check kill switch
     try:
-        from kill_switch import KillSwitch
+        from kill_switch import kill_switch
 
-        ks = KillSwitch.get_instance()
-        if ks and ks.is_active():
+        if kill_switch.is_active():
             return False
     except Exception:  # nosec B110  # noqa: S110
         pass
