@@ -114,7 +114,7 @@ def walk_forward_validate(*, symbol: str = "XAUUSD", **_: Any) -> dict[str, Any]
     this deployment, which is the common case for an API-only container.
     """
     try:
-        from ml.walk_forward import run_walk_forward  # type: ignore[attr-defined]
+        from ml.walk_forward import run_walk_forward
     except Exception as exc:
         return _unavailable(f"walk_forward_unavailable: {exc}", symbol=symbol)
 
