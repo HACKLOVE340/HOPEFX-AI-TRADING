@@ -236,7 +236,7 @@ class PullbackStrategy(BaseStrategy):
             "size": 0,  # sized by RiskManager.filter_signals()
         }
 
-    def analyze(self, data: pd.DataFrame) -> dict[str, Any]:  # type: ignore[override]
+    def analyze(self, data: pd.DataFrame) -> dict[str, Any]:
         """Alias for generate_signal — satisfies BaseStrategy ABC."""
         return self.generate_signal(data)
 
