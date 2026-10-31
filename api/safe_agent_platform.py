@@ -108,7 +108,7 @@ _MODELS = [
         "secret_status": "server-managed",
     },
 ]
-_INTEGRATIONS = [
+_INTEGRATIONS: list[dict[str, Any]] = [
     {
         "id": "ai-gateway",
         "name": "AI Gateway",
