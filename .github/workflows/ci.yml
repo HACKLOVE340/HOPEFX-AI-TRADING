@@ -326,6 +326,7 @@ jobs:
             tests/unit/test_data_layer_redis_store_types.py \
             data_layer/tests/validate_connections.py \
             core/event_bus_legacy.py \
+            core/acceleration/__init__.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \

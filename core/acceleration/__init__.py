@@ -14,32 +14,44 @@ moved to core/risk/advanced_engine.py (L-6 fix).
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
-
+import importlib
 import logging
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, cast
+
 import numpy as np
 
 logger = logging.getLogger(__name__)
 
 # Strong references to fire-and-forget tasks; discarded on completion.
-_HELD_TASKS: set = set()
+_HELD_TASKS: set[asyncio.Task[Any]] = set()
 
 try:
-    import torch
-    from torch import nn
-
+    torch: Any = importlib.import_module("torch")
+    nn: Any = torch.nn
     HAS_TORCH = True
 except ImportError:
-    torch = None  # type: ignore[assignment]
+    torch = None
     HAS_TORCH = False
 
     class _FakeModule:
-        def __init__(self, *args, **kwargs):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
             raise ImportError("torch is required. Install with: pip install torch")
 
-    class nn:  # type: ignore[no-redef]
+    class _FakeNN:
         Module = _FakeModule
         ModuleList = list
+
+        def __getattr__(self, _name: str) -> type[_FakeModule]:
+            return _FakeModule
+
+    nn = _FakeNN()
+
+if TYPE_CHECKING:
+    class _TorchModuleBase:
+        """Static base declaration for the dynamically loaded optional torch module."""
+else:
+    _TorchModuleBase = nn.Module if HAS_TORCH else _FakeModule
 
 
 @dataclass
@@ -50,7 +62,7 @@ class GPUConfig:
     mixed_precision: bool = True
 
 
-class QuantizedTransformer(nn.Module):
+class QuantizedTransformer(nn.Module):  # type: ignore[misc]  # torch is an optional runtime dependency
     """Ultra-fast transformer for market prediction"""
 
     def __init__(
@@ -58,7 +70,7 @@ class QuantizedTransformer(nn.Module):
         input_dim: int = 512,
         hidden_dim: int = 256,
         num_layers: int = 4,
-    ):
+    ) -> None:
         super().__init__()
         self.input_proj = nn.Linear(input_dim, hidden_dim)
         self.layers = nn.ModuleList(
@@ -80,7 +92,7 @@ class QuantizedTransformer(nn.Module):
             nn.Linear(128, 3),  # [direction, volatility, confidence]
         )
 
-    def forward(self, x):
+    def forward(self, x: Any) -> tuple[Any, Any]:
         x = self.input_proj(x)
         for layer in self.layers:
             x = layer(x)
@@ -92,7 +104,7 @@ class QuantizedTransformer(nn.Module):
 class GPUInferenceEngine:
     """High-throughput GPU inference with dynamic batching"""
 
-    def __init__(self, config: GPUConfig | None = None):
+    def __init__(self, config: GPUConfig | None = None) -> None:
         self.config = config or GPUConfig()
         self.device = torch.device(
             self.config.device if torch.cuda.is_available() else "cpu",
@@ -110,8 +122,8 @@ class GPUInferenceEngine:
             dtype=torch.float16 if self.config.mixed_precision else torch.float32,
         )
 
-        self.batch_queue: asyncio.Queue = asyncio.Queue(maxsize=1000)
-        self.results: dict[str, asyncio.Future] = {}
+        self.batch_queue: asyncio.Queue[tuple[str, np.ndarray]] = asyncio.Queue(maxsize=1000)
+        self.results: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self.running = False
 
         logger.info(
@@ -121,9 +133,13 @@ class GPUInferenceEngine:
         logger.info("   Batch size: %s", self.config.batch_size)
         logger.info("   Mixed precision: %s", self.config.mixed_precision)
 
-    async def infer(self, features: np.ndarray, request_id: str) -> dict:
+    async def infer(
+        self,
+        features: np.ndarray,
+        request_id: str,
+    ) -> dict[str, Any]:
         """Async inference with automatic batching"""
-        future = asyncio.Future()
+        future: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self.results[request_id] = future
 
         await self.batch_queue.put((request_id, features))
@@ -136,11 +152,11 @@ class GPUInferenceEngine:
         except TimeoutError:
             return {"error": "timeout", "direction": 0.5, "confidence": 0}
 
-    async def batch_processor(self):
+    async def batch_processor(self) -> None:
         """Process batches with optimal throughput"""
         while self.running:
-            batch = []
-            ids = []
+            batch: list[np.ndarray] = []
+            ids: list[str] = []
 
             # Collect batch with timeout
             deadline = asyncio.get_running_loop().time() + 0.001  # 1ms max wait
@@ -161,7 +177,7 @@ class GPUInferenceEngine:
             if batch:
                 await self._process_batch(batch, ids)
 
-    async def _process_batch(self, batch: list[np.ndarray], ids: list[str]):
+    async def _process_batch(self, batch: list[np.ndarray], ids: list[str]) -> None:
         """Execute on GPU"""
         # Pad batch
         actual_size = len(batch)
@@ -194,23 +210,23 @@ class GPUInferenceEngine:
                 )
                 del self.results[req_id]
 
-    def start(self):
+    def start(self) -> None:
         self.running = True
         _t = asyncio.create_task(self.batch_processor())
         _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
         _t.add_done_callback(_HELD_TASKS.discard)
 
-    def stop(self):
+    def stop(self) -> None:
         self.running = False
 
 
 class GPUFeatureEngine:
     """GPU-accelerated feature engineering"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         import cupy as cp
 
-        self.cp = cp
+        self.cp: Any = cp
 
     def compute(self, prices: np.ndarray, volumes: np.ndarray) -> np.ndarray:
         """Calculate 40+ technical indicators on GPU
@@ -251,13 +267,13 @@ class GPUFeatureEngine:
 
         # Stack and return
         result = cp.stack(features, axis=-1)
-        return cp.asnumpy(result)
+        return cast(np.ndarray, cp.asnumpy(result))
 
-    def _rolling_mean(self, arr, window):
+    def _rolling_mean(self, arr: Any, window: int) -> Any:
         kernel = self.cp.ones(window) / window
         return self.cp.convolve(arr, kernel, mode="valid")
 
-    def _rolling_std(self, arr, window):
+    def _rolling_std(self, arr: Any, window: int) -> Any:
         mean = self._rolling_mean(arr, window)
         mean_sq = self._rolling_mean(arr**2, window)
         return self.cp.sqrt(mean_sq - mean**2)
