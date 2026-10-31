@@ -49,10 +49,7 @@ from redis_url import redis_url_with_password
 
 # FastAPI Request imported at module scope so route annotations resolve correctly
 # under Pydantic v2 (inner-function imports create unresolvable ForwardRefs).
-try:
-    from fastapi import Request as _FastAPIRequest
-except ImportError:
-    _FastAPIRequest = None  # type: ignore[assignment,misc]
+from fastapi import Request as _FastAPIRequest
 
 logger = logging.getLogger(__name__)
 

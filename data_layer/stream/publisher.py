@@ -66,13 +66,14 @@ def _require_redis_client(client: Any | None) -> Any:
         raise RuntimeError("Redis client is not connected")
     return client
 
+
 # ── Optional async Redis ───────────────────────────────────────────────────────
 try:
     import redis.asyncio as aioredis
 
     _REDIS_AVAILABLE = True
 except ImportError:
-    aioredis = None  # type: ignore[assignment]
+    aioredis = None
     _REDIS_AVAILABLE = False
     logger.warning("redis[asyncio] not installed — TickPublisher unavailable")
 

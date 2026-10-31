@@ -42,6 +42,7 @@ Tick normalization pipeline
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import time
@@ -57,9 +58,9 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 
 try:
-    import aiohttp
+    aiohttp: Any = importlib.import_module("aiohttp")
 except ImportError:
-    aiohttp = None  # type: ignore[assignment]
+    aiohttp = None
 
 
 # ── Enumerations ──────────────────────────────────────────────────────────────
