@@ -191,10 +191,10 @@ class SharpeCircuitBreaker:
 
         if self._redis is None:
             try:
-                import redis as _redis_lib
+                from redis.client import Redis
 
                 _url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-                self._redis = _redis_lib.from_url(
+                self._redis = Redis.from_url(
                     redis_url_with_password(_url), decode_responses=True, socket_connect_timeout=2
                 )
             except Exception as _e:
