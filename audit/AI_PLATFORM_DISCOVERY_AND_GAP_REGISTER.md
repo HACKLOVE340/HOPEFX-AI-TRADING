@@ -5,7 +5,7 @@
 **Created:** 2026-10-26
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
-**Verified code commit:** `88da440` (latest strict security type targets and stale-ignore cleanup; pushed to the active branch)
+**Verified code commit:** `7a9dd9b` (strict capability-registry and graph-validation typing; pushed to the active branch)
 **Audit inputs:** uploaded files are absent in this sandbox; `docs/ai/research/REFERENCE_REGISTER_91.md` is used only as the tracked title/status index, not as a replacement for the missing research records
 
 ## 1. Purpose
@@ -25,12 +25,12 @@ A capability must not be called complete because a file, route, button, visual a
 | Area | Current finding |
 |---|---|
 | Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; validated continuation changes pushed to origin on 2026-10-31 |
-| Commit | `88da440` retains strict security scanner and test-index coverage, vault/Redis fixes, scoped-mypy, risk, acceleration, and tracing; clears a stale branding ignore; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
+| Commit | `7a9dd9b` adds strict capability-registry and graph-validation coverage; retains security scanner, test-index, vault/Redis, scoped-mypy, risk, acceleration, and tracing fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
 | Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, a scoped mypy-configuration correction, targeted CI-strict typing fixes, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
-| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,665 diagnostics / 627 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
+| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,660 diagnostics / 625 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
 
 The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
@@ -350,3 +350,10 @@ The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branc
 - Typed the Git-history secret scanner's path/hit collections and renamed a bytes line buffer to avoid accidental str/bytes variable reuse. Added the history scanner to the strict CI security mypy set. The script itself was deliberately **not executed**: an unfiltered history scan may print real credential context, and no such output should be emitted in this remediation run.
 - Removed one obsolete `type: ignore` from `BrandTheme.from_dict()` after current mypy confirmed the dataclass field access is typed. The focused theme tests passed **5/5**.
 - Six-file strict security mypy, Ruff, workflow YAML parsing, and diff checks passed. Latest full scan: **3,665 diagnostics / 627 files / 824 test-path diagnostics**, exit 1. Repository-wide typing remains unresolved; #324 remains open; hosted CI was not triggered.
+
+## 22. Capability registry and no-code graph typing — 2026-10-31
+
+- Declared the shared no-code node taxonomy as `dict[str, list[dict[str, Any]]]`, matching its actual nested contract and allowing `_index_types()` to key on node ids rather than treating each node as a string sequence.
+- Typed capability construction with its exact layer/state literals, removed a now-unnecessary argument ignore, and removed an inaccurate `Final` declaration from the registry binding that is deliberately replaced with consumer evidence during module construction. The registry remains a tuple.
+- Added strict CI coverage for `ai/hub/capabilities.py` and `nocode/graph_validation.py`. The exact strict command passed; graph-validation, capability-consumer, and orchestration suites passed **205/205**; Ruff, YAML parsing, and diff checks passed.
+- Latest repository scan: **3,660 diagnostics / 625 files / 824 test-path diagnostics**, exit 1. Global acceptance is still blocked; #324 remains open; no hosted CI was triggered.

@@ -249,3 +249,7 @@ The scanner's five synchronous Redis operations now use the explicit `get_sync_r
 ### #324 follow-up — history secret scanner and branding ignore
 
 Typed the history secret scanner's path/hit collections and separated its bytes line from the earlier text loop variable; added it to the strict CI security mypy command. The history scan was deliberately not run because an unfiltered scan can print real secret context. Removed one stale `type: ignore` from `BrandTheme.from_dict()`; its focused tests passed **5/5**. Six-file strict security mypy, Ruff, CI YAML parsing, and diff checks passed. The fresh global scan remains nonzero at **3,665 diagnostics / 627 files / 824 test-path diagnostics**; issue #324 remains open and hosted CI was not triggered.
+
+### #324 follow-up — capability registry and no-code graph
+
+Typed the no-code node taxonomy to its actual `dict[str, list[dict[str, Any]]]` structure, and typed capability `_c()` layer/state inputs with the existing Literal/State aliases. Removed the now-unused argument ignore and a `Final` claim on a registry binding that is intentionally replaced during module construction (the resulting object remains a tuple). Added both files to a separate strict CI target; its exact command passed. Graph-validation, capability-consumer, and orchestration suites passed **205/205**, with Ruff, workflow YAML parsing, and diff checks passing. The latest full scan remains nonzero at **3,660 diagnostics / 625 files / 824 test-path diagnostics**; issue #324 remains open and hosted CI was not triggered.
