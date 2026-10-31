@@ -99,7 +99,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any
+from typing import Any, SupportsInt, cast
 
 logger = logging.getLogger(__name__)
 
@@ -207,7 +207,7 @@ def _positive_whole_number(raw: object) -> int | None:
     if isinstance(raw, bool):
         return None
     try:
-        parsed = int(raw)
+        parsed = int(cast(SupportsInt, raw))
         if not isinstance(raw, str) and raw != parsed:
             return None
     except (TypeError, ValueError, OverflowError):
