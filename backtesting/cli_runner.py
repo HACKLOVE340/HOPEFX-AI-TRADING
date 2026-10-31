@@ -248,6 +248,7 @@ def run_backtest(
 
     engine = BacktestEngine(initial_capital=initial_capital, data_frequency=data_frequency)
     engine.set_data_handler(DataFrameDataHandler(df, symbol))
+    strat: MLInferenceStrategy | MACrossoverStrategy
     if strategy == "ml":
         strat = MLInferenceStrategy(df, symbol)
     else:
