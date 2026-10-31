@@ -75,14 +75,18 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import builtins
 import logging
 import os
+from collections.abc import Callable, Coroutine
 from datetime import datetime, timezone
 
 UTC = timezone.utc
 from typing import Any, ClassVar
 
 logger = logging.getLogger(__name__)
+
+RotationCallback = Callable[[set[str]], Coroutine[Any, Any, None] | None]
 
 _BACKEND = os.getenv("SECRETS_BACKEND", "env").lower()
 _REFRESH_INTERVAL = float(os.getenv("SECRETS_REFRESH_INTERVAL_SECONDS", "300"))
@@ -106,7 +110,7 @@ _ENV_FALLBACK: dict[str, str] = {
 }
 
 
-_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+_HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class SecretsManager:
@@ -240,9 +244,9 @@ class SecretsManager:
 
     # ── Rotation callbacks ────────────────────────────────────────────────────
 
-    _rotation_callbacks: ClassVar[list] = []
+    _rotation_callbacks: ClassVar[list[RotationCallback]] = []
 
-    def on_rotation(self, callback) -> None:
+    def on_rotation(self, callback: RotationCallback) -> RotationCallback:
         """
         Register a callback invoked when secrets change.
 
@@ -260,7 +264,7 @@ class SecretsManager:
         self._rotation_callbacks.append(callback)
         return callback  # allow use as decorator
 
-    async def _notify_rotation(self, changed_keys: set) -> None:
+    async def _notify_rotation(self, changed_keys: builtins.set[str]) -> None:
         for cb in self._rotation_callbacks:
             try:
                 result = cb(changed_keys)
@@ -344,10 +348,11 @@ class SecretsManager:
         try:
             loop = asyncio.get_running_loop()
 
-            def _get_secret():
+            def _get_secret() -> str:
                 client = boto3.client("secretsmanager", region_name=region)
                 response = client.get_secret_value(SecretId=secret_name)
-                return response.get("SecretString", "{}")
+                secret_string = response.get("SecretString", "{}")
+                return secret_string if isinstance(secret_string, str) else "{}"
 
             raw = await loop.run_in_executor(None, _get_secret)
             secrets_data = _json.loads(raw)

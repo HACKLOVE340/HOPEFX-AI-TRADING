@@ -268,6 +268,7 @@ jobs:
             core/live_trading_gate.py \
             core/roadmap_event_wiring.py \
             core/self_healer.py \
+            core/secrets_manager.py \
             core/main_loop.py \
             core/component_registry.py \
             core/regime_router.py \
