@@ -55,13 +55,7 @@ UTC = timezone.utc
 import numpy as np
 from scipy import stats as _stats
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 logger = logging.getLogger(__name__)

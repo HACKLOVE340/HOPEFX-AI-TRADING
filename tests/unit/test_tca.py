@@ -12,16 +12,8 @@ Unit tests for TCA module:
 
 from __future__ import annotations
 
-import enum
 from datetime import datetime, timezone
 
-try:
-    from enum import StrEnum  # pylint: disable=unused-import
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
 
 
 UTC = timezone.utc
@@ -29,14 +21,6 @@ from decimal import Decimal
 from unittest.mock import MagicMock
 
 import pytest
-
-# ── Python 3.10 StrEnum shim ─────────────────────────────────────────────────
-if not hasattr(enum, "StrEnum"):
-
-    class _StrEnum(str, enum.Enum):  # type: ignore[no-redef]
-        """Backport of enum.StrEnum for Python < 3.11."""
-
-    enum.StrEnum = _StrEnum  # type: ignore[attr-defined]
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TCARecorder tests

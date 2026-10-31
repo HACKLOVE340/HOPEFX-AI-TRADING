@@ -106,6 +106,42 @@ class _StubFeed:
         self.closed = True
 
 
+class TestNewsFeedBaseRetry:
+    @pytest.mark.asyncio
+    async def test_rate_limit_exhaustion_raises_instead_of_returning_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from unittest.mock import AsyncMock, Mock
+
+        from data_layer.feeds.news.base import NewsFeedBase
+        from data_layer.types import NewsArticle, NewsSource
+
+        class _Feed(NewsFeedBase):
+            name = NewsSource.FINNHUB
+
+            async def fetch_articles(self, limit: int = 50) -> list[NewsArticle]:
+                return []
+
+        class _RateLimitedResponse:
+            status = 429
+
+            async def __aenter__(self) -> _RateLimitedResponse:
+                return self
+
+            async def __aexit__(self, *_args: object) -> None:
+                return None
+
+        feed = _Feed()
+        session = Mock()
+        session.get.return_value = _RateLimitedResponse()
+        monkeypatch.setattr(feed, "_get_session", AsyncMock(return_value=session))
+        monkeypatch.setattr(feed, "_rate_limit", AsyncMock())
+        monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+
+        with pytest.raises(RuntimeError, match="remained rate-limited"):
+            await feed._get("https://example.test/news")
+
+        assert session.get.call_count == 4
+
+
 class TestTheManagerExists:
     def test_it_is_importable(self):
         from data_layer.feeds.news.manager import NewsFeedManager
