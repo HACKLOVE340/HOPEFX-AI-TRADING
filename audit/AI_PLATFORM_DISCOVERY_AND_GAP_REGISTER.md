@@ -5,7 +5,7 @@
 **Created:** 2026-10-26
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
-**Verified code commit:** `cc26a0e` (scoped-mypy remediation and expanded strict CI slice; pushed to the active branch)
+**Verified code commit:** `3fc6ecd` (follow-up risk/security and utility typing fixes; pushed to the active branch)
 **Audit inputs:** uploaded files are absent in this sandbox; `docs/ai/research/REFERENCE_REGISTER_91.md` is used only as the tracked title/status index, not as a replacement for the missing research records
 
 ## 1. Purpose
@@ -25,12 +25,12 @@ A capability must not be called complete because a file, route, button, visual a
 | Area | Current finding |
 |---|---|
 | Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; validated continuation changes pushed to origin on 2026-10-31 |
-| Commit | `cc26a0e` contains the scoped-mypy and strict-slice fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
+| Commit | `3fc6ecd` contains the follow-up risk/security and utility typing fixes; the branch also retains the scoped-mypy and strict-slice fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
 | Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, a scoped mypy-configuration correction, targeted CI-strict typing fixes, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
-| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,750 diagnostics / 658 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
+| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,714 diagnostics / 643 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
 
 The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
@@ -295,3 +295,11 @@ The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branc
 - Focused Python verification passed **334/334** across the risk-engine, signal-engine, router-registry, disaster-recovery, and signal-engine status/function/market-data suites. The scoped-config regression test passed **2/2**. Ruff and `git diff --check` passed.
 - Fresh supported global scan: Python **3.11.2**, mypy **1.20.2**, CI dependency set plus declared stubs; `mypy . --show-error-codes --no-error-summary --no-incremental` exits **1** with **3,750 diagnostics / 658 files / 824 test-path diagnostics**. This is **51,546 fewer diagnostics (~93.2% lower)** than the pre-scope 55,296-error scan, primarily because strictness is now properly scoped; remaining source/test debt is real and is not suppressed. Issue #324 remains open, and no global mypy acceptance is claimed.
 - No hosted workflow, PR, runtime/provider call, broker canary, or live trade was initiated. The full global gate remains blocked; the focused strict CI gates and tests are the extent of this validation.
+
+## 14. Risk and utility follow-up — 2026-10-31
+
+- Cleared the remaining direct diagnostics in the `risk/` package in the supported full scan (risk-related files now contribute **zero** global-scan errors). Replaced the circuit breaker's unavailable `redis.Redis` export with a narrow injected-client protocol, removed a stale Sentry ignore, and made missing symbols refuse before correlation checks. FIA self-trade validation now blocks malformed incoming/resting prices and sides; master validation refuses missing symbols rather than indexing intraday positions with `None`.
+- Corrected risk propagation to update `RiskConfig.max_position_size_pct`, the canonical field consumed by sizing, instead of mutating the construction-only percent alias and inventing an unused `max_portfolio_risk` attribute. Removed an invalid `deque.pop(0)` after confirming the history deque already enforces `maxlen=200`. A halted factor-scaling path now returns a valid zero-quantity, zero-risk result with the approval token cleared and reason set to `halted`.
+- Corrected utility/security issues exposed by typing: `SecurityAuditor.get_events()` now filters a list copy so unfiltered calls are sliceable; disabled audit logging's `None` result is represented in its return type; audit log parent directories are created directly; optional regex groups are handled safely. Config fallback, component status mapping, durable telemetry timestamp, optional module imports, and structured-log context annotations were tightened. Removed stale, narrowly scoped type-ignore comments rather than masking errors.
+- Verification: a combined supported mypy check on the changed source modules passed; the focused regression batches passed (risk/FIA/utilities: **194**, circuit breakers: **148**, orchestrator/manager: **98**, position sizing: **182**, security/component status: **34**, telemetry/log context: **25**, durable telemetry: **1**; some batches overlap). Ruff and `git diff --check` passed.
+- Fresh full scan after this batch: mypy **1.20.2**, Python 3.11.2; exit **1**, **3,714 diagnostics / 643 files / 824 test-path diagnostics**. This is 36 fewer than the prior 3,750 scan; it remains far from global acceptance. No broad ignores/exclusions were added. The CI strict slices remain as last verified green; no hosted workflow was run.
