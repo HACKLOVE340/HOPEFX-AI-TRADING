@@ -339,6 +339,7 @@ async def main() -> None:
         logger.error("New model does NOT beat the base rate: %s — do not promote it.", verdict)
 
     # Save comparison report
+    tick_features = [c for c in X.columns if c.startswith("dl_")]
     report = {
         "new_accuracy": new_acc,
         "oos_majority_baseline_accuracy": oos.get("oos_majority_baseline_accuracy"),
@@ -346,7 +347,7 @@ async def main() -> None:
         "beats_base_rate": beats_base_rate,
         "verdict": verdict,
         "tick_days": tick_days,
-        "tick_features": [c for c in X.columns if c.startswith("dl_")],
+        "tick_features": tick_features,
         "total_features": len(X.columns),
         "training_bars": len(X),
         "timestamp": datetime.now(UTC).isoformat(),
@@ -358,7 +359,7 @@ async def main() -> None:
     logger.info("TICK RETRAIN COMPLETE")
     logger.info("  New accuracy      : %s", new_acc)
     logger.info("  Beats base rate   : %s", "YES" if beats_base_rate else "NO")
-    logger.info("  Tick features     : %s", len(report["tick_features"]))
+    logger.info("  Tick features     : %s", len(tick_features))
     logger.info("  Total features    : %s", report["total_features"])
     logger.info("  Report saved      : %s", report_path)
     logger.info("=" * 60)
