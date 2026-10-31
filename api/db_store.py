@@ -72,7 +72,7 @@ def _session_ctx() -> Generator:
     """
     session = None
     try:
-        from database.connection import SessionLocal  # type: ignore[import]
+        from database.connection import SessionLocal
 
         session = SessionLocal()
         yield session
