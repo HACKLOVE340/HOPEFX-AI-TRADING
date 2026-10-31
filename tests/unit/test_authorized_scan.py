@@ -244,6 +244,15 @@ def test_approval_is_single_use(store):
     assert usable is False and "single-use" in reason
 
 
+def test_consuming_a_missing_approval_refuses_without_persisting(store):
+    before = store.approvals()
+
+    with pytest.raises(approvals.ApprovalError, match="Approval not found"):
+        approvals.consume(store, "missing-approval", "bob", "run-1")
+
+    assert store.approvals() == before
+
+
 def test_single_use_refusal_comes_from_consumption(store):
     """Injection: reset the state and the approval becomes usable again."""
     approval = _approved(store)
