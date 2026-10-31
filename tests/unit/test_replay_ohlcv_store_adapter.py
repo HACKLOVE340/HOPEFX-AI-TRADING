@@ -30,7 +30,8 @@ def test_replay_loads_and_filters_real_ohlcv_store_bars(monkeypatch) -> None:
             return source
 
     store_module = ModuleType("brokers.ohlcv_store")
-    store_module.OHLCVStore = FakeStore
+    store_class_attribute = "OHLCVStore"
+    setattr(store_module, store_class_attribute, FakeStore)
     monkeypatch.setitem(sys.modules, "brokers.ohlcv_store", store_module)
     monkeypatch.setitem(sys.modules, "redis", None)
 
