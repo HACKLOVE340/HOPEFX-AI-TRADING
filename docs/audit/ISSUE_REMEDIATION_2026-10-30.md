@@ -233,3 +233,7 @@ Added an `ApprovalRecord` type throughout the two-person, expiring, single-use s
 ### #324 follow-up — authorized-scan runner and anomaly slice
 
 `runner.run_scan()` now explicitly refuses a missing approval before dereferencing it or writing a run record; the regression checks the run store remains unchanged. The scan anomaly module now has concrete row/section mapping types, typed per-symbol provider closures, and a strictly typed unmeasured result when no symbols are requested. The CI strict mypy step now covers `approvals.py`, `runner.py`, and `anomalies.py` together, and the exact command passed. Authorized-scan and anomaly tests passed **56/56**; Ruff, CI YAML parsing, and diff checks passed. The fresh global scan still exits 1 at **3,697 diagnostics / 637 files / 824 test-path diagnostics**. Issue #324 remains open; hosted CI was not triggered.
+
+### #324 follow-up — async analyzer visitor
+
+`security/code_analyzer.py` now declares a correctly typed `visit_AsyncFunctionDef(ast.AsyncFunctionDef)` rather than aliasing the synchronous visitor (whose narrower callable signature conflicted with `ast.NodeVisitor`). The existing check and recursive traversal behavior is preserved. The analyzer passes strict mypy and is added to the strict security typing gate; analyzer-focused tests passed **68/68**, with Ruff and workflow YAML parsing passing. The latest full scan is still nonzero at **3,696 diagnostics / 636 files / 824 test-path diagnostics**. Issue #324 remains open; hosted CI was not triggered.

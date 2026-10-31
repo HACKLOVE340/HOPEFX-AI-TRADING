@@ -5,7 +5,7 @@
 **Created:** 2026-10-26
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
-**Verified code commit:** `7950acd` (strict authorized-scan approval, runner, and anomaly typing; pushed to the active branch)
+**Verified code commit:** `906cf13` (strict security scan and code-analyzer typing; pushed to the active branch)
 **Audit inputs:** uploaded files are absent in this sandbox; `docs/ai/research/REFERENCE_REGISTER_91.md` is used only as the tracked title/status index, not as a replacement for the missing research records
 
 ## 1. Purpose
@@ -25,12 +25,12 @@ A capability must not be called complete because a file, route, button, visual a
 | Area | Current finding |
 |---|---|
 | Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; validated continuation changes pushed to origin on 2026-10-31 |
-| Commit | `7950acd` adds strict mypy coverage for authorized-scan approvals, runner, and anomaly detection; retains scoped-mypy, risk/security, acceleration, and tracing fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
+| Commit | `906cf13` adds strict mypy coverage for authorized-scan controls and `security/code_analyzer.py`; retains scoped-mypy, risk/security, acceleration, and tracing fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
 | Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, a scoped mypy-configuration correction, targeted CI-strict typing fixes, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
-| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,697 diagnostics / 637 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
+| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,696 diagnostics / 636 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
 
 The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
@@ -324,3 +324,9 @@ The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branc
 - Expanded the CI strict mypy gate to cover approval handling, scan runner, and anomaly detection together. The exact strict command passes with zero diagnostics.
 - Related suites: authorized scan plus anomaly detector **56/56**; Ruff, workflow YAML parsing, and diff checks pass.
 - Latest full scan: **3,697 diagnostics / 637 files / 824 test-path diagnostics**, exit 1. This removes the runner and anomaly-module diagnostics but does not achieve repository-wide typing acceptance. Issue #324 remains open; hosted CI was not triggered.
+
+## 18. Async static-analyzer visitor and strict security gate — 2026-10-31
+
+- Replaced the `visit_AsyncFunctionDef = visit_FunctionDef` alias with a separately typed `ast.AsyncFunctionDef` visitor method, preserving the same empty-body/default-argument checks and recursive traversal while matching `ast.NodeVisitor`'s method contract.
+- Added `security/code_analyzer.py` to the strict CI mypy command alongside authorized-scan controls. The exact four-module strict command passes. Analyzer-focused suites passed **68/68**; Ruff and workflow YAML parsing passed.
+- Latest full scan: **3,696 diagnostics / 636 files / 824 test-path diagnostics**, exit 1. One direct production diagnostic was removed. Global typing remains incomplete; issue #324 remains open and hosted CI was not triggered.
