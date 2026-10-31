@@ -72,6 +72,7 @@ import asyncio
 import bisect
 import contextlib
 import hashlib
+import importlib
 import json
 import logging
 import os
@@ -106,9 +107,8 @@ except ImportError:
         "twelvedata package not installed — Twelve Data stream will be skipped. Install with: pip install twelvedata"
     )
 
-_aioredis: Any
 try:
-    import redis.asyncio as _aioredis
+    _aioredis: Any = importlib.import_module("redis.asyncio")
 
     _REDIS_AVAILABLE = True
 except ImportError:
