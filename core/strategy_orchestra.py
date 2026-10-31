@@ -8,6 +8,7 @@ HOPEFX Strategy Orchestra
 Coordinates multiple strategies to prevent conflicts and maximize returns
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -18,15 +19,16 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 from typing import Any
 
-from core.event_bus import DomainEvent, EventBus
+from core.event_bus import CH_SYSTEM, DomainEvent, EventBus
 from core.ai_contracts import HumanApproval, ResearchCandidate
-from strategies.base import BaseStrategy, Signal
+from strategies.base import BaseStrategy, Signal, SignalType
 from strategies.strategy_execution_boundary import (
     ExecutionScope,
     StrategyExecutionBoundary,
 )
 
 logger = logging.getLogger(__name__)
+_HELD_EVENT_TASKS: set[asyncio.Task[None]] = set()
 
 
 @dataclass
@@ -44,7 +46,7 @@ class StrategyPerformance:
 class StrategyOrchestra:
     """Conducts multiple strategies like an orchestra"""
 
-    def __init__(self, event_bus: EventBus):
+    def __init__(self, event_bus: EventBus) -> None:
         self.event_bus = event_bus
         self.strategies: dict[str, BaseStrategy] = {}
         self.performance: dict[str, StrategyPerformance] = {}
@@ -53,14 +55,42 @@ class StrategyOrchestra:
         self.current_regime: str = "unknown"
         self.signal_buffer: dict[str, list[Signal]] = defaultdict(list)
         self._rebalancer: Any | None = None
-        self._returns_buffer: dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
+        self._returns_buffer: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=1000))
         self._execution_boundary = StrategyExecutionBoundary()
         self._ai_candidates: dict[str, ResearchCandidate] = {}
         self.last_composite_evidence_hash: str = ""
         self.last_composite_abstention_reason: str = ""
 
-        self.event_bus.subscribe("POSITION_CLOSED", self._on_position_closed)
-        self.event_bus.subscribe("REGIME_CHANGE", self._on_regime_change)
+        self.event_bus.subscribe_local(CH_SYSTEM, self._dispatch_local_event)
+
+    def _dispatch_local_event(self, message: dict[str, Any]) -> None:
+        event_type = message.get("type")
+        source = message.get("source", "")
+        if not isinstance(event_type, str) or not isinstance(source, str):
+            return
+        data = {key: value for key, value in message.items() if key not in {"type", "source"}}
+        event = DomainEvent.create(event_type, source, data)
+        if event_type == "POSITION_CLOSED":
+            self._on_position_closed(event)
+        elif event_type == "REGIME_CHANGE":
+            self._on_regime_change(event)
+
+    def _publish_event(
+        self,
+        event_type: str,
+        source: str,
+        data: dict[str, Any],
+    ) -> None:
+        message = {"type": event_type, "source": source, **data}
+        try:
+            task = asyncio.get_running_loop().create_task(
+                self.event_bus.publish(CH_SYSTEM, message),
+            )
+        except RuntimeError:
+            logger.debug("Skipping event publication without a running event loop")
+            return
+        _HELD_EVENT_TASKS.add(task)
+        task.add_done_callback(_HELD_EVENT_TASKS.discard)
 
     def attach_rebalancer(
         self,
@@ -96,7 +126,7 @@ class StrategyOrchestra:
             logger.warning("DynamicRebalancer attach failed: %s", exc)
             return None
 
-    def run_rebalance(self, force: bool = False) -> dict | None:
+    def run_rebalance(self, force: bool = False) -> dict[str, Any] | None:
         """
         Trigger a rebalance check and apply resulting weights to allocations.
 
@@ -118,16 +148,14 @@ class StrategyOrchestra:
             if sid in self.allocations:
                 self.allocations[sid] = weight
 
-        self.event_bus.publish(
-            DomainEvent.create(
-                "REBALANCE_COMPLETE",
-                "orchestra",
-                {
-                    "method": result.method,
-                    "weights": result.weights,
-                    "sharpe": result.expected_sharpe,
-                },
-            )
+        self._publish_event(
+            "REBALANCE_COMPLETE",
+            "orchestra",
+            {
+                "method": result.method,
+                "weights": result.weights,
+                "sharpe": result.expected_sharpe,
+            },
         )
         logger.info(
             "Rebalanced: method=%s sharpe=%.2f strategies=%s",
@@ -135,15 +163,18 @@ class StrategyOrchestra:
             result.expected_sharpe,
             list(result.weights.keys()),
         )
-        return result.to_dict()
+        payload: Any = result.to_dict()
+        if not isinstance(payload, dict):
+            raise TypeError("Rebalance result must serialize to a dictionary")
+        return {str(key): value for key, value in payload.items()}
 
-    def get_rebalancer_status(self) -> dict:
+    def get_rebalancer_status(self) -> dict[str, Any]:
         """Return rebalancer status dict."""
         if self._rebalancer is None:
             return {"attached": False}
         return {"attached": True, **self._rebalancer.status()}
 
-    def register_strategy(self, strategy: BaseStrategy, max_allocation: float = 0.20):
+    def register_strategy(self, strategy: BaseStrategy, max_allocation: float = 0.20) -> None:
         sid = strategy.config.name
         self.strategies[sid] = strategy
         self.allocations[sid] = max_allocation
@@ -217,21 +248,21 @@ class StrategyOrchestra:
         self.activate_strategy(strategy_id)
         return strategy_id in self.active_strategies
 
-    def activate_strategy(self, strategy_id: str):
+    def activate_strategy(self, strategy_id: str) -> None:
         if strategy_id in self.strategies:
             self.strategies[strategy_id].start()
             if strategy_id not in self.active_strategies:
                 self.active_strategies.append(strategy_id)
             logger.info("Strategy activated: %s", strategy_id)
 
-    def deactivate_strategy(self, strategy_id: str, reason: str = ""):
+    def deactivate_strategy(self, strategy_id: str, reason: str = "") -> None:
         if strategy_id in self.strategies:
             self.strategies[strategy_id].stop()
             if strategy_id in self.active_strategies:
                 self.active_strategies.remove(strategy_id)
             logger.info("Strategy deactivated: %s %s", strategy_id, f"({reason})" if reason else "")
 
-    def distribute_price(self, price: float):
+    def distribute_price(self, price: float) -> None:
         """Distribute price to all active strategies"""
         for sid in self.active_strategies:
             try:
@@ -241,15 +272,13 @@ class StrategyOrchestra:
                     self.signal_buffer[sid].append(signal)
                     if len(self.signal_buffer[sid]) > 100:
                         self.signal_buffer[sid].pop(0)
-                    self.event_bus.publish(
-                        DomainEvent.create(
-                            "SIGNAL_GENERATED",
-                            sid,
-                            {
-                                "signal_type": signal.signal_type.value,
-                                "confidence": signal.confidence,
-                            },
-                        ),
+                    self._publish_event(
+                        "SIGNAL_GENERATED",
+                        sid,
+                        {
+                            "signal_type": signal.signal_type.value,
+                            "confidence": signal.confidence,
+                        },
                     )
             except Exception as e:
                 logger.warning("Strategy error in %s: %s", sid, e)
@@ -257,24 +286,22 @@ class StrategyOrchestra:
         # Calculate and emit composite signal
         composite = self._calculate_composite_signal()
         if composite:
-            self.event_bus.publish(
-                DomainEvent.create(
-                    "COMPOSITE_SIGNAL",
-                    "orchestra",
-                    {
-                        "action": composite.signal_type.value,
-                        "strength": composite.confidence,
-                    },
-                    priority=2,
-                ),
+            self._publish_event(
+                "COMPOSITE_SIGNAL",
+                "orchestra",
+                {
+                    "action": composite.signal_type.value,
+                    "strength": composite.confidence,
+                    "priority": 2,
+                },
             )
 
     def _calculate_composite_signal(self) -> Signal | None:
         if not self.active_strategies:
             return None
 
-        votes = defaultdict(float)
-        total_weight = 0
+        votes: defaultdict[SignalType, float] = defaultdict(float)
+        total_weight = 0.0
 
         for sid in self.active_strategies:
             perf = self.performance[sid]
@@ -317,9 +344,11 @@ class StrategyOrchestra:
         self.last_composite_evidence_hash = ""
         return None
 
-    def _on_position_closed(self, event: DomainEvent):
+    def _on_position_closed(self, event: DomainEvent) -> None:
         data = event.decode()
         sid = data.get("strategy_id")
+        if not isinstance(sid, str):
+            return
         pnl = float(data.get("pnl", 0))
         entry_price = float(data.get("entry_price", 1.0))
         if sid in self.performance:
@@ -336,9 +365,11 @@ class StrategyOrchestra:
                 self._rebalancer.update_strategy_returns(sid, returns_series)
                 self._rebalancer.update_drawdown(sid, perf.current_drawdown)
 
-    def _on_regime_change(self, event: DomainEvent):
+    def _on_regime_change(self, event: DomainEvent) -> None:
         data = event.decode()
         new_regime = data.get("regime")
+        if not isinstance(new_regime, str):
+            return
         self.current_regime = new_regime
         logger.info("Regime change → %s", new_regime)
 
@@ -349,7 +380,7 @@ class StrategyOrchestra:
             elif suit < 0.3 and sid in self.active_strategies:
                 self.deactivate_strategy(sid, f"unsuitable for {new_regime}")
 
-    def get_heatmap_data(self) -> dict:
+    def get_heatmap_data(self) -> dict[str, Any]:
         return {
             "strategies": {
                 sid: {
@@ -389,7 +420,7 @@ def _get_shared_orchestra() -> "StrategyOrchestra | None":
         return _shared_orchestra
     # Fallback: try to get it from app_state
     try:
-        from core.app_state import app_state  # type: ignore[import]
+        from core.app_state import app_state
 
         return getattr(app_state, "orchestra", None)
     except Exception as _exc:

@@ -328,6 +328,7 @@ jobs:
             core/event_bus_legacy.py \
             core/acceleration/__init__.py \
             core/middleware.py \
+            core/strategy_orchestra.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \
