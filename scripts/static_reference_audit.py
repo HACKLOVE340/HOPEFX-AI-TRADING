@@ -11,6 +11,15 @@ from __future__ import annotations
 import argparse
 import re
 from pathlib import Path
+from typing import TypedDict
+
+class CatalogueItem(TypedDict):
+    id: str
+    number: int
+    title: str
+    local_record: str | None
+    source_url_count: int
+
 
 STOP_WORDS = {
     "the", "and", "for", "with", "reference", "research", "evaluation", "notes",
@@ -18,10 +27,10 @@ STOP_WORDS = {
 }
 
 
-def parse_catalogue(path: Path) -> list[dict[str, object]]:
+def parse_catalogue(path: Path) -> list[CatalogueItem]:
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
-    rows: list[dict[str, object]] = []
+    rows: list[CatalogueItem] = []
     starts = [i for i, line in enumerate(lines) if re.match(r"^R-\d+\s+—\s+", line)]
     for index, start in enumerate(starts):
         header = lines[start]
@@ -68,7 +77,7 @@ def source_mentions(repo: Path, terms: list[str]) -> list[str]:
     return sorted(hits)
 
 
-def report(item: dict[str, object], repo: Path, hits: list[str]) -> str:
+def report(item: CatalogueItem, repo: Path, hits: list[str]) -> str:
     record = item["local_record"]
     record_path = repo / str(record) if record else None
     record_state = "present" if record_path and record_path.exists() else "missing"
