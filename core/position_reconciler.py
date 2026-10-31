@@ -22,7 +22,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import datetime, timezone
+from typing import Any, Protocol
 
 from core.side import LONG_SPELLINGS, SHORT_SPELLINGS
 
@@ -30,7 +33,20 @@ UTC = timezone.utc
 
 logger = logging.getLogger(__name__)
 
-_reconciler_task: asyncio.Task | None = None
+
+class _PositionRecord(Protocol):
+    """Database position fields consumed by the reconciliation helpers."""
+
+    id: Any
+    symbol: str
+    quantity: Any
+    entry_price: Any
+    side: Any
+    current_price: Any
+    unrealized_pnl: Any
+
+
+_reconciler_task: asyncio.Task[Any] | None = None
 
 # Spellings of a position side that `database.models.Position.side` actually
 # holds. It is a free-text String(10); `database/repositories/position_repository.py`
@@ -56,7 +72,7 @@ _MAX_SYMBOL_EXPOSURE_USD = float(os.getenv("RISK_MAX_SYMBOL_EXPOSURE_USD", "1000
 _APPROVED_VAR_USD = float(os.getenv("RISK_APPROVED_VAR_USD", "0"))
 
 
-_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+_HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class PositionReconciler:
@@ -71,15 +87,15 @@ class PositionReconciler:
 
     def __init__(
         self,
-        session_factory,
-        broker=None,
-        risk_manager=None,
-        ws_manager=None,
-        alert_engine=None,
+        session_factory: Callable[[], AbstractContextManager[Any]],
+        broker: Any | None = None,
+        risk_manager: Any | None = None,
+        ws_manager: Any | None = None,
+        alert_engine: Any | None = None,
         interval_seconds: int = 10,
         drift_qty_threshold: float = _DRIFT_QTY_THRESHOLD,
         drift_value_threshold: float = _DRIFT_VALUE_THRESHOLD,
-    ):
+    ) -> None:
         self._sf = session_factory
         self._broker = broker
         self._risk_manager = risk_manager
@@ -124,7 +140,7 @@ class PositionReconciler:
         # The broker snapshot is the authority for exposure.  A successful
         # snapshot, including an honest empty list, is the only event allowed
         # to clear the RiskManager's restart-persistent unknown-state latch.
-        broker_positions: dict = {}
+        broker_positions: dict[str, Any] = {}
         broker_snapshot_available = False
         if self._broker and hasattr(self._broker, "get_positions"):
             try:
@@ -208,11 +224,12 @@ class PositionReconciler:
                     # Symbol present — check quantity and value drift
                     self._consecutive_mismatches.pop(pos.symbol, None)
                     broker_pos = broker_positions[pos.symbol]
-                    broker_qty = float(
+                    raw_broker_qty = (
                         broker_pos.get("quantity", broker_pos.get("qty", 0))
                         if isinstance(broker_pos, dict)
-                        else getattr(broker_pos, "quantity", 0),
+                        else getattr(broker_pos, "quantity", 0)
                     )
+                    broker_qty = float(raw_broker_qty) if raw_broker_qty is not None else 0.0
                     db_qty = float(pos.quantity or 0)
                     qty_diff = abs(db_qty - broker_qty)
 
@@ -273,7 +290,9 @@ class PositionReconciler:
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)
 
-    def _update_pnl_and_exposure(self, pos, price: float, symbol_exposure: dict) -> int:
+    def _update_pnl_and_exposure(
+        self, pos: _PositionRecord, price: float, symbol_exposure: dict[str, float]
+    ) -> int:
         """Refresh unrealized P&L for one DB position and accumulate its exposure.
         Needs a live price. Returns 1 if the DB row was updated, else 0."""
         from database.models import Position as DBPosition
@@ -290,7 +309,9 @@ class PositionReconciler:
                 return 1
         return 0
 
-    def _check_broker_orphans(self, db_symbols: set, broker_positions: dict) -> None:
+    def _check_broker_orphans(
+        self, db_symbols: set[str], broker_positions: dict[str, Any]
+    ) -> None:
         """Flag broker-open positions that have no open DB row. Uses the same
         escalation policy as the DB-side missing-from-broker check. Does not need a price."""
         for symbol in broker_positions:
@@ -504,7 +525,7 @@ class PositionReconciler:
         return float(tick.mid)
 
     @staticmethod
-    def _calc_pnl(pos, current_price: float) -> float:
+    def _calc_pnl(pos: _PositionRecord, current_price: float) -> float:
         """Unrealized P&L for one open position.
 
         This compared `pos.side == "buy"` and nothing else.
@@ -554,7 +575,7 @@ class PositionReconciler:
         )
 
     @property
-    def stats(self) -> dict:
+    def stats(self) -> dict[str, int | bool]:
         return {
             "cycles": self._cycles,
             "mismatches": self._mismatches,
@@ -563,9 +584,9 @@ class PositionReconciler:
 
 
 def start_reconciler(
-    session_factory,
-    broker=None,
-    ws_manager=None,
+    session_factory: Callable[[], AbstractContextManager[Any]],
+    broker: Any | None = None,
+    ws_manager: Any | None = None,
     interval_seconds: int = 10,
 ) -> PositionReconciler:
     """Create and start the reconciler. Returns the instance for status queries."""
