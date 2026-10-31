@@ -50,6 +50,12 @@ except ImportError:
 if TYPE_CHECKING:
     class _TorchModuleBase:
         """Static base declaration for the dynamically loaded optional torch module."""
+
+        def to(self, *args: Any, **kwargs: Any) -> _TorchModuleBase: ...
+
+        def eval(self) -> _TorchModuleBase: ...
+
+        def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
 else:
     _TorchModuleBase = nn.Module if HAS_TORCH else _FakeModule
 
@@ -62,7 +68,7 @@ class GPUConfig:
     mixed_precision: bool = True
 
 
-class QuantizedTransformer(nn.Module):  # type: ignore[misc]  # torch is an optional runtime dependency
+class QuantizedTransformer(_TorchModuleBase):
     """Ultra-fast transformer for market prediction"""
 
     def __init__(

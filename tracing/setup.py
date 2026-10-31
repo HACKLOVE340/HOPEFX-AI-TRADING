@@ -172,7 +172,7 @@ def _build_exporter():
             try:
                 from opentelemetry.exporter.jaeger.thrift import JaegerExporter
             except ImportError:
-                from opentelemetry.exporter.jaeger import JaegerExporter  # type: ignore
+                from opentelemetry.exporter.jaeger import JaegerExporter
             host = os.getenv("JAEGER_HOST", "localhost")
             port = int(os.getenv("JAEGER_PORT", "6831"))
             logger.info("OTel: JaegerExporter → %s:%d", host, port)

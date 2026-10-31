@@ -114,8 +114,9 @@ async def init_telemetry() -> bool:
         from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
         from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
         from opentelemetry.sdk.trace.sampling import (
-            TraceIdRatioBased,
             ParentBasedTraceIdRatio,
+            Sampler,
+            TraceIdRatioBased,
         )
 
         # Build resource with service metadata
@@ -129,6 +130,7 @@ async def init_telemetry() -> bool:
         )
 
         # Configure sampler
+        sampler: Sampler
         if _SAMPLER == "parentbased_traceidratio":
             sampler = ParentBasedTraceIdRatio(_SAMPLER_ARG)
         elif _SAMPLER == "traceidratio":
