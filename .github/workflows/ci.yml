@@ -265,6 +265,7 @@ jobs:
             core/ai_quota.py \
             core/main_loop.py \
             core/component_registry.py \
+            core/regime_router.py \
             core/tenancy.py \
             charting/timeframes.py \
             charting/__init__.py \
