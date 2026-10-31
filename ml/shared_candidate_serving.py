@@ -257,6 +257,8 @@ class SharedCandidateServingAdapter:
             raise ManifestValidationError("candidate serving state is not review-only")
         _check_state_contract(candidate.get("rl_state"), "candidate rl_state")
         source_id = candidate.get("source_manifest_id")
+        if not isinstance(source_id, str) or not source_id:
+            raise ManifestValidationError("candidate source manifest ID is missing")
         if candidate_record.get("source_manifest_id") != source_id:
             raise ManifestValidationError("candidate source link is inconsistent")
         source_record, source = self._get_manifest(source_id, DATASET_MANIFEST_TYPE)
