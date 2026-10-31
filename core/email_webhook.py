@@ -50,7 +50,7 @@ def _verify_sendgrid_signature(
         from cryptography.hazmat.primitives.serialization import load_der_public_key
 
         der = base64.b64decode(public_key_b64)
-        pub_key: EllipticCurvePublicKey = load_der_public_key(der)  # type: ignore[assignment]
+        pub_key: EllipticCurvePublicKey = load_der_public_key(der)
         sig = base64.b64decode(signature_b64)
         signed_payload = timestamp.encode() + payload
         pub_key.verify(sig, signed_payload, ECDSA(SHA256()))
