@@ -42,6 +42,7 @@ import sys
 import textwrap
 import threading
 import uuid
+from typing import cast
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -241,8 +242,8 @@ def _schema_at_previous_head(url: str) -> sa.Engine:
     from database.models import Configuration, CryptoPayment
 
     engine = sa.create_engine(url)
-    CryptoPayment.__table__.create(engine)
-    Configuration.__table__.create(engine)
+    cast(sa.Table, CryptoPayment.__table__).create(engine)
+    cast(sa.Table, Configuration.__table__).create(engine)
     _alembic(url, "stamp", PREVIOUS_REVISION)
     return engine
 

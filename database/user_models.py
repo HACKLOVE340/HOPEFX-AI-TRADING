@@ -43,7 +43,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database.models import Base
 from database.encryption import EncryptedString
@@ -85,7 +85,9 @@ class User(Base):
     password_reset_expires = Column(DateTime, nullable=True)
 
     # 2FA
-    totp_secret = Column(EncryptedString(64), nullable=True)  # AES-256-GCM encrypted TOTP secret
+    totp_secret: Mapped[str | None] = mapped_column(
+        EncryptedString(64), nullable=True
+    )  # AES-256-GCM encrypted TOTP secret
     totp_enabled = Column(Boolean, default=False)
 
     # KYC

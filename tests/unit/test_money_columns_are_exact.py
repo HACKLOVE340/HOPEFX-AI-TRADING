@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import warnings
 from decimal import Decimal
+from typing import cast
 
 import pytest
 import sqlalchemy as sa
@@ -65,8 +66,8 @@ STILL_FLOAT_TABLES = frozenset(
 def _table(name: str):
     for mapper in m.Base.registry.mappers:
         table = mapper.local_table
-        if table is not None and table.name == name:
-            return table
+        if table is not None and cast(sa.Table, table).name == name:
+            return cast(sa.Table, table)
     pytest.skip(f"{name} is not mapped in this build")
     return None
 
@@ -164,11 +165,14 @@ def test_the_unconverted_tables_are_listed_rather_than_forgotten() -> None:
     unlisted: list[str] = []
     for mapper in m.Base.registry.mappers:
         table = mapper.local_table
-        if table is None or table.name in STILL_FLOAT_TABLES or table.name in EXACT_COLUMNS:
+        if table is None:
             continue
-        for column in table.c:
+        mapped_table = cast(sa.Table, table)
+        if mapped_table.name in STILL_FLOAT_TABLES or mapped_table.name in EXACT_COLUMNS:
+            continue
+        for column in mapped_table.c:
             if isinstance(column.type, sa.Float) and any(token in column.name.lower() for token in money):
-                unlisted.append(f"{table.name}.{column.name}")
+                unlisted.append(f"{mapped_table.name}.{column.name}")
     assert not unlisted, (
         "these money columns are Float and appear in neither list. Convert them, "
         f"or add the table to STILL_FLOAT_TABLES with a reason: {sorted(set(unlisted))}"

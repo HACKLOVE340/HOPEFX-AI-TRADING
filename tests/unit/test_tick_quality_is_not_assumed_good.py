@@ -25,8 +25,10 @@ the trading path. That is a policy question, it needs the owner, and it is now
 from __future__ import annotations
 
 import sys
+from typing import cast
 
 import pytest
+import sqlalchemy as sa
 
 
 def _module(name: str):
@@ -80,10 +82,10 @@ def test_the_orm_column_defaults_to_unknown() -> None:
 
     for mapper in models.Base.registry.mappers:
         table = mapper.local_table
-        if table is not None and table.name == "tick_data":
-            column = table.c["quality"]
+        if table is not None and cast(sa.Table, table).name == "tick_data":
+            column = cast(sa.Table, table).c["quality"]
             assert column.default is not None
-            assert column.default.arg == TickQuality.UNKNOWN.value
+            assert getattr(column.default, "arg", None) == TickQuality.UNKNOWN.value
             return
     pytest.skip("tick_data is not mapped in this build")
 

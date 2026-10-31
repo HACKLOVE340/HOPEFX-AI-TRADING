@@ -15,6 +15,7 @@ import json
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
+from typing import cast
 
 import pytest
 from fastapi import FastAPI
@@ -137,12 +138,13 @@ def _ensure_db_tables() -> None:
         try:
             from database.connection import engine
             from database.models import Base
+            from sqlalchemy.engine import Engine
 
             import database.user_models  # noqa: F401
 
             if Base is not None and engine is not None:
-                Base.metadata.drop_all(engine)
-                Base.metadata.create_all(engine)
+                Base.metadata.drop_all(cast(Engine, engine))
+                Base.metadata.create_all(cast(Engine, engine))
         except Exception:
             pass
 
