@@ -102,7 +102,7 @@ def _ks_pvalue(reference: np.ndarray, live: np.ndarray) -> float:
     Returns 1.0 when scipy is unavailable (conservative: no alarm).
     """
     try:
-        from scipy.stats import ks_2samp  # type: ignore[import]
+        from scipy.stats import ks_2samp
 
         _, p = ks_2samp(reference, live)
         return float(p)
