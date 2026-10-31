@@ -32,7 +32,7 @@ try:
     )
     JINJA2_AVAILABLE = True
 except ImportError:
-    _env = None  # type: ignore[assignment]
+    _env = None
     JINJA2_AVAILABLE = False
     logger.warning("jinja2 not installed — email HTML templates unavailable")
 
