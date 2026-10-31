@@ -72,8 +72,8 @@ class _OHLCVBuffer:
     """
 
     def __init__(self, maxbars: int = BUFFER_SIZE) -> None:
-        self._bars: deque[dict] = deque(maxlen=maxbars)
-        self._pending: list = []
+        self._bars: deque[dict[str, float | str]] = deque(maxlen=maxbars)
+        self._pending: list[float] = []
         self._ema_f: float | None = None
         self._ema_s: float | None = None
         self._alpha_f: float = 2 / (EMA_FAST + 1)
@@ -84,7 +84,7 @@ class _OHLCVBuffer:
         self._pending.append(mid)
 
         # Update EMAs on every tick
-        if self._ema_f is None:
+        if self._ema_f is None or self._ema_s is None:
             self._ema_f = mid
             self._ema_s = mid
         else:
@@ -121,9 +121,10 @@ class _OHLCVBuffer:
     @property
     def ema_cross(self) -> float:
         """EMA-fast minus EMA-slow (positive = bullish)."""
-        if self._ema_f is None or self._ema_s is None:
+        ema_fast, ema_slow = self._ema_f, self._ema_s
+        if ema_fast is None or ema_slow is None:
             return 0.0
-        return self._ema_f - self._ema_s
+        return ema_fast - ema_slow
 
     @property
     def bar_count(self) -> int:
@@ -185,7 +186,8 @@ class _MLPredictor:
         thresholds remain valid.  The EMA fallback always uses the raw intraday
         buffer so it remains responsive to short-term price action.
         """
-        if self._available and len(ohlcv_df) >= MIN_BARS:
+        predictor = self._predictor
+        if self._available and predictor is not None and len(ohlcv_df) >= MIN_BARS:
             try:
                 try:
                     from ml.daily_aggregator import ensure_daily
@@ -204,7 +206,7 @@ class _MLPredictor:
                     model_df = None
 
                 if model_df is not None:
-                    result = self._predictor.predict_signal(
+                    result = predictor.predict_signal(
                         model_df,
                         symbol=symbol.replace("/", ""),
                         threshold_long=ML_MIN_PROB,
@@ -291,7 +293,7 @@ class StrategyEngine:
             except Exception as exc:
                 logger.error("StrategyEngine tick error: %s", exc)
 
-    async def _on_tick(self, tick: dict) -> None:
+    async def _on_tick(self, tick: dict[str, Any]) -> None:
         """Process one tick: update OHLCV buffer, predict on bar close."""
         mid = float(tick.get("mid", 0))
         spread = float(tick.get("spread", 0))
@@ -366,7 +368,7 @@ class StrategyEngine:
 
     # ── metrics ───────────────────────────────────────────────────────────────
 
-    def metrics(self) -> dict:
+    def metrics(self) -> dict[str, int | bool]:
         return {
             "tick_count": self._tick_count,
             "bar_count": self._bar_count,
