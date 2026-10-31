@@ -44,6 +44,7 @@ there.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -307,7 +308,7 @@ def _apply(outcome: Any, ticket_id: str) -> dict[str, Any]:
     raise HTTPException(status_code=404 if "not found" in reason.lower() else 409, detail=reason)
 
 
-async def _transition(ticket_id: str, event: str, work) -> dict[str, Any]:
+async def _transition(ticket_id: str, event: str, work: Callable[[TicketStore], Any]) -> dict[str, Any]:
     """Run one operator action, then announce what the store committed.
 
     The order is the point. `_apply` raises on a refusal, so a claim that lost
