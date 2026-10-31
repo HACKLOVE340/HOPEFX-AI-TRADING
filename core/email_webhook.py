@@ -18,7 +18,7 @@ Register with:
 
 import logging
 import os
-from typing import ClassVar
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
@@ -66,7 +66,7 @@ def register_email_webhook(app: FastAPI) -> None:
     """Mount the SendGrid webhook handler on *app*."""
 
     @app.post("/api/email/webhook", tags=["Email"], include_in_schema=False)
-    async def sendgrid_webhook(request: Request):
+    async def sendgrid_webhook(request: Request) -> dict[str, Any]:
         """
         Receive SendGrid Event Webhook POSTs (bounce, spam_report, unsubscribe).
 
@@ -123,7 +123,7 @@ def register_email_webhook(app: FastAPI) -> None:
             "unsubscribe",
             "group_unsubscribe",
         }
-        suppressed: ClassVar[list[str]] = []
+        suppressed: list[str] = []
 
         for event in events:
             event_type = event.get("event", "")

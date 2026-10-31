@@ -260,6 +260,7 @@ jobs:
             core/analytics/realtime_heatmap.py \
             core/totp_secret_codec.py \
             core/email_service.py \
+            core/email_webhook.py \
             core/prom_registry.py \
             core/ai_tool_permissions.py \
             core/ai_quota.py \
