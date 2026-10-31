@@ -263,6 +263,7 @@ jobs:
             core/prom_registry.py \
             core/ai_tool_permissions.py \
             core/ai_quota.py \
+            core/main_loop.py \
             core/tenancy.py \
             charting/timeframes.py \
             charting/__init__.py \
