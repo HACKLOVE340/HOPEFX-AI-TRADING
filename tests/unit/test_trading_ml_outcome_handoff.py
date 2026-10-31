@@ -61,3 +61,30 @@ async def test_close_with_finite_numeric_realized_pnl_notifies_learner(monkeypat
     assert notify.call_args.kwargs["realized_pnl"] == (
         close_result["realized_pnl"] if isinstance(close_result, dict) else close_result.realized_pnl
     )
+
+
+@pytest.mark.asyncio
+async def test_position_close_publishes_on_the_shared_event_bus_contract(monkeypatch):
+    import asyncio
+
+    from core import strategy_orchestra
+    from core.event_bus import CH_SYSTEM
+
+    publish = AsyncMock()
+    orchestra = SimpleNamespace(event_bus=SimpleNamespace(publish=publish))
+    monkeypatch.setattr(strategy_orchestra, "_get_shared_orchestra", lambda: orchestra)
+    monkeypatch.setattr(trading, "app_state", SimpleNamespace(broker=object()), raising=False)
+    monkeypatch.setattr(
+        trading,
+        "_resolve_account",
+        AsyncMock(return_value=SimpleNamespace(isolated=True)),
+    )
+    monkeypatch.setattr(trading, "_user_broker_call", AsyncMock(return_value=True))
+
+    await trading.close_position("position-1", user=SimpleNamespace(sub="user-1", role="trader"))
+    await asyncio.sleep(0)
+
+    publish.assert_awaited_once_with(
+        CH_SYSTEM,
+        {"type": "POSITION_CLOSED", "source": "trading_api", "position_id": "position-1", "user_id": "user-1"},
+    )

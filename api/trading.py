@@ -1611,24 +1611,25 @@ async def close_position(
     except Exception as _ol_exc:
         logger.debug("notify_trade_close skipped: %s", _ol_exc)
 
-    # Publish POSITION_CLOSED to the legacy event bus so StrategyOrchestra
+    # Publish POSITION_CLOSED through the shared event bus so StrategyOrchestra
     # can update its allocation tracking and rebalancer.
     try:
+        from core.event_bus import CH_SYSTEM
         from core.strategy_orchestra import _get_shared_orchestra as _get_orch
-        from core.event_bus_legacy import DomainEvent as _DE
         import asyncio as _asyncio
 
         _orch = _get_orch()
         if _orch is not None:
-            _event = _DE.create(
-                "POSITION_CLOSED",
-                "trading_api",
-                {"position_id": position_id, "user_id": user.sub},
-            )
+            _event = {
+                "type": "POSITION_CLOSED",
+                "source": "trading_api",
+                "position_id": position_id,
+                "user_id": user.sub,
+            }
             try:
                 _loop = _asyncio.get_running_loop()
-                _loop.create_task(_orch.event_bus.publish(_event))
-            except RuntimeError:  # nosec B110 — no running loop in sync context; publish is non-fatal
+                _loop.create_task(_orch.event_bus.publish(CH_SYSTEM, _event))
+            except RuntimeError:  # nosec B110 — publish is non-fatal without an event loop
                 logger.debug("POSITION_CLOSED event not published: no running event loop")
     except Exception as _pc_exc:
         logger.debug("POSITION_CLOSED event publish skipped: %s", _pc_exc)
