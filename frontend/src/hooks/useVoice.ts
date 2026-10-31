@@ -15,7 +15,8 @@
 import { readVoicePreferences } from '../hub/voicePrefs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from './useApi';
-import { publishSpeech } from '../hub/speechBus';
+import { publishSpeech, SILENT } from '../hub/speechBus';
+import { claimVoicePlayback, stopVoicePlayback, type VoicePlaybackLease } from '../hub/voicePlayback';
 import { pronounce } from '../hub/pronunciation';
 
 // ── Cloud TTS availability (cached once per page load) ────────────────────────
@@ -189,6 +190,7 @@ export function useVoice(lang = 'en-US'): UseVoice {
   const [speechProgress, setSpeechProgress] = useState<number | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackOwnerRef = useRef<symbol>(Symbol('useVoice'));
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
@@ -452,131 +454,172 @@ export function useVoice(lang = 'en-US'): UseVoice {
   }, [cloudSttAvailable, lang, recorderSupported, startCloudRecording, transcribing]);
 
   const stopCloudAudio = useCallback(() => {
-    const a = audioRef.current;
-    if (a) {
-      try { a.pause(); if (a.src) URL.revokeObjectURL(a.src); } catch { /* ignore */ }
-      audioRef.current = null;
+    const audio = audioRef.current;
+    if (!audio) return;
+    audioRef.current = null;
+    try {
+      audio.pause();
+      if (audio.src) URL.revokeObjectURL(audio.src);
+    } catch {
+      /* ignore */
     }
   }, []);
 
-  const cancelSpeak = useCallback(() => {
+  // Called only by the playback coordinator when this hook loses its lease.
+  // It never cancels a different owner's speech because the coordinator removes
+  // this lease before invoking the callback.
+  const cancelOwnedPlayback = useCallback(() => {
     stopCloudAudio();
-    if (ttsAvailable()) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
-    setSpeaking(false);
-    // Cleared together. A stale utterance with a live progress figure would
-    // leave a highlight burning on a panel nobody is talking about.
-    setSpokenText('');
-    setSpeechProgress(null);
-  }, [stopCloudAudio]);
-
-  const speakWebSpeech = useCallback((t: string) => {
-    if (!ttsAvailable()) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(t);
-      u.lang = lang;
-      // The operator's bounded speech settings (hub/voicePrefs.ts). Defaults are
-      // 1.0 and 1.0, so an operator who has not chosen anything hears what they
-      // always heard. A named voice is used only when this browser has it.
-      const prefs = readVoicePreferences();
-      u.rate = prefs.rate;
-      u.pitch = prefs.pitch;
-      if (prefs.voice) {
-        const match = window.speechSynthesis.getVoices().find((v) => v.name === prefs.voice || v.lang === prefs.voice);
-        if (match) u.voice = match;
-      }
-      // A real measurement from the engine, not a timer. Not every browser
-      // emits it (Firefox historically did not), and where it does not,
-      // progress stays null and the caller falls back to a whole-utterance
-      // highlight rather than a drifting one.
-      u.onboundary = (e: SpeechSynthesisEvent) => {
-        if (t.length > 0 && typeof e.charIndex === 'number') {
-          setSpeechProgress(Math.max(0, Math.min(1, e.charIndex / t.length)));
-        }
-      };
-      u.onend = () => { setSpeaking(false); setSpokenText(''); setSpeechProgress(null); };
-      u.onerror = () => { setSpeaking(false); setSpokenText(''); setSpeechProgress(null); };
-      window.speechSynthesis.speak(u);
-      setSpeaking(true);
-      setSpokenText(t);
-      setSpeechProgress(null);
-    } catch {
+    if (ttsAvailable()) {
+      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+    }
+    if (mountedRef.current) {
       setSpeaking(false);
       setSpokenText('');
       setSpeechProgress(null);
+    }
+    publishSpeech(SILENT);
+  }, [stopCloudAudio]);
+
+  const cancelSpeak = useCallback(() => {
+    stopVoicePlayback(playbackOwnerRef.current);
+    // The local audio element is ours even if it ended between events. Do not
+    // call the browser-wide cancel API unless this hook still owns the lease.
+    stopCloudAudio();
+  }, [stopCloudAudio]);
+
+  const speakWebSpeech = useCallback((text: string, lease: VoicePlaybackLease) => {
+    if (!lease.isCurrent()) return;
+    if (!ttsAvailable()) {
+      if (lease.isCurrent()) {
+        setVoiceError('Speech playback is not available in this browser.');
+        setSpeaking(false);
+        setSpokenText('');
+        setSpeechProgress(null);
+        publishSpeech(SILENT);
+        lease.release();
+      }
+      return;
+    }
+
+    try {
+      // Claiming has already interrupted the previous managed owner. Cancel
+      // again here to clear any queued utterance from this browser engine.
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = lang;
+      const prefs = readVoicePreferences();
+      utterance.rate = prefs.rate;
+      utterance.pitch = prefs.pitch;
+      if (prefs.voice) {
+        const match = window.speechSynthesis.getVoices().find((voice) => voice.name === prefs.voice || voice.lang === prefs.voice);
+        if (match) utterance.voice = match;
+      }
+      utterance.onboundary = (event: SpeechSynthesisEvent) => {
+        if (!lease.isCurrent() || text.length === 0 || typeof event.charIndex !== 'number') return;
+        const progress = Math.max(0, Math.min(1, event.charIndex / text.length));
+        setSpeechProgress(progress);
+        publishSpeech({ utterance: text, progress, speaking: true });
+      };
+      const finish = () => {
+        if (!lease.isCurrent()) return;
+        setSpeaking(false);
+        setSpokenText('');
+        setSpeechProgress(null);
+        publishSpeech(SILENT);
+        lease.release();
+      };
+      utterance.onend = finish;
+      utterance.onerror = () => {
+        if (!lease.isCurrent()) return;
+        setVoiceError('Browser speech playback failed.');
+        finish();
+      };
+      window.speechSynthesis.speak(utterance);
+      setVoiceError(null);
+      setSpeaking(true);
+      setSpokenText(text);
+      setSpeechProgress(null);
+      publishSpeech({ utterance: text, progress: null, speaking: true });
+    } catch {
+      if (!lease.isCurrent()) return;
+      setVoiceError('Browser speech playback could not start.');
+      setSpeaking(false);
+      setSpokenText('');
+      setSpeechProgress(null);
+      publishSpeech(SILENT);
+      lease.release();
     }
   }, [lang]);
 
   const speak = useCallback((text: string) => {
     // Flattened before it reaches any engine — cloud or Web Speech — because
     // both pronounce Markdown. See `speechText`.
-    const t = pronounce(speechText(text ?? '').trim());
-    if (!t) return;
-    // Prefer cloud TTS when configured; fall back to Web Speech on any failure.
-    void cloudTtsAvailable().then((cloud) => {
-      if (!cloud || typeof Audio === 'undefined') { speakWebSpeech(t); return; }
-      voiceApi
-        .tts(t)
-        .then((res) => {
+    const spoken = pronounce(speechText(text ?? '').trim());
+    if (!spoken) return;
+
+    setVoiceError(null);
+    const lease = claimVoicePlayback(playbackOwnerRef.current, cancelOwnedPlayback);
+    let fallbackStarted = false;
+    let objectUrl: string | null = null;
+    const fallBackToBrowser = () => {
+      if (!lease.isCurrent() || fallbackStarted) return;
+      fallbackStarted = true;
+      if (audioRef.current) stopCloudAudio();
+      else if (objectUrl) {
+        try { URL.revokeObjectURL(objectUrl); } catch { /* ignore */ }
+      }
+      objectUrl = null;
+      speakWebSpeech(spoken, lease);
+    };
+
+    // Prefer cloud TTS when configured; every delayed continuation checks that
+    // this invocation still owns playback before it can start audible output.
+    void cloudTtsAvailable()
+      .then((cloud) => {
+        if (!lease.isCurrent()) return;
+        if (!cloud || typeof Audio === 'undefined') {
+          fallBackToBrowser();
+          return;
+        }
+        return voiceApi.tts(spoken).then((response) => {
+          if (!lease.isCurrent()) return;
           try {
-            stopCloudAudio();
-            if (ttsAvailable()) window.speechSynthesis.cancel();
-            const url = URL.createObjectURL(res.data as Blob);
-            const audio = new Audio(url);
+            objectUrl = URL.createObjectURL(response.data as Blob);
+            const audio = new Audio(objectUrl);
             audioRef.current = audio;
             audio.ontimeupdate = () => {
-              // `duration` is NaN until metadata loads, and Infinity for a
-              // stream. Both are "not measured", not zero.
-              const d = audio.duration;
-              if (Number.isFinite(d) && d > 0) {
-                setSpeechProgress(Math.max(0, Math.min(1, audio.currentTime / d)));
+              if (!lease.isCurrent()) return;
+              const duration = audio.duration;
+              if (Number.isFinite(duration) && duration > 0) {
+                const progress = Math.max(0, Math.min(1, audio.currentTime / duration));
+                setSpeechProgress(progress);
+                publishSpeech({ utterance: spoken, progress, speaking: true });
               }
             };
             audio.onended = () => {
+              if (!lease.isCurrent()) return;
+              stopCloudAudio();
+              objectUrl = null;
               setSpeaking(false);
               setSpokenText('');
               setSpeechProgress(null);
-              try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+              publishSpeech(SILENT);
+              lease.release();
             };
-            audio.onerror = () => { setSpeaking(false); speakWebSpeech(t); };
+            audio.onerror = fallBackToBrowser;
             setSpeaking(true);
-            setSpokenText(t);
+            setSpokenText(spoken);
             setSpeechProgress(null);
-            void audio.play().catch(() => { setSpeaking(false); speakWebSpeech(t); });
+            publishSpeech({ utterance: spoken, progress: null, speaking: true });
+            void audio.play().catch(fallBackToBrowser);
           } catch {
-            speakWebSpeech(t);
+            fallBackToBrowser();
           }
-        })
-        .catch(() => speakWebSpeech(t));
-    });
-  }, [speakWebSpeech, stopCloudAudio]);
-
-  /**
-   * Tell the rest of the app what is being said (§7 lip sync, everywhere).
-   *
-   * Before this, speech was component state: `AICore` could animate its head
-   * because it owned the hook, and `PresenceAnywhere` — the presence on every
-   * other page in the platform — could not, so its mouth was painted shut for
-   * the life of the component while the assistant talked. See `hub/speechBus`.
-   *
-   * It publishes `spokenText`, which is the string the ENGINE was given —
-   * `speak` flattens Markdown through `speechText` first. The mouth is driven
-   * by a character index into that string, so publishing the raw Markdown
-   * would index a different string from the one being spoken and land the
-   * mouth on the wrong character for the whole reply.
-   *
-   * It publishes `speechProgress` verbatim, null included. Null means nobody
-   * measured it and `mouthFor` holds a steady shape; substituting zero here
-   * would pin every head in the app to the first character of the utterance.
-   */
-  useEffect(() => {
-    publishSpeech({ utterance: spokenText, progress: speechProgress, speaking });
-  }, [speaking, spokenText, speechProgress]);
-
-  // A component that unmounts mid-utterance cancels synthesis below. Without
-  // this the bus would hold that frame forever and every head in the app would
-  // keep an open mouth over an utterance nobody can hear.
-  useEffect(() => () => { publishSpeech({ utterance: '', progress: null, speaking: false }); }, []);
+        });
+      })
+      .catch(fallBackToBrowser);
+  }, [cancelOwnedPlayback, speakWebSpeech, stopCloudAudio]);
 
   // Cancel any in-flight speech/recognition on unmount. Do not upload a partial
   // recording after navigation; always release the microphone tracks.
@@ -589,10 +632,9 @@ export function useVoice(lang = 'en-US'): UseVoice {
     recordingBytesRef.current = 0;
     releaseMicrophone();
     try { recRef.current?.abort(); } catch { /* ignore */ }
-    const a = audioRef.current;
-    if (a) { try { a.pause(); if (a.src) URL.revokeObjectURL(a.src); } catch { /* ignore */ } }
-    if (ttsAvailable()) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
-  }, [clearRecordingTimer, releaseMicrophone]);
+    stopVoicePlayback(playbackOwnerRef.current);
+    stopCloudAudio();
+  }, [clearRecordingTimer, releaseMicrophone, stopCloudAudio]);
 
   return {
     supported: sttSupported || ttsSupported,

@@ -19,6 +19,8 @@ vi.mock('../hooks/useApi', () => ({
 import { voiceApi } from '../hooks/useApi';
 import { useVoice } from '../hooks/useVoice';
 import { getVoiceAlerts, setVoiceAlerts, useVoiceAlerts } from '../lib/voicePrefs';
+import { currentSpeech, resetSpeechBus } from '../hub/speechBus';
+import { resetVoicePlayback } from '../hub/voicePlayback';
 
 describe('useVoice — unsupported environment', () => {
   it('reports no STT/TTS support under jsdom', () => {
@@ -334,5 +336,75 @@ describe('voicePrefs', () => {
     expect(result.current[0]).toBe(false);
     act(() => result.current[1](true));
     expect(result.current[0]).toBe(true);
+  });
+});
+
+describe('one audible playback owner across useVoice instances', () => {
+  it('interrupts the previous hook, ignores stale stops, and clears the shared speech frame', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    class FakeUtterance {
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onboundary: ((event: SpeechSynthesisEvent) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public text: string) {}
+    }
+    const utterances: FakeUtterance[] = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        cancel: vi.fn(),
+        getVoices: vi.fn(() => []),
+        speak: (utterance: FakeUtterance) => utterances.push(utterance),
+      },
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
+    resetVoicePlayback();
+    resetSpeechBus();
+
+    try {
+      const first = renderHook(() => useVoice());
+      const second = renderHook(() => useVoice());
+      await act(async () => {
+        first.result.current.speak('first speaker');
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(utterances).toHaveLength(1));
+      expect(first.result.current.speaking).toBe(true);
+      expect(currentSpeech().utterance).toBe('first speaker');
+
+      await act(async () => {
+        second.result.current.speak('second speaker');
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(utterances).toHaveLength(2));
+      expect(first.result.current.speaking).toBe(false);
+      expect(second.result.current.speaking).toBe(true);
+      expect(currentSpeech().utterance).toBe('second speaker');
+
+      const cancel = window.speechSynthesis.cancel as ReturnType<typeof vi.fn>;
+      const cancelsBeforeStaleStop = cancel.mock.calls.length;
+      act(() => first.result.current.cancelSpeak());
+      first.unmount();
+      expect(cancel).toHaveBeenCalledTimes(cancelsBeforeStaleStop);
+      expect(second.result.current.speaking).toBe(true);
+      expect(currentSpeech().utterance).toBe('second speaker');
+
+      act(() => utterances[1]?.onend?.());
+      expect(second.result.current.speaking).toBe(false);
+      expect(currentSpeech().speaking).toBe(false);
+      second.unmount();
+    } finally {
+      resetVoicePlayback();
+      resetSpeechBus();
+      if (original) Object.defineProperty(window, 'speechSynthesis', original);
+      else Reflect.deleteProperty(window, 'speechSynthesis');
+      vi.unstubAllGlobals();
+    }
   });
 });

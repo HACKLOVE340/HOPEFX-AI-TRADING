@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Bot, CheckCircle2, Headphones, Radio, Save, Volume2, VolumeX, Zap, XCircle } from 'lucide-react';
 import { aiCoreApi, type AiCoreJobCatalog, type AiCoreJobType } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import { readPresentationForm, writePresentationForm, type PresentationForm, PRESENTATION_FORM_LABEL } from '../../hub/presentationForm';
 import type { DefensiveIntelligenceData } from './DefensiveIntelligencePanel';
 import { gateFor, runsAtOnce } from '../../hub/actionPolicy';
+import { readVoicePreferences } from '../../hub/voicePrefs';
+import { publishSpeech, SILENT } from '../../hub/speechBus';
+import { claimVoicePlayback, stopVoicePlayback } from '../../hub/voicePlayback';
 
 // Each action's tier (hub/actionPolicy.ts, the server's own tiers). Reading runs
 // at once; anything that changes state asks first; a submitted job needs quorum.
@@ -100,6 +103,8 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
   const [pending, setPending] = useState<{ name: string; reason: string; action: () => Promise<void> } | null>(null);
   const [error, setError] = useState('');
   const [speak, setSpeak] = useState(false);
+  const [speechError, setSpeechError] = useState('');
+  const speechOwner = useRef<symbol>(Symbol('GovernedActionPanel'));
   const [haptics, setHaptics] = useState(false);
   const [form, setForm] = useState<PresentationForm>(() => readPresentationForm());
   const operatorId = useStore((state) => state.user?.id ?? '');
@@ -131,11 +136,59 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
     return () => window.clearInterval(timer);
   }, [job?.job_id, job?.status]);
 
+  useEffect(() => () => { stopVoicePlayback(speechOwner.current); }, []);
+
   const pulse = () => { if (haptics && 'vibrate' in navigator) navigator.vibrate?.(18); };
-  const speakText = (text: string) => {
-    if (!speak || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text.slice(0, 1200)));
+  const browserSpeechAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window &&
+    typeof window.speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+  const speakText = (text: string, explicitlyRequested = false) => {
+    if (!speak && !explicitlyRequested) return;
+    if (!browserSpeechAvailable) {
+      setSpeechError('Browser speech is unavailable on this device.');
+      return;
+    }
+    setSpeechError('');
+    const spoken = text.slice(0, 1200).trim();
+    if (!spoken) return;
+    const owner = speechOwner.current;
+    const lease = claimVoicePlayback(owner, () => {
+      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+      publishSpeech(SILENT);
+    });
+    try {
+      const utterance = new SpeechSynthesisUtterance(spoken);
+      const prefs = readVoicePreferences();
+      utterance.rate = prefs.rate;
+      utterance.pitch = prefs.pitch;
+      if (prefs.voice) {
+        const voice = window.speechSynthesis.getVoices().find((candidate) => candidate.name === prefs.voice || candidate.lang === prefs.voice);
+        if (voice) utterance.voice = voice;
+      }
+      const finish = () => {
+        if (!lease.isCurrent()) return;
+        publishSpeech(SILENT);
+        lease.release();
+      };
+      utterance.onboundary = (event: SpeechSynthesisEvent) => {
+        if (!lease.isCurrent() || typeof event.charIndex !== 'number') return;
+        publishSpeech({ utterance: spoken, progress: Math.max(0, Math.min(1, event.charIndex / spoken.length)), speaking: true });
+      };
+      utterance.onend = finish;
+      utterance.onerror = () => {
+        if (!lease.isCurrent()) return;
+        setSpeechError('Browser speech playback failed.');
+        finish();
+      };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+      publishSpeech({ utterance: spoken, progress: null, speaking: true });
+    } catch {
+      if (lease.isCurrent()) {
+        setSpeechError('Browser speech playback could not start.');
+        publishSpeech(SILENT);
+        lease.release();
+      }
+    }
   };
   const execute = async (name: string, action: () => Promise<void>) => { setBusy(name); setError(''); try { await action(); pulse(); } catch (cause) { setError(errorText(cause)); } finally { setBusy(null); } };
   const run = async (name: string, action: () => Promise<void>) => {
@@ -188,7 +241,7 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
       {error && <p role="alert" style={{ color: 'var(--failed)', margin: '10px 0 0' }}>{error}</p>}
     </div>
 
-    {explanation && <div style={card} aria-label="Model-generated explanation"><div style={label}>Model-generated explanation</div><p style={{ whiteSpace: 'pre-wrap', color: 'var(--text-strong)', lineHeight: 1.6 }}>{explanation.text}</p><small style={{ color: 'var(--text-faint)' }}>Attributed to {explanation.provider || 'model'} / {explanation.model || 'unreported'} · grounded on the current allowlisted evidence projection · not hidden chain-of-thought</small><div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-10)' }}><button type="button" style={button} onClick={() => speakText(explanation.text)}><Volume2 size={15} aria-hidden /> Speak once</button><button type="button" style={button} onClick={() => { window.speechSynthesis?.cancel(); setSpeak(false); }}><VolumeX size={15} aria-hidden /> Stop speech</button></div></div>}
+    {explanation && <div style={card} aria-label="Model-generated explanation"><div style={label}>Model-generated explanation</div><p style={{ whiteSpace: 'pre-wrap', color: 'var(--text-strong)', lineHeight: 1.6 }}>{explanation.text}</p>{speechError && <p role="alert" style={{ color: 'var(--failed)' }}>{speechError}</p>}<small style={{ color: 'var(--text-faint)' }}>Attributed to {explanation.provider || 'model'} / {explanation.model || 'unreported'} · grounded on the current allowlisted evidence projection · not hidden chain-of-thought</small><div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-10)' }}><button type="button" style={button} disabled={!browserSpeechAvailable} onClick={() => speakText(explanation.text, true)}><Volume2 size={15} aria-hidden /> Speak once</button><button type="button" style={button} disabled={!browserSpeechAvailable} onClick={() => { stopVoicePlayback(speechOwner.current); setSpeak(false); }}><VolumeX size={15} aria-hidden /> Stop speech</button></div></div>}
 
     {task && <div style={card} aria-label="Review task"><div style={label}>Review task created · {task.status}</div><p style={{ margin: '7px 0', color: 'var(--text-strong)' }}>{task.title}</p><div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-8)' }}><button type="button" style={button} onClick={() => void run('decision', async () => { const response = await aiCoreApi.decideReviewTask(task.id, { decision: 'accepted', note: 'Reviewed in AI Core.' }); setTask(response.data.task); })}><CheckCircle2 size={15} aria-hidden /> Accept review</button><button type="button" style={button} onClick={() => void run('decision', async () => { const response = await aiCoreApi.decideReviewTask(task.id, { decision: 'deferred', note: 'Need more evidence.' }); setTask(response.data.task); })}>Defer review</button><button type="button" style={button} onClick={() => void run('decision', async () => { const response = await aiCoreApi.decideReviewTask(task.id, { decision: 'rejected', note: 'Not actionable with current evidence.' }); setTask(response.data.task); })}>Reject review</button></div></div>}
 
@@ -241,10 +294,10 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
       <div style={label}>Presence behavior</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 'var(--space-10)', marginTop: 'var(--space-9)' }}>
         <label style={{ color: 'var(--text-dim)' }}>Presentation form<select value={form} onChange={(event) => { const value = event.target.value as PresentationForm; setForm(value); writePresentationForm(value); }} style={{ display: 'block', width: '100%', marginTop: 'var(--space-5)', minHeight: 38, background: 'var(--raised)', color: 'var(--text-strong)', border: '1px solid var(--border)', borderRadius: 7 }}><option value="robot">{PRESENTATION_FORM_LABEL.robot}</option><option value="human">{PRESENTATION_FORM_LABEL.human}</option><option value="neutral">{PRESENTATION_FORM_LABEL.neutral}</option></select></label>
-        <label style={{ color: 'var(--text-dim)' }}><input type="checkbox" aria-label="Speak only when requested" checked={speak} onChange={(event) => setSpeak(event.target.checked)} /> Speak only when requested</label>
+        <label style={{ color: 'var(--text-dim)' }}><input type="checkbox" aria-label="Speak only when requested" checked={speak} disabled={!browserSpeechAvailable} onChange={(event) => setSpeak(event.target.checked)} /> Speak only when requested</label>
         <label style={{ color: 'var(--text-dim)' }}><input type="checkbox" aria-label="Haptic cue on completed action" checked={haptics} onChange={(event) => setHaptics(event.target.checked)} /> Haptic cue on completed action</label>
       </div>
-      <p style={{ margin: '10px 0 0', color: 'var(--text-faint)', fontSize: 'var(--fs-label)' }}><Bot size={14} aria-hidden /> {presence?.avatar?.forms?.length || 3} local forms · <Headphones size={14} aria-hidden /> {presence?.speech?.cloud_tts ? 'cloud TTS available' : 'browser speech fallback'} · <Radio size={14} aria-hidden /> auto-start off · <Zap size={14} aria-hidden /> haptics opt-in</p>
+      <p style={{ margin: '10px 0 0', color: 'var(--text-faint)', fontSize: 'var(--fs-label)' }}><Bot size={14} aria-hidden /> {presence?.avatar?.forms?.length || 3} local forms · <Headphones size={14} aria-hidden /> {presence?.speech?.cloud_tts ? 'cloud TTS available' : browserSpeechAvailable ? 'browser speech available' : 'browser speech unavailable'} · <Radio size={14} aria-hidden /> auto-start off · <Zap size={14} aria-hidden /> haptics opt-in</p>
     </div>
   </div>;
 };

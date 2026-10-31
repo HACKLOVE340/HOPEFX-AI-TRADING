@@ -6,6 +6,8 @@ import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { aiCoreApi } from '../hooks/useApi';
 import { useStore } from '../store';
 import type { DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
+import { currentSpeech, resetSpeechBus } from '../hub/speechBus';
+import { resetVoicePlayback } from '../hub/voicePlayback';
 
 const data = {
   status: 'degraded', evidence: { source: 'ai-core-live-read-surface', observed_at: 1, retrieved_at: 1, freshness: 'request-time', confidence: 'bounded', status: 'degraded', digest: null },
@@ -31,6 +33,8 @@ const catalog = {
 };
 
 beforeEach(() => {
+  resetVoicePlayback();
+  resetSpeechBus();
   vi.restoreAllMocks();
   useStore.setState({ user: { id: 'operator-7' } as never });
   vi.spyOn(aiCoreApi, 'jobCatalog').mockResolvedValue({ data: catalog } as never);
@@ -59,7 +63,55 @@ describe('governed AI Core action panel', () => {
     render(<GovernedActionPanel data={data} />);
     expect(screen.getByText(/auto-start off/i)).toBeTruthy();
     expect(screen.getByLabelText(/Speak only when requested/i)).not.toBeChecked();
+    expect(screen.getByLabelText(/Speak only when requested/i)).toBeDisabled();
+    expect(screen.getByText(/browser speech unavailable/i)).toBeTruthy();
     expect(screen.getByLabelText(/Haptic cue on completed action/i)).not.toBeChecked();
+  });
+
+
+  it('makes Speak once an explicit gesture and owns playback until stopped', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    class FakeUtterance {
+      rate = 1;
+      pitch = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onboundary: ((event: SpeechSynthesisEvent) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(public text: string) {}
+    }
+    const synth = {
+      cancel: vi.fn(),
+      getVoices: vi.fn(() => []),
+      speak: vi.fn(),
+    };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
+
+    try {
+      const user = userEvent.setup();
+      vi.spyOn(aiCoreApi, 'explanation').mockResolvedValue({ data: { text: 'A bounded market explanation.', provider: 'local', model: 'safe-model' } } as never);
+      const { unmount } = render(<GovernedActionPanel data={data} />);
+      await user.click(screen.getByRole('button', { name: /Generate explanation/i }));
+      await screen.findByText('A bounded market explanation.');
+      expect(synth.speak).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: /Speak once/i }));
+      expect(synth.speak).toHaveBeenCalledOnce();
+      expect(currentSpeech().utterance).toBe('A bounded market explanation.');
+      expect(currentSpeech().speaking).toBe(true);
+
+      await user.click(screen.getByRole('button', { name: /Stop speech/i }));
+      expect(synth.cancel).toHaveBeenCalled();
+      expect(currentSpeech().speaking).toBe(false);
+      unmount();
+    } finally {
+      resetVoicePlayback();
+      resetSpeechBus();
+      if (original) Object.defineProperty(window, 'speechSynthesis', original);
+      else Reflect.deleteProperty(window, 'speechSynthesis');
+      vi.unstubAllGlobals();
+    }
   });
 
   it('runs a read-only action at once, and asks before one that changes state', async () => {
