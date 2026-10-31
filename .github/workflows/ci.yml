@@ -281,6 +281,7 @@ jobs:
             core/decision/HOPEFXDecisionEngine.py \
             core/config_store.py \
             core/position_reconciler.py \
+            core/startup_helpers.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \

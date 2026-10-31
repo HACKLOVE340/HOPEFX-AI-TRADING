@@ -376,7 +376,7 @@ class APIGateway:
         )
 
 
-def build_gateway_app():
+def build_gateway_app() -> FastAPI | None:
     """
     Build and return the gateway FastAPI sub-application for mounting.
 
