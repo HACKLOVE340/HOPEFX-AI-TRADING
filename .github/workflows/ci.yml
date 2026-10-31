@@ -269,6 +269,7 @@ jobs:
             core/roadmap_event_wiring.py \
             core/self_healer.py \
             core/secrets_manager.py \
+            core/types.py \
             core/circuit_breaker.py \
             core/main_loop.py \
             core/component_registry.py \
