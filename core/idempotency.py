@@ -62,10 +62,17 @@ import json
 import logging
 import os
 import time
-from typing import Any
-from redis_url import redis_url_with_password
+from typing import Any, Protocol, cast
+from redis_url import inject_redis_password, redis_url_with_password
 
 logger = logging.getLogger(__name__)
+
+
+class _RedisModule(Protocol):
+    """Minimal runtime Redis module interface used by the idempotency store."""
+
+    def from_url(self, url: str, **kwargs: Any) -> Any: ...
+
 
 _KEY_PREFIX = "hopefx:idem:"
 _TTL_SECONDS = int(os.getenv("IDEMPOTENCY_TTL_SECONDS", str(24 * 3600)))
@@ -96,8 +103,6 @@ _CLIENT_RESOLVED = False
 
 def _build_client() -> Any:
     """Construct and verify a sync Redis client, or raise."""
-    from cache.redis_client import inject_redis_password
-
     import redis as _redis_lib
 
     url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
@@ -105,7 +110,8 @@ def _build_client() -> Any:
         raise RuntimeError("REDIS_URL is empty")
     url = inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None)
 
-    client = _redis_lib.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=1.0)
+    redis_module = cast(_RedisModule, _redis_lib)
+    client = redis_module.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=1.0)
     client.ping()
     return client
 
@@ -228,6 +234,11 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
         _overwrite(full, reservation)
         return None
 
+    if not isinstance(existing, dict):
+        logger.warning("idempotency: non-object entry for %s — treating as first use", full)
+        _overwrite(full, reservation)
+        return None
+
     if existing.get("fp") != fp:
         raise IdempotencyKeyReused(
             "This Idempotency-Key was already used for a different request. Use a new key for a new order."
@@ -238,7 +249,12 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
             "A request with this Idempotency-Key is still being processed. Retry shortly; do not submit a new order."
         )
 
-    return existing.get("response")
+    stored_response = existing.get("response")
+    if not isinstance(stored_response, dict) or not all(isinstance(key, str) for key in stored_response):
+        raise IdempotencyConflict(
+            "The completed response stored for this Idempotency-Key is invalid; reconcile before retrying."
+        )
+    return {key: value for key, value in stored_response.items() if isinstance(key, str)}
 
 
 def complete(user_id: str, key: str, body: Any, response: Any) -> None:

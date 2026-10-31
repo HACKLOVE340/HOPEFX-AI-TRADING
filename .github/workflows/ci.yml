@@ -270,6 +270,7 @@ jobs:
             core/self_healer.py \
             core/secrets_manager.py \
             core/types.py \
+            core/idempotency.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \
