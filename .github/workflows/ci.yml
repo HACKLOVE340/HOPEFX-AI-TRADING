@@ -264,6 +264,7 @@ jobs:
             core/ai_tool_permissions.py \
             core/ai_quota.py \
             core/account_registry.py \
+            core/live_trading_gate.py \
             core/main_loop.py \
             core/component_registry.py \
             core/regime_router.py \
