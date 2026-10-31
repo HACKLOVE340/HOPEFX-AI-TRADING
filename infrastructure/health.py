@@ -193,8 +193,10 @@ class HealthChecker:
                         message=str(result),
                     )
                 )
-            else:
+            elif isinstance(result, HealthCheck):
                 checks.append(result)
+            else:
+                raise result
 
         # Determine overall status
         if any(c.status == HealthStatus.UNHEALTHY for c in checks):
