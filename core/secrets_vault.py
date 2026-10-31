@@ -252,7 +252,8 @@ class VaultProvider(SecretsProvider):
                 _secret_latency.labels(provider="vault").observe(time.time() - start)
 
             data = response.get("data", {}).get("data", {})
-            return data.get("value", data.get(key))
+            value = data.get("value", data.get(key))
+            return value if isinstance(value, str) else None
 
         except Exception as exc:
             if _PROM_OK:
@@ -275,7 +276,14 @@ class VaultProvider(SecretsProvider):
             if _PROM_OK:
                 _secret_access.labels(provider="vault", operation="get_group").inc()
 
-            return response.get("data", {}).get("data", {})
+            data = response.get("data", {}).get("data", {})
+            if not isinstance(data, dict):
+                return {}
+            return {
+                secret_key: value
+                for secret_key, value in data.items()
+                if isinstance(secret_key, str) and isinstance(value, str)
+            }
 
         except Exception as exc:
             logger.error("Vault get_secret_group failed for '%s': %s", group, exc)
@@ -328,7 +336,10 @@ class VaultProvider(SecretsProvider):
                 path=_VAULT_PREFIX,
                 mount_point=_VAULT_MOUNT,
             )
-            return response.get("data", {}).get("keys", [])
+            keys = response.get("data", {}).get("keys", [])
+            if not isinstance(keys, list):
+                return []
+            return [secret_key for secret_key in keys if isinstance(secret_key, str)]
         except Exception as exc:
             logger.error("Vault list_secrets failed: %s", exc)
             return []
@@ -396,11 +407,17 @@ class AWSSecretsProvider(SecretsProvider):
             if "SecretString" in response:
                 import json
 
+                secret_string = response["SecretString"]
+                if not isinstance(secret_string, str):
+                    return None
                 try:
-                    data = json.loads(response["SecretString"])
-                    return data.get("value", response["SecretString"])
+                    data = json.loads(secret_string)
                 except (json.JSONDecodeError, TypeError):
-                    return response["SecretString"]
+                    return secret_string
+                if not isinstance(data, dict):
+                    return None
+                value = data.get("value", secret_string)
+                return value if isinstance(value, str) else None
 
             return None
 
@@ -424,10 +441,17 @@ class AWSSecretsProvider(SecretsProvider):
             secret_name = f"{_AWS_PREFIX}{group}"
             response = self._client.get_secret_value(SecretId=secret_name)
 
-            if "SecretString" in response:
-                return json.loads(response["SecretString"])
-
-            return {}
+            secret_string = response.get("SecretString")
+            if not isinstance(secret_string, str):
+                return {}
+            data = json.loads(secret_string)
+            if not isinstance(data, dict):
+                return {}
+            return {
+                secret_key: value
+                for secret_key, value in data.items()
+                if isinstance(secret_key, str) and isinstance(value, str)
+            }
         except Exception as exc:
             logger.error("AWS get_secret_group failed for '%s': %s", group, exc)
             return {}
@@ -572,7 +596,7 @@ class SecretsManager:
         self._provider: SecretsProvider | None = None
         self._cache: dict[str, CachedSecret] = {}
         self._initialized = False
-        self._rotation_task: asyncio.Task | None = None
+        self._rotation_task: asyncio.Task[Any] | None = None
         self._access_log: list[dict[str, Any]] = []
 
     @property
@@ -740,11 +764,14 @@ class SecretsManager:
                 await asyncio.sleep(_ROTATION_CHECK)
 
                 # Refresh expired cache entries
+                provider = self._provider
+                if provider is None:
+                    return
                 expired_keys = [k for k, v in self._cache.items() if v.is_expired]
 
                 for key in expired_keys:
                     try:
-                        value = await self._provider.get_secret(key)
+                        value = await provider.get_secret(key)
                         if value is not None:
                             self._cache[key] = CachedSecret(
                                 key=key,

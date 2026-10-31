@@ -276,6 +276,7 @@ jobs:
             core/metrics.py \
             core/strategy_engine.py \
             core/outbox.py \
+            core/secrets_vault.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \
