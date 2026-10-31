@@ -330,6 +330,7 @@ jobs:
             core/middleware.py \
             core/strategy_orchestra.py \
             core/arbitrage/cross_exchange.py \
+            core/mcc/master_control.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \

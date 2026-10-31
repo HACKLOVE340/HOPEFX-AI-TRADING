@@ -4955,7 +4955,7 @@ def run_startup_stress_tests(risk_manager) -> None:
 # ---------------------------------------------------------------------------
 
 
-def get_broker_manager():
+def get_broker_manager() -> Any | None:
     """
     Return a ``BrokerManager`` instance backed by the active broker on
     ``app_state``, or ``None`` when no broker is configured.
