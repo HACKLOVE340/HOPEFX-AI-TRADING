@@ -15,10 +15,13 @@ Also provides:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from typing import Any
+
 from security.self_healer import SelfHealer, get_healer
 
 
-async def _scan_wrapper(healer: SelfHealer) -> dict:
+async def _scan_wrapper(healer: SelfHealer) -> dict[str, Any]:
     """
     Thin wrapper that calls _scan_integrity() and returns a standardised
     actions_taken dict expected by celery_app.self_healer_scan.
@@ -46,18 +49,12 @@ class _SelfHealerProxy:
     def __init__(self, healer: SelfHealer) -> None:
         self._healer = healer
 
-    async def scan(self) -> dict:
+    async def scan(self) -> dict[str, Any]:
         result = await _scan_wrapper(self._healer)
-        self._healer._last_celery_scan_ts = (
-            __import__("datetime")
-            .datetime.now(  # type: ignore[attr-defined]
-                __import__("datetime").timezone.utc
-            )
-            .isoformat()
-        )
+        object.__setattr__(self._healer, "_last_celery_scan_ts", datetime.now(timezone.utc).isoformat())
         return result
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Any:
         return getattr(self._healer, name)
 
 
