@@ -122,6 +122,7 @@ class AIExplainer:
             confidence_interval=confidence_interval,
             key_factors=key_factors,
             natural_language=natural_language,
+            features=features.copy(),
         )
 
         self.explanation_history.append(explanation)
