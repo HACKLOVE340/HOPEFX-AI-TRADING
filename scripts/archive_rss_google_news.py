@@ -4,6 +4,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
+from typing import Any
+
 import feedparser
 
 OUT = Path("/home/ubuntu/jobs/nlp-alternative-archive-20261025T0500Z")
@@ -73,7 +75,7 @@ neg = {
     "cut",
     "layoff",
 }
-rows = []
+rows: list[dict[str, Any]] = []
 errors = []
 
 
