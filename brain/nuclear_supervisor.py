@@ -94,7 +94,7 @@ try:
 
     _SB3_AVAILABLE = True
 except ImportError:
-    PPO = None  # type: ignore
+    PPO = None
     _SB3_AVAILABLE = False
     logger.warning("stable-baselines3 not installed — RL agent disabled, using rule-based fallback")
 
