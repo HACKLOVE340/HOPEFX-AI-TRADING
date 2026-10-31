@@ -222,6 +222,14 @@ jobs:
             --follow-imports=silent \
             --no-error-summary
 
+      - name: mypy strict - capability registry and graph validation
+        run: |
+          mypy ai/hub/capabilities.py nocode/graph_validation.py \
+            --strict \
+            --ignore-missing-imports \
+            --follow-imports=silent \
+            --no-error-summary
+
       # Strict slices for live data feeds, agent orchestration, broker adapters,
       # and the Redis tick-writer regression suite while the backlog is reduced.
       - name: mypy strict - feeds, orchestration, and broker connectors

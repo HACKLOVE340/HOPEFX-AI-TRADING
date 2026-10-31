@@ -91,9 +91,9 @@ class VerificationReport:
 def _c(
     id: str,
     section: str,
-    layer: str,
+    layer: Literal["A", "B", "C", "D"],
     title: str,
-    state: str = "planned",
+    state: State = "planned",
     evidence: str = "",
     note: str = "",
     consumer_evidence: str = "",
@@ -107,7 +107,7 @@ def _c(
         evidence=evidence,
         consumer_evidence=consumer_evidence,
         note=note,
-    )  # type: ignore[arg-type]
+    )
 
 
 # ── The registry ──────────────────────────────────────────────────────────────
@@ -2743,7 +2743,7 @@ def _rollup(layer: str) -> Capability:
 #:
 #: Built rather than typed because a roll-up is a claim about other claims, and
 #: this file exists to stop exactly that kind of claim going unmeasured.
-REGISTRY: Final[tuple[Capability, ...]] = tuple(_rollup(c.layer) if c.id in ROLLUP_IDS else c for c in _DECLARED)
+REGISTRY: tuple[Capability, ...] = tuple(_rollup(c.layer) if c.id in ROLLUP_IDS else c for c in _DECLARED)
 
 # Static production consumers, found by import analysis (scripts/ai_core_discover_consumers.py).
 # Each is a non-test file that imports the capability's implementation. This is STATIC evidence:
