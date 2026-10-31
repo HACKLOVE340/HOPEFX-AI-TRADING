@@ -260,6 +260,7 @@ jobs:
             core/analytics/realtime_heatmap.py \
             core/totp_secret_codec.py \
             core/email_service.py \
+            core/prom_registry.py \
             core/tenancy.py \
             charting/timeframes.py \
             charting/__init__.py \

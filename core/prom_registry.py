@@ -24,7 +24,9 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Sequence, TypeVar, overload
+
+T = TypeVar("T")
 
 try:
     from prometheus_client import Counter, Gauge, Histogram, Summary, REGISTRY
@@ -34,17 +36,28 @@ except ImportError:  # pragma: no cover
     _AVAILABLE = False
 
 
-def _lookup(name: str):
+@overload
+def _lookup(name: str) -> object | None: ...
+
+
+@overload
+def _lookup(name: str, metric_type: type[T]) -> T | None: ...
+
+
+def _lookup(name: str, metric_type: type[T] | None = None) -> object | None:
     """Return an already-registered collector for *name*, or ``None``.
 
     prometheus_client stores metrics under their base name (without the
-    ``_total`` suffix that Counter appends automatically).
+    ``_total`` suffix that Counter appends automatically). When a metric type
+    is supplied, only a collector of that type is returned so factory callers
+    retain their declared return type.
     """
     if not _AVAILABLE:
         return None
     for candidate in (name, name.removesuffix("_total")):
-        if candidate in REGISTRY._names_to_collectors:
-            return REGISTRY._names_to_collectors[candidate]
+        collector: object | None = REGISTRY._names_to_collectors.get(candidate)
+        if collector is not None and (metric_type is None or isinstance(collector, metric_type)):
+            return collector
     return None
 
 
@@ -56,9 +69,9 @@ def prom_counter(
     """Return (or create) a Counter without raising on duplicate registration."""
     if not _AVAILABLE:
         return None
-    existing = _lookup(name)
+    existing = _lookup(name, Counter)
     if existing is not None:
-        return existing  # type: ignore[return-value]
+        return existing
     return Counter(name, documentation, list(labelnames))
 
 
@@ -70,9 +83,9 @@ def prom_gauge(
     """Return (or create) a Gauge without raising on duplicate registration."""
     if not _AVAILABLE:
         return None
-    existing = _lookup(name)
+    existing = _lookup(name, Gauge)
     if existing is not None:
-        return existing  # type: ignore[return-value]
+        return existing
     return Gauge(name, documentation, list(labelnames))
 
 
@@ -80,14 +93,14 @@ def prom_histogram(
     name: str,
     documentation: str,
     labelnames: Sequence[str] = (),
-    buckets: Sequence[float] = Histogram.DEFAULT_BUCKETS if _AVAILABLE else (),  # type: ignore[attr-defined]
+    buckets: Sequence[float] = Histogram.DEFAULT_BUCKETS if _AVAILABLE else (),
 ) -> Histogram | None:
     """Return (or create) a Histogram without raising on duplicate registration."""
     if not _AVAILABLE:
         return None
-    existing = _lookup(name)
+    existing = _lookup(name, Histogram)
     if existing is not None:
-        return existing  # type: ignore[return-value]
+        return existing
     return Histogram(name, documentation, list(labelnames), buckets=list(buckets))
 
 
@@ -99,7 +112,7 @@ def prom_summary(
     """Return (or create) a Summary without raising on duplicate registration."""
     if not _AVAILABLE:
         return None
-    existing = _lookup(name)
+    existing = _lookup(name, Summary)
     if existing is not None:
-        return existing  # type: ignore[return-value]
+        return existing
     return Summary(name, documentation, list(labelnames))
