@@ -1858,6 +1858,12 @@ async def hedge_position(
         side=hedge_side,
         quantity=hedge_qty,
         order_type="market",
+        price=None,
+        stop_price=None,
+        stop_loss=None,
+        take_profit=None,
+        trailing_distance=None,
+        comment=None,
     )
     result = await _route_to_broker(hedge_order, user.sub)
     logger.info(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -89,3 +90,26 @@ async def test_shared_close_refuses_unmeasured_ownership(monkeypatch, factory):
         await trading.close_position("someone-elses-position", TokenPayload(sub="alice", role="trader"))
     assert caught.value.status_code == 403
     assert not calls
+
+
+@pytest.mark.asyncio
+async def test_hedge_route_builds_a_complete_market_order_request(monkeypatch):
+    async def broker_call(_user_id, operation):
+        assert operation == "get_positions"
+        return [SimpleNamespace(id="position-1", side="long", quantity=1.25, symbol="XAUUSD")]
+
+    route = AsyncMock(return_value={"order_id": "hedge-1"})
+    monkeypatch.setattr(trading, "_check_kill_switch", lambda: None)
+    monkeypatch.setattr(trading, "app_state", SimpleNamespace(broker=object()))
+    monkeypatch.setattr(trading, "_resolve_account", AsyncMock(return_value=SimpleNamespace(isolated=True)))
+    monkeypatch.setattr(trading, "_user_broker_call", broker_call)
+    monkeypatch.setattr(trading, "_route_to_broker", route)
+
+    await trading.hedge_position("position-1", TokenPayload(sub="alice", role="trader"))
+
+    request = route.await_args.args[0]
+    assert isinstance(request, trading.OrderRequest)
+    assert (request.symbol, request.side, request.quantity, request.order_type) == ("XAUUSD", "sell", 1.25, "market")
+    assert (request.price, request.stop_price, request.stop_loss, request.take_profit) == (None, None, None, None)
+    assert request.trailing_distance is None
+    assert request.comment is None
