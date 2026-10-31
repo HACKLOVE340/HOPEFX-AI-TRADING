@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
-from typing import Any, ClassVar
+from typing import Any
 
 from replay.models import ReplayBar, ReplaySession, ReplaySpeed, ReplayState
 
@@ -215,7 +215,7 @@ class ChartReplayEngine:
 
                 return []
 
-            bars: ClassVar[list[ReplayBar]] = []
+            bars: list[ReplayBar] = []
             for ts, row in df.iterrows():
                 bars.append(
                     ReplayBar(
