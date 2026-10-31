@@ -41,7 +41,6 @@ import os
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
-from typing import ClassVar
 
 import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 from redis_url import redis_url_with_password
@@ -73,7 +72,7 @@ def _parse_forexfactory(data: list) -> list[datetime]:
     ForexFactory impact values: "Low", "Medium", "High", "Holiday"
     We keep "High" and above for USD/XAU events.
     """
-    events: ClassVar[list[datetime]] = []
+    events: list[datetime] = []
     impact_map = {"high": 3, "medium": 2, "low": 1, "holiday": 0}
     min_level = impact_map.get(MIN_IMPACT, 3)
 
@@ -258,7 +257,7 @@ class NewsCalendarFeed:
             r = aioredis.from_url(redis_url_with_password(self._redis_url), decode_responses=True, socket_timeout=5)
             events = await r.lrange(REDIS_KEY, 0, -1)
             await r.aclose()
-            return events
+            return [event.decode("utf-8") if isinstance(event, bytes) else event for event in events]
         except Exception as exc:
             logger.warning("NewsCalendarFeed: could not read Redis: %s", exc)
             return []
