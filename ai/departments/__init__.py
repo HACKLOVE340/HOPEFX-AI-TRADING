@@ -1040,7 +1040,9 @@ def build_tool_bus(*, live_mode: bool = False):
 
     bus = ToolBus(permission_registry(), live_mode=live_mode)
     for action in implemented_actions():
-        bus.register(action.name, action.handler, allowed_actions={action.name})
+        handler = action.handler
+        if handler is not None:
+            bus.register(action.name, handler, allowed_actions={action.name})
     return bus
 
 
