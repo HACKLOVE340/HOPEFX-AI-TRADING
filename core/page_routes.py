@@ -19,12 +19,14 @@ import asyncio
 import logging
 import os
 import re
+from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +114,13 @@ class _CachingStaticFiles(StaticFiles):
     hot requests go.
     """
 
-    def file_response(self, full_path, stat_result, scope, status_code=200):  # type: ignore[override]
+    def file_response(
+        self,
+        full_path: str | os.PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
         response = super().file_response(full_path, stat_result, scope, status_code=status_code)
         rel = scope.get("path", "").lstrip("/")
         for header, value in _asset_cache_headers(rel).items():
@@ -154,7 +162,7 @@ class _CachingStaticFiles(StaticFiles):
 # F198, expressed as a rule instead of as an edit to a string.
 
 
-def _iter_route_paths(routes, _prefix: str = ""):
+def _iter_route_paths(routes: Iterable[object], _prefix: str = "") -> Iterator[str]:
     """Yield the fully-prefixed path of every route reachable from *routes*.
 
     The generalisation of ``core.router_registry.iter_api_routes`` — same walk
@@ -201,7 +209,7 @@ _SPA_OWNED_ATTR = "_hopefx_serves_the_spa"
 _SPA_MOUNT_NAME = "frontend_spa"
 
 
-def _serves_the_spa(route) -> bool:
+def _serves_the_spa(route: object) -> bool:
     """True for the page routes, the catch-all, and the SPA static mount."""
     endpoint = getattr(route, "endpoint", None)
     if endpoint is not None and getattr(endpoint, _SPA_OWNED_ATTR, False):
@@ -330,17 +338,17 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
     """
 
     @app.get("/docs/", include_in_schema=False)
-    async def docs_trailing_slash():
+    async def docs_trailing_slash() -> RedirectResponse:
         """Redirect /docs/ → /docs so the Swagger UI loads correctly."""
         return RedirectResponse(url="/docs", status_code=301)
 
     @app.get("/redoc/", include_in_schema=False)
-    async def redoc_trailing_slash():
+    async def redoc_trailing_slash() -> RedirectResponse:
         """Redirect /redoc/ → /redoc so the ReDoc UI loads correctly."""
         return RedirectResponse(url="/redoc", status_code=301)
 
     @app.get("/favicon.ico", include_in_schema=False)
-    async def favicon():
+    async def favicon() -> Response:
         """Return the favicon from dashboard/dist or a minimal 1×1 transparent ICO."""
         _ico_candidates = [
             Path(__file__).parent.parent / "dashboard" / "dist" / "favicon.ico",
@@ -366,7 +374,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
     # /api/superadmin/* endpoints directly with the Bearer token in the header.
 
     @app.get("/pricing", response_class=HTMLResponse, tags=["Monetization"])
-    async def pricing_page():
+    async def pricing_page() -> HTMLResponse:
         """Pricing tiers and subscription options."""
         return _serve_template(
             "pricing.html",
@@ -380,7 +388,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
         )
 
     @app.get("/paper-trading", response_class=HTMLResponse, tags=["Trading"])
-    async def paper_trading_dashboard():
+    async def paper_trading_dashboard() -> HTMLResponse:
         """Paper trading simulation dashboard."""
         return _serve_template(
             "paper_trading.html",
@@ -394,7 +402,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
         )
 
     @app.get("/stream", response_class=HTMLResponse, tags=["Dashboard"])
-    async def stream_dashboard():
+    async def stream_dashboard() -> HTMLResponse:
         """Live streaming dashboard (prices, signals, news, alerts)."""
         return _serve_template(
             "stream_dashboard.html",
@@ -700,7 +708,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
         # The bundle is committed deliberately and stays reachable, explicitly,
         # at /godmode/. What it no longer does is stand in for the application.
         @app.get("/", include_in_schema=False)
-        async def _root_build_required():
+        async def _root_build_required() -> HTMLResponse:
             return HTMLResponse(content=_BUILD_REQUIRED_HTML, status_code=503)
 
         app.mount(
@@ -721,7 +729,7 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
         # status: the server cannot serve the application, and answering 200
         # tells every probe, cache and uptime check that it can.
         @app.get("/", include_in_schema=False)
-        async def _root_no_frontend():
+        async def _root_no_frontend() -> HTMLResponse:
             return HTMLResponse(content=_BUILD_REQUIRED_HTML, status_code=503)
 
         logger.warning(
