@@ -84,7 +84,7 @@ async def _broadcast_or_report(channel: str, message: dict, *, what: str) -> str
         return f"failed: {exc.__class__.__name__}"
 
 
-def _get_kill_switch():
+def _get_kill_switch() -> Any | None:
     """Return the global KillSwitch instance if available."""
     try:
         # Try to get the singleton from app state
