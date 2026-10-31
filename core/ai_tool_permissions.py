@@ -59,6 +59,7 @@ class ApprovalStore(Protocol):
         scope: str,
         binding_hash: str,
         expires_at: float | None = None,
+        now: float | None = None,
     ) -> bool: ...
 
     def consume(
