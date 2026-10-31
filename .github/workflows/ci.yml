@@ -214,9 +214,9 @@ jobs:
             --follow-imports=silent \
             --no-error-summary
 
-      - name: mypy strict - authorized scan approvals, runner, and anomalies
+      - name: mypy strict - security scan controls and analyzer
         run: |
-          mypy security/authorized_scan/approvals.py security/authorized_scan/runner.py security/authorized_scan/anomalies.py \
+          mypy security/authorized_scan/approvals.py security/authorized_scan/runner.py security/authorized_scan/anomalies.py security/code_analyzer.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \
