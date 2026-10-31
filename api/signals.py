@@ -25,7 +25,10 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from enum import Enum
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from fastapi import APIRouter
 
 logger = logging.getLogger(__name__)
 
@@ -1296,7 +1299,7 @@ def _register_signal_alias_routes(router) -> None:
         return {"items": [], "count": 0}
 
 
-def create_signals_router():
+def create_signals_router() -> "APIRouter | None":
     """Build and return a FastAPI APIRouter with all signal endpoints."""
     try:
         from fastapi import APIRouter

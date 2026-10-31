@@ -272,6 +272,7 @@ jobs:
             core/types.py \
             core/idempotency.py \
             core/domain_models.py \
+            core/router_registry.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \
