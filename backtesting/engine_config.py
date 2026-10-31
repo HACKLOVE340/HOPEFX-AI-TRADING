@@ -143,6 +143,7 @@ class BacktestResult:
     mc_ruin_probability: float = 0.0
     # Regime breakdown (Area 1)
     regime_breakdown: dict[str, Any] = field(default_factory=dict)
+    strategy_error_examples: list[str] = field(default_factory=list)
 
 
 class HistoricalDataLoader:
