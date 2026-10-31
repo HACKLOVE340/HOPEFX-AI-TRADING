@@ -820,7 +820,7 @@ class DiagnosticsEngine:
                     check_name="redis", status="error", message="Redis PING returned falsy", duration_ms=dur
                 )
             finally:
-                await client.aclose()
+                await client.close()
         except Exception as exc:
             return DiagnosticResult(
                 check_name="redis",
@@ -1169,7 +1169,7 @@ class DiagnosticsEngine:
                         )
                     )
             finally:
-                await client.aclose()
+                await client.close()
         except Exception as exc:
             results.append(
                 DiagnosticResult(

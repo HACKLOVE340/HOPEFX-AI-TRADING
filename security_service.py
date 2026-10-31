@@ -38,12 +38,13 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+_jwt: Any = None
 try:
-    import jwt as _jwt
+    import jwt as _jwt_module
 
+    _jwt = _jwt_module
     _JWT_AVAILABLE = True
 except ImportError:
-    _jwt = None
     _JWT_AVAILABLE = False
     logger.warning("PyJWT not installed — JWT operations will raise ImportError")
 
