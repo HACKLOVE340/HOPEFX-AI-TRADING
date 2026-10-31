@@ -65,13 +65,13 @@ router = APIRouter(prefix="/api/trading", tags=["Trading"])
 _kill_switch_instance = None
 
 
-def _set_kill_switch(ks) -> None:
+def _set_kill_switch(ks: Any) -> None:
     """Inject a KillSwitch instance (used by tests and app startup)."""
     global _kill_switch_instance
     _kill_switch_instance = ks
 
 
-def _get_kill_switch():
+def _get_kill_switch() -> Any | None:
     """Return the authoritative running singleton without importing the app."""
     global _kill_switch_instance
     if _kill_switch_instance is not None:
@@ -246,7 +246,7 @@ _ORDER_RATE_WINDOW = int(os.getenv("ORDER_RATE_WINDOW", "60"))  # seconds
 _order_rl_cache: dict = {}  # in-memory fallback: {user_id: [timestamps]}
 
 
-def _get_redis_client():
+def _get_redis_client() -> Any | None:
     """Return the process-wide synchronous Redis client from the central pool.
 
     Uses cache.redis_pool which manages a properly-sized ConnectionPool
@@ -465,10 +465,10 @@ class OHLCVBar(BaseModel):
 # Module-level state (injected from app.py startup)
 # ---------------------------------------------------------------------------
 
-app_state = None
+app_state: Any | None = None
 
 
-def set_state(state) -> None:
+def set_state(state: Any) -> None:
     global app_state
     app_state = state
 
@@ -478,7 +478,7 @@ def set_state(state) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def _call_on(broker: Any, method_name: str, *args, **kwargs):
+async def _call_on(broker: Any, method_name: str, *args: Any, **kwargs: Any) -> Any:
     """Use the repository's one sync/async broker-call boundary."""
     from execution.broker_call import call_broker
 
@@ -490,7 +490,7 @@ async def _call_on(broker: Any, method_name: str, *args, **kwargs):
     return await call_broker(getattr(broker, method_name), *args, **kwargs)
 
 
-async def _broker_call(method_name: str, *args, **kwargs):
+async def _broker_call(method_name: str, *args: Any, **kwargs: Any) -> Any:
     """Call a method on the **shared** process-wide broker.
 
     This is the deployment's own account — the autonomous engine's book. It is
@@ -507,14 +507,14 @@ async def _broker_call(method_name: str, *args, **kwargs):
     return await _call_on(app_state.broker, method_name, *args, **kwargs)
 
 
-async def _resolve_account(user_id: str):
+async def _resolve_account(user_id: str) -> Any:
     """The account the request acts on, per ``core.account_registry``."""
     from core.account_registry import get_account_registry
 
     return await get_account_registry().resolve(user_id)
 
 
-async def _user_broker_call(user_id: str, method_name: str, *args, **kwargs):
+async def _user_broker_call(user_id: str, method_name: str, *args: Any, **kwargs: Any) -> Any:
     """Call a broker method on *user_id*'s own account.
 
     Every request handler that touches positions, orders or balances goes
@@ -1211,7 +1211,7 @@ async def place_order(
             "on timeout."
         ),
     ),
-):
+) -> dict[str, Any]:
     """
     Place a new order.
 
@@ -1288,7 +1288,7 @@ async def get_orders(
     ),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
-):
+) -> dict[str, Any]:
     """
     Return open and recent orders for the authenticated user.
 
@@ -1390,7 +1390,7 @@ async def get_history(
     symbol: str | None = Query(None, max_length=20),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
-):
+) -> dict[str, Any]:
     """
     Return paginated trade history for the authenticated user.
 
@@ -1411,7 +1411,7 @@ async def get_history(
 
 
 @router.get("/balance", summary="Account balance (alias for /account)")
-async def get_balance(user: TokenPayload = Depends(get_current_user)):
+async def get_balance(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """
     Return the authenticated user's account balance and equity.
 
@@ -1427,7 +1427,7 @@ async def get_balance(user: TokenPayload = Depends(get_current_user)):
         )
     raw = await _user_broker_call(user.sub, "get_account_info")
 
-    def _f(obj, *keys, default=0.0):
+    def _f(obj: Any, *keys: str, default: float = 0.0) -> float:
         for k in keys:
             v = getattr(obj, k, None) if not isinstance(obj, dict) else obj.get(k)
             if v is not None:
@@ -1437,7 +1437,7 @@ async def get_balance(user: TokenPayload = Depends(get_current_user)):
                     pass
         return default
 
-    def _s(obj, *keys, default=""):
+    def _s(obj: Any, *keys: str, default: str = "") -> str:
         for k in keys:
             v = getattr(obj, k, None) if not isinstance(obj, dict) else obj.get(k)
             if v is not None:
@@ -1506,7 +1506,7 @@ def _owned_position_ids(user: TokenPayload) -> set[str]:
 @router.get("/positions", response_model=list[PositionResponse])
 async def get_positions(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> list[PositionResponse]:
     """Get the authenticated user's open positions — theirs and only theirs.
 
     Every role, including admin and superadmin, sees its own account here. The
@@ -1580,7 +1580,7 @@ async def get_positions(
 async def close_position(
     position_id: str,
     user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Close a specific position. Requires: role >= 'trader'."""
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
@@ -1681,7 +1681,7 @@ async def close_position(
 )
 async def close_all_positions(
     user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Close all open positions. Requires: role >= 'trader'."""
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
@@ -1742,7 +1742,7 @@ async def modify_position(
     position_id: str,
     req: ModifyPositionRequest,
     user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Modify SL/TP/trailing-stop on an open position. Requires: role >= 'trader'."""
     _check_kill_switch()
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
@@ -1803,7 +1803,7 @@ async def partial_close_position(
     position_id: str,
     req: PartialCloseRequest,
     user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Close a portion of an open position. Requires: role >= 'trader'."""
     _check_kill_switch()
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
@@ -1855,7 +1855,7 @@ async def partial_close_position(
 async def hedge_position(
     position_id: str,
     user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Place an equal-and-opposite order to hedge an open position. Requires: role >= 'trader'."""
     _check_kill_switch()
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
@@ -1910,7 +1910,7 @@ async def hedge_position(
 async def cancel_order(
     order_id: str,
     user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Cancel a pending order. Requires: role >= 'trader'."""
     _check_kill_switch()
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
@@ -1957,7 +1957,7 @@ async def modify_order(
     order_id: str,
     req: ModifyOrderRequest,
     user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Modify a pending order. Requires: role >= 'trader'."""
     _check_kill_switch()
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
@@ -2030,7 +2030,7 @@ async def get_order_book_depth(
     symbol: str,
     levels: int = Query(20, ge=5, le=50),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> OrderBookResponse:
     """Return bid/ask depth ladder. Falls back to synthetic spread-based depth
     when the broker does not provide a real order book. Requires: authenticated user."""
     import time as _time
@@ -2350,7 +2350,7 @@ _SYMBOL_CATALOGUE: dict[str, dict] = {
 )
 async def list_symbols(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> list[SymbolInfoResponse]:
     """Return the full instrument catalogue. Requires: authenticated user."""
     return [SymbolInfoResponse(symbol=sym, **info) for sym, info in _SYMBOL_CATALOGUE.items()]
 
@@ -2363,7 +2363,7 @@ async def list_symbols(
 async def search_symbols(
     q: str = Query(..., min_length=1, max_length=30),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> list[SymbolInfoResponse]:
     """Full-text search across symbol names and descriptions. Requires: authenticated user."""
     q_upper = q.upper()
     results = [
@@ -2382,7 +2382,7 @@ async def search_symbols(
 async def get_symbol_info(
     symbol: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> SymbolInfoResponse:
     """Return instrument spec (pip size, lot size, margin rate, swaps). Requires: authenticated user."""
     symbol = symbol.replace("/", "").replace("%2F", "").upper()
     info = _SYMBOL_CATALOGUE.get(symbol)
@@ -2397,7 +2397,7 @@ async def get_symbol_info(
 @router.get("/account", response_model=None, summary="Get full AccountMetrics snapshot")
 async def get_account(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return a complete AccountMetrics payload for the authenticated user.
 
@@ -2648,7 +2648,7 @@ async def get_account(
 
     raw = await _user_broker_call(user.sub, "get_account_info")
 
-    def _f(obj, *keys, default=0.0):
+    def _f(obj: Any, *keys: str, default: float = 0.0) -> float:
         for k in keys:
             v = getattr(obj, k, None) if not isinstance(obj, dict) else obj.get(k)
             if v is not None:
@@ -2658,7 +2658,7 @@ async def get_account(
                     pass
         return default
 
-    def _s(obj, *keys, default=""):
+    def _s(obj: Any, *keys: str, default: str = "") -> str:
         for k in keys:
             v = getattr(obj, k, None) if not isinstance(obj, dict) else obj.get(k)
             if v is not None:
@@ -2843,7 +2843,7 @@ async def get_account(
 )
 async def get_prices(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """Canonical observed quotes or explicitly labelled paper references.
 
     Broker seeds are never re-stamped as current market observations.
@@ -3057,7 +3057,7 @@ async def get_ohlcv(
     timeframe: str = "1h",
     limit: int = 100,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> list[dict[str, Any]]:
     """Get OHLCV data. Requires: any authenticated user. Symbol validated server-side.
 
     Accepts both slash-separated (XAU/USD) and concatenated (XAUUSD) forms.
@@ -3223,7 +3223,7 @@ async def get_ohlcv(
 @router.get("/signals", summary="Active trading signals from the signal engine")
 async def get_trading_signals(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return the current active signals from the signal engine.
 
@@ -3251,7 +3251,7 @@ async def get_trading_signals(
 @router.get("/brain-state")
 async def get_brain_state(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Get AI brain state. Returns a graceful fallback when brain is not yet initialised."""
     if app_state and app_state.brain:
         try:
@@ -3313,7 +3313,7 @@ async def get_brain_state(
 @router.post("/paper/start", status_code=202)
 async def start_paper_trading(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Activate paper trading mode for the authenticated user.
 
@@ -3343,7 +3343,7 @@ async def start_paper_trading(
 @router.post("/paper/stop", status_code=200)
 async def stop_paper_trading(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Deactivate paper trading mode for the authenticated user.
 
@@ -3365,7 +3365,7 @@ async def stop_paper_trading(
 @router.post("/emergency-stop")
 async def emergency_stop(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Trigger emergency stop — halts all trading immediately.
 
@@ -3419,12 +3419,12 @@ _TRADE_CSV_FIELDS = [
 ]
 
 
-def _trade_identity(t) -> str:
+def _trade_identity(t: Any) -> str:
     """Stable identity for dedupe — ``trade_id`` when present, else the row id."""
     return str(getattr(t, "trade_id", None) or getattr(t, "id", "") or "")
 
 
-def _trade_sort_key(t) -> float:
+def _trade_sort_key(t: Any) -> float:
     """``entry_time`` as a comparable UTC timestamp; a missing time sorts oldest.
 
     Broker trades carry timezone-aware datetimes and DB rows naive ones (SQLite
@@ -3534,7 +3534,7 @@ async def _query_trades(user_id: str, symbol: str | None, limit: int, offset: in
     return _merge_trade_sources(session_trades, db_trades, symbol, limit, offset)
 
 
-def _trade_to_dict(t) -> dict:
+def _trade_to_dict(t: Any) -> dict[str, Any]:
     raw_status = getattr(t, "status", "")
     status_str = raw_status.value if hasattr(raw_status, "value") else str(raw_status or "")
     entry_time = getattr(t, "entry_time", None)
@@ -3607,7 +3607,7 @@ async def get_trade_history(
     symbol: str | None = Query(None, max_length=20),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
-):
+) -> Any:
     """
     Return paginated trade history for the authenticated user.
 
@@ -3630,7 +3630,7 @@ async def export_trade_history_csv(
     user: TokenPayload = Depends(get_current_user),
     symbol: str | None = Query(None, max_length=20),
     limit: int = Query(10000, ge=1, le=100000),
-):
+) -> Any:
     """
     Download trade history as a CSV file.
 
@@ -3755,11 +3755,11 @@ def _register_strategy_crud(r: Any) -> None:
     from fastapi import HTTPException
 
     @r.get("/strategies")
-    def list_strategies(user: TokenPayload = Depends(get_current_user)):
+    def list_strategies(user: TokenPayload = Depends(get_current_user)) -> Any:
         return list(_strategy_store.values())
 
     @r.post("/strategies", status_code=201)
-    def create_strategy(req: StrategyCreateRequest, user: TokenPayload = Depends(require_role("trader"))):
+    def create_strategy(req: StrategyCreateRequest, user: TokenPayload = Depends(require_role("trader"))) -> Any:
         _KNOWN = {
             "ma_crossover",
             "rsi",
@@ -3790,14 +3790,14 @@ def _register_strategy_crud(r: Any) -> None:
         return record
 
     @r.get("/strategies/{strategy_id}")
-    def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_current_user)):
+    def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
         key = _resolve(strategy_id)
         if key is None:
             raise HTTPException(404, "Strategy not found") from None
         return _strategy_store[key]
 
     @r.delete("/strategies/{strategy_id}")
-    def delete_strategy(strategy_id: str, user: TokenPayload = Depends(require_role("admin"))):
+    def delete_strategy(strategy_id: str, user: TokenPayload = Depends(require_role("admin"))) -> Any:
         key = _resolve(strategy_id)
         if key is None:
             raise HTTPException(404, "Strategy not found") from None
@@ -3805,7 +3805,7 @@ def _register_strategy_crud(r: Any) -> None:
         return {"status": "deleted"}
 
     @r.post("/strategies/{strategy_id}/start")
-    def start_strategy(strategy_id: str, user: TokenPayload = Depends(require_role("trader"))):
+    def start_strategy(strategy_id: str, user: TokenPayload = Depends(require_role("trader"))) -> Any:
         key = _resolve_strategy_key(strategy_id)
         if key is None:
             raise HTTPException(404, "Strategy not found") from None
@@ -3813,7 +3813,7 @@ def _register_strategy_crud(r: Any) -> None:
         return {"status": "started", "strategy_id": strategy_id}
 
     @r.post("/strategies/{strategy_id}/stop")
-    def stop_strategy(strategy_id: str, user: TokenPayload = Depends(require_role("trader"))):
+    def stop_strategy(strategy_id: str, user: TokenPayload = Depends(require_role("trader"))) -> Any:
         key = _resolve_strategy_key(strategy_id)
         if key is None:
             raise HTTPException(404, "Strategy not found") from None
@@ -3827,7 +3827,7 @@ def _register_risk_performance_routes(r: Any) -> None:
     import math as _math
 
     @r.post("/position-size")
-    def calculate_position_size(req: PositionSizeRequest, user: TokenPayload = Depends(get_current_user)):
+    def calculate_position_size(req: PositionSizeRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
         risk_per_unit = (
             (req.entry_price - req.stop_loss_price)
             if (req.stop_loss_price and req.stop_loss_price < req.entry_price)
@@ -3853,7 +3853,7 @@ def _register_risk_performance_routes(r: Any) -> None:
         )
 
     @r.get("/risk-metrics")
-    def get_risk_metrics(user: TokenPayload = Depends(get_current_user)):
+    def get_risk_metrics(user: TokenPayload = Depends(get_current_user)) -> Any:
         try:
             broker = getattr(app_state, "broker", None)
             if broker is None:
@@ -3904,7 +3904,7 @@ def _register_risk_performance_routes(r: Any) -> None:
             }
 
     @r.get("/performance/summary")
-    async def get_performance_summary(user: TokenPayload = Depends(get_current_user)):
+    async def get_performance_summary(user: TokenPayload = Depends(get_current_user)) -> Any:
         """Authenticated account metrics, backed by visible personal trades."""
         from api.performance import _personal_equity_and_trades
 
@@ -3964,7 +3964,7 @@ def _register_risk_performance_routes(r: Any) -> None:
         }
 
     @r.get("/performance/{strategy_id}")
-    def get_strategy_performance(strategy_id: str, user: TokenPayload = Depends(get_current_user)):
+    def get_strategy_performance(strategy_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
         key = _resolve(strategy_id)
         if key is None:
             raise HTTPException(404, "Strategy not found")
@@ -3978,7 +3978,7 @@ def _register_risk_performance_routes(r: Any) -> None:
         }
 
 
-def _make_strategy_router():
+def _make_strategy_router() -> APIRouter:
     """Return a sub-router with strategy CRUD, position-size, and performance endpoints."""
     from fastapi import APIRouter
 
@@ -4071,7 +4071,7 @@ async def get_account_risk_snapshot(user: TokenPayload) -> dict[str, Any]:
 
 
 @router.get("/risk", response_model=None, summary="Risk metrics snapshot")
-async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
+async def get_risk_alias(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Fast risk metrics snapshot — returns immediately from in-memory broker state.
     No blocking I/O.
@@ -4145,7 +4145,7 @@ def _ai_analysis_rate_limit(user_id: str) -> None:
 
 
 @router.post("/ai-analysis", response_model=None, summary="AI chart-click analysis")
-async def get_ai_analysis(context: dict, user: TokenPayload = Depends(get_current_user)):
+async def get_ai_analysis(context: dict[str, Any], user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Accept a ChartClickContext payload and return an AIAnalysis object.
 
@@ -4196,7 +4196,7 @@ def _ema(values: list[float], alpha: float) -> float:
 async def get_regime_status(
     symbol: str = "XAUUSD",
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return the current detected market regime, confidence score, and the
     strategy selected by the RegimeRouter for that regime.
@@ -4235,7 +4235,7 @@ async def get_regime_status(
 
         loop = asyncio.get_running_loop()
 
-        def _fetch():
+        def _fetch() -> Any:
             t = _yf.Ticker(ticker_sym)
             df = t.history(period="60d", interval="1h", auto_adjust=True)
             if df.empty:
@@ -4336,7 +4336,7 @@ async def get_regime_status(
 async def get_regime_history(
     limit: int = 20,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Return the last N regime transitions with timestamps. Requires: any authenticated user."""
     try:
         from core.app_state import app_state
@@ -4364,7 +4364,7 @@ async def run_stress_test(
     leverage: float = 1.0,
     max_loss_pct: float = 0.20,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Apply historical and hypothetical stress scenarios to a position.
 
@@ -4402,7 +4402,7 @@ async def run_stress_test(
 # and provide technical analysis data for the interactive chart overlay.
 
 
-def _ohlcv_to_df(ohlcv_list: list):
+def _ohlcv_to_df(ohlcv_list: list[Any]) -> Any | None:
     """Convert a list of OHLCV namedtuples/dicts to a pandas DataFrame."""
     try:
         import pandas as pd
@@ -4426,7 +4426,7 @@ def _ohlcv_to_df(ohlcv_list: list):
         return None
 
 
-def _bars_are_usable(bars) -> bool:
+def _bars_are_usable(bars: Any) -> bool:
     """True when `bars` carry enough varying closes to be worth analysing.
 
     Mirrors the guardrail `/ohlcv` applies to price-engine output: at least two
@@ -4658,7 +4658,7 @@ async def get_levels(
     timeframe: str = Query("1h", description="OHLCV timeframe"),
     limit: int = Query(200, ge=20, le=1000),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Detect support and resistance levels using swing-high/low analysis.
 
@@ -4698,7 +4698,7 @@ async def get_levels(
         return {"levels": [], "symbol": symbol, "error": "Detection unavailable"}
 
 
-def _df_timestamps_seconds(df) -> list[float] | None:
+def _df_timestamps_seconds(df: Any) -> list[float] | None:
     """Extract per-bar unix-second timestamps from an OHLCV DataFrame.
 
     Handles a `time`/`timestamp`/`date` column in seconds, milliseconds, or
@@ -4722,7 +4722,7 @@ def _df_timestamps_seconds(df) -> list[float] | None:
         return None
 
 
-def _build_trendlines_from_df(df) -> list[dict]:
+def _build_trendlines_from_df(df: Any) -> list[dict[str, Any]]:
     """Fit upper (resistance) and lower (support) trendlines through recent
     swing highs/lows and return them as chart-overlay ``TrendLine`` objects.
 
@@ -4786,7 +4786,7 @@ async def get_trendlines(
     timeframe: str = Query("1h", description="OHLCV timeframe"),
     limit: int = Query(200, ge=20, le=1000),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Detect support/resistance trendlines from OHLCV data.
 
@@ -4816,7 +4816,7 @@ async def get_chart_patterns(
     limit: int = Query(200, ge=20, le=1000),
     min_confidence: float = Query(0.5, ge=0.0, le=1.0),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Detect chart patterns for a symbol.
 
@@ -4985,7 +4985,7 @@ async def get_chart_patterns(
 async def get_equity_curve_alias(
     days: int = Query(90, ge=1, le=365),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return equity curve data points for the given number of days.
 
@@ -5004,7 +5004,7 @@ async def get_equity_curve_alias(
 async def get_microstructure_alias(
     symbol: str = Query(..., description="Trading symbol, e.g. XAU/USD"),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return market microstructure data (spread, order flow, VWAP) for a symbol.
 
