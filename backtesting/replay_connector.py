@@ -70,10 +70,7 @@ from redis_url import redis_url_with_password
 
 # FastAPI types imported at module level so `from __future__ import annotations`
 # doesn't turn them into unresolvable forward references in endpoint signatures.
-try:
-    from fastapi import APIRouter, BackgroundTasks, HTTPException
-except ImportError:  # pragma: no cover
-    APIRouter = BackgroundTasks = HTTPException = None  # type: ignore[assignment,misc]
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 logger = logging.getLogger(__name__)
 

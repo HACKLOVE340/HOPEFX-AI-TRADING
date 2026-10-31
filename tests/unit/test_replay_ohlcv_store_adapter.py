@@ -35,6 +35,16 @@ def test_replay_loads_and_filters_real_ohlcv_store_bars(monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "brokers.ohlcv_store", store_module)
     monkeypatch.setitem(sys.modules, "redis", None)
 
+    # Keep the router test independent of the API package's broad app imports.
+    api_package = ModuleType("api")
+    package_path_attribute = "__path__"
+    setattr(api_package, package_path_attribute, [])
+    auth_module = ModuleType("api.auth")
+    auth_dependency_name = "get_current_user"
+    setattr(auth_module, auth_dependency_name, lambda: None)
+    monkeypatch.setitem(sys.modules, "api", api_package)
+    monkeypatch.setitem(sys.modules, "api.auth", auth_module)
+
     router = create_replay_router()
     create_session = next(
         route.endpoint for route in router.routes if route.path == "/api/replay/sessions" and "POST" in route.methods
