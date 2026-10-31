@@ -194,7 +194,8 @@ def markdown(rows: list[dict[str, object]], repo: Path, catalogue: Path) -> str:
         lines.append("- None parsed")
     lines.extend(["", "## Matrix", "", "| ID | Reference | Audit state | Status | Verification | Report | Local records mentioned |", "|---|---|---|---|---|---|---|"])
     for row in rows:
-        records = ", ".join(str(x) for x in row["local_records_mentioned"]) or "—"
+        record_values = row.get("local_records_mentioned")
+        records = ", ".join(str(value) for value in record_values) if isinstance(record_values, list) else "—"
         report = f"`{row['report']}`" if row["report"] else "—"
         lines.append(f"| {row['id']} | {row['title']} | {row['audit_state']} | {row.get('status') or '—'} | {row.get('verification_level') or 'unverified'} | {report} | {records} |")
     lines.extend(["", "## Evidence rules", "", "- Do not upgrade a row from static evidence to runtime readiness without executable tests or canary evidence.", "- Do not treat a native analogue as proof of named upstream integration.", "- Do not treat configuration, a route, a visual asset, or a mock as provider/runtime proof.", "- Keep missing local research records and missing reports as explicit blockers.", ""])
