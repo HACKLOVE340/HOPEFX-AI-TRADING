@@ -271,6 +271,7 @@ jobs:
             core/secrets_manager.py \
             core/types.py \
             core/idempotency.py \
+            core/domain_models.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \
