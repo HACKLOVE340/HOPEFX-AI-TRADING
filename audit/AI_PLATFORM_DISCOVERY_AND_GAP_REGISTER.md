@@ -24,8 +24,8 @@ A capability must not be called complete because a file, route, button, visual a
 
 | Area | Current finding |
 |---|---|
-| Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; remote-tracking ref was `1a79409` before the three validated local commits |
-| Commit | Code/test baseline `4211007`; three validated source commits plus this audit/evidence snapshot are local and awaiting push to the same branch |
+| Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; validated continuation changes pushed to origin on 2026-10-31 |
+| Commit | Code/test baseline `4211007`; the current audit/status snapshot is also pushed to the same branch |
 | Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
@@ -276,6 +276,6 @@ The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branc
 - Fixed the reference-matrix generator's clean-checkout input failure: it still prefers the uploaded catalogue when present, and otherwise parses the primary unique R-01–R-91 table in the tracked measured register. Repeated IDs in its later rights table are excluded; malformed/empty catalogues now fail loudly. The regression file `tests/unit/test_ai_platform_evidence_report.py` passed **5/5**, the generator/test strict mypy slice passed, and `py_compile` passed.
 - Regenerated the tracked matrix using the generator's default catalogue resolution: **91 total / 43 substantive / 48 static-only / 0 missing**. Regenerated `audit/ai_acceptance_evidence.json`: **15 unknown / 0 pass** with no runtime base URL. Both JSON artifacts parse.
 - Latest repository-wide mypy scan after the bounded tooling fix remains nonzero at **55,270 diagnostics / 1,987 files / 47,264 test-path diagnostics**. It must not be described as a passing global gate.
-- Validated source commits on the required branch: `0326612` (voice owner), `28e4024` (default tracked catalogue and tests), and `4211007` (narrow evidence rows for mypy). These and this audit/evidence snapshot are four local commits ahead of the previously fetched remote-tracking ref `1a79409`; push is pending. No PR was created.
+- Validated source commits on the required branch: `0326612` (voice owner), `28e4024` (default tracked catalogue and tests), and `4211007` (narrow evidence rows for mypy), followed by the audit/evidence and push-status snapshots. All continuation commits are pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading`. No PR was created.
 - New decision/evidence records: `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md` and `audit/R91_VOICE_PLAYBACK_OWNERSHIP.md`. The generated R-44–R-91 static reports and intentionally absent synthesis file were not edited or recreated.
 - Dashboard build's two newly hashed `dashboard/dist/assets/` files are local untracked validation outputs and are excluded from source commits. The safety stash `stash@{0}` remains intact.
