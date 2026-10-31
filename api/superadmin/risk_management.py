@@ -174,7 +174,7 @@ async def get_circuit_breakers(
     return {"circuit_breakers": states, "total": len(states)}
 
 
-def _live_breaker(name: str):
+def _live_breaker(name: str) -> Any | None:
     """Return the registered CircuitBreaker called *name*, or None."""
     try:
         from risk.circuit_breakers import get_circuit_breakers
