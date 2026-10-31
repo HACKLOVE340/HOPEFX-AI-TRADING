@@ -5,8 +5,8 @@
 **Created:** 2026-10-26
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
-**Verified commit:** `4d5b96b8e90b2f107fa72764726b088ea8c1d4c7`
-**Audit inputs:** `/home/ubuntu/upload/Pasted_content_07.txt`, `/home/ubuntu/upload/Pasted_content_08.txt`
+**Verified code commit:** `4211007` (current source/test baseline; docs/artifact checkpoint is being recorded separately)
+**Audit inputs:** uploaded files are absent in this sandbox; `docs/ai/research/REFERENCE_REGISTER_91.md` is used only as the tracked title/status index, not as a replacement for the missing research records
 
 ## 1. Purpose
 
@@ -24,13 +24,13 @@ A capability must not be called complete because a file, route, button, visual a
 
 | Area | Current finding |
 |---|---|
-| Source branch | Confirmed latest remote `arena/eeb9ce1b-hopefx-ai-trading` branch |
-| Commit | Confirmed at `4d5b96b8e90b2f107fa72764726b088ea8c1d4c7` |
-| Local code changes | Presence evidence integration, backend provider/risk tests, AICore hierarchy source contract, ensemble fail-closed fix, acceptance validator, static reference inventory, continuation handoff, and audit artifacts are pushed to the arena branch |
+| Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; remote-tracking ref was `1a79409` before the three validated local commits |
+| Commit | Code/test baseline `4211007`; three validated source commits plus this audit/evidence snapshot are local and awaiting push to the same branch |
+| Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
-| Test execution | Backend and frontend environments were restored; focused and broad non-live validation passed as recorded below. Runtime/provider/browser/broker canaries remain unexecuted |
+| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Repository-wide mypy remains failing. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
 
 The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
@@ -246,7 +246,36 @@ No workflow reducer output was produced, so audit/REFERENCE_AUDIT_38_91_SYNTHESI
 ## 9. Evidence locations
 
 - Per-reference reports: `audit/reference-01.md` through `audit/reference-91.md` (R-44–R-91 are explicitly `static-only`)
-- Supplied reference index: `/home/ubuntu/upload/Pasted_content_07.txt`
-- Supplied completion plan: `/home/ubuntu/upload/Pasted_content_08.txt`
+- Uploaded reference index and completion plan were not present in this sandbox; the tracked measured register is used only as a local title/status index, not as a substitute for the missing research records.
 - Branch: `arena/eeb9ce1b-hopefx-ai-trading`
-- Commit: `4d5b96b8e90b2f107fa72764726b088ea8c1d4c7`
+- Verified code commit: `4211007`; latest local documentation/artifact checkpoint is recorded below.
+
+## 10. Continuation checkpoint — 2026-10-31
+
+### R-44–R-91 product applicability
+
+- Reviewed the 48 generated `static-only` reports against the tracked measured register, current product surfaces/dependencies, and available tests. Per-reference reports were not overwritten; the missing indexed research records remain missing and the stopped workflow `a4f93ea3909f` was not relaunched.
+- Recorded individual local adoption decisions and explicit gates in `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md`. This is a local product-applicability review, not an upstream, license, runtime, or production audit.
+- R-45 media events, R-46/R-47 local Three.js surfaces, R-61 local read-only MCP boundary, and existing accessibility-related code are partial native capabilities, not named upstream integrations. R-91 voice playback ownership is now partial and test/component verified; see `audit/R91_VOICE_PLAYBACK_OWNERSHIP.md`. The generated R-91 reference report remains `static-only` and its upstream status remains `reference-only`.
+- Matrix inventory remains **91 total / 43 substantive reports / 48 static-only reports / 0 missing**. The 48 static-only rows are not promoted by the local decision record.
+
+### Validation and remaining blockers
+
+- Frontend: **257 test files / 3,507 tests passed** after the voice-ownership implementation; TypeScript typecheck and production build passed. The focused voice ownership / `useVoice` / governed-panel selection passed **38/38**; final unsupported-browser status assertions passed in the panel file (**20/20**). ESLint passed on the changed TypeScript files. Existing non-fatal Vite config, chunk-size, ineffective dynamic-import, canvas/jsdom, and query-fixture warnings remain.
+- Dashboard: production build passed (1,944 modules). Mobile app: TypeScript typecheck and Jest passed (**7 suites / 30 tests**). Dashboard build output was restored for tracked bundles; its newly hashed output assets remain untracked and are excluded from source commits.
+- Broad non-live Python run: **31,359 passed, 116 skipped, 239 deselected, 2 failed** in 41m22s. The known failure is the strategy-skill ledger correctly voiding nine changed strategy source hashes; remeasurement is blocked by malformed OHLC data and no valid approved OOS source. The correction-register subprocess exceeded its 120-second timeout in this loaded broad run; isolated `tests/unit/test_correction_register_gate.py` subsequently passed **25/25** in 187s. Do not claim the broad suite is entirely green.
+- Fresh repository-wide Python 3.11 / mypy 2.4.1 scan (`mypy . --show-error-codes --no-error-summary --no-incremental`) remains nonzero: **55,270 diagnostics across 1,987 files**, including **47,264 test-path diagnostics**. No blanket ignores or type-gate weakening was introduced; bounded strict slices recorded earlier still pass.
+- The static acceptance validator inventories **15 contracts: 0 pass, 15 unknown** without a runtime base URL. No provider, authenticated browser/device, Safari/iPad/VoiceOver, WebGPU/WebXR, database, Redis, paper-broker, live-broker, or production canary was run. Unknown remains unknown.
+- GitHub still lists 14 open issues. #387/#323/#327/#329 source repairs are present on this branch pending integration; #324 repository-wide mypy acceptance remains open; the nine scheduled retrain alerts remain owner/billing/workflow blocked. No Actions workflow was triggered and no PR was created.
+
+The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branch is still `arena/eeb9ce1b-hopefx-ai-trading`; do not delete branches or alter the stopped workflow.
+
+
+## 11. Generator and branch checkpoint — 2026-10-31
+
+- Fixed the reference-matrix generator's clean-checkout input failure: it still prefers the uploaded catalogue when present, and otherwise parses the primary unique R-01–R-91 table in the tracked measured register. Repeated IDs in its later rights table are excluded; malformed/empty catalogues now fail loudly. The regression file `tests/unit/test_ai_platform_evidence_report.py` passed **5/5**, the generator/test strict mypy slice passed, and `py_compile` passed.
+- Regenerated the tracked matrix using the generator's default catalogue resolution: **91 total / 43 substantive / 48 static-only / 0 missing**. Regenerated `audit/ai_acceptance_evidence.json`: **15 unknown / 0 pass** with no runtime base URL. Both JSON artifacts parse.
+- Latest repository-wide mypy scan after the bounded tooling fix remains nonzero at **55,270 diagnostics / 1,987 files / 47,264 test-path diagnostics**. It must not be described as a passing global gate.
+- Validated source commits on the required branch: `0326612` (voice owner), `28e4024` (default tracked catalogue and tests), and `4211007` (narrow evidence rows for mypy). These and this audit/evidence snapshot are four local commits ahead of the previously fetched remote-tracking ref `1a79409`; push is pending. No PR was created.
+- New decision/evidence records: `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md` and `audit/R91_VOICE_PLAYBACK_OWNERSHIP.md`. The generated R-44–R-91 static reports and intentionally absent synthesis file were not edited or recreated.
+- Dashboard build's two newly hashed `dashboard/dist/assets/` files are local untracked validation outputs and are excluded from source commits. The safety stash `stash@{0}` remains intact.

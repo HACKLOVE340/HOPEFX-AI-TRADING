@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-10-28T14:25:23.521350+00:00",
-  "repository": "/home/ubuntu/HOPEFX-AI-TRADING",
+  "generated_at": "2026-10-31T09:59:52.436970+00:00",
+  "repository": "/home/user/HOPEFX-AI-TRADING",
   "branch": "arena/eeb9ce1b-hopefx-ai-trading",
-  "commit": "1ef60c8fa4fd3cb9544b8b36ee381e28aea900b6",
+  "commit": "42110073ef340ccd575d50a77cb02f5a1d7736dd",
   "total_references": 91,
   "audited_reports": 43,
   "static_only_reports": 48,
   "not_audited_reports": 0,
   "report_files_present": 91,
-  "json_out": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference_evidence_matrix.json",
-  "markdown_out": "/home/ubuntu/HOPEFX-AI-TRADING/audit/REFERENCE_EVIDENCE_MATRIX.md",
+  "json_out": "/home/user/HOPEFX-AI-TRADING/audit/reference_evidence_matrix.json",
+  "markdown_out": "/home/user/HOPEFX-AI-TRADING/audit/REFERENCE_EVIDENCE_MATRIX.md",
   "rows": [
     {
       "id": "R-01",
-      "title": "OpenHands / Agent Canvas — HOPEFX AI Hub deep assessment",
+      "title": "OpenHands / Agent Canvas",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-01.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-01.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -31,9 +31,9 @@
     },
     {
       "id": "R-02",
-      "title": "LangGraph — HOPEFX AI Hub deep inspection",
+      "title": "LangGraph",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-02.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-02.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -48,27 +48,25 @@
     },
     {
       "id": "R-03",
-      "title": "React Flow — HOPEFX AI Hub deep inspection",
+      "title": "React Flow",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-03.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-03.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
         "docs/ai/research/2026-10-17/deep/03-38.md"
       ],
       "blocker_evidence": [
-        "runtime_requirements` | Frontend Node/npm toolchain declared in `frontend/package.json:7-26` with React/Vite/Vitest/Playwright scripts; the frontend dependencies at `frontend/package.json:28-57` include React, React Grid Layout, Three, Leaflet, and charting libraries but **do not include `reactflow`",
         "blockers` | The exact local R-03 record is absent. Repository-wide text/dependency search found no `reactflow`, `@xyflow`, `xyflow`, or `ReactFlow` import/declaration. No React Flow route, adapter, node/edge editor, or upstream runtime is present. Frontend dependency directories are absent, so tests",
-        "The supplied reference index identifies R-03 as “React Flow — HOPEFX AI Hub deep inspection,” gives `docs/ai/research/2026-10-17/deep/03-38.md`, and lists the xyflow repository plus a pinned commit and source files for licensing, accessibility, stress/touch examples, handles, node/edge renderers, co",
-        "Native graph/workspace behavior has substantial test source coverage. `frontend/src/test/hub_architecture.test.ts:33-116` tests `SceneGraph` relationships and refusal conditions; `frontend/src/test/hub_viz.test.tsx:122-319` tests deterministic network-graph rendering/accessibility and declared edges"
+        "The supplied reference index identifies R-03 as “React Flow — HOPEFX AI Hub deep inspection,” gives `docs/ai/research/2026-10-17/deep/03-38.md`, and lists the xyflow repository plus a pinned commit and source files for licensing, accessibility, stress/touch examples, handles, node/edge renderers, co"
       ],
-      "report_bytes": 14536
+      "report_bytes": 14537
     },
     {
       "id": "R-04",
-      "title": "AgentOps deep inspection — HOPEFX AI Hub",
+      "title": "AgentOps",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-04.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-04.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -78,13 +76,13 @@
         "The exact local record is **missing from this checkout**. `test -e docs/ai/research/2026-10-17/deep/04-48.md` returned `missing`; `git ls-files 'docs/ai/research/2026-10-17/deep/*'` returned no tracked files. The repository's `docs/ai/research/` directory contains broader research files but not the ",
         "Missing work and blockers"
       ],
-      "report_bytes": 10602
+      "report_bytes": 10613
     },
     {
       "id": "R-05",
-      "title": "OpenTerminal — deep inspection",
+      "title": "OpenTerminal",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-05.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-05.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -100,9 +98,9 @@
     },
     {
       "id": "R-06",
-      "title": "APEX-UI — HOPEFX AI Hub inspection",
+      "title": "APEX-UI",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-06.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-06.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -120,9 +118,9 @@
     },
     {
       "id": "R-07",
-      "title": "D-ID Agents — deep inspection for HOPEFX AI Hub",
+      "title": "D-ID Agents",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-07.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-07.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -137,9 +135,9 @@
     },
     {
       "id": "R-08",
-      "title": "OpenAI Realtime API — deep inspection for HOPEFX AI Hub",
+      "title": "OpenAI Realtime API",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-08.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-08.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -156,9 +154,9 @@
     },
     {
       "id": "R-09",
-      "title": "LiveKit Agents — HOPEFX AI Hub assessment",
+      "title": "LiveKit Agents",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-09.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-09.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -175,9 +173,9 @@
     },
     {
       "id": "R-10",
-      "title": "Apache ECharts — HOPEFX AI Hub deep inspection",
+      "title": "Apache ECharts",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-10.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-10.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -192,13 +190,13 @@
         "Rationale:** R-10 is present as an upstream reference in the supplied index, but its named local record is absent and the repository contains no Apache ECharts dependency, import, adapter, route, configuration, or ECharts-specific test/canary. The repository does contain adjacent interactive chart f",
         "9. Missing work / next action"
       ],
-      "report_bytes": 15063
+      "report_bytes": 15074
     },
     {
       "id": "R-11",
-      "title": "Three.js — HOPEFX AI Hub deep inspection",
+      "title": "Three.js",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-11.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-11.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -208,16 +206,15 @@
         "runtime_requirements` | Frontend Node/npm toolchain declared in `frontend/package.json:6-26`; `three: 0.186.1` and `@react-three/fiber: 9.8.2` declared in `frontend/package.json:39,56`, with `@types/three` at `:81`; React/Vite/browser runtime and an authenticated Super Admin route are required; WebG",
         "blockers` | `docs/ai/research/2026-10-17/deep/11-31.md` is missing; `frontend/node_modules` is absent; no browser/WebGL execution or live canary was performed; no GLTFLoader, AnimationMixer, InstancedMesh, SkinnedMesh, WebGPURenderer, or animation-retargeting adapter was found in the inspected repos",
         "evidence_summary` | R-11 has substantial local Three.js presentation code and declared dependencies, but the evidence is source-level only. `AIHubThreeScene.tsx` directly constructs a procedural `THREE.WebGLRenderer` scene, while `LivePresence3D.tsx` uses `@react-three/fiber` primitives and pose upd",
-        "The local record does not exist in this checkout (`ls`/`sed` returned “No such file or directory”). The index’s `Full GitHub source URLs` value is concatenated. Split exactly, it contains:",
-        "frontend/node_modules` and `dashboard/node_modules` are absent. No dependency installation was performed, so no test/build/runtime result is claimed."
+        "The local record does not exist in this checkout (`ls`/`sed` returned “No such file or directory”). The index’s `Full GitHub source URLs` value is concatenated. Split exactly, it contains:"
       ],
-      "report_bytes": 13035
+      "report_bytes": 13044
     },
     {
       "id": "R-12",
-      "title": "WCAG 2.2 — HOPEFX AI Hub deep inspection",
+      "title": "WCAG 2.2",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-12.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-12.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -233,9 +230,9 @@
     },
     {
       "id": "R-13",
-      "title": "Rank 13 — WAI-ARIA Authoring Practices Guide for HOPEFX AI Hub",
+      "title": "WAI-ARIA Authoring Practices Guide",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-13.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-13.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -250,9 +247,9 @@
     },
     {
       "id": "R-14",
-      "title": "Rank 14 — prefers-reduced-motion for HOPEFX AI Hub",
+      "title": "prefers-reduced-motion",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-14.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-14.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -263,13 +260,13 @@
         "blockers` | The exact local R-14 research record is missing. No upstream URL is recorded in the index beyond the statement that none was recorded. `frontend/node_modules` is absent; the focused Vitest command exited 127 with `vitest: not found`, so no tests ran. Static inspection did not find a defi",
         "evidence_summary` | R-14 has meaningful repository-local implementation. The global stylesheet declares motion tokens (`frontend/src/index.css:275-280`), zeros them for the media query (`:590-601`), adds an unlayered universal `!important` safety rule covering all elements and pseudo-elements (`:104"
       ],
-      "report_bytes": 11544
+      "report_bytes": 11560
     },
     {
       "id": "R-15",
-      "title": "Rank 15 — Web Vitals for HOPEFX AI Hub",
+      "title": "Web Vitals",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-15.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-15.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -284,25 +281,26 @@
     },
     {
       "id": "R-16",
-      "title": "APEX-UI — reference assessment",
+      "title": "APEX-UI (reference assessment)",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-16.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-16.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
         "docs/ai/research/2026-10-17/items/01-apex-ui.md"
       ],
       "blocker_evidence": [
+        "tests` | `frontend/src/test/hub_live_presence_3d.test.tsx:1-62` covers the no-WebGL fallback, absence of a canvas when unavailable, and non-empty Presence reasons; its own comments state that actual drawing requires a real browser. `frontend/src/test/hub_surface3d.test.tsx:1-20,59-247,280-300` cover",
         "blockers` | The exact R-16 local research record named by the supplied index is missing, so its original detailed acceptance criteria cannot be independently checked. No `ApexWorld.tsx` or other direct APEX-UI upstream source is present in the repository search; the only matching repository referenc",
         "evidence_summary` | R-16 is not `reference-only`: the repository has a concrete, tested reimplementation of several bounded APEX-UI-inspired interaction ideas. The frontend declares pinned Three.js dependencies (`frontend/package.json:39,56,81`), provides a lazy procedural WebGL scene with cleanup a"
       ],
-      "report_bytes": 13614
+      "report_bytes": 13640
     },
     {
       "id": "R-17",
-      "title": "REA — reference assessment",
+      "title": "REA",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-17.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-17.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -316,9 +314,9 @@
     },
     {
       "id": "R-18",
-      "title": "OpenTerminal — reference notes",
+      "title": "OpenTerminal (notes)",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-18.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-18.md",
       "status": "partial",
       "verification_level": "component",
       "local_records_mentioned": [
@@ -326,16 +324,17 @@
       ],
       "blocker_evidence": [
         "Local record | **Missing:** `docs/ai/research/2026-10-17/items/03-open-terminal.md` does not exist in the checked-out repository. The supplied index names this exact path.",
+        "Implementation paths | `frontend/src/components/ai/WidgetWorkspace.tsx`; `frontend/src/pages/AICore.tsx`; `api/ai_core_actions.py`; `ai/core/widget_layout.py`; `frontend/src/components/CommandPalette.tsx`; `frontend/src/components/ai/PresencePanel.tsx`; `frontend/src/hub/workspace.ts`; `frontend/src",
         "Missing work | Restore or supply the exact local R-18 record at `docs/ai/research/2026-10-17/items/03-open-terminal.md`; deep-inspect the four cited upstream paths and record a reviewed commit/license note rather than relying on metadata; identify a first-party adapter boundary if provider-backed re",
         "Blockers | The exact local record is absent. `docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md:16,35-39` records OpenTerminal as metadata-only and says deep inspection remains open. `docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md:97-100` says the widget workspace is production-built bu"
       ],
-      "report_bytes": 13212
+      "report_bytes": 13232
     },
     {
       "id": "R-19",
-      "title": "NautilusTrader — research item 04",
+      "title": "NautilusTrader",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-19.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-19.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -353,7 +352,7 @@
       "id": "R-20",
       "title": "ManimGX",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-20.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-20.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -368,9 +367,9 @@
     },
     {
       "id": "R-21",
-      "title": "Bops — mascot and interface reference",
+      "title": "Bops",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-21.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-21.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -387,9 +386,9 @@
     },
     {
       "id": "R-22",
-      "title": "D-ID Agents — research notes",
+      "title": "D-ID Agents (notes)",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-22.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-22.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -405,9 +404,9 @@
     },
     {
       "id": "R-23",
-      "title": "Synthesia — research note",
+      "title": "Synthesia",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-23.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-23.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -420,13 +419,13 @@
         "A repository-wide case-insensitive search outside the audit reports found no `synthesia`, `synthesia-ai`, or `interactive-avatar-quickstarts` identifier except the generic documentation comment in `tutorials/generator.py:225`. That comment says the provider may be “e.g. HeyGen/Synthesia,” but the im",
         "The completion plan says configuration, visual assets, and reference entries are non-operational until runtime proof exists, and requires explicit blocked/missing evidence rather than a “READY” claim (`/home/ubuntu/upload/Pasted_content_08.txt:19-27,93-117`). R-23 has no local record and no Synthesi"
       ],
-      "report_bytes": 12816
+      "report_bytes": 12894
     },
     {
       "id": "R-24",
-      "title": "09 — HeyGen Interactive Avatar / LiveAvatar",
+      "title": "HeyGen Interactive Avatar / LiveAvatar",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-24.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-24.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -442,9 +441,9 @@
     },
     {
       "id": "R-25",
-      "title": "Tavus CVI — HOPEFX AI Hub reference",
+      "title": "Tavus CVI",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-25.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-25.md",
       "status": "reference-only",
       "verification_level": "unverified",
       "local_records_mentioned": [
@@ -458,9 +457,9 @@
     },
     {
       "id": "R-26",
-      "title": "NVIDIA ACE — reference assessment",
+      "title": "NVIDIA ACE",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-26.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-26.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -474,9 +473,9 @@
     },
     {
       "id": "R-27",
-      "title": "Unreal Engine MetaHuman — HOPEFX AI Hub reference note",
+      "title": "Unreal Engine MetaHuman",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-27.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-27.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -492,9 +491,9 @@
     },
     {
       "id": "R-28",
-      "title": "13 — Inworld AI",
+      "title": "Inworld AI",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-28.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-28.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -511,9 +510,9 @@
     },
     {
       "id": "R-29",
-      "title": "Convai — AI character interaction platform",
+      "title": "Convai",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-29.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-29.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -530,9 +529,9 @@
     },
     {
       "id": "R-30",
-      "title": "LiveKit Agents — research note",
+      "title": "LiveKit Agents (note)",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-30.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-30.md",
       "status": "roadmap",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -550,9 +549,9 @@
     },
     {
       "id": "R-31",
-      "title": "OpenVoice — research note",
+      "title": "OpenVoice",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-31.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-31.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -568,9 +567,9 @@
     },
     {
       "id": "R-32",
-      "title": "Wav2Lip — reference assessment",
+      "title": "Wav2Lip",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-32.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-32.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -586,9 +585,9 @@
     },
     {
       "id": "R-33",
-      "title": "MuseTalk — HOPEFX AI Hub reference notes",
+      "title": "MuseTalk",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-33.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-33.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -599,13 +598,13 @@
         "blockers` | The exact R-33 local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:829-832`; filesystem inspection confirmed `docs/ai/research/2026-10-17/items/18-musetalk.md` is absent). Repository-wide search found no MuseTalk/TMElyralab identifier, model checkpoint, adapter, route, de",
         "reference-only` is warranted because R-33 appears in the supplied external reference index while its exact local research record and all MuseTalk runtime evidence are absent. `partial` would incorrectly imply that the adjacent `presence.lip_sync` function is a partial MuseTalk adapter; it is not. `i"
       ],
-      "report_bytes": 13455
+      "report_bytes": 13497
     },
     {
       "id": "R-34",
-      "title": "SadTalker — HOPEFX AI Hub reference notes",
+      "title": "SadTalker",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-34.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-34.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -621,7 +620,7 @@
       "id": "R-35",
       "title": "Rhubarb Lip Sync",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-35.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-35.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -635,9 +634,9 @@
     },
     {
       "id": "R-36",
-      "title": "Web Speech API — research note",
+      "title": "Web Speech API",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-36.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-36.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -646,16 +645,16 @@
       "blocker_evidence": [
         "local_record` | The index names `docs/ai/research/2026-10-17/items/21-web-speech.md` (`Pasted_content_07.txt:854`). That exact file is absent from this checkout: `find docs/ai/research/2026-10-17` returned no directory/files, and no replacement local record with that exact path was found.",
         "runtime_requirements` | Native browser recognition/synthesis requires a browser/OS implementing the Web Speech API and user permission where microphone capture is involved; availability is feature-detected and can be absent (`frontend/src/hooks/useVoice.ts:58-69,171-181`). Cloud fallback requires au",
-        "blockers` | The exact indexed R-36 local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:852-855`; filesystem search found no `docs/ai/research/2026-10-17` record). No upstream URL or standards citation is recoverable from the supplied inputs. Existing tests use jsdom/fakes and mocked ",
+        "blockers` | The exact indexed R-36 local record is missing (`/home/ubuntu/upload/Pasted_content_07.txt:852-855`; filesystem search found no docs/ai/research/2026-10-17 record). No upstream URL or standards citation is recoverable from the supplied inputs. Existing tests use jsdom/fakes and mocked HT",
         "The repository does implement browser-native speech behavior, but that is narrower than a verified universal Web Speech runtime. `useVoice` feature-detects browser support and safely reports unavailable when recognition/synthesis is absent (`frontend/src/hooks/useVoice.ts:58-69,171-181`). Its cloud "
       ],
-      "report_bytes": 10579
+      "report_bytes": 10577
     },
     {
       "id": "R-37",
-      "title": "OpenAI Realtime API",
+      "title": "OpenAI Realtime API (item)",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-37.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-37.md",
       "status": "reference-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -669,9 +668,9 @@
     },
     {
       "id": "R-38",
-      "title": "23 — ElevenLabs real-time speech",
+      "title": "ElevenLabs real-time speech",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-38.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-38.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -686,9 +685,9 @@
     },
     {
       "id": "R-39",
-      "title": "Whisper — research note",
+      "title": "Whisper",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-39.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-39.md",
       "status": "partial",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -702,9 +701,9 @@
     },
     {
       "id": "R-40",
-      "title": "Piper TTS — HOPEFX AI Hub research",
+      "title": "Piper TTS",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-40.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-40.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -719,7 +718,7 @@
       "id": "R-41",
       "title": "Coqui TTS",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-41.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-41.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -732,9 +731,9 @@
     },
     {
       "id": "R-42",
-      "title": "27 — MediaDevices.getUserMedia",
+      "title": "MediaDevices.getUserMedia",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-42.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-42.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -748,9 +747,9 @@
     },
     {
       "id": "R-43",
-      "title": "28 — Web Audio API",
+      "title": "Web Audio API",
       "audit_state": "audited",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-43.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-43.md",
       "status": null,
       "verification_level": null,
       "local_records_mentioned": [
@@ -761,9 +760,9 @@
     },
     {
       "id": "R-44",
-      "title": "29 — AudioWorklet",
+      "title": "AudioWorklet",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-44.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-44.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -776,7 +775,7 @@
       "id": "R-45",
       "title": "HTMLMediaElement playback events",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-45.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-45.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -787,9 +786,9 @@
     },
     {
       "id": "R-46",
-      "title": "Three.js — HOPEFX AI Hub reference",
+      "title": "Three.js (reference)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-46.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-46.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -800,9 +799,9 @@
     },
     {
       "id": "R-47",
-      "title": "React Three Fiber — reference evaluation",
+      "title": "React Three Fiber",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-47.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-47.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -813,9 +812,9 @@
     },
     {
       "id": "R-48",
-      "title": "Babylon.js — research note",
+      "title": "Babylon.js",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-48.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-48.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -826,9 +825,9 @@
     },
     {
       "id": "R-49",
-      "title": "WebGPU — HOPEFX AI Hub research",
+      "title": "WebGPU",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-49.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-49.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -839,9 +838,9 @@
     },
     {
       "id": "R-50",
-      "title": "Theatre.js — HOPEFX AI Hub reference notes",
+      "title": "Theatre.js",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-50.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-50.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -854,7 +853,7 @@
       "id": "R-51",
       "title": "WebXR Device API",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-51.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-51.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -865,9 +864,9 @@
     },
     {
       "id": "R-52",
-      "title": "Mozilla Hubs — source archive / HOPEFX AI Hub relevance",
+      "title": "Mozilla Hubs",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-52.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-52.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -878,9 +877,9 @@
     },
     {
       "id": "R-53",
-      "title": "38 — React Flow",
+      "title": "React Flow (item)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-53.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-53.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -891,9 +890,9 @@
     },
     {
       "id": "R-54",
-      "title": "LangGraph — HOPEFX AI Hub reference",
+      "title": "LangGraph (reference)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-54.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-54.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -904,9 +903,9 @@
     },
     {
       "id": "R-55",
-      "title": "Microsoft AutoGen — HOPEFX AI Hub research",
+      "title": "Microsoft AutoGen",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-55.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-55.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -917,9 +916,9 @@
     },
     {
       "id": "R-56",
-      "title": "41 — CrewAI",
+      "title": "CrewAI",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-56.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-56.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -930,9 +929,9 @@
     },
     {
       "id": "R-57",
-      "title": "OpenHands — HOPEFX AI Hub reference assessment",
+      "title": "OpenHands (assessment)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-57.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-57.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -943,9 +942,9 @@
     },
     {
       "id": "R-58",
-      "title": "Browser Use — browser-use/browser-use",
+      "title": "Browser Use",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-58.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-58.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -958,7 +957,7 @@
       "id": "R-59",
       "title": "BrowserGym",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-59.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-59.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -969,9 +968,9 @@
     },
     {
       "id": "R-60",
-      "title": "SWE-agent — HOPEFX AI Hub reference review",
+      "title": "SWE-agent",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-60.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-60.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -982,9 +981,9 @@
     },
     {
       "id": "R-61",
-      "title": "46 — Model Context Protocol (MCP) specification",
+      "title": "Model Context Protocol specification",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-61.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-61.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -995,9 +994,9 @@
     },
     {
       "id": "R-62",
-      "title": "47 — Composio",
+      "title": "Composio",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-62.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-62.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1008,9 +1007,9 @@
     },
     {
       "id": "R-63",
-      "title": "AgentOps — HOPEFX AI Hub reference",
+      "title": "AgentOps (reference)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-63.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-63.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1021,9 +1020,9 @@
     },
     {
       "id": "R-64",
-      "title": "OpenTelemetry GenAI semantic conventions — item 49",
+      "title": "OpenTelemetry GenAI semantic conventions",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-64.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-64.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1034,9 +1033,9 @@
     },
     {
       "id": "R-65",
-      "title": "D3.js — HOPEFX AI Hub reference notes",
+      "title": "D3.js",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-65.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-65.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1047,9 +1046,9 @@
     },
     {
       "id": "R-66",
-      "title": "Observable Plot — HOPEFX AI Hub reference",
+      "title": "Observable Plot",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-66.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-66.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1060,9 +1059,9 @@
     },
     {
       "id": "R-67",
-      "title": "Apache ECharts — HOPEFX AI Hub reference notes",
+      "title": "Apache ECharts (reference)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-67.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-67.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1073,9 +1072,9 @@
     },
     {
       "id": "R-68",
-      "title": "53 — Plotly.js",
+      "title": "Plotly.js",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-68.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-68.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1086,9 +1085,9 @@
     },
     {
       "id": "R-69",
-      "title": "54 — Vega-Lite",
+      "title": "Vega-Lite",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-69.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-69.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1099,9 +1098,9 @@
     },
     {
       "id": "R-70",
-      "title": "Cytoscape.js — HOPEFX AI Hub assessment",
+      "title": "Cytoscape.js",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-70.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-70.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1112,9 +1111,9 @@
     },
     {
       "id": "R-71",
-      "title": "Mermaid — HOPEFX AI Hub reference (56)",
+      "title": "Mermaid",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-71.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-71.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1125,9 +1124,9 @@
     },
     {
       "id": "R-72",
-      "title": "ComfyUI — HOPEFX AI Hub reference notes",
+      "title": "ComfyUI",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-72.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-72.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1138,9 +1137,9 @@
     },
     {
       "id": "R-73",
-      "title": "InvokeAI — HOPEFX AI Hub reference",
+      "title": "InvokeAI",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-73.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-73.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1151,9 +1150,9 @@
     },
     {
       "id": "R-74",
-      "title": "Blender — HOPEFX AI Hub research",
+      "title": "Blender",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-74.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-74.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1166,7 +1165,7 @@
       "id": "R-75",
       "title": "Manim Community (ManimCE)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-75.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-75.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1177,9 +1176,9 @@
     },
     {
       "id": "R-76",
-      "title": "61 — Remotion",
+      "title": "Remotion",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-76.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-76.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1190,9 +1189,9 @@
     },
     {
       "id": "R-77",
-      "title": "FFmpeg — media processing toolkit",
+      "title": "FFmpeg",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-77.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-77.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1203,9 +1202,9 @@
     },
     {
       "id": "R-78",
-      "title": "WaveSurfer.js — reference 63",
+      "title": "WaveSurfer.js",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-78.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-78.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1216,9 +1215,9 @@
     },
     {
       "id": "R-79",
-      "title": "Audacity — reference evaluation",
+      "title": "Audacity",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-79.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-79.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1229,9 +1228,9 @@
     },
     {
       "id": "R-80",
-      "title": "Excalidraw — HOPEFX AI Hub reference",
+      "title": "Excalidraw",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-80.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-80.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1242,9 +1241,9 @@
     },
     {
       "id": "R-81",
-      "title": "WCAG 2.2 — HOPEFX AI Hub research item",
+      "title": "WCAG 2.2 (item)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-81.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-81.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1255,9 +1254,9 @@
     },
     {
       "id": "R-82",
-      "title": "67 — WAI-ARIA Authoring Practices Guide (APG)",
+      "title": "WAI-ARIA Authoring Practices Guide (item)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-82.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-82.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1268,9 +1267,9 @@
     },
     {
       "id": "R-83",
-      "title": "prefers-reduced-motion — HOPEFX AI Hub research",
+      "title": "prefers-reduced-motion (item)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-83.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-83.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1283,7 +1282,7 @@
       "id": "R-84",
       "title": "Khronos WebGL best practices",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-84.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-84.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1294,9 +1293,9 @@
     },
     {
       "id": "R-85",
-      "title": "70 — Web Vitals",
+      "title": "Web Vitals (item)",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-85.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-85.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1307,9 +1306,9 @@
     },
     {
       "id": "R-86",
-      "title": "71 — WebKit Safari Web API support status",
+      "title": "WebKit Safari Web API support status",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-86.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-86.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1322,7 +1321,7 @@
       "id": "R-87",
       "title": "Apple VoiceOver on iPad",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-87.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-87.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1333,9 +1332,9 @@
     },
     {
       "id": "R-88",
-      "title": "Apple Human Interface Guidelines (HIG)",
+      "title": "Apple Human Interface Guidelines",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-88.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-88.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1346,9 +1345,9 @@
     },
     {
       "id": "R-89",
-      "title": "74 — Rive WASM runtime",
+      "title": "Rive WASM runtime",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-89.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-89.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1359,9 +1358,9 @@
     },
     {
       "id": "R-90",
-      "title": "75 — Lottie web player (lottie-web)",
+      "title": "Lottie web player",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-90.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-90.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
@@ -1372,9 +1371,9 @@
     },
     {
       "id": "R-91",
-      "title": "Voice playback ownership — 2026-10-17",
+      "title": "Voice playback ownership",
       "audit_state": "static-only",
-      "report": "/home/ubuntu/HOPEFX-AI-TRADING/audit/reference-91.md",
+      "report": "/home/user/HOPEFX-AI-TRADING/audit/reference-91.md",
       "status": "static-only",
       "verification_level": "static",
       "local_records_mentioned": [
