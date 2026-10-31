@@ -32,15 +32,18 @@ import logging as _logging
 import numpy as np
 from dataclasses import dataclass
 from pathlib import Path as _Path
+from typing import Any
 
 _gpu_logger = _logging.getLogger(__name__)
 
+_torch: Any | None
 try:
-    import torch as _torch
+    import torch as _torch_lib
 
-    _HAS_CUDA = _torch.cuda.is_available()
+    _torch = _torch_lib
+    _HAS_CUDA = _torch_lib.cuda.is_available()
 except ImportError:
-    _torch = None  # type: ignore[assignment]
+    _torch = None
     _HAS_CUDA = False
 
 
@@ -93,8 +96,8 @@ class GPUInferenceEngine:
             )
             self.device = "cpu"
 
-        self._ort_session = None  # onnxruntime.InferenceSession
-        self._torch_model = None  # torch.jit.ScriptModule
+        self._ort_session: Any | None = None  # optional onnxruntime.InferenceSession
+        self._torch_model: Any | None = None  # optional torch.jit.ScriptModule
         self._input_name: str = "input"
 
         # Resolve model path
@@ -133,7 +136,7 @@ class GPUInferenceEngine:
     def _load_onnx(self, path: _Path) -> None:
         """Load an ONNX model via onnxruntime."""
         try:
-            import onnxruntime as _ort  # type: ignore[import]
+            import onnxruntime as _ort
         except ImportError as exc:
             raise ImportError(
                 "onnxruntime is required to load ONNX models. "
@@ -192,6 +195,8 @@ class GPUInferenceEngine:
         if self._ort_session is not None:
             inputs = {self._input_name: features.astype(np.float32)}
             outputs = self._ort_session.run(None, inputs)
+            if not outputs or not isinstance(outputs[0], np.ndarray):
+                raise RuntimeError("ONNX model returned no numpy-array output")
             return outputs[0]
 
         # ── PyTorch path ──────────────────────────────────────────────────────
@@ -199,7 +204,10 @@ class GPUInferenceEngine:
             t = _torch.tensor(features, dtype=_torch.float32, device=self.device)
             with _torch.no_grad():
                 out = self._torch_model(t)
-            return out.cpu().numpy()
+            prediction = out.cpu().numpy()
+            if not isinstance(prediction, np.ndarray):
+                raise RuntimeError("TorchScript model returned a non-array output")
+            return prediction
 
         # ── No model loaded ───────────────────────────────────────────────────
         raise RuntimeError(
@@ -219,7 +227,7 @@ class GPUFeatureEngine:
     Falls back to numpy when CUDA is unavailable.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.device = "cuda" if _HAS_CUDA else "cpu"
         _gpu_logger.info("GPUFeatureEngine initialised on device=%s", self.device)
 

@@ -284,6 +284,7 @@ jobs:
             core/startup_helpers.py \
             core/risk/advanced_engine.py \
             core/compat_router.py \
+            core/acceleration/gpu_engine.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \
