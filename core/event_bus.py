@@ -28,6 +28,7 @@ Design
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import mmap
@@ -39,20 +40,20 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, BinaryIO, ClassVar, cast
+
+from redis_url import inject_redis_password, redis_url_with_password
 
 UTC = timezone.utc
-from pathlib import Path
-from typing import Any
-from redis_url import redis_url_with_password
 
+aioredis: Any = None
+_redis_exc: Any = None
 try:
-    import redis.asyncio as aioredis  # redis-py >= 4.2  # pylint: disable=no-name-in-module
-    import redis.exceptions as _redis_exc
-
+    aioredis = importlib.import_module("redis.asyncio")  # redis-py >= 4.2
+    _redis_exc = importlib.import_module("redis.exceptions")
     _REDIS_ASYNCIO_AVAILABLE = True
 except (ImportError, AttributeError):
-    aioredis = None  # type: ignore[assignment]
-    _redis_exc = None  # type: ignore[assignment]
     _REDIS_ASYNCIO_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ class DomainEvent:
     payload: bytes
     priority: int = 5
 
-    _TYPE_CODES: dict[str, int] = None  # populated lazily
+    _TYPE_CODES: ClassVar[dict[str, int] | None] = None
 
     @classmethod
     def _codes(cls) -> dict[str, int]:
@@ -153,7 +154,13 @@ class DomainEvent:
         return cls._TYPE_CODES
 
     @classmethod
-    def create(cls, event_type: str, source: str, data: dict, priority: int = 5) -> DomainEvent:
+    def create(
+        cls,
+        event_type: str,
+        source: str,
+        data: dict[str, Any],
+        priority: int = 5,
+    ) -> DomainEvent:
         try:
             import lz4.frame
             import msgpack
@@ -170,14 +177,17 @@ class DomainEvent:
             priority=priority,
         )
 
-    def decode(self) -> dict:
+    def decode(self) -> dict[str, Any]:
         try:
             import lz4.frame
             import msgpack
 
-            return msgpack.unpackb(lz4.frame.decompress(self.payload), raw=False)
+            decoded: Any = msgpack.unpackb(lz4.frame.decompress(self.payload), raw=False)
         except Exception:
-            return json.loads(self.payload.decode())
+            decoded = json.loads(self.payload.decode())
+        if isinstance(decoded, dict):
+            return decoded
+        raise ValueError("Decoded event payload must be a dictionary")
 
 
 class MemoryMappedEventStore:
@@ -186,12 +196,12 @@ class MemoryMappedEventStore:
     def __init__(self, base_path: str = "data/events/", max_file_size: int = 1_073_741_824) -> None:
         self.base_path = base_path
         self.max_file_size = max_file_size
-        self.current_file = None
-        self.current_mmap = None
+        self.current_file: BinaryIO | None = None
+        self.current_mmap: mmap.mmap | None = None
         self.current_offset = 0
         self.file_counter = 0
         self._lock = threading.RLock()
-        self._index: dict[str, list] = defaultdict(list)
+        self._index: dict[str, list[tuple[int, int]]] = defaultdict(list)
         self._sequence = 0
         Path(base_path).mkdir(parents=True, exist_ok=True)
         self._rotate_file()
@@ -200,13 +210,15 @@ class MemoryMappedEventStore:
         if self.current_mmap:
             self.current_mmap.flush()
             self.current_mmap.close()
-            self.current_file.close()
+            if self.current_file is not None:
+                self.current_file.close()
         filename = f"{self.base_path}events_{self.file_counter:06d}.bin"
         self.file_counter += 1
         with Path(filename).open("wb") as f:
             f.write(b"\x00" * self.max_file_size)
-        self.current_file = Path(filename).open("r+b")  # noqa: SIM115 — kept open for mmap lifetime
-        self.current_mmap = mmap.mmap(self.current_file.fileno(), self.max_file_size)
+        current_file = Path(filename).open("r+b")  # noqa: SIM115 — kept open for mmap lifetime
+        self.current_file = current_file
+        self.current_mmap = mmap.mmap(current_file.fileno(), self.max_file_size)
         self.current_offset = 0
 
     def append(self, event: DomainEvent) -> int:
@@ -219,7 +231,10 @@ class MemoryMappedEventStore:
             record = header + event.payload
             if self.current_offset + len(record) > self.max_file_size:
                 self._rotate_file()
-            self.current_mmap[self.current_offset : self.current_offset + len(record)] = record
+            current_mmap = self.current_mmap
+            if current_mmap is None:
+                raise RuntimeError("Event store mmap is not open")
+            current_mmap[self.current_offset : self.current_offset + len(record)] = record
             self.current_offset += len(record)
             self._index[event.source].append((self.file_counter - 1, self.current_offset - len(record)))
             return self._sequence
@@ -229,8 +244,8 @@ class MemoryMappedEventStore:
         source: str | None = None,
         event_type: int | None = None,
         limit: int = 1000,
-    ) -> list:
-        results = []
+    ) -> list[DomainEvent]:
+        results: list[DomainEvent] = []
         sources = [source] if source else list(self._index.keys())
         for src in sources:
             for file_num, offset in self._index[src][-limit:]:
@@ -274,8 +289,8 @@ try:
     )
 except Exception:  # pragma: no cover
 
-    class _NoopCounter:  # type: ignore[no-redef]
-        def labels(self, **_kw):
+    class _NoopCounter:
+        def labels(self, **_kw: Any) -> _NoopCounter:
             return self
 
         def inc(self, _n: float = 1) -> None:
@@ -295,15 +310,15 @@ class _LocalBus:
     def __init__(self) -> None:
         # Pre-populate all known channels so callers can subscribe before
         # the first publish without triggering a KeyError.
-        self._handlers: dict[str, list[Callable]] = {ch: [] for ch in ALL_CHANNELS}
+        self._handlers: dict[str, list[Callable[[dict[str, Any]], Any]]] = {ch: [] for ch in ALL_CHANNELS}
 
-    def subscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def subscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Register a handler for a channel. Idempotent — duplicate handlers are not added."""
         handlers = self._handlers.setdefault(channel, [])
         if handler not in handlers:
             handlers.append(handler)
 
-    def unsubscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def unsubscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Remove a previously registered handler. No-op if handler is not registered."""
         import contextlib
 
@@ -314,7 +329,7 @@ class _LocalBus:
         """Remove all handlers for a channel (e.g. on reconnect to avoid duplicates)."""
         self._handlers[channel] = []
 
-    async def publish_local(self, channel: str, message: dict) -> None:
+    async def publish_local(self, channel: str, message: dict[str, Any]) -> None:
         """
         Dispatch *message* to every handler registered on *channel*.
 
@@ -349,7 +364,7 @@ _local_bus = _LocalBus()
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _make_redis() -> aioredis.Redis:
+def _make_redis() -> Any:
     """
     Create a Redis client — Sentinel-aware.
 
@@ -373,7 +388,8 @@ def _make_redis() -> aioredis.Redis:
                 else:
                     hosts.append((entry, 26379))
 
-            sentinel = _Sentinel(
+            sentinel_factory = cast(Any, _Sentinel)
+            sentinel = sentinel_factory(
                 hosts,
                 sentinel_kwargs={"password": password, "socket_timeout": 0.5},
                 password=password,
@@ -395,8 +411,6 @@ def _make_redis() -> aioredis.Redis:
     # overwriting credentials that were intentionally embedded in REDIS_URL.
     # Shared helper: the inline version raised ValueError on an empty or
     # schemeless REDIS_URL instead of degrading.
-    from cache.redis_client import inject_redis_password
-
     url = inject_redis_password(url, password)
 
     # socket_timeout=None: pub/sub connections must not time out on idle channels.
@@ -409,7 +423,7 @@ def _make_redis() -> aioredis.Redis:
     )
 
 
-def _make_redis_pubsub() -> aioredis.Redis:
+def _make_redis_pubsub() -> Any:
     """Create a dedicated Redis client for pub/sub subscriptions.
 
     Identical to _make_redis() — kept as a separate factory so callers can
@@ -518,7 +532,7 @@ class EventBus:
 
     # ── publish ───────────────────────────────────────────────────────────────
 
-    async def publish(self, channel: str, message: dict) -> None:
+    async def publish(self, channel: str, message: dict[str, Any]) -> None:
         """
         Publish a dict to a Redis channel.
 
@@ -614,7 +628,7 @@ class EventBus:
             logger.info("EventBus: Redis recovered — publish and subscribe use Redis again.")
         return not self._degraded
 
-    async def subscribe(self, *channels: str) -> AsyncIterator[dict]:
+    async def subscribe(self, *channels: str) -> AsyncIterator[dict[str, Any]]:
         """
         Async generator yielding decoded dicts from the given channels.
 
@@ -625,9 +639,9 @@ class EventBus:
             # Local fallback: feed a bounded queue from _local_bus handlers.
             # _LOCAL_QUEUE_MAXSIZE is a module-level constant (default 10 000)
             # so it is evaluated once at import time, not on every subscribe().
-            queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=_LOCAL_QUEUE_MAXSIZE)
+            queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=_LOCAL_QUEUE_MAXSIZE)
 
-            async def _enqueue(msg: dict) -> None:
+            async def _enqueue(msg: dict[str, Any]) -> None:
                 try:
                     queue.put_nowait(msg)
                 except asyncio.QueueFull:
@@ -804,11 +818,11 @@ class EventBus:
 
     # ── local subscription (in-process handlers) ──────────────────────────────
 
-    def subscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def subscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Register a handler for local fallback delivery on a channel."""
         _local_bus.subscribe_local(channel, handler)
 
-    def unsubscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def unsubscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Remove a previously registered local handler. No-op if not registered."""
         _local_bus.unsubscribe_local(channel, handler)
 
@@ -816,15 +830,15 @@ class EventBus:
         """Remove all local handlers for a channel (use on reconnect to prevent duplicates)."""
         _local_bus.clear_channel(channel)
 
-    async def publish_local(self, channel: str, message: dict) -> None:
+    async def publish_local(self, channel: str, message: dict[str, Any]) -> None:
         """Publish directly to in-process handlers without Redis transport."""
         await _local_bus.publish_local(channel, message)
 
     async def dispatch_to_handlers(
         self,
         channel: str,
-        message: dict,
-        handlers: list[Callable[[dict], Any]],
+        message: dict[str, Any],
+        handlers: list[Callable[[dict[str, Any]], Any]],
     ) -> None:
         """
         Fan out *message* to every handler in *handlers* with per-handler isolation.
@@ -861,7 +875,7 @@ class EventBus:
     async def run_subscriber(
         self,
         channel: str,
-        handler: Callable[[dict], Any],
+        handler: Callable[[dict[str, Any]], Any],
         *extra_channels: str,
     ) -> None:
         """
@@ -893,19 +907,19 @@ class EventBus:
 
     # ── convenience publishers ────────────────────────────────────────────────
 
-    async def publish_tick(self, data: dict) -> None:
+    async def publish_tick(self, data: dict[str, Any]) -> None:
         await self.publish(CH_TICK, {"type": "tick", **data})
 
-    async def publish_signal(self, data: dict) -> None:
+    async def publish_signal(self, data: dict[str, Any]) -> None:
         await self.publish(CH_SIGNAL, {"type": "signal", **data})
 
-    async def publish_order(self, data: dict) -> None:
+    async def publish_order(self, data: dict[str, Any]) -> None:
         await self.publish(CH_ORDER, {"type": "order", **data})
 
-    async def publish_breach(self, data: dict) -> None:
+    async def publish_breach(self, data: dict[str, Any]) -> None:
         await self.publish(CH_BREACH, {"type": "breach", **data})
 
-    def metrics(self) -> dict:
+    def metrics(self) -> dict[str, int | bool]:
         return {**self._metrics, "degraded": self._degraded}
 
 
@@ -916,7 +930,7 @@ class EventBus:
 bus: EventBus = EventBus()
 
 
-async def publish(channel: str, message: dict) -> None:
+async def publish(channel: str, message: dict[str, Any]) -> None:
     """Module-level convenience wrapper — delegates to the global bus singleton.
 
     Allows callers to write::

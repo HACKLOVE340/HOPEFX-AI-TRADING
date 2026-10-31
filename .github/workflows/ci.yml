@@ -332,6 +332,7 @@ jobs:
             core/arbitrage/cross_exchange.py \
             core/mcc/master_control.py \
             core/signal_engine.py \
+            core/event_bus.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \
