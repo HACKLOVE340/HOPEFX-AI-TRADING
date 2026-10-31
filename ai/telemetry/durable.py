@@ -37,15 +37,16 @@ def path() -> Path:
 def append_snapshot(snapshot: dict[str, Any], *, source: str = "runtime") -> bool:
     """Persist one JSON-safe snapshot and return True only after fsync."""
     global _WRITES, _ACKS, _FAILURES, _LAST_ERROR, _LAST_WRITE_AT
+    recorded_at = datetime.now(UTC).isoformat()
     record = {
-        "recorded_at": datetime.now(UTC).isoformat(),
+        "recorded_at": recorded_at,
         "source": source,
         "snapshot": snapshot,
     }
     target = path()
     with _LOCK:
         _WRITES += 1
-        _LAST_WRITE_AT = record["recorded_at"]
+        _LAST_WRITE_AT = recorded_at
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             if target.exists() and target.stat().st_size >= _MAX_BYTES:

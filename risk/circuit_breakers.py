@@ -17,18 +17,28 @@ import math
 import os
 import threading
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from enum import Enum
-
-import redis
+from typing import Any, Protocol
 
 from execution.broker_call import call_broker
 
 logger = logging.getLogger(__name__)
+
+
+class RedisHashClient(Protocol):
+    """Redis hash/expiry operations used by the circuit-breaker state store."""
+
+    def hset(self, name: str, mapping: Mapping[str, Any]) -> Any: ...
+
+    def expire(self, name: str, seconds: int) -> Any: ...
+
+    def hgetall(self, name: str) -> Mapping[Any, Any]: ...
+
 
 # Number of consecutive monitoring-loop failures (e.g. a broker disconnect that
 # makes get_balance() raise every cycle) after which the breaker trips. Fail
@@ -121,7 +131,7 @@ class CircuitBreaker:
     - Redis-backed state persistence
     """
 
-    def __init__(self, broker, redis_client: redis.Redis | None = None, name: str | None = None):
+    def __init__(self, broker, redis_client: RedisHashClient | None = None, name: str | None = None):
         self.broker = broker
         self.redis = redis_client
         self.limits = RiskLimits()
@@ -460,7 +470,7 @@ class CircuitBreaker:
 
             # Phase 2b: Capture to Sentry with full context
             try:
-                import sentry_sdk  # type: ignore[import]
+                import sentry_sdk
 
                 sentry_sdk.capture_message(
                     critical_msg,
@@ -585,6 +595,10 @@ class CircuitBreaker:
             if balance is None or not math.isfinite(balance) or balance <= 0:
                 return False, "invalid account balance"
 
+            symbol = order.get("symbol")
+            if not isinstance(symbol, str) or not symbol.strip():
+                return False, "order symbol is missing or invalid"
+
             # Inline drawdown check: the async monitor only samples ~1/s, so an
             # order arriving between ticks could otherwise slip past a fresh
             # breach that has not yet tripped the breaker.
@@ -623,7 +637,6 @@ class CircuitBreaker:
                 )
 
             # Check correlation
-            symbol = order.get("symbol")
             if self._would_breach_correlation_limit(symbol):
                 return False, f"Correlation limit would be breached for {symbol}"
 

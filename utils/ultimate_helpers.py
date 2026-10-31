@@ -16,23 +16,25 @@ from typing import Any
 
 import logging
 
+_psutil: Any = None
 try:
-    import psutil as _psutil
+    import psutil as _psutil_module
 
+    _psutil = _psutil_module
     _PSUTIL_OK = True
 except ImportError:
-    _psutil = None  # type: ignore[assignment]
     _PSUTIL_OK = False
 
 logger = logging.getLogger(__name__)
 
 
+torch: Any = None
 try:
-    import torch
+    import torch as _torch_module
 
+    torch = _torch_module
     HAS_TORCH = True
 except ImportError:
-    torch = None  # type: ignore[assignment]
     HAS_TORCH = False
 
 

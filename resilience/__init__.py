@@ -46,7 +46,7 @@ try:
     )
 
     # Alias for backwards-compat with any code that imported ServiceCircuitBreakers
-    ServiceCircuitBreakers = ServiceCircuitBreaker  # type: ignore[assignment]
+    ServiceCircuitBreakers = ServiceCircuitBreaker
 except Exception as _exc:
     logger.debug("resilience.service_circuit_breakers unavailable: %s", _exc)
     ServiceCircuitBreaker = None  # type: ignore[assignment,misc]

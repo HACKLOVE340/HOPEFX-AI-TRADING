@@ -56,7 +56,7 @@ class LogContext:
     user_id: str | None = None
     session_id: str | None = None
     trace_id: str | None = None
-    extra: dict[str, Any] = None
+    extra: dict[str, Any] | None = None
 
     def to_dict(self) -> dict:
         return {

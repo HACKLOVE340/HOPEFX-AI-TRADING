@@ -46,11 +46,14 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from invariants.enforcement import enforce_pre_trade
+
+if TYPE_CHECKING:
+    from risk.drawdown_tracker import DrawdownTracker
 
 UTC = timezone.utc
 
@@ -641,6 +644,7 @@ class RiskManager:
         self._state_lock: threading.Lock = threading.Lock()
 
         # Precise drawdown tracker (trailing HWM + daily reset)
+        self._dd_tracker: DrawdownTracker | None = None
         try:
             from risk.drawdown_tracker import DrawdownTracker
 
@@ -1228,14 +1232,18 @@ class RiskManager:
         Non-blocking: returns sizing unchanged on any error.
         """
         if self._halt or self._trading_halted:
-            return PositionSizingResult(
+            blocked = PositionSizingResult(
                 symbol=sizing.symbol,
                 direction=sizing.direction,
                 quantity=0.0,
                 notional_usd=0.0,
-                approved=False,
-                reason="halted",
+                stop_loss_usd=sizing.stop_loss_usd,
+                take_profit_usd=sizing.take_profit_usd,
+                risk_usd=0.0,
+                risk_approval_token="",
             )
+            blocked._halt_reason_override = "halted"
+            return blocked
 
         _FACTOR_VAR_LIMIT = float(os.getenv("RISK_FACTOR_VAR_LIMIT", "0.40"))
 
