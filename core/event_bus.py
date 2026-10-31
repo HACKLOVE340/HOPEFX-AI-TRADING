@@ -296,7 +296,7 @@ except Exception:  # pragma: no cover
         def inc(self, _n: float = 1) -> None:
             pass
 
-    _EVENT_BUS_QUEUE_DROPS = _NoopCounter()  # type: ignore[assignment]
+    _EVENT_BUS_QUEUE_DROPS = _NoopCounter()
 
 
 class _LocalBus:
