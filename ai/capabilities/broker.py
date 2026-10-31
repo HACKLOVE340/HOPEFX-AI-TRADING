@@ -288,7 +288,7 @@ class CapabilityBroker:
 
         status = registered.status
         metadata = registered.metadata
-        health_state = "not_probed"
+        health_state: Literal["healthy", "unhealthy", "not_probed"] = "not_probed"
         health_reason_code = "not_probed"
         reason = status.reason
 
