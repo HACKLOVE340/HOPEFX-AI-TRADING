@@ -327,6 +327,7 @@ jobs:
             data_layer/tests/validate_connections.py \
             core/event_bus_legacy.py \
             core/acceleration/__init__.py \
+            core/middleware.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \
