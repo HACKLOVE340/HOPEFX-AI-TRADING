@@ -329,6 +329,7 @@ jobs:
             core/acceleration/__init__.py \
             core/middleware.py \
             core/strategy_orchestra.py \
+            core/arbitrage/cross_exchange.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \

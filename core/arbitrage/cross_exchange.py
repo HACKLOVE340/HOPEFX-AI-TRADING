@@ -17,8 +17,26 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from decimal import Decimal
+from typing import Any, TypedDict
 
 logger = logging.getLogger(__name__)
+
+
+class PriceSnapshot(TypedDict):
+    bid: Decimal
+    ask: Decimal
+    timestamp: datetime
+
+
+class BestPrice(TypedDict):
+    exchange: str
+    price: Decimal
+
+
+class ArbitrageStats(TypedDict):
+    detected: int
+    executed: int
+    profit: Decimal
 
 
 @dataclass
@@ -65,7 +83,13 @@ class ExchangeConnector(ABC):
                 return Decimal(str(balance["free"].get(asset, 0)))
     """
 
-    def __init__(self, name: str, client, latency_ms: float, fees: dict):
+    def __init__(
+        self,
+        name: str,
+        client: Any,
+        latency_ms: float,
+        fees: dict[str, Decimal],
+    ) -> None:
         self.name = name
         self.client = client
         self.latency_ms = latency_ms
@@ -78,7 +102,7 @@ class ExchangeConnector(ABC):
         self.is_connected = True
 
     @abstractmethod
-    async def get_ticker(self, symbol: str) -> dict:
+    async def get_ticker(self, symbol: str) -> dict[str, Any]:
         """Return current bid/ask for *symbol* as ``{"bid": Decimal, "ask": Decimal}``."""
 
     @abstractmethod
@@ -89,7 +113,7 @@ class ExchangeConnector(ABC):
         size: Decimal,
         price: Decimal | None = None,
         order_type: str = "limit",
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Place an order and return fill info as ``{"filled": bool, "fill_price": ...}``."""
 
     @abstractmethod
@@ -100,16 +124,16 @@ class ExchangeConnector(ABC):
 class ArbitrageDetector:
     """Detect arbitrage opportunities across exchanges"""
 
-    def __init__(self, min_profit_bps: float = 10.0):
+    def __init__(self, min_profit_bps: float = 10.0) -> None:
         self.min_profit_bps = min_profit_bps
         self.exchanges: dict[str, ExchangeConnector] = {}
-        self.price_cache: dict[str, dict] = {}  # symbol -> {exchange -> {bid, ask, ts}}
+        self.price_cache: dict[str, dict[str, PriceSnapshot]] = {}
         self.opportunity_history: list[ArbitrageOpportunity] = []
 
-    def add_exchange(self, connector: ExchangeConnector):
+    def add_exchange(self, connector: ExchangeConnector) -> None:
         self.exchanges[connector.name] = connector
 
-    async def update_prices(self):
+    async def update_prices(self) -> None:
         """Fetch prices from all exchanges"""
         tasks = []
         for ex in self.exchanges.values():
@@ -118,7 +142,7 @@ class ArbitrageDetector:
 
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _fetch_price(self, exchange: ExchangeConnector, symbol: str):
+    async def _fetch_price(self, exchange: ExchangeConnector, symbol: str) -> None:
         try:
             ticker = await exchange.get_ticker(symbol)
             if symbol not in self.price_cache:
@@ -133,7 +157,7 @@ class ArbitrageDetector:
 
     def detect_opportunities(self, symbol: str) -> list[ArbitrageOpportunity]:
         """Find profitable arbitrage for symbol"""
-        opportunities = []
+        opportunities: list[ArbitrageOpportunity] = []
 
         if symbol not in self.price_cache:
             return opportunities
@@ -141,8 +165,8 @@ class ArbitrageDetector:
         prices = self.price_cache[symbol]
 
         # Find best bid (highest buy price) and best ask (lowest sell price)
-        best_bid = None
-        best_ask = None
+        best_bid: BestPrice | None = None
+        best_ask: BestPrice | None = None
 
         for ex_name, data in prices.items():
             if not best_bid or data["bid"] > best_bid["price"]:  # pylint: disable=unsubscriptable-object
@@ -193,8 +217,8 @@ class ArbitrageDetector:
 class ArbitrageExecutor:
     """Execute arbitrage with leg risk protection"""
 
-    def __init__(self):
-        self.pending_executions: dict[str, dict] = {}
+    def __init__(self) -> None:
+        self.pending_executions: dict[str, dict[str, Any]] = {}
         self.max_slippage_bps = 50
 
     async def execute(
@@ -283,7 +307,14 @@ class ArbitrageExecutor:
         logger.error("Both legs failed")
         return False
 
-    async def _place_limit_order(self, exchange, symbol, side, size, price):
+    async def _place_limit_order(
+        self,
+        exchange: ExchangeConnector,
+        symbol: str,
+        side: str,
+        size: Decimal,
+        price: Decimal,
+    ) -> dict[str, Any]:
         """Place IOC limit order"""
         return await exchange.place_order(
             symbol=symbol,
@@ -293,7 +324,13 @@ class ArbitrageExecutor:
             order_type="limit",
         )
 
-    async def _emergency_hedge(self, exchange, symbol, size, side):
+    async def _emergency_hedge(
+        self,
+        exchange: ExchangeConnector,
+        symbol: str,
+        size: Decimal,
+        side: str,
+    ) -> None:
         """Market order to close naked position"""
         logger.warning("Emergency %s %.8g %s on %s", side, size, symbol, exchange.name)
         await exchange.place_order(
@@ -307,16 +344,16 @@ class ArbitrageExecutor:
 class CrossExchangeEngine:
     """Main arbitrage engine coordinating detection and execution"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.detector = ArbitrageDetector(min_profit_bps=5.0)
         self.executor = ArbitrageExecutor()
         self.is_running = False
-        self.stats = {"detected": 0, "executed": 0, "profit": Decimal(0)}
+        self.stats: ArbitrageStats = {"detected": 0, "executed": 0, "profit": Decimal(0)}
 
-    def add_exchange(self, connector: ExchangeConnector):
+    def add_exchange(self, connector: ExchangeConnector) -> None:
         self.detector.add_exchange(connector)
 
-    async def run(self, symbols: list[str] | None = None):
+    async def run(self, symbols: list[str] | None = None) -> None:
         """Main arbitrage loop"""
         if symbols is None:
             symbols = ["BTCUSD", "ETHUSD", "XAUUSD"]
@@ -351,9 +388,11 @@ class CrossExchangeEngine:
                 logger.error("Arbitrage error: %s", e)
                 await asyncio.sleep(1)
 
-    def get_stats(self):
+    def get_stats(self) -> dict[str, int | float | Decimal]:
         return {
-            **self.stats,
+            "detected": self.stats["detected"],
+            "executed": self.stats["executed"],
+            "profit": self.stats["profit"],
             "success_rate": self.stats["executed"] / max(self.stats["detected"], 1),
             "avg_profit": float(self.stats["profit"]) / max(self.stats["executed"], 1),
         }
