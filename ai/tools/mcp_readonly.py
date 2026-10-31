@@ -76,11 +76,12 @@ def input_schema(handler: Any) -> dict[str, Any]:
     """
     properties: dict[str, Any] = {}
     required: list[str] = []
+    parameters: list[tuple[str, inspect.Parameter]]
     try:
-        parameters = inspect.signature(handler).parameters
+        parameters = list(inspect.signature(handler).parameters.items())
     except (TypeError, ValueError):
-        parameters = {}
-    for name, param in parameters.items():
+        parameters = []
+    for name, param in parameters:
         if name == "operator" or param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
             continue
         properties[name] = {"description": "Handler parameter; type not declared by the handler."}
