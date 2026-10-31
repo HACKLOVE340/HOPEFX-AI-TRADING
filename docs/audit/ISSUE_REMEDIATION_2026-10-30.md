@@ -257,3 +257,13 @@ Typed the no-code node taxonomy to its actual `dict[str, list[dict[str, Any]]]` 
 ### #324 follow-up — static audit script typing
 
 `frontend_page_walk.py` now separates regex matches from route component names and uses `Route`/`PageRow` TypedDicts. `static_reference_audit.py` now models catalogue rows with a `CatalogueItem` TypedDict, preserving the parsed integer type through report generation. Both are covered by a dedicated strict CI mypy command; exact strict check, Ruff, workflow YAML parsing, and diff checks passed. The audit scripts themselves were not run for this type-only patch. The latest full scan remains **3,657 diagnostics / 623 files / 824 test-path diagnostics**, exit 1; issue #324 remains open and hosted CI was not triggered.
+
+## Open-issue checkpoint — local fixes versus hard blockers (2026-10-31)
+
+- **#323:** installed frontend dependencies from the lockfile; production build passed (`tsc --noEmit` plus Vite), full frontend suite passed **257 files / 3,507 tests**, and the built CSS has no `var(${token})` output. Vite's chunk/config diagnostics were warnings, not build failures.
+- **#387:** Replay empty-state/failure and transport/practice focused tests passed **7/7**; full frontend suite/build also pass. The existing UI has retryable list failures and accessible action failures. No real browser/backend API canary was run, so this is not a runtime-complete claim.
+- **#327/#329:** existing authorization exception handling in the executor, SmartRouter, and OMS returns rejection/False before broker work or state transition. Focused executor/router/OMS regressions passed **94/94**. No live broker call was made.
+- **#324:** full supported mypy remains **3,657 diagnostics / 623 files / 824 test-path diagnostics**; still open.
+- **#183/#184/#185/#186/#270/#275/#295/#319/#343:** read-only workflow metadata shows repeated full-training or model-integrity failures; same-run smoke checks passed. Log retrieval failed (Actions logs endpoint EOF/HTTP 410), so the root exception is not available. These require appropriate historical provider data and an owner-authorized, credit-available retrain. No workflow was rerun, no model artifacts were changed/promoted, and no production model update is claimed.
+
+All 14 currently open issues were enumerated. No issues were closed, no PR was created, and no hosted CI, billed retrain, live broker call, or provider canary was triggered. The local issue fixes still require integration; issue #324 and the scheduled retrain failures remain unresolved.
