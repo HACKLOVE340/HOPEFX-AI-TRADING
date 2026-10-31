@@ -104,7 +104,7 @@ def build_from_env() -> RedisEvalReportStore | None:
     if not url:
         return None
     try:
-        from redis import Redis
+        from redis.client import Redis
 
         from cache.redis_client import _enforce_tls
 

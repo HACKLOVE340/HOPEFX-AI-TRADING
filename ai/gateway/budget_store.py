@@ -271,7 +271,7 @@ def build_from_env() -> RedisBudgetStore | None:
     if not url:
         return None
     try:
-        from redis import Redis
+        from redis.client import Redis
 
         from cache.redis_client import _enforce_tls, inject_redis_password
 
