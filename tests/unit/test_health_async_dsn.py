@@ -121,3 +121,14 @@ def test_sync_readiness_refuses_when_the_shared_kill_switch_is_active(monkeypatc
     monkeypatch.setattr(kill_switch_module, "kill_switch", SimpleNamespace(is_active=lambda: True))
 
     assert health._check_ready_sync() is False
+
+
+async def test_health_root_returns_a_redirect_response() -> None:
+    from fastapi.responses import RedirectResponse
+
+    from api.health import health_root
+
+    response = await health_root()
+
+    assert isinstance(response, RedirectResponse)
+    assert response.headers["location"] == "/api/health/ready"
