@@ -224,4 +224,8 @@ The changed source modules pass a combined supported mypy check; targeted test r
 
 Removed a stale torch inheritance ignore by using the existing type/runtime base abstraction for `QuantizedTransformer`; both the static stub and the runtime optional-module base now declare the `to`, `eval`, and call behaviors used by inference. Removed an obsolete Jaeger import ignore and typed the selected OpenTelemetry sampler against the shared `Sampler` base. The changed modules pass focused mypy and Ruff; the acceleration/tracing regression selection passed **84/84** (the final type-only stub change preserves runtime behavior).
 
-The latest Python 3.11 / mypy 1.20.2 full scan still exits 1 at **3,711 diagnostics / 640 files / 824 test-path diagnostics**, three fewer than the preceding run. The repository-wide gate remains unaccepted; issue #324 stays open and hosted CI was not triggered.
+The latest Python 3.11 / mypy 1.20.2 full scan still exits 1 at **3,706 diagnostics / 639 files / 824 test-path diagnostics**, five fewer than the preceding run. The repository-wide gate remains unaccepted; issue #324 stays open and hosted CI was not triggered.
+
+### #324 follow-up — authorized-scan approval gate
+
+Added an `ApprovalRecord` type throughout the two-person, expiring, single-use scan approval state machine and added a dedicated strict mypy step for `security/authorized_scan/approvals.py`. `consume()` now narrows a missing approval explicitly before state mutation; its regression confirms the refusal does not persist anything. The new exact strict mypy gate passed, the authorized-scan tests passed **39/39**, Ruff and workflow YAML parsing passed. The latest global scan remains nonzero at **3,706 diagnostics / 639 files / 824 test-path diagnostics**; hosted CI was not triggered, and issue #324 remains open.
