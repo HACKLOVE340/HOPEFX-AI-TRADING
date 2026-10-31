@@ -177,14 +177,22 @@ exclude = [
 # Strict gate: risk analytics (VaR, GARCH, ES)
 [[tool.mypy.overrides]]
 module = ["risk.analytics", "risk.advanced_analytics"]
-strict = true
+# Keep this strict slice scoped: the `strict = true` shortcut in a per-module
+# override leaks its flags into global options in supported mypy versions.
+# Spell out the per-module strict flags instead. `warn_redundant_casts` and
+# `strict_bytes` are not valid per-module options in mypy's config parser.
 warn_return_any = true
 disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
 check_untyped_defs = true
 no_implicit_optional = true
 warn_unused_ignores = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
 allow_untyped_decorators = true
 
 # Strict gate: API layer

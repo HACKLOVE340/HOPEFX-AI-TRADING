@@ -33,6 +33,14 @@ logger = logging.getLogger(__name__)
 _registered_routes: set[tuple[str, str]] = set()
 
 
+def _scan_tick_rows(symbol: str, limit: int) -> list[dict[str, Any]]:
+    """Return tick-store rows as mappings for the read-only anomaly detector."""
+    from data_layer.tick_store import get_tick_store
+
+    records = get_tick_store().query(symbol, limit=limit).to_dict(orient="records")
+    return [{str(key): value for key, value in record.items()} for record in records]
+
+
 def iter_api_routes(routes: Iterable[Any], _prefix: str = "") -> Iterator[APIRoute]:
     """
     Recursively yield every APIRoute reachable from *routes*, with `.path`
@@ -755,13 +763,10 @@ def register_routers(
     # production path (python app.py). Every route is behind require_superadmin_2fa.
     # Measured 2026-10-21: the production app had no /api/superadmin/scans routes.
     try:
-        from data_layer.tick_store import get_tick_store
         from security.authorized_scan import anomalies as _scan_anomalies
         from security.authorized_scan.api import router as authorized_scan_router
 
-        _scan_anomalies.set_default_tick_provider(
-            lambda symbol, limit: list(get_tick_store().query(symbol, limit=limit))
-        )
+        _scan_anomalies.set_default_tick_provider(_scan_tick_rows)
         _include_router_deduped(app, authorized_scan_router, prefix="/api/superadmin")
         logger.info("Authorised scan runner registered (/api/superadmin/scans)")
     except Exception as _scan_err:

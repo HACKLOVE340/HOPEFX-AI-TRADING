@@ -199,7 +199,7 @@ jobs:
         run: |
           python -m pip install --upgrade --retries 5 --timeout 60 pip
           pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
-          pip install --retries 5 --timeout 60 mypy pandas-stubs types-redis types-pyyaml
+          pip install --retries 5 --timeout 60 mypy pandas-stubs types-redis types-pyyaml types-aiofiles
 
       # Strict gate: only the two files already fully typed.
       # --follow-imports=silent: check only these two files strictly;

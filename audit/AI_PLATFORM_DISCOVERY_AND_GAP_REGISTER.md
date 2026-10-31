@@ -5,7 +5,7 @@
 **Created:** 2026-10-26
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
-**Verified code commit:** `4211007` (current source/test baseline; docs/artifact checkpoint is being recorded separately)
+**Verified code commit:** follow-up validation is complete on top of `dea0aa0`; scoped-mypy remediation is being committed on this branch
 **Audit inputs:** uploaded files are absent in this sandbox; `docs/ai/research/REFERENCE_REGISTER_91.md` is used only as the tracked title/status index, not as a replacement for the missing research records
 
 ## 1. Purpose
@@ -26,11 +26,11 @@ A capability must not be called complete because a file, route, button, visual a
 |---|---|
 | Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; validated continuation changes pushed to origin on 2026-10-31 |
 | Commit | Code/test baseline `4211007`; the current audit/status snapshot is also pushed to the same branch |
-| Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, and current evidence records |
+| Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, a scoped mypy-configuration correction, targeted CI-strict typing fixes, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
-| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Repository-wide mypy remains failing. Runtime/provider/browser/broker canaries remain unexecuted |
+| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,750 diagnostics / 658 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
 
 The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
@@ -286,3 +286,12 @@ The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branc
 - Command: `mypy . --show-error-codes --no-error-summary --no-incremental`. It completes analysis but exits nonzero with **55,296 diagnostics across 1,988 files**, including **47,258 test-path diagnostics**. The leading classes are untyped definitions/calls, missing generic arguments, and real type/contract mismatches. This is not an accepted global gate.
 - The two original issue triggers no longer reproduce: Python 3.11 is the configured mypy target; the Redis fixture contains no bare `type: ignore`; and the full scan reports no NumPy Python-3.12 syntax/parser failure. `tests/unit/test_redis_tick_writer.py` passed **35/35**. There are no direct diagnostics for that test file in the repository-wide log, but invoking mypy on it still finds errors in its imported project graph, so it is not a clean isolated mypy pass.
 - No `ignore_errors`, broad exclusion, blanket ignore, or relaxed project-module gate was introduced to mask the remaining debt. Issue #324 remains open until the repository-wide diagnostics are genuinely resolved.
+
+## 13. Scoped mypy configuration and CI strict-slice follow-up — 2026-10-31
+
+- Diagnosed that `strict = true` inside the `risk.analytics` / `risk.advanced_analytics` per-module mypy override leaked strict flags into global defaults under supported mypy 1.20.2. Replaced the shortcut with the explicit per-module strict options while retaining the existing untyped-decorator exception. Added `tests/unit/test_mypy_strict_override_is_scoped.py`; its two checks pass, including a standalone untyped-function probe proving default modules are not made strict.
+- The exact risk-analytics strict gate passes, and the expanded CI strict slice now passes with **zero diagnostics**. It includes the current data-feed, orchestration, data-layer, core, charting, strategy, broker, disaster-recovery, and strict test targets. CI's typing install now includes `types-aiofiles`; the same package is declared in `requirements-dev.txt`.
+- Fixed five discovered strict-slice issues without blanket ignores: a typed Series start for weighted portfolio returns; typed lazy MacroStore access and position-safe macro overlay updates; the MTF store now receives its required timestamped OHLCV `Series`; authorized-scan tick data is converted from DataFrame columns to row mappings; and optional `aiofiles` import state is explicitly typed. Regression tests cover the MTF bar and scan-record contracts.
+- Focused Python verification passed **334/334** across the risk-engine, signal-engine, router-registry, disaster-recovery, and signal-engine status/function/market-data suites. The scoped-config regression test passed **2/2**. Ruff and `git diff --check` passed.
+- Fresh supported global scan: Python **3.11.2**, mypy **1.20.2**, CI dependency set plus declared stubs; `mypy . --show-error-codes --no-error-summary --no-incremental` exits **1** with **3,750 diagnostics / 658 files / 824 test-path diagnostics**. This is **51,546 fewer diagnostics (~93.2% lower)** than the pre-scope 55,296-error scan, primarily because strictness is now properly scoped; remaining source/test debt is real and is not suppressed. Issue #324 remains open, and no global mypy acceptance is claimed.
+- No hosted workflow, PR, runtime/provider call, broker canary, or live trade was initiated. The full global gate remains blocked; the focused strict CI gates and tests are the extent of this validation.

@@ -24,12 +24,12 @@ from typing import TYPE_CHECKING, Any
 
 import logging
 
+_aiofiles: Any = None
 try:
     import aiofiles as _aiofiles
 
     _AIOFILES_OK = True
 except ImportError:
-    _aiofiles = None
     _AIOFILES_OK = False
 
 logger = logging.getLogger(__name__)

@@ -250,7 +250,10 @@ class MonteCarloRiskEngine:
                 correlation_stress=0.0,
             )
 
-        portfolio_returns = sum(scaled_returns[col] * weights.get(col, 0) for col in scaled_returns.columns)
+        portfolio_returns = sum(
+            (scaled_returns[col] * weights.get(col, 0.0) for col in scaled_returns.columns),
+            start=pd.Series(0.0, index=scaled_returns.index),
+        )
         portfolio_returns = portfolio_returns.fillna(0.0)
 
         var_95 = np.percentile(portfolio_returns, 5)
@@ -259,8 +262,8 @@ class MonteCarloRiskEngine:
         cvar_99 = float(np.nan_to_num(portfolio_returns[portfolio_returns <= var_99].mean(), nan=0.0))
 
         cumulative = (1 + portfolio_returns).cumprod().fillna(1.0)
-        running_max = np.maximum.accumulate(cumulative)
-        drawdown = (cumulative - running_max) / np.where(running_max != 0, running_max, 1.0)
+        running_max = cumulative.cummax()
+        drawdown = (cumulative - running_max) / running_max.replace(0, 1.0)
 
         return RiskMetrics(
             var_95=float(var_95),

@@ -28,17 +28,20 @@ import os
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from ml.macro_store import MacroStore
 
 logger = logging.getLogger(__name__)
 
 
 # ── MacroStore (populated at startup by init_macro_store) ─────────────────────
 # Imported lazily so the signal engine can start even if ml is unavailable.
-def _get_macro_store() -> Any | None:
+def _get_macro_store() -> Optional["MacroStore"]:
     """Return the module-level MacroStore singleton, or None if unavailable."""
     try:
         from ml.macro_store import macro_store
@@ -676,9 +679,13 @@ def _fetch_macro_df(
                         # macro_df columns may be "dxy", "us10y", etc. — strip prefix.
                         bare = col_key.replace("macro_", "")
                         if bare in macro_df.columns:
-                            macro_df.iloc[-1, macro_df.columns.get_loc(bare)] = val
+                            positions = macro_df.columns.get_indexer_for(pd.Index([bare]))
                         elif col_key in macro_df.columns:
-                            macro_df.iloc[-1, macro_df.columns.get_loc(col_key)] = val
+                            positions = macro_df.columns.get_indexer_for(pd.Index([col_key]))
+                        else:
+                            continue
+                        for column_position in positions:
+                            macro_df.iat[-1, int(column_position)] = val
                     logger.debug(
                         "FRED real-time overlay applied to last row for %s (%d features)",
                         symbol,
@@ -2206,17 +2213,15 @@ def _push_mtf_bar(
         if store is None or not getattr(store, "is_ready", False):
             return
 
-        bar = pd.DataFrame(
-            [
-                {
-                    "open": data.get("open", data.get("close", 0.0)),
-                    "high": data.get("high", data.get("close", 0.0)),
-                    "low": data.get("low", data.get("close", 0.0)),
-                    "close": data.get("close", 0.0),
-                    "volume": data.get("volume", 0.0),
-                }
-            ],
-            index=[datetime.now(UTC)],
+        bar = pd.Series(
+            {
+                "open": data.get("open", data.get("close", 0.0)),
+                "high": data.get("high", data.get("close", 0.0)),
+                "low": data.get("low", data.get("close", 0.0)),
+                "close": data.get("close", 0.0),
+                "volume": data.get("volume", 0.0),
+            },
+            name=datetime.now(UTC),
         )
         timeframe = data.get("interval", "1h")
         store.push_bar(bar, timeframe=timeframe)
