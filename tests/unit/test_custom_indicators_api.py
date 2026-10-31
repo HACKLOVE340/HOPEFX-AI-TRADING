@@ -290,3 +290,38 @@ class TestBuiltinIndicators:
         for ind in resp.json()["indicators"]:
             assert "type" in ind
             assert "name" in ind
+
+
+class TestPreviewIndicator:
+    def test_preview_reads_close_series_from_the_store_dataframe(self, client: TestClient, monkeypatch):
+        import pandas as pd
+
+        from brokers.ohlcv_store import OHLCVStore
+
+        def get_bars(self, symbol: str, bars: int, *, allow_partial: bool = True):
+            assert (symbol, bars, allow_partial) == ("XAUUSD", 10, True)
+            return pd.DataFrame({"close": [float(value) for value in range(100, 110)]})
+
+        monkeypatch.setattr(OHLCVStore, "get", get_bars)
+        response = client.post(
+            "/api/custom-indicators/preview",
+            json={"formula": "SMA(close, 2)", "symbol": "XAUUSD", "periods": 10},
+        )
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data[0] == {"index": 1, "value": 100.5}
+        assert data[-1] == {"index": 9, "value": 108.5}
+        assert response.json()["total"] == 9
+
+    def test_preview_refuses_empty_real_data(self, client: TestClient, monkeypatch):
+        from brokers.ohlcv_store import OHLCVStore
+
+        monkeypatch.setattr(OHLCVStore, "get", lambda self, symbol, bars: None)
+        response = client.post(
+            "/api/custom-indicators/preview",
+            json={"formula": "close", "symbol": "XAUUSD", "periods": 10},
+        )
+
+        assert response.status_code == 503
+        assert response.json()["detail"]["error"] == "ohlcv_unavailable"
