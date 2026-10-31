@@ -116,7 +116,7 @@ _anomaly_store: Any | None = None
 _online_learner_store: Any | None = None
 
 # ── Deep ensemble store (Phase 4 — LSTM/Transformer/TCN stacking) ────────────
-_deep_ensemble_store: Any | None = None
+_deep_ensemble_store: Any | bool | None = None
 
 # ── LSTM signal layer (Phase 4b — standalone LSTM blend) ─────────────────────
 # Separate from DeepEnsembleStore: a lightweight single-model LSTM that blends
@@ -273,10 +273,10 @@ def _get_deep_ensemble_store() -> Any | None:
             )
         else:
             # Sentinel: don't retry on every tick
-            _deep_ensemble_store = False  # type: ignore[assignment]
+            _deep_ensemble_store = False
     except Exception as exc:
         logger.debug("DeepEnsembleStore init failed: %s", exc)
-        _deep_ensemble_store = False  # type: ignore[assignment]
+        _deep_ensemble_store = False
 
     # Return None for the sentinel (False) so callers get a clean None
     return _deep_ensemble_store or None
@@ -391,13 +391,13 @@ def _get_anomaly_store() -> Any | None:
 
 if not _ML_AVAILABLE:
     # Provide no-op stubs so the rest of the module can reference these names
-    def get_active_model() -> Any | None:  # type: ignore[misc]  # pylint: disable=function-redefined
+    def get_active_model() -> Any | None:  # pylint: disable=function-redefined
         return None
 
-    def get_model_version() -> str:  # type: ignore[misc]  # pylint: disable=function-redefined
+    def get_model_version() -> str:  # pylint: disable=function-redefined
         return "none"
 
-    def get_advanced_predictor() -> Any | None:  # type: ignore[misc]  # pylint: disable=function-redefined
+    def get_advanced_predictor() -> Any | None:  # type: ignore[misc]  # optional-ML fallback differs from implementation
         return None
 
 
@@ -756,7 +756,7 @@ def _apply_anomaly_weighting(prob: float, ohlcv_df: Any, symbol: str) -> float:
         if weight < 1.0:
             adjusted = 0.5 + (prob - 0.5) * weight
             logger.debug("Phase2 anomaly: weight=%.2f %s %.4f→%.4f", weight, symbol, prob, adjusted)
-            return adjusted
+            return float(adjusted)
     except Exception as exc:
         logger.debug("Anomaly weighting failed (non-fatal): %s", exc)
     return prob
@@ -801,7 +801,7 @@ def _apply_online_blend(prob: float, ohlcv_df: Any, symbol: str) -> float:
         if not _store_has_skill("OnlineLearnerStore", blended, prob, symbol):
             return prob
         logger.debug("Phase3 online blend: %s → %.4f", symbol, blended)
-        return blended
+        return float(blended)
     except Exception as exc:
         logger.debug("Online learner blend failed (non-fatal): %s", exc)
     return prob
@@ -817,7 +817,7 @@ def _apply_deep_ensemble_blend(prob: float, ohlcv_df: Any, symbol: str) -> float
         if not _store_has_skill("DeepEnsembleStore", blended, prob, symbol):
             return prob
         logger.debug("Phase4 deep blend: %s → %.4f", symbol, blended)
-        return blended
+        return float(blended)
     except Exception as exc:
         logger.debug("Deep ensemble blend failed (non-fatal): %s", exc)
     return prob
@@ -873,7 +873,7 @@ def _apply_lstm_signal_blend(
             w,
             blended,
         )
-        return blended
+        return float(blended)
     except Exception as exc:
         logger.debug("Phase4b LSTM blend failed (non-fatal): %s", exc)
     return prob
@@ -918,7 +918,7 @@ def _predict_advanced(
     data: dict[str, Any],
     symbol: str,
     app_state: Any,
-) -> tuple:
+) -> tuple[float | None, str]:
     """
     Run the full advanced ML chain (Phases 1–4) and return (prob, version).
 
@@ -988,6 +988,7 @@ def _predict_advanced(
         )
         return None, "none"
 
+    prob = float(prob)
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
     prob = _apply_deep_ensemble_blend(prob, model_df, symbol)
@@ -1025,7 +1026,7 @@ def _predict_basic(
     data: dict[str, Any],
     symbol: str,
     base_confidence: float,
-) -> tuple:
+) -> tuple[float, str]:
     """
     Run the basic fallback model (~50% OOS, stationary OHLCV features).
 
@@ -1104,7 +1105,7 @@ def _compute_ml_probability(
     symbol: str,
     base_confidence: float,
     app_state: Any | None = None,
-) -> tuple:
+) -> tuple[float | None, str]:
     """
     Compute a probability through the authoritative, quality-gated inference engine.
 
@@ -1646,7 +1647,7 @@ def _estimate_annualised_volatility(data: dict[str, Any] | None, entry: float) -
             return _GOLD_VOL_BASELINE
         if std == 0.0:
             return 0.0  # constant prices → zero volatility
-        return std * (252**0.5)
+        return float(std * (252**0.5))
     except Exception as _exc:
         logger.debug("_estimate_current_vol: numpy calculation failed: %s", _exc)
         return _GOLD_VOL_BASELINE
@@ -1724,9 +1725,9 @@ async def _assess_risk_and_size(
             sizing.recommended_size,
             scaled_size,
         )
-        return scaled_size
+        return float(scaled_size)
 
-    return sizing.recommended_size
+    return float(sizing.recommended_size)
 
 
 async def _place_order_and_notify(
@@ -1899,20 +1900,18 @@ async def _broadcast_fill(
             or (order.get("order_id") if isinstance(order, dict) else None)
             or "unknown"
         )
-        trade_msg = {
-            "type": "trade_fill",
-            "data": {
-                "symbol": symbol,
-                "price": fill_price,
-                "quantity": quantity,
-                "side": direction.lower(),
-                "trade_id": trade_id,
-            },
+        trade_data: dict[str, Any] = {
+            "symbol": symbol,
+            "price": fill_price,
+            "quantity": quantity,
+            "side": direction.lower(),
+            "trade_id": trade_id,
         }
+        trade_msg = {"type": "trade_fill", "data": trade_data}
         # Primary: app_state.ws_manager (injected in tests and production startup)
         ws = getattr(app_state, "ws_manager", None)
         if ws is not None:
-            await ws.broadcast_trade(**trade_msg["data"])
+            await ws.broadcast_trade(**trade_data)
             return
 
         # Fallback: LiveConnectionManager (FastAPI /ws/live)
@@ -2034,7 +2033,10 @@ async def _execute_if_approved(
     # FAIR and WEAK signals are published for human review but never auto-executed.
     _grade = signal_payload.get("signal_grade", "UNKNOWN")
     try:
-        _score = float(signal_payload.get("signal_strength_score"))
+        _score_value = signal_payload.get("signal_strength_score")
+        if _score_value is None:
+            raise ValueError("signal strength score is missing")
+        _score = float(_score_value)
         _min_auto_score = float(os.getenv("AUTOTRADE_MIN_SIGNAL_SCORE", "0.60"))
     except (TypeError, ValueError):
         logger.warning("Auto-trade blocked for %s: invalid signal score or threshold", symbol)
@@ -2086,7 +2088,12 @@ _TP_FALLBACK_FRAC = 0.030  # 3.0% fixed fallback take-profit distance
 _ATR_MIN_BARS = 14  # minimum bars required for ATR calculation
 
 
-def _compute_atr(highs: list, lows: list, closes: list, entry_price: float) -> float:
+def _compute_atr(
+    highs: list[float],
+    lows: list[float],
+    closes: list[float],
+    entry_price: float,
+) -> float:
     """
     Compute 14-period ATR from bar lists.
 
@@ -2113,7 +2120,7 @@ def _resolve_sl_tp(
     data: dict[str, Any],
     direction: str,
     entry_price: float,
-) -> tuple:
+) -> tuple[float, float]:
     """
     Return (stop_loss, take_profit) for a signal.
 

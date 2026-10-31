@@ -331,6 +331,7 @@ jobs:
             core/strategy_orchestra.py \
             core/arbitrage/cross_exchange.py \
             core/mcc/master_control.py \
+            core/signal_engine.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \
