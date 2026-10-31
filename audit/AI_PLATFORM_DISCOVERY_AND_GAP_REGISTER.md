@@ -5,7 +5,7 @@
 **Created:** 2026-10-26
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
-**Verified code commit:** `f7148ca` (typed fail-closed vault handling and security typing cleanup; pushed to the active branch)
+**Verified code commit:** `85d033b` (strict test-index and security scanner typing; pushed to the active branch)
 **Audit inputs:** uploaded files are absent in this sandbox; `docs/ai/research/REFERENCE_REGISTER_91.md` is used only as the tracked title/status index, not as a replacement for the missing research records
 
 ## 1. Purpose
@@ -25,12 +25,12 @@ A capability must not be called complete because a file, route, button, visual a
 | Area | Current finding |
 |---|---|
 | Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; validated continuation changes pushed to origin on 2026-10-31 |
-| Commit | `f7148ca` adds fail-closed vault typing and clears stale security ignores; retains strict scan/analyzer, scoped-mypy, risk, acceleration, and tracing fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
+| Commit | `85d033b` adds strict coverage and validated synchronous Redis/cache handling in the security test index; retains vault, scan/analyzer, scoped-mypy, risk, acceleration, and tracing fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
 | Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, a scoped mypy-configuration correction, targeted CI-strict typing fixes, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
-| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,680 diagnostics / 632 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
+| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,670 diagnostics / 629 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
 
 The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
@@ -337,3 +337,10 @@ The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branc
 - Removed mypy ignores in optional YARA/ClamAV/AWS/Azure imports and global-fortress imports where current stubs expose the names. No provider calls were made.
 - Validation: vault/key-manager/security regression selection passed **94 tests, 1 skipped**; focused mypy, Ruff, and diff checks passed. The 57 collected tests included 57 passed before adding unrelated optional providers; the combined run reported 94 passed / 1 skipped.
 - Latest full scan: **3,680 diagnostics / 632 files / 824 test-path diagnostics**, exit 1. Issue #324 remains open; no global typing acceptance or hosted CI run is claimed.
+
+## 20. Synchronous test-scanner Redis and cache validation — 2026-10-31
+
+- Corrected five synchronous test-index/run-history helpers to call `get_sync_redis_client()` rather than the async factory, which returns a coroutine and made the Redis branches unusable. Added an injected fake Redis regression for cache reads/writes, run statistics, and history; no real Redis connection was attempted.
+- Added `_decode_index()` to accept cached JSON only when the root is an object, so malformed or wrong-shaped cache data falls back to disk/full scan rather than being trusted as an index. Added the test-index module to the strict security typing command; the exact five-module command passes.
+- Validation: related scan/anomaly regression batch passed **57/57**; Ruff and CI YAML parsing passed. Diagnostics and surrounding compatibility tests passed **63/63** in the prior focused batch.
+- Latest full scan: **3,670 diagnostics / 629 files / 824 test-path diagnostics**, exit 1. The full count is unchanged from the preceding run; #324 remains open and no whole-repository typing acceptance or hosted CI is claimed.
