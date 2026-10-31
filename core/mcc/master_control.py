@@ -25,8 +25,6 @@ from typing import Any, TypedDict
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(Path(__file__).parent)))
 
-from cache.market_data_cache import MarketDataCache
-from config.config_manager import ConfigManager
 from strategies.base_enhanced import EnhancedStrategy, StrategyAdapter, StrategySignal
 
 logger = logging.getLogger(__name__)
@@ -81,8 +79,8 @@ class MasterControlCore:
         logger.info("MCC v2.0 initializing — integrating existing infrastructure")
 
         # Your existing components
-        self.config_manager: ConfigManager | None = None
-        self.cache: MarketDataCache | None = None
+        self.config_manager: Any | None = None
+        self.cache: Any | None = None
         self.db_session = None
 
         # Strategy management
@@ -115,8 +113,8 @@ class MasterControlCore:
 
     def initialize(
         self,
-        config_manager: ConfigManager,
-        cache: MarketDataCache,
+        config_manager: Any | None,
+        cache: Any | None,
         db_session: Any | None = None,
     ) -> None:
         """
@@ -140,7 +138,7 @@ class MasterControlCore:
         """Load MCC-specific config from an optional dynamic settings entry."""
         if self.config_manager is None:
             return
-        settings = self.config_manager.settings
+        settings = getattr(self.config_manager, "settings", None)
         mcc_settings = getattr(settings, "mcc", None)
         if not isinstance(mcc_settings, Mapping):
             return

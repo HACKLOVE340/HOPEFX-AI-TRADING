@@ -333,6 +333,7 @@ jobs:
             core/mcc/master_control.py \
             core/signal_engine.py \
             core/event_bus.py \
+            core/startup_factories.py \
             --strict \
             --ignore-missing-imports \
             --follow-imports=silent \
