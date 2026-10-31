@@ -253,3 +253,7 @@ Typed the history secret scanner's path/hit collections and separated its bytes 
 ### #324 follow-up — capability registry and no-code graph
 
 Typed the no-code node taxonomy to its actual `dict[str, list[dict[str, Any]]]` structure, and typed capability `_c()` layer/state inputs with the existing Literal/State aliases. Removed the now-unused argument ignore and a `Final` claim on a registry binding that is intentionally replaced during module construction (the resulting object remains a tuple). Added both files to a separate strict CI target; its exact command passed. Graph-validation, capability-consumer, and orchestration suites passed **205/205**, with Ruff, workflow YAML parsing, and diff checks passing. The latest full scan remains nonzero at **3,660 diagnostics / 625 files / 824 test-path diagnostics**; issue #324 remains open and hosted CI was not triggered.
+
+### #324 follow-up — static audit script typing
+
+`frontend_page_walk.py` now separates regex matches from route component names and uses `Route`/`PageRow` TypedDicts. `static_reference_audit.py` now models catalogue rows with a `CatalogueItem` TypedDict, preserving the parsed integer type through report generation. Both are covered by a dedicated strict CI mypy command; exact strict check, Ruff, workflow YAML parsing, and diff checks passed. The audit scripts themselves were not run for this type-only patch. The latest full scan remains **3,657 diagnostics / 623 files / 824 test-path diagnostics**, exit 1; issue #324 remains open and hosted CI was not triggered.
