@@ -279,6 +279,7 @@ jobs:
             core/secrets_vault.py \
             core/page_routes.py \
             core/decision/HOPEFXDecisionEngine.py \
+            core/config_store.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \
