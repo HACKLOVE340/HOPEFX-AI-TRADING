@@ -898,8 +898,9 @@ class StripeProductionClient:
             from monetization.subscription import subscription_manager as _sub_mgr
 
             sub = _sub_mgr.get_user_subscription(user_id)
-            if sub and getattr(sub, "stripe_customer_id", None):
-                return sub.stripe_customer_id
+            customer_id = getattr(sub, "stripe_customer_id", None) if sub is not None else None
+            if isinstance(customer_id, str) and customer_id:
+                return customer_id
         except Exception:  # nosec B110 — subscription manager is optional; fall through to Stripe API lookup  # noqa: S110
             pass
 
