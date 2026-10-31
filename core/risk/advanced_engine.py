@@ -44,16 +44,16 @@ class RiskMetrics:
 class GARCHModel:
     """GARCH(1,1) with Student-t innovations."""
 
-    def __init__(self):
-        self.omega = 0.000001
-        self.alpha = 0.1
-        self.beta = 0.85
-        self.nu = 5  # Degrees of freedom
+    def __init__(self) -> None:
+        self.omega: float = 0.000001
+        self.alpha: float = 0.1
+        self.beta: float = 0.85
+        self.nu: float = 5.0  # Degrees of freedom
 
-    def fit(self, returns: np.ndarray):
+    def fit(self, returns: np.ndarray) -> GARCHModel:
         """Fit GARCH parameters via MLE."""
 
-        def _garch_params_invalid(omega, alpha, beta, nu) -> bool:
+        def _garch_params_invalid(omega: float, alpha: float, beta: float, nu: float) -> bool:
             """Return True when GARCH(1,1)-t parameters are outside the stationarity region."""
             non_positive_omega = omega <= 0
             negative_alpha = alpha < 0
@@ -62,7 +62,7 @@ class GARCHModel:
             invalid_df = nu <= 2  # Student-t requires df > 2 for finite variance
             return non_positive_omega or negative_alpha or negative_beta or non_stationary or invalid_df
 
-        def neg_log_likelihood(params):
+        def neg_log_likelihood(params: np.ndarray) -> float:
             omega, alpha, beta, nu = params
             if _garch_params_invalid(omega, alpha, beta, nu):
                 return 1e10
@@ -86,7 +86,7 @@ class GARCHModel:
                     np.where(pdf_vals > 0, pdf_vals, 1e-300)
                 )
             )
-            return log_likelihood
+            return float(log_likelihood)
 
         result = minimize(
             neg_log_likelihood,
@@ -158,11 +158,11 @@ class GARCHModel:
 class CopulaRiskModel:
     """Vine copula for modeling tail dependencies."""
 
-    def __init__(self):
-        self.marginals = {}
-        self.correlation = np.eye(2)
+    def __init__(self) -> None:
+        self.marginals: dict[str, tuple[float, ...]] = {}
+        self.correlation: np.ndarray = np.eye(2)
 
-    def fit(self, returns: pd.DataFrame):
+    def fit(self, returns: pd.DataFrame) -> CopulaRiskModel:
         """Fit copula to multivariate returns."""
         for col in returns.columns:
             params = stats.johnsonsu.fit(returns[col].dropna())
@@ -194,13 +194,13 @@ class CopulaRiskModel:
 class MonteCarloRiskEngine:
     """Full portfolio risk simulation."""
 
-    def __init__(self, n_sims: int = 100000):
+    def __init__(self, n_sims: int = 100000) -> None:
         self.n_sims = n_sims
-        self.garch_models = {}
+        self.garch_models: dict[str, GARCHModel] = {}
         self.copula = CopulaRiskModel()
         self.historical_returns = pd.DataFrame()
 
-    def add_asset(self, symbol: str, returns: np.ndarray):
+    def add_asset(self, symbol: str, returns: np.ndarray) -> None:
         """Add asset to risk model."""
         self.historical_returns[symbol] = returns
         garch = GARCHModel()
@@ -319,7 +319,7 @@ class RealTimeRiskMonitor:
         self,
         positions: dict[str, Decimal],
         prices: dict[str, Decimal],
-    ):
+    ) -> list[str]:
         """Recalculate risk with current positions.
 
         Handles three edge cases that previously caused crashes or silent errors:
@@ -369,7 +369,7 @@ class RealTimeRiskMonitor:
 
         return violations
 
-    def _trigger_kill_switch(self, violations: list[str]):
+    def _trigger_kill_switch(self, violations: list[str]) -> None:
         """Emergency position reduction."""
         logger.critical("RISK LIMIT BREACH: %s", ", ".join(violations))
         self.kill_switch_triggered = True
