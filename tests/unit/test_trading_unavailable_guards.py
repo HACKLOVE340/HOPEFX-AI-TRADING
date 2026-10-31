@@ -14,10 +14,40 @@ from api.auth import TokenPayload
 
 
 @pytest.mark.asyncio
-async def test_unavailable_risk_blocks_order(monkeypatch):
-    monkeypatch.setattr(trading, "app_state", SimpleNamespace(risk_manager=None))
+@pytest.mark.parametrize("state", [None, SimpleNamespace(risk_manager=None)])
+async def test_unavailable_risk_blocks_order(monkeypatch, state):
+    monkeypatch.setattr(trading, "app_state", state)
     with pytest.raises(HTTPException) as caught:
         await trading._apply_risk_checks(trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice")
+    assert caught.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_standard_risk_check_fails_closed_without_app_state(monkeypatch):
+    monkeypatch.setattr(trading, "app_state", None)
+    monkeypatch.setattr(trading, "_user_broker_call", AsyncMock(return_value={}))
+    monkeypatch.setattr(trading, "_resolve_account", AsyncMock(return_value=SimpleNamespace(isolated=False)))
+
+    with pytest.raises(HTTPException) as caught:
+        await trading._run_standard_risk_check(trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice")
+    assert caught.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_cvar_gate_fails_closed_without_app_state(monkeypatch):
+    monkeypatch.setattr(trading, "app_state", None)
+
+    with pytest.raises(HTTPException) as caught:
+        await trading._run_cvar_gate("alice")
+    assert caught.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_shared_broker_call_fails_closed_without_app_state(monkeypatch):
+    monkeypatch.setattr(trading, "app_state", None)
+
+    with pytest.raises(HTTPException) as caught:
+        await trading._broker_call("get_positions")
     assert caught.value.status_code == 503
 
 

@@ -27,7 +27,7 @@ from functools import lru_cache
 
 UTC = timezone.utc
 from pathlib import Path as _Path
-from typing import Any
+from typing import Any, cast
 
 # Imported only under the underscored alias. It used to be imported under both
 # names, and `get_account` assigns `margin_level` locally, which silently turned
@@ -254,7 +254,7 @@ def _get_redis_client():
     unavailable so callers can fall back to in-memory rate limiting.
     """
     try:
-        from cache.redis_pool import get_sync_client  # type: ignore[import]
+        from cache.redis_pool import get_sync_client
 
         return get_sync_client()
     except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -499,6 +499,11 @@ async def _broker_call(method_name: str, *args, **kwargs):
     backlog T-01 for why: the shared engine nets every user's fills into one
     position per symbol.
     """
+    if app_state is None or getattr(app_state, "broker", None) is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Shared broker unavailable",
+        )
     return await _call_on(app_state.broker, method_name, *args, **kwargs)
 
 
@@ -683,7 +688,17 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
         account_info = await _user_broker_call(user_id, "get_account_info")
         positions = await _user_broker_call(user_id, "get_positions")
         resolution = await _resolve_account(user_id)
-        risk_manager = app_state.risk_manager
+        if app_state is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Risk manager unavailable — order rejected for safety",
+            )
+        risk_manager = getattr(app_state, "risk_manager", None)
+        if risk_manager is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Risk manager unavailable — order rejected for safety",
+            )
         from copy import deepcopy
         from risk.manager import RiskManager
 
@@ -763,6 +778,11 @@ async def _run_cvar_gate(user_id: str) -> None:
     Raises HTTP 503 when the check itself fails (fail-safe: block the order).
     """
     try:
+        if app_state is None or getattr(app_state, "risk_manager", None) is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="CVaR risk check unavailable — order rejected for safety",
+            )
         allowed, reason = app_state.risk_manager.check_cvar_pre_trade()
         if not allowed:
             logger.warning("Order blocked by CVaR gate: user=%s reason=%s", user_id, reason)
@@ -788,7 +808,7 @@ async def _apply_risk_checks(order: "OrderRequest", user_id: str) -> None:
     Both gates run independently so a CVaR breach always blocks even when
     the standard risk check passes.
     """
-    if not (hasattr(app_state, "risk_manager") and app_state.risk_manager is not None):
+    if app_state is None or getattr(app_state, "risk_manager", None) is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Risk manager unavailable — order rejected for safety",
@@ -799,7 +819,7 @@ async def _apply_risk_checks(order: "OrderRequest", user_id: str) -> None:
 
 def _log_compliance(order: "OrderRequest", user_id: str) -> None:
     """Write the pre-execution compliance audit record. Non-blocking on error."""
-    if not (hasattr(app_state, "compliance_manager") and app_state.compliance_manager is not None):
+    if app_state is None or getattr(app_state, "compliance_manager", None) is None:
         return
     try:
         app_state.compliance_manager.log_trade(
@@ -902,7 +922,7 @@ async def _broadcast_fill_ws(order: "OrderRequest", result: Any, user_id: str) -
 
     # Fallback: legacy WebSocketManager on app_state (websockets-based). It has
     # no per-user delivery, so the fill is dropped rather than shown to everyone.
-    if not (hasattr(app_state, "ws_manager") and app_state.ws_manager is not None):
+    if app_state is None or getattr(app_state, "ws_manager", None) is None:
         return
     logger.warning(
         "Fill notification for user=%s not delivered: ws_live unavailable and the "
@@ -1296,7 +1316,7 @@ async def get_orders(
     broker = resolution.broker if resolution.isolated else None
     if broker is not None:
         try:
-            raw_orders = []
+            raw_orders: list[Any] = []
             if hasattr(broker, "get_orders"):
                 raw_orders = await _call_on(broker, "get_orders") or []
             elif hasattr(broker, "get_open_orders"):
@@ -1526,7 +1546,9 @@ async def get_positions(
         pnl = float(getattr(p, "unrealized_pnl", 0) or 0)
         pnl_pct = ((current - entry) / entry * 100) if entry > 0 else 0.0
         opened_at = getattr(p, "opened_at", None) or getattr(p, "created_at", None)
-        opened_at_str = opened_at.isoformat() if hasattr(opened_at, "isoformat") else str(opened_at or "")
+        opened_at_str = (
+            opened_at.isoformat() if opened_at is not None and hasattr(opened_at, "isoformat") else str(opened_at or "")
+        )
         sl = getattr(p, "stop_loss", None) or getattr(p, "sl_price", None) or getattr(p, "stop_price", None)
         tp = getattr(p, "take_profit", None) or getattr(p, "tp_price", None) or getattr(p, "take_profit_price", None)
         realized = float(getattr(p, "realized_pnl", 0) or 0)
@@ -1636,7 +1658,7 @@ async def close_position(
     except Exception as _pc_exc:
         logger.debug("POSITION_CLOSED event publish skipped: %s", _pc_exc)
 
-    if hasattr(app_state, "ws_manager") and app_state.ws_manager is not None:
+    if app_state is not None and getattr(app_state, "ws_manager", None) is not None:
         try:
             await app_state.ws_manager.broadcast_to_all(
                 {
@@ -2039,22 +2061,22 @@ async def get_order_book_depth(
                     timeout=5.0,
                 )
                 if book and getattr(book, "bids", None) and getattr(book, "asks", None):
-                    bids = [DepthLevel(price=b[0], size=b[1]) for b in book.bids[:levels]]
-                    asks = [DepthLevel(price=a[0], size=a[1]) for a in book.asks[:levels]]
+                    broker_bids = [DepthLevel(price=b[0], size=b[1]) for b in book.bids[:levels]]
+                    broker_asks = [DepthLevel(price=a[0], size=a[1]) for a in book.asks[:levels]]
                     # Compute running totals
                     total = 0.0
-                    for b in bids:
+                    for b in broker_bids:
                         total += b.size
                         b.total = round(total, 4)
                     total = 0.0
-                    for a in asks:
+                    for a in broker_asks:
                         total += a.size
                         a.total = round(total, 4)
-                    spread = asks[0].price - bids[0].price if bids and asks else 0.0
+                    spread = broker_asks[0].price - broker_bids[0].price if broker_bids and broker_asks else 0.0
                     return OrderBookResponse(
                         symbol=symbol,
-                        bids=bids,
-                        asks=asks,
+                        bids=broker_bids,
+                        asks=broker_asks,
                         timestamp=now,
                         spread=round(spread, 5),
                     )
@@ -2469,14 +2491,14 @@ async def get_account(
                     _win_rate = round(len(wins) / len(pnls) * 100, 2) if pnls else None
 
                     # Equity curve for drawdown + Sharpe
-                    eq_vals: list[float] = []
+                    _paper_eq_vals: list[float] = []
                     running = starting
                     for p in pnls:
                         running += p
-                        eq_vals.append(running)
+                        _paper_eq_vals.append(running)
 
                     peak = starting
-                    for v in eq_vals:
+                    for v in _paper_eq_vals:
                         peak = max(peak, v)
                         dd = (peak - v) / peak if peak > 0 else 0.0
                         _dd_peak = max(_dd_peak, dd)
@@ -2484,7 +2506,10 @@ async def get_account(
                     _max_dd = round(_dd_peak * 100, 2) if pnls else None
 
                     if len(pnls) >= 10:
-                        rets = [pnls[i] / eq_vals[i - 1] if eq_vals[i - 1] > 0 else 0.0 for i in range(1, len(pnls))]
+                        rets = [
+                            pnls[i] / _paper_eq_vals[i - 1] if _paper_eq_vals[i - 1] > 0 else 0.0
+                            for i in range(1, len(pnls))
+                        ]
                         if rets:
                             mean_r = sum(rets) / len(rets)
                             var_r = sum((r - mean_r) ** 2 for r in rets) / len(rets)
@@ -2967,7 +2992,7 @@ def _load_gold_history_csv(timeframe: str, limit: int) -> list[dict]:
         df = df.tail(limit)
         return [
             {
-                "timestamp": int(ts.timestamp()),
+                "timestamp": int(cast(pd.Timestamp, ts).timestamp()),
                 "open": round(float(row["open"]), 5),
                 "high": round(float(row["high"]), 5),
                 "low": round(float(row["low"]), 5),
@@ -3517,8 +3542,12 @@ def _trade_to_dict(t) -> dict:
     # quantity: prefer entry_quantity (canonical column), fall back to size or quantity
     qty = getattr(t, "entry_quantity", None) or getattr(t, "size", None) or getattr(t, "quantity", None) or 0
     trade_id_val = getattr(t, "trade_id", None) or str(getattr(t, "id", ""))
-    entry_time_str = entry_time.isoformat() if hasattr(entry_time, "isoformat") else str(entry_time or "")
-    exit_time_str = exit_time.isoformat() if hasattr(exit_time, "isoformat") else str(exit_time or "")
+    entry_time_str = (
+        entry_time.isoformat() if entry_time is not None and hasattr(entry_time, "isoformat") else str(entry_time or "")
+    )
+    exit_time_str = (
+        exit_time.isoformat() if exit_time is not None and hasattr(exit_time, "isoformat") else str(exit_time or "")
+    )
     qty_float = float(qty or 0)
 
     # Duration in minutes between entry and exit
@@ -4089,7 +4118,7 @@ async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
 # response: id, timestamp, context, regime, summary, keyDrivers, etc.
 
 
-_AI_ANALYSIS_RATE = {}  # user_id → [monotonic timestamps]
+_AI_ANALYSIS_RATE: dict[str, list[float]] = {}  # user_id → monotonic timestamps
 _AI_ANALYSIS_MAX_PER_MIN = int(os.getenv("AI_ANALYSIS_RATE_PER_MIN", "30"))
 
 
@@ -4893,18 +4922,18 @@ async def get_chart_patterns(
     try:
         from analysis.patterns.advanced_patterns import AdvancedPatternDetector
 
-        for p in AdvancedPatternDetector().detect_all_patterns(df, min_confidence=min_confidence):
+        for advanced_pattern in AdvancedPatternDetector().detect_all_patterns(df, min_confidence=min_confidence):
             patterns.append(
                 {
-                    "pattern_type": _canon(str(getattr(getattr(p, "pattern_type", ""), "value", ""))),
-                    "direction": str(getattr(getattr(p, "direction", ""), "value", "neutral")),
-                    "confidence": float(getattr(p, "confidence", 0)),
-                    "entry_price": float(getattr(p, "entry_price", 0) or 0) or last_close,
-                    "target_price": float(getattr(p, "target_price", 0) or 0),
-                    "stop_loss": float(getattr(p, "stop_loss", 0) or 0),
-                    "start_index": int(getattr(p, "pattern_start_idx", 0)),
-                    "end_index": int(getattr(p, "pattern_end_idx", 0)),
-                    "description": f"{str(getattr(getattr(p, 'pattern_type', ''), 'value', '')).replace('_', ' ').title()} pattern",
+                    "pattern_type": _canon(str(getattr(getattr(advanced_pattern, "pattern_type", ""), "value", ""))),
+                    "direction": str(getattr(getattr(advanced_pattern, "direction", ""), "value", "neutral")),
+                    "confidence": float(getattr(advanced_pattern, "confidence", 0)),
+                    "entry_price": float(getattr(advanced_pattern, "entry_price", 0) or 0) or last_close,
+                    "target_price": float(getattr(advanced_pattern, "target_price", 0) or 0),
+                    "stop_loss": float(getattr(advanced_pattern, "stop_loss", 0) or 0),
+                    "start_index": int(getattr(advanced_pattern, "pattern_start_idx", 0)),
+                    "end_index": int(getattr(advanced_pattern, "pattern_end_idx", 0)),
+                    "description": f"{str(getattr(getattr(advanced_pattern, 'pattern_type', ''), 'value', '')).replace('_', ' ').title()} pattern",
                     "source": "advanced",
                 }
             )
