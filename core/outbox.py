@@ -44,7 +44,8 @@ import os
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import Any
+from typing import Any, Protocol, cast
+
 from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,41 @@ MAX_ATTEMPTS: int = int(os.getenv("OUTBOX_MAX_ATTEMPTS", "10"))
 BATCH_SIZE: int = int(os.getenv("OUTBOX_BATCH_SIZE", "50"))
 
 
-_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+class _DatabaseSession(Protocol):
+    """The SQLAlchemy session operations used by this module."""
+
+    def add(self, instance: object) -> None: ...
+
+    def query(self, *entities: object) -> Any: ...
+
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...
+
+    def close(self) -> None: ...
+
+
+class _RedisClient(Protocol):
+    """Synchronous Redis operations used by the outbox relay."""
+
+    def ping(self) -> bool: ...
+
+    def publish(self, channel: str, message: str) -> int: ...
+
+
+class _RedisModule(Protocol):
+    """Minimal module surface needed to construct an optional Redis client."""
+
+    def from_url(
+        self,
+        url: str,
+        *,
+        decode_responses: bool,
+        socket_timeout: int,
+    ) -> _RedisClient: ...
+
+
+_HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _get_batch_config() -> tuple[float, int, int]:
@@ -81,7 +116,7 @@ def _get_batch_config() -> tuple[float, int, int]:
 
 
 def write_outbox_event(
-    session,
+    session: _DatabaseSession,
     event_type: str,
     channel: str,
     payload: dict[str, Any],
@@ -326,25 +361,27 @@ class OutboxRelay:
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
-def _get_db_session():
+def _get_db_session() -> _DatabaseSession | None:
     """Return a SQLAlchemy session from app_state, or None."""
     try:
         from core.app_state import app_state
 
-        if app_state and app_state.db_session_factory:
-            return app_state.db_session_factory()  # pylint: disable=not-callable
+        session_factory = app_state.db_session_factory
+        if session_factory is not None:
+            return cast(_DatabaseSession, session_factory())  # pylint: disable=not-callable
     except Exception as _exc:
         logger.debug("Suppressed exception: %s", _exc)
     return None
 
 
-def _get_redis():
+def _get_redis() -> _RedisClient | None:
     """Return a synchronous Redis client, or None."""
     try:
         import redis as _redis
 
+        redis_module = cast(_RedisModule, _redis)
         url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        client = _redis.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=2)
+        client = redis_module.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=2)
         client.ping()
         return client
     except Exception:  # nosec B110 - Redis may be unavailable at startup
