@@ -184,6 +184,7 @@ class LicenseValidator:
         result, message = self.validate_subscription(user_id)
         limits = self.get_user_limits(user_id)
         features = self.get_feature_list(user_id)
+        pricing_tier = pricing_manager.get_tier(subscription.tier)
 
         return {
             "valid": result == ValidationResult.VALID,
@@ -191,7 +192,7 @@ class LicenseValidator:
             "user_id": user_id,
             "subscription_id": subscription.subscription_id,
             "tier": subscription.tier.value,
-            "tier_name": pricing_manager.get_tier(subscription.tier).name,
+            "tier_name": pricing_tier.name if pricing_tier is not None else None,
             "status": subscription.status.value,
             "expires_at": subscription.end_date.isoformat(),
             "days_remaining": subscription.days_remaining(),
