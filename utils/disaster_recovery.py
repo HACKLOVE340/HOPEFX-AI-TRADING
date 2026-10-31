@@ -26,8 +26,9 @@ import logging
 
 _aiofiles: Any = None
 try:
-    import aiofiles as _aiofiles
+    import aiofiles as _aiofiles_module
 
+    _aiofiles = _aiofiles_module
     _AIOFILES_OK = True
 except ImportError:
     _AIOFILES_OK = False
