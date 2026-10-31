@@ -2511,13 +2511,14 @@ async def get_account(
                 _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in open_positions), 2)
 
                 # Open risk
-                equity_est = _balance + _unrealized
-                if open_positions and equity_est > 0:
-                    total_notional = sum(
-                        float(getattr(p, "quantity", 0) or 0.0) * float(getattr(p, "entry_price", 0) or 0.0)
-                        for p in open_positions
-                    )
-                    _open_risk_pct = round(total_notional / equity_est * 100, 2)
+                if open_positions and _balance is not None and _unrealized is not None:
+                    equity_est = _balance + _unrealized
+                    if equity_est > 0:
+                        total_notional = sum(
+                            float(getattr(p, "quantity", 0) or 0.0) * float(getattr(p, "entry_price", 0) or 0.0)
+                            for p in open_positions
+                        )
+                        _open_risk_pct = round(total_notional / equity_est * 100, 2)
         except Exception as _exc:
             logger.debug("Paper account DB stats failed: %s", _exc)
             _degraded_reasons.append("trade_history_unavailable")
