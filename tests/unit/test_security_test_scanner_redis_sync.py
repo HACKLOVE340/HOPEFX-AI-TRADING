@@ -52,6 +52,10 @@ def test_scanner_uses_sync_redis_factory_for_index_and_run_stats(
     fake_redis.values[test_scanner._REDIS_KEY] = json.dumps({"cached": True})
     assert test_scanner.get_test_index() == {"cached": True}
 
+    fake_redis.values[test_scanner._REDIS_KEY] = json.dumps(["not", "an", "index"])
+    monkeypatch.setattr(test_scanner, "_load_cached_index", lambda: {"from_disk": True})
+    assert test_scanner.get_test_index() == {"from_disk": True}
+
     test_scanner._save_index({"saved": True})
     assert json.loads(fake_redis.values[test_scanner._REDIS_KEY]) == {"saved": True}
     assert json.loads((tmp_path / "test_index.json").read_text()) == {"saved": True}
