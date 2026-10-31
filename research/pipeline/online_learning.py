@@ -1007,7 +1007,7 @@ def get_online_learner(
                 online_weight=online_weight,
                 min_fills=min_fills,
                 adaptive_weights=adaptive_weights,
-                persist_path=persist_path,
+                persist_path=str(persist_path) if persist_path is not None else None,
             )
             _store_registry[key] = store
             logger.info("OnlineLearnerStore created for symbol=%s persist=%s", key, persist_path)
