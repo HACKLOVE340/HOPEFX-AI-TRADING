@@ -188,10 +188,12 @@ def _check_live_deployment_gates(*, force_live: bool = False) -> None:
     try:
         n_measured = int(n) if n is not None else None
         se_measured = float(se) if se is not None else None
-        measured = n_measured is not None and se_measured is not None
-        passed = (
-            measured and bool(sharpe_gate.get("gate_passed", False)) and n_measured >= 600 and 0 <= se_measured <= 0.10
-        )
+        if n_measured is not None and se_measured is not None:
+            measured = True
+            passed = bool(sharpe_gate.get("gate_passed", False)) and n_measured >= 600 and 0 <= se_measured <= 0.10
+        else:
+            measured = False
+            passed = False
     except (ValueError, TypeError, OverflowError):
         measured = passed = False
     if not passed:
@@ -2418,13 +2420,13 @@ async def get_account(
         _sortino: float | None = None
         _max_dd: float | None = None
         _dd_peak = 0.0
-        _total_pnl = 0.0
-        _open_trades = 0
-        _open_risk_pct = 0.0
-        _cvar_95 = 0.0
-        _unrealized = 0.0
-        _daily_pnl = 0.0
-        _balance = starting
+        _total_pnl: float | None = 0.0
+        _open_trades: int | None = 0
+        _open_risk_pct: float | None = 0.0
+        _cvar_95: float | None = 0.0
+        _unrealized: float | None = 0.0
+        _daily_pnl: float | None = 0.0
+        _balance: float | None = starting
         _degraded_reasons: list[str] = []
 
         try:
@@ -2532,7 +2534,7 @@ async def get_account(
         # the DB), so open_trades / unrealized / margin must come from there to
         # match /positions. Without this the summary reported 0 open trades and
         # $0 margin while positions were actually open.
-        _margin_used = 0.0
+        _margin_used: float | None = 0.0
         _MARGIN_RATE = 0.02  # 2% paper margin requirement (matches PaperTradingBroker)
         try:
             _bpos = await _user_broker_call(user.sub, "get_positions")
