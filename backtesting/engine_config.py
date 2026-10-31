@@ -44,7 +44,7 @@ try:
 
     SCIPY_AVAILABLE = True
 except ImportError:
-    _scipy_stats = None  # type: ignore[assignment]
+    _scipy_stats = None
     SCIPY_AVAILABLE = False
 
 from backtesting.strategy_adapter import StrategyAdapterError
@@ -175,7 +175,7 @@ class HistoricalDataLoader:
 
                 db = get_db_manager()
 
-                if db:
+                if db is not None and db._engine is not None:
                     # Query database
                     query = """
                         SELECT timestamp, open, high, low, close, volume
@@ -391,18 +391,19 @@ class SimulatedBroker:
             commission = self.config.commission_per_trade * self.config.cost_multiplier
 
         pos = self.positions.get(symbol)
-        closes_long = bool(pos and pos.get("side") == "long" and side == "sell")
-        closes_short = bool(pos and pos.get("side") == "short" and side == "buy")
+        closes_long = pos is not None and pos.get("side") == "long" and side == "sell"
+        closes_short = pos is not None and pos.get("side") == "short" and side == "buy"
 
         # Reversals must be explicit. Silently using the excess quantity to open
         # the opposite side corrupts cost attribution and strategy intent.
-        if (closes_long or closes_short) and quantity > float(pos["quantity"]) + 1e-12:
+        if pos is not None and (closes_long or closes_short) and quantity > float(pos["quantity"]) + 1e-12:
             return {
                 "success": False,
                 "error": "Order quantity exceeds open position; close first, then submit a separate reversal",
             }
 
         if closes_long or closes_short:
+            assert pos is not None  # a closing side is only set for an existing position
             open_qty = float(pos["quantity"])
             close_fraction = quantity / open_qty
             entry_commission = float(pos.get("entry_commission", 0.0)) * close_fraction
@@ -868,8 +869,11 @@ class BacktestEngine:
         symbol = signal.get("symbol")
         action = signal.get("action")
 
-        if symbol not in prices:
+        if not isinstance(symbol, str) or symbol not in prices:
             return
+        if not isinstance(action, str) or action.lower() not in {"buy", "sell"}:
+            return
+        action = action.lower()
 
         current_price = prices[symbol]
 
