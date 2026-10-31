@@ -535,9 +535,10 @@ class FeedHandler:
             return
 
         # Stage 2: normalization pipeline (spread, size, stale, outlier)
-        tick = self.normalizer.process(tick)
-        if tick is None:
+        normalized_tick = self.normalizer.process(tick)
+        if normalized_tick is None:
             return
+        tick = normalized_tick
 
         # Stage 3: trade classification (Lee-Ready)
         if tick.is_trade and tick.last_price > 0:
