@@ -176,9 +176,9 @@ def run_backup(database_url: str | None = None, backup_dir: Path | None = None) 
     if database_url is None:
         # Try to read from the connection module first (respects fallback logic)
         try:
-            from database.connection import _db_manager  # type: ignore[attr-defined]
+            from database.connection import _db_manager
 
-            database_url = str(_db_manager.url) if _db_manager else None
+            database_url = _db_manager.connection_string if _db_manager else None
         except Exception as _exc:  # nosec B110 — falls back to DATABASE_URL env var below
             logger.debug("backup: could not read db_manager URL: %s", _exc)
 
