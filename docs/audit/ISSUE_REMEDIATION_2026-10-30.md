@@ -229,3 +229,7 @@ The latest Python 3.11 / mypy 1.20.2 full scan still exits 1 at **3,706 diagnost
 ### #324 follow-up — authorized-scan approval gate
 
 Added an `ApprovalRecord` type throughout the two-person, expiring, single-use scan approval state machine and added a dedicated strict mypy step for `security/authorized_scan/approvals.py`. `consume()` now narrows a missing approval explicitly before state mutation; its regression confirms the refusal does not persist anything. The new exact strict mypy gate passed, the authorized-scan tests passed **39/39**, Ruff and workflow YAML parsing passed. The latest global scan remains nonzero at **3,706 diagnostics / 639 files / 824 test-path diagnostics**; hosted CI was not triggered, and issue #324 remains open.
+
+### #324 follow-up — authorized-scan runner and anomaly slice
+
+`runner.run_scan()` now explicitly refuses a missing approval before dereferencing it or writing a run record; the regression checks the run store remains unchanged. The scan anomaly module now has concrete row/section mapping types, typed per-symbol provider closures, and a strictly typed unmeasured result when no symbols are requested. The CI strict mypy step now covers `approvals.py`, `runner.py`, and `anomalies.py` together, and the exact command passed. Authorized-scan and anomaly tests passed **56/56**; Ruff, CI YAML parsing, and diff checks passed. The fresh global scan still exits 1 at **3,697 diagnostics / 637 files / 824 test-path diagnostics**. Issue #324 remains open; hosted CI was not triggered.

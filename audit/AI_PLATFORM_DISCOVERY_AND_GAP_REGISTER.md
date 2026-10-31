@@ -5,7 +5,7 @@
 **Created:** 2026-10-26
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
-**Verified code commit:** `551763e` (strict authorized-scan approvals typing and regression; pushed to the active branch)
+**Verified code commit:** `7950acd` (strict authorized-scan approval, runner, and anomaly typing; pushed to the active branch)
 **Audit inputs:** uploaded files are absent in this sandbox; `docs/ai/research/REFERENCE_REGISTER_91.md` is used only as the tracked title/status index, not as a replacement for the missing research records
 
 ## 1. Purpose
@@ -25,12 +25,12 @@ A capability must not be called complete because a file, route, button, visual a
 | Area | Current finding |
 |---|---|
 | Source branch | Active `arena/eeb9ce1b-hopefx-ai-trading`; validated continuation changes pushed to origin on 2026-10-31 |
-| Commit | `551763e` adds the strict authorized-scan approval gate; it also retains the scoped-mypy, risk/security, acceleration, and tracing follow-ups; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
+| Commit | `7950acd` adds strict mypy coverage for authorized-scan approvals, runner, and anomaly detection; retains scoped-mypy, risk/security, acceleration, and tracing fixes; pushed to `origin/arena/eeb9ce1b-hopefx-ai-trading` |
 | Local code changes | Existing Presence/risk/ensemble and issue repairs are preserved; this continuation adds page-wide voice playback ownership, a reproducible reference-matrix catalogue fallback, a scoped mypy-configuration correction, targeted CI-strict typing fixes, and current evidence records |
 | Reference audit | Reports R-01 through R-91 exist. R-44 through R-91 are explicitly `static-only`; they are not capability implementations or runtime/upstream proof |
 | Synthesis matrix | The deterministic R-01–R-91 matrix has 43 substantive reports, 48 static-only reports, and 0 missing report files; the workflow-specific R-38–R-91 synthesis was not generated because the workflow stopped before the reducer |
 | Runtime verification | No provider, broker, live model, browser canary, or paper-trading canary has been claimed or executed |
-| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,706 diagnostics / 639 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
+| Test execution | Frontend 257/3,507 passes; dashboard and mobile builds/tests pass. Broad non-live Python: 31,359 passed, 116 skipped, 239 deselected, 2 failures (one known skill-ledger drift; one subprocess timeout later cleared in isolation). Follow-up strict-slice typing gates pass; repository-wide mypy remains failing at 3,697 diagnostics / 637 files / 824 test-path diagnostics. Runtime/provider/browser/broker canaries remain unexecuted |
 | Safety | No live trades, broker execution, provider calls, or production configuration changes were performed |
 
 The approved workflow `a4f93ea3909f` must not be relaunched as a duplicate. It completed six of its 54 requested reference units (R-38–R-43) before credit exhaustion; those reports are preserved. The next agent may resume R-44–R-91 only with an explicitly approved, credit-available plan, or use bounded deterministic local inspection where independent judgment is not required.
@@ -317,3 +317,10 @@ The pre-sync safety snapshot remains `stash@{0}` and must be retained. The branc
 - Added `security/authorized_scan/approvals.py` to CI's strict mypy gates with the same strict, missing-import, and silent-transitive-import settings used by the other targeted slices.
 - The exact new strict mypy command passed; `tests/unit/test_authorized_scan.py` passed **39/39**; Ruff and workflow YAML parsing passed.
 - Fresh repository-wide scan: **3,706 diagnostics / 639 files / 824 test-path diagnostics**, exit 1. Five direct approval-module diagnostics were removed; global #324 remains open and no whole-repository acceptance is claimed. Hosted CI was not triggered.
+
+## 17. Authorized-scan runner and anomaly typing — 2026-10-31
+
+- The scan runner now explicitly refuses a missing approval before reading its fields or creating a run record; regression coverage confirms no run is persisted. Anomaly provider/section contracts now use concrete mapping types, preserve the explicit unmeasured state when no symbols are requested, and avoid untyped closure lambdas. Variance is explicitly materialized as a float before square root.
+- Expanded the CI strict mypy gate to cover approval handling, scan runner, and anomaly detection together. The exact strict command passes with zero diagnostics.
+- Related suites: authorized scan plus anomaly detector **56/56**; Ruff, workflow YAML parsing, and diff checks pass.
+- Latest full scan: **3,697 diagnostics / 637 files / 824 test-path diagnostics**, exit 1. This removes the runner and anomaly-module diagnostics but does not achieve repository-wide typing acceptance. Issue #324 remains open; hosted CI was not triggered.
