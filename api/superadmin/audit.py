@@ -82,7 +82,7 @@ async def get_audit_log(
 
 
 @router.get("/audit/export")
-async def export_audit_log(user: TokenPayload = Depends(_require_superadmin)):
+async def export_audit_log(user: TokenPayload = Depends(_require_superadmin)) -> StreamingResponse:
     import csv
     import io
 
