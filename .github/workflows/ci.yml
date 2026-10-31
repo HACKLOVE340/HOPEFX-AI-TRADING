@@ -278,6 +278,7 @@ jobs:
             core/outbox.py \
             core/secrets_vault.py \
             core/page_routes.py \
+            core/decision/HOPEFXDecisionEngine.py \
             core/health.py \
             core/circuit_breaker.py \
             core/main_loop.py \

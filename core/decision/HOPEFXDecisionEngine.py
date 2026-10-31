@@ -65,7 +65,10 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from fastapi import APIRouter
 
 from core.ai_contracts import _canonical_hash
 
@@ -468,7 +471,9 @@ class HOPEFXDecisionEngine:
                         result.ml_probability = None
                         logger.info("Phase2 ML disagrees with the %s signal for %s — filtered", sig_side, ctx.symbol)
                         return None
-                    ml_prob = float(raw.get("confidence", raw.get("probability", prob)))
+                    confidence_value = raw.get("confidence", raw.get("probability", prob))
+                    if isinstance(confidence_value, str | int | float):
+                        ml_prob = float(confidence_value)
             elif isinstance(raw, int | float):
                 ml_prob = float(raw)
             elif raw is not None and hasattr(raw, "__len__") and len(raw) > 0:
@@ -604,7 +609,7 @@ class HOPEFXDecisionEngine:
                 return None
 
             raw_positions = await broker.get_positions()
-            positions: list[dict] = [
+            positions: list[dict[str, Any]] = [
                 {
                     "symbol": p.symbol,
                     "quantity": p.quantity,
@@ -944,7 +949,7 @@ class HOPEFXDecisionEngine:
 # ---------------------------------------------------------------------------
 
 
-def create_decision_router(engine: HOPEFXDecisionEngine):
+def create_decision_router(engine: HOPEFXDecisionEngine) -> APIRouter:
     """
     FastAPI router exposing decision engine status and manual tick injection.
 
@@ -968,11 +973,11 @@ def create_decision_router(engine: HOPEFXDecisionEngine):
         volume: float = 0.0
 
     @router.get("/status", summary="Decision engine health and metrics")
-    async def get_status():
+    async def get_status() -> dict[str, Any]:
         return engine.status()
 
     @router.post("/tick", summary="Inject a single tick through the decision pipeline")
-    async def inject_tick(req: TickRequest):
+    async def inject_tick(req: TickRequest) -> dict[str, Any]:
         data = {
             "close": req.close,
             "open": req.open,
@@ -988,7 +993,7 @@ def create_decision_router(engine: HOPEFXDecisionEngine):
         return result.to_dict()
 
     @router.post("/reset", summary="Reset engine cycle metrics")
-    async def reset_metrics():
+    async def reset_metrics() -> dict[str, bool]:
         engine.reset_metrics()
         return {"reset": True}
 
