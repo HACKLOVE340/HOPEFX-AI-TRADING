@@ -27,13 +27,56 @@ ALLOWED_VERIFICATION = {"static", "unit", "component", "integration", "live-cana
 
 
 def parse_catalogue(path: Path) -> list[dict[str, str]]:
+    text = path.read_text(encoding="utf-8", errors="replace")
     rows: list[dict[str, str]] = []
-    pattern = re.compile(r"^R-(\d+)\s+—\s+(.+?)\s*$")
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        match = pattern.match(line)
-        if match:
-            rows.append({"id": f"R-{int(match.group(1)):02d}", "title": match.group(2)})
+    seen: set[str] = set()
+    line_pattern = re.compile(r"^R-(\d+)\s+—\s+(.+?)\s*$")
+    for line in text.splitlines():
+        match = line_pattern.match(line)
+        if not match:
+            continue
+        ident = f"R-{int(match.group(1)):02d}"
+        if ident not in seen:
+            rows.append({"id": ident, "title": match.group(2)})
+            seen.add(ident)
+
+    # The original uploaded catalogue may not be present in a clean checkout.
+    # The tracked measured register is a sufficient local title index, but only
+    # its primary Register table is authoritative here; later rights tables
+    # repeat some IDs and must not duplicate matrix rows.
+    if not rows and "## Register" in text:
+        section = text.split("## Register", 1)[1].split("## Licence reading", 1)[0]
+        table_pattern = re.compile(r"^\|\s*R-(\d+)\s*\|\s*([^|]+?)\s*\|")
+        for line in section.splitlines():
+            match = table_pattern.match(line)
+            if not match:
+                continue
+            ident = f"R-{int(match.group(1)):02d}"
+            if ident not in seen:
+                rows.append({"id": ident, "title": match.group(2).strip()})
+                seen.add(ident)
+
+    if not rows:
+        raise ValueError(f"No R-NN catalogue rows found in {path}")
     return rows
+
+
+def resolve_catalogue(
+    repo: Path,
+    requested: Path | None = None,
+    uploaded: Path = Path("/home/ubuntu/upload/Pasted_content_07.txt"),
+) -> Path:
+    if requested is not None:
+        return requested.resolve()
+    if uploaded.is_file():
+        return uploaded.resolve()
+    tracked_register = repo / "docs" / "ai" / "research" / "REFERENCE_REGISTER_91.md"
+    if tracked_register.is_file():
+        return tracked_register.resolve()
+    raise FileNotFoundError(
+        "No catalogue supplied and neither the uploaded catalogue nor "
+        f"{tracked_register} is present. Pass --catalogue explicitly."
+    )
 
 
 def first_match(text: str, patterns: list[str]) -> str | None:
@@ -161,7 +204,7 @@ def markdown(rows: list[dict[str, object]], repo: Path, catalogue: Path) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--catalogue", type=Path, default=Path("/home/ubuntu/upload/Pasted_content_07.txt"))
+    parser.add_argument("--catalogue", type=Path, default=None)
     parser.add_argument("--reports-dir", type=Path, default=None)
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--markdown-out", type=Path, default=None)
@@ -170,7 +213,8 @@ def main() -> int:
     reports_dir = (args.reports_dir or repo / "audit").resolve()
     json_out = (args.json_out or repo / "audit" / "reference_evidence_matrix.json").resolve()
     markdown_out = (args.markdown_out or repo / "audit" / "REFERENCE_EVIDENCE_MATRIX.md").resolve()
-    rows = build_rows(repo, args.catalogue.resolve(), reports_dir)
+    catalogue = resolve_catalogue(repo, args.catalogue)
+    rows = build_rows(repo, catalogue, reports_dir)
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "repository": str(repo),
@@ -188,7 +232,7 @@ def main() -> int:
     json_out.parent.mkdir(parents=True, exist_ok=True)
     markdown_out.parent.mkdir(parents=True, exist_ok=True)
     json_out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    markdown_out.write_text(markdown(rows, repo, args.catalogue.resolve()), encoding="utf-8")
+    markdown_out.write_text(markdown(rows, repo, catalogue), encoding="utf-8")
     print(json.dumps({k: payload[k] for k in ("total_references", "audited_reports", "static_only_reports", "not_audited_reports", "json_out", "markdown_out")}, indent=2, default=str))
     return 0
 
