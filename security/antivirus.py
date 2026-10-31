@@ -76,7 +76,7 @@ AV_REPORT_PATH = PROJECT_ROOT / "data" / "av_last_scan.json"
 # ── YARA ──────────────────────────────────────────────────────────────────────
 
 try:
-    import yara  # type: ignore[import]
+    import yara
 
     YARA_AVAILABLE = True
 except ImportError:
@@ -93,7 +93,7 @@ try:
 
     with _warnings.catch_warnings():
         _warnings.filterwarnings("ignore", message="pkg_resources is deprecated", category=UserWarning)
-        import clamd  # type: ignore[import]
+        import clamd
 
     CLAMD_AVAILABLE = True
 except ImportError:

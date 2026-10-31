@@ -99,31 +99,34 @@ class HSMVault:
         RuntimeError : Key derivation or persistence failed, or required env
                        vars / SDKs are missing for the selected provider.
         """
+        master_key: bytes
         if self.hsm_type == "software":
             if password:
-                self._master_key = self._derive_key_software(password, hardware_token)
+                master_key = self._derive_key_software(password, hardware_token)
             else:
                 # Reuse the persisted key. Generating a new one on every start
                 # made everything encrypted under the old key unreadable.
                 key_path = Path(self.key_store_path) / "master.key"
                 if key_path.exists():
-                    self._master_key = bytes.fromhex(key_path.read_text(encoding="utf-8").strip())
+                    master_key = bytes.fromhex(key_path.read_text(encoding="utf-8").strip())
                 else:
-                    self._master_key = secrets.token_bytes(32)
-                    self._save_master_key()
+                    master_key = secrets.token_bytes(32)
+                    self._save_master_key(master_key)
 
         elif self.hsm_type == "yubikey":
-            self._master_key = self._derive_key_yubikey(hardware_token)
+            if not hardware_token:
+                raise RuntimeError("A YubiKey slot is required for hsm_type='yubikey'")
+            master_key = self._derive_key_yubikey(hardware_token)
 
         elif self.hsm_type == "cloudhsm":
-            self._master_key = self._derive_key_cloud(hardware_token)
+            master_key = self._derive_key_cloud(hardware_token)
 
         else:
             raise ValueError(f"Unknown hsm_type {self.hsm_type!r}. Valid values: 'software', 'yubikey', 'cloudhsm'.")
 
-        if not self._master_key:
+        if not master_key:
             raise RuntimeError(f"Master key derivation returned empty bytes for hsm_type={self.hsm_type!r}")
-        self._master_key = bytearray(self._master_key)
+        self._master_key = bytearray(master_key)
 
         self._initialized = True
         logger.info("HSMVault initialised: %s", self.hsm_type)
@@ -244,7 +247,7 @@ class HSMVault:
         (decrypt via KMS Decrypt API).
         """
         try:
-            import boto3  # type: ignore[import]
+            import boto3
         except ImportError:
             raise RuntimeError(
                 "boto3 is required for AWS KMS integration. Install it with: pip install boto3"
@@ -292,9 +295,9 @@ class HSMVault:
         plaintext key as the vault master key.
         """
         try:
-            from azure.identity import ClientSecretCredential  # type: ignore[import]
-            from azure.keyvault.keys import KeyClient  # type: ignore[import]
-            from azure.keyvault.keys.crypto import (  # type: ignore[import]
+            from azure.identity import ClientSecretCredential
+            from azure.keyvault.keys import KeyClient
+            from azure.keyvault.keys.crypto import (
                 CryptographyClient,
                 KeyWrapAlgorithm,
             )
@@ -362,7 +365,7 @@ class HSMVault:
         )
         return plaintext_key
 
-    def _save_master_key(self) -> None:
+    def _save_master_key(self, master_key: bytes) -> None:
         """Persist the master key to disk for disaster recovery.
 
         Uses a simple encrypted file rather than the optional secretsharing
@@ -370,12 +373,12 @@ class HSMVault:
         The key is written as hex to key_store_path/master.key with mode 0o600.
         Operators should back this file up to a separate secure location.
         """
-        if not self._master_key:
-            raise RuntimeError("Cannot save master key: vault not initialised")
+        if not master_key:
+            raise RuntimeError("Cannot save an empty master key")
         key_path = Path(self.key_store_path) / "master.key"
         try:
             with Path(key_path).open("w", encoding="utf-8") as f:
-                f.write(self._master_key.hex())
+                f.write(master_key.hex())
             Path(key_path).chmod(0o600)
             logger.info("Master key saved to %s (mode 0600)", key_path)
         except OSError as exc:
@@ -431,7 +434,10 @@ class HSMVault:
         if key_id in self._key_cache:
             return self._key_cache[key_id]
 
-        # Derive KEK from master key and key_id
+        # Derive KEK from master key and key_id. Do not try to use the vault
+        # after its key has been erased or before it is initialised.
+        if self._master_key is None:
+            raise RuntimeError("Vault master key is unavailable")
         kek = bytearray(hmac.new(self._master_key, key_id.encode(), hashlib.sha256).digest())
 
         self._key_cache[key_id] = kek

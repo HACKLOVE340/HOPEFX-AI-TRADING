@@ -62,6 +62,12 @@ def test_an_uninitialised_vault_refuses_to_encrypt(tmp_path):
         vault.encrypt("anything")
 
 
+def test_yubikey_mode_refuses_a_missing_slot(tmp_path):
+    vault = HSMVault(hsm_type="yubikey", key_store_path=str(tmp_path / "keys"))
+    with pytest.raises(RuntimeError, match="YubiKey slot is required"):
+        vault.initialize()
+
+
 def test_an_unknown_hsm_type_is_refused(tmp_path):
     vault = HSMVault(hsm_type="imaginary", key_store_path=str(tmp_path / "keys"))
     with pytest.raises(ValueError, match="Unknown hsm_type"):

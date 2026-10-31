@@ -60,7 +60,7 @@ class LockdownManager:
 
         # Notify via HOPEFXBrain when available
         try:
-            from security.global_fortress import _brain_instance  # type: ignore[attr-defined]
+            from security.global_fortress import _brain_instance
 
             if _brain_instance is not None:
                 asyncio.ensure_future(_brain_instance.trigger_full_lockdown(f"manual:{reason}"))
@@ -92,7 +92,7 @@ class LockdownManager:
         failure is logged at error level; the in-process state is already lifted.
         """
         try:
-            from security.global_fortress import _get_redis  # type: ignore[attr-defined]
+            from security.global_fortress import _get_redis
 
             redis = await _get_redis()
             if redis is None:

@@ -79,7 +79,7 @@ class KeyManager:
         self._vault: HSMVault | None = None
         self._key_id: str | None = None
         self._rotation_date: str | None = None
-        self._key_store_path = key_store_path or os.getenv("HOPEFX_KEY_STORE_PATH", "data/keys/")
+        self._key_store_path = key_store_path or os.getenv("HOPEFX_KEY_STORE_PATH") or "data/keys/"
         # True when initialize() fell back to a per-process key (development only).
         self.is_temporary_key: bool = False
 
