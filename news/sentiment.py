@@ -351,7 +351,7 @@ class FinancialSentimentAnalyzer:
         # Simple regex-based entity extraction
         # In production, use spaCy or similar NLP library
 
-        entities = {"companies": [], "currencies": [], "instruments": []}
+        entities: dict[str, list[str]] = {"companies": [], "currencies": [], "instruments": []}
 
         # Common currency pairs
         currency_pattern = r"\b([A-Z]{3}/[A-Z]{3}|[A-Z]{6})\b"
