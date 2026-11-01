@@ -16,7 +16,7 @@ import pytest
 from ml.advanced_predictor import HybridEnsemblePredictor
 
 
-def _predictor_with_rl(action: int) -> HybridEnsemblePredictor:
+def _predictor_with_rl(action: int) -> tuple[HybridEnsemblePredictor, SimpleNamespace]:
     predictor = HybridEnsemblePredictor.__new__(HybridEnsemblePredictor)
     predictor._has_rl = True
     agent = SimpleNamespace(predict=lambda obs: (action, 0.9))
