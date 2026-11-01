@@ -46,6 +46,8 @@ import argparse
 import json
 import logging
 import sys
+from importlib import import_module
+from typing import Any
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -83,7 +85,7 @@ def download_data(
       15m — last 60 days (chunked automatically)
     """
     try:
-        import yfinance as yf
+        yf: Any = import_module("yfinance")
     except ImportError:
         logger.error("yfinance not installed. Run: pip install yfinance")
         sys.exit(1)
@@ -309,7 +311,10 @@ def monte_carlo(trades_df: pd.DataFrame, n_runs: int = 1000, seed: int = 42) -> 
 
     rng = np.random.default_rng(seed)
     # Use pnl_pct (normalised) so DD is meaningful regardless of balance scale
-    pnls = trades_df["pnl_pct"].values / 100.0  # convert to fraction
+    pnl_percent = trades_df["pnl_pct"].to_numpy(dtype=np.float64, na_value=np.nan)
+    if not np.isfinite(pnl_percent).all():
+        raise ValueError("Monte Carlo requires finite P&L percentages for every trade")
+    pnls = pnl_percent / 100.0  # convert to fraction
 
     max_dds: list[float] = []
     for _ in range(n_runs):
