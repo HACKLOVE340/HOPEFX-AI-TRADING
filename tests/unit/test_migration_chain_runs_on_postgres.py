@@ -42,9 +42,11 @@ import uuid
 import warnings
 from collections.abc import Iterator
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.engine import URL
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -63,7 +65,7 @@ _UNPROVEN = (
 )
 
 
-def _admin_url() -> str | None:
+def _admin_url() -> URL | None:
     """A sync (psycopg2) URL for a PostgreSQL server, or None if none is configured."""
     for var in _URL_VARS:
         raw = os.getenv(var, "")
@@ -76,7 +78,7 @@ def _admin_url() -> str | None:
     return None
 
 
-def _unavailable(reason: str) -> None:
+def _unavailable(reason: str) -> NoReturn:
     message = _UNPROVEN + reason
     if os.getenv("HOPEFX_REQUIRE_POSTGRES", "").strip().lower() in ("1", "true", "yes"):
         pytest.fail(message, pytrace=False)

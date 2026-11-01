@@ -343,8 +343,8 @@ def _fake_aiohttp(monkeypatch, responses: list, ingest: mi.MarketIngest):
             return item
 
     fake = types.ModuleType("aiohttp")
-    fake.ClientSession = _Session
-    fake.ClientTimeout = lambda total: total
+    fake.__dict__["ClientSession"] = _Session
+    fake.__dict__["ClientTimeout"] = lambda total: total
     monkeypatch.setitem(sys.modules, "aiohttp", fake)
     return calls
 
