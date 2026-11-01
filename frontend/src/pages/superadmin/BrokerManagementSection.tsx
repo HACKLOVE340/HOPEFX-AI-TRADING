@@ -12,10 +12,12 @@ import { asArray, extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
 import { BarChart3, Circle, CircleDot, Landmark, Pencil, RefreshCw, Shuffle, Zap } from 'lucide-react';
 
-const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtDate = (iso: string | null) => iso
+  ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : '—';
 
-const LatencyBar: React.FC<{ ms: number; max?: number }> = ({ ms, max = 500 }) => {
+const LatencyBar: React.FC<{ ms: number | null; max?: number }> = ({ ms, max = 500 }) => {
+  if (ms === null) return <span style={{ color: 'var(--text-faint)' }}>—</span>;
   const pct   = Math.min((ms / max) * 100, 100);
   const color = ms < 50 ? '#4ade80' : ms < 150 ? '#fbbf24' : '#f87171';
   return (
@@ -28,7 +30,8 @@ const LatencyBar: React.FC<{ ms: number; max?: number }> = ({ ms, max = 500 }) =
   );
 };
 
-const FillRateBar: React.FC<{ pct: number }> = ({ pct }) => {
+const FillRateBar: React.FC<{ pct: number | null }> = ({ pct }) => {
+  if (pct === null) return <span style={{ color: 'var(--text-faint)' }}>—</span>;
   const color = pct >= 98 ? '#4ade80' : pct >= 90 ? '#fbbf24' : '#f87171';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
@@ -127,7 +130,11 @@ const BrokerManagementSection: React.FC = () => {
   const connectedCount    = brokers.filter(b => b.status === 'connected').length;
   const degradedCount     = brokers.filter(b => b.status === 'degraded').length;
   const disconnectedCount = brokers.filter(b => b.status === 'disconnected').length;
-  const avgLatency        = brokers.length ? Math.round(brokers.reduce((s, b) => s + b.latency_ms, 0) / brokers.length) : 0;
+  const unknownCount      = brokers.filter(b => b.status === 'unknown').length;
+  const observedLatencies = brokers.flatMap(b => b.latency_ms === null ? [] : [b.latency_ms]);
+  const avgLatency        = observedLatencies.length
+    ? Math.round(observedLatencies.reduce((sum, value) => sum + value, 0) / observedLatencies.length)
+    : null;
 
   if (loading) return <><LoadingRows rows={6} /></>;
   if (error)   return <><ErrorState message={error} onRetry={load} /></>;
@@ -141,7 +148,8 @@ const BrokerManagementSection: React.FC = () => {
         <KpiTile label="Connected"    value={connectedCount}    icon={<CircleDot size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Degraded"     value={degradedCount}     icon={<Circle size={18} aria-hidden />} accent="var(--warn)" />
         <KpiTile label="Disconnected" value={disconnectedCount} icon={<Circle size={18} aria-hidden />} accent="var(--loss)" />
-        <KpiTile label="Avg Latency"  value={`${avgLatency}ms`} icon={<Zap size={18} aria-hidden />} accent='var(--link)' />
+        <KpiTile label="Unknown"      value={unknownCount} icon={<Circle size={18} aria-hidden />} accent="var(--text-faint)" />
+        <KpiTile label="Avg Latency"  value={avgLatency === null ? '—' : `${avgLatency}ms`} icon={<Zap size={18} aria-hidden />} accent='var(--link)' />
       </div>
 
       {/* Broker health cards */}
@@ -173,9 +181,9 @@ const BrokerManagementSection: React.FC = () => {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-6)', marginBottom: 'var(--space-12)' }}>
                 {[
-                  { label: 'Slippage',    value: `${b.slippage_avg_pips.toFixed(1)} pips` },
-                  { label: 'Orders Today', value: b.orders_today.toLocaleString() },
-                  { label: 'Uptime',      value: `${b.uptime_pct.toFixed(1)}%` },
+                  { label: 'Slippage', value: b.slippage_avg_pips === null ? '—' : `${b.slippage_avg_pips.toFixed(1)} pips` },
+                  { label: 'Orders Today', value: b.orders_today === null ? '—' : b.orders_today.toLocaleString() },
+                  { label: 'Uptime', value: b.uptime_pct === null ? '—' : `${b.uptime_pct.toFixed(1)}%` },
                 ].map(m => (
                   <div key={m.label} style={{ background: 'var(--surface)', borderRadius: 6, padding: '6px 8px' }}>
                     <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{m.label}</div>
@@ -214,12 +222,12 @@ const BrokerManagementSection: React.FC = () => {
               {tca.map(t => (
                 <tr key={t.broker_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                   <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-strong)' }}>{t.broker_name}</td>
-                  <td style={{ padding: '10px 12px', color: t.avg_slippage_pips < 1 ? 'var(--gain)' : t.avg_slippage_pips < 3 ? 'var(--warn)' : 'var(--loss)', fontWeight: 700 }}>
-                    {t.avg_slippage_pips.toFixed(2)} pips
+                  <td style={{ padding: '10px 12px', color: t.avg_slippage_pips === null ? 'var(--text-faint)' : t.avg_slippage_pips < 1 ? 'var(--gain)' : t.avg_slippage_pips < 3 ? 'var(--warn)' : 'var(--loss)', fontWeight: 700 }}>
+                    {t.avg_slippage_pips === null ? '—' : `${t.avg_slippage_pips.toFixed(2)} pips`}
                   </td>
                   <td style={{ padding: '10px 12px', minWidth: 120 }}><FillRateBar pct={t.fill_rate_pct} /></td>
-                  <td style={{ padding: '10px 12px', color: t.rejection_rate_pct < 1 ? 'var(--gain)' : 'var(--loss)', fontWeight: 700 }}>
-                    {t.rejection_rate_pct.toFixed(2)}%
+                  <td style={{ padding: '10px 12px', color: t.rejection_rate_pct === null ? 'var(--text-faint)' : t.rejection_rate_pct < 1 ? 'var(--gain)' : 'var(--loss)', fontWeight: 700 }}>
+                    {t.rejection_rate_pct === null ? '—' : `${t.rejection_rate_pct.toFixed(2)}%`}
                   </td>
                   <td style={{ padding: '10px 12px', minWidth: 120 }}><LatencyBar ms={t.avg_execution_ms} /></td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)' }}>{t.total_orders.toLocaleString()}</td>
