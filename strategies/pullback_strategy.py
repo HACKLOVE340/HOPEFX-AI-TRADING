@@ -236,9 +236,10 @@ class PullbackStrategy(BaseStrategy):
             "size": 0,  # sized by RiskManager.filter_signals()
         }
 
-    def analyze(self, data: pd.DataFrame) -> dict[str, Any]:
-        """Alias for generate_signal — satisfies BaseStrategy ABC."""
-        return self.generate_signal(data)
+    def analyze(self, data: dict[str, Any] | pd.DataFrame) -> dict[str, Any]:
+        """Normalize BaseStrategy input and delegate to the signal generator."""
+        frame = pd.DataFrame(data) if isinstance(data, dict) else data
+        return self.generate_signal(frame)
 
     def on_bar(self, bar: dict[str, Any]) -> Signal | None:
         """
