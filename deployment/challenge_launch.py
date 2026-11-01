@@ -298,12 +298,16 @@ class ChallengeLauncher:
                         )
                     except discord.Forbidden:
                         logger.warning("Could not DM winner %s (DMs disabled)", interaction.user)
-                    announce_ch = discord.utils.get(interaction.guild.text_channels, name=launcher.announce_channel)
-                    if announce_ch:
-                        await announce_ch.send(
-                            f"FIRST PASSER: {interaction.user.mention} — "
-                            f"P&L +{pnl_pct:.2f}% | DD {drawdown_pct:.2f}% | {trading_days} days"
-                        )
+                    guild = interaction.guild
+                    if guild is None:
+                        logger.warning("Cannot announce first challenge pass outside a Discord server")
+                    else:
+                        announce_ch = discord.utils.get(guild.text_channels, name=launcher.announce_channel)
+                        if announce_ch:
+                            await announce_ch.send(
+                                f"FIRST PASSER: {interaction.user.mention} — "
+                                f"P&L +{pnl_pct:.2f}% | DD {drawdown_pct:.2f}% | {trading_days} days"
+                            )
             else:
                 await interaction.response.send_message(
                     f"Result recorded: P&L {pnl_pct:+.2f}% | DD {drawdown_pct:.2f}% | Days {trading_days}\n"
