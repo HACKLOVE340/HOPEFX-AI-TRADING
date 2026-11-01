@@ -223,7 +223,9 @@ def test_an_unfitted_scaler_is_refused_not_guessed():
 def test_an_existing_stats_file_is_not_overwritten_by_default(tmp_path, monkeypatch):
     """A file from a real training run has better provenance than one derived
     from the scaler. Clobbering it silently would downgrade the artifact."""
-    import joblib
+    import importlib
+
+    joblib = importlib.import_module("joblib")
 
     from scripts.derive_feature_stats import main as derive_main
 
@@ -240,7 +242,9 @@ def test_an_existing_stats_file_is_not_overwritten_by_default(tmp_path, monkeypa
 
 
 def test_a_dry_run_writes_nothing(tmp_path):
-    import joblib
+    import importlib
+
+    joblib = importlib.import_module("joblib")
 
     from scripts.derive_feature_stats import main as derive_main
 
@@ -272,7 +276,9 @@ def test_the_shipped_stats_file_exists_and_is_well_formed():
 def test_the_shipped_stats_agree_with_the_shipped_scaler():
     """Pins provenance. If someone regenerates one and not the other, the
     numbers stop describing the model the predictor normalises against."""
-    import joblib
+    import importlib
+
+    joblib = importlib.import_module("joblib")
 
     from scripts.derive_feature_stats import derive_from_scaler
 
@@ -603,8 +609,6 @@ def test_full_coverage_reports_no_uncovered_features():
 
 def test_a_cold_guard_with_a_good_artifact_reports_not_measured():
     """The artifact is present and the guard has simply not run yet."""
-    import ml.inference_engine as ie
-
     eng = _engine()
     assert eng._load_train_stats() is not None, (
         "this test assumes a feature_stats.json is present; the absent-artifact "

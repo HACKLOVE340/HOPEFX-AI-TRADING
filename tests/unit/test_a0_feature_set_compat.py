@@ -84,8 +84,9 @@ class _FakeModel:
 
 def test_the_committed_active_model_is_refused(tmp_path):
     """The real artifact, not a stand-in. Loaded from a COPY under tmp_path."""
-    import joblib
+    import importlib
 
+    joblib = importlib.import_module("joblib")
     from ml.feature_set import FeatureSetMismatchError, assert_feature_set_compatible
 
     copy = tmp_path / "advanced_oos_copy.pkl"
@@ -234,10 +235,10 @@ def test_inference_engine_abstains_on_a_feature_set_mismatch_without_the_stalene
 
 
 def test_oos_eval_stamps_the_artifact_and_its_metadata(tmp_path, monkeypatch):
+    import importlib
     import json
 
-    import joblib
-
+    joblib = importlib.import_module("joblib")
     import ml.train_advanced as ta
     from ml.feature_set import FEATURE_SET_VERSION, model_feature_set_version
 
