@@ -81,8 +81,9 @@ logger = logging.getLogger(__name__)
 # ── optional ZMQ import ───────────────────────────────────────────────────────
 zmq: Any
 try:
-    import zmq  # type: ignore[import-not-found,import-untyped,unused-ignore]
+    import importlib
 
+    zmq = importlib.import_module("zmq")
     _ZMQ_AVAILABLE = True
 except ImportError:
     zmq = None
