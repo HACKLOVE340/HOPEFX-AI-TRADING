@@ -18,6 +18,7 @@ Provides a single get_complete_analysis() method for a full snapshot.
 
 import logging
 from datetime import datetime, timezone
+from typing import TypeVar
 
 UTC = timezone.utc
 
@@ -34,6 +35,15 @@ from data.depth_of_market import DepthOfMarketService, get_dom_service
 from data.time_and_sales import TimeAndSalesService, get_time_and_sales_service
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+
+def _require_service(service: T | None, name: str) -> T:
+    """Raise clearly when an optional dashboard service was not configured."""
+    if service is None:
+        raise RuntimeError(f"Order flow dashboard service is unavailable: {name}")
+    return service
 
 
 # OF-VOTER thresholds (ADR 0026). Pressure is a percentage of volume; the
@@ -128,7 +138,8 @@ class OrderFlowDashboard:
 
         # --- Base order flow ---
         try:
-            of_analysis = self._ofa.analyze(symbol, lookback_minutes=lookback_minutes)
+            ofa = _require_service(self._ofa, "base order flow")
+            of_analysis = ofa.analyze(symbol, lookback_minutes=lookback_minutes)
             of_dict = of_analysis.to_dict() if of_analysis else None
             result["order_flow"] = of_dict
             if of_dict:
@@ -139,8 +150,9 @@ class OrderFlowDashboard:
 
         # --- Institutional flow ---
         try:
-            signals = self._inst.analyze_flow(symbol, lookback_minutes=lookback_minutes)
-            smart = self._inst.get_smart_money_direction(symbol, lookback_minutes=lookback_minutes)
+            inst = _require_service(self._inst, "institutional flow")
+            signals = inst.analyze_flow(symbol, lookback_minutes=lookback_minutes)
+            smart = inst.get_smart_money_direction(symbol, lookback_minutes=lookback_minutes)
             inst_dict = {
                 "signals": [s.to_dict() for s in signals],
                 "smart_money_direction": smart.to_dict() if smart else None,
@@ -153,12 +165,13 @@ class OrderFlowDashboard:
 
         # --- Advanced metrics ---
         try:
-            aggression = self._adv.get_aggression_metrics(symbol, lookback_minutes=lookback_minutes)
-            clusters = self._adv.get_volume_clusters(symbol, lookback_minutes=lookback_minutes * 4)
-            divergence = self._adv.detect_delta_divergence(symbol, lookback_minutes=lookback_minutes)
-            oscillator = self._adv.get_order_flow_oscillator(symbol)
-            stacked = self._adv.get_stacked_imbalances(symbol, lookback_minutes=lookback_minutes)
-            pressure = self._adv.get_pressure_gauges(symbol)
+            adv = _require_service(self._adv, "advanced order flow")
+            aggression = adv.get_aggression_metrics(symbol, lookback_minutes=lookback_minutes)
+            clusters = adv.get_volume_clusters(symbol, lookback_minutes=lookback_minutes * 4)
+            divergence = adv.detect_delta_divergence(symbol, lookback_minutes=lookback_minutes)
+            oscillator = adv.get_order_flow_oscillator(symbol)
+            stacked = adv.get_stacked_imbalances(symbol, lookback_minutes=lookback_minutes)
+            pressure = adv.get_pressure_gauges(symbol)
 
             adv_dict = {
                 "aggression_metrics": aggression.to_dict() if aggression else None,
@@ -176,9 +189,10 @@ class OrderFlowDashboard:
 
         # --- Time & Sales ---
         try:
-            ts_stats = self._ts.get_trade_statistics(symbol, lookback_minutes=lookback_minutes)
-            velocity = self._ts.get_trade_velocity(symbol)
-            aggressor = self._ts.get_aggressor_stats(symbol, lookback_minutes=lookback_minutes)
+            ts = _require_service(self._ts, "time and sales")
+            ts_stats = ts.get_trade_statistics(symbol, lookback_minutes=lookback_minutes)
+            velocity = ts.get_trade_velocity(symbol)
+            aggressor = ts.get_aggressor_stats(symbol, lookback_minutes=lookback_minutes)
             ts_dict = {
                 "statistics": ts_stats,
                 "velocity": velocity.to_dict() if velocity else None,
@@ -191,7 +205,8 @@ class OrderFlowDashboard:
 
         # --- Depth of Market ---
         try:
-            dom_analysis = self._dom.get_order_book_analysis(symbol)
+            dom = _require_service(self._dom, "depth of market")
+            dom_analysis = dom.get_order_book_analysis(symbol)
             dom_dict = dom_analysis.to_dict() if dom_analysis else None
             result["dom"] = dom_dict
             result["order_book"] = dom_dict
@@ -287,7 +302,8 @@ class OrderFlowDashboard:
         Returns:
             Dict with support and resistance levels
         """
-        return self._ofa.get_key_levels(symbol)
+        ofa = _require_service(self._ofa, "base order flow")
+        return ofa.get_key_levels(symbol)
 
     # ================================================================
     # NEW METHODS
