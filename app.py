@@ -43,8 +43,15 @@ import logging
 import os
 import platform
 import sys
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any, cast
+
+_MiddlewareApp = Callable[
+    [Any, Callable[[], Awaitable[Any]], Callable[[Any], Awaitable[None]]],
+    Awaitable[None],
+]
 
 # ── Windows asyncio/Redis compatibility ───────────────────────────────────────
 # On Windows, Python 3.8+ defaults to ProactorEventLoop which is incompatible
@@ -139,6 +146,7 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRouter as _APIRouter
 from pydantic import BaseModel
+from starlette.types import ASGIApp as _TracingASGIApp
 from sqlalchemy.orm import Session
 
 # Add project root to path
@@ -184,6 +192,7 @@ from kill_switch import kill_switch as kill_switch
 _signals_router = _create_signals_router()
 
 # GraphQL — optional dependency
+_graphql_router: _APIRouter | None
 try:
     from api.graphql_schema import graphql_router as _graphql_router
 
@@ -472,7 +481,13 @@ except Exception as _otel_err:
 try:
     from api.tracing import TracingMiddleware as _TracingMiddleware
 
-    app.add_middleware(_TracingMiddleware)
+    def _tracing_middleware_factory(middleware_app: _MiddlewareApp) -> _MiddlewareApp:
+        return cast(
+            _MiddlewareApp,
+            _TracingMiddleware(cast(_TracingASGIApp, middleware_app)),
+        )
+
+    app.add_middleware(_tracing_middleware_factory)
     logger.info("TracingMiddleware registered — span buffer active")
 except Exception as _tm_err:
     logger.warning("TracingMiddleware registration failed: %s", _tm_err)
@@ -490,7 +505,7 @@ class ErrorResponse(BaseModel):
 
 
 # Dependency to get database session
-def get_db() -> Session:
+def get_db() -> Generator[Session, None, None]:
     """Get database session"""
     if not app_state.db_session_factory:
         raise HTTPException(
@@ -527,7 +542,7 @@ from api.professional_control_plane import mark_startup_component as _mark_contr
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """FastAPI lifespan handler — replaces deprecated @app.on_event."""
     # Re-validate environment on every startup/restart (catches config drift on
     # hot-reload or container restart without a full process exit).
