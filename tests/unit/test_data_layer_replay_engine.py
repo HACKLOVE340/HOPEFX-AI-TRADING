@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from typing import Any, cast
+
 import pandas as pd
 import pytest
 
@@ -38,7 +40,7 @@ async def test_replay_ohlcv_with_features_returns_feature_frame(monkeypatch) -> 
 
     frame = _ohlcv_frame()
     fetcher = _FrameFetcher(frame)
-    engine = MarketReplayEngine(fetcher=fetcher)
+    engine = MarketReplayEngine(fetcher=cast(Any, fetcher))
     feature_frame = frame.assign(feature=[0.1, 0.2, 0.3])
     target = pd.Series([0, 1, 0], index=frame.index)
     monkeypatch.setattr(
@@ -74,7 +76,9 @@ async def test_replay_bar_callbacks_receive_concrete_chronological_times(monkeyp
         return {"as_of": as_of.timestamp()}
 
     def callback(bar: pd.Series, values: dict[str, float]) -> None:
-        callback_times.append(bar.name.to_pydatetime())
+        timestamp = bar.name
+        assert isinstance(timestamp, pd.Timestamp)
+        callback_times.append(timestamp.to_pydatetime())
         assert values["as_of"] == pytest.approx(callback_times[-1].timestamp())
 
     monkeypatch.setattr(engine, "build_ohlcv_dataframe", build_frame)

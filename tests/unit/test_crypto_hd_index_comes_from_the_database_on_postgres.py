@@ -186,7 +186,7 @@ def test_a_sqlite_upgrade_creates_no_sequence_and_changes_nothing(tmp_path):
 
 
 def _postgres_admin_url() -> str | None:
-    url = os.getenv("HOPEFX_TEST_POSTGRES_URL") or os.getenv("DATABASE_URL", "")
+    url = os.getenv("HOPEFX_TEST_POSTGRES_URL") or os.getenv("DATABASE_URL", "") or ""
     if not url.startswith("postgres"):
         return None
     return url.replace("postgresql+asyncpg://", "postgresql://").replace("postgres://", "postgresql://")
