@@ -439,15 +439,9 @@ class FillRecorder:
 
     def _init_gate(self) -> None:
         try:
-            import importlib.util
+            from research.pipeline.paper_trading_gate import PaperTradingGate
 
-            spec = importlib.util.spec_from_file_location(
-                "paper_trading_gate",
-                _ROOT / "research" / "pipeline" / "paper_trading_gate.py",
-            )
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            self._gate = mod.PaperTradingGate()
+            self._gate = PaperTradingGate()
         except Exception as exc:
             logger.warning("FillRecorder: PaperTradingGate unavailable: %s", exc)
 
@@ -552,8 +546,9 @@ class TickSignalEngine:
 
         self._tick_count += 1
 
-        if self._fast_ema is None:
-            # Seed both EMAs on the first tick
+        if self._fast_ema is None or self._slow_ema is None:
+            # Seed both EMAs on the first tick; either missing value means the
+            # crossover state is incomplete and cannot produce a signal.
             self._fast_ema = mid
             self._slow_ema = mid
             return None
