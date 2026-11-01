@@ -191,7 +191,7 @@ class ModelPerformanceMonitor:
             logger.warning("Paper outcome account capacity reached; evidence unmeasured")
             return
         windows: dict[str, _VersionWindow] = {}
-        settled = {}
+        settled: dict[str, tuple[float, str, str, float] | None] = {}
         for record in records:
             if not isinstance(record, dict) and not hasattr(record, "__dict__"):
                 continue
