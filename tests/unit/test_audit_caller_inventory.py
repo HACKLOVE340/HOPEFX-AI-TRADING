@@ -8,6 +8,7 @@ not run a consequential handler while its durable audit sink is unavailable.
 from __future__ import annotations
 
 import ast
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,7 @@ EXPECTED_MODEL_CALLERS = {
 
 
 @pytest.fixture(autouse=True)
-def _clean_audit() -> None:
+def _clean_audit() -> Generator[None, None, None]:
     audit.reset_for_testing()
     yield
     audit.reset_for_testing()
