@@ -429,7 +429,7 @@ class HSMVault:
 
         return plaintext.decode()
 
-    def _get_kek(self, key_id: str) -> bytes:
+    def _get_kek(self, key_id: str) -> bytearray:
         """Get or generate Key Encryption Key"""
         if key_id in self._key_cache:
             return self._key_cache[key_id]
@@ -443,7 +443,7 @@ class HSMVault:
         self._key_cache[key_id] = kek
         return kek
 
-    def _encrypt_with_kek(self, data: bytes, kek: bytes) -> bytes:
+    def _encrypt_with_kek(self, data: bytes, kek: bytes | bytearray) -> bytes:
         """Encrypt data with KEK using AES-256-GCM"""
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -453,7 +453,7 @@ class HSMVault:
 
         return nonce + ciphertext
 
-    def _decrypt_with_kek(self, data: bytes, kek: bytes) -> bytes:
+    def _decrypt_with_kek(self, data: bytes, kek: bytes | bytearray) -> bytes:
         """Decrypt data with KEK"""
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
