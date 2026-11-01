@@ -24,6 +24,8 @@ exercised in tests/test_execution_engine.py:
 
 from __future__ import annotations
 
+from typing import Any
+
 import time
 from datetime import datetime, timezone
 
@@ -71,10 +73,25 @@ def _make_engine(max_latency_ms: float = 50.0) -> ExecutionEngine:
     return engine
 
 
-def _buy_request(**kwargs) -> ExecutionRequest:
-    defaults = dict(symbol="XAUUSD", side="BUY", quantity=1.0, order_type="MARKET")
-    defaults.update(kwargs)
-    return ExecutionRequest(**defaults)
+def _buy_request(
+    *,
+    symbol: str = "XAUUSD",
+    side: str = "BUY",
+    quantity: float = 1.0,
+    order_type: str = "MARKET",
+    price: float | None = None,
+    strategy_id: Any = "unknown",
+    metadata: dict[str, Any] | None = None,
+) -> ExecutionRequest:
+    return ExecutionRequest(
+        symbol=symbol,
+        side=side,
+        quantity=quantity,
+        order_type=order_type,
+        price=price,
+        strategy_id=strategy_id,
+        metadata=metadata if metadata is not None else {},
+    )
 
 
 def _make_tick(mid: float = 2000.0, source: str = "tick_feed") -> MagicMock:
