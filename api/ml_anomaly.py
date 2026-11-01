@@ -26,6 +26,7 @@ DELETE /api/ml/anomaly/reset         — reset the live store (admin)
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 from datetime import datetime, timezone
@@ -94,7 +95,7 @@ def _load_ohlcv(symbol: str, lookback: int = 500) -> Any:
 
     # Fallback: yfinance
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         ticker = yf.Ticker(symbol)
         df = ticker.history(period="2y", interval="1d")
