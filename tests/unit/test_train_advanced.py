@@ -173,7 +173,9 @@ class TestWalkForwardEval:
         """Regression: CV must purge `horizon` bars between train and test,
         otherwise overlapping forward-return labels leak the future into the
         validation fold and inflate accuracy."""
-        import sklearn.model_selection as skms
+        import importlib
+
+        skms = importlib.import_module("sklearn.model_selection")
 
         captured = {}
         real_tscv = skms.TimeSeriesSplit

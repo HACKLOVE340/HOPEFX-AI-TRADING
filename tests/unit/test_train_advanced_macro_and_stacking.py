@@ -56,10 +56,12 @@ def test_fetch_macro_returns_frame_on_success(monkeypatch):
 
 
 def test_stacking_ensemble_is_scaled_and_calibrated_stacker():
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.ensemble import StackingClassifier
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    import importlib
+
+    CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
+    StackingClassifier = importlib.import_module("sklearn.ensemble").StackingClassifier
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     pipe = ta.build_stacking_ensemble()
 
