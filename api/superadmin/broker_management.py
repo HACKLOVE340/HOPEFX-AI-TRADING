@@ -58,7 +58,7 @@ def _get_broker_health_from_app() -> list[dict]:
                     "slippage_avg_pips": None,
                     "orders_today": None,
                     "uptime_pct": None,
-                    "last_heartbeat": heartbeat.isoformat() if hasattr(heartbeat, "isoformat") else None,
+                    "last_heartbeat": heartbeat.isoformat() if heartbeat is not None and hasattr(heartbeat, "isoformat") else None,
                 }
             ]
     except Exception:  # nosec B110  # noqa: S110
