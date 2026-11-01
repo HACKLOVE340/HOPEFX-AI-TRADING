@@ -75,8 +75,10 @@ def upgrade() -> None:
     # Align sessions.user_id type with users.id to avoid FK type mismatches
     # (e.g. integer -> varchar incompatibility on PostgreSQL).
     try:
-        users_cols = {c["name"]: c for c in inspector.get_columns("users")}
-        user_id_type = users_cols.get("id", {}).get("type", user_id_type)
+        for column in inspector.get_columns("users"):
+            if column.get("name") == "id":
+                user_id_type = column["type"]
+                break
     except (sa.exc.NoSuchTableError, sa.exc.NoInspectionAvailable):  # nosec B110
         # Introspection unavailable — keep String(36) default (intentional fallback).
         pass

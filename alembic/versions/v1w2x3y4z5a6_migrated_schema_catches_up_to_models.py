@@ -78,7 +78,12 @@ def _indexes(table: str) -> set[str]:
     inspector = _inspector()
     if table not in set(inspector.get_table_names()):
         return set()
-    return {index["name"] for index in inspector.get_indexes(table)}
+    names: set[str] = set()
+    for index in inspector.get_indexes(table):
+        name = index.get("name")
+        if name is not None:
+            names.add(name)
+    return names
 
 
 def _add_index_if_missing(name: str, table: str, columns: list[str], **kw) -> None:
@@ -106,8 +111,9 @@ def _drop_indexes_referencing(table: str, columns: set[str]) -> None:
     if table not in set(inspector.get_table_names()):
         return
     for index in inspector.get_indexes(table):
-        if columns & {c for c in index.get("column_names") or [] if c}:
-            op.drop_index(index["name"], table_name=table)
+        name = index.get("name")
+        if name is not None and columns & {c for c in index.get("column_names") or [] if c}:
+            op.drop_index(name, table_name=table)
 
 
 def upgrade() -> None:

@@ -160,18 +160,14 @@ ignore_missing_imports = true
 warn_return_any = false
 warn_unused_ignores = true
 no_implicit_optional = true
-# Exclude generated, vendored, test-fixture directories, and root-level
-# legacy files that shadow canonical packages (e.g. execution.py vs execution/).
+# Exclude only generated build artifacts and virtual environments. All
+# repository source, including migrations and legacy compatibility modules,
+# stays in the typing check.
 exclude = [
-    "alembic/",
     "build/",
     "dist/",
-    "site/",
     "\\.venv/",
     "venv/",
-    "^execution\\.py$",
-    "^ml/features\\.py$",
-    "^ml/training\\.py$",
 ]
 
 # Strict gate: risk analytics (VaR, GARCH, ES)
