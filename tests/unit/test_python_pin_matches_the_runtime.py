@@ -190,27 +190,27 @@ def _imported_names(node: ast.Import | ast.ImportFrom) -> set[str]:
     return names
 
 
-def _walk_imports(node: ast.AST, guarded: bool = False) -> list[tuple[ast.AST, bool]]:
+def _walk_imports(
+    node: ast.AST, guarded: bool = False
+) -> list[tuple[ast.Import | ast.ImportFrom, bool]]:
     """Every import statement, flagged with whether a fallback could cover it."""
+    found: list[tuple[ast.Import | ast.ImportFrom, bool]] = []
     if isinstance(node, ast.Try):
-        found = []
-        for child in node.body:
-            found += _walk_imports(child, True)
-        for child in (*node.handlers, *node.orelse, *node.finalbody):
-            found += _walk_imports(child, guarded)
+        for body_stmt in node.body:
+            found.extend(_walk_imports(body_stmt, True))
+        for handler_node in (*node.handlers, *node.orelse, *node.finalbody):
+            found.extend(_walk_imports(handler_node, guarded))
         return found
     if isinstance(node, ast.If) and "version_info" in ast.dump(node.test):
-        found = []
-        for child in node.body:
-            found += _walk_imports(child, True)
-        for child in node.orelse:
-            found += _walk_imports(child, guarded)
+        for if_body_stmt in node.body:
+            found.extend(_walk_imports(if_body_stmt, True))
+        for else_stmt in node.orelse:
+            found.extend(_walk_imports(else_stmt, guarded))
         return found
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return [(node, guarded)]
-    found = []
-    for child in ast.iter_child_nodes(node):
-        found += _walk_imports(child, guarded)
+    for descendant in ast.iter_child_nodes(node):
+        found.extend(_walk_imports(descendant, guarded))
     return found
 
 
