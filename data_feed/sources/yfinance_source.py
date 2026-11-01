@@ -21,6 +21,7 @@ config/multi_source_feed.yaml (e.g. EURUSD → "EURUSD=X"). Blank entries are ex
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 from typing import Any
 
@@ -28,8 +29,7 @@ logger = logging.getLogger(__name__)
 
 # yfinance is a [CORE] dependency — always available.
 try:
-    import yfinance as _yf
-
+    _yf: Any = importlib.import_module("yfinance")
     _YF_AVAILABLE = True
 except ImportError:
     _yf = None
