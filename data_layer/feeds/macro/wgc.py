@@ -64,6 +64,7 @@ Environment variables
 from __future__ import annotations
 
 import asyncio
+import importlib
 import io
 import logging
 import os
@@ -385,7 +386,7 @@ async def _etf_proxy_yfinance(loop: Any | None = None) -> dict[str, pd.Series]:
     Returns ``{"wgc_etf_flow_proxy": pd.Series}`` or ``{}`` on failure.
     """
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
     except ImportError:
         logger.debug("yfinance not installed — ETF proxy unavailable")
         return {}
