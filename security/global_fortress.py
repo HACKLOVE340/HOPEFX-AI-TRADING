@@ -32,6 +32,7 @@ The sub-router is mounted automatically when ``start_brain`` is called.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import os
@@ -127,7 +128,7 @@ def _get_rl_agent() -> Any | None:
         with _rl_agent_lock:
             if _rl_agent is None:
                 try:
-                    from stable_baselines3 import PPO
+                    PPO = importlib.import_module("stable_baselines3").PPO
 
                     model_path = os.path.join(
                         Path(__file__).parent,
@@ -176,7 +177,7 @@ def _get_encoder() -> Any | None:
         with _encoder_lock:
             if _encoder is None:
                 try:
-                    from sentence_transformers import SentenceTransformer
+                    SentenceTransformer = importlib.import_module("sentence_transformers").SentenceTransformer
 
                     logger.info(
                         "HOPEFXBrain: loading SentenceTransformer (all-MiniLM-L6-v2, ~90 MB). "

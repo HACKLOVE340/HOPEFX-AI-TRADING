@@ -48,6 +48,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 from contextlib import contextmanager, suppress
@@ -203,13 +204,13 @@ def _instrument_libraries() -> None:
 
     # HTTPX (for broker API calls)
     with suppress(Exception):
-        from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+        HTTPXClientInstrumentor = importlib.import_module("opentelemetry.instrumentation.httpx").HTTPXClientInstrumentor
 
         HTTPXClientInstrumentor.instrument()
 
     # Requests
     with suppress(Exception):
-        from opentelemetry.instrumentation.requests import RequestsInstrumentor
+        RequestsInstrumentor = importlib.import_module("opentelemetry.instrumentation.requests").RequestsInstrumentor
 
         RequestsInstrumentor().instrument()
 

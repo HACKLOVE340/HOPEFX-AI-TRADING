@@ -38,6 +38,7 @@ Usage
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 from typing import Any
@@ -170,9 +171,9 @@ def _build_exporter():
     if _EXPORTER == "jaeger":
         try:
             try:
-                from opentelemetry.exporter.jaeger.thrift import JaegerExporter
+                JaegerExporter = importlib.import_module("opentelemetry.exporter.jaeger.thrift").JaegerExporter
             except ImportError:
-                from opentelemetry.exporter.jaeger import JaegerExporter
+                JaegerExporter = importlib.import_module("opentelemetry.exporter.jaeger").JaegerExporter
             host = os.getenv("JAEGER_HOST", "localhost")
             port = int(os.getenv("JAEGER_PORT", "6831"))
             logger.info("OTel: JaegerExporter → %s:%d", host, port)

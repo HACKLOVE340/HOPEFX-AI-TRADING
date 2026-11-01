@@ -10,6 +10,7 @@ rewritten and no method in this module places or submits a trade.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import math
 import re
@@ -733,7 +734,7 @@ class SharedCandidateServingAdapter:
             self._model = self._model_loader(path)
         else:
             try:
-                from stable_baselines3 import PPO
+                PPO = importlib.import_module("stable_baselines3").PPO
             except ImportError as exc:
                 raise SharedCandidateServingError("stable-baselines3 is required to load PPO") from exc
             self._model = PPO.load(str(path), device="cpu")
@@ -783,7 +784,7 @@ class SharedCandidateServingAdapter:
         # SB3 policy probabilities are optional; absence stays explicit rather
         # than being reported as a fabricated neutral confidence.
         try:
-            import torch
+            torch = importlib.import_module("torch")
 
             obs_tensor = model.policy.obs_to_tensor(observation[None])[0]
             with torch.no_grad():
