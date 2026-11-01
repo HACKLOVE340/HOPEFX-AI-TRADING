@@ -81,7 +81,7 @@ MODEL_DIR = ROOT / "ml" / "saved_models"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 import os as _os
-from typing import Any, ClassVar
+from typing import Any
 
 from ml.oos_skill import base_rate_baselines
 
@@ -1855,7 +1855,7 @@ def main(argv: list[str] | None = None):
     write_feature_stats(X_cv)
 
     # ── Held-out OOS evaluation ───────────────────────────────────────────────
-    oos_metrics: ClassVar[dict] = {}
+    oos_metrics: dict[str, Any] = {}
     if X_oos is not None:
         logger.info("\n=== Held-out OOS evaluation (%d bars) ===", oos_n)
         oos_metrics = oos_eval_advanced(
