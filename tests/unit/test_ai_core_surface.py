@@ -345,12 +345,15 @@ def test_the_page_reads_no_endpoint_that_can_mutate() -> None:
     tests/unit/test_mcp_readonly.py). Any other POST, PUT, PATCH or DELETE here
     still fails this test.
     """
+    from fastapi.routing import APIRoute
+
     from api.ai_core import router as ai_core_router
 
     mutating_routes = {
         (route.path, method)
         for route in ai_core_router.routes
-        for method in getattr(route, "methods", set())
+        if isinstance(route, APIRoute)
+        for method in route.methods or ()
         if method not in {"GET", "HEAD"}
     }
     assert mutating_routes <= {("/api/ai-core/mcp", "POST")}, (

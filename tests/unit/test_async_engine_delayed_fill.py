@@ -15,6 +15,7 @@ for real and no fill is written to any order book.
 
 from __future__ import annotations
 
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -217,7 +218,7 @@ def _live_engine(resp) -> tuple[AsyncExecutionEngine, _Session]:
     engine = _engine(paper=False)
     session = _Session(resp)
     engine.brokers["paper"] = {"url": "https://broker.example"}
-    engine.sessions["paper"] = session
+    engine.sessions["paper"] = cast(Any, session)
     engine.rate_limiters["paper"] = asyncio.Semaphore(1)
     return engine, session
 
