@@ -229,6 +229,7 @@ def _trusted_marker_imports(node: ast.ImportFrom) -> set[str]:
         alias.name
         for alias in node.names
         if not node.level
+        and node.module is not None
         and alias.name in sources.get(node.module, set())
         and (alias.asname is None or alias.asname == alias.name)
     }
