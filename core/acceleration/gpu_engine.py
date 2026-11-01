@@ -28,6 +28,7 @@ from core.risk.advanced_engine import (  # noqa: F401
 # Falls back to CPU when CUDA / torch is unavailable.
 # ---------------------------------------------------------------------------
 
+import importlib
 import logging as _logging
 import numpy as np
 from dataclasses import dataclass
@@ -38,7 +39,7 @@ _gpu_logger = _logging.getLogger(__name__)
 
 _torch: Any | None
 try:
-    import torch as _torch_lib
+    _torch_lib = importlib.import_module("torch")
 
     _torch = _torch_lib
     _HAS_CUDA = _torch_lib.cuda.is_available()
@@ -136,7 +137,7 @@ class GPUInferenceEngine:
     def _load_onnx(self, path: _Path) -> None:
         """Load an ONNX model via onnxruntime."""
         try:
-            import onnxruntime as _ort
+            _ort = importlib.import_module("onnxruntime")
         except ImportError as exc:
             raise ImportError(
                 "onnxruntime is required to load ONNX models. "

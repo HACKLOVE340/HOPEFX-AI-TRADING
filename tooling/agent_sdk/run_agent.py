@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
 import os
 import sys
 from pathlib import Path
@@ -28,7 +29,8 @@ def _require_api_key() -> None:
 
 
 async def _ask_before_acting(tool_name, tool_input, _context):
-    from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
+    sdk = importlib.import_module("claude_agent_sdk")
+    PermissionResultAllow, PermissionResultDeny = sdk.PermissionResultAllow, sdk.PermissionResultDeny
 
     if tool_name in READ_ONLY_TOOLS:
         return PermissionResultAllow()
@@ -41,7 +43,10 @@ async def _ask_before_acting(tool_name, tool_input, _context):
 
 async def main(prompt: str) -> None:
     _require_api_key()
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, TextBlock
+    sdk = importlib.import_module("claude_agent_sdk")
+    AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, TextBlock = (
+        sdk.AssistantMessage, sdk.ClaudeAgentOptions, sdk.ClaudeSDKClient, sdk.TextBlock
+    )
 
     options = ClaudeAgentOptions(
         cwd=str(REPO_ROOT),

@@ -51,6 +51,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import importlib
 import contextlib
 import logging
 import os
@@ -199,7 +200,7 @@ class VaultProvider(SecretsProvider):
     async def initialize(self) -> bool:
         """Initialize Vault client and authenticate."""
         try:
-            import hvac
+            hvac = importlib.import_module("hvac")
 
             self._client = hvac.Client(url=_VAULT_ADDR)
 
@@ -372,7 +373,7 @@ class AWSSecretsProvider(SecretsProvider):
     async def initialize(self) -> bool:
         """Initialize AWS Secrets Manager client."""
         try:
-            import boto3
+            boto3 = importlib.import_module("boto3")
 
             self._client = boto3.client(
                 "secretsmanager",

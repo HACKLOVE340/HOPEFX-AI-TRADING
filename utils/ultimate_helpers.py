@@ -9,6 +9,7 @@ Helper functions for HOPEFX Ultimate
 """
 
 import asyncio
+import importlib
 import time
 from collections.abc import Callable
 from functools import wraps
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 torch: Any = None
 try:
-    import torch as _torch_module
+    _torch_module = importlib.import_module("torch")
 
     torch = _torch_module
     HAS_TORCH = True

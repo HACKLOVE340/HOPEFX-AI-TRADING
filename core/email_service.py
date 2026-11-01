@@ -26,6 +26,7 @@ Optional:
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 import ssl
@@ -55,8 +56,8 @@ def _send_via_sendgrid(to: str, subject: str, html: str, text: str) -> bool:
     api_key = os.getenv("SENDGRID_API_KEY", "")
     from_email = os.getenv("FROM_EMAIL", "noreply@hopefx.io")
     try:
-        from sendgrid import SendGridAPIClient
-        from sendgrid.helpers.mail import Mail
+        SendGridAPIClient = importlib.import_module("sendgrid").SendGridAPIClient
+        Mail = importlib.import_module("sendgrid.helpers.mail").Mail
 
         sg = SendGridAPIClient(api_key=api_key)
         message = Mail(

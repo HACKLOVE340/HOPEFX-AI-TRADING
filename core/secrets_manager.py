@@ -75,6 +75,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import importlib
 import builtins
 import logging
 import os
@@ -294,7 +295,7 @@ class SecretsManager:
     async def _fetch_vault(self) -> dict[str, str]:
         """Fetch secrets from HashiCorp Vault KV v2."""
         try:
-            import hvac
+            hvac = importlib.import_module("hvac")
         except ImportError:
             logger.warning("SecretsManager: hvac not installed — falling back to env vars. pip install hvac")
             return self._fetch_env()
@@ -337,7 +338,7 @@ class SecretsManager:
         try:
             import json as _json
 
-            import boto3
+            boto3 = importlib.import_module("boto3")
         except ImportError:
             logger.warning("SecretsManager: boto3 not installed — falling back to env vars. pip install boto3")
             return self._fetch_env()

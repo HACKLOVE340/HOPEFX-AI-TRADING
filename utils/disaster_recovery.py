@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import importlib
 import hashlib
 import json
 from dataclasses import asdict, dataclass
@@ -69,7 +70,7 @@ class ContinuousBackup:
 
     async def enable_s3_backup(self, bucket: str, region: str) -> None:
         """Enable AWS S3 backup"""
-        import aiobotocore
+        aiobotocore = importlib.import_module("aiobotocore")
 
         self.s3_bucket = bucket
         self.s3_region = region
@@ -131,7 +132,7 @@ class ContinuousBackup:
 
     async def _upload_to_cloud(self, local_path: Path, filename: str) -> None:
         """Upload to S3 with encryption"""
-        import aiobotocore
+        aiobotocore = importlib.import_module("aiobotocore")
 
         session = aiobotocore.get_session()
         async with session.create_client("s3", region_name=self.s3_region) as client:
