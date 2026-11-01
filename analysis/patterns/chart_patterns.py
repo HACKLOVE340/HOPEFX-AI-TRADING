@@ -21,11 +21,11 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 
 try:
-    import pandas as pd  # type: ignore[import]
+    import pandas as pd
 
     HAS_PANDAS = True
 except ImportError:
-    pd = None  # type: ignore[assignment]
+    pd = None
     HAS_PANDAS = False
 
 logger = logging.getLogger(__name__)
