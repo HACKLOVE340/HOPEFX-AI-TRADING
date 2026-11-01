@@ -41,7 +41,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, BinaryIO, ClassVar, cast
+from typing import Any, BinaryIO, ClassVar, Protocol, cast
 
 from redis_url import inject_redis_password, redis_url_with_password
 
@@ -162,11 +162,11 @@ class DomainEvent:
         priority: int = 5,
     ) -> DomainEvent:
         try:
-            import lz4.frame
-            import msgpack
+            lz4_frame = importlib.import_module("lz4.frame")
+            msgpack = importlib.import_module("msgpack")
 
             packed = msgpack.packb(data, use_bin_type=True)
-            payload = lz4.frame.compress(packed)
+            payload = lz4_frame.compress(packed)
         except ImportError:
             payload = json.dumps(data).encode()
         return cls(
@@ -179,10 +179,10 @@ class DomainEvent:
 
     def decode(self) -> dict[str, Any]:
         try:
-            import lz4.frame
-            import msgpack
+            lz4_frame = importlib.import_module("lz4.frame")
+            msgpack = importlib.import_module("msgpack")
 
-            decoded: Any = msgpack.unpackb(lz4.frame.decompress(self.payload), raw=False)
+            decoded: Any = msgpack.unpackb(lz4_frame.decompress(self.payload), raw=False)
         except Exception:
             decoded = json.loads(self.payload.decode())
         if isinstance(decoded, dict):
@@ -279,6 +279,13 @@ class MemoryMappedEventStore:
 _LOCAL_QUEUE_MAXSIZE: int = int(os.environ.get("EVENT_BUS_LOCAL_QUEUE_MAXSIZE", "10000"))
 
 # Prometheus counter for fallback queue drops (optional — degrades gracefully)
+class _CounterLike(Protocol):
+    def labels(self, **labels: str) -> _CounterLike: ...
+
+    def inc(self, amount: float = 1) -> None: ...
+
+
+_EVENT_BUS_QUEUE_DROPS: _CounterLike
 try:
     from prometheus_client import Counter as _PCounter
 
