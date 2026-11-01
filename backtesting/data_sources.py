@@ -30,7 +30,7 @@ try:
 
     YFINANCE_AVAILABLE = True
 except ImportError:
-    yf = None  # type: ignore[assignment]
+    yf = None
     YFINANCE_AVAILABLE = False
     logger.warning("yfinance not installed. Yahoo Finance source unavailable.")
 
@@ -408,7 +408,7 @@ class CoinGeckoSource(DataSource):
             days = max(days, 1)
 
             url = f"{self.BASE_URL}/coins/{coin_id}/market_chart"
-            params = {"vs_currency": "usd", "days": days, "interval": "daily"}
+            params: dict[str, str | int] = {"vs_currency": "usd", "days": days, "interval": "daily"}
 
             response = requests.get(url, params=params, timeout=30)
             data = response.json()
@@ -638,7 +638,7 @@ class DataManager:
             DataManager._NORMALIZED_FOREX_PAIRS = {p.replace("/", "") for p in self.FOREX_PAIRS}
 
         # Initialize sources
-        self.sources = {}
+        self.sources: dict[str, DataSource] = {}
 
         # Yahoo Finance (always available with yfinance installed)
         if YFINANCE_AVAILABLE:
@@ -712,8 +712,9 @@ class DataManager:
                 return df
 
         # Try Alpha Vantage
-        if "alphavantage" in self.sources:
-            df = self.sources["alphavantage"].get_crypto(symbol, "USD", start_date, end_date)
+        alpha_vantage = self.sources.get("alphavantage")
+        if isinstance(alpha_vantage, AlphaVantageSource):
+            df = alpha_vantage.get_crypto(symbol, "USD", start_date, end_date)
             if not df.empty:
                 return df
 
