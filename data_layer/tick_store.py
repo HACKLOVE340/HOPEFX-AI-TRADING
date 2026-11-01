@@ -74,6 +74,7 @@ from __future__ import annotations
 from redis_url import redis_url_with_password
 
 import concurrent.futures
+import importlib
 import logging
 import os
 import time
@@ -142,11 +143,11 @@ class _TimescaleBackend:
         self._psycopg2: Any
         self._extras: Any
         try:
-            import psycopg2
-            import psycopg2.extras
+            psycopg2 = importlib.import_module("psycopg2")
+            psycopg2_extras = importlib.import_module("psycopg2.extras")
 
             self._psycopg2 = psycopg2
-            self._extras = psycopg2.extras
+            self._extras = psycopg2_extras
         except ImportError as exc:
             raise ImportError(
                 "psycopg2 is required for TimescaleDB backend. Install with: pip install 'psycopg2-binary>=2.9'"
