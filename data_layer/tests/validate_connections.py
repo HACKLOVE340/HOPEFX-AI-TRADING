@@ -18,7 +18,8 @@ Exit codes:
 
 Checks performed
 ----------------
-1.  Python imports               — all data_layer modules import cleanly
+1.  Python imports               — all data_layer modules import importlib
+import cleanly
 2.  Types module                 — GoldTick, NewsArticle, MacroEvent instantiate
 3.  DataQualityEngine            — validates good/bad ticks correctly
 4.  DQE Mahalanobis + reset      — latency_report, reset_source
@@ -48,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
 import os
 import sys
 import time
@@ -583,9 +585,9 @@ def check_live_inference_wiring() -> ValidationResult:
 def check_vader_sentiment() -> ValidationResult:
     """Verify vaderSentiment is installed and the scorer uses it."""
     try:
-        from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+        sentiment_module = importlib.import_module("vaderSentiment.vaderSentiment")
 
-        sia = SentimentIntensityAnalyzer()
+        sia = sentiment_module.SentimentIntensityAnalyzer()
         scores = sia.polarity_scores("Gold hits record high on safe haven demand")
         assert "compound" in scores  # nosec B101
 

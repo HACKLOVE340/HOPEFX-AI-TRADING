@@ -1,4 +1,5 @@
 from __future__ import annotations
+import importlib
 import json
 import time
 from datetime import datetime, timezone
@@ -6,7 +7,7 @@ from pathlib import Path
 from urllib.parse import quote
 from typing import Any
 
-import feedparser
+feedparser = importlib.import_module("feedparser")
 
 OUT = Path("/home/ubuntu/jobs/nlp-alternative-archive-20261025T0500Z")
 OUT.mkdir(parents=True, exist_ok=True)

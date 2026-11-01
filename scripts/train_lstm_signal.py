@@ -132,10 +132,11 @@ def build_features(ohlcv: pd.DataFrame, smoke: bool) -> tuple[np.ndarray, np.nda
 
 def train(args: argparse.Namespace) -> None:
     import numpy as np
+    import importlib
 
     # ── Check PyTorch ─────────────────────────────────────────────────────────
     try:
-        import torch
+        torch = importlib.import_module("torch")
 
         logger.info(
             "PyTorch %s available (device: %s)", torch.__version__, "cuda" if torch.cuda.is_available() else "cpu"
