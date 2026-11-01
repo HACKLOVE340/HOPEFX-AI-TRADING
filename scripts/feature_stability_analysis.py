@@ -168,9 +168,14 @@ def _train_fold_and_extract_importance(
     Gain is more robust to feature cardinality differences.
     """
     import xgboost as xgb
-    from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score, f1_score, roc_auc_score = (
+        metrics.accuracy_score,
+        metrics.f1_score,
+        metrics.roc_auc_score,
+    )
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     n_est = 50 if ci_mode else 300
     lr = 0.1 if ci_mode else 0.05
@@ -349,7 +354,7 @@ def run_stability_analysis(
 
     Returns the stability report dict and writes it to output_path.
     """
-    from sklearn.model_selection import TimeSeriesSplit
+    TimeSeriesSplit = importlib.import_module("sklearn.model_selection").TimeSeriesSplit
 
     import os
 
