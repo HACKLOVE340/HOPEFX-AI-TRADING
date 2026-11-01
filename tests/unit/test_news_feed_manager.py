@@ -48,30 +48,35 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from data_layer.types import NewsArticle, NewsSource
+
 pytestmark = pytest.mark.unit
 
 UTC = timezone.utc
 
 
-def _article(article_id: str, headline: str, minutes_ago: int = 0, **overrides):
-    from data_layer.types import NewsArticle, NewsSource
-
+def _article(
+    article_id: str,
+    headline: str,
+    minutes_ago: int = 0,
+    *,
+    sentiment_label: str = "neutral",
+    impact_score: float = 0.1,
+) -> NewsArticle:
     now = datetime.now(UTC)
-    kwargs = {
-        "article_id": article_id,
-        "source": NewsSource.FINNHUB,
-        "headline": headline,
-        "summary": f"summary of {headline}",
-        "url": f"https://example.test/{article_id}",
-        "published_at": now - timedelta(minutes=minutes_ago),
-        "fetched_at": now,
-        "sentiment_score": 0.0,
-        "sentiment_label": "neutral",
-        "gold_relevance": 0.9,
-        "impact_score": 0.1,
-    }
-    kwargs.update(overrides)
-    return NewsArticle(**kwargs)
+    return NewsArticle(
+        article_id=article_id,
+        source=NewsSource.FINNHUB,
+        headline=headline,
+        summary=f"summary of {headline}",
+        url=f"https://example.test/{article_id}",
+        published_at=now - timedelta(minutes=minutes_ago),
+        fetched_at=now,
+        sentiment_score=0.0,
+        sentiment_label=sentiment_label,
+        gold_relevance=0.9,
+        impact_score=impact_score,
+    )
 
 
 class _StubFeed:
@@ -112,7 +117,7 @@ class TestNewsFeedBaseRetry:
         from unittest.mock import AsyncMock, Mock
 
         from data_layer.feeds.news.base import NewsFeedBase
-        from data_layer.types import NewsArticle, NewsSource
+        from data_layer.types import NewsSource
 
         class _Feed(NewsFeedBase):
             name = NewsSource.FINNHUB
