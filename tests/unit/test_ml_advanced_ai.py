@@ -185,6 +185,7 @@ def _make_stubs(recorder: Recorder) -> dict[str, types.ModuleType]:
     faiss = types.ModuleType("faiss")
     faiss.IndexFlatIP = _Index  # type: ignore[attr-defined]
     faiss.write_index = lambda index, path: pathlib.Path(path).write_bytes(b"index")  # type: ignore[attr-defined]
+
     def read_index(path):
         recorder.record("read_index", path)
         return _Index(384)

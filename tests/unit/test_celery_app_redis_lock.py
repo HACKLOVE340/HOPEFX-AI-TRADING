@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sys
 import types
+from typing import Any
 
 import pytest
 
@@ -34,7 +35,11 @@ class _FakeRedis:
 
 def _install_redis(monkeypatch, client: _FakeRedis) -> None:
     fake_mod = types.ModuleType("redis")
-    fake_mod.from_url = lambda *a, **k: client
+
+    def from_url(*args: Any, **kwargs: Any) -> _FakeRedis:
+        return client
+
+    fake_mod.__dict__["from_url"] = from_url
     monkeypatch.setitem(sys.modules, "redis", fake_mod)
 
 
@@ -99,7 +104,12 @@ def test_an_exception_from_the_body_is_not_swallowed(monkeypatch) -> None:
 def test_the_broker_url_is_routed_through_the_password_helper(monkeypatch) -> None:
     seen: list[str] = []
     fake_mod = types.ModuleType("redis")
-    fake_mod.from_url = lambda url, **k: seen.append(url) or _FakeRedis(acquire=True)
+
+    def from_url(url: str, **kwargs: Any) -> _FakeRedis:
+        seen.append(url)
+        return _FakeRedis(acquire=True)
+
+    fake_mod.__dict__["from_url"] = from_url
     monkeypatch.setitem(sys.modules, "redis", fake_mod)
     monkeypatch.setenv("CELERY_BROKER_URL", "redis://broker:6379/3")
     monkeypatch.setenv("REDIS_PASSWORD", "s3cret")
