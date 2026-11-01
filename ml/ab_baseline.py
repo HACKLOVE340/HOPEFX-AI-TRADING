@@ -166,7 +166,7 @@ def run_ab(
     )
     model = Pipeline([("scaler", StandardScaler()), ("model", CalibratedClassifierCV(base, method="isotonic", cv=3))])
     model.fit(X_cv, y_cv)
-    ml_pred = model.predict(X_oos)
+    ml_pred = np.asarray(model.predict(X_oos))
     ml_proba = model.predict_proba(X_oos)[:, 1]
 
     # 5. Baseline predictions on the same OOS bars.
