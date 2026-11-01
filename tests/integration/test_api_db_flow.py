@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Generator
 
 import jwt
 import pytest
@@ -56,7 +57,7 @@ def _pin_jwt_secret(monkeypatch):
 
 
 @pytest.fixture()
-def watchlist_client() -> TestClient:
+def watchlist_client() -> Generator[TestClient, None, None]:
     """Fresh in-memory state per test — prevents cross-test leakage.
 
     Injects a real PaperTradingBroker into api.watchlist.app_state so the

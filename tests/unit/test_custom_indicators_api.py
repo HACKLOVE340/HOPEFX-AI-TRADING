@@ -28,6 +28,7 @@ tests/unit/test_router_prefix_ownership.py.
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
 
@@ -76,7 +77,7 @@ def store() -> dict[str, Any]:
 
 
 @pytest.fixture()
-def client(store: dict[str, Any]) -> TestClient:
+def client(store: dict[str, Any]) -> Generator[TestClient, None, None]:
     app = FastAPI()
     _user = TokenPayload(sub=_INDICATORS_USER, role="trader")
     app.dependency_overrides[get_current_user] = lambda: _user

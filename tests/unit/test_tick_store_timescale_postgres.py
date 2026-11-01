@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections.abc import Generator
 
 import pytest
 
@@ -44,7 +45,7 @@ def tick_url() -> str:
 
 
 @pytest.fixture()
-def store(tick_url: str, monkeypatch: pytest.MonkeyPatch):
+def store(tick_url: str, monkeypatch: pytest.MonkeyPatch) -> Generator[ts.TickStore, None, None]:
     monkeypatch.setattr(ts, "_FORCE_BACKEND", "timescaledb")
     monkeypatch.setattr(ts, "_TIMESCALEDB_URL", tick_url)
     s = ts.TickStore()
@@ -53,7 +54,7 @@ def store(tick_url: str, monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture()
-def symbol(store: ts.TickStore) -> str:
+def symbol(store: ts.TickStore) -> Generator[str, None, None]:
     sym = f"T{uuid.uuid4().hex[:10].upper()}"
     yield sym
     store.flush(sym)

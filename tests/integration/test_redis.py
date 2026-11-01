@@ -23,6 +23,7 @@ Or start a throw-away Redis in Docker::
 from __future__ import annotations
 
 import time
+from collections.abc import Generator
 
 import pytest
 
@@ -255,7 +256,7 @@ class TestMarketDataCacheLive:
     """Test MarketDataCache against a real or fakeredis instance."""
 
     @pytest.fixture(autouse=True)
-    def _cache(self) -> MarketDataCache:
+    def _cache(self) -> Generator[MarketDataCache, None, None]:
         if REDIS_UP:
             self.cache = MarketDataCache(
                 host="localhost",
