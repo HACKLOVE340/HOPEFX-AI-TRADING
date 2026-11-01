@@ -25,7 +25,7 @@ CHALLENGE_MIN_DAYS       — Min trading days (default 4)
 from __future__ import annotations
 
 import asyncio
-
+import importlib
 import json
 import logging
 import os
@@ -44,17 +44,19 @@ logging.basicConfig(
 logger = logging.getLogger("challenge_bot")
 
 # ── optional discord import ───────────────────────────────────────────────────
+discord: Any
+app_commands: Any
+commands: Any
 try:
-    import discord
-    from discord import app_commands
-    from discord.ext import commands
-
+    discord = importlib.import_module("discord")
+    app_commands = importlib.import_module("discord.app_commands")
+    commands = importlib.import_module("discord.ext.commands")
     _DISCORD_AVAILABLE = True
 except ImportError:
     _DISCORD_AVAILABLE = False
-    discord = None  # type: ignore[assignment]
-    app_commands = None  # type: ignore[assignment]
-    commands = None  # type: ignore[assignment]
+    discord = None
+    app_commands = None
+    commands = None
     logger.warning("discord.py not installed — ChallengeLauncher unavailable. pip install discord.py")
 
 
