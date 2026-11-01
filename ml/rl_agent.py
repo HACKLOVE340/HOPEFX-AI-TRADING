@@ -202,8 +202,8 @@ class ForexTradingEnv(_GymEnvBase):
         timeframe: str | None = None,
     ):
         try:
-            import gymnasium as gym
-            from gymnasium import spaces
+            gym = importlib.import_module("gymnasium")
+            spaces = importlib.import_module("gymnasium.spaces")
         except ImportError:
             raise ImportError("gymnasium required: pip install gymnasium") from None
 
