@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 # re-importing this module in tests never raises ValueError on duplicate names.
 # ---------------------------------------------------------------------------
 try:
-    from core.prom_registry import prom_counter as _pc, prom_gauge as _pg  # type: ignore
+    from core.prom_registry import prom_counter as _pc, prom_gauge as _pg
 
     _PROM_MRR = _pg("hopefx_mrr_usd", "Monthly Recurring Revenue in USD")
     _PROM_ARR = _pg("hopefx_arr_usd", "Annual Recurring Revenue in USD")
@@ -243,11 +243,11 @@ class RevenueAnalytics:
         # Update Prometheus counters
         if _PROM_AVAILABLE:
             try:
-                if event_type == "new":
+                if event_type == "new" and _PROM_NEW_SUBS is not None:
                     _PROM_NEW_SUBS.inc()
-                elif event_type == "cancel":
+                elif event_type == "cancel" and _PROM_CANCELLATIONS is not None:
                     _PROM_CANCELLATIONS.inc()
-                elif event_type == "trial_conversion":
+                elif event_type == "trial_conversion" and _PROM_TRIAL_CONVERSIONS is not None:
                     _PROM_TRIAL_CONVERSIONS.inc()
                 # Refresh gauges after every event
                 self._refresh_prometheus_gauges()
@@ -326,7 +326,7 @@ class RevenueAnalytics:
         # Create metrics
         metrics = []
         for _period_key, period_entries in sorted(grouped.items()):
-            total_amount = sum(e.amount for e in period_entries)
+            total_amount = sum((e.amount for e in period_entries), Decimal("0.00"))
             source_breakdown = {}
             for e in period_entries:
                 src = e.source.value
@@ -360,7 +360,7 @@ class RevenueAnalytics:
             if (e.source == RevenueSource.SUBSCRIPTION and e.created_at >= start_date and e.created_at <= as_of)
         ]
 
-        return sum(e.amount for e in subscription_entries)
+        return sum((e.amount for e in subscription_entries), Decimal("0.00"))
 
     def get_arr(self, as_of: datetime | None = None) -> Decimal:
         """Calculate Annual Recurring Revenue"""
@@ -427,7 +427,9 @@ class RevenueAnalytics:
 
         # Average subscription value
         sub_entries = [e for e in self._entries.values() if e.source == RevenueSource.SUBSCRIPTION]
-        avg_value = sum(e.amount for e in sub_entries) / len(sub_entries) if sub_entries else Decimal("0.00")
+        avg_value = (
+            sum((e.amount for e in sub_entries), Decimal("0.00")) / len(sub_entries) if sub_entries else Decimal("0.00")
+        )
 
         return SubscriptionMetrics(
             total_subscriptions=new_subs,
@@ -455,7 +457,7 @@ class RevenueAnalytics:
         breakdown = {}
         for source in RevenueSource:
             source_entries = [e for e in entries if e.source == source]
-            breakdown[source.value] = sum(e.amount for e in source_entries)
+            breakdown[source.value] = sum((e.amount for e in source_entries), Decimal("0.00"))
 
         return breakdown
 
@@ -473,7 +475,7 @@ class RevenueAnalytics:
         breakdown = {}
         for tier in SubscriptionTier:
             tier_entries = [e for e in entries if e.tier == tier]
-            breakdown[tier.value] = sum(e.amount for e in tier_entries)
+            breakdown[tier.value] = sum((e.amount for e in tier_entries), Decimal("0.00"))
 
         return breakdown
 
@@ -494,9 +496,12 @@ class RevenueAnalytics:
         # Aggregate by user
         user_revenue: dict[str, Decimal] = {}
         for entry in entries:
-            if entry.user_id not in user_revenue:
-                user_revenue[entry.user_id] = Decimal("0.00")
-            user_revenue[entry.user_id] += entry.amount
+            user_id = entry.user_id
+            if not user_id:
+                continue
+            if user_id not in user_revenue:
+                user_revenue[user_id] = Decimal("0.00")
+            user_revenue[user_id] += entry.amount
 
         # Sort and return top customers
         sorted_users = sorted(user_revenue.items(), key=lambda x: x[1], reverse=True)
@@ -664,10 +669,14 @@ class RevenueAnalytics:
         try:
             growth = self.get_growth_metrics()
             subs = self.get_subscription_metrics()
-            _PROM_MRR.set(float(growth.mrr))
-            _PROM_ARR.set(float(growth.arr))
-            _PROM_CHURN.set(growth.churn_rate)
-            _PROM_ACTIVE_SUBS.set(subs.active_subscriptions)
+            if _PROM_MRR is not None:
+                _PROM_MRR.set(float(growth.mrr))
+            if _PROM_ARR is not None:
+                _PROM_ARR.set(float(growth.arr))
+            if _PROM_CHURN is not None:
+                _PROM_CHURN.set(growth.churn_rate)
+            if _PROM_ACTIVE_SUBS is not None:
+                _PROM_ACTIVE_SUBS.set(subs.active_subscriptions)
         except Exception as exc:
             logger.debug("analytics._refresh_prometheus_gauges failed: %s", exc)
 
@@ -688,7 +697,7 @@ class RevenueAnalytics:
         Increments the hopefx_payment_failures_total Prometheus counter.
         """
         logger.warning("analytics.payment_failure user=%s amount=%s", user_id, amount)
-        if _PROM_AVAILABLE:
+        if _PROM_AVAILABLE and _PROM_PAYMENT_FAILURES is not None:
             try:
                 _PROM_PAYMENT_FAILURES.inc()
             except Exception as exc:
@@ -705,7 +714,7 @@ class RevenueAnalytics:
             affiliate_id,
             amount,
         )
-        if _PROM_AVAILABLE:
+        if _PROM_AVAILABLE and _PROM_AFFILIATE_COMMISSIONS is not None:
             try:
                 _PROM_AFFILIATE_COMMISSIONS.inc(amount)
             except Exception as exc:
