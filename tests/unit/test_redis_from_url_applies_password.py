@@ -26,7 +26,7 @@ _HELPERS = {"redis_url_with_password", "inject_redis_password"}
 #: but is not yet committed, because it fails the per-module coverage gate
 #: (below 80% on the tests that import it) and the gate only passes once tests
 #: exist. Each file leaves this set in the commit that wraps it. Only shrink it.
-_DEFERRED = frozenset({})
+_DEFERRED: frozenset[str] = frozenset()
 
 
 def test_inject_adds_password_to_a_plain_url() -> None:

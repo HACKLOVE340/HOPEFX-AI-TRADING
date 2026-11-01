@@ -51,7 +51,7 @@ async def test_requests_fallback_rejects_non_text_response(monkeypatch: pytest.M
     from data_layer.feeds.macro.wgc import WGCFeed
 
     requests_stub = types.ModuleType("requests")
-    requests_stub.get = lambda *args, **kwargs: SimpleNamespace(status_code=200, text=object())
+    requests_stub.__dict__["get"] = lambda *args, **kwargs: SimpleNamespace(status_code=200, text=object())
     monkeypatch.setitem(sys.modules, "aiohttp", None)
     monkeypatch.setitem(sys.modules, "requests", requests_stub)
 
