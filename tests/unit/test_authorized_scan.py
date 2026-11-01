@@ -85,7 +85,9 @@ class _FakeConnection:
 
     def __init__(self, host, port=None, timeout=None, context=None, **kwargs) -> None:
         self.host = host
-        self._status, self._headers, self._body = 404, {}, b""
+        self._status = 404
+        self._headers: dict[str, str] = {}
+        self._body = b""
 
     def request(self, method, path, headers=None, **kwargs) -> None:
         _FakeConnection.calls.append(path)

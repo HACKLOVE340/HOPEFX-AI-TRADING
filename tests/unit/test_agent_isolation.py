@@ -55,10 +55,13 @@ PROBES = "tests.support.isolated_tasks"
 
 
 def _contract(function: str, **kwargs: object) -> TaskContract:
+    args = kwargs.pop("args", {})
+    if not isinstance(args, dict):
+        raise TypeError("task args must be a dictionary")
     return TaskContract(
         entrypoint=f"{PROBES}:{function}",
         operator="alice",
-        args=dict(kwargs.pop("args", {})),
+        args=dict(args),
         **kwargs,  # type: ignore[arg-type]
     )
 
