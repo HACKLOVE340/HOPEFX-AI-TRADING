@@ -8,6 +8,8 @@ not contact any runner.
 
 from __future__ import annotations
 
+from typing import Any
+
 import hashlib
 import hmac
 import json
@@ -29,8 +31,8 @@ SECRET = "s3cret-for-tests"  # pragma: allowlist secret
 EXPECTED_COMMIT = "a" * 40
 
 
-def _request(**overrides) -> RunnerJobRequest:
-    data = {"job_type": "report", "approval_ref": "APR-1", "requested_by": "op-1"}
+def _request(**overrides: Any) -> RunnerJobRequest:
+    data: dict[str, Any] = {"job_type": "report", "approval_ref": "APR-1", "requested_by": "op-1"}
     data.update(overrides)
     return RunnerJobRequest(**data)
 
