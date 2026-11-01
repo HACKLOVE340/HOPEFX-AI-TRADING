@@ -1060,7 +1060,7 @@ class OANDAConnector:
             return None
         try:
             url = f"{self.base_url}/v3/instruments/{symbol}/candles"
-            params = {"granularity": granularity, "count": count, "price": "M"}
+            params: dict[str, str | int] = {"granularity": granularity, "count": count, "price": "M"}
             resp = self.session.get(url, params=params, timeout=self._timeout)
             resp.raise_for_status()
             candles = []
