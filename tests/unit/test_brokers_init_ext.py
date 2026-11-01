@@ -16,6 +16,7 @@ import importlib.util
 import pathlib
 import sys
 from types import ModuleType, SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -44,8 +45,9 @@ def _load_init_module() -> ModuleType:
             "_brokers_init_isolated",
             pathlib.Path(__file__).resolve().parents[2] / "brokers" / "__init__.py",
         )
+        assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)  # type: ignore[union-attr]
+        spec.loader.exec_module(mod)
         return mod
     finally:
         for k, v in saved.items():
@@ -119,7 +121,7 @@ class TestEnums:
 
 
 class TestOrder:
-    def _make(self, qty: float = 1.0, filled: float = 0.0, status: OrderStatus = OrderStatus.PENDING) -> Order:
+    def _make(self, qty: float = 1.0, filled: float = 0.0, status: Any = OrderStatus.PENDING) -> Any:
         return Order(
             id="o1",
             symbol="XAUUSD",
@@ -158,7 +160,7 @@ class TestOrder:
 
 
 class TestPosition:
-    def _make(self, qty: float = 1.0, entry: float = 1900.0, current: float = 1910.0) -> Position:
+    def _make(self, qty: float = 1.0, entry: float = 1900.0, current: float = 1910.0) -> Any:
         return Position(
             id="p1",
             symbol="XAUUSD",
