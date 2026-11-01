@@ -57,7 +57,7 @@ def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path, mon
         assert "approval_records" in _tables(engine)
         assert "approval_revocations" in _tables(engine)
         with engine.connect() as connection:
-            version = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
+            version: str = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
             assert version == ScriptDirectory.from_config(config).get_heads()[0]
             columns = {column["name"] for column in sa.inspect(connection).get_columns("approval_records")}
             assert {"approval_id", "checks_json", "state", "expires_at"} <= columns
