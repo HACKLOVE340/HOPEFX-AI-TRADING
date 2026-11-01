@@ -14,7 +14,7 @@ fr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fr)
 
 
-def _tree(tmp_path: Path, files: dict[str, str]) -> dict[Path, str]:
+def _tree(files: dict[str, str]) -> dict[Path, str]:
     """Build a fake frontend/src tree keyed by resolved absolute paths."""
     out = {}
     for rel, text in files.items():
@@ -38,7 +38,7 @@ def test_code_only_strips_comments_but_keeps_urls() -> None:
     ],
 )
 def test_declaration_and_comment_mentions_are_not_uses(body: str) -> None:
-    files = _tree(None, {"hub/def.ts": body, "main.tsx": "import './hub/def';\n"})
+    files = _tree({"hub/def.ts": body, "main.tsx": "import './hub/def';\n"})
     reached = set(files)
     verdict, _ = fr.classify("COLLAPSE_ABOVE", "hub/def.ts", files, reached)
     assert verdict == "dead-symbol"
@@ -46,7 +46,6 @@ def test_declaration_and_comment_mentions_are_not_uses(body: str) -> None:
 
 def test_use_from_reached_declaration_counts() -> None:
     files = _tree(
-        None,
         {
             "hub/def.ts": "export const X = 3;\nexport function place() { return X; }\n",
             "main.tsx": "import { place } from './hub/def';\nplace();\n",
@@ -59,7 +58,6 @@ def test_use_from_reached_declaration_counts() -> None:
 
 def test_use_only_from_unreached_declaration_is_not_live() -> None:
     files = _tree(
-        None,
         {
             "hub/def.ts": "export const X = 3;\nexport function later() { return X; }\n",
             "main.tsx": "console.log(1);\n",
