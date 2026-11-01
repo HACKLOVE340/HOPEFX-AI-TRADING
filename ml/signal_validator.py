@@ -248,20 +248,22 @@ class SignalDistributionValidator:
 
         # 1. KS test on raw scores
         ks_stat, ks_p = _stats.ks_2samp(oos_scores, live_scores)
-        report.ks_statistic = float(ks_stat)
-        report.ks_p_value = float(ks_p)
-        ks_status = ValidationStatus.PASSED if ks_p >= self.ks_p_threshold else ValidationStatus.WARNING
+        ks_stat_value = float(np.asarray(ks_stat, dtype=float))
+        ks_p_value = float(np.asarray(ks_p, dtype=float))
+        report.ks_statistic = ks_stat_value
+        report.ks_p_value = ks_p_value
+        ks_status = ValidationStatus.PASSED if ks_p_value >= self.ks_p_threshold else ValidationStatus.WARNING
         checks.append(
             CheckResult(
                 name="ks_test",
                 status=ks_status,
-                value=float(ks_p),
+                value=ks_p_value,
                 threshold=self.ks_p_threshold,
                 message=(
-                    f"KS p={ks_p:.4f} (stat={ks_stat:.4f}) — "
+                    f"KS p={ks_p_value:.4f} (stat={ks_stat_value:.4f}) — "
                     + (
                         "distributions match"
-                        if ks_p >= self.ks_p_threshold
+                        if ks_p_value >= self.ks_p_threshold
                         else f"distributions differ (p < {self.ks_p_threshold})"
                     )
                 ),
