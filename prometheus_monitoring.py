@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 from typing import TYPE_CHECKING
 
@@ -231,8 +232,9 @@ def _sync_trading_gauges() -> None:
             "1 when the broker connection is active, 0 otherwise",
         )
         if broker_gauge is not None and broker is not None:
-            connected = getattr(broker, "connected", True)
-            broker_gauge.set(1 if connected else 0)
+            connected = getattr(broker, "connected", None)
+            if isinstance(connected, bool):
+                broker_gauge.set(1.0 if connected else 0.0)
     except Exception as _exc:
         logger.debug("broker_connected gauge sync failed: %s", _exc)
 
@@ -258,15 +260,42 @@ def _sync_trading_gauges() -> None:
                 "hopefx_daily_loss_limit_pct",
                 "Configured daily loss limit as a fraction",
             )
-            if dd_gauge is not None:
-                dd_gauge.set(getattr(rm, "current_drawdown", 0.0))
-            if max_dd_gauge is not None:
-                max_dd_gauge.set(getattr(rm.config, "max_drawdown_pct", 0.10))
-            if daily_loss_gauge is not None and getattr(rm, "daily_starting_equity", 0) > 0:
-                daily_loss_pct = abs(rm.daily_pnl) / rm.daily_starting_equity
-                daily_loss_gauge.set(daily_loss_pct)
-            if daily_limit_gauge is not None:
-                daily_limit_gauge.set(getattr(rm.config, "daily_loss_limit_pct", 0.05))
+            current_drawdown = getattr(rm, "current_drawdown", None)
+            if (
+                dd_gauge is not None
+                and isinstance(current_drawdown, (int, float))
+                and math.isfinite(current_drawdown)
+            ):
+                dd_gauge.set(float(current_drawdown))
+
+            risk_config = getattr(rm, "config", None)
+            max_drawdown = getattr(risk_config, "max_drawdown_pct", None)
+            if (
+                max_dd_gauge is not None
+                and isinstance(max_drawdown, (int, float))
+                and math.isfinite(max_drawdown)
+            ):
+                max_dd_gauge.set(float(max_drawdown))
+
+            daily_pnl = getattr(rm, "daily_pnl", None)
+            daily_starting_equity = getattr(rm, "daily_starting_equity", None)
+            if (
+                daily_loss_gauge is not None
+                and isinstance(daily_pnl, (int, float))
+                and isinstance(daily_starting_equity, (int, float))
+                and daily_starting_equity > 0
+                and math.isfinite(daily_pnl)
+                and math.isfinite(daily_starting_equity)
+            ):
+                daily_loss_gauge.set(abs(daily_pnl) / daily_starting_equity)
+
+            daily_loss_limit = getattr(risk_config, "daily_loss_limit_pct", None)
+            if (
+                daily_limit_gauge is not None
+                and isinstance(daily_loss_limit, (int, float))
+                and math.isfinite(daily_loss_limit)
+            ):
+                daily_limit_gauge.set(float(daily_loss_limit))
     except Exception as _exc:
         logger.debug("risk_manager gauge sync failed: %s", _exc)
 
@@ -278,22 +307,28 @@ def _sync_trading_gauges() -> None:
 
         s = _inv_status()
         mode_map = {"off": 0, "monitor": 1, "enforce": 2}
-        gauges = {
-            "hopefx_invariant_mode": (
+        gauges: dict[str, tuple[str, float]] = {}
+        mode = s.get("mode")
+        if isinstance(mode, str) and mode in mode_map:
+            gauges["hopefx_invariant_mode"] = (
                 "Invariant enforcement mode: 0=off, 1=monitor, 2=enforce",
-                mode_map.get(s.get("mode"), 1),
-            ),
-            "hopefx_invariant_engine_healthy": (
-                "1 when the invariant engine self-check passes, 0 otherwise",
-                1 if s.get("engine_healthy") else 0,
-            ),
-        }
-        counters = s.get("counters", {})
-        for key in ("checks", "violations", "blocked", "halts_signalled", "checker_errors"):
-            gauges[f"hopefx_invariant_{key}_total"] = (
-                f"Cumulative invariant '{key}' since process start",
-                float(counters.get(key, 0)),
+                float(mode_map[mode]),
             )
+        engine_healthy = s.get("engine_healthy")
+        if isinstance(engine_healthy, bool):
+            gauges["hopefx_invariant_engine_healthy"] = (
+                "1 when the invariant engine self-check passes, 0 otherwise",
+                1.0 if engine_healthy else 0.0,
+            )
+        counters = s.get("counters")
+        if isinstance(counters, dict):
+            for key in ("checks", "violations", "blocked", "halts_signalled", "checker_errors"):
+                value = counters.get(key)
+                if isinstance(value, (int, float)) and math.isfinite(value):
+                    gauges[f"hopefx_invariant_{key}_total"] = (
+                        f"Cumulative invariant '{key}' since process start",
+                        float(value),
+                    )
         for name, (desc, value) in gauges.items():
             g = _get_or_create_gauge(name, desc)
             if g is not None:
@@ -315,9 +350,8 @@ def setup_prometheus_monitoring(app: FastAPI) -> None:
 
     if _PROM_AVAILABLE:
         from fastapi import Response
-        from fastapi.routing import APIRoute
 
-        existing_paths = {r.path for r in app.routes if isinstance(r, APIRoute)}
+        existing_paths = {getattr(route, "path", None) for route in app.routes}
         if "/metrics" not in existing_paths:
 
             @app.get("/metrics", include_in_schema=False)
@@ -338,7 +372,7 @@ def setup_prometheus_monitoring(app: FastAPI) -> None:
     else:
         from fastapi import Response
 
-        existing_paths = {r.path for r in app.routes}
+        existing_paths = {getattr(route, "path", None) for route in app.routes}
         if "/metrics" not in existing_paths:
 
             @app.get("/metrics", include_in_schema=False)
