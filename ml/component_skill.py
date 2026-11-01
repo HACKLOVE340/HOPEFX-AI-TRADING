@@ -235,7 +235,8 @@ def registry_model_weight(entry: Mapping[str, Any] | None, *, name: str | None =
     """
     if not entry:
         return ComponentWeight(name=name or "model", weight=0.0, passed=False, reason=_NO_MODEL_REASON)
-    metrics = entry.get("metrics") if isinstance(entry.get("metrics"), Mapping) else entry
+    raw_metrics = entry.get("metrics")
+    metrics: Mapping[str, Any] = raw_metrics if isinstance(raw_metrics, Mapping) else entry
     w, passed, reason = skill_weight(metrics)
     return ComponentWeight(
         name=name or str(entry.get("name") or "model"),
@@ -348,21 +349,20 @@ def aggregate(
     for name in sorted(set(votes) | set(weights)):
         p = votes.get(name)
         cw = weights.get(name) or ComponentWeight(name=name, weight=0.0, passed=False, reason=UNMEASURED)
-        valid = (
-            p is not None
-            and not isinstance(p, bool)
-            and isinstance(p, int | float)
-            and math.isfinite(float(p))
-            and 0.0 <= float(p) <= 1.0
-        )
+        numeric_vote: float | None = None
+        if isinstance(p, int | float) and not isinstance(p, bool):
+            candidate = float(p)
+            if math.isfinite(candidate) and 0.0 <= candidate <= 1.0:
+                numeric_vote = candidate
+        valid = numeric_vote is not None
         counted = bool(valid and cw.weight > 0.0)
-        if counted:
-            num += cw.weight * min(1.0, 2.0 * cw.weight) * (float(p) - 0.5)
+        if numeric_vote is not None and cw.weight > 0.0:
+            num += cw.weight * min(1.0, 2.0 * cw.weight) * (numeric_vote - 0.5)
             den += cw.weight
         rows.append(
             {
                 "component": name,
-                "vote": None if not valid else round(float(p), 4),
+                "vote": None if numeric_vote is None else round(numeric_vote, 4),
                 "weight": cw.weight,
                 "counted": counted,
                 "reason": cw.reason if cw.weight <= 0.0 else ("abstained" if not valid else cw.reason),
