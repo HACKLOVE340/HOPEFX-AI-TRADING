@@ -13,7 +13,6 @@ the flag is off: that stays the ADR 0021 decision.
 from __future__ import annotations
 
 from decimal import Decimal
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy.orm import sessionmaker
@@ -22,13 +21,14 @@ from sqlalchemy.orm import sessionmaker
 def _request(amount: float):
     from api.payments import FiatWithdrawRequest
 
-    return FiatWithdrawRequest(amount=amount, destination="bank")
+    return FiatWithdrawRequest(amount=amount, destination="bank", bank_reference="")
 
 
 async def _withdraw(amount: float, sub: str = "user-flagoff-1"):
+    from api.auth import TokenPayload
     from api.payments import fiat_withdraw
 
-    return await fiat_withdraw(_request(amount), user=SimpleNamespace(sub=sub), _rl=None)
+    return await fiat_withdraw(_request(amount), user=TokenPayload(sub=sub), _rl=None)
 
 
 @pytest.fixture
