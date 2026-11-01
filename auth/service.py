@@ -505,9 +505,9 @@ class AuthService:
             # so we must call ping() to confirm reachability before trusting _rc.
             _rc = None
             try:
-                import redis as _redis_sync
+                from redis.client import Redis
 
-                _rc_candidate = _redis_sync.from_url(
+                _rc_candidate = Redis.from_url(
                     redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                     decode_responses=True,
                     socket_connect_timeout=0.5,
@@ -644,9 +644,9 @@ class AuthService:
             try:
                 _clear_rc = _rc
                 if _clear_rc is None:
-                    import redis as _redis_sync
+                    from redis.client import Redis
 
-                    _clear_rc = _redis_sync.from_url(
+                    _clear_rc = Redis.from_url(
                         redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                         decode_responses=True,
                         socket_connect_timeout=0.5,
