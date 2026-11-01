@@ -22,11 +22,12 @@ Usage
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ CRITICAL = "critical"
 NON_CRITICAL = "non-critical"
 
 
-def _check(name: str, category: str, fn) -> CheckResult:
+def _check(name: str, category: str, fn: Callable[[], str]) -> CheckResult:
     try:
         msg = fn()
         return (GREEN, msg or "OK", category)
@@ -340,7 +341,7 @@ def check_backtesting():
 
 # ── Check registry ────────────────────────────────────────────────────────────
 
-CHECKS: list[tuple[str, str, callable]] = [
+CHECKS: list[tuple[str, str, Callable[[], str]]] = [
     # (display_name, category, fn)
     ("Env vars", CRITICAL, check_env_vars),
     ("Startup validator", CRITICAL, check_startup_validator),
