@@ -109,20 +109,18 @@ async def get_self_healer_status(
 @router.post("/security-infra/self-healer/scan")
 async def trigger_self_healer_scan(
     user: TokenPayload = Depends(_require_superadmin),
-) -> dict:
+) -> dict[str, Any]:
     """Trigger an immediate self-healer integrity scan."""
-    result: dict[str, Any] = {"ok": True, "triggered_at": _utcnow().isoformat()}
+    result: dict[str, Any] = {"ok": False, "status": "unavailable", "triggered_at": _utcnow().isoformat()}
     try:
-        from resilience.self_healer import SelfHealer
+        from security.self_healer import get_healer
 
-        if hasattr(SelfHealer, "_instance") and SelfHealer._instance:
-            sh = SelfHealer._instance
-            if hasattr(sh, "run_scan"):
-                await sh.run_scan()
-                result["status"] = "scan_complete"
+        healer = get_healer()
+        await healer._scan_integrity()
+        result.update({"ok": True, "status": "scan_complete", "drift_events": len(healer._drift_events)})
     except Exception as exc:
         logger.warning("Self-healer scan: %s", exc)
-        result["note"] = "Self-healer not available"
+        result.update({"status": "error", "detail": safe_error(exc)})
     _log_superadmin_action(user, "self_healer_scan", {})
     return result
 
