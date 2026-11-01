@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
 import logging
 import math
 import os
@@ -132,7 +133,7 @@ class FinBERTScorer:
             return
         self._load_attempted = True
         try:
-            from transformers import pipeline as hf_pipeline
+            hf_pipeline = importlib.import_module("transformers").pipeline
 
             self._pipeline = hf_pipeline(
                 "text-classification",
@@ -192,9 +193,9 @@ class FinBERTScorer:
     def _vader_fallback(text: str) -> float:
         """VADER fallback when FinBERT is unavailable."""
         try:
-            from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+            sentiment_module = importlib.import_module("vaderSentiment.vaderSentiment")
 
-            sia = SentimentIntensityAnalyzer()
+            sia = sentiment_module.SentimentIntensityAnalyzer()
             return round(float(sia.polarity_scores(text)["compound"]), 4)
         except Exception:
             return 0.0

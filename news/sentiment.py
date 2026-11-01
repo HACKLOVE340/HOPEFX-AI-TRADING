@@ -14,6 +14,7 @@ Analyzes news articles to determine market sentiment using multiple approaches:
 Author: HOPEFX Development Team
 """
 
+import importlib
 import logging
 import os
 import re
@@ -26,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 # Try importing sentiment libraries
 try:
-    from textblob import TextBlob
+    TextBlob = importlib.import_module("textblob").TextBlob
 
     TEXTBLOB_AVAILABLE = True
 except ImportError:
@@ -34,7 +35,7 @@ except ImportError:
     logger.debug("TextBlob not available — VADER is the primary analyzer")
 
 try:
-    from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+    SentimentIntensityAnalyzer = importlib.import_module("vaderSentiment.vaderSentiment").SentimentIntensityAnalyzer
 
     VADER_AVAILABLE = True
 except ImportError:
