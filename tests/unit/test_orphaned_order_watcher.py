@@ -6,6 +6,8 @@ accessor reads the reconciler's existing mismatch state and never checks the bro
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import pytest
 
 from ai.awareness import watchers
@@ -20,7 +22,7 @@ def _fresh():
 
 
 def _reconciler() -> PositionReconciler:
-    return PositionReconciler(session_factory=None)
+    return PositionReconciler(session_factory=lambda: nullcontext())
 
 
 def test_accessor_is_empty_when_nothing_is_orphaned():
