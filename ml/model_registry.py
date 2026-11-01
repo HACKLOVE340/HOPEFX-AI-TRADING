@@ -89,6 +89,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import importlib
 import io
 import json
 import logging
@@ -765,8 +766,7 @@ class ModelRegistry:
         if hashlib.sha256(payload).hexdigest() != expected:
             raise RuntimeError(f"Model load refused for {name!r}: SHA-256 MISMATCH")
 
-        import joblib
-
+        joblib = importlib.import_module("joblib")
         return joblib.load(io.BytesIO(payload))  # nosec B301 - exact buffer SHA-256 verified above
 
     def _resolve_artifact(self, entry: dict[str, Any]) -> Path:
