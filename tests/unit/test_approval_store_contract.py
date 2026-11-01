@@ -14,6 +14,7 @@ working tree or another test's approvals.
 from __future__ import annotations
 
 import sqlite3
+from typing import Any
 
 import pytest
 
@@ -49,8 +50,10 @@ def _store(tmp_path, clock: _Clock | None = None) -> DurableApprovalStore:
     return DurableApprovalStore(tmp_path / "approvals.sqlite3", clock=clock or _Clock())
 
 
-def _issue(store: DurableApprovalStore, *, expires_at: float = 2_000.0, **overrides) -> dict:
-    fields = {
+def _issue(
+    store: DurableApprovalStore, *, expires_at: float = 2_000.0, **overrides: Any
+) -> dict[str, Any]:
+    fields: dict[str, Any] = {
         "ref": "ref-1",
         "action": ACTION,
         "parameters_hash": "a" * 64,
@@ -95,7 +98,7 @@ def _check(fields: dict, **overrides) -> dict:
     ],
 )
 def test_approval_ref_refuses_every_malformed_field(override) -> None:
-    fields = {
+    fields: dict[str, Any] = {
         "ref": "ref-1",
         "action": ACTION,
         "parameters_hash": "a" * 64,
