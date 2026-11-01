@@ -47,6 +47,18 @@ from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
+
+async def _close_redis(client: object) -> None:
+    """Close an async Redis client when its implementation exposes a closer.
+
+    redis-py exposes ``aclose`` at runtime, while some supported stub versions
+    omit it. Lightweight test doubles may omit it as well.
+    """
+    close = getattr(client, "aclose", None)
+    if close is not None:
+        await close()
+
+
 # ── config ────────────────────────────────────────────────────────────────────
 REDIS_KEY: str = "hopefx:news_events"
 REDIS_TTL_S: int = int(os.environ.get("NEWS_REDIS_TTL_S", "21600"))  # 6 h
@@ -240,7 +252,7 @@ class NewsCalendarFeed:
                 pipe.rpush(REDIS_KEY, *iso_strings)
                 pipe.expire(REDIS_KEY, REDIS_TTL_S)
                 await pipe.execute()
-            await r.aclose()
+            await _close_redis(r)
             return len(iso_strings)
         except Exception as exc:
             logger.error(
@@ -256,7 +268,7 @@ class NewsCalendarFeed:
         try:
             r = aioredis.from_url(redis_url_with_password(self._redis_url), decode_responses=True, socket_timeout=5)
             events = await r.lrange(REDIS_KEY, 0, -1)
-            await r.aclose()
+            await _close_redis(r)
             return [event.decode("utf-8") if isinstance(event, bytes) else event for event in events]
         except Exception as exc:
             logger.warning("NewsCalendarFeed: could not read Redis: %s", exc)
