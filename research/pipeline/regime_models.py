@@ -46,9 +46,11 @@ Usage
 
 from __future__ import annotations
 
+import importlib
 import logging
 import pickle  # nosec B403 - joblib tried first; pickle only for legacy fallback
 from pathlib import Path
+from typing import Any
 
 import joblib
 import numpy as np
@@ -62,11 +64,12 @@ logger = logging.getLogger(__name__)
 
 ENSEMBLE_AVAILABLE = _importlib_util.find_spec("research.pipeline.models_ensemble") is not None
 
+GaussianHMM: Any
 try:
-    from hmmlearn.hmm import GaussianHMM
-
+    GaussianHMM = importlib.import_module("hmmlearn.hmm").GaussianHMM
     HMM_AVAILABLE = True
 except ImportError:
+    GaussianHMM = None
     HMM_AVAILABLE = False
 
 
@@ -329,6 +332,9 @@ class RegimeRouter:
         """
         if not self._fitted:
             raise RuntimeError("Call fit() first")
+        fallback = self._fallback
+        if fallback is None:
+            raise RuntimeError("Fitted RegimeRouter is missing its global fallback model")
 
         regime_posteriors = self.regime_clf.predict_proba(X)  # (N, n_regimes)
 
@@ -339,7 +345,7 @@ class RegimeRouter:
                 if r in self.specialists:
                     spec_probs[:, r] = self.specialists[r].predict_proba(X)
                 else:
-                    spec_probs[:, r] = self._fallback.predict_proba(X)
+                    spec_probs[:, r] = fallback.predict_proba(X)
 
             # Weighted blend
             final = (regime_posteriors * spec_probs).sum(axis=1)
@@ -350,7 +356,7 @@ class RegimeRouter:
             for r in range(self.n_regimes):
                 mask = hard == r
                 if mask.any():
-                    model = self.specialists.get(r, self._fallback)
+                    model = self.specialists.get(r, fallback)
                     final[mask] = model.predict_proba(X[mask])
 
         return final.astype(np.float32)
