@@ -160,9 +160,10 @@ class TestAdvancedPredictorLoad:
         assert result is False  # joblib.load fails on b"fake"
 
     def test_load_succeeds_with_valid_model(self, tmp_path, monkeypatch):
-        from sklearn.linear_model import LogisticRegression
-        import joblib
+        import importlib
 
+        LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
+        joblib = importlib.import_module("joblib")
         model_path = tmp_path / "model.pkl"
         clf = LogisticRegression()
         clf.fit(np.random.randn(20, 5), [0, 1] * 10)

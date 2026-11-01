@@ -12,10 +12,13 @@ Covers:
 - LSTMPricePredictor (non-TF parts)
 """
 
+import importlib
+
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.ensemble import RandomForestClassifier
+
+RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
 
 # ---------------------------------------------------------------------------
 # RandomForestTradingClassifier tests

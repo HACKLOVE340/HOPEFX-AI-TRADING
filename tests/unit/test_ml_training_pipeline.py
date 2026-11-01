@@ -236,8 +236,9 @@ def test_advanced_oos_pkl_exists():
 
 @_SKIP_NO_ARTIFACTS
 def test_advanced_oos_pkl_is_sklearn_pipeline():
-    import joblib
+    import importlib
 
+    joblib = importlib.import_module("joblib")
     model = joblib.load(MODELS / "advanced_oos.pkl")
     # Should be a sklearn Pipeline or CalibratedClassifierCV
     assert hasattr(model, "predict") or hasattr(model, "predict_proba"), (
@@ -258,8 +259,9 @@ def test_feature_scaler_pkl_exists():
     reason="feature_scaler.pkl absent — run: python ml/train_advanced.py --smoke",
 )
 def test_feature_scaler_transforms():
-    import joblib
+    import importlib
 
+    joblib = importlib.import_module("joblib")
     scaler = joblib.load(MODELS / "feature_scaler.pkl")
     # Scaler should have n_features_in_
     n = getattr(scaler, "n_features_in_", None)
