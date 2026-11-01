@@ -23,6 +23,7 @@ import hmac
 import json
 import sys
 import time
+from typing import Any, cast
 
 import jwt
 import pytest
@@ -106,14 +107,14 @@ def _call(token: str):
     try:
         import auth.router as router_mod
 
-        return router_mod._get_current_user_id(_FakeRequest(), _credentials(token))
+        return router_mod._get_current_user_id(cast(Any, _FakeRequest()), _credentials(token))
     finally:
         for name in names:
             sys.modules.pop(name, None)
         sys.modules.update(originals)
         package = originals.get("auth")
         if package is not None and "auth.router" in originals:
-            package.router = originals["auth.router"]
+            package.__dict__["router"] = originals["auth.router"]
 
 
 # ── Tests: server misconfiguration → 503 ─────────────────────────────────────
