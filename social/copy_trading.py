@@ -7,6 +7,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 UTC = timezone.utc
 from decimal import Decimal
@@ -394,61 +395,52 @@ class CopyTradingEngine:
         return rows[:limit]
 
 
+    async def copy_trade(
+        self,
+        leader_trade: dict[str, Any],
+        follower_config: dict[str, Any],
+        follower_balance: float = 100_000.0,
+        balance: float | None = None,
+    ) -> dict[str, Any]:
+        """Copy a leader trade proportionally, respecting follower risk limits."""
+        if balance is not None:
+            follower_balance = balance
+
+        copy_ratio = follower_config.get("copy_ratio", 1.0)
+        max_pos_size = follower_config.get("max_position_size", 1.0)
+        leader_qty = leader_trade.get("quantity", 1.0)
+        leader_balance = 100_000.0
+
+        balance_ratio = follower_balance / leader_balance
+        raw_qty = leader_qty * copy_ratio * balance_ratio
+
+        price = leader_trade.get("price")
+        max_qty_by_risk = (follower_balance * max_pos_size) / price if price and price > 0 else leader_qty * max_pos_size
+
+        if raw_qty > max_qty_by_risk:
+            raise RiskLimitExceededError(f"Copied quantity {raw_qty:.4f} exceeds max allowed {max_qty_by_risk:.4f}")
+
+        return {
+            "symbol": leader_trade["symbol"],
+            "side": leader_trade.get("side", "buy"),
+            "quantity": round(raw_qty, 4),
+            "price": price or 0.0,
+            "follower_id": follower_config.get("follower_id", ""),
+        }
+
+    def calculate_leaderboard(self, traders: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Rank traders by composite score: return × sharpe × log1p(followers)."""
+        import math
+
+        scored = []
+        for trader in traders:
+            score = trader.get("return", 0) * trader.get("sharpe", 1) * math.log1p(trader.get("followers", 0))
+            scored.append({**trader, "score": score})
+        scored.sort(key=lambda trader: trader["score"], reverse=True)
+        for rank, trader in enumerate(scored, start=1):
+            trader["rank"] = rank
+        return scored
+
+
 class RiskLimitExceededError(Exception):
     """Raised when a copy trade would exceed risk limits."""
-
-
-async def _copy_trade(
-    self,
-    leader_trade: dict,
-    follower_config: dict,
-    follower_balance: float = 100_000.0,
-    balance: float | None = None,
-) -> dict:
-    """Copy a leader trade proportionally, respecting follower risk limits."""
-    if balance is not None:
-        follower_balance = balance
-
-    copy_ratio = follower_config.get("copy_ratio", 1.0)
-    max_pos_size = follower_config.get("max_position_size", 1.0)  # fraction of balance
-    leader_qty = leader_trade.get("quantity", 1.0)
-    leader_balance = 100_000.0  # assumed leader balance
-
-    # Proportional sizing
-    balance_ratio = follower_balance / leader_balance
-    raw_qty = leader_qty * copy_ratio * balance_ratio
-
-    # max_position_size is a fraction of balance expressed as notional lots.
-    # 1 lot ≈ $1 notional when no price given; use price if available.
-    price = leader_trade.get("price")
-    # No price: treat max_position_size as max fraction of leader qty
-    max_qty_by_risk = (follower_balance * max_pos_size) / price if price and price > 0 else leader_qty * max_pos_size
-
-    if raw_qty > max_qty_by_risk:
-        raise RiskLimitExceededError(f"Copied quantity {raw_qty:.4f} exceeds max allowed {max_qty_by_risk:.4f}")
-
-    return {
-        "symbol": leader_trade["symbol"],
-        "side": leader_trade.get("side", "buy"),
-        "quantity": round(raw_qty, 4),
-        "price": price or 0.0,
-        "follower_id": follower_config.get("follower_id", ""),
-    }
-
-
-def _calculate_leaderboard(self, traders: list) -> list:
-    """Rank traders by composite score: return × sharpe × log1p(followers)."""
-    import math
-
-    scored = []
-    for t in traders:
-        score = t.get("return", 0) * t.get("sharpe", 1) * math.log1p(t.get("followers", 0))
-        scored.append({**t, "score": score})
-    scored.sort(key=lambda x: x["score"], reverse=True)
-    for i, t in enumerate(scored):
-        t["rank"] = i + 1
-    return scored
-
-
-CopyTradingEngine.copy_trade = _copy_trade
-CopyTradingEngine.calculate_leaderboard = _calculate_leaderboard
