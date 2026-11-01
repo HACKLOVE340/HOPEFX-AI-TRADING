@@ -26,10 +26,21 @@ def _sign(body: bytes, ts: str, secret: str = SECRET) -> str:
     return f"sha256={digest}"
 
 
-def _settings(**over) -> ap.AgentPhoneSettings:
-    base = dict(enabled=True, api_key="ap_test", webhook_secret=SECRET, agent_id="agt_1", number_id="")
-    base.update(over)
-    return ap.AgentPhoneSettings(**base)
+def _settings(
+    *,
+    enabled: bool = True,
+    api_key: str = "ap_test",
+    webhook_secret: str = SECRET,
+    agent_id: str = "agt_1",
+    number_id: str = "",
+) -> ap.AgentPhoneSettings:
+    return ap.AgentPhoneSettings(
+        enabled=enabled,
+        api_key=api_key,
+        webhook_secret=webhook_secret,
+        agent_id=agent_id,
+        number_id=number_id,
+    )
 
 
 # ── flag and settings ────────────────────────────────────────────────────────
