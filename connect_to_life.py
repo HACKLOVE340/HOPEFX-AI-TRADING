@@ -67,7 +67,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -475,8 +475,13 @@ class LifeSupervisor:
         heartbeat_ts = time.monotonic()
 
         while not self._shutdown_event.is_set():
-            if self._engine_task.done():
-                self._handle_engine_done()
+            engine_task = self._engine_task
+            if engine_task is None:
+                logger.error("Engine task is unavailable during supervision")
+                self._exit_code = 1
+                break
+            if engine_task.done():
+                self._handle_engine_done(engine_task)
                 break
 
             status = self._read_status()
@@ -495,9 +500,14 @@ class LifeSupervisor:
 
             await asyncio.sleep(POLL_INTERVAL)
 
-    def _handle_engine_done(self) -> None:
+    def _handle_engine_done(self, engine_task: asyncio.Task[Any] | None = None) -> None:
         """Handle an unexpectedly finished engine task."""
-        exc = self._engine_task.exception() if not self._engine_task.cancelled() else None
+        engine_task = engine_task or self._engine_task
+        if engine_task is None:
+            self._exit_code = 1
+            logger.error("Cannot inspect the engine task because it is unavailable")
+            return
+        exc = engine_task.exception() if not engine_task.cancelled() else None
         if exc:
             logger.critical("Engine task died with exception: %s", exc)
             self._exit_code = 1
@@ -607,7 +617,7 @@ class LifeSupervisor:
                 logger.warning("Engine stop error: %s", exc)
             finally:
                 self._engine_task.cancel()
-                with contextlib.suppress((asyncio.CancelledError, Exception)):
+                with contextlib.suppress(asyncio.CancelledError, Exception):
                     await self._engine_task
         logger.info("Engine stopped.")
 
@@ -646,7 +656,7 @@ class LifeSupervisor:
     async def _checkpoint(self) -> None:
         """Persist final status to disk for post-restart recovery."""
         status = self._read_status()
-        nuclear_state: ClassVar[dict] = {}
+        nuclear_state: dict[str, Any] = {}
         if self._nuclear_supervisor is not None:
             try:
                 nuclear_state = self._nuclear_supervisor.get_status()
