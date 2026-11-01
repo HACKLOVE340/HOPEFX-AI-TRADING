@@ -732,11 +732,11 @@ class FeatureFlags:
 # broker-neutral env vars are preferred; the legacy OANDA_* names remain as
 # backward-compatible fallbacks so existing deployments keep working.
 def _paper_run_start_utc() -> str:
-    return os.getenv("PAPER_RUN_START_UTC") or os.getenv("OANDA_PAPER_RUN_START_UTC", "")
+    return os.getenv("PAPER_RUN_START_UTC") or os.getenv("OANDA_PAPER_RUN_START_UTC") or ""
 
 
 def _paper_fill_count() -> str:
-    return os.getenv("PAPER_FILL_COUNT") or os.getenv("OANDA_PAPER_FILL_COUNT", "0")
+    return os.getenv("PAPER_FILL_COUNT") or os.getenv("OANDA_PAPER_FILL_COUNT") or "0"
 
 
 def check_phase2_gate() -> tuple[bool, str]:
