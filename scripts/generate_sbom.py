@@ -50,7 +50,8 @@ def installed_components() -> list[dict]:
     seen: dict[str, dict] = {}
     for dist in metadata.distributions():
         meta = dist.metadata
-        name = meta.get("Name")
+        names = meta.get_all("Name") or []
+        name = names[0] if names else None
         version = dist.version
         if not name or not version:
             continue
