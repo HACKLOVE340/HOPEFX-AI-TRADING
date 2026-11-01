@@ -38,6 +38,7 @@ def test_missing_file_refuses_instead_of_falling_back(tmp_path: Path) -> None:
 def test_valid_covering_file_loads_sorted_utc_index(tmp_path: Path) -> None:
     frame = load_staged_macro_history(_covering(tmp_path), start=START, end=END)
     assert set(SERIES) <= set(frame.columns)
+    assert isinstance(frame.index, pd.DatetimeIndex)
     assert frame.index.tz is not None
     assert frame.index.is_monotonic_increasing
 
@@ -46,6 +47,7 @@ def test_naive_dates_are_taken_as_utc(tmp_path: Path) -> None:
     frame = load_staged_macro_history(
         _covering(tmp_path), start=START.replace(tzinfo=None), end=END.replace(tzinfo=None)
     )
+    assert isinstance(frame.index, pd.DatetimeIndex)
     assert str(frame.index.tz) == "UTC"
 
 

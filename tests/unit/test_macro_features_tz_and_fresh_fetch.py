@@ -48,6 +48,7 @@ def test_naive_index_comes_back_naive() -> None:
     idx = pd.date_range("2024-01-01", periods=60, freq="D")  # naive
     ohlcv = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 0.0}, index=idx)
     out = add_macro_features(ohlcv, macro_df=None)
+    assert isinstance(out.index, pd.DatetimeIndex)
     assert out.index.tz is None
     assert out.index.equals(idx)
     # joinable against the caller's own naive index, which is what broke before
@@ -58,4 +59,5 @@ def test_aware_index_comes_back_in_its_own_zone() -> None:
     idx = pd.date_range("2024-01-01", periods=60, freq="D", tz="Africa/Lagos")
     ohlcv = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 0.0}, index=idx)
     out = add_macro_features(ohlcv, macro_df=None)
+    assert isinstance(out.index, pd.DatetimeIndex)
     assert str(out.index.tz) == "Africa/Lagos"
