@@ -185,6 +185,30 @@ async def test_the_risk_manager_is_asked_about_the_actual_order():
 
 
 @pytest.mark.asyncio
+async def test_missing_broker_fails_closed_after_risk_approval():
+    risk = MagicMock()
+    risk.validate_trade.return_value = (True, "")
+    brain = a_brain(risk_manager=risk, broker=None)
+
+    await brain._execute_signal(dict(BUY))
+
+    risk.validate_trade.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_malformed_quantity_never_reaches_risk_or_broker():
+    risk = MagicMock()
+    risk.validate_trade.return_value = (True, "")
+    broker = a_broker()
+    brain = a_brain(risk_manager=risk, broker=broker)
+
+    await brain._execute_signal({"action": "buy", "symbol": "XAUUSD", "size": float("nan")})
+
+    risk.validate_trade.assert_not_called()
+    broker.place_market_order.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_closing_a_position_is_still_allowed_when_trading_is_halted():
     """Reducing exposure must not be blocked by the gate that stops opening it.
 
