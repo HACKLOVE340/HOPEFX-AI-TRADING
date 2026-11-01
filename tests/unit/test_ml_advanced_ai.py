@@ -179,13 +179,17 @@ def _make_stubs(recorder: Recorder) -> dict[str, types.ModuleType]:
                     out[row, hash(word) % 384] += 1.0
             if normalize_embeddings:
                 norms = np.linalg.norm(out, axis=1, keepdims=True)
-                out = out / np.where(norms == 0, 1.0, norms)
+                return np.asarray(out / np.where(norms == 0, 1.0, norms), dtype=np.float32)
             return out
 
     faiss = types.ModuleType("faiss")
     faiss.IndexFlatIP = _Index  # type: ignore[attr-defined]
     faiss.write_index = lambda index, path: pathlib.Path(path).write_bytes(b"index")  # type: ignore[attr-defined]
-    faiss.read_index = lambda path: recorder.record("read_index", path) or _Index(384)  # type: ignore[attr-defined]
+    def read_index(path):
+        recorder.record("read_index", path)
+        return _Index(384)
+
+    faiss.read_index = read_index  # type: ignore[attr-defined]
 
     sentence_transformers = types.ModuleType("sentence_transformers")
     sentence_transformers.SentenceTransformer = _Encoder  # type: ignore[attr-defined]
