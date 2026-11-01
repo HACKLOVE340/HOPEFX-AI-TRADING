@@ -1,4 +1,5 @@
 from __future__ import annotations
+import importlib
 import json
 import hashlib
 from bisect import bisect_right
@@ -6,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 import numpy as np
-from sklearn.linear_model import LogisticRegression
+LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from ai.learning.experience_store import DurableExperienceStore
