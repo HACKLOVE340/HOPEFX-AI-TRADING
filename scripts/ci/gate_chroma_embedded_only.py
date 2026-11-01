@@ -184,8 +184,8 @@ def _check_text(path: Path, root: Path) -> list[Violation]:
 
     if name in ENV_SUFFIXES or path.suffix == ".env" or name.startswith(".env"):
         for m in ENV_KEYS.finditer(text):
-            line = text[: m.start()].count("\n") + 1
-            found.append(Violation(rel, line, f"{m.group(1)} configures a remote chroma server"))
+            line_number = text[: m.start()].count("\n") + 1
+            found.append(Violation(rel, line_number, f"{m.group(1)} configures a remote chroma server"))
 
     return found
 
