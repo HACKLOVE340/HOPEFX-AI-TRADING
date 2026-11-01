@@ -234,11 +234,11 @@ class TestWhatThePackageDoesWhenASubmoduleWillNotImport:
         try:
             for key in list(saved):
                 del sys.modules[key]
-            builtins.__import__ = _fail
+            builtins.__dict__["__import__"] = _fail
             with caplog.at_level(logging.DEBUG, logger="security"):
                 return importlib.import_module("security")
         finally:
-            builtins.__import__ = real_import
+            builtins.__dict__["__import__"] = real_import
             for key in [k for k in sys.modules if k == "security" or k.startswith("security.")]:
                 del sys.modules[key]
             sys.modules.update(saved)
