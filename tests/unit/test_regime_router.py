@@ -479,8 +479,8 @@ class TestTheRegimeChangeEvent:
         def __init__(self) -> None:
             self.published: list = []
 
-        async def publish(self, event):
-            self.published.append(event)
+        async def publish(self, channel, message):
+            self.published.append((channel, message))
 
     class _Orchestra:
         def __init__(self, bus) -> None:
@@ -499,16 +499,15 @@ class TestTheRegimeChangeEvent:
         await asyncio.sleep(0)  # let the created task run
 
         assert len(bus.published) == 1
-        event = bus.published[0]
-        # `DomainEvent` is the compact wire form: the type is an int code and
-        # the body is a compressed payload, so read it the way a subscriber
-        # would rather than reaching for a `.data` attribute it does not have.
-        assert event.event_type == 9, "REGIME_CHANGE is code 9 in DomainEvent.create"
-        assert event.source == "regime_router"
-        body = event.decode()
-        assert body["regime"] == rr.REGIME_LOW_VOL
-        assert body["confidence"] == pytest.approx(0.7)
-        assert "timestamp" in body
+        from core.event_bus import CH_SYSTEM
+
+        channel, event = bus.published[0]
+        assert channel == CH_SYSTEM
+        assert event["type"] == "REGIME_CHANGE"
+        assert event["source"] == "regime_router"
+        assert event["regime"] == rr.REGIME_LOW_VOL
+        assert event["confidence"] == pytest.approx(0.7)
+        assert "timestamp" in event
 
     @pytest.mark.asyncio
     async def test_an_unchanged_regime_publishes_nothing(self, router, monkeypatch):
