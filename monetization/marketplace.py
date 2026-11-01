@@ -22,6 +22,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+stripe: Any
 try:
     import stripe
 except ImportError:
@@ -607,7 +608,10 @@ class SubscriptionManager:
         self.licenses = LicenseManager(db)
 
         if stripe_key:
-            stripe.api_key = stripe_key
+            if stripe is None:
+                logger.warning("Stripe key supplied but the Stripe SDK is unavailable")
+            else:
+                stripe.api_key = stripe_key
 
     def create_subscription(
         self,
