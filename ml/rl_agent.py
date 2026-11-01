@@ -39,6 +39,7 @@ Usage
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 import re
@@ -46,6 +47,7 @@ import threading
 import uuid
 from dataclasses import dataclass
 from datetime import timezone
+from importlib.util import find_spec
 
 UTC = timezone.utc
 from pathlib import Path
@@ -104,10 +106,12 @@ def _validate_learning_signal(
         raise ValueError("learning signal manifest hash is invalid")
     if expected_manifest_id is not None and manifest_id != expected_manifest_id:
         raise ValueError("learning signal belongs to another dataset manifest")
-    if signal.get("probability") is None:
-        raise ValueError("learning signal has no measured probability")
-    probability = float(signal["probability"])
-    uncertainty = float(signal.get("uncertainty"))
+    raw_probability = signal.get("probability")
+    raw_uncertainty = signal.get("uncertainty")
+    if raw_probability is None or raw_uncertainty is None:
+        raise ValueError("learning signal has no measured probability or uncertainty")
+    probability = float(raw_probability)
+    uncertainty = float(raw_uncertainty)
     if not np.isfinite([probability, uncertainty]).all() or not 0.0 <= probability <= 1.0:
         raise ValueError("learning signal probability or uncertainty is invalid")
     from ml.shared_learning import normalized_binary_entropy
@@ -137,11 +141,9 @@ def _validate_learning_signal(
 
 
 try:
-    import gymnasium as _gym
-
-    _GymEnvBase = _gym.Env
+    _GymEnvBase: Any = importlib.import_module("gymnasium").Env
 except ImportError:
-    _GymEnvBase = object  # type: ignore[assignment,misc]
+    _GymEnvBase = object
 
 
 class ForexTradingEnv(_GymEnvBase):
@@ -180,7 +182,7 @@ class ForexTradingEnv(_GymEnvBase):
     real swap rates and caused the agent to overhold losing positions.
     """
 
-    metadata = {"render_modes": []}
+    metadata: dict[str, list[str]] = {"render_modes": []}
 
     def __init__(
         self,
@@ -231,6 +233,9 @@ class ForexTradingEnv(_GymEnvBase):
         else:
             df["timestamp"] = pd.to_datetime(df["timestamp"])
         df = df.sort_values("timestamp", kind="stable").reset_index(drop=True)
+        close_prices = pd.to_numeric(df["close"], errors="raise").to_numpy(dtype=np.float64, na_value=np.nan)
+        if not np.isfinite(close_prices).all():
+            raise ValueError("candle close prices must be finite")
         self._df = df
 
         self.initial_balance = initial_balance
@@ -316,7 +321,7 @@ class ForexTradingEnv(_GymEnvBase):
                 if vector.shape != (_FEATURE_DIM,) or not np.isfinite(vector).all():
                     raise ValueError("market feature vector must be finite and exactly 32-dimensional")
                 self._features.append(vector)
-                self._prices.append(float(df.at[i, "close"]))
+                self._prices.append(float(close_prices[i]))
                 self._decision_times.append(decision_time)
                 self._signal_records.append(validated)
                 self._row_indices.append(i)
@@ -333,7 +338,7 @@ class ForexTradingEnv(_GymEnvBase):
                 vec = _compute_features(window)
                 if vec is not None:
                     self._features.append(vec)
-                    self._prices.append(float(df.at[i, "close"]))
+                self._prices.append(float(close_prices[i]))
 
         if len(self._features) < 10:
             raise ValueError(
@@ -652,20 +657,14 @@ class RLAgent:
         if not getattr(env, "_learning_enabled", False) or getattr(env, "_signal_role", None) != "oof":
             raise ValueError("candidate-only PPO training requires the shared-signal OOF environment role")
         try:
-            from stable_baselines3 import PPO
-
+            PPO = importlib.import_module("stable_baselines3").PPO
         except ImportError:
             raise ImportError(
                 "stable-baselines3 required: pip install stable-baselines3",
             ) from None
 
-        # Only enable tensorboard logging when tensorboard package is available
-        try:
-            import tensorboard as _tb  # noqa: F401
-
-            tb_log: str | None = str(Path(_MODEL_DIR) / "tb_logs")
-        except ImportError:
-            tb_log = None
+        # Only enable tensorboard logging when tensorboard package is available.
+        tb_log: str | None = str(Path(_MODEL_DIR) / "tb_logs") if find_spec("tensorboard") else None
 
         logger.info("Training PPO for %d timesteps …", timesteps)
         self._model = PPO(
@@ -739,7 +738,7 @@ class RLAgent:
             return False
 
         try:
-            from stable_baselines3 import PPO
+            PPO = importlib.import_module("stable_baselines3").PPO
 
             self._model = PPO.load(self.model_path)  # nosec B301 - integrity-checked immediately above
             logger.info("Loaded RL model from %s", self.model_path)
@@ -786,7 +785,7 @@ class RLAgent:
 
         # get action probabilities from policy
         try:
-            import torch
+            torch = importlib.import_module("torch")
 
             obs_tensor = self._model.policy.obs_to_tensor(obs[None])[0]
             with torch.no_grad():

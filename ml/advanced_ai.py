@@ -64,11 +64,13 @@ Dependencies (install as needed):
 
 from __future__ import annotations
 
+import importlib
 import logging
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import joblib
 import numpy as np
@@ -80,21 +82,23 @@ logger = logging.getLogger(__name__)
 # Optional imports
 # ---------------------------------------------------------------------------
 
+gym: Any
+spaces: Any
+PPO: Any
+DummyVecEnv: Any
 try:
-    import gymnasium as gym
-    from gymnasium import spaces
-
+    gym = importlib.import_module("gymnasium")
+    spaces = importlib.import_module("gymnasium.spaces")
     _GYM_AVAILABLE = True
 except ImportError:
-    gym = None  # type: ignore
-    spaces = None  # type: ignore
+    gym = None
+    spaces = None
     _GYM_AVAILABLE = False
     logger.warning("gymnasium not installed — RL agent disabled")
 
 try:
-    from stable_baselines3 import PPO
-    from stable_baselines3.common.vec_env import DummyVecEnv
-
+    PPO = importlib.import_module("stable_baselines3").PPO
+    DummyVecEnv = importlib.import_module("stable_baselines3.common.vec_env").DummyVecEnv
     _SB3_AVAILABLE = True
 except ImportError:
     PPO = None
@@ -144,7 +148,7 @@ class TradingEnv(gym.Env if _GYM_AVAILABLE else object):  # type: ignore[misc]
     Institutional desks should lower spread_bps to ~0.5 and commission_bps to ~0.5.
     """
 
-    metadata = {"render_modes": []}
+    metadata: dict[str, list[str]] = {"render_modes": []}
 
     # Realistic XAUUSD CFD cost defaults (in decimal, not bps)
     DEFAULT_SPREAD = 3e-4  # 3 bps half-spread each way
@@ -765,14 +769,14 @@ class AdvancedAIEnsemble:
 
     def save(self) -> None:
         if self._rl is not None:
-            self._rl.save(Path(self.model_dir) / "ppo/ppo_hopefx")
+            self._rl.save(str(Path(self.model_dir) / "ppo/ppo_hopefx"))
         if self._rag is not None:
-            self._rag.save(Path(self.model_dir) / "rag")
+            self._rag.save(str(Path(self.model_dir) / "rag"))
 
     def load(self) -> None:
         rl_path = Path(self.model_dir) / "ppo/ppo_hopefx.zip"
         if self._rl is not None and Path(rl_path).exists():
-            self._rl.load(rl_path)
+            self._rl.load(str(rl_path))
         rag_dir = Path(self.model_dir) / "rag"
         if self._rag is not None and Path(rag_dir).exists():
-            self._rag.load(rag_dir)
+            self._rag.load(str(rag_dir))
