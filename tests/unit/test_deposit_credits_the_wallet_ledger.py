@@ -189,13 +189,16 @@ def _drive_the_webhook(monkeypatch, event: dict):
         raising=False,
     )
 
-    class _Request:
-        headers = {"stripe-signature": "sig"}
+    from starlette.requests import Request
 
-        async def body(self):
-            return b"{}"
+    async def _receive() -> dict[str, object]:
+        return {"type": "http.request", "body": b"{}", "more_body": False}
 
-    return asyncio.run(billing.stripe_webhook(_Request()))
+    request = Request(
+        {"type": "http", "headers": [(b"stripe-signature", b"sig")]},
+        receive=_receive,
+    )
+    return asyncio.run(billing.stripe_webhook(request))
 
 
 def test_the_webhook_route_actually_credits(wallet_and_rows, monkeypatch):
