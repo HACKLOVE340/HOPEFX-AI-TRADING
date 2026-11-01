@@ -17,6 +17,7 @@ from ai.job_runner_client import (
     KIT_JOB_TYPES,
     RunnerClient,
     RunnerJobRequest,
+    RunnerJobType,
     SOURCE_TREE_SHA256,
     _canonical_sha256,
     expected_runner_kits,
@@ -65,7 +66,7 @@ def client(role: str = "admin", sub: str = "op-admin") -> TestClient:
     return TestClient(app)
 
 
-def _request(job_type: str, **kwargs) -> RunnerJobRequest:
+def _request(job_type: RunnerJobType, **kwargs) -> RunnerJobRequest:
     return RunnerJobRequest(job_type=job_type, approval_ref="opaque-owner-ref-42", requested_by="op-admin", **kwargs)
 
 

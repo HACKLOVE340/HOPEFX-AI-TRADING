@@ -18,8 +18,9 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-KIT_JOB_TYPES = ("report", "backtest", "walk_forward", "monte_carlo")
-LEGACY_JOB_TYPES = ("test_suite", "docs_check")
+RunnerJobType = Literal["report", "backtest", "walk_forward", "monte_carlo", "test_suite", "docs_check"]
+KIT_JOB_TYPES: tuple[RunnerJobType, ...] = ("report", "backtest", "walk_forward", "monte_carlo")
+LEGACY_JOB_TYPES: tuple[RunnerJobType, ...] = ("test_suite", "docs_check")
 SOURCE_REPOSITORY = "HACKLOVE340/hopefx-ai-execution-kits"
 SOURCE_REVISION = "2412e62056a82a0048049c63861196cc15131621"
 SOURCE_TREE_SHA256 = "bf916e61c0288b22dbe743955c3f6a816d9e0935130aad255058c8d77257976e"
@@ -142,7 +143,7 @@ def local_execution_kits() -> list[dict[str, Any]]:
 class RunnerJobRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    job_type: Literal["report", "backtest", "walk_forward", "monte_carlo", "test_suite", "docs_check"]
+    job_type: RunnerJobType
     approval_ref: str = Field(..., min_length=1, max_length=128)
     requested_by: str = Field(..., min_length=1, max_length=128)
     # These options survive for the legacy v1 test/docs families only. Kit
