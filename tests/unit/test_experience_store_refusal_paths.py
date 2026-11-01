@@ -8,6 +8,7 @@ retries, and lookups for rows that do not exist.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
@@ -34,6 +35,31 @@ def _event(key: str, payload: dict | None = None) -> dict:
         "decision_id": "decision-batch",
         "payload": payload or {"prediction": "up", "confidence": 0.75},
     }
+
+
+def test_from_row_refuses_missing_required_occurrence_timestamp():
+    row = SimpleNamespace(
+        event_id="event-1",
+        tenant_id="tenant-alpha",
+        idempotency_key="key-1",
+        event_type="decision",
+        occurred_at=None,
+        available_at=None,
+        decision_id=None,
+        parent_event_id=None,
+        dataset_id=None,
+        sample_id=None,
+        symbol=None,
+        timeframe=None,
+        model_sha256=None,
+        fold_id=None,
+        payload_json="{}",
+        payload_sha256="payload-hash",
+        event_sha256="event-hash",
+    )
+
+    with pytest.raises(ValueError, match="missing occurred_at"):
+        store_module.DurableExperienceStore._from_row(row)
 
 
 def test_append_many_refuses_batches_over_the_documented_limit():

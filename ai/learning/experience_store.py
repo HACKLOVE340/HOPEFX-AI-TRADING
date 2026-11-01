@@ -447,18 +447,18 @@ class DurableExperienceStore:
             }
             dialect = session.get_bind().dialect.name
             if dialect == "postgresql":
-                from sqlalchemy.dialects.postgresql import insert as dialect_insert
+                from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 
                 session.execute(
-                    dialect_insert(SharedRLServingPointer)
+                    postgresql_insert(SharedRLServingPointer)
                     .values(**values)
                     .on_conflict_do_nothing(index_elements=key_columns)
                 )
             elif dialect == "sqlite":
-                from sqlalchemy.dialects.sqlite import insert as dialect_insert
+                from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
                 session.execute(
-                    dialect_insert(SharedRLServingPointer)
+                    sqlite_insert(SharedRLServingPointer)
                     .values(**values)
                     .on_conflict_do_nothing(index_elements=key_columns)
                 )
@@ -919,12 +919,16 @@ class DurableExperienceStore:
                 return value.replace(tzinfo=timezone.utc)
             return value.astimezone(timezone.utc)
 
+        occurred_at = as_utc(row.occurred_at)
+        if occurred_at is None:
+            raise ValueError("stored experience event is missing occurred_at")
+
         return StoredExperienceEvent(
             event_id=row.event_id,
             tenant_id=row.tenant_id,
             idempotency_key=row.idempotency_key,
             event_type=row.event_type,
-            occurred_at=as_utc(row.occurred_at),
+            occurred_at=occurred_at,
             available_at=as_utc(row.available_at),
             decision_id=row.decision_id,
             parent_event_id=row.parent_event_id,
