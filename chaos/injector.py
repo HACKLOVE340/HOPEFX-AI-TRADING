@@ -273,7 +273,7 @@ class FaultInjector:
             frozen_ts = fault.metadata.get("frozen_ts")
             if frozen_ts is None:
                 fault.metadata["frozen_ts"] = getattr(tick, "timestamp", datetime.now(UTC))
-            with contextlib.suppress((AttributeError, TypeError)):
+            with contextlib.suppress(AttributeError, TypeError):
                 object.__setattr__(tick, "timestamp", fault.metadata["frozen_ts"])
             return tick
 
@@ -284,7 +284,7 @@ class FaultInjector:
 
             skew_s = fault.magnitude * fault.metadata.get("direction_sign", 1)
             ts = getattr(tick, "timestamp", datetime.now(UTC))
-            with contextlib.suppress((AttributeError, TypeError)):
+            with contextlib.suppress(AttributeError, TypeError):
                 object.__setattr__(tick, "timestamp", ts + timedelta(seconds=skew_s))
             return tick
 
