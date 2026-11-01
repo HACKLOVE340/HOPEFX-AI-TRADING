@@ -51,6 +51,7 @@ Output
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import os
@@ -83,7 +84,7 @@ def fetch_gold_ohlcv(symbol: str, years: int) -> pd.DataFrame:
     Requesting more years than available is safe — yfinance clips silently to
     the earliest available date. The actual bar count is logged after download.
     """
-    import yfinance as yf
+    yf = importlib.import_module("yfinance")
 
     end = datetime.now(UTC)
     start = end - timedelta(days=years * 365)
@@ -244,9 +245,12 @@ def walk_forward_eval(
     Returns dict with per-fold metrics and aggregate statistics.
     """
     import xgboost as xgb
-    from sklearn.ensemble import RandomForestClassifier
-    from sklearn.metrics import accuracy_score, f1_score
-    from sklearn.model_selection import TimeSeriesSplit
+    RandomForestClassifier = importlib.import_module(
+        "sklearn.ensemble"
+    ).RandomForestClassifier
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score, f1_score = metrics.accuracy_score, metrics.f1_score
+    TimeSeriesSplit = importlib.import_module("sklearn.model_selection").TimeSeriesSplit
 
     tscv = TimeSeriesSplit(n_splits=n_splits)
     fold_results = []
@@ -348,10 +352,16 @@ def train_final_model(
     train_pct: float = 0.8,
 ):
     """Train on 80% of data, evaluate on held-out 20%."""
-    import joblib
+    joblib = importlib.import_module("joblib")
     import xgboost as xgb
-    from sklearn.ensemble import RandomForestClassifier
-    from sklearn.metrics import accuracy_score, classification_report, f1_score
+
+    RandomForestClassifier = importlib.import_module(
+        "sklearn.ensemble"
+    ).RandomForestClassifier
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score = metrics.accuracy_score
+    classification_report = metrics.classification_report
+    f1_score = metrics.f1_score
 
     split = int(len(X) * train_pct)
     X_train, X_test = X.iloc[:split], X.iloc[split:]
@@ -447,16 +457,18 @@ def oos_eval(
     not Sharpe ratio.  N=45 trades gives Sharpe SE ≈ ±0.54 — not statistically
     robust.  Need ~250 trades for SE ≤ ±0.3.
     """
-    import joblib
+    joblib = importlib.import_module("joblib")
     import xgboost as xgb
     from scipy.stats import binomtest
-    from sklearn.ensemble import RandomForestClassifier
-    from sklearn.metrics import (
-        accuracy_score,
-        classification_report,
-        f1_score,
-        roc_auc_score,
-    )
+
+    RandomForestClassifier = importlib.import_module(
+        "sklearn.ensemble"
+    ).RandomForestClassifier
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score = metrics.accuracy_score
+    classification_report = metrics.classification_report
+    f1_score = metrics.f1_score
+    roc_auc_score = metrics.roc_auc_score
 
     _n_neg3 = float(np.nan_to_num((y_train == 0).sum(), nan=1.0))
     _n_pos3 = float(np.nan_to_num((y_train == 1).sum(), nan=0.0))
