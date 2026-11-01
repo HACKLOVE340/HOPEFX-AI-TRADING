@@ -27,7 +27,10 @@ Three rules shape the whole module:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ai.gateway.discovery import VendorModels
 
 import logging
 import math
@@ -369,7 +372,7 @@ async def ai_core_evals(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
 
 
 _DISCOVERY_TTL_S = 60.0
-_discovery_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+_discovery_cache: dict[str, tuple[float, VendorModels]] = {}
 
 
 def _discover(provider: str | None = None) -> dict[str, Any]:
