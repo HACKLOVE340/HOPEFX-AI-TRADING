@@ -862,7 +862,7 @@ class HOPEFXBrain:
                 _lstm_skill = self._component_skill("LSTMSignalLayer")
                 if not lstm_abstain and _lstm_skill.weight <= 0.0:
                     logger.debug("LSTM view %.3f for %s not blended — %s", lstm_prob, symbol, _lstm_skill.reason)
-                elif not lstm_abstain:
+                elif not lstm_abstain and lstm_prob is not None and ml_prob is not None:
                     # Blend probabilities
                     w = float(LSTM_SIGNAL_WEIGHT)
                     blended_prob = (1.0 - w) * ml_prob + w * lstm_prob
@@ -905,7 +905,7 @@ class HOPEFXBrain:
 
         _hybrid_skill = component_weight("HybridEnsemblePredictor")
         _hybrid_weight = float(os.getenv("HYBRID_SIGNAL_WEIGHT", "0.20")) if _hybrid_skill.weight > 0 else 0.0
-        if _hybrid_weight > 0.0 and not ml_abstain:
+        if _hybrid_weight > 0.0 and not ml_abstain and ml_prob is not None:
             try:
                 from ml.advanced_predictor import get_hybrid_predictor
 
