@@ -14,8 +14,10 @@ import logging
 import os
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from redis.client import Redis
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
@@ -62,12 +64,9 @@ _MEM_DMS: dict[str, list[dict]] = {}
 _MEM_ONLINE: dict[str, float] = {}
 
 
-def _redis():
+def _redis() -> Redis[Any] | None:
     try:
-        import redis as _r
-        import os
-
-        c = _r.from_url(
+        c = Redis.from_url(
             redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
             socket_connect_timeout=1,
             socket_timeout=1,
