@@ -97,6 +97,17 @@ def test_clean_run_passes_the_validator(tmp_path: Path) -> None:
     assert len(report["folds"]) == 5
 
 
+def test_missing_source_timestamps_remain_unknown() -> None:
+    event = _event(0)
+    event["occurred_at"] = None
+    event["available_at"] = "not-a-timestamp"
+
+    records, _ = gen.build_oof_records([event], manifest=MANIFEST, symbol="XAU_USD", timeframe="H1")
+
+    assert records[0]["source_timestamp"] is None
+    assert records[0]["source_available_at"] is None
+
+
 def test_reward_entering_final_oos_is_excluded_by_the_generator() -> None:
     late = [_event(i) for i in range(10)] + [_event(i) for i in range(10, 12)]
     late[-1]["payload"]["reward_end_timestamp"] = (FINAL_OOS + timedelta(hours=1)).isoformat()

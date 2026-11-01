@@ -99,6 +99,8 @@ def build_oof_records(
             raise GenerationError(f"reward window does not follow the decision in sample {event.get('sample_id')}")
         if not event.get("model_sha256"):
             raise GenerationError(f"prediction without model_sha256 in sample {event.get('sample_id')}")
+        source_timestamp = _ts(event.get("occurred_at"))
+        source_available_at = _ts(event.get("available_at"))
         records.append(
             {
                 "schema": SCHEMA_RECORD,
@@ -106,10 +108,10 @@ def build_oof_records(
                 "symbol": symbol,
                 "timeframe": timeframe,
                 "sample_id": event.get("sample_id"),
-                "source_timestamp": _iso(_ts(event.get("occurred_at"))),
+                "source_timestamp": _iso(source_timestamp) if source_timestamp is not None else None,
                 "decision_timestamp": _iso(decision),
                 "available_at": _iso(decision),
-                "source_available_at": _iso(_ts(event.get("available_at"))) if event.get("available_at") else None,
+                "source_available_at": _iso(source_available_at) if source_available_at is not None else None,
                 "reward_end_timestamp": _iso(reward_end),
                 "probability": float(probability),
                 "normalized_entropy": float(payload.get("normalized_entropy", float("nan"))),
