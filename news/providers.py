@@ -18,11 +18,14 @@ Author: HOPEFX Development Team
 """
 
 import abc
+import importlib
 import logging
 import xml.etree.ElementTree as _stdlib_ET  # used for Element type annotation only
+from typing import Any
 
+ET: Any = _stdlib_ET
 try:
-    import defusedxml.ElementTree as _ET
+    _ET: Any = importlib.import_module("defusedxml.ElementTree")
 
     ET = _ET
     # defusedxml wraps stdlib's parse/fromstring but does not re-export Element.
@@ -36,14 +39,13 @@ except ImportError:
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any
-
 UTC = timezone.utc
 
 import requests
 
+feedparser: Any = None
 try:
-    import feedparser as _fp_module
+    _fp_module: Any = importlib.import_module("feedparser")
 
     _ = _fp_module.parse  # verify parse() is accessible (import may succeed but be broken)
     _FEEDPARSER_AVAILABLE = True
