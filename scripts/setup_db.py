@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from importlib import import_module
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
@@ -125,7 +126,7 @@ def verify_tables(db_url: str) -> tuple[set[str], set[str]]:
         found = {r[0] for r in rows}
     else:
         try:
-            import psycopg2  # type: ignore
+            import psycopg2
 
             conn = psycopg2.connect(db_url)
             cur = conn.cursor()
@@ -146,9 +147,9 @@ def verify_tables(db_url: str) -> tuple[set[str], set[str]]:
 def check_redis() -> bool:
     """Ping Redis. Returns True if available."""
     try:
-        import redis
+        redis_module = import_module("redis")
 
-        r = redis.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
+        r = redis_module.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
         r.ping()
         return True
     except Exception:
