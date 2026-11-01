@@ -4,6 +4,7 @@ import hashlib
 from bisect import bisect_right
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sqlalchemy import create_engine
@@ -74,7 +75,7 @@ def brier(p, y):
     return float(np.mean((np.asarray(p) - np.asarray(y)) ** 2)) if len(y) else None
 
 
-news = {}
+news: dict[str | None, list[tuple[datetime, float]]] = {}
 for line in ARCH.read_text().splitlines():
     r = json.loads(line)
     ts = datetime.fromisoformat(r["published_at"])
@@ -106,11 +107,11 @@ def events(symbol):
     ]
 
 
-results = []
+results: list[dict[str, Any]] = []
 for symbol in SYMBOLS:
     rows = events(symbol)
-    oof = []
-    final = []
+    oof: list[dict[str, Any]] = []
+    final: list[dict[str, Any]] = []
     for ts, sp, label, role, sid in rows:
         s = sentiment_at(symbol, ts)
         if s is None:
