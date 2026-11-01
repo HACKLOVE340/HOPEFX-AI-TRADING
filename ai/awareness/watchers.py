@@ -28,12 +28,13 @@ see more than an operator can.
 
 from __future__ import annotations
 
+import importlib
 import logging
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 logger = logging.getLogger(__name__)
 
@@ -720,7 +721,7 @@ def _watch_client_churn() -> Observation | None:
         # UserSession.created_at is a naive UTC column, so compare with a naive cutoff.
         cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=CHURN_WINDOW_DAYS)
         with factory() as session:
-            recent = select(UserSession.user_id).where(UserSession.created_at >= cutoff)
+            recent: Any = select(UserSession.user_id).where(cast(Any, UserSession.created_at >= cutoff))
             count = (
                 session.query(User.id)
                 .filter(User.plan != "free", User.status == "active", ~User.id.in_(recent))
@@ -826,7 +827,7 @@ def _watch_regulatory_changes(read=_read_regulatory_feed) -> Observation | None:
     from datetime import UTC, datetime, timedelta
 
     try:
-        import feedparser
+        feedparser = importlib.import_module("feedparser")
 
         parsed = feedparser.parse(read())
         if getattr(parsed, "bozo", 0) and not parsed.entries:
