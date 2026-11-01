@@ -156,7 +156,6 @@ python_version = "3.11"
 # is invoked from the repo root — the directory name contains uppercase and
 # hyphens which are not valid Python identifiers.
 explicit_package_bases = true
-ignore_missing_imports = true
 warn_return_any = false
 warn_unused_ignores = true
 no_implicit_optional = true
