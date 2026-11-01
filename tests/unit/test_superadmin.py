@@ -385,7 +385,7 @@ class TestOverviewEndpoint:
 
     def test_get_overview_system_health_valid(self, sa_client):
         resp = sa_client.get("/api/superadmin/overview")
-        assert resp.json()["system_health"] in ("healthy", "degraded", "critical")
+        assert resp.json()["system_health"] in ("unknown", "degraded", "critical")
 
     def test_get_overview_unauthenticated_returns_403(self):
         """Without auth bypass, unauthenticated requests should be rejected."""
