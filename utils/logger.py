@@ -43,8 +43,11 @@ class JSONFormatter(logging.Formatter):
 class Logger:
     """Structured logger factory"""
 
-    _loggers: ClassVar[dict] = {}
-    _configured = False
+    _loggers: ClassVar[dict[str, logging.Logger]] = {}
+    _configured: ClassVar[bool] = False
+    _json_output: ClassVar[bool] = True
+    _log_level: ClassVar[int] = logging.INFO
+    _log_dir: ClassVar[str] = "logs"
 
     @classmethod
     def configure(cls, log_dir: str = "logs", log_level: str = "INFO", json_output: bool = True):
@@ -91,6 +94,7 @@ class Logger:
         console_handler = logging.StreamHandler()
         console_handler.setLevel(cls._log_level)
 
+        formatter: logging.Formatter
         if cls._json_output:
             formatter = JSONFormatter()
         else:
