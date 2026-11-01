@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+from typing import Any, cast
 
 import pytest
 import redis
@@ -66,7 +67,7 @@ def _install_redis(monkeypatch: pytest.MonkeyPatch, fake: _FakeRedis, seen_urls:
         seen_urls.append(url)
         return fake
 
-    monkeypatch.setattr(redis.Redis, "from_url", staticmethod(_from_url))
+    monkeypatch.setattr(cast(Any, redis.__dict__["Redis"]), "from_url", staticmethod(_from_url))
 
 
 # ── TimeSeries detection ─────────────────────────────────────────────────────
@@ -100,7 +101,9 @@ def test_the_sorted_set_fallback_reads_back_what_it_wrote(monkeypatch: pytest.Mo
     rows = backend.query("XAUUSD", limit=10)
     assert [r["bid"] for r in rows] == [1901.0, 1900.0]  # newest first
     assert rows[0]["spread"] == pytest.approx(0.4)
-    assert backend.latest("XAUUSD")["bid"] == 1901.0
+    latest = backend.latest("XAUUSD")
+    assert latest is not None
+    assert latest["bid"] == 1901.0
 
 
 def test_the_sorted_set_keeps_two_identical_ticks_in_the_same_millisecond(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -440,7 +443,7 @@ def test_forced_memory_never_touches_redis(monkeypatch: pytest.MonkeyPatch) -> N
     def _must_not_connect(*a, **k):
         raise AssertionError("Redis contacted while memory is forced")
 
-    monkeypatch.setattr(redis.Redis, "from_url", staticmethod(_must_not_connect))
+    monkeypatch.setattr(cast(Any, redis.__dict__["Redis"]), "from_url", staticmethod(_must_not_connect))
     assert ts.TickStore()._backend_name == "_MemoryBackend"
 
 
@@ -453,7 +456,9 @@ def test_the_facade_query_and_ohlcv_go_through_the_selected_backend(monkeypatch:
     base = 1_700_000_000 // 60 * 60 * 1_000_000_000
     for i in range(3):
         store.insert("XAUUSD", base + i * 20_000_000_000, 1900.0 + i, 1900.5 + i)
-    assert store.latest("XAUUSD")["bid"] == 1902.0
+    latest = store.latest("XAUUSD")
+    assert latest is not None
+    assert latest["bid"] == 1902.0
     bars = store.ohlcv("XAUUSD", timeframe_s=60, limit=5)  # a DataFrame
     assert len(bars) == 1 and bars.iloc[0]["high"] == pytest.approx(1902.25)
     assert len(store.query("XAUUSD", limit=2)) == 2  # a DataFrame, newest two
