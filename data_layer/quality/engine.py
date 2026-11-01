@@ -34,6 +34,7 @@ All decisions are logged with structured fields and written to the lineage store
 from __future__ import annotations
 
 import contextlib
+import importlib
 import logging
 import os
 import threading
@@ -831,7 +832,7 @@ class DataQualityEngine:
         if state is None or len(state.ml_features) < IF_MIN_SAMPLES:
             return 0.0
         try:
-            from sklearn.ensemble import IsolationForest
+            IsolationForest = importlib.import_module("sklearn.ensemble").IsolationForest
 
             X = np.array(list(state.ml_features), dtype=np.float64)
             X = np.nan_to_num(X, nan=0.0, posinf=0.0, neginf=0.0)
