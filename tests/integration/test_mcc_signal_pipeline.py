@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import datetime
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -92,28 +93,21 @@ def _make_paper_broker(balance: float = 100_000.0):
 
 
 def _make_strategy(name: str, action: str = "BUY", confidence: float = 0.85):
-    """Return a minimal strategy-like object compatible with MCC."""
+    """Return a minimal concrete strategy compatible with MCC."""
     from strategies.base_enhanced import EnhancedStrategy, StrategyConfig, StrategySignal
 
-    config = StrategyConfig(name=name, max_position_size=Decimal("0.10"))
-    strategy = EnhancedStrategy(config=config)
+    class _PipelineStrategy(EnhancedStrategy):
+        def generate_signal(
+            self,
+            timestamp: datetime,
+            price: Decimal,
+            bid: Decimal | None = None,
+            ask: Decimal | None = None,
+        ) -> StrategySignal:
+            return StrategySignal(action=action, strength=0.8, confidence=confidence)
 
-    # Monkey-patch on_price to emit a signal immediately
-    original_price = strategy.on_price
-
-    def _emit_signal(ts, price, bid=None, ask=None):
-        original_price(ts, price, bid, ask)
-        if strategy.mcc_callback:
-            sig = StrategySignal(
-                action=action,
-                strength=0.8,
-                confidence=confidence,
-                symbol="XAU_USD",
-            )
-            strategy.mcc_callback(name, sig)
-
-    strategy.on_price = _emit_signal
-    return strategy
+    config = StrategyConfig(name=name, max_position=Decimal("0.10"))
+    return _PipelineStrategy(config=config)
 
 
 # ---------------------------------------------------------------------------
