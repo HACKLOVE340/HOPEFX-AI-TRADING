@@ -43,6 +43,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import threading
 import time
@@ -274,7 +275,7 @@ class ServiceCircuitBreaker:
             # Use the synchronous Redis client only — this method is called from
             # a sync context inside _set_state. Never await here.
             try:
-                import redis as _redis_sync
+                _redis_sync: Any = importlib.import_module("redis")
                 import os as _os
 
                 _rc = _redis_sync.from_url(
