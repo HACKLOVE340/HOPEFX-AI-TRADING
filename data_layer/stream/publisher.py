@@ -47,6 +47,7 @@ Metrics
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import os
@@ -69,7 +70,7 @@ def _require_redis_client(client: Any | None) -> Any:
 
 # ── Optional async Redis ───────────────────────────────────────────────────────
 try:
-    import redis.asyncio as aioredis
+    aioredis: Any = importlib.import_module("redis.asyncio")
 
     _REDIS_AVAILABLE = True
 except ImportError:
