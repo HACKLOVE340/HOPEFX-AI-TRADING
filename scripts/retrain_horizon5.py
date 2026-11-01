@@ -81,6 +81,7 @@ Environment variables
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import os
@@ -703,7 +704,7 @@ def verify_output_artifacts(args: argparse.Namespace) -> bool:
 
     if all_ok:
         try:
-            import joblib
+            joblib = importlib.import_module("joblib")
             import pandas as pd
 
             model = joblib.load(out_dir / "advanced_oos.pkl")
