@@ -26,6 +26,7 @@ import logging
 import os
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -41,7 +42,7 @@ _BACKUPS_KEY = "superadmin:system_health:backups"
 _JOBS_KEY = "superadmin:system_health:jobs"
 
 
-def _probe_service(name: str, check_fn) -> dict[str, Any]:
+def _probe_service(name: str, check_fn: Callable[[], dict[str, Any] | None]) -> dict[str, Any]:
     t0 = time.perf_counter()
     try:
         result = check_fn()
@@ -64,7 +65,7 @@ def _probe_service(name: str, check_fn) -> dict[str, Any]:
         }
 
 
-def _check_db():
+def _check_db() -> dict[str, str]:
     from database.connection import SessionLocal
     from sqlalchemy import text
 
@@ -76,7 +77,7 @@ def _check_db():
     return {"detail": "SELECT 1 ok"}
 
 
-def _check_redis():
+def _check_redis() -> dict[str, str]:
     from cache.redis_client import get_sync_redis_client
 
     rc = get_sync_redis_client()
