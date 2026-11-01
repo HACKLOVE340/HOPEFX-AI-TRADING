@@ -58,7 +58,9 @@ def _persistent_vault(tmp_path, monkeypatch) -> KeyManager:
 
 
 def _legacy_token(plain: str) -> str:
-    return codec.legacy_fernet().encrypt(plain.encode()).decode()
+    fernet = codec.legacy_fernet()
+    assert fernet is not None
+    return fernet.encrypt(plain.encode()).decode()
 
 
 # ── codec ───────────────────────────────────────────────────────────────
@@ -161,6 +163,16 @@ def test_apply_refuses_when_any_value_unreadable(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         mig.apply_plan(plan, {mig.STORE_USERS: lambda ref, new: written.__setitem__(ref, new)})
     assert written == {}
+
+
+def test_apply_refuses_candidate_without_encrypted_payload():
+    plan = mig.Plan(entries=[mig.Entry(mig.STORE_USERS, "1", mig.CANDIDATE)])
+    written: list[tuple[object, str]] = []
+
+    with pytest.raises(RuntimeError, match="candidate is missing encrypted data"):
+        mig.apply_plan(plan, {mig.STORE_USERS: lambda ref, new: written.append((ref, new))})
+
+    assert written == []
 
 
 def test_apply_writes_every_candidate(monkeypatch, tmp_path):

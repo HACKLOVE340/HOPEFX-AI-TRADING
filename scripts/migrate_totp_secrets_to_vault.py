@@ -147,6 +147,10 @@ def apply_plan(plan: Plan, writers: dict[str, Callable[[Any, str], None]]) -> in
         raise RuntimeError(f"{len(plan.unreadable)} unreadable value(s); refusing to apply")
     written = 0
     for entry in plan.candidates:
+        if entry.new is None:
+            raise RuntimeError(
+                f"candidate is missing encrypted data for {entry.store} ref={entry.ref!r}; refusing to apply"
+            )
         writers[entry.store](entry.ref, entry.new)
         written += 1
     return written
