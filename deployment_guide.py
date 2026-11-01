@@ -179,8 +179,7 @@ def check_ml_model() -> None:
     # pickle fallback so the check works regardless of how the model was saved.
     try:
         try:
-            import joblib
-
+            joblib = importlib.import_module("joblib")
             model = joblib.load(model_path)  # nosec B301 - model_path is hardcoded to ml/saved_models
         except Exception:
             import pickle  # nosec B403
