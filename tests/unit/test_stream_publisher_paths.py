@@ -118,7 +118,7 @@ async def test_run_stops_when_stop_is_called_from_a_read() -> None:
         c._running = False
         return result
 
-    redis.xreadgroup = _read_then_stop
+    redis.__dict__["xreadgroup"] = _read_then_stop
     await c.run()
     assert c._running is False
     assert redis.calls[0][0] == "xreadgroup"
@@ -158,7 +158,7 @@ async def test_run_counts_read_errors_and_keeps_going(monkeypatch) -> None:
         c._running = False
         return []
 
-    redis.xreadgroup = _flaky
+    redis.__dict__["xreadgroup"] = _flaky
     await c.run()
     assert c.error_count == 1
     assert calls["n"] == 2
@@ -174,7 +174,7 @@ async def test_run_exits_on_cancellation() -> None:
     async def _cancel(**kw):
         raise asyncio.CancelledError()
 
-    redis.xreadgroup = _cancel
+    redis.__dict__["xreadgroup"] = _cancel
     await c.run()  # returns instead of propagating
 
 

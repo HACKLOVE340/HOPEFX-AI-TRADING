@@ -31,9 +31,9 @@ def _engine(ml_predictor) -> HOPEFXDecisionEngine:
         ml_predictor=ml_predictor,
         allow_concurrent=True,
     )
-    eng._build_ohlcv_df = lambda data: MagicMock()
-    eng._apply_phase_stores = lambda prob, ctx: prob
-    eng._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
+    eng.__dict__["_build_ohlcv_df"] = lambda data: MagicMock()
+    eng.__dict__["_apply_phase_stores"] = lambda prob, ctx: prob
+    eng.__dict__["_ml_skill"] = lambda: ComponentWeight("model", 0.1, True, "skilled")
     return eng
 
 
