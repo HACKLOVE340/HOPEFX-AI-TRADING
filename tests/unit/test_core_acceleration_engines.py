@@ -30,7 +30,7 @@ def _numpy_cupy() -> ModuleType:
     mod = ModuleType("cupy")
     for name in ("array", "diff", "convolve", "ones", "stack", "sqrt"):
         setattr(mod, name, getattr(np, name))
-    mod.asnumpy = lambda a: np.asarray(a)
+    mod.__dict__["asnumpy"] = lambda a: np.asarray(a)
     return mod
 
 
@@ -47,7 +47,7 @@ def _inference(batch_size: int = 3, max_latency_ms: float = 50.0) -> GPUInferenc
     engine.batch_queue = asyncio.Queue(maxsize=1000)
     engine.results = {}
     engine.running = False
-    engine._process_batch = AsyncMock()
+    object.__setattr__(engine, "_process_batch", AsyncMock())
     return engine
 
 
