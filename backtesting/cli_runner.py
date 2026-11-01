@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Any, cast
 
 import pandas as pd
 
@@ -188,7 +189,8 @@ class MLInferenceStrategy:
         # Let the model's internal pipeline (incl. label-creation shift(-1)) run
         # with the real pandas shift; restore the guard's version afterwards.
         _saved_df, _saved_s = pd.DataFrame.shift, pd.Series.shift
-        pd.DataFrame.shift, pd.Series.shift = _REAL_DF_SHIFT, _REAL_SERIES_SHIFT
+        cast(Any, pd.DataFrame).shift = _REAL_DF_SHIFT
+        cast(Any, pd.Series).shift = _REAL_SERIES_SHIFT
         try:
             res = self._engine.predict(win, symbol=self._pred_symbol)
         except RuntimeError:
@@ -197,7 +199,8 @@ class MLInferenceStrategy:
         except Exception:
             return []
         finally:
-            pd.DataFrame.shift, pd.Series.shift = _saved_df, _saved_s
+            cast(Any, pd.DataFrame).shift = _saved_df
+            cast(Any, pd.Series).shift = _saved_s
 
         if res.get("fallback"):
             self.fallback_bars += 1
