@@ -65,8 +65,8 @@ class Payment:
         self.currency = currency
         self.status = PaymentStatus.PENDING
         self.created_at = datetime.now(UTC)
-        self.completed_at = None
-        self.transaction_id = None
+        self.completed_at: datetime | None = None
+        self.transaction_id: str | None = None
 
 
 class PaymentGateway:
