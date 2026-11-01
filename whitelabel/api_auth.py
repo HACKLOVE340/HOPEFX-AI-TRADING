@@ -48,11 +48,13 @@ from __future__ import annotations
 
 import hmac
 import logging
+from importlib import import_module
 import os
 import time
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import Depends, Header, HTTPException, status
 
@@ -86,11 +88,12 @@ def _load_key_hash_secret() -> bytes:
 
 
 # ── Redis (optional) ──────────────────────────────────────────────────────────
+_redis_client: Any
 try:
-    import redis as _redis  # type: ignore
+    redis_module = import_module("redis")
 
     _REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    _redis_client: _redis.Redis | None = _redis.from_url(  # type: ignore[assignment]
+    _redis_client = redis_module.from_url(
         redis_url_with_password(_REDIS_URL), decode_responses=True, socket_connect_timeout=2
     )
     _redis_client.ping()
