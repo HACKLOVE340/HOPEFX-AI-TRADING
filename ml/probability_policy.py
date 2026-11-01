@@ -7,13 +7,15 @@ measured calibration report.
 
 from __future__ import annotations
 
+import importlib
 import math
 import os
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from sklearn.isotonic import IsotonicRegression
+
+_IsotonicRegression: Any = importlib.import_module("sklearn.isotonic").IsotonicRegression
 
 
 # Daily fallback histories expose roughly 80 OOS rows.  Thirty observations per
@@ -70,14 +72,14 @@ def expected_calibration_error(probabilities: Any, labels: Any, bins: int = 10) 
     return float(ece)
 
 
-def fit_isotonic_calibrator(raw_probabilities: Any, labels: Any) -> tuple[IsotonicRegression, CalibrationReport]:
+def fit_isotonic_calibrator(raw_probabilities: Any, labels: Any) -> tuple[Any, CalibrationReport]:
     probs = _finite_probability(raw_probabilities)
     y = np.asarray(labels, dtype=float).reshape(-1)
     if len(probs) != len(y) or len(probs) < MIN_CALIBRATION_SAMPLES:
         raise ValueError(f"at least {MIN_CALIBRATION_SAMPLES} calibration samples are required")
     if not np.isfinite(y).all() or not set(np.unique(y)).issubset({0.0, 1.0}) or len(np.unique(y)) < 2:
         raise ValueError("calibration labels must contain both binary classes")
-    calibrator = IsotonicRegression(out_of_bounds="clip").fit(probs, y)
+    calibrator = _IsotonicRegression(out_of_bounds="clip").fit(probs, y)
     calibrated = _finite_probability(calibrator.predict(probs))
     brier = float(np.mean((calibrated - y) ** 2))
     ece = expected_calibration_error(calibrated, y)
