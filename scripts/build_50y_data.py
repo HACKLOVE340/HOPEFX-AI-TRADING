@@ -28,6 +28,7 @@ data/crisis_validation.json  — per-crisis Sharpe/drawdown/return + full stats
 from __future__ import annotations
 
 import io
+import importlib
 import json
 import logging
 import sys
@@ -136,7 +137,7 @@ def _http_get(url: str, timeout: int = 25) -> bytes | None:
 
 def fetch_yfinance_gcf(start: str, end: str) -> pd.DataFrame:
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         logger.info("[1] yfinance GC=F %s → %s", start, end)
         df = yf.download("GC=F", start=start, end=end, progress=False, auto_adjust=True)
@@ -158,7 +159,7 @@ def fetch_yfinance_gcf(start: str, end: str) -> pd.DataFrame:
 
 def fetch_yfinance_xau(start: str, end: str) -> pd.DataFrame:
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         logger.info("[2] yfinance ^XAU %s → %s", start, end)
         df = yf.download("^XAU", start=start, end=end, progress=False, auto_adjust=True)
