@@ -24,6 +24,7 @@ New in this version
 from __future__ import annotations
 
 import contextlib
+import importlib
 import io
 import json
 import logging
@@ -38,8 +39,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 try:
-    import redis
-
+    redis: Any = importlib.import_module("redis")
     REDIS_AVAILABLE = True
 except ImportError:
     REDIS_AVAILABLE = False
@@ -745,7 +745,7 @@ class StreamConsumerGroup:
         try:
             length = self._client.xlen(self._stream)
             groups = self._client.xinfo_groups(self._stream)
-            group_info = next(
+            group_info: dict[str, Any] = next(
                 (g for g in groups if (g.get("name") or b"").decode() == self._group),
                 {},
             )
