@@ -10,21 +10,16 @@ from __future__ import annotations
 import base64
 import json
 import os
+from typing import Any
 
+keyring: Any
 try:
-    from typing import Self  # Python 3.11+
-except ImportError:
-    try:
-        from typing_extensions import Self  # pip install typing_extensions
-    except ImportError:
-        from typing import Any as Self  # type: ignore[assignment]  # fallback
+    import keyring as _keyring
 
-try:
-    import keyring
-
+    keyring = _keyring
     _KEYRING_AVAILABLE = True
 except ImportError:
-    keyring = None  # type: ignore[assignment]
+    keyring = None
     _KEYRING_AVAILABLE = False
 from argon2 import PasswordHasher as _PasswordHasher
 from argon2.exceptions import VerifyMismatchError as _VerifyMismatchError
@@ -49,7 +44,7 @@ class SecureVault:
         salt_len=16,
     )
 
-    def __new__(cls) -> Self:
+    def __new__(cls) -> SecureVault:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialized = False
