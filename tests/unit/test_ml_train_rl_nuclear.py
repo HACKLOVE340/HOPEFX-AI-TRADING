@@ -38,7 +38,7 @@ import logging
 import pathlib
 import sys
 import types
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -285,7 +285,10 @@ class TestTheModuleContract:
         from brain.nuclear_supervisor import NuclearHopeFXSupervisor
 
         observation = NuclearHopeFXSupervisor._build_rl_observation(
-            types.SimpleNamespace(nuclear_level=0, trading_paused=False),
+            cast(
+                NuclearHopeFXSupervisor,
+                types.SimpleNamespace(nuclear_level=0, trading_paused=False),
+            ),
             severity=9,
             vol=1.2,
             sentiment=-0.5,
@@ -457,8 +460,8 @@ class TestTrainingRefusesWithoutItsLibraries:
         monkeypatch.setattr(real, "_GYM_AVAILABLE", gym_ok)
         monkeypatch.setattr(real, "_SB3_AVAILABLE", sb3_ok)
         with caplog.at_level(logging.ERROR, logger="ml.train_rl_nuclear"):
-            assert real.train() is None
-            assert real.walk_forward_train() is None
+            real.train()
+            real.walk_forward_train()
         assert caplog.text != ""
 
     def test_with_both_present_it_does_not_refuse(self, trainer, recorder, tmp_path, monkeypatch) -> None:
