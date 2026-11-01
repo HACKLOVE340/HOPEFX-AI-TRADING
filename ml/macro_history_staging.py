@@ -50,7 +50,7 @@ def load_staged_macro_history(path: str | Path, *, start: datetime, end: datetim
         index = pd.to_datetime(frame.index, utc=True, errors="raise")
     except (ValueError, TypeError) as exc:
         raise MacroStagingError("staged macro index is not a date column") from exc
-    if index.isna().any():
+    if any(index.isna()):
         raise MacroStagingError("staged macro index contains missing dates")
     if index.has_duplicates:
         raise MacroStagingError("staged macro index contains duplicate dates")
