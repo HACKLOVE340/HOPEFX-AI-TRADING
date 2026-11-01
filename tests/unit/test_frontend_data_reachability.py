@@ -35,7 +35,7 @@ def _load(root: Path):
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.REPO = root
+    mod.__dict__["REPO"] = root
     return mod
 
 
