@@ -42,3 +42,12 @@ def test_enforce_trust_allocation(monkeypatch):
     bad = {"signal": {"trust": 0.9, "capital": 100}, "exec": {"trust": 0.3, "capital": 900}}
     r = enf.enforce_trust_allocation(bad, floor=0.5)
     assert r.violations  # floor breach + inversion
+
+
+def test_missing_trust_allocation_fields_fail_closed(monkeypatch):
+    monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
+    result = enf.enforce_trust_allocation({"signal": {"capital": 1000}})
+
+    assert result.violations
+    assert not result.allowed
+    assert "missing trust or capital" in result.violations[0].message
