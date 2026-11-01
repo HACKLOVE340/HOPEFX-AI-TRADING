@@ -33,6 +33,7 @@ Refresh schedule: daily at 22:00 UTC (after US market close).
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -89,7 +90,7 @@ class YahooMacroFeed:
     def _fetch_sync(self, years: int) -> dict[str, pd.Series]:
         """Synchronous yfinance download — runs in executor."""
         try:
-            import yfinance as yf
+            yf = importlib.import_module("yfinance")
         except ImportError:
             logger.warning("yfinance not installed — Yahoo macro feed disabled. Install with: pip install yfinance")
             return {}
