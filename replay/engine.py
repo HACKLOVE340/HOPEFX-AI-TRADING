@@ -5,6 +5,7 @@
 # No commercial use without explicit permission.
 """replay/engine.py — ChartReplayEngine: step through historical bars."""
 
+import importlib
 import logging
 import threading
 import time
@@ -170,7 +171,7 @@ class ChartReplayEngine:
         Returns an empty list if yfinance is not installed or the download fails.
         """
         try:
-            import yfinance as yf
+            yf = importlib.import_module("yfinance")
 
             # Map internal symbol to yfinance ticker (e.g. XAUUSD → GC=F)
             _SYMBOL_MAP: dict[str, str] = {
