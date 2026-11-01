@@ -675,7 +675,7 @@ def create_replay_router():
             with contextlib.suppress(Exception):  # nosec B110
                 rc.delete(f"hopefx:replay:{sid}")
 
-    def _build_bars(symbol: str, timeframe: str, start_date: str, end_date: str) -> list[dict]:
+    def _build_bars(symbol: str, timeframe: str, start_date: str, end_date: str) -> list[dict[str, Any]]:
         """Load OHLCV bars from the data layer or generate synthetic bars."""
         import random
         from datetime import datetime, timedelta
@@ -694,17 +694,21 @@ def create_replay_router():
                 bars_frame.index = pd.to_datetime(bars_frame.index, utc=True)
                 bars_frame = bars_frame.loc[(bars_frame.index >= start_ts) & (bars_frame.index <= end_ts)]
                 if not bars_frame.empty:
-                    return [
-                        {
-                            "time": int(timestamp.timestamp()),
-                            "open": float(row["open"]),
-                            "high": float(row["high"]),
-                            "low": float(row["low"]),
-                            "close": float(row["close"]),
-                            "volume": float(row["volume"]),
-                        }
-                        for timestamp, row in bars_frame.iterrows()
-                    ]
+                    bars: list[dict[str, Any]] = []
+                    for timestamp, row in bars_frame.iterrows():
+                        if not isinstance(timestamp, datetime):
+                            raise ValueError(f"OHLCV index contains a non-datetime value: {timestamp!r}")
+                        bars.append(
+                            {
+                                "time": int(timestamp.timestamp()),
+                                "open": float(row["open"]),
+                                "high": float(row["high"]),
+                                "low": float(row["low"]),
+                                "close": float(row["close"]),
+                                "volume": float(row["volume"]),
+                            }
+                        )
+                    return bars
         except Exception as exc:
             logger.warning("Replay OHLCV store unavailable for %s: %s", symbol, exc)
 
