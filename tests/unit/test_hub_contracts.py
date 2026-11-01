@@ -115,7 +115,7 @@ def test_a_surface_request_is_frozen():
 
     req = SurfaceRequest(kind="chart", intent="x")
     with pytest.raises(dataclasses.FrozenInstanceError):
-        req.kind = "table"  # type: ignore[misc]
+        req.kind = "table"
 
 
 # ── AgentMessage — §12 ────────────────────────────────────────────────────────
@@ -228,7 +228,7 @@ def test_the_envelope_is_frozen_and_round_trips_as_a_dict():
 
     msg = AgentMessage(task_id="t", sender="a", recipient="b", confidence=0.4)
     with pytest.raises(dataclasses.FrozenInstanceError):
-        msg.sender = "c"  # type: ignore[misc]
+        msg.sender = "c"
     blob = msg.as_dict()
     assert blob["task_id"] == "t" and blob["confidence"] == 0.4
     assert AgentMessage.from_dict(blob) == msg

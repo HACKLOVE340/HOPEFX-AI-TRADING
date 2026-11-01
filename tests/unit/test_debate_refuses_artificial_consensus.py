@@ -663,4 +663,4 @@ def test_an_unknown_domain_is_refused():
     from ai.debate.correlation import Signal
 
     with pytest.raises(ValueError, match="domain"):
-        Signal(domain="astrology", label="x", at=NOW)  # type: ignore[arg-type]
+        Signal(domain="astrology", label="x", at=NOW)

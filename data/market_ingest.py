@@ -38,7 +38,7 @@ try:
 
     CCXT_PRO_AVAILABLE = True
 except ImportError:
-    ccxtpro = None  # type: ignore
+    ccxtpro = None
     CCXT_PRO_AVAILABLE = False
 
 # ccxt sync for REST fallback

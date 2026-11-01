@@ -56,7 +56,7 @@ import aiohttp
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from brokers.base import MarketOrderResult
-import requests  # type: ignore[import-untyped]
+import requests
 
 # AccountInfo is imported, never redefined. This module must NOT declare its own
 # variant: one previously existed here with `nav` instead of `equity` and without

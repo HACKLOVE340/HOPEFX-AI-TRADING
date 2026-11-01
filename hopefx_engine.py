@@ -52,7 +52,7 @@ try:
     from core.metrics import NEWS_QUEUE_ENQUEUED as _NEWS_QUEUE_ENQUEUED
 except Exception:  # pragma: no cover — core.metrics import failure (test isolation)
 
-    class _NoopCounter:  # type: ignore[no-redef]
+    class _NoopCounter:
         def inc(self, amount: float = 1) -> None:
             pass
 

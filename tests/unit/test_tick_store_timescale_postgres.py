@@ -20,7 +20,7 @@ _DB = "hopefx_tick_test"
 
 
 def _admin_connect():
-    import psycopg2  # type: ignore[import]
+    import psycopg2
 
     conn = psycopg2.connect(dbname="postgres", user="postgres", host=_HOST)
     conn.autocommit = True

@@ -323,7 +323,7 @@ def preparer_quote(engine: Engine, identifier: str) -> str:
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 def _get_engine() -> Engine:
-    from database.connection import engine  # type: ignore[attr-defined]
+    from database.connection import engine
 
     return engine
 

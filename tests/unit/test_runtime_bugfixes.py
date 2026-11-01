@@ -184,7 +184,7 @@ def _engine_with_broker(broker):
     async def _capture(symbol, bid, ask, mid):
         eng._ticks.append((symbol, bid, ask, mid))
 
-    eng._on_tick = _capture  # type: ignore[method-assign]
+    eng._on_tick = _capture
     return eng
 
 

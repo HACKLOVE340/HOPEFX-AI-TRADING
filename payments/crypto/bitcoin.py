@@ -41,7 +41,7 @@ try:
     from hdwallet import HDWallet
     from hdwallet.mnemonics import BIP39Mnemonic as _BIP39Mnemonic
 
-    def generate_mnemonic(language: str = "english", strength: int = 128) -> str:  # type: ignore[misc]
+    def generate_mnemonic(language: str = "english", strength: int = 128) -> str:
         # strength is in bits (128 = 12 words, 256 = 24 words)
         entropy_bytes = os.urandom(strength // 8)
         return _BIP39Mnemonic.from_entropy(entropy=entropy_bytes.hex(), language=language)
@@ -51,9 +51,9 @@ try:
 except ImportError:
     try:
         # hdwallet v2 fallback
-        from hdwallet import HDWallet  # type: ignore[assignment]
-        from hdwallet.symbols import BTC  # type: ignore[assignment]
-        from hdwallet.utils import generate_mnemonic  # type: ignore[assignment]
+        from hdwallet import HDWallet
+        from hdwallet.symbols import BTC
+        from hdwallet.utils import generate_mnemonic
 
         _HDWALLET_AVAILABLE = True
     except ImportError:
@@ -62,7 +62,7 @@ except ImportError:
         BTC = "BTC"
         _HDWALLET_AVAILABLE = False
 
-        def generate_mnemonic(language: str = "english", strength: int = 128) -> str:  # type: ignore[misc]
+        def generate_mnemonic(language: str = "english", strength: int = 128) -> str:
             raise RuntimeError("Bitcoin features require the 'hdwallet' package. Install it with: pip install hdwallet")
 
 
@@ -302,7 +302,7 @@ async def _broadcast_via_blockcypher(
     Returns the txid string.
     """
     try:
-        import blockcypher  # type: ignore[import]
+        import blockcypher
     except ImportError as exc:
         raise RuntimeError("BlockCypher integration requires blockcypher-cli: pip install blockcypher") from exc
 
@@ -743,8 +743,8 @@ def get_bitcoin_client() -> "BitcoinClient":
 class _LazyBitcoinClient:
     """Proxy that forwards attribute access to the real BitcoinClient singleton."""
 
-    def __getattr__(self, name: str):  # type: ignore[override]
+    def __getattr__(self, name: str):
         return getattr(get_bitcoin_client(), name)
 
 
-bitcoin_client = _LazyBitcoinClient()  # type: ignore[assignment]
+bitcoin_client = _LazyBitcoinClient()

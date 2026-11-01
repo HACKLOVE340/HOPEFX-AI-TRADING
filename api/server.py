@@ -239,7 +239,7 @@ def create_api_app(trading_app=None) -> Any | None:
         # ── Weekly performance report scheduler ───────────────────────────────
         _scheduler = None
         try:
-            from apscheduler.schedulers.asyncio import AsyncIOScheduler  # type: ignore
+            from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
             from reports.weekly_report import schedule_weekly_report
 

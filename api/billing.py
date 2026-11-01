@@ -838,7 +838,7 @@ async def flutterwave_verify(
     # Uses a lightweight DB/cache key: flw_verified:{user_id}:{tx_ref}
     _verified_cache_key = f"flw_verified:{user.sub}:{body.tx_ref}"
     try:
-        from api.db_store import db_get, db_set  # type: ignore[import]
+        from api.db_store import db_get, db_set
 
         cached = db_get(_verified_cache_key)
         if cached and cached.get("status") == "verified":

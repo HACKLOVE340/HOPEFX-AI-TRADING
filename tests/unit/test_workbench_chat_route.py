@@ -15,15 +15,15 @@ from ai.assistant import caller, routing, service, workbench
 @pytest.fixture
 def conversation(monkeypatch):
     brain = ModuleType("api.brain")
-    brain._keyless_chat_reply = lambda message: "offline"  # type: ignore[attr-defined]
+    brain._keyless_chat_reply = lambda message: "offline"
     # ai.memory must be a package (``__path__``) and ai.memory.conversation must
     # exist: api/chat.py imports the try_remember_* helpers from it on every turn.
     memory = ModuleType("ai.memory")
-    memory.__path__ = []  # type: ignore[attr-defined]
-    memory.tiers = SimpleNamespace(end_turn=Mock())  # type: ignore[attr-defined]
+    memory.__path__ = []
+    memory.tiers = SimpleNamespace(end_turn=Mock())
     conversation_mod = ModuleType("ai.memory.conversation")
-    conversation_mod.try_remember_user_message = lambda **kwargs: True  # type: ignore[attr-defined]
-    conversation_mod.try_remember_assistant_reply = lambda **kwargs: True  # type: ignore[attr-defined]
+    conversation_mod.try_remember_user_message = lambda **kwargs: True
+    conversation_mod.try_remember_assistant_reply = lambda **kwargs: True
     monkeypatch.setitem(sys.modules, "api.brain", brain)
     monkeypatch.setitem(sys.modules, "ai.memory", memory)
     monkeypatch.setitem(sys.modules, "ai.memory.conversation", conversation_mod)

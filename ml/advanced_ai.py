@@ -97,8 +97,8 @@ try:
 
     _SB3_AVAILABLE = True
 except ImportError:
-    PPO = None  # type: ignore
-    DummyVecEnv = None  # type: ignore
+    PPO = None
+    DummyVecEnv = None
     _SB3_AVAILABLE = False
     logger.warning("stable-baselines3 not installed — RL agent disabled")
 
@@ -107,7 +107,7 @@ try:
 
     _FAISS_AVAILABLE = True
 except ImportError:
-    faiss = None  # type: ignore
+    faiss = None
     _FAISS_AVAILABLE = False
     logger.warning("faiss-cpu not installed — vector RAG disabled")
 
@@ -116,7 +116,7 @@ try:
 
     _ST_AVAILABLE = True
 except ImportError:
-    SentenceTransformer = None  # type: ignore
+    SentenceTransformer = None
     _ST_AVAILABLE = False
     logger.warning("sentence-transformers not installed — vector RAG disabled")
 

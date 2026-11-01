@@ -321,7 +321,7 @@ async def partial_fit(
 
     updated_at = datetime.now(UTC).isoformat()
     # Stamp last_fit_at on the learner for status reporting
-    learner._last_fit_at = updated_at  # type: ignore[attr-defined]
+    learner._last_fit_at = updated_at
 
     raw = learner.status()
     return PartialFitResponse(

@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 # ── Stripe SDK availability ───────────────────────────────────────────────────
 
 try:
-    import stripe as _stripe  # type: ignore[import]
+    import stripe as _stripe
 
     _STRIPE_AVAILABLE = True
 except ImportError:

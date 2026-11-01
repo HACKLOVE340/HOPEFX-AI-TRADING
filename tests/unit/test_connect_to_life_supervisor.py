@@ -410,7 +410,7 @@ async def test_the_poll_fallback_stops_at_the_first_failing_event():
     async def _raise(_event):
         raise RuntimeError("bad event")
 
-    sup.on_news_event = _raise  # type: ignore[method-assign]
+    sup.on_news_event = _raise
     await sup._poll_news_events()  # swallowed; the loop breaks
 
 
@@ -856,7 +856,7 @@ async def test_run_starts_the_engine_and_security_modules_then_exits_cleanly(_ru
         await asyncio.sleep(0)  # let the engine task begin its start()
         self._shutdown_event.set()
 
-    sup._supervise = _stop_at_once.__get__(sup)  # type: ignore[method-assign]
+    sup._supervise = _stop_at_once.__get__(sup)
 
     code = await sup.run()
 
@@ -875,7 +875,7 @@ async def test_run_falls_back_to_a_minimal_app_when_the_full_app_is_missing(_run
     async def _stop_at_once(self):
         self._shutdown_event.set()
 
-    sup._supervise = _stop_at_once.__get__(sup)  # type: ignore[method-assign]
+    sup._supervise = _stop_at_once.__get__(sup)
     assert await sup.run() == 0
     assert {"brain", "antivirus", "healer"} <= set(_run_env)
 
@@ -901,7 +901,7 @@ async def test_run_holds_the_chart_engine_task_while_it_runs(monkeypatch, _run_e
         held_during_run.append(any(t.get_name() == "nuclear-chart-engine" for t in ctl._HELD_TASKS))
         self._shutdown_event.set()
 
-    sup._supervise = _supervise_then_check.__get__(sup)  # type: ignore[method-assign]
+    sup._supervise = _supervise_then_check.__get__(sup)
     await sup.run()
     for _ in range(5):  # the released task finishes, then its done-callback discards it
         await asyncio.sleep(0)
@@ -919,7 +919,7 @@ async def test_run_marks_the_nuclear_wiring_when_a_supervisor_is_present(monkeyp
     async def _stop_at_once(self):
         self._shutdown_event.set()
 
-    sup._supervise = _stop_at_once.__get__(sup)  # type: ignore[method-assign]
+    sup._supervise = _stop_at_once.__get__(sup)
     await sup.run()
     assert wired == [True]
 

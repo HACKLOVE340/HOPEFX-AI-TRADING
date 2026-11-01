@@ -25,7 +25,7 @@ try:
 
     HAS_TORCH = True
 except ImportError:
-    torch = None  # type: ignore[assignment]
+    torch = None
     HAS_TORCH = False
 
     class _FakeModule:

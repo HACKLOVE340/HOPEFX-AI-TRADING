@@ -41,7 +41,7 @@ from .pricing import SubscriptionTier, pricing_manager
 # Optional Stripe import
 # ---------------------------------------------------------------------------
 try:
-    import stripe as _stripe  # type: ignore
+    import stripe as _stripe
 
     _STRIPE_AVAILABLE = True
 except ImportError:
@@ -984,7 +984,7 @@ def require_plan(minimum_plan: str):
 
     except ImportError:
         # auth module unavailable (unit-test environments without full stack)
-        async def _dependency(user=None):  # type: ignore[misc]
+        async def _dependency(user=None):
             _resolve_plan_and_raise(user, minimum_plan)
             return user
 

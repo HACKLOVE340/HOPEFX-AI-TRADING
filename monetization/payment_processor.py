@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 # Optional Stripe import — degrades gracefully when not installed
 # ---------------------------------------------------------------------------
 try:
-    import stripe as _stripe  # type: ignore
+    import stripe as _stripe
 
     _STRIPE_AVAILABLE = True
 except ImportError:

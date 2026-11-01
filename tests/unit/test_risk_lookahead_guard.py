@@ -323,7 +323,7 @@ class TestBacktestBarGuard:
 
     def test_requires_dataframe(self):
         with pytest.raises(TypeError):
-            BacktestBarGuard([1, 2, 3])  # type: ignore[arg-type]
+            BacktestBarGuard([1, 2, 3])
 
     def test_get_violations_empty_initially(self):
         df = _make_df(3)

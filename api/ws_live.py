@@ -955,7 +955,7 @@ def _make_tick(symbol: str) -> dict | None:
 
 # ─── Background broadcaster ───────────────────────────────────────────────────
 
-_broadcast_task: asyncio.Task | None = None  # type: ignore[type-arg]
+_broadcast_task: asyncio.Task | None = None
 
 
 #: How long the event-bus tick subscription waits without a message before it
@@ -1832,10 +1832,10 @@ async def _account_update_broadcaster() -> None:
 _BROADCASTER_SPECS: list[tuple[str, Any]] = []
 
 # Strong references to broadcaster tasks so they are not garbage-collected.
-_broadcaster_tasks: list[asyncio.Task] = []  # type: ignore[type-arg]
+_broadcaster_tasks: list[asyncio.Task] = []
 
 
-def _broadcaster_done_callback(task: asyncio.Task) -> None:  # type: ignore[type-arg]
+def _broadcaster_done_callback(task: asyncio.Task) -> None:
     """Restart any broadcaster that exits unexpectedly."""
     name = task.get_name()
     if task.cancelled():

@@ -880,7 +880,7 @@ class TestStartingAndStopping:
         """Paper trading and CI have no broker credentials and must still run."""
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         try:
             adapter.start()
             assert adapter._running is True
@@ -890,7 +890,7 @@ class TestStartingAndStopping:
     def test_simulation_mode_says_so(self, clean_env, monkeypatch, caplog) -> None:
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         with caplog.at_level(logging.WARNING, logger="execution.fix_adapter"):
             try:
                 adapter.start()
@@ -902,7 +902,7 @@ class TestStartingAndStopping:
         """A non-daemon heartbeat keeps the process alive after shutdown."""
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         try:
             adapter.start()
             assert adapter._hb_thread is not None
@@ -915,7 +915,7 @@ class TestStartingAndStopping:
         reason the loop uses `Event.wait` and not `time.sleep`."""
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 30  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 30
         adapter.start()
         thread = adapter._hb_thread
         assert thread is not None
@@ -928,7 +928,7 @@ class TestStartingAndStopping:
         an order being refused. A heartbeat that always printed CLOSED would be
         a status line that cannot report the one status worth reporting."""
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         adapter.circuit_breaker.record_latency(500.0)
         adapter._running = True
         thread = threading.Thread(target=adapter._heartbeat_loop, daemon=True)
@@ -951,7 +951,7 @@ class TestStartingAndStopping:
     def test_stop_is_idempotent(self, clean_env, monkeypatch) -> None:
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         adapter.start()
         adapter.stop()
         adapter.stop()
@@ -2077,7 +2077,7 @@ class TestStartPicksTheBackendItWasBuiltFor:
 
     def _adapter(self) -> FIXAdapter:
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         return adapter
 
     def test_the_quickfix_backend_brings_up_a_quickfix_session(self, monkeypatch) -> None:

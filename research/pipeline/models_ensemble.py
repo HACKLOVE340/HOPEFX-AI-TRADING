@@ -667,7 +667,7 @@ class DeepEnsembleStore:
 
             # Build sequence: (1, seq_len, n_features)
             X_seq = feat[-self.seq_len :][np.newaxis, :, :]
-            deep_prob = float(self._predictor.predict(X_seq)[0])  # type: ignore[union-attr]
+            deep_prob = float(self._predictor.predict(X_seq)[0])
             deep_prob = float(np.clip(deep_prob, 0.0, 1.0))
 
             adv_weight = 1.0 - self.deep_weight

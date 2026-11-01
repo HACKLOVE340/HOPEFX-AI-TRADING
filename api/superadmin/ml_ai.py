@@ -533,7 +533,7 @@ async def rl_agent_control(body: MLControlBody, user: TokenPayload = Depends(_re
 async def list_training_jobs(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Active and recent ML training jobs."""
     try:
-        from ml.training_manager import get_training_manager  # type: ignore[import]
+        from ml.training_manager import get_training_manager
 
         mgr = get_training_manager()
         return {"jobs": mgr.list_jobs()}
@@ -562,7 +562,7 @@ async def list_training_jobs(user: TokenPayload = Depends(_require_superadmin)) 
 async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Active A/B tests for ML models."""
     try:
-        from ml.ab_testing import get_ab_test_manager  # type: ignore[import]
+        from ml.ab_testing import get_ab_test_manager
 
         mgr = get_ab_test_manager()
         return {"tests": mgr.list_tests()}
@@ -590,7 +590,7 @@ async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> di
 async def get_model_drift(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Model drift metrics for all deployed models."""
     try:
-        from ml.drift_detector import get_deployment_drift_report  # type: ignore[import]
+        from ml.drift_detector import get_deployment_drift_report
 
         return await get_deployment_drift_report()
     except Exception as exc:
@@ -617,7 +617,7 @@ async def get_model_explainability(
         raise HTTPException(status_code=400, detail="Invalid model name")
 
     try:
-        from ml.explainability import get_shap_values  # type: ignore[import]
+        from ml.explainability import get_shap_values
 
         return get_shap_values(model)
     except Exception:  # nosec B110  # noqa: S110

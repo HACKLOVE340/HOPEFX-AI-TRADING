@@ -529,7 +529,7 @@ def schedule_weekly_report(scheduler: object) -> None:
         scheduler.start()
     """
     try:
-        scheduler.add_job(  # type: ignore[union-attr]
+        scheduler.add_job(
             _run_weekly_report_job,
             trigger="cron",
             day_of_week="mon",
@@ -578,7 +578,7 @@ async def _load_trade_data() -> tuple:
     data_source = _detect_data_source()
 
     try:
-        from core.app_state import app_state  # type: ignore[import]
+        from core.app_state import app_state
 
         broker = getattr(app_state, "broker", None)
         if broker is None:

@@ -86,7 +86,7 @@ def _reset_watchlists() -> None:
 # ── DB session helper ─────────────────────────────────────────────────────────
 
 
-def _get_session():  # type: ignore[return]
+def _get_session():
     """Return a live SQLAlchemy Session, or None when the DB is unavailable."""
     try:
         from database.connection import get_db_manager

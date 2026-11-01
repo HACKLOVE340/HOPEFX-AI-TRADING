@@ -233,7 +233,7 @@ class TestSLTPMonitorLifecycle:
             OrderSide = _FakeOrderSide
             OrderType = _FakeOrderType
 
-        sys.modules["brokers.base"] = _FakeBase()  # type: ignore
+        sys.modules["brokers.base"] = _FakeBase()
         try:
             m = SLTPMonitor(position_manager=_PM(), broker=_BadBroker(), tick_cache={})
             pos = _make_position(side="BUY", sl=1990.0)

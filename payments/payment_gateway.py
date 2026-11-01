@@ -131,7 +131,7 @@ class PaymentGateway:
     def _process_stripe(self, payment: Payment) -> None:
         """Process Stripe payment via monetization.stripe_integration."""
         try:
-            import stripe as _stripe  # type: ignore[import]
+            import stripe as _stripe
         except ImportError as exc:
             raise RuntimeError(
                 "stripe package is required for Stripe payments. Install it with: pip install stripe"

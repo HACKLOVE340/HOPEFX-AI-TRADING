@@ -586,7 +586,7 @@ class TestStrategySignalNormalisation:
 
 class TestBoostsNeedSkill:
     def _aligned(self, b):
-        b.update_mtf_context = lambda *a, **k: {  # type: ignore[method-assign]
+        b.update_mtf_context = lambda *a, **k: {
             "d1_regime": "trending_up",
             "h4_regime": "trending_up",
             "mtf_alignment": "aligned_trending_up",

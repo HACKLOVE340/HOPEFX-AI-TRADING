@@ -102,12 +102,12 @@ try:
 
 except ImportError:  # pragma: no cover - exercised only without the optional dep
     _HDWallet = None  # type: ignore[assignment,misc]
-    _Bitcoin = _Ethereum = _Tron = None  # type: ignore[assignment]
-    _BIP44Derivation = _BIP84Derivation = None  # type: ignore[assignment]
-    _BIP44HD = _BIP84HD = _BIP39Mnemonic = None  # type: ignore[assignment]
+    _Bitcoin = _Ethereum = _Tron = None
+    _BIP44Derivation = _BIP84Derivation = None
+    _BIP44HD = _BIP84HD = _BIP39Mnemonic = None
     _HDWALLET_AVAILABLE = False
 
-    def generate_mnemonic(language: str = "english", strength: int = 128) -> str:  # type: ignore[misc]
+    def generate_mnemonic(language: str = "english", strength: int = 128) -> str:
         raise RuntimeError("Address generation requires the 'hdwallet' package. Install it with: pip install hdwallet")
 
 

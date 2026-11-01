@@ -226,7 +226,7 @@ class TestTheFailureIsAudible:
         import security.lockdown as lockdown_mod
 
         class _Broken(lockdown_mod.LockdownManager):
-            async def trigger(self, *a, **kw):  # type: ignore[override]
+            async def trigger(self, *a, **kw):
                 raise RuntimeError("redis is down")
 
         monkeypatch.setattr(lockdown_mod, "_lockdown_instance", _Broken())
@@ -252,7 +252,7 @@ class TestTheFailureIsAudible:
         import security.lockdown as lockdown_mod
 
         class _Broken(lockdown_mod.LockdownManager):
-            async def trigger(self, *a, **kw):  # type: ignore[override]
+            async def trigger(self, *a, **kw):
                 raise RuntimeError("redis is down")
 
         monkeypatch.setattr(lockdown_mod, "_lockdown_instance", _Broken())

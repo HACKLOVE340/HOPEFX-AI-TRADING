@@ -41,12 +41,12 @@ from payments.withdrawal_mode import withdrawals_debit_ledger
 # and is applied before the handler body runs.
 try:
     from rate_limiting.advanced import rate_limit_dependency as _rl_dep
-    from rate_limiting_configuration import WITHDRAWAL_RATE as _WITHDRAWAL_RATE  # type: ignore[import]
+    from rate_limiting_configuration import WITHDRAWAL_RATE as _WITHDRAWAL_RATE
 
     _withdraw_rate_limit = _rl_dep(_WITHDRAWAL_RATE)
 except Exception:  # pragma: no cover — rate limiting optional in dev
 
-    async def _withdraw_rate_limit(request: Request) -> None:  # type: ignore[misc]
+    async def _withdraw_rate_limit(request: Request) -> None:
         # Rate limiting unavailable (optional dependency not installed) — allow request
         return None
 

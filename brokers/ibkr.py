@@ -59,7 +59,7 @@ logger = logging.getLogger(__name__)
 
 # ib_insync — optional dependency
 try:
-    from ib_insync import (  # type: ignore[import]
+    from ib_insync import (
         IB,
         Commodity,
         Future,

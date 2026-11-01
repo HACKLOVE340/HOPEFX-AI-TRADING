@@ -75,7 +75,7 @@ def _redis_lock(name: str, timeout: int = 3600):
     # previous wrapper put the whole body inside ``except ImportError``, so an
     # ImportError raised by the task yielded a second time and was then masked.
     try:
-        import redis as _redis_mod  # type: ignore[import-untyped]
+        import redis as _redis_mod
     except ImportError:
         yield  # redis package not installed (test/dev) — proceed without locking
         return
@@ -363,7 +363,7 @@ else:
         def ping(self, destination: list | None = None, timeout: float = 1.0) -> list:
             return []
 
-    class _NoOpCelery:  # type: ignore[no-redef]
+    class _NoOpCelery:
         """Minimal Celery stub used when the celery package is not installed.
 
         Exposes the subset of the Celery API used by this codebase so all
@@ -389,7 +389,7 @@ else:
         def signature(self, *args, **kwargs):
             return None
 
-    app = _NoOpCelery()  # type: ignore[assignment]
+    app = _NoOpCelery()
 
 
 # ── Task decorator helper ─────────────────────────────────────────────────────

@@ -139,7 +139,7 @@ class TestDbStoreSessionLeak:
         def _raise_import(*a, **kw):
             raise ImportError("no db")
 
-        fake_conn.SessionLocal = _raise_import  # type: ignore[attr-defined]
+        fake_conn.SessionLocal = _raise_import
 
         with pytest.MonkeyPatch().context() as mp:
             mp.setitem(sys.modules, "database.connection", fake_conn)
@@ -160,7 +160,7 @@ class TestDbStoreSessionLeak:
         def _raise_db(*a, **kw):
             raise Exception("db down")
 
-        fake_conn.SessionLocal = _raise_db  # type: ignore[attr-defined]
+        fake_conn.SessionLocal = _raise_db
 
         with pytest.MonkeyPatch().context() as mp:
             mp.setitem(sys.modules, "database.connection", fake_conn)
@@ -181,7 +181,7 @@ class TestDbStoreSessionLeak:
         def _raise_db(*a, **kw):
             raise Exception("db down")
 
-        fake_conn.SessionLocal = _raise_db  # type: ignore[attr-defined]
+        fake_conn.SessionLocal = _raise_db
 
         with pytest.MonkeyPatch().context() as mp:
             mp.setitem(sys.modules, "database.connection", fake_conn)

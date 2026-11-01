@@ -273,7 +273,7 @@ def _get_fix_field(message: Any, field_obj: Any, context: str = "") -> str:
         return ""
 
 
-class _QuickfixApp(_QuickfixBase):  # type: ignore[misc]
+class _QuickfixApp(_QuickfixBase):
     """
     quickfix Application implementation.
     Dispatches ExecutionReports to pending futures registered by FIXAdapter.

@@ -518,7 +518,7 @@ async def get_redis(
     # Async fakeredis fallback — keeps all cache-dependent code paths working
     # in development/CI environments without a real Redis server.
     try:
-        import fakeredis.aioredis as _fake_aio  # type: ignore[import]
+        import fakeredis.aioredis as _fake_aio
 
         if _redis_instance is None:
             _redis_instance = _fake_aio.FakeRedis(decode_responses=decode_responses)
@@ -699,7 +699,7 @@ def _get_or_create_fakeredis() -> Any:
     """Return the process-wide fakeredis instance, creating it on first call."""
     global _fakeredis_instance
     if _fakeredis_instance is None:
-        import fakeredis as _fakeredis  # type: ignore[import]
+        import fakeredis as _fakeredis
 
         _fakeredis_instance = _fakeredis.FakeRedis(decode_responses=True)
     return _fakeredis_instance

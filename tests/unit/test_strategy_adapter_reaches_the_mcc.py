@@ -263,7 +263,7 @@ class TestItReportsToTheCallbackRatherThanReturning:
         seen: list = []
         adapter.mcc_callback = lambda name, signal: seen.append(signal)
 
-        adapter.generate_signal = lambda *a, **kw: StrategySignal("BUY", confidence=0.4)  # type: ignore[assignment]
+        adapter.generate_signal = lambda *a, **kw: StrategySignal("BUY", confidence=0.4)
         returned = adapter.on_price(datetime.now(UTC), Decimal("2400"))
 
         assert returned is not None
@@ -310,7 +310,7 @@ class TestThroughTheRealMasterControlCore:
 
     def test_a_price_update_reaches_the_mccs_own_signal_handler(self, mcc):
         seen: list = []
-        mcc._on_strategy_signal = lambda name, signal: seen.append((name, signal.action))  # type: ignore[assignment]
+        mcc._on_strategy_signal = lambda name, signal: seen.append((name, signal.action))
         mcc.register_strategy(_Legacy())
         mcc.activate_strategy("legacy-ma")
 
@@ -321,7 +321,7 @@ class TestThroughTheRealMasterControlCore:
 
     def test_a_registered_but_inactive_strategy_is_not_asked(self, mcc):
         seen: list = []
-        mcc._on_strategy_signal = lambda name, signal: seen.append(signal)  # type: ignore[assignment]
+        mcc._on_strategy_signal = lambda name, signal: seen.append(signal)
         mcc.register_strategy(_Legacy())
         mcc.on_price_update("XAUUSD", Decimal("2400"))
         assert seen == []

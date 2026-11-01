@@ -193,7 +193,7 @@ class TestSymbolTranslation:
         # Build a real module stand-in for brokers.ccxt_connector so __init__
         # can import CCXTConnector without hitting the real network.
         fake_ccxt_mod = types.ModuleType("brokers.ccxt_connector")
-        fake_ccxt_mod.CCXTConnector = lambda cfg: fake_ccxt  # type: ignore[attr-defined]
+        fake_ccxt_mod.CCXTConnector = lambda cfg: fake_ccxt
 
         config = {
             "api_key": "k",

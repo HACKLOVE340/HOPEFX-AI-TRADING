@@ -402,7 +402,7 @@ async def kyc_upload_document_alias(
         bucket = _os.getenv("OBJECT_STORE_BUCKET")
         if bucket:
             try:
-                import boto3  # type: ignore[import]
+                import boto3
 
                 s3 = boto3.client("s3")
                 s3.put_object(

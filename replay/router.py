@@ -208,7 +208,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
             session.state = ReplayState.FINISHED
             return {"session_id": session_id, "status": "completed", "current_bar": bar_idx}
         bar_idx += 1
-        session.current_bar_index = bar_idx  # type: ignore[attr-defined]
+        session.current_bar_index = bar_idx
         current_bar = bars[bar_idx]
         return {
             "session_id": session_id,
@@ -235,7 +235,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
         all_bars = engine.data_cache.get(data_key, [])
         bar_idx = getattr(session, "current_bar_index", 0)
         new_idx = min(bar_idx + max(1, bars), len(all_bars) - 1)
-        session.current_bar_index = new_idx  # type: ignore[attr-defined]
+        session.current_bar_index = new_idx
         if new_idx >= len(all_bars) - 1:
             from replay.models import ReplayState
 

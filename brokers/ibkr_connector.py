@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 
 # Optional Sentry
 try:
-    import sentry_sdk  # type: ignore[import]
+    import sentry_sdk
 
     _SENTRY = True
 except ImportError:
@@ -59,7 +59,7 @@ except ImportError:
 
 # ib_insync — required for this connector
 try:
-    from ib_insync import (  # type: ignore[import]
+    from ib_insync import (
         CFD,
         IB,
         Commodity,
@@ -449,7 +449,7 @@ class IBKRConnector(BrokerConnector):
             }
         )
         if sym in _FOREX_PAIRS:
-            from ib_insync import Forex  # type: ignore[import]
+            from ib_insync import Forex
 
             base, quote = sym[:3], sym[3:]
             c = Forex(sym, baseCurrency=base, currency=quote)
@@ -458,14 +458,14 @@ class IBKRConnector(BrokerConnector):
 
         # Silver / other metals
         if sym in ("XAGUSD", "SILVER", "XAG"):
-            from ib_insync import Commodity  # type: ignore[import]
+            from ib_insync import Commodity
 
             c = Commodity("XAGUSD", "SMART", "USD")
             self._ib.qualifyContracts(c)
             return c
 
         # Default: treat as US equity on SMART
-        from ib_insync import Stock  # type: ignore[import]
+        from ib_insync import Stock
 
         c = Stock(symbol, "SMART", _XAUUSD_CURRENCY)
         self._ib.qualifyContracts(c)

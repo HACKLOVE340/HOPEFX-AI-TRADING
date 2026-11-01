@@ -300,13 +300,13 @@ try:
 
 except ImportError:
 
-    def generate_totp_secret() -> str:  # type: ignore[misc]
+    def generate_totp_secret() -> str:
         return secrets.token_hex(20)
 
-    def get_totp_uri(secret: str, email: str) -> str:  # type: ignore[misc]
+    def get_totp_uri(secret: str, email: str) -> str:
         return f"otpauth://totp/HOPEFX:{email}?secret={secret}&issuer=HOPEFX"
 
-    def verify_totp(secret: str, code: str) -> bool:  # type: ignore[misc]
+    def verify_totp(secret: str, code: str) -> bool:
         logger.warning("pyotp not installed — 2FA verification always fails")
         return False
 

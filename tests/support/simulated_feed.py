@@ -190,7 +190,7 @@ class SimulatedPriceFeed:
         """Reference prices: the broker's live table first, defaults second."""
         broker_prices: dict[str, float] = {}
         try:
-            from core.app_state import app_state  # type: ignore[import]
+            from core.app_state import app_state
 
             broker = getattr(app_state, "broker", None)
             raw = getattr(broker, "market_prices", {}) if broker else {}

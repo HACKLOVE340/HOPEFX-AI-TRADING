@@ -149,14 +149,14 @@ class TestItFailsClosed:
         # exactly like a system where nothing delegates.
         for kwargs in ({"max_depth": 0}, {"max_fanout": -1}, {"max_descendants": 0}):
             with pytest.raises(ValueError):
-                DelegationBounds(**kwargs)  # type: ignore[arg-type]
+                DelegationBounds(**kwargs)
 
     def test_a_bool_is_not_an_integer_grant(self) -> None:
         # `True` is an int in Python and would silently mean "a grant of one".
         ledger = DelegationLedger()
         root = ledger.open_root()
         with pytest.raises(ValueError, match="grant"):
-            ledger.admit(root, grant=True)  # type: ignore[arg-type]
+            ledger.admit(root, grant=True)
 
 
 class TestARefusalDoesNotFailTheTree:

@@ -92,11 +92,11 @@ def _predictor_with_fake_model():
     p = AdvancedModelPredictor()
     model = _FakeModel()
     p._model = model
-    p._load = lambda: True  # type: ignore[method-assign]
+    p._load = lambda: True
     p.min_bars = 1
     # The predictor's own builder — deliberately different from anything the
     # InferenceEngine would build, which is the whole point of S4-01.
-    p._build_features = lambda ohlcv, macro_df=None, symbol="XAUUSD": pd.DataFrame(  # type: ignore[method-assign]
+    p._build_features = lambda ohlcv, macro_df=None, symbol="XAUUSD": pd.DataFrame(
         {"f_a": [1.5], "f_b": [2.5], "f_unused": [9.9]}
     )
     return p, model
@@ -169,7 +169,7 @@ def test_drift_buffer_receives_the_scored_features_not_the_engines_own():
 
     engine._drift_buffer.clear()
     # Pretend training stats exist so the guard actually runs.
-    engine._load_train_stats = lambda: {  # type: ignore[method-assign]
+    engine._load_train_stats = lambda: {
         "model_feat_1": {"mean": 1.0, "std": 1.0},
         "model_feat_2": {"mean": 2.0, "std": 1.0},
     }

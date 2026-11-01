@@ -114,7 +114,7 @@ class MT5Broker(BrokerConnector):
 
     # ── Account ───────────────────────────────────────────────────────────────
 
-    async def get_account_info(self) -> AccountInfo:  # type: ignore[override]
+    async def get_account_info(self) -> AccountInfo:
         """Return account details as AccountInfo (conforms to BrokerConnector interface)."""
         if not self._assert_connected("get_account_info"):
             return AccountInfo(balance=0.0, equity=0.0, margin_used=0.0, margin_available=0.0, positions_count=0)
@@ -137,7 +137,7 @@ class MT5Broker(BrokerConnector):
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._sync_account_info)
 
-    async def get_positions(self) -> list[Position]:  # type: ignore[override]
+    async def get_positions(self) -> list[Position]:
         """Return all open positions as Position objects (conforms to BrokerConnector interface)."""
         if not self._assert_connected("get_positions"):
             return []
@@ -288,7 +288,7 @@ class MT5Broker(BrokerConnector):
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._sync_modify_position, ticket, sl, tp)
 
-    async def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
+    async def cancel_order(self, order_id: str) -> bool:
         """Cancel a pending order by ticket ID (conforms to BrokerConnector interface)."""
         if not self._assert_connected("cancel_order"):
             return False
@@ -675,7 +675,7 @@ class MT5Broker(BrokerConnector):
                 )
         return None
 
-    async def close_position(self, symbol: str) -> bool:  # type: ignore[override]
+    async def close_position(self, symbol: str) -> bool:
         """Close all open positions for *symbol* by ticket."""
         if not self._assert_connected("close_position"):
             return False

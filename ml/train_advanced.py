@@ -2073,7 +2073,7 @@ class AdvancedTrainer:
 
     # ── public API ────────────────────────────────────────────────────────────
 
-    def train(self, df: pd.DataFrame) -> dict[str, _Any]:  # type: ignore[name-defined]
+    def train(self, df: pd.DataFrame) -> dict[str, _Any]:
         """
         Run the full advanced training pipeline on *df* and return the report.
 

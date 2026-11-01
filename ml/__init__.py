@@ -40,7 +40,7 @@ except ImportError as _ml_import_err:
 
         _error_msg: str = _msg
 
-        def __init__(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        def __init__(self, *args, **kwargs):
             raise ImportError(self._error_msg)
 
     class TechnicalFeatureEngineer(_MissingMLClass):  # type: ignore[no-redef]

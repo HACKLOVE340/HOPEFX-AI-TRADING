@@ -49,7 +49,7 @@ class _FakeRedis:
 
 
 class _FakeAsyncRedis(_FakeRedis):
-    async def ping(self):  # type: ignore[override]
+    async def ping(self):
         self.pings += 1
         if self.pings <= self._fail_pings:
             raise ConnectionError("dead connection")

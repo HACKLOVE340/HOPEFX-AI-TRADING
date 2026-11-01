@@ -108,7 +108,7 @@ def _ensure_db_tables() -> None:
         # isolated in-memory DB, not whatever DB a prior test module initialised.
         import database.connection as _db_conn
 
-        _db_conn._db_manager = None  # type: ignore[attr-defined]
+        _db_conn._db_manager = None
 
         # Re-initialise the manager with our isolated engine
         from database.connection import DatabaseManager
@@ -116,12 +116,12 @@ def _ensure_db_tables() -> None:
         new_manager = DatabaseManager.__new__(DatabaseManager)
         new_manager._engine = mem_engine
         new_manager._session_factory = sessionmaker(bind=mem_engine)
-        new_manager._metrics = None  # type: ignore[attr-defined]
-        _db_conn._db_manager = new_manager  # type: ignore[attr-defined]
+        new_manager._metrics = None
+        _db_conn._db_manager = new_manager
 
         # Also patch the module-level engine proxy
         try:
-            _db_conn.engine = mem_engine  # type: ignore[attr-defined]
+            _db_conn.engine = mem_engine
         except Exception:
             pass
 
@@ -129,7 +129,7 @@ def _ensure_db_tables() -> None:
         try:
             import api.superadmin.users as _users_mod
 
-            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)  # type: ignore[attr-defined]
+            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)
         except Exception:
             pass
 

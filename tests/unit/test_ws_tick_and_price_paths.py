@@ -59,7 +59,7 @@ async def run_tick(messages: list[dict], manager) -> list[tuple[str, dict]]:
     async def bcast(channel, msg):
         out.append((channel, msg))
 
-    manager.broadcast = bcast  # type: ignore[method-assign]
+    manager.broadcast = bcast
     with (
         patch.object(ws_live, "_manager", manager),
         patch.dict(sys.modules, {"core.event_bus": fake_bus(messages)}),

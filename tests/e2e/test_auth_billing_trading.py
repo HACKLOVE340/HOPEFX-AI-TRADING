@@ -109,7 +109,7 @@ def _build_test_app():
     try:
         import database.connection as _db_conn
 
-        _db_conn.SessionLocal = session_factory  # type: ignore[attr-defined]
+        _db_conn.SessionLocal = session_factory
     except Exception:
         pass
 

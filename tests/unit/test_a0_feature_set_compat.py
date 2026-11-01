@@ -166,9 +166,9 @@ def test_live_scorer_refuses_rather_than_zero_filling():
     model = _FakeModel(["f_a", "ri_vol_adj_mom"])  # legacy: no version stamp
     p = AdvancedModelPredictor()
     p._model = model
-    p._load = lambda: True  # type: ignore[method-assign]
+    p._load = lambda: True
     p.min_bars = 1
-    p._build_features = lambda ohlcv, macro_df=None, symbol="XAUUSD": pd.DataFrame(  # type: ignore[method-assign]
+    p._build_features = lambda ohlcv, macro_df=None, symbol="XAUUSD": pd.DataFrame(
         {"f_a": [1.0], "ri_vol_adj_mom": [0.7]}
     )
 
@@ -215,10 +215,10 @@ def test_inference_engine_abstains_on_a_feature_set_mismatch_without_the_stalene
     engine = InferenceEngine()
     engine._predictor = _RefusingPredictor()
     engine._online_learner = _EagerOnlineLearner()
-    engine._get_online_learner = lambda: _EagerOnlineLearner()  # type: ignore[method-assign]
-    engine._check_model_staleness = lambda: False  # type: ignore[method-assign]
+    engine._get_online_learner = lambda: _EagerOnlineLearner()
+    engine._check_model_staleness = lambda: False
     engine._build_features = (
-        lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame(  # type: ignore[method-assign]
+        lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame(
             {"f_a": [1.0], "f_b": [2.0]}, index=ohlcv.index[-1:]
         )
     )

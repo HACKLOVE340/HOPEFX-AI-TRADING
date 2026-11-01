@@ -251,7 +251,7 @@ class AsyncRepository(Generic[ModelT]):
         update_columns: list[str] | None,
     ) -> int:
         mapper = inspect(self.model)
-        pk_names = [col.key for col in mapper.mapper.primary_key]  # type: ignore[attr-defined]
+        pk_names = [col.key for col in mapper.mapper.primary_key]
 
         if conflict_columns is None:
             conflict_columns = pk_names
@@ -280,7 +280,7 @@ class AsyncRepository(Generic[ModelT]):
     ) -> int:
         """Simple upsert fallback for non-PostgreSQL dialects."""
         mapper = inspect(self.model)
-        pk_names = [col.key for col in mapper.mapper.primary_key]  # type: ignore[attr-defined]
+        pk_names = [col.key for col in mapper.mapper.primary_key]
         count = 0
         for row in rows:
             pk_vals = {k: row[k] for k in pk_names if k in row}

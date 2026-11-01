@@ -99,7 +99,7 @@ def _lookup_existing_collector(name: str):
     # resort and guard it with hasattr so it degrades gracefully if the
     # prometheus_client internals change.
     try:
-        collectors = list(REGISTRY._names_to_collectors.values())  # type: ignore[attr-defined]
+        collectors = list(REGISTRY._names_to_collectors.values())
         for c in collectors:
             if hasattr(c, "_name") and c._name == name:
                 return c

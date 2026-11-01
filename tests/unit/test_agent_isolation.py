@@ -58,7 +58,7 @@ def _contract(function: str, **kwargs: object) -> TaskContract:
     return TaskContract(
         entrypoint=f"{PROBES}:{function}",
         operator="alice",
-        args=dict(kwargs.pop("args", {})),  # type: ignore[arg-type]
+        args=dict(kwargs.pop("args", {})),
         **kwargs,  # type: ignore[arg-type]
     )
 

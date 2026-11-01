@@ -355,14 +355,14 @@ class _AsyncBroker(_Broker):
         self._blocker = blocker
         self._raises = raises
 
-    async def get_positions(self):  # type: ignore[override]
+    async def get_positions(self):
         if self._blocker is not None:
             self._blocker.wait()
         if self._raises is not None:
             raise self._raises
         return list(self.positions_list)
 
-    async def get_account_info(self):  # type: ignore[override]
+    async def get_account_info(self):
         if self._blocker is not None:
             self._blocker.wait()
         if self._raises is not None:

@@ -22,7 +22,7 @@ try:
 except ImportError:
     import logging as _logging
 
-    logger = _logging.getLogger(__name__)  # type: ignore[assignment]
+    logger = _logging.getLogger(__name__)
     structlog = None  # type: ignore[assignment]
 
 try:
