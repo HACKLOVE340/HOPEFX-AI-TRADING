@@ -128,7 +128,7 @@ class OANDATransactionClient:
         if from_id is not None:
             params += f"&from={from_id + 1}"
 
-        path = f"/v3/accounts/{self.account_id}/transactions?{params}"
+        path: str | None = f"/v3/accounts/{self.account_id}/transactions?{params}"
 
         while path:
             data = self._get(path)
