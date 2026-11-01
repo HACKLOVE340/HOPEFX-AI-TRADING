@@ -230,8 +230,7 @@ class GPUFeatureEngine:
     """GPU-accelerated feature engineering"""
 
     def __init__(self) -> None:
-        import cupy as cp
-
+        cp = importlib.import_module("cupy")
         self.cp: Any = cp
 
     def compute(self, prices: np.ndarray, volumes: np.ndarray) -> np.ndarray:
