@@ -60,7 +60,7 @@ async def _withdraw(req, user=None):
 def _request(amount: float = 500.0):
     from api.payments import FiatWithdrawRequest
 
-    return FiatWithdrawRequest(amount=amount, destination="bank_account")
+    return FiatWithdrawRequest(amount=amount, destination="bank_account", bank_reference="")
 
 
 @pytest.fixture(autouse=True)
