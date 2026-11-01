@@ -75,6 +75,7 @@ def _refused(user_id: str, minimum: str, role: str = "user") -> bool:
         sub_mod._resolve_plan_and_raise(user, minimum)
     except HTTPException as exc:
         assert exc.status_code == 403
+        assert isinstance(exc.detail, dict)
         assert exc.detail["error"] == "PLAN_LIMIT_EXCEEDED"
         return True
     return False

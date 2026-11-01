@@ -292,6 +292,7 @@ def test_dependency_admits_then_returns_429_with_retry_after(monkeypatch: pytest
         asyncio.run(dep(_request(forwarded="203.0.113.9, 10.0.0.1")))
     assert err.value.status_code == 429
     assert err.value.headers == {"Retry-After": "60"}
+    assert isinstance(err.value.detail, dict)
     assert err.value.detail["error"] == "rate_limit_exceeded"
 
 

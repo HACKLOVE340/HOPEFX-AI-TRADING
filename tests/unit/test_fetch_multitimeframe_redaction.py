@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+from email.message import Message
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
@@ -29,7 +30,7 @@ def fetcher():
 
 
 def _http_error(url: str, code: int) -> HTTPError:
-    return HTTPError(url, code, "Forbidden", hdrs=None, fp=io.BytesIO(b""))
+    return HTTPError(url, code, "Forbidden", hdrs=Message(), fp=io.BytesIO(b""))
 
 
 def _chain_text(exc: BaseException) -> str:
