@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import threading
+from typing import cast
 import time
 
 import pytest
@@ -224,7 +225,7 @@ class TestItHoldsUnderConcurrency:
         """
         bounds = _YieldingBounds(max_depth=3, max_fanout=8, max_descendants=10_000)
         for attempt_number in range(10):
-            ledger = DelegationLedger(bounds)
+            ledger = DelegationLedger(cast(DelegationBounds, bounds))
             root = ledger.open_root()
             admitted: list[Lineage] = []
             guard = threading.Lock()
