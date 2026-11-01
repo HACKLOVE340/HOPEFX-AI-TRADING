@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Generator
+from typing import Any
 
 import pytest
 
@@ -86,7 +87,7 @@ except ImportError:
 REDIS_RUNNABLE = REDIS_UP or FAKEREDIS_AVAILABLE
 
 
-def _make_redis_client(decode_responses: bool = True) -> redis_lib.Redis:
+def _make_redis_client(decode_responses: bool = True) -> Any:
     """Return a real Redis client if available, otherwise a shared-server fakeredis client."""
     if REDIS_UP:
         return redis_lib.Redis(host="localhost", port=6379, decode_responses=decode_responses)
