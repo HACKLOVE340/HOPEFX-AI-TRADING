@@ -52,6 +52,7 @@ Schema
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import logging
 import os
@@ -271,7 +272,7 @@ class DataLineageStore:
         # PostgreSQL dual-write: verify connection at startup if URL is set
         if self._pg_url:
             try:
-                import psycopg2
+                psycopg2 = importlib.import_module("psycopg2")
 
                 conn = psycopg2.connect(self._pg_url)
                 conn.close()
@@ -627,8 +628,8 @@ class DataLineageStore:
             );
         """
         try:
-            import psycopg2
-            import psycopg2.extras
+            psycopg2 = importlib.import_module("psycopg2")
+            psycopg2_extras = importlib.import_module("psycopg2.extras")
         except ImportError:
             logger.warning(
                 "DataLineageStore.export_to_postgres: psycopg2 not installed. Run: pip install psycopg2-binary"
@@ -673,7 +674,7 @@ class DataLineageStore:
                 )
                 for r in records
             ]
-            psycopg2.extras.execute_values(
+            psycopg2_extras.execute_values(
                 cur,
                 """
                 INSERT INTO lineage_records
