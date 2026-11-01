@@ -17,6 +17,8 @@ from datetime import timezone
 from enum import Enum
 from typing import Any
 
+from brokers.base import BrokerConnector
+
 UTC = timezone.utc
 
 logger = logging.getLogger(__name__)
@@ -189,8 +191,8 @@ class BaseBroker(abc.ABC):
         """Open the broker connection / authenticate."""
 
     @abc.abstractmethod
-    async def disconnect(self) -> None:
-        """Close the broker connection and release resources."""
+    async def disconnect(self) -> bool:
+        """Close the broker connection and report whether cleanup succeeded."""
 
     @abc.abstractmethod
     async def get_account_info(self) -> dict[str, Any]:
@@ -440,21 +442,27 @@ class OANDABroker(BaseBroker):
         symbol: str,
         side: str,
         quantity: float,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
+        **kwargs: Any,
     ) -> Order:
-        """Place market order"""
+        """Place an OANDA market order, optionally attaching bracket levels."""
         # Convert symbol to OANDA format
         instrument = symbol.replace("/", "_")
 
         # OANDA uses units (positive for buy, negative for sell)
         units = quantity if side == "buy" else -quantity
 
-        body = {
-            "order": {
-                "type": "MARKET",
-                "instrument": instrument,
-                "units": str(int(units)),
-            },
+        order_payload: dict[str, Any] = {
+            "type": "MARKET",
+            "instrument": instrument,
+            "units": str(int(units)),
         }
+        if stop_loss is not None:
+            order_payload["stopLossOnFill"] = {"price": str(stop_loss)}
+        if take_profit is not None:
+            order_payload["takeProfitOnFill"] = {"price": str(take_profit)}
+        body = {"order": order_payload}
 
         data = await self._make_request(
             "POST",
@@ -595,7 +603,7 @@ class OANDABroker(BaseBroker):
         return orders
 
 
-def create_broker(broker_type: str, config: dict[str, Any]) -> "BaseBroker":
+def create_broker(broker_type: str, config: dict[str, Any]) -> BaseBroker | BrokerConnector:
     """Factory function to create appropriate broker"""
     broker_type = broker_type.lower()
 
@@ -620,7 +628,7 @@ def create_broker(broker_type: str, config: dict[str, Any]) -> "BaseBroker":
     if broker_type == "ccxt":
         from brokers.ccxt_connector import CCXTConnector
 
-        connector: BaseBroker = CCXTConnector(config)
+        connector: BrokerConnector = CCXTConnector(config)
         return connector
     raise ValueError(
         f"Unknown broker type: {broker_type}. Supported: paper, oanda, ccxt",
