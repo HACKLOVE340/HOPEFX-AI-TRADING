@@ -180,8 +180,9 @@ class TestSGDAdapter:
 
     def test_sklearn_unavailable_clf_is_none(self, monkeypatch):
         """When SGDClassifier import fails, _clf stays None."""
-        import sklearn.linear_model as slm
+        import importlib
 
+        slm = importlib.import_module("sklearn.linear_model")
         monkeypatch.setattr(slm, "SGDClassifier", MagicMock(side_effect=ImportError("no sklearn")))
         adapter = _SGDAdapter.__new__(_SGDAdapter)
         adapter.n_features = 10

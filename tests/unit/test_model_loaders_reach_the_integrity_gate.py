@@ -28,11 +28,13 @@ assertions hold in every APP_ENV, which is why the tests do not set one.
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 
-import joblib
 import pytest
+
+joblib = importlib.import_module("joblib")
 
 pytestmark = pytest.mark.unit
 

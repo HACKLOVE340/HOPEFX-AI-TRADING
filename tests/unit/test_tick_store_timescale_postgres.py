@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import uuid
 from collections.abc import Generator
+from typing import Literal
 
 import pytest
 
@@ -21,8 +22,9 @@ _DB = "hopefx_tick_test"
 
 
 def _admin_connect():
-    import psycopg2
+    import importlib
 
+    psycopg2 = importlib.import_module("psycopg2")
     conn = psycopg2.connect(dbname="postgres", user="postgres", host=_HOST)
     conn.autocommit = True
     return conn
@@ -77,12 +79,12 @@ def test_batch_insert_commits_on_connection_current_after_cursor_reconnect(monke
 
     class RecordingCursor:
         def __init__(self) -> None:
-            self.rows = []
+            self.rows: list[object] = []
 
         def __enter__(self) -> RecordingCursor:
             return self
 
-        def __exit__(self, exc_type, exc_value, traceback) -> bool:
+        def __exit__(self, exc_type, exc_value, traceback) -> Literal[False]:
             return False
 
         def executemany(self, sql: str, rows) -> None:
@@ -125,7 +127,9 @@ def test_latest_is_the_newest_tick_not_the_last_inserted(store: ts.TickStore, sy
     base = 1_700_000_000 * _SEC
     store.insert(symbol, base + 5 * _SEC, 1902.0, 1902.4)
     store.insert(symbol, base, 1900.0, 1900.4)  # older, inserted later
-    assert store.latest(symbol)["bid"] == pytest.approx(1902.0)
+    latest = store.latest(symbol)
+    assert latest is not None
+    assert latest["bid"] == pytest.approx(1902.0)
 
 
 def test_queries_respect_the_window_and_limit(store: ts.TickStore, symbol: str) -> None:
