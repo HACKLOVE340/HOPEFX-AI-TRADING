@@ -31,6 +31,7 @@ Endpoints
 
 from __future__ import annotations
 
+import importlib
 import logging
 import re
 from datetime import datetime, timezone
@@ -38,6 +39,7 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 from typing import Any
 
+import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
@@ -79,7 +81,7 @@ def _get_registry() -> dict[str, Any]:
         ) from None
 
 
-def _get_learner(symbol: str):
+def _get_learner(symbol: str) -> Any:
     """Return or create the SklearnOnlineLearner for symbol."""
     try:
         from ml.online_learner import get_online_learner
@@ -93,10 +95,10 @@ def _get_learner(symbol: str):
         ) from None
 
 
-def _fetch_bars(symbol: str, lookback: int = 200):
+def _fetch_bars(symbol: str, lookback: int = 200) -> pd.DataFrame:
     """Fetch recent OHLCV bars for symbol via yfinance."""
     try:
-        import yfinance as yf
+        yf: Any = importlib.import_module("yfinance")
 
         # Map internal symbol names to yfinance tickers
         ticker_map = {
@@ -233,7 +235,7 @@ def _get_phase3_items(symbol: str | None = None) -> list[Phase3StatusItem]:
 async def online_learner_status(
     symbol: str | None = None,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> LearnerStatusResponse:
     """
     Return the current state of all registered SklearnOnlineLearner instances
     (Layer A — SGD) and Phase-3 OnlineLearnerStore instances (Layer B — XGBoost).
@@ -288,7 +290,7 @@ async def online_learner_status(
 async def partial_fit(
     req: PartialFitRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> PartialFitResponse:
     """
     Trigger an incremental partial_fit() update for the given symbol.
 
@@ -347,7 +349,7 @@ async def partial_fit(
 async def online_learner_diagnostics(
     symbol: str | None = None,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> DiagnosticsResponse:
     """
     Return deep diagnostics for both online learner layers.
 
@@ -406,7 +408,7 @@ async def online_learner_diagnostics(
 async def reset_online_learner(
     req: ResetRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> ResetResponse:
     """
     Remove the Phase-3 ``OnlineLearnerStore`` singleton for *symbol* from the
     registry.  The next inference call will create a fresh instance, discarding
