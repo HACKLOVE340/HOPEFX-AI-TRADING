@@ -34,6 +34,7 @@ import base64
 import json
 import logging
 import os
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 from redis_url import redis_url_with_password
@@ -73,9 +74,9 @@ def _resolve_token_store() -> Any | None:
     if not url:
         return None
     try:
-        import redis as _redis_lib
+        redis_module = import_module("redis")
 
-        client = _redis_lib.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=1.0)
+        client = redis_module.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=1.0)
         client.ping()
     except Exception as exc:
         logger.info(
@@ -112,8 +113,8 @@ def _load_firebase_admin() -> Any | None:
     Default Credentials (GCP / Cloud Run environments).
     """
     try:
-        import firebase_admin  # type: ignore[import]
-        from firebase_admin import credentials, messaging  # type: ignore[import]
+        import firebase_admin
+        from firebase_admin import credentials, messaging
 
         # Already initialised (e.g. called twice at startup)
         if firebase_admin._apps:
@@ -376,6 +377,8 @@ class PushNotificationManager:
         """Send via Firebase Admin SDK (v1 API — OAuth2 authenticated)."""
         try:
             messaging = self._admin_messaging
+            if messaging is None:
+                return False
             notification = messaging.Notification(title=title, body=body)
 
             if len(tokens) == 1:
