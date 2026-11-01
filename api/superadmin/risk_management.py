@@ -313,7 +313,7 @@ async def get_var_metrics(
 
         db = SessionLocal()
         try:
-            trades = db.query(Trade).filter(Trade.status == "closed").order_by(Trade.closed_at.desc()).limit(500).all()
+            trades = db.query(Trade).filter(Trade.status == "closed").order_by(Trade.exit_time.desc()).limit(500).all()
             if trades:
                 pnls = [float(t.pnl or 0) for t in trades]
                 returns = np.array(pnls)
@@ -591,8 +591,8 @@ async def get_drawdown_stats(
             for u in users:
                 trades = (
                     db.query(Trade)
-                    .filter(Trade.user_id == u.user_id, Trade.status == "closed")
-                    .order_by(Trade.closed_at)
+                    .filter(Trade.user_id == u.id, Trade.status == "closed")
+                    .order_by(Trade.exit_time)
                     .all()
                 )
                 if not trades:
