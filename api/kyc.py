@@ -18,6 +18,7 @@ GET  /kyc/status                  — current user's KYC status
 All endpoints require authentication except webhooks (verified by HMAC signature).
 """
 
+import importlib
 import logging
 import os
 import re
@@ -72,7 +73,7 @@ class SanctionsScreenResponse(BaseModel):
 # ── Dependency helpers ────────────────────────────────────────────────────────
 
 
-def _get_gateway():
+def _get_gateway() -> Any:
     from compliance.kyc_provider import get_kyc_gateway
 
     return get_kyc_gateway()
@@ -283,7 +284,7 @@ kyc_alias_router = APIRouter(prefix="/api/kyc", tags=["KYC"])
 
 
 @kyc_alias_router.get("/status", summary="KYC status (alias)")
-async def kyc_status_alias(user: TokenPayload = Depends(get_current_user)):
+async def kyc_status_alias(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """Return KYC status for the authenticated user."""
     try:
         from api.db_store import db_get
@@ -326,7 +327,7 @@ def _missing_kyc_requirements(documents: list) -> list[str]:
 
 
 @kyc_alias_router.post("/submit", summary="Submit KYC application (alias)")
-async def kyc_submit_alias(user: TokenPayload = Depends(get_current_user)):
+async def kyc_submit_alias(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """
     Submit the caller's KYC application for review.
 
@@ -362,7 +363,7 @@ async def kyc_submit_alias(user: TokenPayload = Depends(get_current_user)):
 
 
 @kyc_alias_router.get("/documents", summary="List KYC documents (alias)")
-async def kyc_documents_alias(user: TokenPayload = Depends(get_current_user)):
+async def kyc_documents_alias(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """Return uploaded KYC documents for the authenticated user."""
     try:
         from api.db_store import db_get
@@ -378,7 +379,7 @@ async def kyc_upload_document_alias(
     user: TokenPayload = Depends(get_current_user),
     file: UploadFile | None = None,
     doc_type: str = "identity",
-):
+) -> dict[str, Any]:
     """Upload a KYC document.
 
     Accepts a multipart file upload. The file is stored in the configured
@@ -402,7 +403,7 @@ async def kyc_upload_document_alias(
         bucket = _os.getenv("OBJECT_STORE_BUCKET")
         if bucket:
             try:
-                import boto3
+                boto3: Any = importlib.import_module("boto3")
 
                 s3 = boto3.client("s3")
                 s3.put_object(
@@ -460,6 +461,6 @@ async def kyc_upload_alias(
     user: TokenPayload = Depends(get_current_user),
     file: UploadFile | None = None,
     doc_type: str = "identity",
-):
+) -> dict[str, Any]:
     """Alias for POST /api/kyc/documents — frontend calls /api/kyc/upload."""
     return await kyc_upload_document_alias(user=user, file=file, doc_type=doc_type)
