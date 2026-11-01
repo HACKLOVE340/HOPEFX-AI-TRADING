@@ -37,6 +37,7 @@ This is a *measurement* tool — it never writes or promotes a model.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import sys
@@ -115,10 +116,12 @@ def run_ab(
 ) -> dict[str, Any]:
     """Run the baseline-vs-ML A/B on a single OHLCV frame. Returns a report dict."""
     import xgboost as xgb
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.metrics import accuracy_score
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    CalibratedClassifierCV = importlib.import_module(
+        "sklearn.calibration"
+    ).CalibratedClassifierCV
+    accuracy_score = importlib.import_module("sklearn.metrics").accuracy_score
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     from ml.advanced_features import build_advanced_features
 
