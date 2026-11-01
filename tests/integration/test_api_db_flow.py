@@ -104,7 +104,9 @@ def signals_client() -> TestClient:
     from api.signals import create_signals_router
 
     app = FastAPI()
-    app.include_router(create_signals_router())
+    router = create_signals_router()
+    assert router is not None
+    app.include_router(router)
     return TestClient(app, raise_server_exceptions=False)
 
 
