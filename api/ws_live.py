@@ -55,6 +55,7 @@ is preserved server-side (stateless design).
 from __future__ import annotations
 
 import asyncio
+import importlib
 import itertools
 import json
 import logging
@@ -1402,7 +1403,7 @@ async def _yfinance_price_once() -> None:
     if _manager.connection_count == 0:
         return
     try:
-        import yfinance as _yf
+        _yf = importlib.import_module("yfinance")
 
         tickers = list(_YF_SYMBOL_MAP.values())
         data = await asyncio.wait_for(
@@ -1726,7 +1727,7 @@ async def _build_account_message(broker: Any) -> dict | None:
         return None
 
     # acct_raw may be an AccountInfo dataclass or a dict — handle both.
-    def _acct_get(key: str, default=0.0):
+    def _acct_get(key: str, default: float = 0.0) -> Any:
         if hasattr(acct_raw, key):
             return getattr(acct_raw, key) or default
         if isinstance(acct_raw, dict):
