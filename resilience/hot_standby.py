@@ -154,7 +154,6 @@ _prom_repl_lag_ms = _ph(
     "State replication write latency ms",
     buckets=[1, 5, 10, 25, 50, 100, 250],
 )
-_PROM_OK = _prom_role is not None
 
 
 class Role(StrEnum):
@@ -263,7 +262,7 @@ class HotStandbyReplicator:
                 self._pod_id,
             )
 
-        if _PROM_OK:
+        if _prom_role is not None:
             _prom_role.set(1 if self._role == Role.PRIMARY else 0)
 
         if self._role == Role.PRIMARY:
@@ -340,7 +339,7 @@ class HotStandbyReplicator:
                     str(time.time()),
                 )
                 self._stats.last_heartbeat_ts = time.time()
-                if _PROM_OK:
+                if _prom_heartbeat_age is not None:
                     _prom_heartbeat_age.set(0.0)
             except Exception as exc:
                 logger.error("Heartbeat write failed: %s", exc)
@@ -356,7 +355,7 @@ class HotStandbyReplicator:
                 logger.error("State replication failed: %s", exc)
             elapsed_ms = (time.monotonic() - t0) * 1000
             self._stats.last_replication_ms = elapsed_ms
-            if _PROM_OK:
+            if _prom_repl_lag_ms is not None:
                 _prom_repl_lag_ms.observe(elapsed_ms)
             await asyncio.sleep(_STATE_INTERVAL_S)
 
@@ -410,14 +409,17 @@ class HotStandbyReplicator:
                     self._stats.missed_heartbeats += 1
                     age_s = _HEARTBEAT_INTERVAL_S * self._stats.missed_heartbeats
                 else:
-                    last_ts = float(_decode(raw))
+                    last_ts_value = _decode(raw)
+                    if last_ts_value is None:
+                        raise ValueError("Primary heartbeat could not be decoded")
+                    last_ts = float(last_ts_value)
                     age_s = time.time() - last_ts
                     if age_s < _HEARTBEAT_INTERVAL_S * 1.5:
                         self._stats.missed_heartbeats = 0
                     else:
                         self._stats.missed_heartbeats += 1
 
-                if _PROM_OK:
+                if _prom_heartbeat_age is not None:
                     _prom_heartbeat_age.set(age_s)
 
                 logger.debug(
@@ -489,8 +491,9 @@ class HotStandbyReplicator:
         self._stats.promotions += 1
         self._stats.missed_heartbeats = 0
 
-        if _PROM_OK:
+        if _prom_role is not None:
             _prom_role.set(1)
+        if _prom_promotions is not None:
             _prom_promotions.inc()
 
         # Restore state from Redis snapshot
@@ -513,7 +516,7 @@ class HotStandbyReplicator:
         self._stats.role = Role.STANDBY
         self._stats.is_leader = False
 
-        if _PROM_OK:
+        if _prom_role is not None:
             _prom_role.set(0)
 
         if self._on_demote:
@@ -558,7 +561,7 @@ class HotStandbyReplicator:
         await pipe.execute()
 
         self._stats.state_version = version
-        if _PROM_OK:
+        if _prom_state_version is not None:
             _prom_state_version.set(version)
 
     async def _restore_state_snapshot(self) -> StateSnapshot | None:
@@ -575,15 +578,26 @@ class HotStandbyReplicator:
                 logger.warning("HotStandbyReplicator: no state snapshot in Redis — starting with empty state")
                 return None
 
-            positions = json.loads(_decode(pos_raw))
-            equity_data = json.loads(_decode(equity_raw))
-            fills = json.loads(_decode(fills_raw)) if fills_raw else []
-            version = int(_decode(ver_raw)) if ver_raw else 0
+            positions_json = _decode(pos_raw)
+            equity_json = _decode(equity_raw)
+            fills_json = _decode(fills_raw) if fills_raw else None
+            version_value = _decode(ver_raw) if ver_raw else None
+            if positions_json is None or equity_json is None:
+                logger.error("HotStandbyReplicator: incomplete state snapshot in Redis")
+                return None
+
+            positions = json.loads(positions_json)
+            equity_data = json.loads(equity_json)
+            fills = json.loads(fills_json) if fills_json is not None else []
+            version = int(version_value) if version_value is not None else 0
+            if "equity" not in equity_data or "balance" not in equity_data:
+                logger.error("HotStandbyReplicator: snapshot is missing equity or balance")
+                return None
 
             snapshot = StateSnapshot(
                 positions=positions,
-                equity=float(equity_data.get("equity", 0.0)),
-                balance=float(equity_data.get("balance", 0.0)),
+                equity=float(equity_data["equity"]),
+                balance=float(equity_data["balance"]),
                 fills=fills,
                 version=version,
                 captured_at=equity_data.get("captured_at", ""),
