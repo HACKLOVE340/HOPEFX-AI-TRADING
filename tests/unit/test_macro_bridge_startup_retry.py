@@ -35,6 +35,8 @@ actually preserved a functioning retry path.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -72,7 +74,9 @@ def _bridge(monkeypatch, *, configured: bool):
     unrelated (~24h) wait and confuse the assertions."""
     import data_layer.feeds.macro.store_bridge as sb
 
-    bridge = sb.MacroStoreBridge(fred=_ScriptedFred(configured), wgc=_FakeWGC())
+    bridge = sb.MacroStoreBridge(
+        fred=cast(Any, _ScriptedFred(configured)), wgc=cast(Any, _FakeWGC())
+    )
 
     load_calls: list[int] = []
 
@@ -88,9 +92,9 @@ def _bridge(monkeypatch, *, configured: bool):
     async def _noop_daily_loop():
         return None
 
-    bridge._load_fred_into_store = _fake_load_fred_into_store
-    bridge._load_csv_fallback = _fake_load_csv_fallback
-    bridge._daily_refresh_loop = _noop_daily_loop
+    bridge.__dict__["_load_fred_into_store"] = _fake_load_fred_into_store
+    bridge.__dict__["_load_csv_fallback"] = _fake_load_csv_fallback
+    bridge.__dict__["_daily_refresh_loop"] = _noop_daily_loop
 
     sleep_calls: list[float] = []
 
