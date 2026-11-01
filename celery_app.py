@@ -47,9 +47,11 @@ self_healer_scan              every 5 min     SelfHealer anomaly scan
 from __future__ import annotations
 
 import contextlib
+import importlib
 import logging
 import os
 from datetime import timedelta
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +77,7 @@ def _redis_lock(name: str, timeout: int = 3600):
     # previous wrapper put the whole body inside ``except ImportError``, so an
     # ImportError raised by the task yielded a second time and was then masked.
     try:
-        import redis as _redis_mod
+        _redis_mod: Any = importlib.import_module("redis")
     except ImportError:
         yield  # redis package not installed (test/dev) — proceed without locking
         return
@@ -99,9 +101,10 @@ def _redis_lock(name: str, timeout: int = 3600):
 # ── Celery import guard ───────────────────────────────────────────────────────
 
 try:
-    from celery import Celery
-    from celery.schedules import crontab
-
+    _celery_module: Any = importlib.import_module("celery")
+    _celery_schedules: Any = importlib.import_module("celery.schedules")
+    Celery = _celery_module.Celery
+    crontab = _celery_schedules.crontab
     _CELERY_AVAILABLE = True
 except ImportError:
     _CELERY_AVAILABLE = False
@@ -744,7 +747,9 @@ def register_celery_health(redis_client) -> None:
     if not _CELERY_AVAILABLE:
         return
     try:
-        from celery.signals import worker_ready, worker_shutdown
+        _celery_signals: Any = importlib.import_module("celery.signals")
+        worker_ready = _celery_signals.worker_ready
+        worker_shutdown = _celery_signals.worker_shutdown
 
         @worker_ready.connect
         def on_worker_ready(sender, **kwargs):
