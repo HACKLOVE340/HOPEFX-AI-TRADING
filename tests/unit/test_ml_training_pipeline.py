@@ -57,6 +57,58 @@ def test_retrain_model_importable():
     assert spec is not None
 
 
+def test_advanced_trainer_uses_separate_feature_matrix_and_labels(monkeypatch, tmp_path):
+    from ml import advanced_features
+    from ml import train_advanced
+
+    X = pd.DataFrame({"feature": [0.1, 0.2, 0.3]}, index=pd.RangeIndex(3))
+    y = pd.Series([0, 1, 0], index=X.index)
+    calls: dict[str, int] = {}
+
+    def build_features(_df: pd.DataFrame, *, horizon: int = 1) -> tuple[pd.DataFrame, pd.Series]:
+        calls["feature_horizon"] = horizon
+        return X, y
+
+    monkeypatch.setattr(advanced_features, "build_advanced_features", build_features)
+    monkeypatch.setattr(
+        train_advanced,
+        "split_oos_by_date",
+        lambda features, labels, _years, *, horizon: (
+            calls.update(split_horizon=horizon)
+            or {"X_cv": features, "y_cv": labels, "X_oos": None, "y_oos": None}
+        ),
+    )
+    monkeypatch.setattr(
+        train_advanced,
+        "walk_forward_eval",
+        lambda _features, _labels, *, horizon: calls.update(cv_horizon=horizon) or {},
+    )
+    monkeypatch.setattr(
+        train_advanced,
+        "train_final_model",
+        lambda _features, _labels, *, horizon: calls.update(final_horizon=horizon) or {},
+    )
+
+    trainer = train_advanced.AdvancedTrainer(
+        train_advanced.AdvancedTrainerConfig(
+            oos_years=1,
+            min_years=0,
+            model_dir=str(tmp_path),
+            sharpe_gate=False,
+            horizon=5,
+        )
+    )
+    report = trainer.train(pd.DataFrame({"close": [1.0, 2.0, 3.0]}))
+
+    assert report["walk_forward"] == {}
+    assert calls == {
+        "feature_horizon": 5,
+        "split_horizon": 5,
+        "cv_horizon": 5,
+        "final_horizon": 5,
+    }
+
+
 # ── fetch_gold_ohlcv with cache ───────────────────────────────────────────────
 
 

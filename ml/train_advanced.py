@@ -2088,16 +2088,10 @@ class AdvancedTrainer:
         """
         from ml.advanced_features import build_advanced_features
 
-        # 1. Build X, y from raw OHLCV
-        feat_df = build_advanced_features(df)
-        target_col = "target"
-        if target_col not in feat_df.columns:
-            raise ValueError(
-                "build_advanced_features did not produce a 'target' column — "
-                "check that df contains OHLCV columns (open, high, low, close, volume)."
-            )
-        X_all = feat_df.drop(columns=[target_col]).dropna()
-        y_all = feat_df[target_col].loc[X_all.index]
+        # 1. Build X, y from raw OHLCV. The feature builder returns the matrix
+        # and label separately; it does not add a "target" column to X.
+        _horizon = max(int(self.config.horizon), 1)
+        X_all, y_all = build_advanced_features(df, horizon=_horizon)
 
         # 2. Split in-sample / OOS by DATE (A0 fix #7), same rule as the CLI.
         min_n = round(self.config.min_years * 252)
@@ -2107,7 +2101,6 @@ class AdvancedTrainer:
                 f"need at least {min_n} ({self.config.min_years} years)."
             )
 
-        _horizon = max(int(getattr(self.config, "horizon", 1)), 1)
         split = split_oos_by_date(X_all, y_all, float(self.config.oos_years), horizon=_horizon)
         if split["X_oos"] is not None:
             X_cv, y_cv, X_oos, y_oos = split["X_cv"], split["y_cv"], split["X_oos"], split["y_oos"]
