@@ -22,6 +22,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import importlib
 import logging
 import os
 import sys
@@ -199,7 +200,7 @@ def check_mobile_push():
 
 
 def check_ml_model():
-    import joblib
+    joblib = importlib.import_module("joblib")
 
     model_path = ROOT / "ml" / "saved_models" / "advanced_oos.pkl"
     if not model_path.exists():

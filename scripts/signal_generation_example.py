@@ -14,7 +14,7 @@ except ImportError as e:
     raise SystemExit(f"TA-Lib not installed: {e}") from e
 
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
 
 
 import logging
