@@ -59,8 +59,9 @@ def _generated(domain: str = "t.example.com") -> dict[str, str]:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_be", _ROOT / "scripts/bootstrap_env.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     text, _ = module.generate(_ENV_EXAMPLE, domain, keep_comments=False)
     out: dict[str, str] = {}
     for line in text.splitlines():
@@ -172,8 +173,9 @@ def _generated_text(**kwargs) -> str:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_be2", _ROOT / "scripts/bootstrap_env.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     text, _ = module.generate(_ENV_EXAMPLE, "t.example.com", **kwargs)
     return text
 

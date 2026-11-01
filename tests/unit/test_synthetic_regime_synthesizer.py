@@ -30,4 +30,4 @@ def test_normalisers_use_fitted_statistics() -> None:
     samples = np.array([[2.0, 4.0], [4.0, 8.0]])
 
     np.testing.assert_allclose(synthesizer._normalise(samples), [[-1.0, -1.0], [1.0, 1.0]])
-    np.testing.assert_allclose(synthesizer._denormalise([[0.0, 0.0]]), [[3.0, 6.0]])
+    np.testing.assert_allclose(synthesizer._denormalise(np.array([[0.0, 0.0]])), [[3.0, 6.0]])
