@@ -28,6 +28,7 @@ real trading capital.
 """
 
 import hashlib
+import importlib
 import hmac
 import json
 import logging
@@ -184,9 +185,9 @@ class HSMVault:
         """Derive key using YubiKey HSM"""
         # Requires yubihsm library
         try:
-            from yubihsm import YubiHsm
+            yubihsm = importlib.import_module("yubihsm")
 
-            hsm = YubiHsm.connect("http://localhost:12345")
+            hsm = yubihsm.YubiHsm.connect("http://localhost:12345")
             session = hsm.create_session_derived(int(slot), "password")
             # Generate key in HSM, export encrypted
             return session.get_pseudo_random(32)
@@ -247,7 +248,7 @@ class HSMVault:
         (decrypt via KMS Decrypt API).
         """
         try:
-            import boto3
+            boto3 = importlib.import_module("boto3")
         except ImportError:
             raise RuntimeError(
                 "boto3 is required for AWS KMS integration. Install it with: pip install boto3"
@@ -295,12 +296,13 @@ class HSMVault:
         plaintext key as the vault master key.
         """
         try:
-            from azure.identity import ClientSecretCredential
-            from azure.keyvault.keys import KeyClient
-            from azure.keyvault.keys.crypto import (
-                CryptographyClient,
-                KeyWrapAlgorithm,
-            )
+            azure_identity = importlib.import_module("azure.identity")
+            azure_key_client = importlib.import_module("azure.keyvault.keys")
+            azure_crypto = importlib.import_module("azure.keyvault.keys.crypto")
+            ClientSecretCredential = azure_identity.ClientSecretCredential
+            KeyClient = azure_key_client.KeyClient
+            CryptographyClient = azure_crypto.CryptographyClient
+            KeyWrapAlgorithm = azure_crypto.KeyWrapAlgorithm
         except ImportError:
             raise RuntimeError(
                 "azure-keyvault-keys and azure-identity are required for Azure Key Vault "
