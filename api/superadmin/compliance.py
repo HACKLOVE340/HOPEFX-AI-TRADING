@@ -99,7 +99,7 @@ async def approve_kyc(
 
         db = SessionLocal()
         try:
-            u = db.query(User).filter(User.user_id == user_id).first()
+            u = db.query(User).filter(User.id == user_id).first()
             if not u:
                 return {"ok": False, "error": "User not found"}
             u.kyc_status = "approved"
@@ -128,7 +128,7 @@ async def reject_kyc(
 
         db = SessionLocal()
         try:
-            u = db.query(User).filter(User.user_id == user_id).first()
+            u = db.query(User).filter(User.id == user_id).first()
             if not u:
                 return {"ok": False, "error": "User not found"}
             u.kyc_status = "rejected"
