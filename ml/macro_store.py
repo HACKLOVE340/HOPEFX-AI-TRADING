@@ -175,14 +175,17 @@ class MacroStore:
         Accepts both tz-naive and tz-aware inputs.  Tz-aware values are
         converted to UTC; tz-naive values are assumed to be UTC.
         """
+        numeric_value = float(value)
+        if not np.isfinite(numeric_value):
+            raise ValueError("macro observation must be finite")
+
         raw = pd.Timestamp(as_of)
         ts = raw.tz_convert("UTC") if raw.tzinfo is not None else raw.tz_localize("UTC")
         if series_name not in self._series:
             self._series[series_name] = pd.Series(dtype=float, name=series_name)
         current = self._series[series_name]
-        current = current.loc[current.index != ts]
-        observation = pd.Series([float(value)], index=pd.DatetimeIndex([ts]), name=series_name)
-        self._series[series_name] = pd.concat([current, observation]).sort_index()
+        current.at[ts] = numeric_value
+        self._series[series_name] = current.sort_index()
         logger.debug("MacroStore.update: %s[%s] = %s", series_name, ts.date(), value)
 
     def load_defaults(self) -> None:
