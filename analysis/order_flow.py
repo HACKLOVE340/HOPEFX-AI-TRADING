@@ -699,10 +699,10 @@ class OrderFlowAnalyzer:
             return []
 
         # Group trades into bars
-        footprints = []
-        current_bar_start = None
-        bar_trades = []
-        cumulative_delta = 0
+        footprints: list[Footprint] = []
+        current_bar_start: datetime | None = None
+        bar_trades: list[Trade] = []
+        cumulative_delta = 0.0
 
         for trade in sorted(trades, key=lambda t: t.timestamp):
             bar_start = self._floor_timestamp(trade.timestamp, tf_minutes)
@@ -714,7 +714,7 @@ class OrderFlowAnalyzer:
                 bar_trades.append(trade)
             else:
                 # Create footprint for previous bar
-                if bar_trades:
+                if bar_trades and current_bar_start is not None:
                     fp, cumulative_delta = self._create_footprint(
                         symbol,
                         timeframe,
@@ -728,7 +728,7 @@ class OrderFlowAnalyzer:
                 bar_trades = [trade]
 
         # Last bar
-        if bar_trades:
+        if bar_trades and current_bar_start is not None:
             fp, _ = self._create_footprint(symbol, timeframe, current_bar_start, bar_trades, cumulative_delta)
             footprints.append(fp)
 
@@ -754,7 +754,7 @@ class OrderFlowAnalyzer:
         # Volume by price level
         levels: dict[float, dict] = defaultdict(lambda: {"buy_vol": 0, "sell_vol": 0, "delta": 0})
 
-        bar_delta = 0
+        bar_delta: float = 0.0
         for trade in trades:
             price = round(trade.price, 2)  # Round to tick
             if trade.is_buy:
