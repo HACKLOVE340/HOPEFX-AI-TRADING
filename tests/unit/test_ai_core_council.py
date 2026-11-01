@@ -16,7 +16,7 @@ from ai.council import COUNCIL_ACTIONS, build_council, interpret, read_council
 
 
 class _Bus:
-    def __init__(self, values: dict[str, object], raising: set[str] = frozenset()):
+    def __init__(self, values: dict[str, object], raising: set[str] | frozenset[str] = frozenset()):
         self._values = values
         self._raising = set(raising)
 
