@@ -37,7 +37,7 @@ import struct
 import threading
 import time
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -635,7 +635,7 @@ class EventBus:
             logger.info("EventBus: Redis recovered — publish and subscribe use Redis again.")
         return not self._degraded
 
-    async def subscribe(self, *channels: str) -> AsyncIterator[dict[str, Any]]:
+    async def subscribe(self, *channels: str) -> AsyncGenerator[dict[str, Any], None]:
         """
         Async generator yielding decoded dicts from the given channels.
 
