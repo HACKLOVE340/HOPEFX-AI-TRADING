@@ -1804,7 +1804,12 @@ def _p_api_trading_role() -> tuple[str, str]:
         _critical_names = ast.literal_eval(_critical.group(1)) if _critical else None
     except (ValueError, SyntaxError):
         _critical_names = None
-    not_critical = bool(_critical_names) and "database" in _critical_names and "engine" not in _critical_names
+    not_critical = (
+        isinstance(_critical_names, list)
+        and bool(_critical_names)
+        and "database" in _critical_names
+        and "engine" not in _critical_names
+    )
     documented = "ENGINE_AUTOSTART" in (_read("CLAUDE.md") or "")
 
     if reports and not_critical and documented:
@@ -3534,8 +3539,7 @@ def _p_density_cannot_reach() -> tuple[str, str]:
     # baseline — two definitions of one number drift at the first edit, which
     # is how the page-shell ratchet came to print "37 of 72" against a real
     # population of 63.
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from frontend_size_ratchet import count_split
+    from scripts.frontend_size_ratchet import count_split
 
     token_uses, literal_sizes, literal_space = count_split(ROOT)
 
@@ -3558,7 +3562,7 @@ def _p_docker_build_crashed_on_optional_peers() -> tuple[str, str]:
     that does either is a probe nobody runs. So this measures the fix, not the
     upstream bug: the flag being present and the test being bound to it.
     """
-    dockerfile = _read(ROOT / "Dockerfile")
+    dockerfile = _read("Dockerfile")
     if not dockerfile:
         return ("UNKNOWN", "Dockerfile is not present")
 
@@ -3567,7 +3571,7 @@ def _p_docker_build_crashed_on_optional_peers() -> tuple[str, str]:
         return ("UNKNOWN", "Dockerfile has no `RUN npm ci` line")
     has_flag = "--legacy-peer-deps" in m.group("flags")
 
-    test = _read(ROOT / "tests" / "unit" / "test_frontend_lockfile_installs_cleanly.py")
+    test = _read("tests/unit/test_frontend_lockfile_installs_cleanly.py")
     bound = "_dockerfile_npm_ci_flags()" in test
 
     if has_flag and bound:
