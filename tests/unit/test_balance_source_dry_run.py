@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import balance_source_dry_run as dry
+import scripts.balance_source_dry_run as dry
 
 
 def _make_db(path: Path, rows: list[tuple]) -> None:

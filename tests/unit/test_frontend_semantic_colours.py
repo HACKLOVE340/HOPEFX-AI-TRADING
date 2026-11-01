@@ -26,7 +26,7 @@ pytestmark = pytest.mark.unit
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 
-from frontend_semantic_colours import (
+from scripts.frontend_semantic_colours import (
     SRC,
     _line_role,
     _literal_role,
