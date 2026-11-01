@@ -91,9 +91,10 @@ def wired(monkeypatch):
 
 
 def _get_balance(sub: str = "user-ledger-1") -> dict:
+    from api.auth import TokenPayload
     from api.billing import get_balance
 
-    return asyncio.run(get_balance(user=SimpleNamespace(sub=sub)))
+    return asyncio.run(get_balance(user=TokenPayload(sub=sub)))
 
 
 @pytest.fixture
