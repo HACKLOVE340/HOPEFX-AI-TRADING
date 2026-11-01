@@ -7,6 +7,7 @@ with read-only GET requests. Missing credentials, service outages, and 503
 readiness responses remain explicit states; they are never converted to a
 healthy result.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,7 +47,7 @@ def _source_has_route(repo: Path, route: str, module: str) -> bool:
         return bool(re.search(r'@(?:app|router)\.get\(\s*["\']/ready["\']', text))
     prefix_match = re.search(r'APIRouter\(\s*prefix\s*=\s*["\']([^"\']+)', text)
     prefix = prefix_match.group(1).rstrip("/") if prefix_match else ""
-    suffix = route[len(prefix):] if prefix and route.startswith(prefix) else route
+    suffix = route[len(prefix) :] if prefix and route.startswith(prefix) else route
     return bool(re.search(r'@router\.get\(\s*["\']' + re.escape(suffix) + r'["\']', text))
 
 
@@ -139,11 +140,14 @@ def main() -> int:
     args = parser.parse_args()
     repo = args.repo.resolve()
     payload = collect(repo, args.base_url, args.timeout)
+    summary = payload.get("summary")
+    if not isinstance(summary, dict):
+        raise ValueError("acceptance evidence summary is malformed")
     output = (args.json_out or repo / "audit" / "ai_acceptance_evidence.json").resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"output": str(output), **payload["summary"]}, indent=2))
-    return 0 if payload["summary"]["fail"] == 0 else 2
+    print(json.dumps({"output": str(output), **summary}, indent=2))
+    return 0 if summary.get("fail") == 0 else 2
 
 
 if __name__ == "__main__":
