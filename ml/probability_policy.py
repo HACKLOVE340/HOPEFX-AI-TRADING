@@ -101,7 +101,7 @@ def apply_calibrator(calibrator: Any, raw_probability: float) -> float:
 
 
 def abstention_decision(
-    probability: float | None,
+    probability: Any | None,
     *,
     calibration: CalibrationReport | dict[str, Any] | None,
     feature_quality: bool = True,
