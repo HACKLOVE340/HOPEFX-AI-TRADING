@@ -188,7 +188,9 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
     if not clean:
         return {**out, "available": False, "reason": "the endpoint returned no usable bars"}
     last_ts = _as_datetime(clean[-1]["timestamp"])
-    closes = [float(b["close"]) for b in clean if b.get("close") is not None]
+    closes = [float(close) for bar in clean if (close := bar.get("close")) is not None]
+    highs = [float(high) for bar in clean if (high := bar.get("high")) is not None]
+    lows = [float(low) for bar in clean if (low := bar.get("low")) is not None]
     age_s = (datetime.now(UTC) - last_ts).total_seconds() if last_ts else None
     summary = {
         "symbol": canonical,
@@ -199,8 +201,8 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         "change_pct": round((closes[-1] / closes[0] - 1) * 100, 3)
         if len(closes) >= _MIN_CLOSES_FOR_CHANGE and closes[0]
         else None,
-        "high": max(float(b["high"]) for b in clean),
-        "low": min(float(b["low"]) for b in clean),
+        "high": max(highs) if highs else None,
+        "low": min(lows) if lows else None,
         "as_of": last_ts.isoformat() if last_ts else None,
         "stale": age_s is None
         or age_s < -_FUTURE_TIMESTAMP_TOLERANCE_S
