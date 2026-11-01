@@ -25,6 +25,7 @@ warning — the original file is left untouched.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import logging
 import sys
@@ -43,7 +44,7 @@ def sha256(path: Path) -> str:
 
 def resave_all() -> int:
     try:
-        import joblib
+        joblib = importlib.import_module("joblib")
     except ImportError:
         log.error("joblib not installed — run: pip install joblib")
         return 1
