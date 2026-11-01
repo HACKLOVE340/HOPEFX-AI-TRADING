@@ -488,16 +488,14 @@ def attach_sentiment(
     sentiment = sentiment_df.copy()
     sentiment.index = pd.to_datetime(sentiment.index, utc=True)
     sentiment = sentiment[~sentiment.index.duplicated(keep="last")].sort_index()
-    sent_resampled = (
-        sentiment["sentiment_score"]
-        .resample(window, closed="right", label="right")
-        .agg(
-            sentiment_mean="mean",
-            sentiment_std="std",
-            sentiment_count="count",
-        )
-    )
-    sent_resampled = sent_resampled.fillna({"sentiment_mean": 0.0, "sentiment_std": 0.0, "sentiment_count": 0})
+    sent_resampler = sentiment["sentiment_score"].resample(window, closed="right", label="right")
+    sent_resampled = pd.DataFrame(
+        {
+            "sentiment_mean": sent_resampler.mean(),
+            "sentiment_std": sent_resampler.std(),
+            "sentiment_count": sent_resampler.count(),
+        }
+    ).fillna({"sentiment_mean": 0.0, "sentiment_std": 0.0, "sentiment_count": 0})
 
     # Resampled buckets may contain articles published after an individual
     # price bar.  Backward as-of alignment prevents that look-ahead.
