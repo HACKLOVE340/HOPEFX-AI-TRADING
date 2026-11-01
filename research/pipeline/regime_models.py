@@ -52,11 +52,14 @@ import pickle  # nosec B403 - joblib tried first; pickle only for legacy fallbac
 from pathlib import Path
 from typing import Any
 
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import GradientBoostingClassifier
-from sklearn.preprocessing import StandardScaler
+
+joblib = importlib.import_module("joblib")
+GradientBoostingClassifier = importlib.import_module(
+    "sklearn.ensemble"
+).GradientBoostingClassifier
+StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
 import importlib.util as _importlib_util
 
