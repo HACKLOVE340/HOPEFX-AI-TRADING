@@ -259,7 +259,7 @@ def load_crypto_payments(engine: Engine) -> list[PaymentRecord]:
     conn, trans = _read_only_transaction(engine)
     try:
         inspector = sa.inspect(engine)
-        if table.name not in inspector.get_table_names():
+        if CryptoPayment.__tablename__ not in inspector.get_table_names():
             return []
         stmt = sa.select(
             table.c.payment_id,
@@ -305,7 +305,7 @@ def load_billing_orders(engine: Engine) -> list[PaymentRecord]:
     conn, trans = _read_only_transaction(engine)
     try:
         inspector = sa.inspect(engine)
-        if table.name not in inspector.get_table_names():
+        if Configuration.__tablename__ not in inspector.get_table_names():
             return []
         stmt = sa.select(table.c.config_key, table.c.config_value).where(
             table.c.config_key.like(f"{_BILLING_ORDER_KEY_PREFIX}%")
