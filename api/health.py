@@ -29,6 +29,7 @@ Design invariants
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 import time
@@ -1207,7 +1208,7 @@ async def _deep_check_ml() -> DeepCheckResult:
                     status="skipped",
                     detail=f"ML engine not in app_state and model not found at {model_path}",
                 )
-            import joblib
+            joblib = importlib.import_module("joblib")
 
             model = joblib.load(model_path)  # nosec B301
             latency_ms = (time.perf_counter() - t0) * 1000
