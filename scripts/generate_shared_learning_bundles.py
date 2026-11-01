@@ -98,7 +98,9 @@ def generate(
             continue
         try:
             frame = load_candles(path, since)
-            candles = frame.to_dict("records")
+            candles: list[dict[str, Any]] = [
+                {str(key): value for key, value in record.items()} for record in frame.to_dict("records")
+            ]
             bundle = build_shared_learning_bundle_from_candles(
                 candles,
                 tenant_id=f"hopefx:{symbol}",
