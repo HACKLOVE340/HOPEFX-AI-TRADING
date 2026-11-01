@@ -120,19 +120,19 @@ def verify_tables(db_url: str) -> tuple[set[str], set[str]]:
         db_path = db_url.replace("sqlite:///", "").replace("./", "")
         if not Path(db_path).exists():
             return set(), EXPECTED_TABLES
-        conn = sqlite3.connect(db_path)
-        rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        conn.close()
+        sqlite_conn = sqlite3.connect(db_path)
+        rows = sqlite_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        sqlite_conn.close()
         found = {r[0] for r in rows}
     else:
         try:
             import psycopg2
 
-            conn = psycopg2.connect(db_url)
-            cur = conn.cursor()
+            postgres_conn = psycopg2.connect(db_url)
+            cur = postgres_conn.cursor()
             cur.execute("SELECT tablename FROM pg_tables WHERE schemaname='public'")
             found = {r[0] for r in cur.fetchall()}
-            conn.close()
+            postgres_conn.close()
         except ImportError:
             logger.warning("%s  psycopg2 not installed — cannot verify PostgreSQL tables", WARN)
             return set(), set()
