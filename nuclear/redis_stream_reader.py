@@ -213,8 +213,8 @@ class RedisStreamReader:
         password: str | None = None,
     ) -> None:
         self._host = host or os.getenv("REDIS_HOST", "localhost")
-        self._port = int(port or os.getenv("REDIS_PORT", "6379"))
-        self._db = int(db or os.getenv("REDIS_DB", "0"))
+        self._port = port if port is not None else int(os.getenv("REDIS_PORT", "6379"))
+        self._db = db if db is not None else int(os.getenv("REDIS_DB", "0"))
         self._password = password or os.getenv("REDIS_PASSWORD") or None
 
         # Ring buffers
@@ -228,8 +228,8 @@ class RedisStreamReader:
         self._connected = False
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
-        self._redis_client = None
-        self._pubsub = None
+        self._redis_client: Any | None = None
+        self._pubsub: Any | None = None
 
         # Stats
         self._stats: dict[str, int] = {
@@ -361,7 +361,10 @@ class RedisStreamReader:
             # retry_on_timeout removed: deprecated in redis-py 6.0 (TimeoutError
             # is retried by default) — passing it emits a DeprecationWarning.
         )
-        self._pubsub = self._redis_client.pubsub()
+        redis_client = self._redis_client
+        if redis_client is None:
+            raise RuntimeError("Redis client initialization did not produce a client")
+        self._pubsub = redis_client.pubsub()
         await self._pubsub.subscribe(*ALL_CHANNELS)
         self._connected = True
         logger.info("RedisStreamReader connected to Redis %s:%d", self._host, self._port)
@@ -379,7 +382,10 @@ class RedisStreamReader:
 
     async def _consume(self) -> None:
         """Process messages from the pub/sub subscription."""
-        async for message in self._pubsub.listen():
+        pubsub = self._pubsub
+        if pubsub is None:
+            raise RuntimeError("Redis pub/sub subscription is not connected")
+        async for message in pubsub.listen():
             if not self._running:
                 break
             if message["type"] != "message":
