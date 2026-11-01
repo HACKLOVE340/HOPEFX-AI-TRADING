@@ -190,8 +190,9 @@ def merge_tick_features_into_daily(
     h1_daily = h1_tick_features.resample("D").last().ffill()
 
     # Align to daily index
-    daily_idx = pd.DatetimeIndex(daily.index if hasattr(daily.index, "tz") else pd.to_datetime(daily.index, utc=True))
-    h1_daily.index = h1_daily.index.tz_localize("UTC") if h1_daily.index.tz is None else h1_daily.index
+    daily_idx = pd.DatetimeIndex(pd.to_datetime(daily.index, utc=True))
+    h1_daily_idx = pd.DatetimeIndex(h1_daily.index)
+    h1_daily.index = h1_daily_idx.tz_localize("UTC") if h1_daily_idx.tz is None else h1_daily_idx
 
     merged = daily.copy()
     for col in h1_tick_features.columns:
@@ -260,7 +261,7 @@ async def main() -> None:
     try:
         from ml.macro_store import macro_store
 
-        macro_df = macro_store.align_to_hourly(enriched.index)
+        macro_df = macro_store.align_to_hourly(enriched)
         logger.info("Macro data loaded: %d rows × %d cols", len(macro_df), len(macro_df.columns))
     except Exception as exc:
         logger.warning("Macro data unavailable (%s) — training without macro features", exc)
@@ -339,7 +340,7 @@ async def main() -> None:
         logger.error("New model does NOT beat the base rate: %s — do not promote it.", verdict)
 
     # Save comparison report
-    tick_features = [c for c in X.columns if c.startswith("dl_")]
+    tick_feature_names = [c for c in X.columns if c.startswith("dl_")]
     report = {
         "new_accuracy": new_acc,
         "oos_majority_baseline_accuracy": oos.get("oos_majority_baseline_accuracy"),
@@ -347,7 +348,7 @@ async def main() -> None:
         "beats_base_rate": beats_base_rate,
         "verdict": verdict,
         "tick_days": tick_days,
-        "tick_features": tick_features,
+        "tick_features": tick_feature_names,
         "total_features": len(X.columns),
         "training_bars": len(X),
         "timestamp": datetime.now(UTC).isoformat(),
@@ -359,7 +360,7 @@ async def main() -> None:
     logger.info("TICK RETRAIN COMPLETE")
     logger.info("  New accuracy      : %s", new_acc)
     logger.info("  Beats base rate   : %s", "YES" if beats_base_rate else "NO")
-    logger.info("  Tick features     : %s", len(tick_features))
+    logger.info("  Tick features     : %s", len(tick_feature_names))
     logger.info("  Total features    : %s", report["total_features"])
     logger.info("  Report saved      : %s", report_path)
     logger.info("=" * 60)
