@@ -54,10 +54,11 @@ import threading
 from collections import deque
 from pathlib import Path
 
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import StandardScaler
+
+joblib = importlib.import_module("joblib")
+StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
 logger = logging.getLogger(__name__)
 
