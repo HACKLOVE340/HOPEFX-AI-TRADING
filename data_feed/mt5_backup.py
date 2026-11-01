@@ -19,6 +19,7 @@ is never blocked.
 """
 
 import asyncio
+import importlib
 import logging
 import os
 from typing import Any
@@ -27,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # Attempt to import the MT5 SDK once at module load.
 try:
-    import MetaTrader5 as _mt5
+    _mt5: Any = importlib.import_module("MetaTrader5")
 
     _MT5_AVAILABLE = True
 except ImportError:

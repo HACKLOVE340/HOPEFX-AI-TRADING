@@ -19,6 +19,7 @@ dependency, an unconfigured feed, a symbol nothing knows — the handler returns
 
 from __future__ import annotations
 
+import importlib
 import logging
 from typing import Any
 
@@ -114,7 +115,7 @@ def walk_forward_validate(*, symbol: str = "XAUUSD", **_: Any) -> dict[str, Any]
     this deployment, which is the common case for an API-only container.
     """
     try:
-        from ml.walk_forward import run_walk_forward
+        run_walk_forward = importlib.import_module("ml.walk_forward").run_walk_forward
     except Exception as exc:
         return _unavailable(f"walk_forward_unavailable: {exc}", symbol=symbol)
 

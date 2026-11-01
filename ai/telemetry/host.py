@@ -23,6 +23,7 @@ whole health surface unimportable on a host without it.
 
 from __future__ import annotations
 
+import importlib
 import logging
 from typing import Any
 
@@ -47,7 +48,7 @@ def _psutil() -> Any | None:
 def _nvml() -> Any | None:
     global _NVML_FAILURE_REASON
     try:
-        import pynvml
+        pynvml = importlib.import_module("pynvml")
 
         pynvml.nvmlInit()
         _NVML_FAILURE_REASON = ""

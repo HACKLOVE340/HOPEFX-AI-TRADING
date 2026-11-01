@@ -97,8 +97,7 @@ class _WebSocketReceiver(Protocol):
 # ── Optional dependencies ──────────────────────────────────────────────────────
 
 try:
-    from twelvedata import TDClient as _TDClient
-
+    _TDClient: Any = importlib.import_module("twelvedata").TDClient
     _TWELVE_AVAILABLE = True
 except ImportError:
     _TDClient = None
