@@ -43,26 +43,32 @@ import asyncio
 import logging
 import os
 import threading
+from importlib import import_module
+from typing import Any
+
 from utils.redaction import redact_url
 
 logger = logging.getLogger(__name__)
 
+ConnectionPool: Any
+Redis: Any
 try:
-    from redis import ConnectionPool, Redis
-
+    redis_module = import_module("redis")
+    ConnectionPool = redis_module.ConnectionPool
+    Redis = redis_module.Redis
     SYNC_REDIS_AVAILABLE = True
-except ImportError:  # pragma: no cover
+except (ImportError, AttributeError):  # pragma: no cover
     SYNC_REDIS_AVAILABLE = False
-    ConnectionPool = None  # type: ignore[assignment,misc]
-    Redis = None  # type: ignore[assignment,misc]
+    ConnectionPool = None
+    Redis = None
 
+aioredis: Any
 try:
-    from redis import asyncio as aioredis
-
+    aioredis = import_module("redis.asyncio")
     ASYNC_REDIS_AVAILABLE = True
 except ImportError:  # pragma: no cover
     ASYNC_REDIS_AVAILABLE = False
-    aioredis = None  # type: ignore[assignment]
+    aioredis = None
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -105,9 +111,9 @@ _lock: threading.Lock = threading.Lock()
 # event loop is running causes DeprecationWarning on Python 3.10+ and
 # RuntimeError on Windows with ProactorEventLoop.
 _async_lock: asyncio.Lock | None = None
-_sync_pool: ConnectionPool | None = None
-_sync_client: Redis | None = None
-_async_client: aioredis.Redis | None = None  # type: ignore[name-defined]
+_sync_pool: Any | None = None
+_sync_client: Any | None = None
+_async_client: Any | None = None
 
 
 def _get_async_lock() -> asyncio.Lock:
@@ -123,7 +129,7 @@ def _get_async_lock() -> asyncio.Lock:
 # ---------------------------------------------------------------------------
 
 
-def get_redis_pool() -> ConnectionPool:
+def get_redis_pool() -> Any:
     """
     Return the process-wide synchronous Redis ``ConnectionPool``, creating it
     on first call.
@@ -155,7 +161,7 @@ def get_redis_pool() -> ConnectionPool:
     return _sync_pool
 
 
-def get_sync_client() -> Redis:
+def get_sync_client() -> Any:
     """
     Return a synchronous ``redis.Redis`` client backed by the shared pool.
 
@@ -180,7 +186,7 @@ def get_sync_client() -> Redis:
     return _sync_client
 
 
-async def get_async_client() -> aioredis.Redis:  # type: ignore[name-defined]
+async def get_async_client() -> Any:
     """
     Return an async ``redis.asyncio.Redis`` client backed by its own pool.
 
@@ -249,7 +255,7 @@ def pool_stats() -> dict:
     # ConnectionPool exposes _created_connections and _available_connections
     # as implementation details — access defensively.
     created = getattr(_sync_pool, "_created_connections", 0)
-    available_set = getattr(_sync_pool, "_available_connections", set())
+    available_set: Any = getattr(_sync_pool, "_available_connections", set())
     available = len(available_set) if hasattr(available_set, "__len__") else 0
     return {
         "pool_created": True,
