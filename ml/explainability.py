@@ -23,6 +23,7 @@ Usage
 
 from __future__ import annotations
 
+import importlib
 import logging
 import threading
 from datetime import datetime, timezone
@@ -167,7 +168,7 @@ def _get_sample_data(model_name: str, model: Any) -> np.ndarray | None:
 
 def _shap_tree_importance(model: Any, feature_names: list[str]) -> list[dict[str, Any]]:
     """Compute SHAP TreeExplainer global importance (mean |SHAP value|)."""
-    import shap
+    shap = importlib.import_module("shap")
 
     background = _get_sample_data("", model)
     explainer = shap.TreeExplainer(model)
@@ -255,8 +256,6 @@ def get_shap_values(model_name: str, top_n: int = 30) -> dict[str, Any]:
     # Try SHAP first
     if hasattr(model, "feature_importances_"):
         try:
-            import shap  # noqa: F401
-
             features = _shap_tree_importance(model, feature_names)
             method = "shap_tree"
         except ImportError:

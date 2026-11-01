@@ -47,6 +47,7 @@ Usage
 
 from __future__ import annotations
 
+import importlib
 import logging
 import pickle  # nosec B403 - joblib tried first; pickle only for legacy fallback
 import threading
@@ -588,7 +589,7 @@ class OnlineEnsemble:
         xgb_prob = self.xgb.predict_proba(X)
         if self.deep is not None:
             try:
-                import torch
+                torch = importlib.import_module("torch")
 
                 X_arr = X.values.astype(np.float32)
                 # Deep model expects (batch, seq, features) — use last bar only

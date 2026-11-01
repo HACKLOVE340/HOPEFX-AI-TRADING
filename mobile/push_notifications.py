@@ -113,8 +113,9 @@ def _load_firebase_admin() -> Any | None:
     Default Credentials (GCP / Cloud Run environments).
     """
     try:
-        import firebase_admin
-        from firebase_admin import credentials, messaging
+        firebase_admin: Any = import_module("firebase_admin")
+        credentials: Any = import_module("firebase_admin.credentials")
+        messaging: Any = import_module("firebase_admin.messaging")
 
         # Already initialised (e.g. called twice at startup)
         if firebase_admin._apps:

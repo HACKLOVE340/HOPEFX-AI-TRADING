@@ -31,6 +31,7 @@ Impact score range:     0.0 (no impact) to 1.0 (maximum expected impact)
 
 from __future__ import annotations
 
+import importlib
 import logging
 import re
 
@@ -221,9 +222,9 @@ class GoldSentimentScorer:
 
     def _init_vader(self) -> None:
         try:
-            from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+            sentiment_module = importlib.import_module("vaderSentiment.vaderSentiment")
 
-            self._vader = SentimentIntensityAnalyzer()
+            self._vader = sentiment_module.SentimentIntensityAnalyzer()
             self._vader_available = True
             logger.info("GoldSentimentScorer: VADER loaded")
         except ImportError:
