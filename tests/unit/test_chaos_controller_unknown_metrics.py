@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -31,7 +32,7 @@ async def test_spread_scenario_does_not_pass_on_missing_telemetry(monkeypatch: p
     import chaos.controller as controller_module
 
     monkeypatch.setattr(controller_module.asyncio, "sleep", AsyncMock())
-    controller = ChaosController(injector=_NoopInjector())
+    controller = ChaosController(injector=cast(Any, _NoopInjector()))
 
     result = await controller._scenario_spread_gate()
 

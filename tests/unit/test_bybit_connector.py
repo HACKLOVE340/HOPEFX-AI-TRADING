@@ -7,6 +7,8 @@ All exchange communication is delegated to CCXTConnector — mocked here.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from brokers.base import AccountInfo, Order, OrderSide, OrderStatus, OrderType, Position
@@ -113,7 +115,7 @@ def _make_connector(connected: bool = True, **config_overrides):
     connector.name = "ByBit"
     connector._symbol_map = dict(_DEFAULT_SYMBOL_MAP)
     connector._symbol_map_rev = {v: k for k, v in connector._symbol_map.items()}
-    connector._ccxt = fake_ccxt
+    connector._ccxt = cast(Any, fake_ccxt)
     return connector, fake_ccxt
 
 
