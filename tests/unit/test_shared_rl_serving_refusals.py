@@ -261,18 +261,25 @@ def test_decision_confidence_is_nullable_in_the_contract():
 # ── activation and deactivation refuse before any write ─────────────────────
 
 
-def _review(**overrides) -> ss.ActivationReview:
-    values = dict(
-        expected_active_manifest_id=None,
-        idempotency_key="act-001",
-        approval_note="Reviewed leakage, final OOS, costs and live feed for this candidate.",
-        reviewed_leakage=True,
-        reviewed_oos=True,
-        reviewed_costs_and_risk=True,
-        reviewed_live_feed=True,
+def _review(
+    *,
+    expected_active_manifest_id: str | None = None,
+    idempotency_key: str = "act-001",
+    approval_note: str = "Reviewed leakage, final OOS, costs and live feed for this candidate.",
+    reviewed_leakage: bool = True,
+    reviewed_oos: bool = True,
+    reviewed_costs_and_risk: bool = True,
+    reviewed_live_feed: bool = True,
+) -> ss.ActivationReview:
+    return ss.ActivationReview(
+        expected_active_manifest_id=expected_active_manifest_id,
+        idempotency_key=idempotency_key,
+        approval_note=approval_note,
+        reviewed_leakage=reviewed_leakage,
+        reviewed_oos=reviewed_oos,
+        reviewed_costs_and_risk=reviewed_costs_and_risk,
+        reviewed_live_feed=reviewed_live_feed,
     )
-    values.update(overrides)
-    return ss.ActivationReview(**values)
 
 
 @pytest.mark.parametrize(
