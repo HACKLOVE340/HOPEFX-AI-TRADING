@@ -52,6 +52,7 @@ Output
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import hashlib
@@ -63,7 +64,7 @@ from datetime import datetime, timedelta, timezone
 UTC = timezone.utc
 from pathlib import Path
 
-import joblib
+joblib = importlib.import_module("joblib")
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -313,7 +314,7 @@ def fetch_gold_ohlcv(
                 cutoff = datetime.now(UTC) - timedelta(days=years * 365)
                 cache_index = pd.DatetimeIndex(df.index)
                 cutoff = cutoff if cache_index.tz is not None else cutoff.replace(tzinfo=None)
-                df = df.loc[cache_index >= cutoff]
+                df = df.loc[cache_index >= pd.Timestamp(cutoff)]
                 if not df.empty:
                     logger.info(
                         "Loaded %d bars from cache (%s → %s)",
@@ -333,7 +334,7 @@ def fetch_gold_ohlcv(
             f"forbidden: refusing the Yahoo Finance fallback ({symbol}), which is futures, not XAUUSD spot."
         )
     logger.info("Falling back to Yahoo Finance daily data for %s", symbol)
-    import yfinance as yf
+    yf = importlib.import_module("yfinance")
 
     end = datetime.now(UTC)
     start = end - timedelta(days=years * 365)
@@ -386,11 +387,10 @@ def fetch_macro(start: datetime, end: datetime) -> pd.DataFrame | None:
 def _build_base_models():
     """Return list of (name, estimator) base learners."""
     import xgboost as xgb
-    from sklearn.ensemble import (
-        ExtraTreesClassifier,
-        GradientBoostingClassifier,
-        RandomForestClassifier,
-    )
+    ensemble = importlib.import_module("sklearn.ensemble")
+    ExtraTreesClassifier = ensemble.ExtraTreesClassifier
+    GradientBoostingClassifier = ensemble.GradientBoostingClassifier
+    RandomForestClassifier = ensemble.RandomForestClassifier
 
     _ne = _N_EST or 600  # CI: 20, prod: 600
     _rf = _N_EST or 500
@@ -487,11 +487,13 @@ def build_stacking_ensemble():
       Base: XGBoost + RF + ExtraTrees + GBM [+ LightGBM]
       Meta: Calibrated LogisticRegression
     """
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.ensemble import StackingClassifier
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    CalibratedClassifierCV = importlib.import_module(
+        "sklearn.calibration"
+    ).CalibratedClassifierCV
+    StackingClassifier = importlib.import_module("sklearn.ensemble").StackingClassifier
+    LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     base_models = _build_base_models()
 
@@ -548,10 +550,15 @@ def walk_forward_eval(
     the previous behaviour exactly.)
     """
     import xgboost as xgb
-    from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
-    from sklearn.model_selection import TimeSeriesSplit
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score, f1_score, roc_auc_score = (
+        metrics.accuracy_score,
+        metrics.f1_score,
+        metrics.roc_auc_score,
+    )
+    TimeSeriesSplit = importlib.import_module("sklearn.model_selection").TimeSeriesSplit
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     gap = max(int(horizon), 1)
     tscv = TimeSeriesSplit(n_splits=n_splits, gap=gap)
@@ -715,16 +722,17 @@ def train_final_model(
     accuracy on large datasets.
     """
     import xgboost as xgb
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.metrics import (
-        accuracy_score,
-        classification_report,
-        confusion_matrix,
-        f1_score,
-        roc_auc_score,
-    )
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    CalibratedClassifierCV = importlib.import_module(
+        "sklearn.calibration"
+    ).CalibratedClassifierCV
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score = metrics.accuracy_score
+    classification_report = metrics.classification_report
+    confusion_matrix = metrics.confusion_matrix
+    f1_score = metrics.f1_score
+    roc_auc_score = metrics.roc_auc_score
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     X_train, X_test, y_train, y_test, split_meta = _purged_holdout_split(
         X,
@@ -1293,15 +1301,16 @@ def oos_eval_advanced(
     """
     import xgboost as xgb
     from scipy.stats import binomtest
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.metrics import (
-        accuracy_score,
-        classification_report,
-        f1_score,
-        roc_auc_score,
-    )
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    CalibratedClassifierCV = importlib.import_module(
+        "sklearn.calibration"
+    ).CalibratedClassifierCV
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score = metrics.accuracy_score
+    classification_report = metrics.classification_report
+    f1_score = metrics.f1_score
+    roc_auc_score = metrics.roc_auc_score
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     base = xgb.XGBClassifier(
         n_estimators=_N_EST or 600,
