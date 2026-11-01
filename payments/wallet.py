@@ -325,7 +325,6 @@ class WalletManager:
         Returns:
             Wallet object or None if not found
         """
-        wallet_id = f"WAL-{user_id}"
         with self._lock:
             return self._restore_from_ledger(user_id)
 
@@ -425,8 +424,26 @@ class WalletManager:
             previous_updated_at = wallet.updated_at
             wallet.updated_at = datetime.now(UTC)
 
+            def _rollback() -> None:
+                self._write_balance(wallet, wallet_type, before)
+                wallet.updated_at = previous_updated_at
+
+            transaction_id = self._new_transaction_id()
+            # Read back once and refuse if the wallet cannot provide an actual
+            # post-movement balance; unknown must never become a synthetic zero.
+            recorded_balance = self._read_balance(wallet, wallet_type)
+            if recorded_balance is None:
+                _rollback()
+                logger.error(
+                    "Wallet balance could not be read after movement — refusing: user=%s wallet_type=%s",
+                    user_id,
+                    wallet_type,
+                )
+                return False, "Balance could not be read; movement refused", None
+
+            recorded_after = float(recorded_balance)
             transaction = {
-                "transaction_id": self._new_transaction_id(),
+                "transaction_id": transaction_id,
                 "type": transaction_type,
                 "wallet_type": wallet_type,
                 "amount": float(amount),
@@ -434,22 +451,18 @@ class WalletManager:
                 # Read back from the wallet rather than reusing `expected`: this
                 # is the number that goes into the ledger, so it is the number
                 # that has to reconcile.
-                "balance_after": float(self._read_balance(wallet, wallet_type)),
+                "balance_after": recorded_after,
                 "status": "completed",
                 "created_at": datetime.now(UTC).isoformat(),
             }
             if method is not None:
                 transaction["method"] = method
 
-            def _rollback() -> None:
-                self._write_balance(wallet, wallet_type, before)
-                wallet.updated_at = previous_updated_at
-
             # Exact check first: Decimal arithmetic on whole cents is exact, so
             # any mismatch is corruption, not drift. This refuses regardless of
             # HOPEFX_INVARIANT_MODE — a balance that does not reconcile must
             # never be recorded.
-            recorded = Decimal(str(transaction["balance_after"]))
+            recorded = recorded_balance
             if recorded != expected:
                 _rollback()
                 logger.error(
@@ -469,7 +482,7 @@ class WalletManager:
             decision = enforce_wallet_movement(
                 before=float(before),
                 delta=float(delta),
-                after=transaction["balance_after"],
+                after=recorded_after,
                 available=float(before) if sign < 0 else None,
             )
             if not decision.allowed:
