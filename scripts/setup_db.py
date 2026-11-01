@@ -126,7 +126,7 @@ def verify_tables(db_url: str) -> tuple[set[str], set[str]]:
         found = {r[0] for r in rows}
     else:
         try:
-            import psycopg2
+            psycopg2 = import_module("psycopg2")
 
             postgres_conn = psycopg2.connect(db_url)
             cur = postgres_conn.cursor()
