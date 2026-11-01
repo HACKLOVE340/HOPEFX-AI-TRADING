@@ -31,6 +31,8 @@ from pathlib import Path
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
+from sqlalchemy import Table
+
 import secrets as _secrets_mod
 import contextlib
 from utils.redaction import redact_url
@@ -1734,9 +1736,9 @@ async def init_auth(s: Any) -> Any:
     # leave the auth service unregistered (which makes every login return
     # "503 Auth service not initialised"). checkfirst=True is idempotent.
     try:
-        User.__table__.create(s.db_engine, checkfirst=True)
-        UserSession.__table__.create(s.db_engine, checkfirst=True)
-        LoginAttempt.__table__.create(s.db_engine, checkfirst=True)
+        cast(Table, User.__table__).create(s.db_engine, checkfirst=True)
+        cast(Table, UserSession.__table__).create(s.db_engine, checkfirst=True)
+        cast(Table, LoginAttempt.__table__).create(s.db_engine, checkfirst=True)
     except Exception as exc:
         logger.warning("Auth table creation issue (continuing — tables may already exist): %s", exc)
 
