@@ -15,6 +15,7 @@ Includes multiple FREE data sources:
 """
 
 import abc
+import importlib
 import logging
 import os
 from datetime import datetime
@@ -26,8 +27,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 try:
-    import yfinance as yf
-
+    yf: Any = importlib.import_module("yfinance")
     YFINANCE_AVAILABLE = True
 except ImportError:
     yf = None
