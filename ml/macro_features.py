@@ -40,8 +40,10 @@ Bug fixes vs prior version
 
 from __future__ import annotations
 
+import importlib
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import Any, cast
 
 UTC = timezone.utc
 
@@ -191,7 +193,7 @@ def fetch_macro_history(
     end = end or datetime.now(UTC)
 
     try:
-        import yfinance as yf
+        yf: Any = importlib.import_module("yfinance")
 
         frames: dict[str, pd.Series] = {}
         for name, ticker in _MACRO_TICKERS.items():
@@ -259,8 +261,8 @@ def _add_macro_features_utc(
             if date_col is None:
                 raise TypeError(f"{name} requires a DatetimeIndex or datetime column")
             result = result.set_index(date_col)
-        index = pd.to_datetime(result.index, utc=True, errors="coerce")
-        valid = ~index.isna()
+        index = cast(pd.DatetimeIndex, pd.to_datetime(result.index, utc=True, errors="coerce"))
+        valid = np.asarray(index.notna(), dtype=bool)
         result = result.loc[valid].copy()
         result.index = index[valid]
         result = result.sort_index()
@@ -269,8 +271,9 @@ def _add_macro_features_utc(
     df = _utc_indexed(ohlcv, "OHLCV")
     # Only normalise to midnight when the index is already daily-frequency
     # (all times identical) — normalising sub-daily data creates duplicates.
-    if len(df.index) > 0 and (df.index.time == df.index[0].time()).all():
-        df.index = df.index.normalize()
+    df_index = cast(pd.DatetimeIndex, df.index)
+    if len(df_index) > 0 and (df_index.time == df_index[0].time()).all():
+        df.index = df_index.normalize()
     if df.index.duplicated().any():
         df = df[~df.index.duplicated(keep="last")]
 
@@ -280,8 +283,9 @@ def _add_macro_features_utc(
         return df
 
     macro = _utc_indexed(macro_df, "macro")
-    if len(macro.index) > 0 and (macro.index.time == macro.index[0].time()).all():
-        macro.index = macro.index.normalize()
+    macro_index = cast(pd.DatetimeIndex, macro.index)
+    if len(macro_index) > 0 and (macro_index.time == macro_index[0].time()).all():
+        macro.index = macro_index.normalize()
     if macro.index.duplicated().any():
         macro = macro[~macro.index.duplicated(keep="last")]
     # Reindex to OHLCV dates: ffill only, then zero-fill remaining NaN.
