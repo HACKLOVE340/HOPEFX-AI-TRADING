@@ -10,6 +10,7 @@ assert which steps run, in which order, and what a failure records.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import subprocess
 from types import SimpleNamespace
@@ -39,7 +40,7 @@ def sandbox(tmp_path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(sh, "get_healer", lambda: healer)
     # The publish and history paths talk to Redis; keep them off the network.
-    import redis
+    redis = importlib.import_module("redis")
 
     def _no_redis(*a, **k):
         raise ConnectionError("no redis in unit tests")
