@@ -29,6 +29,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
@@ -228,7 +229,7 @@ def _compute_current_drawdown(equity_series: list[tuple[float, float]]) -> float
 # ── DB fallback helpers ───────────────────────────────────────────────────────
 
 
-def _get_db_session():
+def _get_db_session() -> tuple[Any | None, Any | None]:
     """Return (session, session_factory) from app_state or SessionLocal fallback."""
     try:
         from core.app_state import app_state as _app_state_pnl
@@ -670,7 +671,7 @@ async def pnl_history(
     offset: int = Query(0, ge=0),
     symbol: str | None = Query(None),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> list[FillEntry]:
     """Return closed trade history for P&L pages.
 
     Queries the DB Trade table directly so paper broker trades persisted
@@ -679,11 +680,11 @@ async def pnl_history(
     return await _trade_log_from_db(user.sub, limit=limit, offset=offset, symbol=symbol)
 
 
-@router.get("/export", summary="Export P&L data as CSV or JSON")
+@router.get("/export", summary="Export P&L data as CSV or JSON", response_model=None)
 async def export_pnl(
     format: str = "csv",
     user: TokenPayload = Depends(get_current_user),
-):
+) -> JSONResponse | StreamingResponse:
     """Export full fill log as CSV or JSON."""
     import csv
     import io
