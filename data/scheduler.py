@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import importlib
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -314,7 +315,7 @@ async def _fetch_yfinance(
     period = _YF_PERIOD_MAP.get(granularity, "60d")
 
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
     except ImportError:
         logger.error("yfinance required: pip install yfinance")
         return []
