@@ -3,6 +3,7 @@ import json
 import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from database.models import Base
@@ -23,7 +24,7 @@ def proxy_prob(p, key, scale):
     return min(0.99, max(0.01, float(p) + scale * digest))
 
 
-results = []
+results: list[dict[str, Any]] = []
 for symbol in [
     "XAU_USD",
     "XAG_USD",
@@ -110,7 +111,7 @@ print(
     json.dumps(
         {
             "symbols": len(results),
-            "symbols_with_rows": sum(r["final_oos_rows"] > 0 for r in results),
+            "symbols_with_rows": sum(int(r["final_oos_rows"]) > 0 for r in results),
             "promotable": False,
         },
         indent=2,
