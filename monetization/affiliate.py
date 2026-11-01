@@ -28,7 +28,7 @@ from enum import StrEnum
 UTC = timezone.utc
 from decimal import ROUND_HALF_UP, Decimal
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TypedDict
 
 from .pricing import SubscriptionTier
 
@@ -79,8 +79,16 @@ AFFILIATE_COMMISSION_RATES = {
     AffiliateLevel.PLATINUM: Decimal("0.25"),  # 25%
 }
 
+
+class LevelRequirement(TypedDict):
+    """Minimum referral and revenue thresholds for an affiliate level."""
+
+    referrals: int
+    revenue: Decimal
+
+
 # Requirements to upgrade affiliate level
-LEVEL_REQUIREMENTS = {
+LEVEL_REQUIREMENTS: dict[AffiliateLevel, LevelRequirement] = {
     AffiliateLevel.BRONZE: {"referrals": 0, "revenue": Decimal(0)},
     AffiliateLevel.SILVER: {"referrals": 10, "revenue": Decimal(18000)},
     AffiliateLevel.GOLD: {"referrals": 25, "revenue": Decimal(50000)},
