@@ -531,7 +531,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/nocode/strategies/{strategy_id}` | JWT | Return a single strategy by ID with all rules. | No-Code Builder |
 | `PATCH` | `/api/nocode/strategies/{strategy_id}` | JWT | Update strategy metadata (name, description, symbol, timeframe). | No-Code Builder |
 | `DELETE` | `/api/nocode/strategies/{strategy_id}` | JWT | Delete a strategy. | No-Code Builder |
-| `POST` | `/api/nocode/strategies/{strategy_id}/backtest` | JWT | Queue a backtest for a no-code strategy. | No-Code Builder |
+| `POST` | `/api/nocode/strategies/{strategy_id}/backtest` | JWT | Refuse backtests until the no-code runner is implemented. | No-Code Builder |
 | `POST` | `/api/nocode/strategies/{strategy_id}/compile` | JWT | Compile a strategy to Python and validate it. | No-Code Builder |
 | `GET` | `/api/nocode/strategies/{strategy_id}/export` | JWT | Export one of the caller's no-code strategies as Python code. | No-Code Builder |
 | `GET` | `/api/nocode/templates` | JWT | Get list of built-in strategy templates. | No-Code Builder |
