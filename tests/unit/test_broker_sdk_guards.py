@@ -201,7 +201,7 @@ class TestFIXAdapterGuard:
         import execution.fix_adapter as m
 
         try:
-            import quickfix  # noqa: F401
+            importlib.import_module("quickfix")
 
             pytest.skip("quickfix is installed — fallback not exercised")
         except ImportError:
