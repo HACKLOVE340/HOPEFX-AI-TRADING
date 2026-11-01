@@ -48,12 +48,12 @@ def get_openapi_schema() -> dict:
         sys.path.insert(0, project_root)
 
     try:
-        from main import app
+        from app import app
 
         schema = app.openapi()
         return schema
     except Exception as exc:
-        logger.warning("Could not import main.app (%s) — building minimal schema", exc)
+        logger.warning("Could not import app.app (%s) — building minimal schema", exc)
         return _minimal_schema()
 
 
