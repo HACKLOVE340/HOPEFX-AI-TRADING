@@ -37,6 +37,7 @@ def _body_source(func) -> str:
     """Return a function's source with its docstring removed."""
     tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
     node = tree.body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     body = node.body
     if (
         body
