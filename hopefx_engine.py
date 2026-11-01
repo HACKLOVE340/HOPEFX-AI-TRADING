@@ -837,7 +837,9 @@ class HopeFXEngine:
             else:
                 # Fallback: synthesise a brain-compatible decision and execute directly
                 class _FallbackDecision:
-                    pass
+                    action: str
+                    confidence: float
+                    reason: str
 
                 d = _FallbackDecision()
                 d.action = direction
@@ -853,7 +855,7 @@ class HopeFXEngine:
                 exc,
             )
             # Enqueue to dead-letter buffer so operators can inspect dropped signals.
-            _dead_letter: deque = getattr(self, "_nuclear_dead_letter", None)
+            _dead_letter: deque[Any] | None = getattr(self, "_nuclear_dead_letter", None)
             if _dead_letter is None:
                 self._nuclear_dead_letter: deque = deque(maxlen=100)
                 _dead_letter = self._nuclear_dead_letter
@@ -1423,8 +1425,12 @@ class HopeFXEngine:
                 from ml.drift_monitor import get_drift_monitor
 
                 dm = get_drift_monitor()
-                report = dm.get_report()
-                if report.get("any_drift_detected"):
+                report = dm.compute(ohlcv_df)
+                if report.n_features_checked == 0:
+                    logger.warning(
+                        "Drift monitor could not compare any live features; drift status remains unknown."
+                    )
+                elif report.requires_retrain:
                     logger.warning("Feature drift detected — consider retraining: %s", report)
             except Exception as _drift_exc:
                 logger.debug("Drift check failed: %s", _drift_exc)
@@ -2053,7 +2059,7 @@ class HopeFXEngine:
         return list(reader(n) or [])
 
     def _get_status(self) -> dict:
-        tl_stats = self._trade_logger.stats if self._trade_logger else {}
+        tl_stats: dict[str, Any] = self._trade_logger.stats if self._trade_logger else {}
         brain_stats = self._brain_stats()
         last_decision = (self._brain_recent_decisions(1) or [{}])[0]
         return {
