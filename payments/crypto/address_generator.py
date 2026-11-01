@@ -101,7 +101,7 @@ try:
     _HDWALLET_AVAILABLE = True
 
 except ImportError:  # pragma: no cover - exercised only without the optional dep
-    _HDWallet = None  # type: ignore[assignment,misc]
+    _HDWallet = None
     _Bitcoin = _Ethereum = _Tron = None
     _BIP44Derivation = _BIP84Derivation = None
     _BIP44HD = _BIP84HD = _BIP39Mnemonic = None

@@ -30,7 +30,7 @@ try:
 
     _HMMLEARN_AVAILABLE = True
 except ImportError:
-    GaussianHMM = None  # type: ignore[assignment,misc]
+    GaussianHMM = None
     _HMMLEARN_AVAILABLE = False
 from sklearn.mixture import GaussianMixture
 

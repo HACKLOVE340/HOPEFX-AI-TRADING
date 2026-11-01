@@ -33,7 +33,7 @@ try:
     from database.user_models import User
     from database.models import Account, Trade, WalletTransaction, AuditLogEntry
 except Exception:  # pragma: no cover — database package absent in unit-test venv
-    SessionLocal = None  # type: ignore[assignment,misc]
+    SessionLocal = None
     User = None  # type: ignore[assignment,misc]
     Account = Trade = WalletTransaction = AuditLogEntry = None  # type: ignore[assignment,misc]
 

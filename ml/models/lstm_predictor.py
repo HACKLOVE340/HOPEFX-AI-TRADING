@@ -42,9 +42,9 @@ except ImportError:
     # Provide stub so type annotations resolve at class-body parse time
     # when TensorFlow is absent.  The __init__ guard raises ImportError
     # before any method that uses these is called.
-    Model = Any  # type: ignore[assignment,misc]
-    Sequential = Any  # type: ignore[assignment,misc]
-    MinMaxScaler = Any  # type: ignore[assignment,misc]
+    Model = Any
+    Sequential = Any
+    MinMaxScaler = Any
 
 
 @dataclass

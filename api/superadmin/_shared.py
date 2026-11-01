@@ -170,7 +170,7 @@ def _log_superadmin_action(
     normalised to a string internally.
     """
     # Normalise user to a TokenPayload-like accessor
-    actor_id: str = user if isinstance(user, str) else user.sub  # type: ignore[assignment,union-attr]
+    actor_id: str = user if isinstance(user, str) else user.sub
     # Normalise detail to a string so the DB column always receives a str
     if isinstance(detail, str):
         detail_str = detail

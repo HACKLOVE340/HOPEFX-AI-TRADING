@@ -410,7 +410,7 @@ class TestReadingAFieldOffAMessage:
         assert "fix.fromAdmin: Logout Text" in caplog.text
 
     def test_an_unreadable_value_is_empty_rather_than_an_exception(self, fake_fix) -> None:
-        class _Exploding(fake_fix.fix.Text):  # type: ignore[misc,valid-type]
+        class _Exploding(fake_fix.fix.Text):
             def getString(self) -> str:
                 raise ValueError("corrupt field")
 

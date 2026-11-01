@@ -58,7 +58,7 @@ except ImportError:
         _HDWALLET_AVAILABLE = True
     except ImportError:
         # hdwallet not installed — Bitcoin features unavailable
-        HDWallet = None  # type: ignore[assignment,misc]
+        HDWallet = None
         BTC = "BTC"
         _HDWALLET_AVAILABLE = False
 
