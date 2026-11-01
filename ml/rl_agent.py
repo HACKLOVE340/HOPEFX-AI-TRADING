@@ -203,7 +203,7 @@ class ForexTradingEnv(_GymEnvBase):
     ):
         try:
             gym = importlib.import_module("gymnasium")
-            spaces = importlib.import_module("gymnasium.spaces")
+            spaces = gym.spaces
         except ImportError:
             raise ImportError("gymnasium required: pip install gymnasium") from None
 
