@@ -212,7 +212,7 @@ class RedisStreamReader:
         db: int | None = None,
         password: str | None = None,
     ) -> None:
-        self._host = host or os.getenv("REDIS_HOST", "localhost")
+        self._host = host or os.getenv("REDIS_HOST") or "localhost"
         self._port = port if port is not None else int(os.getenv("REDIS_PORT", "6379"))
         self._db = db if db is not None else int(os.getenv("REDIS_DB", "0"))
         self._password = password or os.getenv("REDIS_PASSWORD") or None
