@@ -514,8 +514,8 @@ class OrderFlowDashboard:
         try:
             direction = self._inst.get_smart_money_direction(symbol)
             if direction is not None:
-                dir_str = direction.direction if hasattr(direction, "direction") else direction
-                if dir_str in ("bullish", "bearish"):
+                dir_str = getattr(direction, "direction", direction)
+                if isinstance(dir_str, str) and dir_str in ("bullish", "bearish"):
                     return dir_str
         except Exception as exc:
             logger.warning("Institutional get_bias error for %s: %s", symbol, exc)
