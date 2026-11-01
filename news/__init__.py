@@ -263,10 +263,8 @@ def create_news_router() -> "APIRouter | None":
             score = analyzer.analyze_batch(terms)
             return {
                 "symbol": symbol.upper(),
-                "sentiment_score": score.score if hasattr(score, "score") else float(score),
-                "label": score.label
-                if hasattr(score, "label")
-                else ("bullish" if score > 0 else "bearish" if score < 0 else "neutral"),
+                "sentiment_score": score.polarity,
+                "label": score.label.value,
             }
         except Exception as exc:
             logger.warning(
