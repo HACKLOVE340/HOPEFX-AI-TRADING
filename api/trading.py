@@ -17,6 +17,7 @@ Auth is enforced via Depends(require_role(...)) from api.auth.
 import asyncio
 import csv
 import io
+import importlib
 import json as _json
 import logging
 import math
@@ -3120,7 +3121,7 @@ async def get_ohlcv(
         logger.info("OHLCV: no yfinance ticker configured for %s — skipping to next source", symbol)
     else:
         try:
-            import yfinance as _yf
+            _yf = importlib.import_module("yfinance")
 
             # Map timeframe → (yfinance interval, fetch period).
             # Periods are capped to avoid slow downloads; 4h is resampled from 1h.
@@ -4231,7 +4232,7 @@ async def get_regime_status(
     try:
         if not allow_remote_market_fetch:
             raise RuntimeError("remote market-data fetch disabled in CI/test environment")
-        import yfinance as _yf
+        _yf = importlib.import_module("yfinance")
 
         loop = asyncio.get_running_loop()
 
@@ -4582,7 +4583,7 @@ async def _get_ohlcv_for_symbol(symbol: str, timeframe: str = "1h", limit: int =
         logger.debug("OHLCV budget spent before yfinance for %s — using local sources only", compact)
     if ticker_sym and yf_leg is not None:
         try:
-            import yfinance as _yf
+            _yf = importlib.import_module("yfinance")
 
             interval, period = {
                 "1m": ("1m", "7d"),
