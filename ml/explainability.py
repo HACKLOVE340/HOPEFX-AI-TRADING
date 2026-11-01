@@ -115,8 +115,7 @@ def _load_model(model_name: str) -> Any | None:
     for loader_name, _loader in (("joblib", None), ("pickle", None)):
         try:
             if loader_name == "joblib":
-                import joblib
-
+                joblib = importlib.import_module("joblib")
                 obj = joblib.load(str(pkl_path))
             else:
                 import pickle
