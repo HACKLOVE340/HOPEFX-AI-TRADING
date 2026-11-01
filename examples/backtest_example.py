@@ -15,6 +15,7 @@ import logging
 import random
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 
 import numpy as np
@@ -111,9 +112,9 @@ class BacktestEngine:
         self.strategy = strategy
         self.initial_capital = initial_capital
         self.capital = initial_capital
-        self.equity_curve = []
-        self.trades = []
-        self.position = None
+        self.equity_curve: list[dict[str, Any]] = []
+        self.trades: list[dict[str, Any]] = []
+        self.position: dict[str, Any] | None = None
         self.commission = 0.001  # 0.1%
         self.slippage = 0.05  # $0.05 slippage for XAUUSD
 
