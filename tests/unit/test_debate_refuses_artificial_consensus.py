@@ -16,6 +16,7 @@ These tests fail on the pre-fix tree: `ai.debate` does not exist there.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import pytest
 
@@ -559,7 +560,13 @@ def test_its_confidence_says_it_is_about_agreement_not_correctness():
 # ── §20: correlation, and the sentence it must never let you forget ───────────
 
 
-def _sig(domain: str, label: str, *, minutes: float = 1.0, direction: int | None = 1):
+def _sig(
+    domain: Literal["news", "macro", "technical", "microstructure"],
+    label: str,
+    *,
+    minutes: float = 1.0,
+    direction: int | None = 1,
+):
     from ai.debate.correlation import Signal
 
     return Signal(domain=domain, label=label, at=NOW - timedelta(minutes=minutes), direction=direction)

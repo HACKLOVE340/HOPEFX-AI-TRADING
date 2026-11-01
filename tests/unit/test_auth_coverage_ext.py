@@ -478,7 +478,7 @@ def test_the_gate_still_catches_a_truly_open_route() -> None:
     def _cyclic():  # pragma: no cover - shape only
         return None
 
-    _cyclic.__signature__ = inspect.Signature(
+    _cyclic.__dict__["__signature__"] = inspect.Signature(
         [inspect.Parameter("self_ref", inspect.Parameter.KEYWORD_ONLY, default=_Depends(_cyclic))]
     )
     assert not _is_auth_dep(_cyclic), "a dependency cycle must terminate and report no auth"
