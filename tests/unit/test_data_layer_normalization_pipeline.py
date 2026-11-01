@@ -21,6 +21,7 @@ def test_normalize_ohlcv_localizes_index_and_enforces_price_bounds() -> None:
 
     result = NormalizationPipeline().normalize_ohlcv(frame)
 
+    assert isinstance(result.index, pd.DatetimeIndex)
     assert str(result.index.tz) == "UTC"
     assert result.iloc[0]["high"] >= max(result.iloc[0]["open"], result.iloc[0]["close"])
     assert result.iloc[0]["low"] <= min(result.iloc[0]["open"], result.iloc[0]["close"])
