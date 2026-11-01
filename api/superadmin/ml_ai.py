@@ -6,6 +6,7 @@
 import logging
 import math
 import re
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -88,7 +89,7 @@ def _oos_accuracy_percent(raw: object) -> float | None:
     if raw is None or isinstance(raw, bool):
         return None
     try:
-        value = float(raw)
+        value = float(cast(Any, raw))
     except (TypeError, ValueError, OverflowError):
         logger.warning("OOS accuracy is unmeasured: invalid registry or engine value")
         return None
@@ -543,9 +544,9 @@ async def list_training_jobs(user: TokenPayload = Depends(_require_superadmin)) 
     try:
         from database.connection import get_db_manager
 
-        mgr = get_db_manager()
-        if mgr:
-            with mgr.session() as db:
+        db_manager = get_db_manager()
+        if db_manager:
+            with db_manager.session() as db:
                 from database.system_events import read_events
                 from ml.training_manager import _job_from_event
 
@@ -571,9 +572,9 @@ async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> di
     try:
         from database.connection import get_db_manager
 
-        mgr = get_db_manager()
-        if mgr:
-            with mgr.session() as db:
+        db_manager = get_db_manager()
+        if db_manager:
+            with db_manager.session() as db:
                 from database.system_events import read_events
                 from ml.ab_testing import _test_from_event
 
