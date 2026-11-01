@@ -167,7 +167,7 @@ def validate(records_path: Path, manifest_path: Path, config: dict[str, Any]) ->
         decision = _parse(record.get("decision_timestamp"), "decision_timestamp", sample, failures)
         available = _parse(record.get("available_at"), "available_at", sample, failures)
         reward_end = _parse(record.get("reward_end_timestamp"), "reward_end_timestamp", sample, failures)
-        if None in (as_of, decision, available, reward_end):
+        if as_of is None or decision is None or available is None or reward_end is None:
             continue
         if as_of > decision:
             failures.append(f"{sample}: as_of {as_of} is after decision_time {decision}")
@@ -244,7 +244,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n", encoding="utf-8")
     print(text)
-    return {"pass": 0, "pass_with_warnings": 0, "fail": 1}.get(report["status"], 2)
+    status = report.get("status")
+    if status in {"pass", "pass_with_warnings"}:
+        return 0
+    if status == "fail":
+        return 1
+    return 2
 
 
 if __name__ == "__main__":
