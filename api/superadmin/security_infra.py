@@ -31,7 +31,7 @@ import socket
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends
 
@@ -56,7 +56,7 @@ def _check_cert_expiry(hostname: str, port: int = 443) -> dict[str, Any]:
         with ctx.wrap_socket(socket.socket(), server_hostname=hostname) as s:
             s.settimeout(5)
             s.connect((hostname, port))
-            cert = s.getpeercert()
+            cert = cast(dict[str, Any], s.getpeercert())
             not_after = datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
             days_left = (not_after - _utcnow()).days
             return {
@@ -101,16 +101,6 @@ async def get_self_healer_status(
             log_raw = rc.get("self_healer:log")
             if log_raw:
                 status["heal_log"] = json.loads(log_raw)[:20]
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    # Try live auto-healer
-    try:
-        from resilience.self_healer import SelfHealer
-
-        if hasattr(SelfHealer, "_instance") and SelfHealer._instance:
-            sh = SelfHealer._instance
-            status["status"] = "active"
-            status["heals_today"] = getattr(sh, "heals_today", 0)
     except Exception:  # nosec B110  # noqa: S110
         pass
     return status
