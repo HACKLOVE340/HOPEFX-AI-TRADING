@@ -27,6 +27,7 @@ The legacy shim at backtest/engine.py re-exports from here.
 """
 
 import contextlib
+import importlib
 import json
 import logging
 import os
@@ -40,8 +41,7 @@ import numpy as np
 import pandas as pd
 
 try:
-    from scipy import stats as _scipy_stats
-
+    _scipy_stats: Any = importlib.import_module("scipy.stats")
     SCIPY_AVAILABLE = True
 except ImportError:
     _scipy_stats = None
@@ -186,16 +186,17 @@ class HistoricalDataLoader:
                         ORDER BY timestamp
                     """
 
+                    query_params: dict[str, Any] = {
+                        "symbol": symbol,
+                        "timeframe": timeframe,
+                        "start": start,
+                        "end": end,
+                    }
                     with db._engine.connect() as conn:
                         df = pd.read_sql(
                             query,
                             conn,
-                            params={
-                                "symbol": symbol,
-                                "timeframe": timeframe,
-                                "start": start,
-                                "end": end,
-                            },
+                            params=query_params,
                         )
 
                         if df is not None and not df.empty:
@@ -700,28 +701,10 @@ class BacktestEngine:
         # included. Measured before this change, a strategy over 120 bars read a
         # not-yet-happened bar on 119 of them and nothing objected.
         #
-        # The real protection is now structural: the strategy is handed a view
-        # sliced to `timestamp`, so there is no future to read. The guard is
-        # kept as the second line — it refuses a reach past the cursor if a
-        # strategy gets hold of the raw frame some other way.
-        #
-        # `lookahead_protection` records which line was actually in force, and
-        # the failure path logs at WARNING rather than DEBUG: a backtest that
-        # ran unpoliced must not look identical to one that did not.
+        # The protection is structural: the strategy is handed a view sliced
+        # to `timestamp`, so there is no future to read. An earlier unused guard
+        # object is deliberately not advertised as an active safeguard.
         self.lookahead_protection = "point_in_time"
-        _bar_guard = None
-        try:
-            from risk.lookahead_guard import BacktestBarGuard
-
-            _all_ts = sorted({ts for df in all_data.values() for ts in df.get("timestamp", df.index)})
-            _bar_guard = BacktestBarGuard(_all_ts)
-            self.lookahead_protection = "point_in_time+guard"
-            logger.info("Look-ahead protection: point-in-time slicing + BacktestBarGuard (%d bars)", len(_all_ts))
-        except Exception as _bg_exc:
-            logger.warning(
-                "BacktestBarGuard could not be built (%s) — this run is protected by point-in-time slicing only",
-                _bg_exc,
-            )
 
         # Combine timestamps
         all_timestamps = sorted({ts for df in all_data.values() for ts in df["timestamp"]})
@@ -1214,8 +1197,8 @@ class BacktestEngine:
                 skewness = float(_scipy_stats.skew(bar_returns))
                 kurtosis = float(_scipy_stats.kurtosis(bar_returns))
             else:
-                skewness = float(pd.Series(bar_returns).skew())
-                kurtosis = float(pd.Series(bar_returns).kurtosis())
+                skewness = float(np.asarray(pd.Series(bar_returns).skew(), dtype=float))
+                kurtosis = float(np.asarray(pd.Series(bar_returns).kurtosis(), dtype=float))
 
         # ── MAE / MFE ─────────────────────────────────────────────────
         # Approximate: MAE = avg losing trade magnitude, MFE = avg winning trade magnitude
