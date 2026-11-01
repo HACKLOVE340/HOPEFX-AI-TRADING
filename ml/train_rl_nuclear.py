@@ -42,6 +42,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import importlib
 import logging
 from pathlib import Path
 from typing import Any, ClassVar
@@ -56,8 +57,8 @@ logging.basicConfig(
 
 # ── Optional imports (graceful degradation) ───────────────────────────────────
 try:
-    import gymnasium as gym
-    from gymnasium import spaces
+    gym = importlib.import_module("gymnasium")
+    spaces = importlib.import_module("gymnasium.spaces")
 
     _GYM_AVAILABLE = True
 except ImportError:
@@ -65,15 +66,15 @@ except ImportError:
     logger.warning("gymnasium not installed — training unavailable")
 
 try:
-    from stable_baselines3 import PPO
-    from stable_baselines3.common.callbacks import (
-        CheckpointCallback,
-        EvalCallback,
-        StopTrainingOnRewardThreshold,
-    )
-    from stable_baselines3.common.env_checker import check_env
-    from stable_baselines3.common.monitor import Monitor
-    from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+    PPO = importlib.import_module("stable_baselines3").PPO
+    callbacks = importlib.import_module("stable_baselines3.common.callbacks")
+    CheckpointCallback = callbacks.CheckpointCallback
+    EvalCallback = callbacks.EvalCallback
+    StopTrainingOnRewardThreshold = callbacks.StopTrainingOnRewardThreshold
+    check_env = importlib.import_module("stable_baselines3.common.env_checker").check_env
+    Monitor = importlib.import_module("stable_baselines3.common.monitor").Monitor
+    vec_env = importlib.import_module("stable_baselines3.common.vec_env")
+    DummyVecEnv, VecNormalize = vec_env.DummyVecEnv, vec_env.VecNormalize
 
     _SB3_AVAILABLE = True
 except ImportError:
@@ -90,8 +91,9 @@ N_ACTIONS = 4  # NORMAL, PAUSE, HEDGE, NUCLEAR
 # ── Synthetic training environment ────────────────────────────────────────────
 
 if _GYM_AVAILABLE:
+    gym_env_base: Any = gym.Env
 
-    class NuclearDecisionEnv(gym.Env):
+    class NuclearDecisionEnv(gym_env_base):
         """
         Synthetic Gymnasium environment for training the nuclear decision agent.
 
@@ -344,7 +346,7 @@ def train(
     # progress_bar requires tqdm+rich; degrade gracefully if absent
     try:
         import rich  # pylint: disable=unused-import  # noqa: F401
-        import tqdm  # pylint: disable=unused-import  # noqa: F401
+        importlib.import_module("tqdm")
 
         _progress_bar = True
     except ImportError:
@@ -406,9 +408,7 @@ def walk_forward_train(
         )
 
         # Evaluate fold model
-        from stable_baselines3 import PPO as _PPO
-
-        model = _PPO.load(str(fold_path))
+        model = PPO.load(str(fold_path))
         env = NuclearDecisionEnv(episode_length=200, reward_mode=reward_mode)
         obs, _ = env.reset()
         fold_reward = 0.0
