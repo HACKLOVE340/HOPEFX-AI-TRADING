@@ -21,6 +21,7 @@ legacy paths kept for backward compatibility.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends
 
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
 async def get_correlation(
     window: int = 30,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     Rolling Pearson correlation matrix for the default symbol set.
 
@@ -67,7 +68,7 @@ async def get_correlation(
 @router.get("/cot")
 async def get_cot(
     user: TokenPayload = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     CFTC Commitment of Traders data for gold (COMEX, code 088691).
 
