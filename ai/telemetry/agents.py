@@ -31,8 +31,8 @@ def agent_health(*, runner: Any = None, watcher_runs: int | None = None) -> dict
 
     implemented: dict[str, int] = {}
     for action in implemented_actions():
-        department = action.name.split(".", 1)[0]
-        implemented[department] = implemented.get(department, 0) + 1
+        department_key = action.name.split(".", 1)[0]
+        implemented[department_key] = implemented.get(department_key, 0) + 1
 
     departments: dict[str, Any] = {}
     for key, department in DEPARTMENTS.items():
