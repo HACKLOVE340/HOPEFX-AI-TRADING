@@ -56,6 +56,7 @@ to 12, 4 workers each) it would hand the same index to two pods.
 """
 
 import contextlib
+import importlib
 import json
 import logging
 import os
@@ -84,15 +85,20 @@ except ImportError:  # POSIX
 # Nothing tested it (F222), and api/billing.py caught the TypeError and handed
 # the user a fabricated string instead (F267).
 try:
-    from hdwallet import HDWallet as _HDWallet
-    from hdwallet.cryptocurrencies import Bitcoin as _Bitcoin
-    from hdwallet.cryptocurrencies import Ethereum as _Ethereum
-    from hdwallet.cryptocurrencies import Tron as _Tron
-    from hdwallet.derivations import BIP44Derivation as _BIP44Derivation
-    from hdwallet.derivations import BIP84Derivation as _BIP84Derivation
-    from hdwallet.hds import BIP44HD as _BIP44HD
-    from hdwallet.hds import BIP84HD as _BIP84HD
-    from hdwallet.mnemonics import BIP39Mnemonic as _BIP39Mnemonic
+    _hdwallet = importlib.import_module("hdwallet")
+    _hdwallet_cryptocurrencies = importlib.import_module("hdwallet.cryptocurrencies")
+    _hdwallet_derivations = importlib.import_module("hdwallet.derivations")
+    _hdwallet_hds = importlib.import_module("hdwallet.hds")
+    _hdwallet_mnemonics = importlib.import_module("hdwallet.mnemonics")
+    _HDWallet = _hdwallet.HDWallet
+    _Bitcoin = _hdwallet_cryptocurrencies.Bitcoin
+    _Ethereum = _hdwallet_cryptocurrencies.Ethereum
+    _Tron = _hdwallet_cryptocurrencies.Tron
+    _BIP44Derivation = _hdwallet_derivations.BIP44Derivation
+    _BIP84Derivation = _hdwallet_derivations.BIP84Derivation
+    _BIP44HD = _hdwallet_hds.BIP44HD
+    _BIP84HD = _hdwallet_hds.BIP84HD
+    _BIP39Mnemonic = _hdwallet_mnemonics.BIP39Mnemonic
 
     def generate_mnemonic(language: str = "english", strength: int = 128) -> str:
         entropy_bytes = os.urandom(strength // 8)
