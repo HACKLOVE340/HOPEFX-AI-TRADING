@@ -20,6 +20,7 @@ import os
 import re
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 from news.keyword_match import contains_keyword
 
@@ -236,7 +237,7 @@ class FinancialSentimentAnalyzer:
         # safe — behaviour is unchanged unless the deps are actually installed.
         if use_finbert is None:
             use_finbert = os.getenv("NEWS_FINBERT_SENTIMENT", "true").lower() in ("1", "true", "yes")
-        self._finbert = None
+        self._finbert: Any | None = None
         if use_finbert:
             try:
                 from data_layer.orchestrator import FinBERTScorer

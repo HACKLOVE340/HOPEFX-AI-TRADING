@@ -46,6 +46,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 UTC = timezone.utc
 from decimal import ROUND_HALF_UP, Decimal
@@ -220,7 +221,7 @@ class RevenueSplitEngine:
         #: Where the refund policy is read from. None means "use the process
         #: default store"; tests inject a stand-in. Never cached — see
         #: resolve_refund_policy for why.
-        self.config_store = None
+        self.config_store: Any | None = None
         # `record_sale` credits pending_usd while `process_weekly_payouts`
         # reads it, transfers, and writes it back. There was no lock anywhere
         # in this module, so the read-modify-write raced and the payout also
