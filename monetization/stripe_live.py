@@ -44,6 +44,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -54,6 +55,13 @@ from typing import Any
 import requests
 
 logger = logging.getLogger(__name__)
+
+
+def _stripe_field(value: Any, key: str, default: Any = None) -> Any:
+    """Read a field from either a StripeObject or a mapping-style test stub."""
+    if isinstance(value, Mapping):
+        return value.get(key, default)
+    return getattr(value, key, default)
 
 # ── Supported currencies ──────────────────────────────────────────────────────
 
@@ -667,7 +675,8 @@ class StripeProductionClient:
             import stripe as _s
 
             customer = _s.Customer.retrieve(customer_id)
-            return (customer.get("metadata") or {}).get("user_id")
+            metadata = _stripe_field(customer, "metadata", {}) or {}
+            return _stripe_field(metadata, "user_id")
         except Exception as exc:
             logger.warning("Could not retrieve Stripe customer %s: %s", customer_id, exc)
             return None
@@ -812,22 +821,23 @@ class StripeProductionClient:
 
             # Fetch the customer to find the default payment method
             customer = _s.Customer.retrieve(customer_id, expand=["invoice_settings.default_payment_method"])
-            default_pm_id = customer.get("invoice_settings", {}).get("default_payment_method") or ""
-            if isinstance(default_pm_id, dict):
-                default_pm_id = default_pm_id.get("id", "")
+            invoice_settings = _stripe_field(customer, "invoice_settings", {}) or {}
+            default_payment_method = _stripe_field(invoice_settings, "default_payment_method")
+            default_pm_id = _stripe_field(default_payment_method, "id", default_payment_method) or ""
 
             pms = _s.PaymentMethod.list(customer=customer_id, type="card")
-            result = []
+            result: list[dict[str, Any]] = []
             for pm in pms.auto_paging_iter():
-                card = pm.get("card", {})
+                card = _stripe_field(pm, "card", {}) or {}
+                pm_id = _stripe_field(pm, "id", "")
                 result.append(
                     {
-                        "id": pm["id"],
-                        "brand": card.get("brand", "unknown"),
-                        "last4": card.get("last4", "****"),
-                        "exp_month": card.get("exp_month", 0),
-                        "exp_year": card.get("exp_year", 0),
-                        "is_default": pm["id"] == default_pm_id,
+                        "id": pm_id,
+                        "brand": _stripe_field(card, "brand", "unknown"),
+                        "last4": _stripe_field(card, "last4", "****"),
+                        "exp_month": _stripe_field(card, "exp_month", 0),
+                        "exp_year": _stripe_field(card, "exp_year", 0),
+                        "is_default": pm_id == default_pm_id,
                     }
                 )
             return result
@@ -855,13 +865,13 @@ class StripeProductionClient:
                 customer_id,
                 invoice_settings={"default_payment_method": payment_method_id},
             )
-            card = pm.get("card", {})
+            card = _stripe_field(pm, "card", {}) or {}
             return {
-                "id": pm["id"],
-                "brand": card.get("brand", "unknown"),
-                "last4": card.get("last4", "****"),
-                "exp_month": card.get("exp_month", 0),
-                "exp_year": card.get("exp_year", 0),
+                "id": _stripe_field(pm, "id", ""),
+                "brand": _stripe_field(card, "brand", "unknown"),
+                "last4": _stripe_field(card, "last4", "****"),
+                "exp_month": _stripe_field(card, "exp_month", 0),
+                "exp_year": _stripe_field(card, "exp_year", 0),
                 "is_default": True,
             }
         except Exception as exc:
