@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import pytest
 
@@ -167,8 +168,8 @@ def test_unknown_component_is_refused() -> None:
 DECISION = datetime(2026, 2, 1, tzinfo=UTC)
 
 
-def _good(**overrides) -> ComponentForecast:
-    base = dict(
+def _good(**overrides: Any) -> ComponentForecast:
+    base: dict[str, Any] = dict(
         component="supervised",
         symbol="XAU_USD",
         probability_up=0.7,
