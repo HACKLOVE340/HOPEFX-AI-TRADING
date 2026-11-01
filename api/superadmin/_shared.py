@@ -9,8 +9,10 @@ import hashlib
 import json
 import logging
 import re as _re
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from fastapi import Depends, HTTPException, status
 from pydantic import BaseModel
@@ -74,7 +76,7 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
 
 
-def _audit_payload(row) -> dict:
+def _audit_payload(row: Any) -> dict[str, Any]:
     """Decode an ``AuditLogEntry``'s JSON payload.
 
     Five superadmin readers — AML alerts, sanctions hits, GDPR requests, the
@@ -135,7 +137,7 @@ def _safe_report_path(report_id: str) -> Path:
 # ── DB / config helpers ───────────────────────────────────────────────────────
 
 
-def _get_db():
+def _get_db() -> Iterator[Any]:
     """Yield a DB session, gracefully degrading if DB is unavailable."""
     try:
         from database.connection import get_db as _gdb
@@ -145,7 +147,7 @@ def _get_db():
         yield None
 
 
-def _get_config_store():
+def _get_config_store() -> Any:
     try:
         from core.config_store import config_store
 
