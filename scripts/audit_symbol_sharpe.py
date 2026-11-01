@@ -44,6 +44,7 @@ import json
 import logging
 import math
 import sys
+from typing import Any
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -303,13 +304,13 @@ def audit_symbol(
     known_sharpe: float | None = None,
     n_trades: int = 250,
     win_rate: float = 0.66,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """
     Run full audit for one symbol against the reference distribution.
 
     Returns a dict with all test results and a verdict.
     """
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "symbol": symbol,
         "n_reference": len(reference_dist),
         "n_comparison": len(comparison_dist),
@@ -353,7 +354,7 @@ def audit_symbol(
     result["sharpe_exceeds_bound"] = known_sharpe is not None and known_sharpe > sharpe_bound
 
     # Overall verdict
-    flags = []
+    flags: list[str] = []
     if result["psi_verdict"] == "MAJOR_SHIFT":
         flags.append("PSI_MAJOR_SHIFT")
     if result["ks_verdict"] == "DIFFERENT":
@@ -494,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
             any_failed = True
 
     # Write JSON report
-    report = {
+    report: dict[str, Any] = {
         "audit_type": "symbol_sharpe_audit",
         "generated_at": datetime.now(UTC).isoformat(),
         "reference_symbol": "XAUUSD",
