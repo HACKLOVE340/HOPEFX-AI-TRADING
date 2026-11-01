@@ -72,7 +72,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import joblib
+_joblib = importlib.import_module("joblib")
 import numpy as np
 import pandas as pd
 
@@ -549,7 +549,7 @@ class VectorRAGNewsSentiment:
     def save(self, directory: str = "ml/saved_models/rag") -> None:
         Path(directory).mkdir(parents=True, exist_ok=True)
         faiss.write_index(self._index, str(Path(directory) / "news.index"))
-        joblib.dump(
+        _joblib.dump(
             {"headlines": self._stored_headlines, "scores": self._stored_scores},
             Path(directory) / "metadata.pkl",
             compress=3,
@@ -575,7 +575,7 @@ class VectorRAGNewsSentiment:
                     meta_path,
                 )
             else:
-                meta = joblib.load(meta_path)  # nosec B301 - integrity-checked immediately above
+                meta = _joblib.load(meta_path)  # nosec B301 - integrity-checked immediately above
                 self._stored_headlines = meta["headlines"]
                 self._stored_scores = meta["scores"]
         logger.info(

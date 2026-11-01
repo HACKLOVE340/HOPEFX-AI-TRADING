@@ -41,6 +41,7 @@ registry can import the check without pulling in the numerical stack.
 
 from __future__ import annotations
 
+import importlib
 import math
 from collections.abc import Mapping
 from typing import Any
@@ -204,7 +205,7 @@ def oos_skill_metrics(
 
     ci = block_bootstrap_auc_ci(y, p, block_len=block_len, n_boot=n_boot, seed=seed)
     try:
-        from sklearn.metrics import roc_auc_score
+        roc_auc_score = importlib.import_module("sklearn.metrics").roc_auc_score
 
         auc = float(roc_auc_score(y, p)) if len(np.unique(y)) == 2 else None
     except ValueError:

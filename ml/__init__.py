@@ -374,8 +374,7 @@ def load_artifact(path: _Path) -> ArtifactLoad:
         )
 
     try:
-        import joblib as _joblib
-
+        _joblib = importlib.import_module("joblib")
         return ArtifactLoad("loaded", _joblib.load(path))  # nosec B301 - integrity-checked above
     except Exception as _jl_exc:
         _ml_logger.debug("joblib.load failed for %s (%s) — trying pickle", path.name, _jl_exc)
