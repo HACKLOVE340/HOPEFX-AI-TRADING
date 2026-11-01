@@ -602,9 +602,9 @@ class AutoRollbackManager:
 
         # Write to Redis
         try:
-            import redis as _redis_sync
+            from redis.client import Redis
 
-            _rc = _redis_sync.from_url(
+            _rc = Redis.from_url(
                 redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 decode_responses=True,
                 socket_connect_timeout=2,
@@ -625,9 +625,9 @@ class AutoRollbackManager:
     def _publish_rollback_event(self, result: RollbackResult, strategy: str) -> None:
         """Push rollback event to Redis alerts:critical."""
         try:
-            import redis as _redis_sync
+            from redis.client import Redis
 
-            _rc = _redis_sync.from_url(
+            _rc = Redis.from_url(
                 redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 decode_responses=True,
                 socket_connect_timeout=2,
