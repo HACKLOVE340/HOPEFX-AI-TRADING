@@ -57,7 +57,6 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import ClassVar
 
 logger = logging.getLogger(__name__)
 
@@ -253,7 +252,7 @@ async def _fetch_oanda(
         logger.error("OANDA fetch error: %s", exc)
         return []
 
-    bars: ClassVar[list[dict]] = []
+    bars: list[dict] = []
     for candle in data.get("candles", []):
         if not candle.get("complete", True):
             continue
@@ -398,7 +397,7 @@ async def _fetch_yfinance(
     else:
         hist.columns = [c.lower() for c in hist.columns]
 
-    bars: ClassVar[list[dict]] = []
+    bars: list[dict] = []
     for ts, row in hist.iterrows():
         try:
             # Normalise timestamp to a tz-naive ISO string for CSV storage.
@@ -457,7 +456,7 @@ def _load_existing_timestamps(path: Path) -> set:
     """Return the set of timestamp strings already in the CSV."""
     if not path.exists():
         return set()
-    timestamps: ClassVar[set] = set()
+    timestamps: set[str] = set()
     try:
         with Path(path).open(newline="", encoding="utf-8") as f:
             reader = csv.DictReader(f)
@@ -567,7 +566,7 @@ async def _update_timeframe(
         from data.validator import DataValidator
 
         validator = DataValidator(symbol=symbol.replace("_", ""))
-        valid_bars: ClassVar[list[dict]] = []
+        valid_bars: list[dict] = []
         for i, bar in enumerate(bars):
             try:
                 _l = float(bar["low"])
