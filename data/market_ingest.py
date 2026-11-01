@@ -29,6 +29,7 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
+from typing import Any, Protocol, cast
 
 UTC = timezone.utc
 
@@ -116,6 +117,14 @@ class IngestConfigurationError(RuntimeError):
     """
 
 
+class _WatchTickerExchange(Protocol):
+    """Minimum ccxt.pro interface used by the market-data WebSocket loop."""
+
+    async def watch_ticker(self, symbol: str) -> dict[str, Any]: ...
+
+    async def close(self) -> None: ...
+
+
 class _StalenessGuard:
     """Fires a breach event when no tick arrives within STALE_TIMEOUT_S."""
 
@@ -160,7 +169,7 @@ class MarketIngest:
     """
 
     def __init__(self) -> None:
-        self._exchange: object | None = None
+        self._exchange: _WatchTickerExchange | None = None
         self._staleness = _StalenessGuard()
         self._running: bool = False
         self._tick_count: int = 0
@@ -222,7 +231,7 @@ class MarketIngest:
     async def stop(self) -> None:
         """Graceful shutdown."""
         self._running = False
-        if self._exchange and hasattr(self._exchange, "close"):
+        if self._exchange is not None:
             await self._exchange.close()
         logger.info("MarketIngest stopped. Total ticks: %d", self._tick_count)
 
@@ -238,12 +247,13 @@ class MarketIngest:
 
         while self._running:
             try:
-                self._exchange = self._build_exchange_ws()
+                exchange = self._build_exchange_ws()
+                self._exchange = exchange
                 logger.info("MarketIngest: WebSocket connecting to %s …", EXCHANGE_ID)
 
                 while self._running:
                     # watch_order_book gives bid/ask; watch_ticker gives last/bid/ask
-                    ticker = await self._exchange.watch_ticker(SYMBOL)
+                    ticker = await exchange.watch_ticker(SYMBOL)
                     await self._handle_ticker(ticker)
                     backoff = WS_RECONNECT_BASE  # reset on success
 
@@ -260,9 +270,10 @@ class MarketIngest:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, WS_RECONNECT_MAX)
                 # Close stale exchange object before reconnecting
-                if self._exchange:
+                stale_exchange = self._exchange
+                if stale_exchange is not None:
                     try:
-                        await self._exchange.close()
+                        await stale_exchange.close()
                     except Exception as close_exc:
                         logger.debug(
                             "MarketIngest: error closing stale exchange on reconnect: %s",
@@ -391,7 +402,7 @@ class MarketIngest:
 
     # ── exchange factory ──────────────────────────────────────────────────────
 
-    def _build_exchange_ws(self) -> object:
+    def _build_exchange_ws(self) -> _WatchTickerExchange:
         """
         Instantiate a ccxt.pro exchange object.
 
@@ -441,7 +452,7 @@ class MarketIngest:
                 f"which does not list {SYMBOL} and produced an endless reconnect loop."
             )
 
-        return exchange_cls(config)
+        return cast(_WatchTickerExchange, exchange_cls(config))
 
     # ── status ────────────────────────────────────────────────────────────────
 
