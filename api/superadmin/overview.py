@@ -8,6 +8,7 @@ import json as _json
 import logging
 import pathlib
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -114,10 +115,15 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     # ── Revenue MTD fallback: monetization analytics ──────────────────────────
     if overview["revenue_mtd"] == 0.0:
         try:
-            from monetization.analytics import revenue_analytics
+            from monetization.analytics import TimePeriod, revenue_analytics
 
-            rev = revenue_analytics.get_revenue_by_period(mtd_start, now)
-            overview["revenue_mtd"] = round(float(sum(rev.values())) if isinstance(rev, dict) else float(rev or 0), 2)
+            revenue_metrics = revenue_analytics.get_revenue_by_period(
+                TimePeriod.MONTHLY,
+                start_date=mtd_start,
+                end_date=now,
+            )
+            revenue_total = sum((metric.amount for metric in revenue_metrics), Decimal("0.00"))
+            overview["revenue_mtd"] = round(float(revenue_total), 2)
         except Exception as exc:
             logger.debug("overview: revenue_analytics unavailable: %s", exc)
 
@@ -222,7 +228,7 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
         import asyncio as _asyncio
         import psutil
 
-        def _read_sys():
+        def _read_sys() -> tuple[float, float]:
             return psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent
 
         _loop = _asyncio.get_running_loop()
