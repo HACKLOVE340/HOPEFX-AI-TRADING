@@ -51,9 +51,11 @@ from brokers.base import AccountInfo, OrderSide, OrderStatus, OrderType
 # ---------------------------------------------------------------------------
 
 
-def _make_connector(**kwargs) -> CMEComexConnector:
+def _make_connector(
+    *, ibkr_fallback: bool = False, paper_fallback: bool = True
+) -> CMEComexConnector:
     """Return a connector with paper fallback enabled and FIX/IBKR disabled."""
-    defaults = dict(
+    return CMEComexConnector(
         fix_host="127.0.0.1",
         fix_port=9876,
         fix_sender_id="TEST",
@@ -62,11 +64,9 @@ def _make_connector(**kwargs) -> CMEComexConnector:
         fix_password="",  # pragma: allowlist secret
         fix_config_file="fix.cfg",
         cme_account="TEST_ACCT",
-        ibkr_fallback=False,
-        paper_fallback=True,
+        ibkr_fallback=ibkr_fallback,
+        paper_fallback=paper_fallback,
     )
-    defaults.update(kwargs)
-    return CMEComexConnector(**defaults)
 
 
 # ---------------------------------------------------------------------------
