@@ -171,12 +171,12 @@ class NoCodeStrategyBuilder:
             return None
 
         # Parse conditions
-        parsed_conditions = []
+        parsed_conditions: list[Condition] = []
         for i, cond in enumerate(conditions):
             left_ind = self._parse_indicator(cond["left"])
 
             if isinstance(cond["right"], int | float):
-                right_ind = cond["right"]
+                right_ind: Indicator | float = cond["right"]
             else:
                 right_ind = self._parse_indicator(cond["right"])
 
@@ -304,7 +304,7 @@ class NoCodeStrategyBuilder:
 
     def _parse_conditions(self, text: str, action: str) -> list[dict[str, Any]]:
         """Parse conditions from text."""
-        conditions = []
+        conditions: list[dict[str, Any]] = []
 
         # Find the relevant part of the text
         patterns = {
