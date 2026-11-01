@@ -417,6 +417,27 @@ class MetricsRegistry:
         """Get a registered collector"""
         return self._collectors.get(name)
 
+    def _require_counter(self, name: str) -> Counter:
+        """Return a registered counter or raise a clear configuration error."""
+        collector = self.get_collector(name)
+        if not isinstance(collector, Counter):
+            raise RuntimeError(f"Metric {name!r} is not a registered counter")
+        return collector
+
+    def _require_gauge(self, name: str) -> Gauge:
+        """Return a registered gauge or raise a clear configuration error."""
+        collector = self.get_collector(name)
+        if not isinstance(collector, Gauge):
+            raise RuntimeError(f"Metric {name!r} is not a registered gauge")
+        return collector
+
+    def _require_histogram(self, name: str) -> Histogram:
+        """Return a registered histogram or raise a clear configuration error."""
+        collector = self.get_collector(name)
+        if not isinstance(collector, Histogram):
+            raise RuntimeError(f"Metric {name!r} is not a registered histogram")
+        return collector
+
     def record_trade(
         self,
         symbol: str,
@@ -428,35 +449,34 @@ class MetricsRegistry:
         """Record trade metrics"""
         outcome = "win" if pnl > 0 else "loss" if pnl < 0 else "breakeven"
 
-        self.get_collector("trades_total").inc(1, {"symbol": symbol, "side": side, "outcome": outcome})
-        self.get_collector("trade_pnl").observe(pnl, {"symbol": symbol})
+        self._require_counter("trades_total").inc(1, {"symbol": symbol, "side": side, "outcome": outcome})
+        self._require_histogram("trade_pnl").observe(pnl, {"symbol": symbol})
 
         # Update equity (approximate)
-        equity_collector = self.get_collector("account_equity")
-        if equity_collector:
-            current = equity_collector.get_value()
-            equity_collector.set(current + pnl - commission)
+        equity_collector = self._require_gauge("account_equity")
+        current = equity_collector.get_value()
+        equity_collector.set(current + pnl - commission)
 
     def record_order_latency(self, latency_ms: float, order_type: str = "market"):
         """Record order latency"""
-        self.get_collector("order_latency_ms").observe(latency_ms)
+        self._require_histogram("order_latency_ms").observe(latency_ms)
 
     def record_brain_cycle(self, duration_ms: float):
         """Record brain cycle metrics"""
-        self.get_collector("brain_cycles_total").inc()
-        self.get_collector("brain_cycle_time_ms").observe(duration_ms)
+        self._require_counter("brain_cycles_total").inc()
+        self._require_histogram("brain_cycle_time_ms").observe(duration_ms)
 
     def record_error(self, component: str, error_type: str):
         """Record error"""
-        self.get_collector("errors_total").inc(1, {"component": component, "type": error_type})
+        self._require_counter("errors_total").inc(1, {"component": component, "type": error_type})
 
     def record_cache_hit(self, cache_type: str = "redis"):
         """Record cache hit"""
-        self.get_collector("cache_hits_total").inc(1, {"cache_type": cache_type})
+        self._require_counter("cache_hits_total").inc(1, {"cache_type": cache_type})
 
     def record_cache_miss(self, cache_type: str = "redis"):
         """Record cache miss"""
-        self.get_collector("cache_misses_total").inc(1, {"cache_type": cache_type})
+        self._require_counter("cache_misses_total").inc(1, {"cache_type": cache_type})
 
     def update_system_metrics(self):
         """Update system resource metrics"""
@@ -468,9 +488,9 @@ class MetricsRegistry:
             memory = psutil.virtual_memory()
             disk = psutil.disk_usage("/")
 
-            self.get_collector("system_cpu_percent").set(cpu)
-            self.get_collector("system_memory_percent").set(memory.percent)
-            self.get_collector("system_disk_free_gb").set(disk.free / 1024 / 1024 / 1024)
+            self._require_gauge("system_cpu_percent").set(cpu)
+            self._require_gauge("system_memory_percent").set(memory.percent)
+            self._require_gauge("system_disk_free_gb").set(disk.free / 1024 / 1024 / 1024)
         except Exception as e:
             logger.error("Error updating system metrics: %s", e)
 
