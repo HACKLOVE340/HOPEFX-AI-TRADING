@@ -311,8 +311,9 @@ def fetch_gold_ohlcv(
                 df = pd.read_csv(csv_path, index_col=0, parse_dates=True)
                 df.columns = [c.lower() for c in df.columns]
                 cutoff = datetime.now(UTC) - timedelta(days=years * 365)
-                cutoff = cutoff if df.index.tz is not None else cutoff.replace(tzinfo=None)
-                df = df[df.index >= cutoff]
+                cache_index = pd.DatetimeIndex(df.index)
+                cutoff = cutoff if cache_index.tz is not None else cutoff.replace(tzinfo=None)
+                df = df.loc[cache_index >= cutoff]
                 if not df.empty:
                     logger.info(
                         "Loaded %d bars from cache (%s → %s)",
