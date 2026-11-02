@@ -3,7 +3,7 @@
 **Assessment date:** 2026-11-02
 **Branch / base commit:** `arena/eeb9ce1b-hopefx-ai-trading` / `6dd78e2ecbc54089d578f65e97353e0c10a51da5`
 **Validated code commits:** `75abbc6` (`Fail closed on unverified model and health state`) and `c9fb8ea` (`Make health readiness fail closed for unknown freshness`).
-**Current work:** source fixes are committed; production documentation and evidence reports remain uncommitted in the worktree; see `git status --short`.
+**Current work:** source fixes, production documentation and evidence reports are committed on this branch; no deployment or release approval is implied.
 **Rule:** a source inspection, mock, local unit test, or local analogue is not production/staging proof. Do not claim readiness while a P0 gate is open. Live execution remains disabled.
 
 ## Evidence-ranked blockers

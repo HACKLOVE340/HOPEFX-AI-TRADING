@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-02
 **Branch / base commit:** `arena/eeb9ce1b-hopefx-ai-trading` / `6dd78e2ecbc54089d578f65e97353e0c10a51da5`
-**Validated code commits:** `75abbc6` (`Fail closed on unverified model and health state`) and `c9fb8ea` (`Make health readiness fail closed for unknown freshness`). This validation documentation remains in the worktree. This is not a deployed build or release approval.
+**Validated code commits:** `75abbc6` (`Fail closed on unverified model and health state`) and `c9fb8ea` (`Make health readiness fail closed for unknown freshness`). Validation records are committed on the branch; this is not a deployed build or release approval.
 **Safety:** live trading remained disabled; no real broker order, staging deployment, billed workflow, PR or merge was initiated. Repository `.env` values were not inspected. The local app startup did initiate unauthenticated Yahoo/yfinance lookup attempts (recorded in the startup log) and returned no bars; whether any request reached the provider is unproven. Provider fetching was not repeated after discovery.
 
 ## Current validation evidence
