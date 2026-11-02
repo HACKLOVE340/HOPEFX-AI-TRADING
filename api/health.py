@@ -351,7 +351,7 @@ async def _check_kill_switch() -> ComponentStatus:
 
 
 async def _check_ml_model() -> ComponentStatus:
-    """Check if the primary ML model artifact exists on disk."""
+    """Check the selected model is loaded, not merely present on disk."""
     t0 = time.perf_counter()
     model_path = os.path.join(
         os.path.dirname(os.path.dirname(__file__)),
@@ -362,22 +362,45 @@ async def _check_ml_model() -> ComponentStatus:
     try:
         exists = os.path.isfile(model_path)
         size_kb = round(os.path.getsize(model_path) / 1024, 1) if exists else 0
+        if not exists:
+            model_status = "down"
+            detail = f"Not found: {model_path}"
+        else:
+            # The inference predictor loads lazily, and _load verifies the
+            # serving identity and artifact checksum before assigning _model.
+            # A file's presence alone is not evidence that it can serve signals.
+            from ml.live_inference import _predictor
+
+            loaded_model = getattr(_predictor, "_model", None) if _predictor is not None else None
+            if loaded_model is None:
+                model_status = "degraded"
+                detail = (
+                    f"{model_path} ({size_kb} KB) exists, but the active predictor "
+                    "has not loaded and verified a model; inference is unverified"
+                )
+            else:
+                model_status = "healthy"
+                detail = (
+                    f"{model_path} ({size_kb} KB); loaded predictor "
+                    f"version={getattr(_predictor, 'version', 'unknown')}; "
+                    "health probe does not exercise inference"
+                )
         latency_ms = (time.perf_counter() - t0) * 1000
         return ComponentStatus(
             name="ml_model",
-            status="healthy" if exists else "down",
+            status=model_status,
             critical=True,
             latency_ms=round(latency_ms, 2),
-            detail=f"{model_path} ({size_kb} KB)" if exists else f"Not found: {model_path}",
+            detail=detail,
         )
     except Exception as exc:
         latency_ms = (time.perf_counter() - t0) * 1000
         return ComponentStatus(
             name="ml_model",
-            status="down",
+            status="unknown",
             critical=True,
             latency_ms=round(latency_ms, 2),
-            detail=str(exc),
+            detail=f"Model runtime status could not be verified: {exc}",
         )
 
 
@@ -427,6 +450,27 @@ async def _check_broker() -> ComponentStatus:
         )
 
 
+def _sync_migration_database_url(db_url: str) -> str:
+    """Resolve a configured DSN to a synchronous driver installed at runtime.
+
+    The runtime requirements pin ``psycopg2-binary``.  SQLAlchemy 2 defaults a
+    bare ``postgresql://`` URL to psycopg 3, which is not installed; choosing
+    psycopg2 explicitly keeps the migration health probe aligned with the
+    driver used by the synchronous database manager.
+    """
+    if db_url.startswith("sqlite+aiosqlite://"):
+        return db_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
+    if db_url.startswith("postgresql+asyncpg://"):
+        return db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+    if db_url.startswith("postgresql+aiopg://"):
+        return db_url.replace("postgresql+aiopg://", "postgresql+psycopg2://", 1)
+    if db_url.startswith("postgres://"):
+        return db_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    if db_url.startswith("postgresql://"):
+        return db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return db_url
+
+
 async def _check_db_migrations() -> ComponentStatus:
     """Verify the database schema is at the latest Alembic revision."""
     t0 = time.perf_counter()
@@ -436,14 +480,7 @@ async def _check_db_migrations() -> ComponentStatus:
         from alembic.script import ScriptDirectory
         from sqlalchemy import create_engine
 
-        db_url = os.getenv("DATABASE_URL", "sqlite:///hopefx.db")
-        # Normalise async drivers to sync for Alembic
-        db_url = (
-            db_url.replace("sqlite+aiosqlite:///", "sqlite:///")
-            .replace("postgresql+asyncpg://", "postgresql://")
-            .replace("postgresql+aiopg://", "postgresql://")
-            .replace("postgres://", "postgresql://", 1)
-        )
+        db_url = _sync_migration_database_url(os.getenv("DATABASE_URL", "sqlite:///hopefx.db"))
         alembic_cfg = AlembicConfig("alembic.ini")
         # Escape "%" for ConfigParser interpolation (see alembic/env.py).
         alembic_cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
@@ -826,7 +863,9 @@ async def readiness() -> Response:
         HTTP 503 (not 200) when any CRITICAL component is down.
     """
     components = await _run_all_checks()
-    failed = [c.name for c in components if c.critical and c.status in ("down", "degraded")]
+    # Unknown is not a successful check. Every critical component must prove
+    # healthy before this pod can receive traffic.
+    failed = [c.name for c in components if c.critical and c.status != "healthy"]
     ready = len(failed) == 0
 
     body = ReadinessResponse(
