@@ -8,8 +8,8 @@
 
 | Issue | Requirement / current disposition | Evidence limit / next action |
 |---|---|---|
-| #327 | TradeExecutor authorization exceptions must reject before broker submission. Existing branch code/tests/docs were previously inspected and found to meet local acceptance. Keep open pending integration. | Confirm safe rejection on the canonical staging entrypoint with durable audit evidence; keep broker calls disabled. |
-| #329 | SmartRouter/OMS authorization and human-approval exceptions must block. Existing branch code/tests/docs were previously inspected and found to meet local acceptance. Keep open pending integration. | Prove rejection occurs before any route/submission in staging. |
+| #327 | TradeExecutor authorization exceptions must reject before broker submission. The focused local gate suite now passes, including the authorization-exception-no-submit cases in `runtime-authorization-live-gates.log`. Keep open pending integration. | Confirm safe rejection on the canonical staging entrypoint with durable audit evidence; keep broker calls disabled. |
+| #329 | SmartRouter/OMS authorization and human-approval exceptions must block. The same local suite passes OMS authorization/human-approval exception cases. Keep open pending integration. | Prove rejection occurs before any route/submission in staging with durable audit evidence. |
 | #391 | Scheduled run `41263452007`: smoke passed, candidate failed. | Hosted logs unavailable. Local checks establish local freshness/readiness only, not hosted failure cause. Do not infer cause or retrigger. |
 | #387 | Replay empty-state/recovery. Owner linked a tested artifact on another branch; local source/tests exist. | No browser/backend/API canary on this branch. Require a staging canary. |
 | #324 | Clean repository-wide MyPy required. | Static-analysis work remains deferred behind runtime gates as requested. |
