@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "selection_status": "approved",
+  "base_timeframe": "D1",
+  "target_horizons_bars": [
+    1,
+    5
+  ],
+  "training_cutoff_utc": "2026-10-24T00:00:00Z",
+  "holdout_start_utc": "2026-10-25T00:00:00Z",
+  "holdout_end_utc": "2026-10-27T00:00:00Z",
+  "observation_available_utc": "2026-11-02T06:45:32.103289+00:00",
+  "source": "committed data/approved_sources D1 exports",
+  "raw_sha256": [
+    "25a89f1d0ec366a5739a3fc7fcc571461c01d9af182483cf1c5827a7b5db3d84",
+    "37c44a06d4598f1061595e9c9ca4d7b36d9c39dff8ae8d2596edebc51b8d04e8",
+    "4214ee4cd0f33bcb4f6cd89d903b24a0def2aa0fc6f516554de9c3fa202712f6",
+    "52cac7d00dc499be8dd972d3052ede3c0eda43e3f338ede1837e98d5975d24b8",
+    "6db495b9385f7ce3c33d249758206dd87fa568595658c96bee5e7a4374c491db",
+    "c55174dbf9aed318c8d1407505ab0a95f9fa889e752caccd7db570e12eff7dd6",
+    "cffdb1e2eec7b7f0e15ac6d7af8e86f2932b727bd1190430a9c228f0a563c377",
+    "ff10fc126de008102f55817c9459d606b134ec53f4b979bf060302d94f8d41c9"
+  ],
+  "rows": 12,
+  "h1_target_rows": 12,
+  "h5_target_rows": 12,
+  "symbol_rows": {
+    "XAUUSD": 1,
+    "EURUSD": 1,
+    "GBPUSD": 1,
+    "USDJPY": 1,
+    "AUDUSD": 1,
+    "USDCHF": 1,
+    "BTC/USD": 3,
+    "ETH/USD": 3
+  },
+  "leakage_check": true,
+  "leakage_check_method": "Rows are selected strictly after the fixed cutoff; targets use only later rows in the same validated source series; holdout files are separate from the training export paths.",
+  "approval_basis": "User-authorized local artifact review; no model promotion or live trading authorization."
+}
