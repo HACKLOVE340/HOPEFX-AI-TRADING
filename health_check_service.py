@@ -208,7 +208,11 @@ async def _check_data_feed() -> ComponentStatus:
 
         ts = getattr(tick, "timestamp", None)
         if ts is None:
-            return ComponentStatus(status="ok", latency_ms=0.0, detail="Tick present (no timestamp)")
+            return ComponentStatus(
+                status="degraded",
+                latency_ms=0.0,
+                detail="Tick present but timestamp unavailable; freshness is unknown",
+            )
 
         age = time.time() - float(ts)
         latency = (time.monotonic() - t0) * 1000
@@ -374,13 +378,19 @@ async def _run_all_checks() -> dict[str, ComponentStatus]:
 
 
 def _aggregate_status(components: dict[str, ComponentStatus]) -> str:
-    """Derive overall status from component statuses."""
+    """Derive overall status without allowing unknown critical state to pass.
+
+    A critical dependency is ready only when its probe explicitly reports
+    ``ok``. Missing, degraded, failed, and unknown critical results all make
+    the service unhealthy; non-critical degradation remains visible without
+    removing the service from readiness.
+    """
     for name in _CRITICAL_CHECKS:
         comp = components.get(name)
-        if comp and comp.status == "error":
+        if comp is None or comp.status != "ok":
             return "unhealthy"
     for comp in components.values():
-        if comp.status in ("error", "degraded"):
+        if comp.status != "ok":
             return "degraded"
     return "healthy"
 
