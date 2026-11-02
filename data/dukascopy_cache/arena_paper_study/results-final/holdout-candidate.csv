@@ -1,5 +1,0 @@
-timestamp_utc,symbol,source,source_symbol,close,h1_target,h5_target,target_status
-2026-11-02T07:00:00Z,BTCUSD,Coinbase Exchange,BTC-USD,77988.09,0.00174860033115,,h1-observed-h5-not-yet-accrued
-2026-11-02T08:00:00Z,BTCUSD,Coinbase Exchange,BTC-USD,78124.46,-6.61764574118e-05,,h1-observed-h5-not-yet-accrued
-2026-11-02T07:00:00Z,ETHUSD,Coinbase Exchange,ETH-USD,2281.7,0.00568435815401,,h1-observed-h5-not-yet-accrued
-2026-11-02T08:00:00Z,ETHUSD,Coinbase Exchange,ETH-USD,2294.67,-0.000100232277408,,h1-observed-h5-not-yet-accrued

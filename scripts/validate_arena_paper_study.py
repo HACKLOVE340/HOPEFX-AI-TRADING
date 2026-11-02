@@ -87,7 +87,7 @@ def validate_holdout(root: Path, errors: list[str]) -> None:
         errors.append("fresh holdout: holdout.csv has no rows")
         return
     fields = set(rows[0])
-    required = {"timestamp_utc", "symbol", "source", "h1_target", "h5_target"}
+    required = {"timestamp_utc", "symbol", "source", "timeframe", "target_1_bar", "target_5_bar"}
     missing = required - fields
     if missing:
         errors.append(f"fresh holdout: missing columns: {', '.join(sorted(missing))}")
@@ -95,6 +95,10 @@ def validate_holdout(root: Path, errors: list[str]) -> None:
     if metadata is not None:
         if metadata.get("selection_status") != "approved":
             errors.append("fresh holdout: selection_status must be approved")
+        if metadata.get("base_timeframe") != "D1":
+            errors.append("fresh holdout: base_timeframe must be D1")
+        if metadata.get("target_horizons_bars") != [1, 5]:
+            errors.append("fresh holdout: target_horizons_bars must be [1, 5]")
         nonempty(metadata, ("training_cutoff_utc", "holdout_start_utc", "holdout_end_utc", "observation_available_utc", "source", "raw_sha256"), "fresh holdout metadata", errors)
         if metadata.get("h5_target_rows", 0) <= 0:
             errors.append("fresh holdout: h5_target_rows must be positive")

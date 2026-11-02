@@ -18,12 +18,12 @@ Do not replace missing values with repository defaults, assumed costs, or synthe
 
 ### 2. Fresh, time-forward holdout
 
-Provide `holdout.csv` (or a documented equivalent) containing observations strictly after the declared training cutoff for every evaluated symbol. The file must include timestamps, symbol, source, feature/input fields, and separately labeled H1 and H5 targets where both horizons are part of the study. The study metadata must record:
+Provide `holdout.csv` (or a documented equivalent) containing **D1** observations strictly after the declared training cutoff for every evaluated symbol. The file must include timestamps, symbol, source, `timeframe=D1`, feature/input fields, and separately labeled `target_1_bar` and `target_5_bar` fields. These are one-day and five-day horizons because the committed study contract has `base_timeframe=D1` and `target_horizons_bars=[1,5]`; an H1-only or Coinbase-only candidate is not a valid replacement. The study metadata must record:
 
 - training cutoff and holdout start/end in UTC;
 - the observation-availability timestamp;
 - the source and raw-file hash;
-- the row counts and missing-target counts for H1 and H5;
+- the row counts and missing-target counts for the 1-bar and 5-bar D1 targets;
 - proof that no holdout row was available to model fitting or parameter selection.
 
 Existing historical rows may not be relabeled as future observations. If H5 targets have not accrued, the H5 result remains unavailable.
