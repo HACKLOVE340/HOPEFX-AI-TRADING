@@ -1,0 +1,47 @@
+# Arena paper-study readiness contract
+
+This directory is the result boundary for the Arena paper study. The study must not be marked complete, promoted, deployed, or used for live trading unless every gate below has independently verifiable evidence. Missing evidence is a failure, not a pass.
+
+## Required inputs
+
+### 1. Venue/account execution costs and calibrated slippage
+
+Provide `execution-costs.json` in this directory. It must contain:
+
+- the venue, account type, account/currency, instrument universe, and effective date;
+- the venue's fee/commission schedule and a source document or URL;
+- quote/fill observations with timestamps, side, requested quantity, reference quote, fill price, and order status;
+- the calculation convention and units for spread, commission, market impact, and slippage;
+- enough observations to calculate the reported mean, median, p95, and p99 slippage by instrument/session.
+
+Do not replace missing values with repository defaults, assumed costs, or synthetic fills. A paper result with uncalibrated costs is incomplete.
+
+### 2. Fresh, time-forward holdout
+
+Provide `holdout.csv` (or a documented equivalent) containing observations strictly after the declared training cutoff for every evaluated symbol. The file must include timestamps, symbol, source, feature/input fields, and separately labeled H1 and H5 targets where both horizons are part of the study. The study metadata must record:
+
+- training cutoff and holdout start/end in UTC;
+- the observation-availability timestamp;
+- the source and raw-file hash;
+- the row counts and missing-target counts for H1 and H5;
+- proof that no holdout row was available to model fitting or parameter selection.
+
+Existing historical rows may not be relabeled as future observations. If H5 targets have not accrued, the H5 result remains unavailable.
+
+### 3. Independent source and calendar evidence
+
+Provide both `vendor-evidence.json` and `session-calendar-evidence.json`. These must identify the independent evidence source, retrieval timestamp, URL or local evidence hash, symbol/timezone/session rules, and reviewer or verification method. The local manifest and raw-to-normalized hash checks are necessary but do not by themselves certify vendor authenticity or the Dukascopy session calendar.
+
+### 4. Authorized non-production staging
+
+Provide `staging-evidence.json` with no secret values. It must identify the non-production endpoint, environment, test-identity reference (not its credential), authorization owner, test timestamp, and the exact read-only/paper test performed. Credentials must come from the secure environment or secret manager, never from this file or chat. No live orders, model promotion, production deployment, or risk-limit change is permitted as part of this study.
+
+## Readiness rule
+
+Run:
+
+```bash
+python scripts/validate_arena_paper_study.py
+```
+
+The command exits non-zero until every required artifact is present, structurally valid, hash-linked where applicable, and consistent with the committed source manifest. It is intentionally safe to run before all inputs arrive. A failed readiness check is the correct result while any input is missing.
