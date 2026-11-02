@@ -1,0 +1,9 @@
+{
+  "status": "candidate-only",
+  "base_timeframe": "D1",
+  "required_cutoff_utc": "2026-10-31T00:00:00Z",
+  "rows": 4,
+  "target_1_bar_rows": 0,
+  "target_5_bar_rows": 0,
+  "note": "Real committed rows strictly after October 30. Targets are intentionally blank until future observations accrue; this file is not readiness evidence."
+}

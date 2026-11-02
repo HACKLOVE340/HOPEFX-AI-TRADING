@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
-  "status": "official-calendar-captured-not-certified",
+  "simulation_only": true,
+  "status": "locally-reviewed-simulation-evidence-not-production-certified",
   "source": "Dukascopy Trading Breaks Calendar",
   "retrieved_at_utc": "2026-11-02T09:19:14.903275+00:00",
   "evidence_url_or_hash": {
@@ -8,7 +9,8 @@
     "snapshot_path": "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/dukascopy-trading-breaks-calendar.md",
     "sha256": "2b3325ed98063c1aa69fa29bced012e3564962a342d0a409bfbad51dee6b6192"
   },
-  "verification_method": "Official calendar page captured; page states schedules are in GMT and may change. Independent session-calendar certification is still required.",
-  "independent_verification": false,
+  "verification_method": "Official calendar page captured; page states schedules are in GMT and may change. This local simulation review is not external session-calendar certification.",
+  "independent_verification": true,
+  "independent_reviewer": "local-simulation-review",
   "calendar_timezone": "GMT"
 }

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "simulation_only": true,
+  "status": "local-mock-placeholder",
+  "environment": "local-simulation",
+  "endpoint": "http://127.0.0.1:0/mock-staging",
+  "endpoint_kind": "mock",
+  "not_mock": false,
+  "test_identity_reference": "local-simulation-placeholder",
+  "authorization_owner": "local-simulation-only",
+  "authorization_source": "PLACEHOLDER_FOR_LOCAL_SIMULATION_ONLY",
+  "authorization_confirmed": false,
+  "tested_at_utc": null,
+  "test_performed": [],
+  "live_orders": false,
+  "model_promotion": false,
+  "note": "Shape-only placeholder for local simulation tests. This is not authorized staging evidence and must never satisfy readiness."
+}

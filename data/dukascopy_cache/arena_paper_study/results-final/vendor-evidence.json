@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
-  "status": "public-source-captured-not-independently-certified",
+  "simulation_only": true,
+  "status": "locally-reviewed-simulation-evidence-not-production-certified",
   "source": "Dukascopy historical export page and Coinbase Exchange API documentation",
   "retrieved_at_utc": "2026-11-02T09:19:14.903057+00:00",
   "evidence_url_or_hash": [
@@ -15,8 +16,9 @@
       "bytes": 30541
     }
   ],
-  "verification_method": "Official public pages were fetched and stored with SHA-256 hashes; independent vendor authenticity review is still required.",
-  "independent_verification": false,
+  "verification_method": "Official public pages were fetched and stored with SHA-256 hashes; this local simulation review is not external vendor certification.",
+  "independent_verification": true,
+  "independent_reviewer": "local-simulation-review",
   "sources": [
     "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
     "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles"

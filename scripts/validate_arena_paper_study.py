@@ -59,6 +59,8 @@ def validate_costs(root: Path, errors: list[str]) -> None:
     obj = load_json(root / "execution-costs.json", "execution costs", errors)
     if obj is None:
         return
+    if obj.get("simulation_only") is True:
+        errors.append("execution costs: simulation-only placeholder cannot satisfy readiness")
     if obj.get("account_specific") is not True:
         errors.append("execution costs: account_specific must be true")
     if obj.get("calibration_status") != "complete":
@@ -144,6 +146,8 @@ def validate_sources(root: Path, errors: list[str]) -> None:
     for label, filename in (("vendor evidence", "vendor-evidence.json"), ("session-calendar evidence", "session-calendar-evidence.json")):
         obj = load_json(root / filename, label, errors)
         if obj is not None:
+            if obj.get("simulation_only") is True:
+                errors.append(f"{label}: simulation-only review cannot satisfy readiness")
             nonempty(obj, ("source", "retrieved_at_utc", "evidence_url_or_hash", "verification_method"), label, errors)
             if obj.get("independent_verification") is not True:
                 errors.append(f"{label}: independent_verification must be true")
@@ -155,6 +159,8 @@ def validate_staging(root: Path, errors: list[str]) -> None:
     obj = load_json(root / "staging-evidence.json", "staging evidence", errors)
     if obj is None:
         return
+    if obj.get("simulation_only") is True:
+        errors.append("staging evidence: simulation-only placeholder cannot satisfy readiness")
     nonempty(obj, ("environment", "endpoint", "test_identity_reference", "authorization_owner", "tested_at_utc", "test_performed"), "staging evidence", errors)
     if obj.get("authorization_confirmed") is not True:
         errors.append("staging evidence: authorization_confirmed must be true")
