@@ -24,7 +24,8 @@ Provide `holdout.csv` (or a documented equivalent) containing **D1** observation
 - the observation-availability timestamp;
 - the source and raw-file hash;
 - the row counts and missing-target counts for the 1-bar and 5-bar D1 targets;
-- proof that no holdout row was available to model fitting or parameter selection.
+- `target_formula=forward_return = (close[t+h] - open[t+1]) / open[t+1]`;
+- `model_frozen=true`, with proof that no holdout row was available to model fitting, tuning, selection, or refitting;
 
 The validator rejects any row on or before 2026-10-30 or at/before `previous_oos_end_utc`. A holdout that overlaps the prior OOS window is not fresh evidence.
 

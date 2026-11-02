@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 MIN_POST_OCTOBER_30 = datetime(2026, 10, 31, tzinfo=timezone.utc)
+REQUIRED_TARGET_FORMULA = "forward_return = (close[t+h] - open[t+1]) / open[t+1]"
 
 REQUIRED_JSON = {
     "execution costs": "execution-costs.json",
@@ -109,7 +110,11 @@ def validate_holdout(root: Path, errors: list[str]) -> None:
             errors.append("fresh holdout: base_timeframe must be D1")
         if metadata.get("target_horizons_bars") != [1, 5]:
             errors.append("fresh holdout: target_horizons_bars must be [1, 5]")
-        nonempty(metadata, ("training_cutoff_utc", "holdout_start_utc", "holdout_end_utc", "previous_oos_end_utc", "observation_available_utc", "source", "raw_sha256"), "fresh holdout metadata", errors)
+        nonempty(metadata, ("training_cutoff_utc", "holdout_start_utc", "holdout_end_utc", "previous_oos_end_utc", "observation_available_utc", "source", "raw_sha256", "target_formula"), "fresh holdout metadata", errors)
+        if metadata.get("target_formula") != REQUIRED_TARGET_FORMULA:
+            errors.append("fresh holdout: target_formula does not match the committed forward-return definition")
+        if metadata.get("model_frozen") is not True:
+            errors.append("fresh holdout: model_frozen must be true")
         for field in ("training_cutoff_utc", "holdout_start_utc", "previous_oos_end_utc"):
             try:
                 timestamp = datetime.fromisoformat(str(metadata[field]).replace("Z", "+00:00"))
