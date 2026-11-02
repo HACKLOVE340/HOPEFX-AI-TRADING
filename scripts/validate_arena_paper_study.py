@@ -57,6 +57,10 @@ def validate_costs(root: Path, errors: list[str]) -> None:
     obj = load_json(root / "execution-costs.json", "execution costs", errors)
     if obj is None:
         return
+    if obj.get("account_specific") is not True:
+        errors.append("execution costs: account_specific must be true")
+    if obj.get("calibration_status") != "complete":
+        errors.append("execution costs: calibration_status must be complete")
     nonempty(obj, ("venue", "account_type", "account_currency", "effective_date", "fee_schedule_source"), "execution costs", errors)
     fills = obj.get("quote_fill_observations")
     if not isinstance(fills, list) or not fills:
@@ -89,6 +93,8 @@ def validate_holdout(root: Path, errors: list[str]) -> None:
         errors.append(f"fresh holdout: missing columns: {', '.join(sorted(missing))}")
     metadata = load_json(root / "holdout-metadata.json", "fresh holdout metadata", errors)
     if metadata is not None:
+        if metadata.get("selection_status") != "approved":
+            errors.append("fresh holdout: selection_status must be approved")
         nonempty(metadata, ("training_cutoff_utc", "holdout_start_utc", "holdout_end_utc", "observation_available_utc", "source", "raw_sha256"), "fresh holdout metadata", errors)
         if metadata.get("h5_target_rows", 0) <= 0:
             errors.append("fresh holdout: h5_target_rows must be positive")
@@ -111,6 +117,8 @@ def validate_sources(root: Path, errors: list[str]) -> None:
         obj = load_json(root / filename, label, errors)
         if obj is not None:
             nonempty(obj, ("source", "retrieved_at_utc", "evidence_url_or_hash", "verification_method"), label, errors)
+            if obj.get("independent_verification") is not True:
+                errors.append(f"{label}: independent_verification must be true")
 
 
 def validate_staging(root: Path, errors: list[str]) -> None:
@@ -118,6 +126,8 @@ def validate_staging(root: Path, errors: list[str]) -> None:
     if obj is None:
         return
     nonempty(obj, ("environment", "endpoint", "test_identity_reference", "authorization_owner", "tested_at_utc", "test_performed"), "staging evidence", errors)
+    if obj.get("authorization_confirmed") is not True:
+        errors.append("staging evidence: authorization_confirmed must be true")
     if str(obj.get("environment", "")).lower() in {"production", "live"}:
         errors.append("staging evidence: production/live environment is not permitted")
     if any(secret in json.dumps(obj).lower() for secret in ("api_key", "token", "password", "secret")):
