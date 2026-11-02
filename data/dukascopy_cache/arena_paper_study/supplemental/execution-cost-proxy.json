@@ -22,10 +22,11 @@
     "ETH-USD": {
       "observations": 3,
       "mean_spread_bps": 0.07287,
-      "p95_spread_bps": 0.043726,
+      "p95_spread_bps": 0.122428,
       "min_spread_bps": 0.043713,
       "max_spread_bps": 0.131172
     }
   },
-  "slippage_calibration": "not established from real account fills; order-book crossing proxy only."
+  "slippage_calibration": "not established from real account fills; order-book crossing proxy only.",
+  "percentile_method": "linear interpolation over sorted observations"
 }

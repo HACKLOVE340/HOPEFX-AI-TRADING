@@ -12,9 +12,11 @@ import argparse
 import csv
 import hashlib
 import json
-import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+MIN_POST_OCTOBER_30 = datetime(2026, 10, 31, tzinfo=timezone.utc)
 
 REQUIRED_JSON = {
     "execution costs": "execution-costs.json",
@@ -61,6 +63,9 @@ def validate_costs(root: Path, errors: list[str]) -> None:
         errors.append("execution costs: account_specific must be true")
     if obj.get("calibration_status") != "complete":
         errors.append("execution costs: calibration_status must be complete")
+    venues = obj.get("venues")
+    if not isinstance(venues, list) or not {"Coinbase Exchange", "Dukascopy"}.issubset(venues):
+        errors.append("execution costs: calibrated venue coverage must include Coinbase Exchange and Dukascopy")
     nonempty(obj, ("venue", "account_type", "account_currency", "effective_date", "fee_schedule_source"), "execution costs", errors)
     fills = obj.get("quote_fill_observations")
     if not isinstance(fills, list) or not fills:
@@ -70,6 +75,9 @@ def validate_costs(root: Path, errors: list[str]) -> None:
         errors.append("execution costs: calibration object is required")
     elif any(calibration.get(key) is None for key in ("mean_slippage_bps", "p95_slippage_bps", "p99_slippage_bps")):
         errors.append("execution costs: mean/p95/p99 slippage calibration is required")
+    observations_by_venue = obj.get("observations_by_venue")
+    if not isinstance(observations_by_venue, dict) or any(observations_by_venue.get(venue, 0) < 30 for venue in ("Coinbase Exchange", "Dukascopy")):
+        errors.append("execution costs: at least 30 quote/fill observations are required for each venue")
 
 
 def validate_holdout(root: Path, errors: list[str]) -> None:
@@ -99,7 +107,23 @@ def validate_holdout(root: Path, errors: list[str]) -> None:
             errors.append("fresh holdout: base_timeframe must be D1")
         if metadata.get("target_horizons_bars") != [1, 5]:
             errors.append("fresh holdout: target_horizons_bars must be [1, 5]")
-        nonempty(metadata, ("training_cutoff_utc", "holdout_start_utc", "holdout_end_utc", "observation_available_utc", "source", "raw_sha256"), "fresh holdout metadata", errors)
+        nonempty(metadata, ("training_cutoff_utc", "holdout_start_utc", "holdout_end_utc", "previous_oos_end_utc", "observation_available_utc", "source", "raw_sha256"), "fresh holdout metadata", errors)
+        for field in ("training_cutoff_utc", "holdout_start_utc", "previous_oos_end_utc"):
+            try:
+                timestamp = datetime.fromisoformat(str(metadata[field]).replace("Z", "+00:00"))
+                if field in {"training_cutoff_utc", "previous_oos_end_utc"} and timestamp < MIN_POST_OCTOBER_30:
+                    errors.append(f"fresh holdout: {field} must be on or after 2026-10-31T00:00:00Z")
+                if field == "holdout_start_utc" and timestamp < MIN_POST_OCTOBER_30:
+                    errors.append("fresh holdout: holdout_start_utc must be after the October 30 cutoff")
+            except (TypeError, ValueError):
+                errors.append(f"fresh holdout: invalid {field}")
+        try:
+            prior_end = datetime.fromisoformat(str(metadata["previous_oos_end_utc"]).replace("Z", "+00:00"))
+            first_row = min(datetime.fromisoformat(str(row["timestamp_utc"]).replace("Z", "+00:00")) for row in rows)
+            if first_row <= prior_end:
+                errors.append("fresh holdout: rows overlap the previous OOS window")
+        except (KeyError, TypeError, ValueError):
+            errors.append("fresh holdout: overlap check could not be evaluated")
         if metadata.get("h5_target_rows", 0) <= 0:
             errors.append("fresh holdout: h5_target_rows must be positive")
         if metadata.get("leakage_check") is not True:
@@ -123,6 +147,8 @@ def validate_sources(root: Path, errors: list[str]) -> None:
             nonempty(obj, ("source", "retrieved_at_utc", "evidence_url_or_hash", "verification_method"), label, errors)
             if obj.get("independent_verification") is not True:
                 errors.append(f"{label}: independent_verification must be true")
+            if not obj.get("independent_reviewer"):
+                errors.append(f"{label}: independent_reviewer is required")
 
 
 def validate_staging(root: Path, errors: list[str]) -> None:
@@ -132,8 +158,14 @@ def validate_staging(root: Path, errors: list[str]) -> None:
     nonempty(obj, ("environment", "endpoint", "test_identity_reference", "authorization_owner", "tested_at_utc", "test_performed"), "staging evidence", errors)
     if obj.get("authorization_confirmed") is not True:
         errors.append("staging evidence: authorization_confirmed must be true")
+    if obj.get("endpoint_kind") != "authorized-non-production" or obj.get("not_mock") is not True:
+        errors.append("staging evidence: an authorized non-production endpoint, not a mock, is required")
+    if not obj.get("authorization_source"):
+        errors.append("staging evidence: authorization_source is required")
     if str(obj.get("environment", "")).lower() in {"production", "live"}:
         errors.append("staging evidence: production/live environment is not permitted")
+    if any(host in str(obj.get("endpoint", "")).lower() for host in ("localhost", "127.0.0.1", "0.0.0.0")):
+        errors.append("staging evidence: loopback endpoints are not staging validation")
     if any(secret in json.dumps(obj).lower() for secret in ("api_key", "token", "password", "secret")):
         errors.append("staging evidence: secret-like fields are not permitted")
     if obj.get("live_orders") is True or obj.get("model_promotion") is True:
