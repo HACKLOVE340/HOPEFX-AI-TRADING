@@ -1297,6 +1297,20 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md"
+tier = "T3"
+subject = "r44_r91_promotion_decisions"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/R91_VOICE_PLAYBACK_OWNERSHIP.md"
+tier = "T2"
+subject = "r91_voice_playback_ownership"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "audit/REFERENCE_EVIDENCE_MATRIX.md"
 tier = "T2"
 subject = "reference_evidence_matrix"
@@ -1948,6 +1962,41 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "data/dukascopy_cache/arena_paper_study/results-final/REMAINING_INPUTS.md"
+tier = "T2"
+subject = "remaining_inputs"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/coinbase-exchange-fees.md"
+tier = "T2"
+subject = "coinbase-exchange-fees"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/dukascopy-historical.md"
+tier = "T2"
+subject = "dukascopy-historical"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/dukascopy-trading-breaks-calendar.md"
+tier = "T2"
+subject = "dukascopy-trading-breaks-calendar"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "data/dukascopy_cache/arena_paper_study/supplemental/README.md"
+tier = "T2"
+subject = "dukascopy-supplemental-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "deployment/lowlatency/README.md"
 tier = "T2"
 subject = "deployment-lowlatency-readme"
@@ -2562,6 +2611,13 @@ subject = "platform_operationalization_plan"
 owner = "hacklove340"
 state = "draft"
 note = "Versioned plan for the 2026-10-20 platform operationalization pass: discovery, route inventory, gates. Drafted by the agent; not yet approved by the owner."
+
+[[document]]
+path = "docs/ai/PRESENCE_COMMAND_CENTER.md"
+tier = "T2"
+subject = "presence_command_center"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/ai/PROGRAMME_PLAN.md"
@@ -4429,6 +4485,41 @@ state = "draft"
 path = "docs/oanda_paper_trading_setup.md"
 tier = "T2"
 subject = "oanda_paper_trading_setup"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/arena-disposition.md"
+tier = "T3"
+subject = "arena-disposition"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/blocker-ledger.md"
+tier = "T3"
+subject = "blocker-ledger"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/release-gates.md"
+tier = "T3"
+subject = "release-gates"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/runtime-validation.md"
+tier = "T3"
+subject = "runtime-validation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/system-map.md"
+tier = "T3"
+subject = "system-map"
 owner = "hacklove340"
 state = "draft"
 

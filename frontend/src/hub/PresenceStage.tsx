@@ -28,6 +28,8 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
+import { CommandCenter } from './presence/CommandCenter';
+import type { PlaneFacts } from './presence/panelField';
 import { PresenceCore } from './PresenceCore';
 import { PresenceReferenceCards } from './PresenceReferenceCards';
 import { PresencePicture } from './PresencePicture';
@@ -98,6 +100,19 @@ const control: React.CSSProperties = {
 export interface PresenceStageProps {
   presence: Presence;
   surfaces: readonly Surface[];
+  /**
+   * Which composition the plane wears while nothing is open.
+   *
+   * `stage` is the long-standing behaviour: the reference artwork when the
+   * caller can navigate, otherwise the core and its suggestion cards.
+   * `command_center` is the approved composition — the figure in the chamber,
+   * ringed by whatever surfaces the engine issued, or by the ambient field when
+   * it issued none. It is a choice rather than a replacement so that callers
+   * embedding the stage in a panel (and the existing tests) keep their layout.
+   */
+  composition?: 'stage' | 'command_center';
+  /** What the hosting page measured, for the ambient field's statuses. */
+  planeFacts?: PlaneFacts;
   focusedId: string | null;
   listening: boolean;
   muted: boolean;
@@ -178,6 +193,7 @@ export interface PresenceStageProps {
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
   presence, surfaces, focusedId, listening, muted, sttSupported, transcript, layout, spokenAbout = [],
+  composition = 'stage', planeFacts,
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
@@ -299,7 +315,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   // The default Presence tab is the owner-approved 16:9 HOPEFX scene. Keep
   // the older procedural plane available for standalone tests and callers that
   // do not provide navigation, but never stack both visual systems in the app.
-  const referenceArtwork = !hasSurfaces && Boolean(onOpenPath);
+  const referenceArtwork = composition === 'stage' && !hasSurfaces && Boolean(onOpenPath);
+  // The approved composition owns the idle plane, including the space the
+  // reference artwork used to take: two idles at once is not a composition.
+  const commandCenterShown = composition === 'command_center' && !hasSurfaces;
 
   // Multi-display permission is requested only by an operator action. Once
   // measured, secondary surfaces render through React portals into real popup
@@ -921,7 +940,32 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         )}
         {/* The procedural cards remain available to standalone stage callers;
             the live app uses the single reference artwork above. */}
-        {!hasSurfaces && !referenceArtwork && <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />}
+        {!hasSurfaces && !referenceArtwork && !commandCenterShown && (
+          <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />
+        )}
+        {commandCenterShown && (
+          <div
+            style={{
+              gridColumn: '1 / -1',
+              alignSelf: 'stretch',
+              minHeight: 0,
+              height: '100%',
+              position: 'relative',
+              zIndex: 0,
+            }}
+          >
+            <CommandCenter
+              presence={presence}
+              facts={planeFacts}
+              reducedMotion={motion.level !== 'full'}
+              utterance={utterance}
+              speechProgress={speechProgress}
+              speaking={speaking}
+              onSummon={() => inputRef.current?.focus()}
+              figureScale={scale}
+            />
+          </div>
+        )}
         <div
           style={{
             position: 'relative',
@@ -934,7 +978,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             minWidth: 0,
           }}
         >
-          {!referenceArtwork && (threeDReady ? (
+          {!referenceArtwork && !commandCenterShown && (threeDReady ? (
             <Suspense fallback={presenceCore}>
               <LivePresence3D
                 presence={presence}

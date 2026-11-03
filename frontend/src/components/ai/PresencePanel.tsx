@@ -27,6 +27,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PresenceStage } from '../../hub/PresenceStage';
+import type { PlaneFacts } from '../../hub/presence/panelField';
 import { derivePresence, type PresenceAlert, type PresenceInputs } from '../../hub/presence';
 import { ConversationTurn, type TranscriptLine } from '../../hub/conversation';
 import { Workspace, type Surface } from '../../hub/workspace';
@@ -780,9 +781,27 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     [voice.spokenText, voice.speechProgress, surfaces],
   );
 
+  // Measured facts for the ambient field. Anything this page does not measure
+  // is left out rather than defaulted, so a panel says it is blind instead of
+  // showing a green dot it did not earn.
+  const planeFacts = useMemo<PlaneFacts>(
+    () => ({
+      feedStale,
+      // The page counts reachable providers; the field only needs to know
+      // whether any answered. `undefined` stays undefined — unmeasured.
+      providersReachable: providersReachable === undefined ? undefined : providersReachable > 0,
+      ready,
+      riskHeadroom: riskHeadroom ?? null,
+      routeName: mode.name,
+    }),
+    [feedStale, providersReachable, ready, riskHeadroom, mode.name],
+  );
+
   return (
     <PresenceStage
       presence={presence}
+      composition="command_center"
+      planeFacts={planeFacts}
       surfaces={surfaces}
       focusedId={focusedId}
       listening={voice.listening}

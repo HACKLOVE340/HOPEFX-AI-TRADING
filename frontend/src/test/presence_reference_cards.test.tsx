@@ -172,7 +172,14 @@ describe('colour and wiring', () => {
 
   it('is mounted by the stage only on the empty plane', () => {
     const stage = readFileSync(resolve(__dirname, '../hub/PresenceStage.tsx'), 'utf8');
-    expect(stage).toMatch(/\{!hasSurfaces && !referenceArtwork && <PresenceReferenceCards onCommand=\{onCommand\} onTurn=\{setCardGaze\} \/>\}/);
+    // The empty plane now has a second possible occupant: the approved command
+    // center composition. The cards keep their rule — mounted only when nothing
+    // was summoned and no reference artwork is up — and gain the clause that
+    // says so, because two idles at once is not a composition.
+    expect(stage).toMatch(
+      /\{!hasSurfaces && !referenceArtwork && !commandCenterShown && \(\s*<PresenceReferenceCards/,
+    );
+    expect(stage).toMatch(/\{commandCenterShown && \(/);
   });
 });
 
