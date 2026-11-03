@@ -938,9 +938,7 @@ class RetrainingOrchestrator:
         """Train a chronological challenger on the same extended feature family used live."""
         try:
             joblib = importlib.import_module("joblib")
-            RandomForestClassifier = importlib.import_module(
-                "sklearn.ensemble"
-            ).RandomForestClassifier
+            RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
             Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
             StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 

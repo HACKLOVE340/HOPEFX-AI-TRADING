@@ -34,7 +34,6 @@ from typing import Any, Final
 
 from core.ai_tool_permissions import ToolPermission, ToolPermissionRegistry, ToolRisk
 
-from ai import execution_shadow
 
 from . import (
     assistant_ops,
@@ -171,14 +170,14 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 "shadow_place_order",
                 ToolRisk.READ_ONLY,
                 "What placing this order WOULD do, with the risk gate's verdict. Sends nothing.",
-                execution_shadow.shadow_place_order,
+                markets_execution.shadow_place_order,
             ),
             _action(
                 "markets_execution",
                 "shadow_cancel_order",
                 ToolRisk.READ_ONLY,
                 "What cancelling this order WOULD do. Sends nothing.",
-                execution_shadow.shadow_cancel_order,
+                markets_execution.shadow_cancel_order,
             ),
         ),
         memory=("execution/fill history", "slippage per symbol", "last broker heartbeat"),

@@ -278,6 +278,7 @@ class MemoryMappedEventStore:
 # not re-read from the environment on every subscribe() call.
 _LOCAL_QUEUE_MAXSIZE: int = int(os.environ.get("EVENT_BUS_LOCAL_QUEUE_MAXSIZE", "10000"))
 
+
 # Prometheus counter for fallback queue drops (optional — degrades gracefully)
 class _CounterLike(Protocol):
     def labels(self, **labels: str) -> _CounterLike: ...

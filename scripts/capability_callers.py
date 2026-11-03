@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import re
 import subprocess
+from functools import lru_cache
 from dataclasses import dataclass
 import sys
 from pathlib import Path
@@ -74,6 +75,26 @@ _EXCLUDE: Final[tuple[str, ...]] = (
     "!__pycache__",
     "--glob",
     "!docs/**",
+    # Markdown is documentation, not production: a row named in a plan, a
+    # handoff prompt or an audit record is a row somebody WROTE about, not one
+    # anything calls. `docs/**` was excluded and the root and `audit/` were
+    # not, so `CONTINUATION_HANDOFF_PROMPT.md` counted as a caller of the
+    # control symbol.
+    "--glob",
+    "!*.md",
+    # Build output is not source. `static/` holds the bundled SPA and `dist/`
+    # the toolchain's copy; a symbol inside a minified bundle is the same
+    # symbol the source already declares, counted a second time. Reading them
+    # as code (below) is also what made this screen take minutes instead of
+    # seconds, because a minified bundle is one very long line.
+    "--glob",
+    "!static/**",
+    "--glob",
+    "!**/dist/**",
+    "--glob",
+    "!**/build/**",
+    "--glob",
+    "!*.min.js",
     "--glob",
     "!ai/hub/capabilities.py",
     # And this module. Documenting the triage put `DEFAULT_MAX_CONCURRENT`,
@@ -133,6 +154,53 @@ class Row:
         return "symbol-only" if self.module_reached else "unreached"
 
 
+def _python_names_in_code(text: str, symbol: str) -> bool:
+    """Does `symbol` appear in this Python source as a NAME, not as text?
+
+    Tokens, not a regex. `scripts/frontend_reachability.py` holds a table of
+    symbol names as *strings* (`("COLLAPSE_ABOVE", "hub/layout.ts")`), and a
+    text search counted that table as a production caller — which un-flagged
+    the row the table was written about. A checker that reads prose is not
+    reading code, and this is the second time that was true here.
+    """
+    import io
+    import tokenize
+
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.NAME and token.string == symbol:
+                return True
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        # Unparseable: fall back to the text search rather than silently
+        # dropping a file that might really name it.
+        return symbol in text
+    return False
+
+
+_JS_COMMENTS = re.compile(r"/\*.*?\*/|(^|[^:])//[^\n]*", re.DOTALL)
+
+
+def _js_names_in_code(text: str, symbol: str) -> bool:
+    """Does `symbol` appear in this TS/TSX source outside its comments?"""
+    stripped = _JS_COMMENTS.sub(lambda m: m.group(1) or "", text)
+    return re.search(rf"(?<![\w$]){re.escape(symbol)}(?![\w$])", stripped) is not None
+
+
+@lru_cache(maxsize=8192)
+def _names_symbol_in_code(path: str, symbol: str) -> bool:
+    """One file's occurrences, read as code rather than as text."""
+    file = Path(path)
+    try:
+        text = file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if file.suffix == ".py":
+        return _python_names_in_code(text, symbol)
+    if file.suffix in {".ts", ".tsx", ".js", ".jsx"}:
+        return _js_names_in_code(text, symbol)
+    return symbol in text
+
+
 def _files_naming(symbol: str, *, exclude_tests: bool, repo: Path) -> list[str]:
     cmd = ["rg", "-l", "--no-messages", re.escape(symbol), *_EXCLUDE]
     if exclude_tests:
@@ -142,7 +210,10 @@ def _files_naming(symbol: str, *, exclude_tests: bool, repo: Path) -> list[str]:
     # confidently claim 154 dead capabilities having read no files.
     cmd.append(str(repo))
     out = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False).stdout.strip()
-    return [line for line in out.split("\n") if line]
+    hits = [line for line in out.split("\n") if line]
+    # Then read each hit as code. `rg` is the prefilter, not the verdict: a
+    # symbol named in another tool's string table is not a caller.
+    return [hit for hit in hits if _names_symbol_in_code(hit, symbol)]
 
 
 def _module_locator(evidence: str) -> tuple[str, str] | None:

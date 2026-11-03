@@ -162,6 +162,9 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
     # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
     # and writes nothing, so it sits at the read tier, not the propose tier.
+    # A POST, but it computes and writes nothing: the same read-only register as
+    # the conflict it sits beside, and gated by the same admin dependency.
+    "explain_trade_argument": _VIEW,
     "resolve_supervisor_conflict": _VIEW,
     "create_supervisor_task": _PROPOSE,
     "cancel_supervisor_task": _PROPOSE,

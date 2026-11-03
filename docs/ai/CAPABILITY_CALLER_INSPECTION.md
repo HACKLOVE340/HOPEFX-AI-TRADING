@@ -180,3 +180,100 @@ kinds, and none of them is fixed by adding a registration:
    and the `modes.*` individual ids). These are the real candidates for either
    wiring or a downgrade to `staged`, and both are decisions about claims rather
    than code.
+
+---
+
+## Pass 3 (2026-11-03) — the residual 47, closed
+
+**Result: 233 rows — 229 `pass`, 4 `not_applicable`, 0 `unknown`, 0 `fail`.**
+No row changed its declared state, no row was downgraded to `staged`, and no
+check was relaxed. The three "kinds" in the section above were real, and each
+was closed by a different means. This section supersedes that list.
+
+### 1. The citation named the implementation instead of the entry point (27 rows)
+
+Production was reaching these capabilities all along; the row cited a table, a
+constant, or a class that the entry point uses rather than the function the
+production module imports. Re-cited to the symbol the consumer actually names —
+verified by AST import in the consumer file, not by reading a comment.
+
+| Row | Now cites | Consumer |
+|---|---|---|
+| `core.no_false_completion`, `parallel.foreground` | `ai.jobs.runner:get_runner` | `api/ai_core.py` |
+| `bus.cancellation` | `ai.jobs.runner:get_runner` | `api/safe_agent_platform.py` |
+| `perf.bounded_concurrency` | `ai.jobs.runner:QueueFull` | `ai/jobs/priority.py` |
+| `parallel.failure_isolation` | `ai.jobs.isolation:run_isolated` | `ai/jobs/runner.py` |
+| `telemetry.queue_depth` | `ai.jobs.progress:publish` | `api/safe_agent_platform.py` |
+| `parallel.long_running` | `ai.jobs.store:build_from_env` | `ai/jobs/runner.py` |
+| `perf.no_runaway_delegation` | `ai.jobs.lineage:get_ledger` | `ai/jobs/isolation.py` |
+| `debate.no_forced_consensus` | `ai.debate.session:debate` | `ai/agent/orchestrator.py` |
+| `monitor.quiet_hours` | `ai.notify.policy:decide` | `ai/departments/notification_ops.py` |
+| `memory.episodic` | `ai.notify.service:handle_observation` | `ai/awareness/watchers.py` |
+| `memory.knowledge_graph` | `ai.memory.graph:edge_count` | `ai/memory/governance.py` |
+| `memory.user_controls` | `ai.memory.governance:forget` | `api/ai_memory.py` |
+| `sec.secrets` | `ai.guardrails.output:scan_output` | `ai/gateway/client.py` |
+| `perf.latency_measurement` | `ai.gateway.audit:record_high_impact_call` | `ai/gateway/client.py` |
+| `improve.vault` | `ai.vault.protected:review` | `ai/improve/proposal.py` |
+| `improve.patch_generator` | `ai.improve.patcher:build_patcher` | `core/startup_factories.py` |
+| `trading.broker_status` | `execution.oms:OrderLifecycleManager` | `hopefx_engine.py` |
+| `workspace.priority_tiers`, `load.background_collapse` | `hub/layout.ts:place` | `hub/PresenceStage.tsx` |
+| `load.cross_surface_summary` | `hub/summary.ts:summarise` | `components/ai/PresencePanel.tsx` |
+| `workspace.surface_types` | `hub/SurfaceView.tsx:SurfaceView` | `hub/PresenceStage.tsx` |
+| `voice.pronunciation` | `hub/pronunciation.ts:pronounce` | `hooks/useVoice.ts` |
+| `voice.preferences` | `hub/voicePrefs.ts:readVoicePreferences` | `hooks/useVoice.ts` |
+| `a11y.contrast_measured` | `hub/a11yContrast.ts:surfacePalette` | `hub/SurfaceView.tsx` |
+| `a11y.screen_reader` | `hub/a11yLiveRegion.ts:liveRegions` | `hub/PresenceCore.tsx` |
+| `modes.*` (8 ids) | `hub/modes.ts:readMode` | `components/ai/PresencePanel.tsx` |
+| `a11y.touch_and_mouse` | `SurfaceView.tsx:affordanceVisibility` | self-reached (defined and used) |
+| `improve.honest_cycle_report` | `ai.improve.cycle:CycleReport` | self-reached (defined and used) |
+
+`a11y.touch_and_mouse` and `improve.honest_cycle_report` are the two that were
+already reached inside their own module; their old citations named a symbol the
+self-reach rule does not measure.
+
+### 2. Two checker blind spots, fixed by reading the code
+
+Neither is a relaxation; both are the checker failing to read an import form
+that is ordinary in this repository.
+
+* **Relative imports.** `from .runner import TERMINAL_STATES` in `ai/jobs/store.py`
+  is a consumer of `ai.jobs.runner`. `imports_locator()` now resolves
+  (`_package_of`, `_resolve_relative`).
+* **One package re-export hop.** `ai/debate/__init__.py` re-exports
+  `analyse_trade` from `ai.debate.trade`, and callers import it from the package
+  root — the normal way a Python package presents its API. `_reexports()` follows
+  exactly one hop. It cannot make anything reachable by definition: the `__init__`
+  must re-export the symbol from the module the row cites, and depth is capped at
+  one so a cycle cannot chain.
+* **Route registration.** A handler reached only by `@router.post(...)` is not
+  called by name anywhere. `_self_reach()` now accepts a function that carries a
+  router-method decorator, and only that — `@property`, `@staticmethod` and a
+  plain decorator are not consumers. `vision_interpret` has served
+  `POST /vision/interpret` since D6 and was reported as dead code because nothing
+  in its module wrote its name twice.
+
+### 3. Ten rows that genuinely had no production caller — wired, not relabelled
+
+| Row | What was built | Consumer |
+|---|---|---|
+| `sec.execution_controls` | `shadow_place_order` / `shadow_cancel_order` department tools over `ai/execution_shadow` (imports no broker, no OMS) | `ai/departments/markets_execution.py` |
+| `core.adaptive_depth` | `POST /api/safe-platform/supervisor/trade-argument` renders the analysis at a caller-chosen `explain` register; an unknown register is a 400, not a silent `standard` | `api/safe_agent_platform.py` |
+| `trading.thesis_counter`, `trading.explainability` | same route: `analyse_trade(...)` → `TradeAnalysis`, read-only and `actionable: false` | `api/safe_agent_platform.py` |
+| `trading.correlation` | same route: optional `PriceMove` + signals → `correlate(...)` | `api/safe_agent_platform.py` |
+| `bus.streaming_partials`, `bus.lifecycle_events` | `orchestrator.track()` publishes through `TaskLifecycle`, so an illegal transition is refused and a task is not published twice | `ai/agent/orchestrator.py` |
+| `a11y.contract_enforced` | `hub/a11yRuntime.ts`: the §27 contract audited against the live DOM, mounted once in `PresenceCore`; 9 cases in `hub_a11y_runtime.test.ts` | `hub/PresenceCore.tsx` |
+| `input.pointer_gestures`, `input.pointing_resolves` | `PresenceStage` consumes `recogniseGesture` / `pointingAt` from `hub/gestures.ts`; the module had been imported by nothing outside its tests | `hub/PresenceStage.tsx` |
+
+### What the numbers mean now
+
+`readiness_report()` is the measurement, and it is re-measured on every run:
+
+* `unknown` is still reachable — a live row with no registered consumer reports
+  `unknown`, asserted on a synthetic row in
+  `tests/unit/test_capability_consumers.py`, so finishing the backlog cannot
+  fail the test that guards the honest default.
+* `not_applicable` is reserved for the four §4 layer roll-ups, which
+  `layer_state()` derives from the rows beneath them and which have no consumer
+  by design.
+* Every one of the 228 registered consumers is re-resolved by AST import — file,
+  module, and symbol — before the row passes.

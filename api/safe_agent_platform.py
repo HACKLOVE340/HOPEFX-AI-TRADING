@@ -10,6 +10,7 @@ trades, mutate production code, or expose credentials without an explicit approv
 
 import asyncio
 import copy
+import dataclasses
 import hashlib
 import os
 from datetime import UTC, datetime, timedelta
@@ -867,6 +868,35 @@ class ConflictRequest(BaseModel):
     positions: list[ConflictPositionRequest] = Field(min_length=2, max_length=20)
 
 
+class TradeSignalRequest(BaseModel):
+    domain: str = Field(pattern="^(news|macro|technical|microstructure)$")
+    label: str = Field(min_length=1, max_length=200)
+    at: datetime
+    direction: int | None = Field(default=None, ge=-1, le=1)
+    source: str = Field(default="", max_length=300)
+
+
+class TradeMoveRequest(BaseModel):
+    at: datetime
+    change: float
+
+
+class TradeArgumentRequest(BaseModel):
+    """The material for one trade argument, at the register the caller asked for."""
+
+    symbol: str = Field(min_length=1, max_length=32)
+    thesis: str = Field(min_length=1, max_length=2000)
+    counter_thesis: str = Field(min_length=1, max_length=2000)
+    depth: str = Field(default="standard", max_length=16)
+    supporting: list[ConflictEvidenceRequest] = Field(default_factory=list, max_length=50)
+    opposing: list[ConflictEvidenceRequest] = Field(default_factory=list, max_length=50)
+    assumptions: list[str] = Field(default_factory=list, max_length=20)
+    missing: list[str] = Field(default_factory=list, max_length=20)
+    what_would_change_it: list[str] = Field(default_factory=list, max_length=20)
+    move: TradeMoveRequest | None = None
+    signals: list[TradeSignalRequest] = Field(default_factory=list, max_length=50)
+
+
 class ResearchRequest(BaseModel):
     task_id: str
     query: str = Field(min_length=3, max_length=500)
@@ -1199,6 +1229,93 @@ async def resolve_supervisor_conflict(
         "result": result.as_dict(),
         "resolved_by": user.sub,
         "side_effects": "none",
+    }
+
+
+@router.post("/supervisor/trade-argument")
+async def explain_trade_argument(
+    request: TradeArgumentRequest,
+    user: TokenPayload = Depends(_admin),
+) -> dict[str, Any]:
+    """The argument for and against one instrument, at the depth asked for.
+
+    Three capabilities met here for the first time in a route. `analyse_trade`
+    already existed but only its own module reached it, so the thesis and the
+    counter-thesis were built where no operator could read them; `correlate`
+    could sort signals by whether they share a window with a move, and nothing
+    asked it to; and every explanation register in `ai/core/depth.py` was
+    documented, rendered in tests, and produced by no running code path.
+
+    The depth is chosen by the caller rather than by the server, and an unknown
+    register is a 400 rather than a silent fall back to `standard` — a reader
+    who asked for `plain` and got `standard` has no way to tell which they got.
+
+    Reading only. `TradeAnalysis.actionable` is False by construction, no broker
+    is contacted, and the correlation is a statement about timestamps.
+    """
+    from ai.core.depth import explain
+    from ai.debate.correlation import PriceMove, Signal, correlate
+    from ai.debate.evidence import Evidence, EvidenceQuality
+    from ai.debate.trade import TradeAnalysis, analyse_trade
+
+    await _enforce_rate_limit(user)
+
+    def _evidence(items: list[ConflictEvidenceRequest]) -> list[Evidence]:
+        return [
+            Evidence(
+                claim=e.claim,
+                source=e.source,
+                quality=EvidenceQuality(e.quality),
+                observed_at=e.observed_at,
+            )
+            for e in items
+        ]
+
+    try:
+        analysis: TradeAnalysis = analyse_trade(
+            symbol=request.symbol,
+            thesis=request.thesis,
+            counter_thesis=request.counter_thesis,
+            supporting=_evidence(request.supporting),
+            opposing=_evidence(request.opposing),
+            assumptions=list(request.assumptions),
+            missing=list(request.missing),
+            what_would_change_it=list(request.what_would_change_it),
+        )
+        rendered = explain(analysis.reasoning, depth=request.depth)
+    except ValueError as exc:
+        # An unknown depth, or a claim whose timestamps are unusable. Both are
+        # the caller's to fix and neither is worth a 500.
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    correlation: dict[str, Any] | None = None
+    if request.move is not None:
+        try:
+            result = correlate(
+                move=PriceMove(symbol=request.symbol, at=request.move.at, change=request.move.change),
+                signals=[
+                    Signal(
+                        domain=s.domain,  # type: ignore[arg-type]
+                        label=s.label,
+                        at=s.at,
+                        direction=s.direction,
+                        source=s.source,
+                    )
+                    for s in request.signals
+                ],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        correlation = dataclasses.asdict(result)
+
+    return {
+        "analysis": analysis.as_dict(),
+        "rendered": rendered,
+        "depth": request.depth,
+        "correlation": correlation,
+        "actionable": False,
+        "side_effects": "none",
+        "requested_by": user.sub,
     }
 
 

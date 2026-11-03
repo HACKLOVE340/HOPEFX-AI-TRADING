@@ -57,6 +57,7 @@ import {
 } from './headModes';
 import type { Representation } from './projection';
 import { liveRegions } from './a11yLiveRegion';
+import { installA11yContract } from './a11yRuntime';
 import { attentionFrom, idleMotion } from './attention';
 
 /** Colour per tone, from the platform's own palette (COLOR in AICore.tsx). */
@@ -593,6 +594,13 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
       liveRegions.release('polite', 'PresenceCore');
     };
   }, []);
+
+  // §27. The contract is enforced twice: `hub_a11y_guard.test.ts` reads the
+  // source before anything renders, and this audits what actually reached the
+  // document — a class assembled at runtime, a control rendered by a dependency,
+  // a file outside `hub/`. The presence is mounted once per app, on every page,
+  // so it is the one place that sees the whole surface rather than one panel.
+  useEffect(() => installA11yContract(), []);
 
   useEffect(() => {
     const canvas = canvasRef.current;

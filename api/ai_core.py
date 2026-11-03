@@ -945,6 +945,108 @@ def _defensive_status(*, measured: int, unmeasured: int, discrepancies: int) -> 
     return "measured"
 
 
+def _drift_reason(status: str, *, reference_samples: int, window_samples: int) -> str:
+    """Why a model is in its drift state, in the units the tracker measured.
+
+    The status vocabulary belongs to `ml/drift_detector.py`; this only says what
+    would change it. A model with no reference is not "not drifting" — it is
+    unmeasured, and 6 of them reported `reference_insufficient` on the first
+    honest read of this endpoint.
+    """
+    if status == "reference_insufficient":
+        return (
+            f"{reference_samples} measured out-of-sample probabilities against the 100 needed; "
+            "no reference means no drift verdict, not a clean one"
+        )
+    if status == "warming_up":
+        return f"{window_samples} live probabilities against the 30 needed for a verdict"
+    if status == "evaluation_unavailable":
+        return "enough samples, but the distribution test could not be evaluated"
+    if status == "stable":
+        return "the live window matches the measured reference"
+    if status == "drift_detected":
+        return "the live window no longer matches the measured reference"
+    if status == "not_monitored":
+        return "this model has no drift tracker in this process"
+    return f"unrecognised drift state {status!r}; treated as unmeasured"
+
+
+def _model_health() -> dict[str, Any]:
+    """Drift and calibration, measured where they are measurable.
+
+    Both are properties of a MODEL, not of a capability row, and the panel used
+    to print `unmeasured` next to every capability — 466 identical unknowns,
+    which is indistinguishable from a gap and told an operator nothing. The
+    measurements exist: `ml/drift_detector.py` tracks every monitored model and
+    reports `reference_insufficient` rather than a cheerful green when it has no
+    measured out-of-sample reference, and `ai/core/calibration.py` records what
+    each agent stated against what happened. This reads both and says which
+    model is in which state; the per-capability rows now report `not_applicable`
+    and point here.
+
+    Never raises: a reporting surface that fails is worse than one that reports
+    the failure.
+    """
+    drift: dict[str, Any] = {"status": "unmeasured", "reason": "the drift detector has not been read"}
+    try:
+        from ml.drift_detector import get_drift_detector
+
+        report = get_drift_detector().get_all_drift()
+        drift = {
+            "status": str(report.get("overall_status") or "unmeasured"),
+            "models_monitored": int(report.get("total") or 0),
+            "models_measured": int(report.get("models_measured") or 0),
+            "models_unmeasured": int(report.get("models_unmeasured") or 0),
+            "models_drifted": int(report.get("models_drifted") or 0),
+            "status_counts": dict(report.get("status_counts") or {}),
+            "last_observation_at": report.get("last_observation_at"),
+            "last_checked": report.get("last_checked"),
+            "models": [
+                {
+                    "model": row.get("model"),
+                    "status": row.get("status"),
+                    "reference_samples": int(row.get("n_reference") or 0),
+                    "window_samples": int(row.get("n_window") or 0),
+                    "reason": _drift_reason(
+                        str(row.get("status") or ""),
+                        reference_samples=int(row.get("n_reference") or 0),
+                        window_samples=int(row.get("n_window") or 0),
+                    ),
+                }
+                for row in (report.get("drift_reports") or [])
+            ],
+            "reason": (
+                "every monitored model reports a drift state of its own; a model with no measured "
+                "out-of-sample reference is `reference_insufficient`, never `stable`"
+            ),
+        }
+    except Exception as exc:  # reporting must not take the page down
+        drift = {"status": "unmeasured", "reason": f"drift detector unavailable: {type(exc).__name__}"}
+
+    try:
+        from ai.core import calibration as agent_calibration
+
+        agents = agent_calibration.summary()
+        gaps = agent_calibration.gaps()
+        resolved = sum(int(row.get("resolved") or 0) for row in agents.values())
+        calibration: dict[str, Any] = {
+            "status": "measured" if resolved else "unmeasured",
+            "agents": agents,
+            "gaps": gaps,
+            "resolved_predictions": resolved,
+            "reason": (
+                f"{resolved} stated predictions have been resolved against outcomes"
+                if resolved
+                else "no agent has resolved a stated prediction against an outcome yet; a confidence "
+                "with nothing scored behind it is not a calibrated one"
+            ),
+        }
+    except Exception as exc:  # reporting must not take the page down
+        calibration = {"status": "unmeasured", "reason": f"calibration store unavailable: {type(exc).__name__}"}
+
+    return {"drift": drift, "calibration": calibration}
+
+
 @router.get("/defensive-intelligence")
 async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
     """One live, read-only evidence envelope for the defensive AI workspace.
@@ -1023,8 +1125,11 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
                 "label": capability_id.replace(".", " / "),
                 "status": status,
                 "quality_gate": vector.get("implementation"),
-                "drift": "unmeasured",
-                "calibration": "unmeasured",
+                # Drift and calibration are model properties, measured once in
+                # `models`. Repeating `unmeasured` here, 233 times, made the
+                # panel look uniformly broken and said nothing about the row.
+                "drift": "not_applicable",
+                "calibration": "not_applicable",
                 # `served` means measured at runtime. Nothing measures that yet, so it is never
                 # True. A static import shows a production module references the capability.
                 "served": False,
@@ -1058,6 +1163,7 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
             "status": evidence_status,
         },
         "detectors": detectors,
+        "models": _model_health(),
         "capabilities": {
             "total": coverage.get("total", 0),
             "live": coverage.get("live", 0),
@@ -1090,7 +1196,8 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
             "runtime": ["durable_telemetry_store", "watcher_run_counter", "shared_tool_bus_audit"],
             "unverified": [
                 "detector usefulness in production traffic",
-                "live drift and calibration without owner measurements",
+                "whether a monitored model is drifting: the drift detector reports "
+                "`reference_insufficient` until a measured out-of-sample reference exists",
             ],
         },
     }

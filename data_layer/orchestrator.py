@@ -1602,6 +1602,22 @@ class MarketDataOrchestrator:
 orchestrator = MarketDataOrchestrator()
 
 
+def get_data_quality_engine() -> DataQualityEngine:
+    """The process-level quality engine every feed validates ticks into.
+
+    `data_layer`'s public surface is `orchestrator`, `tick_store` and
+    `feeds.*` (gate G), and `data_layer.quality.engine` is an internal — so
+    `core/app_state.py` had no sanctioned way to reach the singleton and the
+    gate refused the direct import. This is the sanctioned way: the
+    orchestrator already owns `dqe` (it passes every tick through it), so the
+    accessor belongs here rather than in a convenience module.
+
+    Returns the singleton itself, not a copy: callers read `get_source_health()`
+    and the point is to read the same object the feeds wrote to.
+    """
+    return dqe
+
+
 def get_feed_outage_status() -> dict[str, Any]:
     """Feed health as the three documented states, on the public surface.
 

@@ -172,3 +172,27 @@ def query_broker_status(*, broker: Any = None, **_: Any) -> dict[str, Any]:
 
 
 __all__ = ["query_broker_status", "sync_positions"]
+
+
+def shadow_place_order(**kwargs: Any) -> dict[str, Any]:
+    """What placing this order WOULD do, with the risk gate's verdict.
+
+    `ai/execution_shadow` imports no broker and no OMS, so this cannot reach an
+    order however it is called. Kept as a separate action rather than a
+    `dry_run` flag on the live one: a flag is one changed default away from a
+    live order, two handlers cannot be confused for each other by a config edit.
+
+    The import is local because the module is optional at import time — a
+    deployment without the shadow path should lose this tool, not the
+    department.
+    """
+    from ai.execution_shadow import shadow_place_order as _shadow_place_order
+
+    return _shadow_place_order(**kwargs)
+
+
+def shadow_cancel_order(**kwargs: Any) -> dict[str, Any]:
+    """What cancelling this order WOULD do. Sends nothing, changes no position."""
+    from ai.execution_shadow import shadow_cancel_order as _shadow_cancel_order
+
+    return _shadow_cancel_order(**kwargs)

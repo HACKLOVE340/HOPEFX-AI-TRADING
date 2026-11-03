@@ -2405,7 +2405,10 @@ async def _attach_shared_rl_advisory(
             if not isinstance(key, tuple) or len(key) != 2:
                 continue
             tenant_key, candidate_symbol = key
-            if str(tenant_key) == tenant_id and str(candidate_symbol).upper().replace("_", "").replace("/", "") == symbol_key:
+            if (
+                str(tenant_key) == tenant_id
+                and str(candidate_symbol).upper().replace("_", "").replace("/", "") == symbol_key
+            ):
                 adapter = candidate
                 break
         if adapter is None:

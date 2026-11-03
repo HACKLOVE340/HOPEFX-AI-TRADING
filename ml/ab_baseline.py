@@ -116,9 +116,8 @@ def run_ab(
 ) -> dict[str, Any]:
     """Run the baseline-vs-ML A/B on a single OHLCV frame. Returns a report dict."""
     import xgboost as xgb
-    CalibratedClassifierCV = importlib.import_module(
-        "sklearn.calibration"
-    ).CalibratedClassifierCV
+
+    CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
     accuracy_score = importlib.import_module("sklearn.metrics").accuracy_score
     Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
     StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler

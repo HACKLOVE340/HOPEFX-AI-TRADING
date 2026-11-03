@@ -212,6 +212,25 @@
        number — which is the only way 72 of them stay in agreement. It was
        seven until 2026-09-18; the three display steps below are the other
        three. */
+    /* §8 — the presence command center's chamber and hologram. The plane is a
+       dark room inside the page on purpose; stating its surfaces once here is
+       what lets the light theme and white-label branding reach them, which a
+       hex literal inside a .tsx file can never do. The type tokens are derived
+       from the scale, so the density control moves the plane's labels too. */
+    --plane-chamber:       #05070d;
+    --plane-chamber-mid:   rgba(7, 10, 20, .92);
+    --plane-chamber-edge:  rgba(24, 38, 78, .55);
+    --plane-ink:           #e9f1ff;
+    --plane-ink-strong:    rgba(226, 238, 255, .82);
+    --plane-ink-dim:       rgba(190, 208, 240, .66);
+    --plane-ink-faint:     rgba(180, 200, 235, .6);
+    --hologram-core:       #dbe9ff;
+    --hologram-mid:        #5b8dff;
+    --hologram-deep:       #1a2450;
+    --hologram-particle:   #9fc2ff;
+    --fs-plane-label:      calc(var(--fs-micro) - 0.5px);
+    --fs-plane-micro:      calc(var(--fs-micro) - 2px);
+    --fs-plane-figure:     calc(var(--fs-title) + 1px);
     --fs-micro:  10.5px;  /* units, timestamps, legends                     */
     --fs-label:  11.5px;  /* column headers, eyebrow labels                 */
     --fs-body:     13px;  /* default body and table cells                   */

@@ -226,9 +226,7 @@ async def bulk_unban_users(body: BulkUserBody, user: TokenPayload = Depends(_req
 
 
 @router.post("/users/bulk/export")
-async def bulk_export_users(
-    body: BulkUserBody, user: TokenPayload = Depends(_require_superadmin)
-) -> StreamingResponse:
+async def bulk_export_users(body: BulkUserBody, user: TokenPayload = Depends(_require_superadmin)) -> StreamingResponse:
     """Export selected users as CSV. Pass empty user_ids to export all."""
     import csv
     import io

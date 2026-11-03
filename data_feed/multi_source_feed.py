@@ -611,9 +611,7 @@ class MultiSourceTickFeed:
             "max_stale_seconds": self._max_stale_s,
         }
 
-    def _health_summary(
-        self, symbols: dict[str, dict[str, Any]], redis: dict[str, Any]
-    ) -> tuple[bool, str]:
+    def _health_summary(self, symbols: dict[str, dict[str, Any]], redis: dict[str, Any]) -> tuple[bool, str]:
         """Reduce the status snapshot to one boolean and one sentence.
 
         Healthy means the feed is running *and* at least one symbol has ticked

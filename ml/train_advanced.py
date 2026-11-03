@@ -387,6 +387,7 @@ def fetch_macro(start: datetime, end: datetime) -> pd.DataFrame | None:
 def _build_base_models():
     """Return list of (name, estimator) base learners."""
     import xgboost as xgb
+
     ensemble = importlib.import_module("sklearn.ensemble")
     ExtraTreesClassifier = ensemble.ExtraTreesClassifier
     GradientBoostingClassifier = ensemble.GradientBoostingClassifier
@@ -487,9 +488,7 @@ def build_stacking_ensemble():
       Base: XGBoost + RF + ExtraTrees + GBM [+ LightGBM]
       Meta: Calibrated LogisticRegression
     """
-    CalibratedClassifierCV = importlib.import_module(
-        "sklearn.calibration"
-    ).CalibratedClassifierCV
+    CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
     StackingClassifier = importlib.import_module("sklearn.ensemble").StackingClassifier
     LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
     Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
@@ -550,6 +549,7 @@ def walk_forward_eval(
     the previous behaviour exactly.)
     """
     import xgboost as xgb
+
     metrics = importlib.import_module("sklearn.metrics")
     accuracy_score, f1_score, roc_auc_score = (
         metrics.accuracy_score,
@@ -722,9 +722,8 @@ def train_final_model(
     accuracy on large datasets.
     """
     import xgboost as xgb
-    CalibratedClassifierCV = importlib.import_module(
-        "sklearn.calibration"
-    ).CalibratedClassifierCV
+
+    CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
     metrics = importlib.import_module("sklearn.metrics")
     accuracy_score = metrics.accuracy_score
     classification_report = metrics.classification_report
@@ -1301,9 +1300,8 @@ def oos_eval_advanced(
     """
     import xgboost as xgb
     from scipy.stats import binomtest
-    CalibratedClassifierCV = importlib.import_module(
-        "sklearn.calibration"
-    ).CalibratedClassifierCV
+
+    CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
     metrics = importlib.import_module("sklearn.metrics")
     accuracy_score = metrics.accuracy_score
     classification_report = metrics.classification_report

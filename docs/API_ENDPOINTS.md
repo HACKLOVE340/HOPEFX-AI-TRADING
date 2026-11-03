@@ -729,6 +729,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/supervisor/tasks/plan` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks/{task_id}/approve` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks/{task_id}/cancel` | JWT |  | Safe Agent Platform |
+| `POST` | `/api/safe-platform/supervisor/trade-argument` | JWT | The argument for and against one instrument, at the depth asked for. | Safe Agent Platform |
 | `POST` | `/api/safe-platform/upgrades/propose` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/vision/interpret` | JWT | Read one camera frame and return a typed detection. | Safe Agent Platform |
 | `GET` | `/api/scanner/criteria` | JWT |  | Market Scanner |

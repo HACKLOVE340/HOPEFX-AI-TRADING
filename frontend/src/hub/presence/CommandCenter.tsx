@@ -108,8 +108,8 @@ export function CommandCenter({
         overflow: 'hidden',
         borderRadius: 'var(--radius-24, 24px)',
         background:
-          'radial-gradient(120% 90% at 50% 38%, rgba(24,38,78,0.55) 0%, rgba(7,10,20,0.92) 58%, #05070d 100%)',
-        color: '#e9f1ff',
+          'radial-gradient(120% 90% at 50% 38%, var(--plane-chamber-edge) 0%, var(--plane-chamber-mid) 58%, var(--plane-chamber) 100%)',
+        color: 'var(--plane-ink)',
       }}
     >
       {/* Concentric floor rings. Decor, so it is hidden from the tree. */}
@@ -211,11 +211,11 @@ function Panel({
         <h3
           style={{
             margin: 0,
-            fontSize: 10,
+            fontSize: 'var(--fs-plane-label)',
             letterSpacing: '0.14em',
             textTransform: 'uppercase',
             fontWeight: 600,
-            color: 'rgba(226,238,255,0.82)',
+            color: 'var(--plane-ink-strong)',
           }}
         >
           {panel.title}
@@ -224,18 +224,18 @@ function Panel({
       </header>
 
       {panel.value !== undefined && (
-        <p style={{ margin: 0, fontSize: 18, lineHeight: 1.1, fontWeight: 600 }}>{panel.value}</p>
+        <p style={{ margin: 0, fontSize: 'var(--fs-plane-figure)', lineHeight: 1.1, fontWeight: 600 }}>{panel.value}</p>
       )}
-      {panel.meta && <p style={{ margin: 0, fontSize: 10, color: 'rgba(180,200,235,0.6)' }}>{panel.meta}</p>}
+      {panel.meta && <p style={{ margin: 0, fontSize: 'var(--fs-plane-label)', color: 'var(--plane-ink-faint)' }}>{panel.meta}</p>}
 
       {panel.reason && (
         <p
           role={needsAttention(panel.state) ? 'alert' : undefined}
           style={{
             margin: 0,
-            fontSize: 10.5,
+            fontSize: 'var(--fs-micro)',
             lineHeight: 1.4,
-            color: needsAttention(panel.state) ? '#ffb4ab' : 'rgba(190,208,240,0.66)',
+            color: needsAttention(panel.state) ? 'var(--failed)' : 'var(--plane-ink-dim)',
           }}
         >
           {panel.reason}
@@ -250,12 +250,12 @@ function Panel({
 function StatePip({ state }: { state: PanelDescriptor['state'] }) {
   const colour =
     state === 'nominal'
-      ? '#5ee0a0'
+      ? 'var(--ok)'
       : state === 'loading'
         ? 'rgba(160,190,240,0.6)'
         : state === 'stale'
-          ? '#f2c46b'
-          : '#ff8a80';
+          ? 'var(--degraded)'
+          : 'var(--failed)';
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
       <span
@@ -268,7 +268,7 @@ function StatePip({ state }: { state: PanelDescriptor['state'] }) {
           boxShadow: `0 0 8px ${colour}`,
         }}
       />
-      <span style={{ fontSize: 8.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colour }}>
+      <span style={{ fontSize: 'var(--fs-plane-micro)', letterSpacing: '0.12em', textTransform: 'uppercase', color: colour }}>
         {state}
       </span>
     </span>
@@ -298,9 +298,9 @@ function Viz({ kind }: { kind: NonNullable<PanelDescriptor['viz']> }) {
       <svg aria-hidden viewBox="0 0 40 34" style={common}>
         <defs>
           <radialGradient id="cc-orb" cx="38%" cy="34%">
-            <stop offset="0%" stopColor="#dbe9ff" />
-            <stop offset="46%" stopColor="#5b8dff" />
-            <stop offset="100%" stopColor="#1a2450" />
+            <stop offset="0%" stopColor="var(--hologram-core)" />
+            <stop offset="46%" stopColor="var(--hologram-mid)" />
+            <stop offset="100%" stopColor="var(--hologram-deep)" />
           </radialGradient>
         </defs>
         <circle cx="20" cy="17" r="12" fill="url(#cc-orb)" opacity="0.9" />
@@ -319,7 +319,7 @@ function Viz({ kind }: { kind: NonNullable<PanelDescriptor['viz']> }) {
         [30, 31],
         [30, 3],
       ].map(([x, y]) => (
-        <circle key={`${x}-${y}`} cx={x} cy={y} r="2" fill="#9fc2ff" />
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="2" fill="var(--hologram-particle)" />
       ))}
     </svg>
   );
@@ -338,7 +338,7 @@ function Chrome({
 }) {
   const corner: React.CSSProperties = {
     position: 'absolute',
-    fontSize: 8.5,
+    fontSize: 'var(--fs-plane-micro)',
     letterSpacing: '0.16em',
     textTransform: 'uppercase',
     color: 'rgba(150,175,215,0.42)',
@@ -363,8 +363,8 @@ function Chrome({
           <circle cx="12" cy="12" r="4" fill="rgba(120,170,255,0.85)" />
           <path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5" stroke="rgba(150,190,255,0.4)" />
         </svg>
-        <span style={{ fontSize: 11, letterSpacing: '0.22em', fontWeight: 600 }}>HOPEFX</span>
-        <span style={{ fontSize: 8, letterSpacing: '0.18em', color: 'rgba(150,175,215,0.5)' }}>AI HUB</span>
+        <span style={{ fontSize: 'var(--fs-label)', letterSpacing: '0.22em', fontWeight: 600 }}>HOPEFX</span>
+        <span style={{ fontSize: 'var(--fs-plane-micro)', letterSpacing: '0.18em', color: 'rgba(150,175,215,0.5)' }}>AI HUB</span>
       </div>
 
       <span style={{ ...corner, top: 14, right: 16 }}>secure channel</span>
@@ -383,7 +383,7 @@ function Chrome({
           gap: 4,
         }}
       >
-        <span style={{ fontSize: 9, letterSpacing: '0.3em', color: 'rgba(170,195,235,0.55)' }}>AI HUB</span>
+        <span style={{ fontSize: 'var(--fs-plane-micro)', letterSpacing: '0.3em', color: 'rgba(170,195,235,0.55)' }}>AI HUB</span>
         <button
           type="button"
           onClick={onSummon}
@@ -392,9 +392,9 @@ function Chrome({
             border: '1px solid rgba(150,190,255,0.3)',
             borderRadius: 999,
             background: 'rgba(20,32,60,0.7)',
-            color: '#e9f1ff',
+            color: 'var(--plane-ink)',
             padding: '5px 16px',
-            fontSize: 9,
+            fontSize: 'var(--fs-plane-micro)',
             letterSpacing: '0.18em',
             cursor: onSummon ? 'pointer' : 'default',
             transition: reducedMotion ? undefined : 'background 160ms ease, border-color 160ms ease',

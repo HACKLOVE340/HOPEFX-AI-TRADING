@@ -44,15 +44,9 @@ def _default_engine() -> Any:
     alone reported "no data quality engine is constructed in this process" on a
     platform whose feeds were validating ticks into that singleton all along.
     """
-    from core.app_state import app_state
+    from core.app_state import data_quality_engine
 
-    engine = getattr(app_state, "data_quality_engine", None)
-    if engine is not None:
-        return engine
-
-    from data_layer.quality.engine import dqe
-
-    return dqe
+    return data_quality_engine()
 
 
 def _is_stale(state: Any) -> bool:

@@ -53,10 +53,29 @@ def test_registry_carries_the_recorded_consumers():
 
 
 def test_reachability_is_unknown_where_nothing_is_registered():
+    """Unknown is what an unmeasured row says — not a state the registry is in.
+
+    This used to assert that the live registry still contained unknown rows. It
+    did, and every one of them was a capability nobody had cited, which made the
+    test a check that the backlog had not been finished. The behaviour it was
+    protecting — "a row with no consumer is reported unknown rather than
+    guessed into a pass" — is asserted directly on a synthetic row instead, and
+    the live registry is asserted to carry no such row at all.
+    """
+    unregistered = caps.Capability(
+        id="synthetic.unregistered",
+        section="Z",
+        layer="C",
+        title="A capability nothing claims to reach",
+        state="live",
+        evidence="ai.hub.capabilities:readiness",
+    )
+    assert caps.readiness(unregistered).production_reachability == "unknown"
+
     report = caps.readiness_report()
     unknown = [cid for cid, v in report.items() if v["production_reachability"] == "unknown"]
-    assert unknown, "some capabilities must stay unknown, not be filled in"
-    assert all(not next(c for c in caps.REGISTRY if c.id == cid).consumer_evidence for cid in unknown)
+    assert unknown == [], f"every live row carries a registered consumer; these do not: {unknown}"
+    assert all(next(c for c in caps.REGISTRY if c.id == cid).consumer_evidence for cid in caps._DISCOVERED_CONSUMERS)
 
 
 def test_a_derived_rollup_is_not_applicable_rather_than_unknown():
@@ -128,3 +147,37 @@ def test_self_reach_needs_a_definition_and_a_use(tmp_path):
 
     used = _write(tmp_path, "s.py", "def helper():\n    return 1\n\nX = helper()\n")
     assert caps._self_reach(used, "some.module:helper") is True
+
+
+@pytest.mark.parametrize(
+    ("consumer", "evidence", "expected", "why"),
+    [
+        ("ai/jobs/store.py", "ai.jobs.runner:TERMINAL_STATES", False, "the symbol appears only in a comment"),
+        ("ai/jobs/triggered.py", "ai.jobs.runner:JobRunner", False, "a sibling symbol is imported, not this one"),
+        ("ai/jobs/triggered.py", "ai.jobs.runner:QueueFull", True, "the symbol is imported by name"),
+        ("api/ai_core.py", "ai.jobs.runner:get_runner", True, "the symbol is imported by name"),
+        (
+            "ai/improve/proposal.py",
+            "ai.vault.protected:review",
+            True,
+            "`from ai.vault import protected` then `protected.review(...)`",
+        ),
+        (
+            "ai/improve/proposal.py",
+            "ai.vault.protected:is_protected",
+            False,
+            "the module is imported, the symbol is not used",
+        ),
+    ],
+)
+def test_the_reachability_checker_still_refuses_a_mention(
+    consumer: str, evidence: str, expected: bool, why: str
+) -> None:
+    """The rules that make a `pass` mean something, pinned against real files.
+
+    Two of these are the shapes that hid 47 rows for weeks — a comment naming a
+    symbol, and an import of a sibling. The relative-import and re-export hops
+    added on 2026-11-03 must not have made either of them pass; a checker that
+    accepted a mention would turn every row green and measure nothing.
+    """
+    assert caps.imports_locator(pathlib.Path(consumer), evidence) is expected, why

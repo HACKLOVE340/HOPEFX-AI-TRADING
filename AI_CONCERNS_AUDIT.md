@@ -176,7 +176,7 @@ The audit also found meaningful existing safeguards and evidence of corrective w
 | Evaluation report provenance binding and candidate promotion | `partially_fixed` |
 | AI gateway audit sink durability and fail-closed acknowledgement | `partially_fixed` |
 | Persisted kill switch across API and execution; reset authorization, audit, and reconciliation | `partially_fixed` |
-| ML drift monitoring: reference initialization and missing-percentile handling | `partially_fixed` |
+| ML drift monitoring: reference initialization and missing-percentile handling | `fixed` |
 
 ### Repository and process notes
 
@@ -862,7 +862,26 @@ Failing-first: add one shared authorized reset operation on the canonical KillSw
 
 ### drift-reference — ML drift monitoring: reference initialization and missing-percentile handling
 
-**Status:** `partially_fixed` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-03) · **Review confidence:** `high`
+
+**Fixed 2026-11-03.** The approximation is no longer silent and the empty report
+is no longer green. `DriftReport` carries `reference_status`
+(`measured`/`approximated`/`unmeasured`) and names the `approximated_features`
+instead of counting them; each `FeatureDrift` carries `reference_source`, so a
+percentile-based PSI and a mean/std reconstruction are distinguishable in the
+report rather than in a debug log. Nothing checked — too few live samples, no
+overlapping features, no stats file — now reads `unmeasured`, where it used to
+read `green`; that was the reassuring answer produced by never looking. The
+Gaussian fallback is retained only because it is deterministic (seeded from the
+feature name, `test_gaussian_fallback_is_deterministic_across_runs`), and its
+use is now stated in the payload. Tests:
+`tests/unit/test_drift_monitor.py::TestReferenceProvenance` and
+`TestDriftReport::test_nothing_checked_is_unmeasured_not_green`. Still optional,
+and not a defect: `ml/train_advanced.py` persists mean/std only, so percentile
+bins would restore a measured reference for the fallback's features; until they
+are written, those features report `approximated`. The defensive-intelligence
+panel now reads the per-model detector (`ml/drift_detector.py`), which reports
+`reference_insufficient` per model rather than a synthetic-reference PSI.
 
 **Root cause.**
 The canonical PSI/KS monitor treats summary statistics (mean/std) as sufficient to manufacture a reference sample. Its feature-stats producer persists only mean/std, so missing percentile/reference evidence is routine; the monitor then uses an unseeded Gaussian sample and exposes ordinary green/yellow/red metrics without an unmeasured or approximation/provenance state. ContinuousLearningPipeline's newer real-history initializer correctly refuses insufficient history, but it does not protect the independently reachable DriftMonitor/API path.
