@@ -400,6 +400,25 @@
     --presence-glow:    rgba(99, 102, 241, .12);
     --orb-cyan:      rgba(14, 165, 233, .09);
 
+    /* The AI plane, lit. These were added with the command centre and only to
+       the dark block, which left the presence chamber near-black under Light —
+       a dark panel with dark ink on it. Not an inversion, for the same reason
+       as `--holo` above: the chamber becomes a pale ground and the hologram
+       becomes DARKER, because a bright wireframe on #f7f5f1 is invisible. The
+       ink ramp is the text ramp, so a figure drawn in `--plane-ink` matches
+       body text on this theme. */
+    --plane-chamber:       #f7f5f1;
+    --plane-chamber-mid:   rgba(239, 236, 230, .92);
+    --plane-chamber-edge:  rgba(138, 109, 47, .16);
+    --plane-ink:           #121110;
+    --plane-ink-strong:    rgba(18, 17, 16, .82);
+    --plane-ink-dim:       rgba(35, 33, 28, .72);
+    --plane-ink-faint:     rgba(87, 83, 74, .68);
+    --hologram-core:       #7a5a17;
+    --hologram-mid:        #8a6d2f;
+    --hologram-deep:       #c9b98d;
+    --hologram-particle:   #a98b3f;
+
     /* Light theme: the same hologram against a pale ground needs to be darker,
        not brighter. A #2bd8f0 wireframe on #f6f7fa is invisible. */
     --holo:          #8a6d2f;
