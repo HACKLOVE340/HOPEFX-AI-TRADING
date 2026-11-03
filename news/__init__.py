@@ -84,6 +84,60 @@ def _get_risk_provider() -> GeopoliticalRiskProvider:
 
 
 # ---------------------------------------------------------------------------
+# Sentiment result normalisation
+# ---------------------------------------------------------------------------
+
+
+def _normalise_sentiment(result: object) -> tuple[float, str]:
+    """Read ``(polarity, label)`` out of whatever the analyzer returned.
+
+    ``SentimentAnalyzer.analyze_batch`` returns a :class:`SentimentScore`, which
+    carries ``polarity`` and a :class:`SentimentLabel` enum. Anything newer or
+    third-party may return a different shape — a dataclass with ``score``, a
+    plain float, a mapping — and the endpoint used to reach straight for
+    ``result.polarity`` inside the same ``try`` that produces the
+    "install textblob or vaderSentiment" fallback. A shape mismatch therefore
+    reported a *missing dependency* to an operator who had one, and answered
+    neutral: a wrong diagnosis attached to a wrong answer.
+
+    Normalising here keeps that fallback for what it says — no engine at all —
+    and gives every other shape a truthful result. A bare number has no label,
+    so one is derived from its sign; nothing invents a magnitude it was not
+    given.
+    """
+
+    def _field(obj: object, *names: str) -> object:
+        if isinstance(obj, dict):
+            for name in names:
+                if obj.get(name) is not None:
+                    return obj[name]
+            return None
+        for name in names:
+            value = getattr(obj, name, None)
+            if value is not None:
+                return value
+        return None
+
+    polarity = _field(result, "polarity", "score", "compound_score")
+    if polarity is None and isinstance(result, (int, float)) and not isinstance(result, bool):
+        polarity = float(result)
+    if polarity is None:
+        raise TypeError(f"cannot read a sentiment score from {type(result).__name__}")
+    polarity = float(polarity)
+
+    label = _field(result, "label", "sentiment")
+    if label is not None:
+        # `SentimentLabel.POSITIVE` and a plain string both end up as text.
+        label = getattr(label, "value", label)
+        return polarity, str(label).lower()
+    if polarity > 0:
+        return polarity, "bullish"
+    if polarity < 0:
+        return polarity, "bearish"
+    return polarity, "neutral"
+
+
+# ---------------------------------------------------------------------------
 # FastAPI Router factory
 # ---------------------------------------------------------------------------
 
@@ -260,11 +314,11 @@ def create_news_router() -> "APIRouter | None":
                 "USDJPY": ["yen", "JPY", "Japan"],
             }
             terms = search_terms.get(symbol.upper(), [symbol.upper()])
-            score = analyzer.analyze_batch(terms)
+            polarity, label = _normalise_sentiment(analyzer.analyze_batch(terms))
             return {
                 "symbol": symbol.upper(),
-                "sentiment_score": score.polarity,
-                "label": score.label.value,
+                "sentiment_score": polarity,
+                "label": label,
             }
         except Exception as exc:
             logger.warning(

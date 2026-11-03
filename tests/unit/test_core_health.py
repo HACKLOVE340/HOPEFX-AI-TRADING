@@ -261,18 +261,51 @@ class TestTheReadinessProbe:
         assert response.status_code == 503
         assert b"database_unavailable" in response.body
 
-    def test_an_initialised_process_with_a_reachable_database_is_ready(self) -> None:
+    @staticmethod
+    def _healthy_redis(monkeypatch) -> None:
+        """Give the probe a reachable store instead of whatever this host runs.
+
+        Readiness now refuses when Redis does not answer, so these positive
+        controls must supply the answer rather than depend on an ambient Redis
+        being up: on a workstation without one they were green only while some
+        other process happened to be listening on 6379.
+        """
+        import redis as redis_module
+
+        class _Client:
+            def get(self, _key):
+                return None
+
+            def close(self):
+                return None
+
+        monkeypatch.setattr(redis_module, "from_url", lambda *_a, **_k: _Client())
+
+    def test_an_initialised_process_with_a_reachable_database_is_ready(self, monkeypatch) -> None:
+        self._healthy_redis(monkeypatch)
         assert self._ready(_state(db_engine=_Engine(), schema_state=_VERIFIED)) == {"ready": True}
 
-    def test_no_database_configured_does_not_block_readiness(self) -> None:
+    def test_no_database_configured_does_not_block_readiness(self, monkeypatch) -> None:
+        self._healthy_redis(monkeypatch)
         assert self._ready(_state(db_engine=None)) == {"ready": True}
 
-    def test_redis_being_unreachable_does_not_block_readiness(self, monkeypatch) -> None:
-        """Deliberate, and documented in the source: Redis is not on the
-        readiness path, so an outage there must not evict every pod from the
-        load balancer at once."""
+    def test_redis_being_unreachable_refuses_readiness(self, monkeypatch) -> None:
+        """It used to pass, on the reasoning that "a Redis outage must not evict
+        every pod from the load balancer at once".
+
+        That reasoning only holds if the pods can still serve. They cannot:
+        `auth/service.py::_TokenBlacklist.is_revoked` fails closed when the
+        shared store does not answer, so `api/auth.py` refuses every
+        JWT-bearing request with 503 while Redis is down. The same block also
+        reads `lockdown:active`, so a pod that could not reach Redis took
+        traffic during a lockdown it could not see. Refusing is both the safer
+        and the more useful answer — the pods come back the moment Redis does,
+        which is why the probe is cheap.
+        """
         monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
-        assert self._ready(_state(db_engine=_Engine(), schema_state=_VERIFIED)) == {"ready": True}
+        response = self._ready(_state(db_engine=_Engine(), schema_state=_VERIFIED))
+        assert getattr(response, "status_code", 200) == 503, response
+        assert b"redis_unavailable" in response.body
 
 
 class TestTheStatusEndpoint:

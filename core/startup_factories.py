@@ -3376,11 +3376,52 @@ async def init_mobile(s: Any, app: Any) -> Any:
 
 
 async def init_hyperopt(s: Any, app: Any) -> bool:
-    from backtesting.hyperopt import create_hyperopt_router
+    """Confirm the hyperopt router is mounted; do not mount a second copy.
 
-    router_factory: Any = create_hyperopt_router
-    app.include_router(router_factory())
-    return True
+    This factory used to call `app.include_router(create_hyperopt_router())`,
+    which mounts the router's own `/hyperopt` prefix at the application root.
+    That is *after* `core/page_routes.py` installed its `/{full_path:path}` SPA
+    catch-all — and Starlette matches the first route that fits, so the
+    catch-all wins, decides the path is server-owned (it is in the route
+    table), and answers
+
+        {"detail": "No route for GET /hyperopt/strategies"}
+
+    while the OpenAPI schema still advertised those four paths. Measured on a
+    running dev server: `GET /hyperopt/strategies` 404, `GET
+    /api/hyperopt/strategies` 403 from the router's own `professional` gate.
+    The mechanism is FastAPI, not HOPEFX: a 5-line repro that includes a
+    router after a catch-all returns the catch-all's body and lists the path
+    in its schema.
+
+    `app.py` includes the same router at `/api/hyperopt` while the module is
+    imported — before the catch-all — so that is the reachable surface and it
+    is the only one. Mounting again from startup cannot produce a third, so
+    this factory verifies and reports instead of duplicating. Returning False
+    marks the component failed, which is what a missing hyperopt router should
+    look like; returning True while mounting nothing reachable is how the dead
+    paths survived review.
+    """
+    from backtesting.hyperopt import create_hyperopt_router  # noqa: F401  (import proves the dependency loads)
+
+    routes = getattr(app, "routes", None)
+    if not isinstance(routes, list | tuple):
+        logger.warning("Hyperopt: app exposes no route table — cannot confirm the router is mounted")
+        return False
+    # `iter_api_routes` rather than a flat walk: on this Starlette version
+    # `app.routes` holds opaque `_IncludedRouter` wrappers, so reading `.path`
+    # off each entry finds almost nothing and every check built on it passes
+    # vacuously. This is the same trap `core/router_registry.py` documents.
+    from core.router_registry import iter_api_routes
+
+    registered = {route.path for route in iter_api_routes(routes)}
+    if "/api/hyperopt/run" in registered:
+        return True
+    logger.error(
+        "Hyperopt router is not mounted at /api/hyperopt; app.py's include_router() "
+        "did not run, so the endpoints are unreachable and must not be advertised"
+    )
+    return False
 
 
 # ── Feature-flagged factories ─────────────────────────────────────────────────

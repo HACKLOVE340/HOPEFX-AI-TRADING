@@ -5,9 +5,32 @@
 > routes every target from one table. Python **3.12** — the version the
 > Dockerfile runs and the committed model artifacts are pickled on.
 
-Local development needs no Docker, no Postgres and no Redis: the app uses a
-SQLite file and degrades gracefully without Redis. One launcher per OS does
-everything, including generating `.env`.
+Local development needs no Docker and no Postgres: the app uses a SQLite file.
+**Redis is required for anything that signs a user in.** One launcher per OS
+does everything else, including generating `.env`.
+
+This said "no Redis … degrades gracefully without Redis" until 2026-11-03. The
+EventBus does degrade; authentication does not, and the difference is every
+page in the product. `auth/service.py::_TokenBlacklist.is_revoked` refuses when
+the shared store cannot answer, because a token revoked by another worker is
+indistinguishable from an unreachable Redis, and `api/auth.py` turns that
+refusal into `503 Authentication service temporarily unavailable` for *every*
+request carrying a JWT. The policy is deliberate (`docs/ai/AI_HUB_DECISIONS.md`,
+decision 3: fail closed for every role), so the development experience is to
+run a Redis, not to bypass the check. Measured with Redis stopped: login
+returned 200, and every authenticated call after it returned 503.
+
+Without one, the login page accepts credentials and then the app appears
+broken. Two related surfaces now agree with that: `/health/ready` refuses
+traffic while Redis is unreachable (`redis_unavailable`), and
+`/api/health/ready` marks the `redis` component critical in every environment
+rather than only in production.
+
+Redis runs in the devcontainer and in Gitpod
+(`gitpod automations service start redis`). On a bare machine the shortest
+route is `docker run -d -p 6379:6379 redis:7`, or a native install from
+`redis/WINDOWS_SETUP.md` on Windows. Leave `REDIS_URL` at its generated value;
+`scripts/bootstrap_dev.py` already writes one.
 
 | OS | Launcher | What it does for you |
 |---|---|---|

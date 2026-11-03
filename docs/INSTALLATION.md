@@ -176,7 +176,11 @@ docker compose down -v
 
 ## Option C — Docker Single Container
 
-For minimal setups without PostgreSQL/Redis:
+For minimal setups without PostgreSQL: SQLite is used instead. Redis is still
+needed for authenticated sessions — without it every request carrying a JWT is
+refused (token revocation fails closed, see [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md)),
+and `/health/ready` reports `redis_unavailable` rather than passing traffic to a
+process that cannot authenticate anyone:
 
 ```bash
 docker build -t hopefx .

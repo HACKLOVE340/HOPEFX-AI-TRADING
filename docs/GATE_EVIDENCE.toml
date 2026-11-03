@@ -1218,3 +1218,31 @@ kind = "runtime_guard"
 runs = "ai/job_runner_client.py:RunnerClient.catalog; RunnerClient.submit; RunnerClient._catalog_matches"
 evidence = "tests/unit/test_ai_core_jobs.py::test_missing_or_malformed_commit_keeps_runtime_unconfigured; tests/unit/test_ai_core_jobs.py::test_live_catalog_unsafe_policy_or_revocation_blocks_submit; tests/unit/test_ai_core_jobs.py::test_catalog_rejects_unapproved_revoked_or_changed_entry; tests/integration/test_runner_control_plane_boundary.py"
 injected = "With URL and secret set, inject a missing, short, long, uppercase, non-hex, or whitespace-bearing expected runner commit; runtime remains unconfigured and kit API returns 503. Change the authenticated live commit, allowlist digest, kit identity/preset, approval status, revocation, or terminal/arbitrary-argument policy; readiness and kit submission refuse. Positive HTTP catalog authentication and all four real handler/API artifact paths prove the immutable pair and normalized snapshot provenance. Failing-first tests exposed unpinned readiness before repair. Synthetic-only local proof is not deployment authorization; production runtime remains UNVERIFIED/unconfigured."
+
+[[gate]]
+id = "readiness_requires_the_auth_store"
+kind = "runtime_guard"
+runs = "core/health.py:readiness_probe; api/health.py:_check_redis"
+evidence = "tests/unit/test_readiness_refuses_without_the_auth_store.py"
+injected = "With Redis unreachable: core/health.py::readiness_probe answered {'ready': True} because the lockdown-probe exception was swallowed ('Redis unavailable is non-fatal for readiness'), and api/health.py::_check_redis set critical=False outside production, so /api/health/ready stayed ready. Both are refusals now: 503 redis_unavailable and a critical component. Two of the six tests are red on the pre-fix tree (test_redis_is_critical_in_development_too, test_kubernetes_readiness_refuses_when_redis_is_unreachable); the other four are positive controls proving the refusal is about Redis and that lockdown still refuses. Measured on a dev server first: Redis stopped, login 200, every authenticated GET 503, /health/ready 200."
+
+[[gate]]
+id = "compat_alias_target_must_resolve"
+kind = "runtime_guard"
+runs = "core/compat_router.py:market_data_live; calendar_events_alias"
+evidence = "tests/unit/test_core_compat_router.py::TestEveryTargetIsAReachableRoute"
+injected = "Restore the two shipped targets (/api/trading/price/XAUUSD, /api/calendar) in both the endpoints and DOCUMENTED: exactly one test fails, naming the alias, the target and the fact that no router registers it; the other nine in the same selection stay green. The negative control asserts a phantom path is absent from the table, so the assertion cannot pass vacuously. Measured against a live server before the fix: both aliases answered 307 then 404."
+
+[[gate]]
+id = "diagnostics_redis_probe_teardown"
+kind = "runtime_guard"
+runs = "security/diagnostics.py:_aclose_redis; DiagnosticsEngine._check_redis; DiagnosticsEngine._check_data_feeds (Redis branch)"
+evidence = "tests/unit/test_diagnostics_engine_checks.py::test_redis_probe_reports_healthy_with_namespace_status; tests/unit/test_diagnostics_engine_checks.py::test_redis_probe_treats_an_unreadable_namespace_as_absent; tests/unit/test_diagnostics_engine_checks.py::test_redis_probe_reports_a_falsy_ping_as_an_error"
+injected = "Both Redis probes closed their client with `await client.close()` inside `finally`. redis-py removed the asyncio `close()` in 6.0 (installed here: 6.4.0; the method is `aclose()`), so the teardown raised AttributeError, the probe's own `except Exception` caught it, and the report said `critical: Redis unreachable` -- and leaked the connection. On the pre-fix tree the three cited tests fail with `assert 'critical' == 'ok'` (twice) and `assert 'critical' == 'error'`; after routing teardown through `_aclose_redis` (aclose, then close for older releases, teardown errors logged not reported) all 22 in the file pass. Measured against a live Redis as well: the same `_check_redis` that returned critical now returns ok with namespace_exists populated. The failure direction is operator-facing only -- it cannot make a broken Redis read as healthy -- so this row records a false alarm, not a fail-open."
+
+[[gate]]
+id = "backup_target_is_the_configured_database"
+kind = "runtime_guard"
+runs = "database/backup.py:run_backup; database/backup.py:_db_manager_url"
+evidence = "tests/unit/test_database_backup.py::TestUrlHandling::test_the_configured_url_outranks_a_manager_this_process_opened; tests/unit/test_database_backup.py::TestUrlHandling::test_the_manager_is_still_the_fallback_when_nothing_is_configured; tests/unit/test_scheduled_backup_verifies.py::TestASoundBackupIsReportedVerified::test_the_result_carries_the_verification"
+injected = "run_backup preferred database.connection._db_manager.connection_string over DATABASE_URL. Inject an already-open manager pointing at a second SQLite file while DATABASE_URL names the configured one: before the repair the artefact was named after the stray file (test_the_configured_url_outranks_a_manager_this_process_opened fails, naming it), and the scheduled-backup verification test failed only when a module that opens the ORM was imported first, while passing alone. After the repair both orders pass and the fallback still works when nothing is configured. The wrong-target window ends in an unverified verdict rather than a silent success -- the verifier refused the empty snapshot -- so this was a wrong-target hazard with a truthful alarm, not an unreported one."

@@ -58,6 +58,32 @@ from redis_url import redis_url_with_password
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
 
+
+async def _aclose_redis(client: Any) -> None:
+    """Close an async Redis client the way the installed library spells it.
+
+    ``redis.asyncio.Redis.close()`` was deprecated in redis-py 5.0 and removed
+    in 6.0, where the method is ``aclose()``. Both Redis probes here called
+    ``close()`` inside their own ``finally``, so with a supported redis-py the
+    teardown raised ``AttributeError`` — and because each probe wraps its whole
+    body in ``except Exception``, the teardown's own error was reported as
+    ``Redis unreachable``. A healthy Redis therefore read as ``critical``, which
+    is the one verdict that makes an operator go looking for an outage that does
+    not exist. It also leaked the connection the client had already opened.
+
+    Prefer ``aclose()``; fall back to ``close()`` so the older releases this
+    repository still installs in some images keep working. A teardown failure
+    must never become the probe's verdict, so this swallows it and logs instead.
+    """
+    closer = getattr(client, "aclose", None) or getattr(client, "close", None)
+    if closer is None:
+        return
+    try:
+        await closer()
+    except Exception as exc:  # pragma: no cover - teardown only
+        logger.debug("diagnostics: Redis client close failed: %s", exc)
+
+
 PROJECT_ROOT = Path(__file__).parent.parent
 
 # ---------------------------------------------------------------------------
@@ -820,7 +846,7 @@ class DiagnosticsEngine:
                     check_name="redis", status="error", message="Redis PING returned falsy", duration_ms=dur
                 )
             finally:
-                await client.close()
+                await _aclose_redis(client)
         except Exception as exc:
             return DiagnosticResult(
                 check_name="redis",
@@ -1169,7 +1195,7 @@ class DiagnosticsEngine:
                         )
                     )
             finally:
-                await client.close()
+                await _aclose_redis(client)
         except Exception as exc:
             results.append(
                 DiagnosticResult(

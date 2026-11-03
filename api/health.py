@@ -232,13 +232,26 @@ async def _check_redis() -> ComponentStatus:
         )
     except Exception as exc:
         latency_ms = (time.perf_counter() - t0) * 1000
-        # Redis is critical in production; in development the EventBus falls back
-        # to an in-process queue so a missing Redis is non-fatal.
-        _is_prod = os.getenv("APP_ENV", "development").lower() == "production"
+        # Redis is critical in EVERY environment, not only production.
+        #
+        # This read `critical=_is_prod` — "in development the EventBus falls
+        # back to an in-process queue so a missing Redis is non-fatal". The
+        # EventBus does degrade; authentication does not. `auth/service.py::
+        # _TokenBlacklist.is_revoked` raises `TokenRevocationUnavailable` when
+        # the shared store cannot answer, and `api/auth.py` turns that into a
+        # 503 for every request that carries a JWT, in development too
+        # (measured on a dev server: login 200, then every authenticated GET
+        # 503 "Authentication service temporarily unavailable").
+        #
+        # So the probe reported `ready: true` for a process that could not
+        # authenticate a single caller, and the same file's sync path
+        # (`_check_ready_sync`) already refused when the redis breaker was
+        # open. Two answers to one question; this is the one the async probe
+        # now gives.
         return ComponentStatus(
             name="redis",
             status="down",
-            critical=_is_prod,
+            critical=True,
             latency_ms=round(latency_ms, 2),
             detail=str(exc),
         )
