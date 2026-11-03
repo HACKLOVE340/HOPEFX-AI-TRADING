@@ -33,15 +33,14 @@ they are not equally trustworthy, so they are separated:
 * **Data Ops was looking in the wrong place.** It read an `app_state` attribute nothing sets and declared the process blind, while `data_layer/quality/engine.py:dqe` — the singleton the feeds validate into — held the per-source health. `stale_sources` also read a key the engine never emits (`stale` for `is_alive`), so it always answered "nothing is stale".
 * **Twelve live capabilities had a real importer and no consumer registration** (84 → 72 unknown reachability). Registered by verified import, re-checked by AST in `tests/unit/test_capability_consumers.py`.
 
-**Still unknown, and what would close it.** 72 capabilities are `live` with no production consumer. They are not failures and they are not passes:
+**Still unknown, and what would close it.** 47 capabilities are `live` with no production consumer registered. The number was 72 until 2026-11-03, when the checker turned out to be blind to `from pkg import module` + `module.symbol()` — the reachability was real and unmeasured (see `docs/ai/CAPABILITY_CALLER_INSPECTION.md`). What is left falls into three kinds, and none of them is fixed by adding a registration:
 
-| Group | What would make it measurable |
-| --- | --- |
-| `arch.layer_{a,b,c,d}` (4) | A consumer that imports `ai.hub.capabilities:layer_state` directly. Today the reader goes through `from ai.hub import capabilities`, which the verifier does not accept as evidence — correctly, since a module import is not a use. Either import the symbol where the roll-up is displayed, or accept that reachability stays unknown. |
-| `modes.*` (9) | A production module that imports `hub/modes.ts`'s registry rather than reading mode names off props. |
-| `core.*`, `parallel.*`, `perf.*`, `bus.*` remnants (~30) | Each names a behaviour the loop implements inline. The honest options are: extract the behaviour into the module the capability cites, or downgrade the capability to `staged` until something imports it. Downgrading is a decision about claims, not code, so it is left to the owner. |
-| `voice.*`, `a11y.*`, `viz.*` remnants (~15) | Same shape as the twelve that were just closed: a real importer exists in most cases but discovery must be re-run (`scripts/ai_core_discover_consumers.py`) after the module moves. |
-| `telemetry.*`, `sec.*`, `trading.*` (~14) | Several are read only by endpoints that construct their own readers. Registering the endpoint is honest only where it imports the evidence module; the rest stay unknown. |
+| Group | Count | What would make it measurable |
+| --- | --- | --- |
+| `modes.*` individual ids, `workspace.priority_tiers`, `load.*` | ~13 | Production reaches these modules through an accessor (`resolveMode`, `place`) and never names the table. Either re-cite the evidence at the accessor — which is what `modes.registry` now does — or accept that a data table has no consumer of its own. |
+| `perf.*`, `parallel.*`, `memory.*`, `debate.*`, `trading.*` chains | ~18 | Reached through a startup factory or an accessor, not an import. The chains are written down in `CAPABILITY_CALLER_INSPECTION.md`; a static check cannot walk them, and loosening it until it can would make it meaningless. |
+| Genuinely not imported by production | ~16 | `memory.knowledge_graph`, `sec.execution_controls`, `improve.patch_generator`/`honest_cycle_report`, `a11y.contract_enforced`, `input.pointing_resolves`, and the `modes.*` ids. These are the real candidates for wiring — or for a downgrade to `staged`, which is a decision about what the row claims. |
+| §4 layer roll-ups | 4 | Now `not_applicable`: derived by `layer_state()` from the rows beneath them, no consumer of their own by design. |
 
 **Do not fill these in to make the panel green.** `tests/unit/test_capability_consumers.py::test_reachability_is_unknown_where_nothing_is_registered` requires some capabilities to stay unknown, and every mapping is re-resolved by import. A row that turns green without an importer is the F176 defect this registry exists to prevent.
 

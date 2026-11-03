@@ -41,11 +41,16 @@ TOLD, which is the distinction F176 lost.
 
 from __future__ import annotations
 
+import ast
 import importlib
+import importlib.util
 import re
 import pathlib
 from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal
+
+#: A self-reach needs the definition and at least one use, never the definition alone.
+_DEFINITION_PLUS_ONE = 2
 
 State = Literal["live", "staged", "planned"]
 STATES: Final[frozenset[str]] = frozenset({"live", "staged", "planned"})
@@ -220,7 +225,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "ai.hub.app_surface:AppSurface",
         "All 968 writes are visible and unreachable; the bus carries 17 tools, none of "
         "them an HTTP route. Merging the two counts is how a map becomes a menu.",
-        "api/ai_core.py:ai_core_mcp",
+        "ai/hub/app_surface.py:describe_app",
     ),
     _c(
         "arch.platform_context_reaches_the_planner",
@@ -308,7 +313,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Presentation mode registry",
         "live",
-        "frontend/src/hub/modes.ts:MODES",
+        "frontend/src/hub/modes.ts:resolveMode",
         "Ten modes, each with a greeting, layout, depth, density and accent. A mode nobody can ask for is a mode that does not exist \u2014 every one is reachable by phrase, asserted.",
     ),
     _c(
@@ -419,7 +424,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Holographic stage — orbital rings, scan-line, projection glow",
         "live",
-        "frontend/src/index.css",
+        "frontend/src/hub/PresenceStage.tsx",
         "Two counter-rotating rings, scan-line and 3D perspective exist.",
     ),
     _c(
@@ -428,7 +433,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Reduced-motion alternative for the stage",
         "live",
-        "frontend/src/index.css",
+        "frontend/src/hub/PresenceStage.tsx",
         "prefers-reduced-motion guard is present.",
     ),
     _c(
@@ -1465,7 +1470,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Hand landmarks feed the gesture pipeline, or say honestly why they do not",
         "live",
-        "frontend/src/test/hub_landmarks.test.ts",
+        "frontend/src/hub/landmarks.ts:landmarkStatus",
         "Everything around the missing model, so installing one is configuration rather than code. "
         "FOUR states, because three of them are not 'off': unconfigured (no model deployed), "
         "unsupported (deployed, browser cannot run it), unpermitted (could run, no consent), measured. "
@@ -2061,7 +2066,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Accessibility and reduced-motion support",
         "live",
-        "frontend/src/hub/panelSchema.ts:PanelA11y",
+        "frontend/src/hub/panelSchema.ts:PanelDescriptor",
         "Generated panels are exactly where accessibility quietly dies: a "
         "hand-built panel gets a label because somebody typed one, and a "
         "generated one gets whatever the generator remembered \u2014 usually "
@@ -2770,27 +2775,41 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "agents.vision": "ai/awareness/watchers.py",
     "agents.voice": "ai/awareness/watchers.py",
     "arch.app_is_visible_to_the_ai": "ai/agent/loop.py",
+    "arch.discovery_is_not_capability": "ai/hub/app_surface.py:describe_app",
     "bus.message_envelope": "ai/bus/health_failure.py",
     "bus.pubsub": "ai/bus/health_failure.py",
     "bus.task_graph": "ai/agent/orchestrator.py",
     "core.challenges_assumptions": "ai/agent/synthesis.py",
+    "core.context_across_tasks": "api/ai_core.py",
     "core.interruptible_speech": "frontend/src/components/ai/PresencePanel.tsx",
+    "core.states_uncertainty": "ai/ledger/decisions.py",
+    "debate.calibration": "api/ai_core.py",
     "debate.evidence_weighting": "ai/core/challenger.py",
     "debate.neutral_synthesis": "ai/council/session.py",
     "debate.opposing_perspectives": "ai/agent/orchestrator.py",
     "debate.record_claims": "ai/debate/trade.py",
+    "improve.always_awake": "core/startup_factories.py",
+    "improve.code_walker": "ai/departments/platform_engineering.py",
+    "improve.finding_to_proposal": "ai/improve/cycle.py",
+    "improve.path_before_content": "security/ai_repair_sandbox.py",
     "improve.sandbox_target_check": "ai/improve/proposal.py",
+    "input.landmark_adapter": "frontend/src/hub/useHandGestures.ts",
     "legacy.cognitive_stream": "frontend/src/hub/PresenceStage.tsx",
     "legacy.multi_display_console": "frontend/src/hub/useDisplays.ts",
+    "legacy.neural_engine": "ai/departments/system_ops.py",
     "legacy.price_action_visualization": "frontend/src/pages/GeopoliticalRiskPage.tsx",
+    "legacy.sleep_monitor": "api/ai_notifications.py",
     "load.dominant_placement": "frontend/src/components/ai/PresencePanel.tsx",
     "load.explained_focus": "frontend/src/components/ai/PresencePanel.tsx",
     "load.user_override": "frontend/src/hub/PresenceStage.tsx",
+    "memory.long_term": "api/ai_memory.py",
     "memory.project": "ai/agent/loop.py",
+    "memory.provenance": "ai/memory/conversation.py",
     "memory.session": "api/brain.py",
     "memory.working": "api/brain.py",
-    "modes.emergency": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.emergency": "frontend/src/hub/modes.ts:resolveMode",
     "modes.professional_core": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.registry": "frontend/src/components/ai/PresencePanel.tsx",
     "monitor.alarm_scheduling": "ai/notify/service.py",
     "monitor.dedup": "ai/notify/service.py",
     "monitor.escalation": "ai/notify/service.py",
@@ -2800,8 +2819,10 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "monitor.user_watches": "ai/notify/service.py",
     "monitor.wake_conditions": "ai/notify/router.py",
     "parallel.background": "core/startup_factories.py",
+    "parallel.budgets": "api/brain.py",
     "parallel.event_triggered": "core/startup_factories.py",
     "parallel.priority_queues": "ai/bus/health_failure.py",
+    "parallel.scheduled": "core/startup_factories.py",
     "parallel.streaming_progress": "api/safe_agent_platform.py",
     "perf.degraded_states": "frontend/src/App.tsx",
     "perf.large_workspaces": "frontend/src/hub/SurfaceView.tsx",
@@ -2820,7 +2841,9 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "presence.page_capabilities": "frontend/src/hub/PresenceAnywhere.tsx",
     "presence.page_context": "frontend/src/hub/PresenceAnywhere.tsx",
     "presence.particle_field": "frontend/src/hub/PresenceCore.tsx",
+    "presence.reduced_motion": "frontend/src/components/ai/PresencePanel.tsx",
     "presence.spatial_movement": "frontend/src/hub/PresenceCore.tsx",
+    "presence.stage": "frontend/src/components/ai/PresencePanel.tsx",
     "presence.transformations": "frontend/src/components/ai/PresencePanel.tsx",
     "presence.xr_abstraction": "frontend/src/hub/PresenceStage.tsx",
     "reason.assumptions": "ai/agent/synthesis.py",
@@ -2836,6 +2859,7 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "sec.identity": "api/accounts.py",
     "sec.kill_switches": "ai/departments/risk_compliance.py",
     "sec.least_privilege_agents": "brain/llm_agent.py",
+    "sec.privacy_controls": "api/safe_agent_platform.py",
     "sec.rate_limiting": "api/safe_agent_platform.py",
     "sec.rbac": "api/admin.py",
     "sec.tool_authorization": "ai/assistant/agentic.py",
@@ -2855,18 +2879,22 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "stack.observability": "ai/gateway/client.py",
     "stack.persistence": "core/startup_factories.py",
     "stack.realtime": "api/community_chat.py",
+    "telemetry.agent_health": "ai/departments/system_ops.py",
     "telemetry.api_health": "ai/gateway/adapters.py",
     "telemetry.data_freshness": "api/data_layer.py",
     "telemetry.database_health": "app.py",
+    "telemetry.host": "ai/departments/system_ops.py",
     "telemetry.latency": "ai/evals/runner.py",
     "telemetry.model_availability": "ai/gateway/client.py",
     "telemetry.no_decorative_values": "ai/telemetry/host.py",
+    "telemetry.security_events": "ai/departments/system_ops.py",
     "telemetry.spend": "ai/evals/schedule.py",
     "trading.execution_permission": "ai/assistant/agentic.py",
     "trading.independent_risk": "ai/awareness/watchers.py",
     "trading.kill_switch_awareness": "ai/departments/risk_compliance.py",
     "trading.mode_awareness": "ai/evals/runner.py",
     "trading.war_room": "frontend/src/components/ai/PresencePanel.tsx",
+    "ui.accessibility": "frontend/src/hub/SurfaceView.tsx:PanelDescriptor",
     "ui.animation_engine": "frontend/src/hub/PresenceAnywhere.tsx",
     "ui.component_registry": "frontend/src/hub/PresenceStage.tsx",
     "ui.event_streaming": "api/community_chat.py",
@@ -2881,7 +2909,7 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "vision.hard_disable": "frontend/src/pages/AIIntelligence.tsx",
     "vision.local_processing": "frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx",
     "vision.permission_gated": "frontend/src/pages/AIIntelligence.tsx",
-    "vision.pointing": "frontend/src/hub/handGestureSource.ts",
+    "vision.pointing": "frontend/src/hub/landmarks.ts:pointingPoint",
     "vision.scene_understanding": "ai/departments/vision_ops.py",
     "vision.source_selection": "frontend/src/hub/PresenceStage.tsx",
     "viz.distributions": "frontend/src/hub/PresenceStage.tsx",
@@ -3009,6 +3037,104 @@ class CapabilityReadiness:
         }
 
 
+def imports_locator(path: pathlib.Path, evidence: str) -> bool:
+    """Does `path` import the module `evidence` names, and actually touch it?
+
+    Written because the registry could not see a dependency written in the most
+    ordinary Python style. `from ai.telemetry import neural` followed by
+    `neural.neural_engine()` imports exactly the module
+    `ai.telemetry.neural:neural_engine` names, and the verifier — which looked
+    for `from ai.telemetry.neural import neural_engine` and nothing else —
+    reported 37 such capabilities as unreachable. The measurement was wrong, not
+    the code.
+
+    The widening is precise rather than generous:
+
+    * the module must be imported, directly or as the leaf of a `from` import;
+    * when the locator names a symbol, that symbol must be reached as an
+      attribute of the imported module (`neural.neural_engine`) or imported by
+      name. A mention in a comment, a docstring or a string is not a use —
+      `tests/unit/test_capability_consumers.py` pins that with a negative
+      control, because "the word appears in the file" is how a checker talks
+      itself into green.
+    """
+    head, _, attr = evidence.partition(":")
+    module = head[:-3].replace("/", ".") if head.endswith(".py") else head
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+
+    parent, _, leaf = module.rpartition(".")
+
+    def reached_through(bound: str, symbol: str) -> bool:
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr == symbol
+                and isinstance(node.value, ast.Name)
+                and node.value.id == bound
+            ):
+                return True
+        return False
+
+    imported_directly = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == module or alias.name.startswith(module + "."):
+                    imported_directly = True
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            if node.module == module or node.module.startswith(module + "."):
+                imported_directly = True
+                if attr and any(a.name == attr for a in node.names):
+                    return True
+            elif parent and node.module == parent:
+                for alias in node.names:
+                    if alias.name != leaf:
+                        continue
+                    if not attr:
+                        return True
+                    if reached_through(alias.asname or alias.name, attr):
+                        return True
+
+    if not imported_directly:
+        return False
+    if not attr:
+        return True
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == attr:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr == attr:
+            return True
+    return False
+
+
+def frontend_uses_locator(path: pathlib.Path, evidence: str) -> bool:
+    """Frontend twin of `imports_locator`: import the module, name the symbol."""
+    head, _, attr = evidence.partition(":")
+    base = pathlib.PurePosixPath(head).with_suffix("").name
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if not re.search(r"from\s+['\"][^'\"]*/" + re.escape(base) + r"['\"]", text):
+        return False
+    if not attr:
+        return True
+    # A mention in a comment is not a use. This file mentions `describePanel` in
+    # prose about the panel-schema gate; counting that would make a comment an
+    # import, which is how a checker talks itself into green.
+    without_comments = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    without_comments = re.sub(r"(?m)^\s*//.*$", " ", without_comments)
+    # An import clause is not a use. `import { describePanel } from …` with no
+    # call is an unused import, so the binding is removed before the symbol is
+    # looked for — otherwise every import test passes itself.
+    code_only = re.sub(r"(?s)^\s*import\b.*?;", " ", without_comments, flags=re.M)
+    code_only = re.sub(r"(?m)^\s*import\b.*$", " ", code_only)
+    return re.search(r"\b" + re.escape(attr) + r"\b", code_only) is not None
+
+
 def _locator_resolves(cap: Capability, locator: str, suffix: str) -> bool:
     probe = Capability(
         id=f"{cap.id}.{suffix}",
@@ -3021,6 +3147,103 @@ def _locator_resolves(cap: Capability, locator: str, suffix: str) -> bool:
     return verify_one(probe) is None
 
 
+def _module_origin(name: str) -> pathlib.Path | None:
+    """The file a dotted module name resolves to, or None if it does not import."""
+    try:
+        spec = importlib.util.find_spec(name)
+    except (ImportError, AttributeError, ValueError):
+        return None
+    origin = getattr(spec, "origin", None) if spec else None
+    if not origin or origin in {"built-in", "frozen"}:
+        return None
+    return pathlib.Path(origin)
+
+
+def _locator_path(locator: str) -> pathlib.Path | None:
+    """Where a locator points, for file locators and module locators alike."""
+    head = locator.partition(":")[0]
+    if "/" in head or head.endswith((".py", ".pyi")):
+        candidate = _ROOT / head
+        return candidate if candidate.is_file() else None
+    return _module_origin(head)
+
+
+def _self_reach(path: pathlib.Path, evidence: str) -> bool:
+    """A capability reached inside its own module.
+
+    `_platform_context` is defined in `ai/agent/loop.py` and used by `run_loop`
+    in the same file. There is no import to find, and saying "unknown" about a
+    helper that runs on every turn would be the registry lying in the cautious
+    direction. So the bar is definition **and** at least one real use — a
+    function nothing calls is not reachability, it is dead code with a docstring.
+    """
+    _, _, attr = evidence.partition(":")
+    if not attr:
+        return True
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if path.suffix == ".py":
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError):
+            return False
+        defined = any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == attr
+            for node in ast.walk(tree)
+        )
+        used = any(
+            (isinstance(node, ast.Name) and node.id == attr) or (isinstance(node, ast.Attribute) and node.attr == attr)
+            for node in ast.walk(tree)
+        )
+        return defined and used
+    # Definition plus at least one reference. For TypeScript the definition and
+    # the use are both textual, so two occurrences is the floor.
+    return len(re.findall(rf"\b{re.escape(attr)}\b", text)) >= _DEFINITION_PLUS_ONE
+
+
+def consumer_holds(cap: Capability) -> bool:
+    """Is the registered consumer real evidence that the capability is reached?
+
+    Three facts, not one:
+
+    * the consumer exists — as a file, or as a module that resolves to one — and
+      carries the symbol its locator names;
+    * it imports the module the capability cites;
+    * when the capability cites a symbol, the consumer reaches it, or (for a
+      capability reached inside its own module) defines and uses it.
+
+    The middle and last were missing. Existence alone let a consumer be
+    registered for a file that never imported the capability, which is the sort
+    of green this registry exists to refuse.
+    """
+    locator = cap.consumer_evidence
+    head, _, tail = locator.partition(":")
+    path = _locator_path(locator)
+    if path is None:
+        return False
+    if tail:
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+        if not re.search(rf"\b{re.escape(tail)}\b", body):
+            return False
+    if not cap.evidence:
+        return True
+
+    evidence_path = _locator_path(cap.evidence)
+    if evidence_path is not None and path.resolve() == evidence_path.resolve():
+        return _self_reach(path, cap.evidence)
+
+    if path.suffix == ".py":
+        return imports_locator(path, cap.evidence)
+    if path.suffix in {".ts", ".tsx"}:
+        return frontend_uses_locator(path, cap.evidence)
+    return True
+
+
 def readiness(cap: Capability) -> CapabilityReadiness:
     """Measure dimensions separately; an unmeasured value stays unknown."""
 
@@ -3029,8 +3252,15 @@ def readiness(cap: Capability) -> CapabilityReadiness:
     else:
         implementation = "pass" if verify_one(cap) is None else "fail"
 
-    if cap.consumer_evidence:
-        reachability: ReadinessValue = "pass" if _locator_resolves(cap, cap.consumer_evidence, "consumer") else "fail"
+    if cap.id in ROLLUP_IDS:
+        # A §4 roll-up is derived from the rows beneath it and has no consumer of
+        # its own by design — `layer_state()` reads them when the registry is
+        # built. Calling that "unknown" put four rows of permanent noise on the
+        # readiness panel, and noise on a panel is how a real gap gets missed.
+        # Its reachability IS its rows', which each carry their own answer.
+        reachability: ReadinessValue = "not_applicable"
+    elif cap.consumer_evidence:
+        reachability = "pass" if consumer_holds(cap) else "fail"
     else:
         reachability = "unknown"
 

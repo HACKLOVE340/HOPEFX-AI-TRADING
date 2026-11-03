@@ -307,3 +307,18 @@ def test_a_working_platform_produces_no_unanswered_council_lines():
     assert council["counts"]["unknown"] == 0
     assert council["synthesis"]["confidence"] == 1.0
     assert council["synthesis"]["unmapped"] == []
+
+
+def test_secret_candidates_confined_to_fixtures_are_not_a_standing_warning():
+    reading = _interp("scan_secrets", {"available": True, "finding_count": 1451, "outside_fixtures": 0})
+    assert reading.stance == "clear"
+    assert "1451" in reading.summary and "test fixtures" in reading.summary
+
+
+def test_secret_candidates_outside_fixtures_are_a_concern():
+    reading = _interp(
+        "scan_secrets",
+        {"available": True, "finding_count": 20, "outside_fixtures": 3, "top_files": [{"file": "a.py", "count": 5}]},
+    )
+    assert reading.stance == "concern"
+    assert "3 are outside test fixtures" in reading.summary

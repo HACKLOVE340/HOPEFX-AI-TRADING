@@ -301,7 +301,15 @@ def test_readiness_keeps_implementation_and_reachability_separate():
     assert measured.implementation == "pass"
     assert measured.production_reachability == "pass"
 
-    unmeasured = next(cap for cap in REGISTRY if cap.state == "live" and not cap.consumer_evidence)
+    # Roll-ups are `not_applicable` by design: they are derived from the rows
+    # beneath them and have no consumer of their own (see `readiness`).
+    from ai.hub.capabilities import ROLLUP_IDS
+
+    unmeasured = next(
+        cap
+        for cap in REGISTRY
+        if cap.state == "live" and not cap.consumer_evidence and cap.id not in ROLLUP_IDS
+    )
     vector = readiness(unmeasured)
     assert vector.implementation == "pass"
     assert vector.production_reachability == "unknown"

@@ -111,3 +111,72 @@ comment is corrected, and retiring or gating it is owner decision 6.
 
 - Render tests exist for every wired module above. The static chain itself is still not a render proof.
 - Owner decision 6 (`hub/flag.ts`: gate or retire). Items 1 and 2 are resolved as described above.
+
+---
+
+## 2026-11-03 — the readiness checker was wrong, and 21 rows were unreachable for the wrong reason
+
+The AI Core readiness panel said 72 live capabilities had "no production consumer
+registered". Re-reading each one against the code, the largest group was not a
+wiring gap at all: it was a measurement gap.
+
+**What the checker could not see.** `verify_one` / the consumer test accepted
+exactly two import shapes — `import a.b.c` and `from a.b.c import symbol`. The
+most common shape in this repository is a third:
+
+```python
+from ai.telemetry import neural      # imports ai.telemetry.neural
+...
+neural.neural_engine()               # reaches neural_engine
+```
+
+`imports_locator()` now resolves that form, requiring the symbol to be reached as
+an attribute of the imported module. A member of the same family,
+`consumer_holds()`, replaced "the file exists", which had been accepting
+registered consumers that imported nothing.
+
+**What it now refuses.** Comments, block comments and import clauses are stripped
+before a symbol is looked for. Three rows were previously "reachable" through a
+sentence in a doc-comment; they are not reachable, and one of them (modes.emergency,
+vision.pointing) is genuinely used inside its own module and is registered as such
+— defined **and** used, never a definition alone.
+
+**Evidence corrections.** Four rows cited something that is not an implementation:
+
+| Row | Was | Now |
+|---|---|---|
+| `presence.stage` | `frontend/src/index.css` | `frontend/src/hub/PresenceStage.tsx` |
+| `presence.reduced_motion` | `frontend/src/index.css` | `frontend/src/hub/PresenceStage.tsx` |
+| `input.landmark_adapter` | `frontend/src/test/hub_landmarks.test.ts` | `frontend/src/hub/landmarks.ts:landmarkStatus` |
+| `ui.accessibility` | `panelSchema.ts:PanelA11y` (a type nothing imports) | `panelSchema.ts:PanelDescriptor`, consumed by `SurfaceView.tsx` |
+
+`a11y.contract_enforced` is the one row whose implementation really is a test —
+the contract is enforced by a source scan. It is left as it is, named below, and
+downgrading it to `staged` is an owner decision about what the row claims.
+
+**Result.** pass 161 → 182, unknown 72 → 47, `not_applicable` 4 (the §4 layer
+roll-ups, which are derived by `layer_state()` and have no consumer of their own
+by design — they were four rows of noise an operator could do nothing about).
+**No production wiring was added in this pass.** The reachability was always
+there; the panel could not see it. Writing it up as "21 capabilities wired" would
+be the same F176 error pointing the other way.
+
+**The 47 that remain unknown, and why each stays that way.** They fall into three
+kinds, and none of them is fixed by adding a registration:
+
+1. **Module-level behaviour with an internal symbol** (`modes.*` ×8, `layout`-level
+   `workspace.priority_tiers`, `load.*`, `trading.*` via `ai/debate/__init__`).
+   Production reaches the module through an accessor — `resolveMode`, `place` —
+   and never names the table the capability cites. Closing these means either
+   re-citing evidence at the accessor (what `modes.registry` now does) or
+   accepting that a data table has no consumer of its own.
+2. **Reached through a chain, not an import** (`perf.bounded_concurrency`,
+   `parallel.long_running`, `memory.user_controls`, `debate.no_forced_consensus`,
+   and the `improve.*` tail). The chains are written down above and in
+   `MASTER_OUTSTANDING.md`; a static import check cannot walk them, and loosening
+   it until it can would make it meaningless.
+3. **Genuinely not imported by production** (`memory.knowledge_graph`,
+   `sec.execution_controls`, `improve.patch_generator`, `a11y.contract_enforced`,
+   and the `modes.*` individual ids). These are the real candidates for either
+   wiring or a downgrade to `staged`, and both are decisions about claims rather
+   than code.

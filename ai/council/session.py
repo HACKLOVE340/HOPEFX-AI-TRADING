@@ -365,6 +365,19 @@ def interpret(department: str, action: str, value: Any) -> Reading:
 
     if action == "scan_secrets":
         count = value.get("finding_count")
+        outside = value.get("outside_fixtures")
+        if isinstance(count, int) and count > 0 and isinstance(outside, int) and outside == 0:
+            # Every candidate sits inside a test fixture, by path. Reporting that
+            # as a concern made the panel's single permanent warning a line an
+            # operator learns to scroll past, which is how the real one gets
+            # missed. It is still counted, and still named as unconfirmed.
+            return Reading(
+                department,
+                action,
+                "clear",
+                "info",
+                f"{count} candidate secret matches, all inside test fixtures by path; none outside them",
+            )
         if isinstance(count, int) and count > 0:
             outside = value.get("outside_fixtures")
             top = value.get("top_files")
