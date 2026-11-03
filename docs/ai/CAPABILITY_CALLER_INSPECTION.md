@@ -190,7 +190,7 @@ No row changed its declared state, no row was downgraded to `staged`, and no
 check was relaxed. The three "kinds" in the section above were real, and each
 was closed by a different means. This section supersedes that list.
 
-### 1. The citation named the implementation instead of the entry point (27 rows)
+### 1. The citation named the implementation instead of the entry point (36 rows)
 
 Production was reaching these capabilities all along; the row cited a table, a
 constant, or a class that the entry point uses rather than the function the
