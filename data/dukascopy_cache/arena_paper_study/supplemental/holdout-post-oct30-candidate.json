@@ -2,8 +2,10 @@
   "status": "candidate-only",
   "base_timeframe": "D1",
   "required_cutoff_utc": "2026-10-31T00:00:00Z",
-  "rows": 4,
-  "target_1_bar_rows": 0,
+  "source_window": "data/fresh_holdout/2026-10-31_to_2026-11-02",
+  "rows": 14,
+  "target_1_bar_rows": 6,
   "target_5_bar_rows": 0,
-  "note": "Real committed rows strictly after October 30. Targets are intentionally blank until future observations accrue; this file is not readiness evidence."
+  "target_formula": "forward_return = (close[t+h] - open[t+1]) / open[t+1]",
+  "note": "Real source rows strictly after October 30. This remains outside results-final/holdout.csv until every evaluated symbol has accrued both horizons and prior-OOS separation is reviewed."
 }
