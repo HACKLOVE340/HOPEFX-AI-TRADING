@@ -37,7 +37,11 @@ def test_a_non_dict_response_is_unknown():
 
 
 def test_a_measured_reading_without_a_rule_is_no_rule_not_clear_and_not_a_gap():
-    r = interpret("system_ops", "host_resources", {"available": True, "readings": {}})
+    # `host_resources` was this test's example until it gained a rule. The
+    # principle is what matters and it is unchanged: a measured reading nobody
+    # has written a rule for must be neither a pass nor a gap. Any action absent
+    # from `_RULES` exercises it, including one the registry does not list.
+    r = interpret("system_ops", "walk_code", {"available": True, "readings": {}})
     assert r.stance == "no_rule"
     assert "no council rule" in r.summary
 

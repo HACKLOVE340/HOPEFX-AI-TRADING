@@ -726,17 +726,22 @@ async def _read_presence_risk(user: TokenPayload) -> tuple[str, dict[str, Any], 
             reasons.append("risk_account_snapshot_unavailable")
         if headroom < 0.25:
             reasons.append("risk_headroom_low")
-        return status, {
-            "available": bool(snapshot.get("available", False)),
-            "headroom": round(headroom, 6),
-            "daily_loss_pct": raw["daily_loss_pct"],
-            "daily_loss_limit": raw["daily_loss_limit"],
-            "max_drawdown_pct": raw["max_drawdown_pct"],
-            "max_drawdown_limit": raw["max_drawdown_limit"],
-            "open_risk_pct": snapshot.get("open_risk_pct"),
-            "risk_score": snapshot.get("risk_score"),
-            "kill_switch": snapshot.get("kill_switch"),
-        }, reasons, source
+        return (
+            status,
+            {
+                "available": bool(snapshot.get("available", False)),
+                "headroom": round(headroom, 6),
+                "daily_loss_pct": raw["daily_loss_pct"],
+                "daily_loss_limit": raw["daily_loss_limit"],
+                "max_drawdown_pct": raw["max_drawdown_pct"],
+                "max_drawdown_limit": raw["max_drawdown_limit"],
+                "open_risk_pct": snapshot.get("open_risk_pct"),
+                "risk_score": snapshot.get("risk_score"),
+                "kill_switch": snapshot.get("kill_switch"),
+            },
+            reasons,
+            source,
+        )
     except Exception as exc:
         logger.info("Presence risk evidence unavailable: %s", type(exc).__name__)
         return "unknown", {"available": None, "headroom": None}, ["risk_snapshot_unavailable"], source
@@ -768,7 +773,12 @@ def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
         return "unavailable", value, ["market_feed_outage"], source
     except Exception as exc:
         logger.info("Presence market evidence unavailable: %s", type(exc).__name__)
-        return "unavailable", {"available": False, "freshness": "outage", "age_s": None, "sources_up": 0, "sources_total": 0}, ["market_snapshot_unavailable"], source
+        return (
+            "unavailable",
+            {"available": False, "freshness": "outage", "age_s": None, "sources_up": 0, "sources_total": 0},
+            ["market_snapshot_unavailable"],
+            source,
+        )
 
 
 @router.get("/presence")
@@ -807,7 +817,11 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
         "operator": user.sub,
         "presence": _presence_block(
             status="healthy" if reachable_count else "degraded",
-            value={"providers_reachable": reachable_count, "providers_total": len(reachable), "reasoning_primary": reasoning["legs"][0]["model"] if reasoning and reasoning["legs"] else None},
+            value={
+                "providers_reachable": reachable_count,
+                "providers_total": len(reachable),
+                "reasoning_primary": reasoning["legs"][0]["model"] if reasoning and reasoning["legs"] else None,
+            },
             source="/api/ai-core/summary",
             observed_at=observed_at,
             reason_codes=[] if reachable_count else ["no_provider_reachable"],
@@ -819,18 +833,48 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
             observed_at=observed_at,
             reason_codes=[] if reachable_count else ["no_provider_reachable"],
         ),
-        "agents": _presence_block(status=agent_status, value=agent_value, source="/api/ai-core/departments", observed_at=observed_at, reason_codes=agent_reasons),
-        "risk": _presence_block(status=risk_status, value=risk_value, source=risk_source, observed_at=observed_at, reason_codes=risk_reasons),
-        "market": _presence_block(status=market_status, value=market_value, source=market_source, observed_at=observed_at, reason_codes=market_reasons),
+        "agents": _presence_block(
+            status=agent_status,
+            value=agent_value,
+            source="/api/ai-core/departments",
+            observed_at=observed_at,
+            reason_codes=agent_reasons,
+        ),
+        "risk": _presence_block(
+            status=risk_status, value=risk_value, source=risk_source, observed_at=observed_at, reason_codes=risk_reasons
+        ),
+        "market": _presence_block(
+            status=market_status,
+            value=market_value,
+            source=market_source,
+            observed_at=observed_at,
+            reason_codes=market_reasons,
+        ),
         "budget": _presence_block(
             status=budget_status,
-            value={"spent_usd": round(spent, 6), "headroom_usd": round(budget_headroom, 6), "ceiling_usd": per_operator, "global_ceiling_usd": global_ceiling if _is_superadmin(user) else None},
+            value={
+                "spent_usd": round(spent, 6),
+                "headroom_usd": round(budget_headroom, 6),
+                "ceiling_usd": per_operator,
+                "global_ceiling_usd": global_ceiling if _is_superadmin(user) else None,
+            },
             source="/api/ai-core/budget",
             observed_at=observed_at,
             reason_codes=["budget_exhausted"] if budget_status == "exhausted" else [],
         ),
-        "provider_state": _presence_block(status=provider_status, value={"reachable": reachable}, source="ai.gateway.providers.reachability", observed_at=observed_at, reason_codes=[] if reachable_count else ["all_providers_unreachable"]),
-        "approvals": _presence_block(status="available", value={"capabilities": _capability_rows(user.role), "server_authoritative": True}, source="/api/ai-core/capabilities", observed_at=observed_at),
+        "provider_state": _presence_block(
+            status=provider_status,
+            value={"reachable": reachable},
+            source="ai.gateway.providers.reachability",
+            observed_at=observed_at,
+            reason_codes=[] if reachable_count else ["all_providers_unreachable"],
+        ),
+        "approvals": _presence_block(
+            status="available",
+            value={"capabilities": _capability_rows(user.role), "server_authoritative": True},
+            source="/api/ai-core/capabilities",
+            observed_at=observed_at,
+        ),
     }
 
 
@@ -955,7 +999,11 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
     unmeasured.extend(
         {
             "metric": f"capability:{capability_id}.production_reachability",
-            "reason": "consumer evidence is not registered",
+            "reason": (
+                "consumer evidence is not registered: no production module imports this capability, "
+                "so nothing is known about whether it is reached. Register a consumer, or mark the "
+                "capability planned — an unknown left unnamed is indistinguishable from a gap."
+            ),
         }
         for capability_id, vector in readiness.items()
         if vector.get("production_reachability") == "unknown"
@@ -982,7 +1030,7 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
                 "served": False,
                 "reachability": production,
                 "reason": (
-                    "consumer evidence is not registered"
+                    "no production consumer is registered; reachability is unknown, not failed"
                     if production == "unknown"
                     else "statically referenced by a production module; runtime serving is not measured"
                     if production == "pass"

@@ -51,8 +51,17 @@ def score_regime(*, symbol: str = "XAUUSD", **_: Any) -> dict[str, Any]:
 
     if not regime:
         # No regime for this symbol is a real answer, and a different one from
-        # "the lookup broke". Kept distinct so an operator can tell them apart.
-        return _unavailable("no_regime_for_symbol", symbol=symbol)
+        # "the lookup broke". The bare code told an operator nothing they could
+        # act on, so the reason names what the detector is waiting for: it is
+        # fed bars, not opinions, and below `REGIME_MIN_BARS` it has none.
+        import os as _os
+
+        minimum = _os.getenv("REGIME_MIN_BARS", "50")
+        return _unavailable(
+            f"no_regime_for_symbol: the detector returned no status for {symbol} "
+            f"— it needs {minimum} bars of history before it will name a regime",
+            symbol=symbol,
+        )
     return {"available": True, "symbol": symbol, "regime": regime}
 
 

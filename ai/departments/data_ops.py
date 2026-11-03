@@ -36,12 +36,37 @@ def _unavailable(reason: str) -> dict[str, Any]:
 
 
 def _default_engine() -> Any:
+    """The quality engine this process validates ticks with.
+
+    `data_layer/quality/engine.py` already owns a process-wide instance, `dqe`,
+    and the gold feed manager and the data orchestrator both import it — so it
+    is the object that actually holds per-source health. Reading `app_state`
+    alone reported "no data quality engine is constructed in this process" on a
+    platform whose feeds were validating ticks into that singleton all along.
+    """
     from core.app_state import app_state
 
     engine = getattr(app_state, "data_quality_engine", None)
-    if engine is None:
-        raise RuntimeError("no data quality engine is constructed in this process")
-    return engine
+    if engine is not None:
+        return engine
+
+    from data_layer.quality.engine import dqe
+
+    return dqe
+
+
+def _is_stale(state: Any) -> bool:
+    """Stale, from whichever key shape the engine emits.
+
+    `is_alive` is what `DataQualityEngine.get_source_health()` returns today;
+    `stale` is accepted so an older or partial engine cannot silently report
+    every source as healthy by omitting the key it was asked about.
+    """
+    if not isinstance(state, dict):
+        return True
+    if "is_alive" in state:
+        return not bool(state["is_alive"])
+    return bool(state.get("stale", False))
 
 
 def feed_health(*, engine: Callable[[], Any] | None = None, **_: Any) -> dict[str, Any]:
@@ -69,7 +94,10 @@ def stale_sources(*, engine: Callable[[], Any] | None = None, **_: Any) -> dict[
         logger.info("ai.departments.data: staleness unavailable: %s", exc)
         return _unavailable(str(exc))
 
-    stale = [name for name, state in health.items() if bool(state.get("stale"))]
+    # `get_source_health()` reports `is_alive`, not `stale`. Reading a key the
+    # engine never emits made this return `[]` for every process — an empty list
+    # of stale sources, which every caller reads as "all feeds are fine".
+    stale = [name for name, state in health.items() if _is_stale(state)]
     return {
         "available": True,
         "stale": stale,

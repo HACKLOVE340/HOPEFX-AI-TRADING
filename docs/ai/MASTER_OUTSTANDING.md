@@ -26,6 +26,25 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+**Fixed 2026-11-03: the council votes on all nine departments, and two panels stopped lying about why.** The AI council screen reported six departments as "measured, no council rule yet" and three as unmeasured. Both halves were wiring defects, and both are closed:
+
+* **Six departments had readings and no rule.** Only `scan_secrets` was interpreted, so Risk & Compliance, System Ops ×3 and Memory were counted and discarded and the synthesis ran over three readings out of nine. All nine actions now carry a rule with a stated, overridable ceiling (`COUNCIL_*_CEILING_PCT`). Unavailable or shape-less readings stay `unknown`; none defaults to `clear`.
+* **Markets & Execution was unreachable by construction.** `query_broker_status` never read the broker `init_broker` installs on `app_state`, so a connected paper broker answered `broker_unavailable`. It now reports connection and mode.
+* **Data Ops was looking in the wrong place.** It read an `app_state` attribute nothing sets and declared the process blind, while `data_layer/quality/engine.py:dqe` — the singleton the feeds validate into — held the per-source health. `stale_sources` also read a key the engine never emits (`stale` for `is_alive`), so it always answered "nothing is stale".
+* **Twelve live capabilities had a real importer and no consumer registration** (84 → 72 unknown reachability). Registered by verified import, re-checked by AST in `tests/unit/test_capability_consumers.py`.
+
+**Still unknown, and what would close it.** 72 capabilities are `live` with no production consumer. They are not failures and they are not passes:
+
+| Group | What would make it measurable |
+| --- | --- |
+| `arch.layer_{a,b,c,d}` (4) | A consumer that imports `ai.hub.capabilities:layer_state` directly. Today the reader goes through `from ai.hub import capabilities`, which the verifier does not accept as evidence — correctly, since a module import is not a use. Either import the symbol where the roll-up is displayed, or accept that reachability stays unknown. |
+| `modes.*` (9) | A production module that imports `hub/modes.ts`'s registry rather than reading mode names off props. |
+| `core.*`, `parallel.*`, `perf.*`, `bus.*` remnants (~30) | Each names a behaviour the loop implements inline. The honest options are: extract the behaviour into the module the capability cites, or downgrade the capability to `staged` until something imports it. Downgrading is a decision about claims, not code, so it is left to the owner. |
+| `voice.*`, `a11y.*`, `viz.*` remnants (~15) | Same shape as the twelve that were just closed: a real importer exists in most cases but discovery must be re-run (`scripts/ai_core_discover_consumers.py`) after the module moves. |
+| `telemetry.*`, `sec.*`, `trading.*` (~14) | Several are read only by endpoints that construct their own readers. Registering the endpoint is honest only where it imports the evidence module; the rest stay unknown. |
+
+**Do not fill these in to make the panel green.** `tests/unit/test_capability_consumers.py::test_reachability_is_unknown_where_nothing_is_registered` requires some capabilities to stay unknown, and every mapping is re-resolved by import. A row that turns green without an importer is the F176 defect this registry exists to prevent.
+
 **Built 2026-11-03: the AI Presence command center, and what it still does not know.** The approved composition is wired into `/ai-core` (`frontend/src/hub/presence/`, documented in `docs/ai/PRESENCE_COMMAND_CENTER.md`). It is recorded here rather than only in the changelog because two of its panels are honest about a gap that is not a rendering gap:
 
 * **Agents** — no agent count reaches the AI plane. `PlaneFacts.activeAgents` exists and the panel says *"The orchestrator has not reported agent state here"*; the fix is a backend field on the summary the page already polls, not a widget.
