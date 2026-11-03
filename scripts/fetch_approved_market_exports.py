@@ -128,13 +128,16 @@ def resample(df: pd.DataFrame, rule: str, symbol: str, source: str, source_symbo
     return agg[["timestamp_utc","symbol","source","source_symbol","open","high","low","close","volume"]]
 
 def main() -> int:
-    ap = argparse.ArgumentParser(); ap.add_argument("--out",type=Path,default=DEFAULT_OUT); ap.add_argument("--end",default=latest_complete_day().isoformat()); ap.add_argument("--start-daily",default="1974-01-01"); ap.add_argument("--start-intraday",default="2015-01-01"); ap.add_argument("--skip-download",action="store_true"); args = ap.parse_args()
-    end = date.fromisoformat(args.end); out = args.out; raw = out / "raw"; normalized = out / "ohlcv"; out.mkdir(parents=True,exist_ok=True)
+    ap = argparse.ArgumentParser(); ap.add_argument("--out",type=Path,default=DEFAULT_OUT); ap.add_argument("--end",default=latest_complete_day().isoformat()); ap.add_argument("--start-daily",default="1974-01-01"); ap.add_argument("--start-intraday",default="2015-01-01"); ap.add_argument("--start-crypto",default=None, help="Override crypto D1/H1 start for a strictly separated holdout"); ap.add_argument("--symbols",default=None, help="Comma-separated canonical symbols to retrieve"); ap.add_argument("--skip-download",action="store_true"); args = ap.parse_args()
+    end = date.fromisoformat(args.end); out = args.out.resolve(); raw = out / "raw"; normalized = out / "ohlcv"; out.mkdir(parents=True,exist_ok=True)
+    selected = {s.strip().upper() for s in args.symbols.split(",")} if args.symbols else None
     specs: list[ExportSpec] = []
     for symbol, source_symbol in DUKA_SYMBOLS.items(): specs += [ExportSpec(symbol,"Dukascopy",source_symbol,"D1",args.start_daily,args.end,"source","Daily model input; model metadata requires up to 50 years where available."),ExportSpec(symbol,"Dukascopy",source_symbol,"H1",args.start_intraday,args.end,"source","Intraday replay/export baseline from scripts/backfill_h1.py.")]
     for symbol, product in COINBASE_SYMBOLS.items():
-        start = "2015-01-01" if symbol == "BTC/USD" else "2016-01-01"
+        start = args.start_crypto or ("2015-01-01" if symbol == "BTC/USD" else "2016-01-01")
         specs += [ExportSpec(symbol,"Coinbase Exchange",product,"D1",start,args.end,"source","Daily public Exchange candles; paginated at the documented 300-candle limit."),ExportSpec(symbol,"Coinbase Exchange",product,"H1",start,args.end,"source","Hourly public Exchange candles; paginated at the documented 300-candle limit.")]
+    if selected is not None:
+        specs = [spec for spec in specs if spec.canonical_symbol.upper() in selected]
     manifest: dict[str,Any] = {"schema_version":1,"created_at_utc":datetime.now(UTC).isoformat(),"requested_model_contract":{"base_timeframe":"D1","target_horizons_bars":[1,5],"daily_model_history_start":args.start_daily,"intraday_history_start":args.start_intraday},"approved_sources":{"Dukascopy":sorted(DUKA_SYMBOLS),"Coinbase Exchange":sorted(COINBASE_SYMBOLS)},"source_references":{"dukascopy":"https://www.dukascopy.com/swiss/english/marketwatch/historical/","coinbase_candles":"https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles"},"exports":[]}
     for spec in specs:
         print(f"[fetch] {spec.source} {spec.canonical_symbol} {spec.timeframe}",flush=True); raw_path = raw / f"{spec.canonical_symbol.replace('/','')}_{spec.timeframe}_raw.csv"
@@ -144,7 +147,8 @@ def main() -> int:
         raw_df = normalize_frame(pd.read_csv(raw_path),spec.canonical_symbol,spec.timeframe,spec.source,spec.source_symbol); start_bound = pd.Timestamp(spec.requested_start, tz="UTC"); end_bound = pd.Timestamp(spec.requested_end, tz="UTC") + pd.Timedelta(days=1); raw_df = raw_df[(raw_df["timestamp_utc"] >= start_bound) & (raw_df["timestamp_utc"] < end_bound)].copy(); invalid_count = int(ohlc_invalid_mask(raw_df).sum()); df = raw_df.loc[~ohlc_invalid_mask(raw_df)].copy(); path = normalized / f"{spec.canonical_symbol.replace('/','')}_{spec.timeframe}.csv.gz"; write_gzip_csv(df,path); report = validate_frame(df,spec.timeframe); report["source_invalid_ohlc_rows_dropped"] = invalid_count
         manifest["exports"].append({**asdict(spec),"raw_path":str(raw_path.relative_to(ROOT)),"raw_sha256":sha256(raw_path),"path":str(path.relative_to(ROOT)),"sha256":sha256(path),"validation":report}); print(f"[ok] {path} rows={len(df)} dropped_invalid_ohlc={invalid_count} valid={report['valid']}",flush=True)
         if not report["valid"]: raise RuntimeError(f"validation failed: {spec.canonical_symbol} {spec.timeframe}: {report}")
-    for symbol in list(DUKA_SYMBOLS) + list(COINBASE_SYMBOLS):
+    derive_symbols = [symbol for symbol in list(DUKA_SYMBOLS) + list(COINBASE_SYMBOLS) if selected is None or symbol.upper() in selected]
+    for symbol in derive_symbols:
         source = "Dukascopy" if symbol in DUKA_SYMBOLS else "Coinbase Exchange"; source_symbol = DUKA_SYMBOLS.get(symbol,COINBASE_SYMBOLS.get(symbol,symbol)); h1 = pd.read_csv(normalized / f"{symbol.replace('/','')}_H1.csv.gz", parse_dates=["timestamp_utc"]); d1 = pd.read_csv(normalized / f"{symbol.replace('/','')}_D1.csv.gz", parse_dates=["timestamp_utc"])
         for tf, rule, base_tf, base in [("H4","4h","H1",h1),("W1","W-FRI","D1",d1),("MN1","ME","D1",d1),("Q1","QE","D1",d1)]:
             derived = resample(base,rule,symbol,source,source_symbol); path = normalized / f"{symbol.replace('/','')}_{tf}.csv.gz"; write_gzip_csv(derived,path); report = validate_frame(derived,tf)
