@@ -205,15 +205,25 @@ row `recurring_tasks_are_visible_and_priced`, mutation
 `recurring_tasks_are_visible_and_priced` **PROVEN**. The owner's decision is now
 a choice between named rows instead of a search through eight files.
 
-**Measured this pass.** `pytest tests/unit` at commit `ed74327`: **31 193
-passed, 118 skipped, 1 xfailed, 0 failed**, 48m14s, with the owner-gated
-skill-ledger test deselected by name (it fails identically before this work). An
-earlier run of the same suite at `6cd6663` measured 31 192 passed / 0 failed, so
-the embedding change that landed between them is covered by both. `adr --check`: 34 records, 34
+**Measured this pass.** `pytest tests/unit` at commit `6d0e581`: **31 212
+passed, 118 skipped, 1 xfailed, 0 failed**, 47m47s, with the owner-gated
+skill-ledger test deselected by name (it fails identically before this work). Two
+earlier runs of the same suite at `6cd6663` (31 192) and `ed74327` (31 193) were
+green as well, so every commit in this pass has a measured verdict rather than
+only the last one. `adr --check`: 34 records, 34
 outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
 `gate_mutation_probe`: **23 mutations, all 23 red**, run over the whole list on
 this pass rather than the two new ones only — the tool refuses to start from a
-dirty tree and restores every file, and the tree was clean afterwards. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
+dirty tree and restores every file, and the tree was clean afterwards; the 24th,
+`recurring_tasks_are_visible_and_priced`, was run and is red too.
+
+**A gate caught this pass's own work, which is worth recording.** The new
+`/safe-platform/schedules` endpoint shipped without a capability row, and
+`test_ai_control_plane_authorization.py::test_every_endpoint_is_classified`
+failed the full sweep on it. The row was added as `_VIEW` (the inventory reports
+and cannot start, stop or re-time anything) and the suite went green at
+`6d0e581`. That is the control doing the job it was built for, found by the suite
+rather than by a reviewer. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
 FIXED 98. `docs_registry`: 709 documents, 21 unowned. `doc_metrics --check`: 45
 figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
 56 claims, 0 stale, and the documented skill count is now checked against the
