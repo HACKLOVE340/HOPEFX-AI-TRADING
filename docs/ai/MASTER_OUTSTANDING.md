@@ -212,10 +212,12 @@ earlier runs of the same suite at `6cd6663` (31 192) and `ed74327` (31 193) were
 green as well, so every commit in this pass has a measured verdict rather than
 only the last one. `adr --check`: 34 records, 34
 outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
-`gate_mutation_probe`: **23 mutations, all 23 red**, run over the whole list on
-this pass rather than the two new ones only — the tool refuses to start from a
-dirty tree and restores every file, and the tree was clean afterwards; the 24th,
-`recurring_tasks_are_visible_and_priced`, was run and is red too.
+`gate_mutation_probe`: **24 mutations, all 24 red**, run over the whole list
+twice on this pass rather than the new ones only — the tool refuses to start from
+a dirty tree and restores every file, and the tree was clean both times. The
+frontend was re-measured at `41f07da`: `npx vitest run` → **263 files, 3 566
+tests passed**, unchanged from the previous pass because no frontend file
+changed, and said so rather than assumed.
 
 **A gate caught this pass's own work, which is worth recording.** The new
 `/safe-platform/schedules` endpoint shipped without a capability row, and
