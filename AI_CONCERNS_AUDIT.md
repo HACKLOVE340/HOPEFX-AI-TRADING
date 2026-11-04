@@ -48,6 +48,16 @@ Every `partially_fixed` entry names what is still missing, in the dossier itself
 the open ones are operations on committed data or on infrastructure that this
 repository cannot perform for itself.
 
+**Verification run, 2026-11-04:** `pytest tests/unit` → **30 983 passed, 118
+skipped, 1 xfailed, 1 failed** (27m28s). The failure is
+`test_component_skill_weighting.py::test_the_committed_ledger_agrees_with_the_rule_and_the_code`,
+which fails identically at the pre-change commit `4435b6e` (1 failed, 35 passed)
+and is the owner-gated item in `docs/HARDENING_BACKLOG.md`: the committed skill
+ledger is stale because re-measuring it needs the real artifacts and data, not a
+code change. `npx tsc --noEmit`, `eslint src --max-warnings 0` and
+`vitest run` (262 files, 3 559 tests) are clean; `doc_metrics --check` reports 0
+drifted and `docs_freshness --check` 0 blocking.
+
 ### Priority recommendation
 
 Before enabling or continuing unattended live execution, remediate and test the P1 order-routing, journaling, risk-state, inference-quality, model-registry, evaluation-provenance, and code-isolation controls. Make every safety decision fail closed on missing state, ambiguous broker outcomes, unavailable audit storage, missing calibration/provenance, or feature/model contract mismatch. Treat the open PR fixes as unmerged until CI and an integration review confirm them.
