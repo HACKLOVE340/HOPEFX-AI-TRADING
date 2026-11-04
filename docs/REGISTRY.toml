@@ -4344,6 +4344,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0035-the-schedule-inventory-reports-it-never-schedules.md"
+tier = "T2"
+subject = "0035-the-schedule-inventory-reports-it-never-schedules"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4585,6 +4592,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0034.md"
 tier = "T2"
 subject = "0034"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0035.md"
+tier = "T2"
+subject = "0035"
 owner = ""
 state = "draft"
 

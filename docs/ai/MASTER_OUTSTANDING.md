@@ -224,7 +224,7 @@ failed the full sweep on it. The row was added as `_VIEW` (the inventory reports
 and cannot start, stop or re-time anything) and the suite went green at
 `6d0e581`. That is the control doing the job it was built for, found by the suite
 rather than by a reviewer. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
-FIXED 98. `docs_registry`: 709 documents, 21 unowned. `doc_metrics --check`: 45
+FIXED 98. `docs_registry`: 711 documents, 23 unowned. `doc_metrics --check`: 48
 figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
 56 claims, 0 stale, and the documented skill count is now checked against the
 directories on disk (71; `ls` shows 74 and three are not skills).
@@ -2435,7 +2435,7 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 708 registered · **21 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 711 registered · **23 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
