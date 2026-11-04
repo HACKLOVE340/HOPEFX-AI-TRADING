@@ -220,11 +220,15 @@ gitignored like every other `.pkl` here, so this baseline is a per-machine
 artefact check rather than a shipped manifest.
 
 Earlier runs of the same suite were green at every commit of the pass: `6cd6663`
-(31 192), `ed74327` (31 193), `6d0e581` (31 212), `853239f` (31 224). `adr --check`: 34 records, 34
-outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
-`gate_mutation_probe`: **24 mutations, all 24 red**, run over the whole list
-twice on this pass rather than the new ones only — the tool refuses to start from
-a dirty tree and restores every file, and the tree was clean both times. The
+(31 192), `ed74327` (31 193), `6d0e581` (31 212), `853239f` (31 224). `adr --check`: 36 records, 36
+outcomes, 26 observed. `gate_evidence --check`: 41 discovered gates, 41 proven, and
+every runtime-guard row resolves its evidence.
+`gate_mutation_probe`: **31 mutations, all 31 red**, run over the whole list at
+`b17bfaf` rather than the new ones only — the tool refuses to start from a dirty
+tree and restores every file, and the tree was clean. One of them, the venue
+recorder's, first reported `mutation anchor appears 0 times`: the entry had been
+written with eight spaces of indentation against a line with four. It refused to
+test nothing, which is why the other thirty mean something. The
 frontend was re-measured twice: **263 files / 3 566 tests** at `41f07da` (nothing
 in it had changed, and the doc says so rather than implying a re-verification
 changed something), then **264 files / 3 575 tests** after the recurring-tasks
