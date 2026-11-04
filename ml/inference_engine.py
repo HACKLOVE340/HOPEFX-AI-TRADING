@@ -60,6 +60,8 @@ from ml.feature_set import FeatureSetMismatchError
 _NOT_REPORTED = object()
 from ml.model_paths import model_dir as _model_dir
 from ml.model_paths import packaged_model_dir as _packaged_model_dir
+from ml.prediction_contract import PredictionContract
+from ml.prediction_contract import attach as _attach_contract
 
 # This used to be the packaged path computed from __file__, which ignored
 # ML_MODEL_DIR — so retrained artifacts were never the ones served.
@@ -464,6 +466,10 @@ class InferenceEngine:
         self._drift_stats_available: bool = False
         self._drift_stats_warned: bool = False
         self._quality_unmeasured_warned: bool = False
+        # The typed record for the most recent prediction. `predict()` returns
+        # a dict for its existing consumers; this is the same prediction as an
+        # object that says where it came from. None until the first call.
+        self._last_contract: PredictionContract | None = None
         # How much of the live feature vector the training stats actually cover.
         # A stats file whose feature names do not match what the model produces
         # leaves the guard measuring nothing while looking healthy, so coverage
@@ -1554,6 +1560,89 @@ class InferenceEngine:
 
     # ── Main predict ──────────────────────────────────────────────────────────
 
+    # ── Prediction contract ───────────────────────────────────────────────────
+
+    @property
+    def last_contract(self) -> PredictionContract | None:
+        """The typed record for the most recent prediction, served or refused."""
+        return getattr(self, "_last_contract", None)
+
+    def _artifact_digest(self) -> str:
+        """Digest of the artefact bytes behind the current predictor, or ""."""
+        predictor = getattr(self, "_predictor", None)
+        digest = getattr(predictor, "artifact_digest", "") if predictor is not None else ""
+        return digest if isinstance(digest, str) else ""
+
+    def _contract(
+        self,
+        *,
+        decision_id: str,
+        symbol: str,
+        model_version: str,
+        feature_schema_digest: str,
+        probability: float | None,
+        confidence: float | None,
+        direction: str,
+        provider_chain: tuple[str, ...] = (),
+        refused: bool = False,
+        refusal_reason: str = "",
+        quality: Any | None = None,
+        extra: dict[str, Any] | None = None,
+    ) -> PredictionContract:
+        """Build the frozen record for one prediction.
+
+        Every value is read from the engine at the moment of the prediction, not
+        from a module constant: the calibrator may have been loaded since the
+        last call and the predictor may have been reloaded onto a different
+        artefact, so both are read here.
+        """
+        return PredictionContract(
+            decision_id=decision_id,
+            symbol=symbol,
+            event_time=datetime.now(UTC),
+            model_version=model_version,
+            artifact_digest=self._artifact_digest(),
+            provider_chain=tuple(provider_chain),
+            calibrator="isotonic" if getattr(self, "_calibrator", None) is not None else "raw",
+            feature_schema_digest=feature_schema_digest,
+            probability=None if probability is None else float(probability),
+            confidence=None if confidence is None else float(confidence),
+            direction=direction,
+            refused=refused,
+            refusal_reason=refusal_reason,
+            quality_blocking=tuple(quality.blocking_reasons) if quality is not None else (),
+            quality_unmeasured=tuple(quality.unmeasured) if quality is not None else (
+                "calibration",
+                "drift",
+                "data_quality",
+            ),
+            extra=dict(extra or {}),
+        )
+
+    def predict_with_contract(
+        self,
+        ohlcv: pd.DataFrame,
+        symbol: str = "XAU_USD",
+        threshold_long: float = _THRESHOLD_LONG,
+        threshold_short: float = _THRESHOLD_SHORT,
+    ) -> tuple[dict[str, Any], PredictionContract]:
+        """`predict()` plus the record it attached, as a typed object.
+
+        The record is the same one embedded in the returned dict — this is a
+        convenience for callers that would rather hold an object than parse a
+        payload, not a second source of truth.
+        """
+        result = self.predict(
+            ohlcv,
+            symbol=symbol,
+            threshold_long=threshold_long,
+            threshold_short=threshold_short,
+        )
+        contract = self.last_contract
+        if contract is None:  # pragma: no cover - predict always records one
+            raise RuntimeError("predict() returned without recording a contract")
+        return result, contract
+
     def predict(
         self,
         ohlcv: pd.DataFrame,
@@ -1607,6 +1696,23 @@ class InferenceEngine:
             """
             result["reason"] = reason
             result["latency_ms"] = (time.perf_counter() - t0) * 1000
+            # A refusal is a prediction too. Without a record, a caller holding
+            # `probability: None` cannot tell a short window from a drift block
+            # from a missing artefact except by matching on a free-text string.
+            decision = f"{sym_label}:{self._predict_count}:{reason}:{time.time_ns()}"
+            contract = self._contract(
+                decision_id=decision,
+                symbol=sym_label,
+                model_version=str(result.get("model_version") or "fallback"),
+                feature_schema_digest="",
+                probability=None,
+                confidence=float(result.get("confidence") or 0.0),
+                direction=str(result.get("direction") or "neutral"),
+                refused=True,
+                refusal_reason=reason,
+            )
+            self._last_contract = contract
+            _attach_contract(result, contract)
             _PROM.fallback_total.labels(symbol=sym_label, reason=reason).inc()
             logger.info(
                 "InferenceEngine: abstaining for %s — %s%s",
@@ -2022,7 +2128,13 @@ class InferenceEngine:
         evidence_payload = {
             "decision_id": decision_id,
             "model_version": model_version,
-            "model_checksum": hashlib.sha256(model_version.encode()).hexdigest(),
+            # SHA-256 of the artefact bytes. This used to be
+            # sha256(model_version) — a digest of the *string*, identical for
+            # every artefact that ever carried that version name, so it looked
+            # like an integrity control and was a constant. Empty when the
+            # fallback path scored the bar, which is itself the signal.
+            "model_checksum": self._artifact_digest(),
+            "artifact_digest": self._artifact_digest(),
             "feature_schema_hash": feature_schema_hash,
             "data_snapshot_at": datetime.now(UTC).isoformat(),
             "regime": "unknown",
@@ -2057,7 +2169,7 @@ class InferenceEngine:
             model_version=model_version,
             decision_id=decision_id,
         )
-        return {
+        result: dict[str, Any] = {
             "direction": direction,
             "probability": round(raw_prob, 4),
             "confidence": round(float(confidence), 4),
@@ -2092,6 +2204,42 @@ class InferenceEngine:
             "evidence_hash": evidence_hash,
             "evidence": evidence_payload,
         }
+
+        # The record that makes the number answerable: which artefact, which
+        # schema, which stages contributed, and — when it refused — why. Built
+        # from the same locals as the dict above, so the two cannot disagree.
+        chain: list[str] = ["model"]
+        if self._calibrator is not None:
+            chain.append("calibrator")
+        if online_active and online_share > 0.0:
+            chain.append("online_learner")
+        if dl_nudge:
+            chain.append("dl_nudge")
+        if macro_active:
+            chain.append("macro")
+        if mtf_active:
+            chain.append("mtf")
+        contract = self._contract(
+            decision_id=decision_id,
+            symbol=sym_label,
+            model_version=model_version,
+            feature_schema_digest=feature_schema_hash,
+            probability=raw_prob,
+            confidence=float(confidence),
+            direction=direction,
+            provider_chain=tuple(chain),
+            refused=bool(served_reason),
+            refusal_reason=served_reason,
+            quality=quality,
+            extra={
+                "calibrated_probability": round(float(cal_prob), 6),
+                "bars_used": len(ohlcv),
+                "fallback": model_version == "fallback",
+            },
+        )
+        self._last_contract = contract
+        _attach_contract(result, contract)
+        return result
 
     def _get_data_layer_nudge(self) -> float:
         """

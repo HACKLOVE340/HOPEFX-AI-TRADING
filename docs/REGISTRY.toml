@@ -4276,6 +4276,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/decisions/0027-a-prediction-carries-a-typed-verified-contract.md"
+tier = "T2"
+subject = "0027-a-prediction-carries-a-typed-verified-contract"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4409,6 +4416,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/decisions/outcomes/0019.md"
+tier = "T2"
+subject = "0019"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/decisions/outcomes/0020.md"
 tier = "T3"
 subject = "outcome-0020"
@@ -4456,6 +4470,13 @@ tier = "T2"
 subject = "0026"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0027.md"
+tier = "T2"
+subject = "0027"
+owner = ""
+state = "draft"
 
 [[document]]
 path = "docs/design/trader-book-reference.md"

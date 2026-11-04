@@ -1116,43 +1116,57 @@ def _compute_ml_probability(
     """
     Compute a probability through the authoritative, quality-gated inference engine.
 
-    Returns (ml_probability, model_version). A refusal returns None (absent,
-    never a neutral 0.5) and the sentinel version ``"none"``; strategy confidence is not substituted for an
-    unmeasured model score. The legacy direct hybrid/advanced/basic routes are
-    intentionally not serving paths because they bypass the inference quality
-    snapshot and prediction provenance.
+    Returns (ml_probability, model_version). A refusal returns None — absent,
+    never a neutral 0.5 — and the sentinel version ``"none"``. Strategy
+    confidence is never substituted for a model score: `base_confidence` is
+    accepted for signature compatibility with the legacy route and is
+    deliberately unused here.
+
+    The prediction must arrive with a valid
+    :class:`ml.prediction_contract.PredictionContract`. That replaces a set of
+    ad-hoc key checks (`fallback is False`, `evidence["model_quality_passed"] is
+    True`, probability in range) which had two faults:
+
+    * they accepted any dict that happened to have the right shape, so a number
+      assembled anywhere else in the process could be served as a model opinion;
+    * the quality check asked `passed is True`, which after the drift/quality
+      split means "all three signals were measured and in bounds". The
+      calibrator is absent on this platform, so that condition could never hold
+      and every prediction was refused. The correct question is whether any
+      *measured* signal failed, which is what `quality_blocking` answers.
+
+    `PredictionContract.from_result` also verifies the record against the dict it
+    was attached to, so a record cannot be transplanted onto a different number.
     """
     if not _ML_AVAILABLE:
         return None, "none"
 
     try:
         from ml.inference_engine import get_inference_engine
+        from ml.prediction_contract import ContractViolation, PredictionContract
 
         result = get_inference_engine().predict(_build_ohlcv_df(data), symbol=symbol)
-        evidence = result.get("evidence") if isinstance(result, dict) else None
-        model_version = result.get("model_version") if isinstance(result, dict) else None
-        probability = result.get("probability") if isinstance(result, dict) else None
-        if (
-            not isinstance(result, dict)
-            or result.get("fallback") is not False
-            or not isinstance(evidence, dict)
-            or evidence.get("model_quality_passed") is not True
-            or not isinstance(model_version, str)
-            or not model_version.strip()
-            or model_version == "fallback"
-            or isinstance(probability, bool)
-            or not isinstance(probability, (int, float, np.integer, np.floating))
-            or not np.isfinite(probability)
-            or not 0.0 <= float(probability) <= 1.0
-        ):
-            reason = (
-                result.get("reason", "missing measured quality-gated prediction")
-                if isinstance(result, dict)
-                else "invalid prediction result"
+        try:
+            contract = PredictionContract.from_result(result)
+        except ContractViolation as violation:
+            logger.warning(
+                "Inference refused for %s — prediction did not come through the "
+                "engine's contract: %s",
+                symbol,
+                violation,
+            )
+            return None, "none"
+
+        if not contract.servable:
+            reason = contract.refusal_reason or (
+                "quality blocked: " + ", ".join(contract.quality_blocking)
+                if contract.quality_blocking
+                else f"not servable (version={contract.model_version!r})"
             )
             logger.warning("Inference refused for %s — %s", symbol, reason)
             return None, "none"
-        return float(probability), model_version
+
+        return float(contract.probability), contract.model_version
     except Exception as exc:
         logger.warning("Quality-gated inference unavailable for %s: %s", symbol, exc)
         return None, "none"

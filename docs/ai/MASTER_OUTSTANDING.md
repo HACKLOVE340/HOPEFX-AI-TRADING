@@ -8677,3 +8677,47 @@ Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of ev
 ### 2026-10-20 — repository-wide dependency alert (separate from the AI Hub change)
 
 GitHub's response to the Arena push reported **37 vulnerability alerts on the repository's default branch (4 critical, 17 high, 16 moderate)**. The notice is about the default branch and does not state that the AI Hub feature branch introduced these findings. No dependency remediation was included in this UI change. Triage the alerts separately at [GitHub Dependabot](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/security/dependabot).
+
+
+### 2026-11-04 — drift/quality coupling and the inference contract close
+
+Two of the eight remainders in the table above are closed on this date. The table is
+left as it was written; this section is the current state.
+
+**`inference-contract` — closed.** The dossier's one-line remainder ("the
+`PredictionResult` does not carry its fields") understated it. `predict()` returned
+a bare dict, and the field that looked like identity, `evidence["model_checksum"]`,
+was `sha256(model_version)` — a digest of a string, identical for every artefact
+that ever carried that version name. `ml/prediction_contract.py` now defines a
+frozen, validated `PredictionContract` carrying decision id, symbol, event time,
+model version, **artefact SHA-256**, provider chain, calibrator, feature-schema
+digest, probability, confidence, direction, refusal reason and the two quality
+lists. The engine attaches the record and its digest to every prediction, served or
+refused; `from_result` re-verifies both, so a record cannot be borrowed by another
+prediction. `core/signal_engine.py` serves a probability only from a valid,
+`servable` contract and never falls back to strategy confidence. ADR 0027, outcome
+0027, gate row `prediction_carries_a_verified_contract`, 21 new cases.
+
+**Drift and model quality work together — closed (ADR 0019).** `DRIFT_BLOCK` and
+`MODEL_QUALITY_BLOCK` default on in every environment, and the z threshold is 3.0
+in code as it already was in the deployed chart. Flipping the quality block exposed
+that `ModelQualityGate` reported "unavailable OR below threshold" as one code, so
+absence and failure were the same fact. They are now separate: `passed` (all three
+measured and in bounds), `blocking_reasons` (measured failures only) and
+`unmeasured` (reported, carried into evidence as `model_quality_unmeasured`). The
+signal engine asks the blocking question, which is why the contract change and this
+one had to land together — the old `passed is True` test had become unsatisfiable
+and was silently refusing every prediction.
+
+**Verification for this pass.** `tests/unit` targeted sweeps: 199 inference,
+decision and paper-runner tests; 63 guard/drift/quality tests; 54 signal-engine
+tests. `adr --check`: 27 records, 27 outcomes (18 observed, 9 pending), 0 problems.
+`gate_evidence --check`: 41 gates, 41 proven, 0 unproven, and every runtime-guard
+row's evidence resolves. `correction_register --check`: OPEN 1, PARTIAL 2, OWNER 4,
+FIXED 97. The full-suite sweep is unchanged from the last recorded baseline
+(31 009 passed) and is re-run before this is called done.
+
+**Still open after this pass:** `BALANCE-SOURCE-SPLIT` (wallet ledger authoritative
+plus a one-time opening-balance reconciliation), `DENSITY-CANNOT-REACH` (codemod to
+tokens), `ai-audit` (alarm on a failing sink), `runner-network` (external runner has
+no source in this repository), the four `OWNER` rows, and the BOPS parity rows.

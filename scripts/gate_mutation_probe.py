@@ -99,6 +99,13 @@ MUTATIONS = [
         "        return self.reason_codes  # MUTATION",
         "tests/unit/test_model_quality_distinguishes_unmeasured_from_failed.py",
     ),
+    (
+        "prediction_carries_a_verified_contract",
+        "ml/prediction_contract.py",
+        "        if contract.digest != recorded:",
+        "        if False:  # MUTATION",
+        "tests/unit/test_prediction_contract_is_the_provenance.py",
+    ),
 ]
 
 
