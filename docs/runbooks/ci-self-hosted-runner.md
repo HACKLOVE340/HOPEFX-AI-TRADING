@@ -106,8 +106,11 @@ queued  Close BOPS rows 5, 7, 12 and 15: …  Gates (self-hosted)  push  4183820
 
 **Queued in four seconds with no runner.** That is the expected shape and it is
 the honest one: nothing claimed to run, and GitHub says so instead of a green
-tick over an empty job. An earlier workflow in this repository was cancelled
-after 15m24s for the same reason — there was no machine to run it on.
+tick over an empty job. It then stayed queued for **50m55s** and was cancelled —
+not by a machine appearing, but by the concurrency group of the next push
+(`cancel-in-progress: true`). An earlier run in this repository was cancelled
+after 15m24s for the same reason. A queued job that is eventually cancelled is
+not evidence of anything except that nobody was listening.
 
 So the two states this runbook distinguishes are:
 

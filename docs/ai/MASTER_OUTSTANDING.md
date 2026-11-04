@@ -199,9 +199,11 @@ Row 11 was re-read rather than changed: both recurring tasks already refuse a
 typo, start one interval in, and consult the ceiling. What is still missing is a
 single screen listing every recurring task and its spend — said in the row.
 
-**Measured this pass.** `pytest tests/unit`: **31 192 passed, 118 skipped, 1
-xfailed, 0 failed**, 47m10s, with the owner-gated skill-ledger test deselected by
-name (it fails identically before this work). `adr --check`: 34 records, 34
+**Measured this pass.** `pytest tests/unit` at commit `ed74327`: **31 193
+passed, 118 skipped, 1 xfailed, 0 failed**, 48m14s, with the owner-gated
+skill-ledger test deselected by name (it fails identically before this work). An
+earlier run of the same suite at `6cd6663` measured 31 192 passed / 0 failed, so
+the embedding change that landed between them is covered by both. `adr --check`: 34 records, 34
 outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
 `gate_mutation_probe --list`: 23 mutations, the two new ones run by hand and both
 red. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
@@ -217,8 +219,10 @@ moderate and 2 low, all dev tooling, 0 critical. The owner has three options and
 no default: `docs/audit/2026-11-04-dependency-advisories.md`.
 
 **Still queued, and that is the measurement.** The self-hosted workflow ran on
-this push and went **queued** in 4 seconds with no runner registered —
-`gh run list` shows it. That is F95's remaining half and a machine, not a commit.
+this push and went **queued** in 4 seconds with no runner registered; the run
+before it stayed queued 50m55s and was cancelled by the next push's concurrency
+group. `gh run list` shows both. That is F95's remaining half and a machine, not
+a commit.
 
 ## Verification pass — 2026-10-21
 
