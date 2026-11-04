@@ -827,13 +827,56 @@ def _p_f61() -> tuple[str, str]:
     # direction as a SELL, so "it placed an order" is not the claim being made —
     # "it placed the side we asked for" is.
     evidence = _read("docs/VENUE_EVIDENCE.toml")
-    verified = bool(re.search(r"(?ms)^\s*\[oanda\].*?^\s*side_confirmed\s*=", evidence))
-    if verified:
+    # Two shapes are accepted. `[[venue]]` is what scripts/record_venue_evidence.py
+    # writes — one entry per broker, which is the owner's instruction to cover every
+    # connected venue rather than only OANDA. The single `[oanda]` block is what the
+    # register documented before that script existed, and a record already written in
+    # it stays evidence.
+    venues: list[dict[str, str]] = []
+    try:
+        import tomllib as _toml
+
+        parsed = _toml.loads(evidence) if evidence.strip() else {}
+    except Exception:
+        parsed = {}
+    for row in parsed.get("venue") or []:
+        if isinstance(row, dict):
+            venues.append({str(k): str(v) for k, v in row.items()})
+    legacy = parsed.get("oanda")
+    if isinstance(legacy, dict) and legacy.get("side_confirmed"):
+        venues.append({str(k): str(v) for k, v in legacy.items()})
+
+    adapter_verified = [
+        v
+        for v in venues
+        if v.get("venue", "oanda") == "oanda"
+        and v.get("side_confirmed")
+        and v.get("order_id")
+        and v.get("account_type", "practice") == "practice"
+        and v.get("source", "adapter") == "adapter"
+    ]
+    by_hand = [
+        v
+        for v in venues
+        if v.get("venue", "oanda") == "oanda" and v.get("side_confirmed") and v.get("source") == "by-hand"
+    ]
+    other_venues = sorted({v.get("venue", "") for v in venues if v.get("venue")} - {"oanda"})
+    if adapter_verified:
+        also = f"; also recorded: {', '.join(other_venues)}" if other_venues else ""
         return _named(
             FIXED,
             "the adapter is written, refuses an unrecognised side, both startup paths verify the "
             "connector can place an order, and docs/VENUE_EVIDENCE.toml records a practice-account "
-            "order with the booked side confirmed",
+            "order placed BY THIS ADAPTER whose booked side matches the requested one"
+            + also,
+        )
+    if by_hand:
+        return _named(
+            PARTIAL,
+            "a practice order on OANDA is recorded, but it was placed by hand in the venue's console — "
+            "that proves the account works and says nothing about this adapter, which is what the "
+            "finding is about. Re-record it with `scripts/record_venue_evidence.py --venue oanda "
+            "--apply` to close it",
         )
     return _named(
         PARTIAL,
@@ -4801,6 +4844,12 @@ FINDINGS: list[Finding] = [
         "P1",
         "Brokers",
         "docs/audit/REMEDIATION_PLAN.md — Phase 3",
+        "**Recorder 2026-11-04:** `scripts/record_venue_evidence.py` places one minimum-size order "
+        "through whichever adapter you name (oanda, paper, alpaca, binance, bybit, ibkr — the owner "
+        "asked for every connected venue, not one), confirms the booked side against the requested "
+        "one, and appends a `[[venue]]` entry to `docs/VENUE_EVIDENCE.toml`. It refuses a live or "
+        "unidentifiable account, a side it cannot normalise, and a booked side that disagrees; "
+        "`--from-json` records a hand-placed order but marks it `by-hand`, which does not close this. "
         "Half done, deliberately. `AsyncOANDAConnector = OANDABroker` is still a bare "
         "alias with no `place_market_order`, but a test now makes that fail where "
         "someone can see it instead of at the first live order. Writing the adapter is "

@@ -184,6 +184,20 @@ MUTATIONS = [
         "tests/unit/test_memory_is_scoped_to_a_workspace.py",
     ),
     (
+        "venue_evidence_refuses_more_than_it_records",
+        "scripts/record_venue_evidence.py",
+        '        raise Refused(f"cannot normalise side {value!r}; expected buy/long or sell/short")',
+        '        return "sell"  # MUTATION',
+        "tests/unit/test_venue_evidence_recorder.py",
+    ),
+    (
+        "runner_preflight_reads_its_runbook",
+        "scripts/ci/runner_preflight.py",
+        "MIN_RAM_GB = 8",
+        "MIN_RAM_GB = 4  # MUTATION",
+        "tests/unit/test_runner_preflight_matches_its_runbook.py",
+    ),
+    (
         "the_ledger_seeds_itself_and_the_flag_follows_the_rows",
         "payments/wallet_reconciliation.py",
         '        if wallet_manager.has_ledger_history(user_id):\n            seeds.append(',

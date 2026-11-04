@@ -220,6 +220,26 @@ in it had changed, and the doc says so rather than implying a re-verification
 changed something), then **264 files / 3 575 tests** after the recurring-tasks
 panel landed, with `npx vite build` clean.
 
+**The last `PARTIAL` is waiting on one order, and the recorder for it exists.**
+`F61/F107` cannot close by reading source: the OANDA adapter is written, maps
+sides and is guarded at both startup paths, and none of that proves the venue books
+the side asked for — `_units()` treats an unrecognised direction as SELL, so the
+claim being made is "the side came back", not "an order went through".
+`scripts/record_venue_evidence.py` places one minimum-size order through whichever
+adapter is named — oanda, paper, alpaca, binance, bybit, ibkr, because the owner
+asked for every connected venue — and refuses a live account, an unidentifiable
+account type, a side it cannot normalise, and a booked side that disagrees. A
+hand-placed order can be recorded with `--from-json`, marked `by-hand`, and does
+not close the finding.
+
+**F95 has a preflight, and the sandbox fails it.** `scripts/ci/runner_preflight.py`
+measures a candidate machine against the runbook's table and prints the `config.sh`
+line with the `hopefx` label; the tests read the minimums back out of that table so
+the script and the document cannot disagree. Run here on 2026-11-04 it reports **2
+vCPU, 3.8 GB RAM, 14.5 GB free** — below all three rows, which is the measured
+reason the sweep takes 45–50 minutes. The runner still needs a machine; nothing in
+this repository can supply one.
+
 **`BALANCE-SOURCE-SPLIT` closed by deleting the human from the middle of it.** The
 finding had one step left for months and that step was not code: seed the ledger
 from broker figures only an operator could read, then flip

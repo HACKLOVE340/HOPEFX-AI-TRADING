@@ -35,6 +35,22 @@ Minimum, measured against what the suite needs (the local sandbox that runs it i
 It needs outbound HTTPS to `github.com`, `registry.npmjs.org` and `pypi.org`. It
 needs **no** inbound ports: the runner polls.
 
+## 1a. Check the machine before registering it
+
+```bash
+python scripts/ci/runner_preflight.py
+```
+
+It measures the table above and prints the exact `config.sh` line if the machine
+passes. It exists because a too-small box fails in the most expensive way: the
+runner registers, the job is picked up, and the suite either swaps or times out at
+ninety minutes — which reads like flaky tests, and the tempting fix is raising the
+timeout.
+
+Measured on 2026-11-04, the development sandbox this work was done in is **2 vCPU,
+3.8 GB RAM, 14.5 GB free**: below every row. That is why its full unit sweep takes
+45–50 minutes and why it is not the machine to register.
+
 ## 2. Register the runner with the labels the workflow asks for
 
 The workflow is `runs-on: [self-hosted, linux, x64, hopefx]`. The last one is not a
