@@ -144,6 +144,10 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
   `tests/unit/test_order_intent_reconciliation.py`.
 * **kill-switch** — deactivation requires the configured token and an audit
   record. Row `kill_switch_deactivation_token`.
+* **calibration-store** — rows are durable, bounded and attributed:
+  `model_version`/`feature_hash` columns with an idempotent migration, and
+  `assess()` names the models a rate covers and says when a rate was pooled
+  across them. Row `calibration_history_is_durable_and_bounded`.
 * **eval-provenance** — the promotion gate compares the candidate and the case
   set now, because `_serving_candidate()` reads `ModelRegistry.active_version()`
   and `/evals/run` binds the report at creation. An unbound 0.99 refuses
@@ -162,7 +166,6 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
 |---|---|
 | `ai-audit` | The AI Core header now reports acknowledgement rather than configuration, and a job start is refused when its audit does not commit; nothing yet alarms on a sink that is installed and failing |
 | `authorized-scan` | Two halves on committed data; the scope check is code, the target authorisation is an owner artefact |
-| `calibration-store` | Rows are durable and bounded, but carry no model identity, so a reading cannot say which model it calibrates |
 | `contaminated-model` | `ml/saved_models/registry.json` still points at a quarantined artifact; that is the owner's pointer to move |
 | `inference-contract` | The contract is in `docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md`; `PredictionResult` does not carry its fields |
 | `model-load-gate` | The age gate refuses inference; the artifact it refuses is the owner's to retrain |

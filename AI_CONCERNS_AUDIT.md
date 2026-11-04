@@ -35,16 +35,16 @@ to read for current behaviour. This table follows those status lines.
 | `risk-state` | `fixed` | 2026-11-04 |
 | `tool-approval` | `fixed` | 2026-11-04 |
 | `trading-pause` | `fixed` | 2026-11-04 |
+| `calibration-store` | `fixed` | 2026-11-04 |
 | `ai-audit` | `partially_fixed` | 2026-11-04 |
 | `authorized-scan` | `partially_fixed` | 2026-11-04 |
-| `calibration-store` | `partially_fixed` | 2026-11-04 |
 | `contaminated-model` | `partially_fixed` | 2026-11-04 |
 
 | `inference-contract` | `partially_fixed` | 2026-11-04 |
 | `model-load-gate` | `partially_fixed` | 2026-11-04 |
 | `runner-network` | `partially_fixed` | 2026-11-04 |
 
-11 closed, 7 partially fixed, 0 open.
+12 closed, 6 partially fixed, 0 open.
 Every `partially_fixed` entry names what is still missing, in the dossier itself;
 the open ones are operations on committed data or on infrastructure that this
 repository cannot perform for itself.
@@ -493,9 +493,9 @@ Keep runner integration disabled and do not add a guessed service, image, port, 
 
 ### calibration-store — Shared calibration prediction and outcome storage
 
-**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
 
-**Update 2026-11-04 — the record is durable, bounded, and its health is stated.**
+**Update 2026-11-04 — the record is durable, bounded, attributed, and its health is stated.**
 Three defects sat behind one another:
 
 * **Nothing configured storage.** `configure_storage()` existed and had zero
@@ -522,12 +522,39 @@ Three defects sat behind one another:
 against a real SQLite table, so retention is measured in rows: 12 records under a
 cap of 5 leave exactly the newest 5 plus an untouched neighbour, and the record
 survives a cleared `_HISTORY`.
-**Still open:** each row carries `(agent, prediction_key)` and nothing that names
-a *model* — provider, version or artifact — so two models behind one agent name
-still share a record. Closing that needs a column and a migration, and an owner
-decision on which identity the inference path is authoritative for; `GET
-/self/calibration` now carries scope, `verified` and retention, but not the
-window/worker metadata the plan asks for.
+**Closed 2026-11-04 — the row names the model.** The paragraph that stood here
+said each row carried `(agent, prediction_key)` and nothing about a model, and
+that closing it needed a column, a migration and an owner decision on which
+identity is authoritative. The column and the migration are done; the identity is
+not an owner decision, because `docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md` already
+names `model_version` and `feature_hash` as fields of a component record and
+`ml/saved_models/registry.json` is the authority for both.
+
+* `calibration_observations.model_version` (120) and `.feature_hash` (64) are
+  nullable with no server default, added by
+  `alembic/versions/b4c5d6e7f8a9_calibration_observation_model_identity.py`,
+  which is idempotent over a `create_all()` database and guarded like its
+  siblings (`MIGRATE-OVER-CREATEALL`).
+* `ai/core/calibration.record()` takes `model_version=` and `feature_hash=` and
+  stores NULL when they are absent or blank. Blank is not an identity: an empty
+  string compares equal to the next empty string, which would pool two
+  unattributed models as though they were one.
+* `assess()` reports the models a reading covers
+  (`meta["models"]`, `meta["mixed_models"]`) and says in the note when a rate was
+  pooled across models, because a rate pooled across two models is a
+  calibration reading for neither.
+* `_hydrate` restores the identity from the table, so a restart neither loses it
+  nor launders an unattributed row into an attributed one.
+
+Tests: `tests/unit/test_calibration_rows_name_the_model.py` (6 cases, including
+the restart and the mixed-model note). Gate row
+`calibration_history_is_durable_and_bounded` extended; the mutation that writes
+`model_version=None` puts the file red.
+
+**Still absent, and not claimed:** `GET /self/calibration` does not yet carry the
+window/worker metadata the plan asks for, and nothing enforces that the identity
+passed to `record()` came from the same registry entry that served the
+prediction — that join is the inference path's to make.
 
 **Root cause.**
 Calibration is implemented as a module-global dict of per-agent records with a bounded in-memory eviction policy. The outcome ledger now feeds it, but only by passing an opaque decision ID as key; there is no canonical durable calibration schema/repository, model identity contract, atomic/idempotent persistence boundary, worker-shared reader, or truthful health/completeness response. The API assumes summary availability and treats empty local state as the result.

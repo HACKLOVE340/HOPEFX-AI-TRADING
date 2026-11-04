@@ -65,6 +65,13 @@ MUTATIONS = [
         "tests/unit/test_calibration_store_is_durable_and_bounded.py",
     ),
     (
+        "calibration_history_is_durable_and_bounded",
+        "ai/core/calibration.py",
+        "                        model_version=model_version,",
+        "                        model_version=None,  # MUTATION",
+        "tests/unit/test_calibration_rows_name_the_model.py",
+    ),
+    (
         "eval_report_is_bound_to_its_candidate",
         "ai/evals/gate.py",
         "            if provenance.candidate != expected_candidate:",
