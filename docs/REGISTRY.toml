@@ -2634,6 +2634,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/REFERENCE_USAGE_2026-11-04.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/ai/RL_OOF_EVIDENCE.md"
 tier = "T2"
 subject = "rl_oof_evidence"
