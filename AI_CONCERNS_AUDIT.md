@@ -487,7 +487,17 @@ Failing-first: add parameterized registry tests for requires_approval=True on RE
 
 ### gateway-auth — Canonical AI gateway JWT authorization
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — verified in the current tree, not taken from the plan.**
+`APIGateway._verify_token` no longer decodes tokens itself: it calls
+`api.auth._decode_token(token, require_gateway_claims=True)` and then applies the
+role hierarchy, and `generate_token` delegates to `auth.jwt.create_access_token`,
+so there is one verifier and one issuer. The properties the dossier asked to
+test are covered in `tests/unit/test_gateway_auth.py`: missing required access
+claims (parameterised), expired and wrong-context tokens, a revoked `jti`, and a
+legacy `user_id`-only token that is explicitly not accepted, plus a test that the
+gateway issues a canonical token. The `user_id` compatibility fallback is gone.
 
 **Root cause.**
 api.gateway.py retained a standalone HS256 verifier and token issuer instead of consuming one canonical access-token contract. The verifier permits legacy user_id and tokens without exp/type/jti/iss/aud, while its issuer creates a 24-hour token without type or jti; revocation is never consulted. The canonical code itself lacks an issuer/audience contract and currently has a documented shared-store fail-open path, so prose or existing generic JWT tests cannot establish this behavior as fixed.
@@ -528,6 +538,23 @@ Failing first, add APIGateway unit tests for missing exp, expired exp, missing/w
 ### trading-pause — Trading pause-store failure behavior: pause-state reads and entry-submission call graph
 
 **Status:** `open` · **Review confidence:** `high`
+
+**Update 2026-11-04 — verified, and one half is still open.** Confirmed in
+`api/trading.py`: `_check_trading_paused()` is called on the order path before
+the idempotency claim, returns 503 `Trading is paused by an administrator.` when
+the flag is `1`, and carries an `except` that returns 503
+`Trading halted — pause state unavailable`. **That except cannot fire.**
+`core.config_store.ConfigStore.get()` swallows Redis and DB failures internally
+and returns its `default`, so an outage yields the string `"0"` and the order
+proceeds — the fail-closed branch is unreachable, and no test in
+`tests/unit/` mentions `engine_paused` at all, so nothing would have noticed.
+`ConfigStore.read_with_status()` already exists (added for the egress policy)
+and distinguishes "absent, store available" from "store unavailable"; the
+pause gate does not use it. Closing this needs a decision the audit cannot make
+on its own: `_db_session()` returns None unless `app_state.db_session_factory`
+is set, so a strict status-aware read makes every order 503 in a process with no
+durable store — correct, and a change to local/test behaviour that should be
+made deliberately, with the order-path suites updated in the same change.
 
 **Root cause.**
 The pause gate treats inability to read authoritative pause state as permission to continue, both because _check_trading_paused catches and suppresses errors and because ConfigStore.get returns the same default for backend outage and a proven-missing key. In addition, the direct ExecutionEngine submission path does not consume this pause gate at all, so API-level placement cannot establish a system-wide pause invariant.
