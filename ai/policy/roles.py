@@ -75,6 +75,10 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "proposals": _VIEW,
     "integrations": _VIEW,
     "chat_capabilities": _VIEW,
+    # The schedule inventory: which recurring tasks run, at what interval, and
+    # whether they spend. A view, not a switch — it reports and cannot start,
+    # stop or re-time anything, which is why the admin floor is the whole gate.
+    "schedules": _VIEW,
     "ai_core_review_status": _VIEW,
     # api/ai_core.py -- the AI Core page's read surface. Read-only by
     # construction: every consequential action lives in safe_agent_platform
