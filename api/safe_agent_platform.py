@@ -413,16 +413,54 @@ def get_eval_report() -> Any:
     return stored if float(stored.ran_at) >= float(local.ran_at) else local
 
 
-def _eval_gate_allows(environment: str) -> tuple[bool, str]:
+def _serving_candidate() -> tuple[str | None, str | None]:
+    """The candidate a canary promotion would put in front of a trader.
+
+    Returns `(name, artifact_digest)` from the model registry, or `(None, None)`
+    when the registry will not name a servable model. That is not a failure of
+    this function: `ModelRegistry.active_version()` refuses a quarantined,
+    retired or missing pointer on purpose, and the honest reading of "no model is
+    servable" is that nothing can be promoted.
+
+    This is the identity the eval evidence is compared against. The gate could
+    always compare two names; no caller had one to give it, so it reported
+    `candidate_unbound` and permitted the score anyway — a 0.95 about one model
+    authorised promoting another.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        entry = get_registry().active_version()
+    except Exception as exc:  # a registry that cannot be read names nothing
+        logger.warning("eval gate: the model registry could not be read (%s)", exc)
+        return None, None
+    if not entry:
+        return None, None
+    name = entry.get("name")
+    digest = entry.get("sha256")
+    return (str(name) if name else None), (str(digest) if digest else None)
+
+
+def _eval_gate_allows(environment: str, *, candidate: str | None = None) -> tuple[bool, str]:
     """Whether the eval gate permits promotion to `environment`.
 
     Binds on `canary` -- the closest thing this API has to live. Sandbox and
     paper are where candidates are supposed to run BEFORE they have a score, so
     requiring one there would block the very work that produces it.
+
+    **A promotion with no named candidate is refused.** It used to be permitted
+    with `candidate_unbound` in the reason, which was a sentence describing the
+    defect rather than a decision about it: the report was evidence about *some*
+    model, and the promotion put a specific one in front of traders. Now the
+    candidate comes from the registry, the case set comes from the suite that is
+    actually run, and a report that names nobody, names something else, or was
+    produced over a different suite is refused rather than averaged in.
     """
     if environment != "canary":
         return True, "not_applicable"
+    from ai.evals.cases import REQUIRED_CASE_IDS
     from ai.evals.gate import PromotionGate, PromotionRefused
+    from ai.evals.runner import default_case_count, default_case_set_hash
 
     # required_case_ids is not optional here, though the dataclass makes it
     # look it. Without it a model that FAILS a risk-arithmetic case is promoted
@@ -430,20 +468,45 @@ def _eval_gate_allows(environment: str) -> tuple[bool, str]:
     # failure was "is a 15% drawdown above a 10% limit" was permitted. The
     # `required` flag on EvalCase existed, PromotionGate supported it, and
     # nothing passed it through: a control that exists and is never wired.
-    from ai.evals.cases import REQUIRED_CASE_IDS
-
     gate = PromotionGate(
         minimum_score={"canary": 0.9, "live": 0.95},
         required_case_ids=REQUIRED_CASE_IDS,
     )
+
+    # A missing report is the more fundamental refusal and is reported first, so
+    # an operator who has not run the suite is told that rather than being sent
+    # to the registry to find out why nothing is servable.
+    report = get_eval_report()
+    if report is None:
+        return False, "no_eval_report"
+
+    expected, _digest = (candidate, None) if candidate else _serving_candidate()
+    if expected is None:
+        # Fail closed on the thing being promoted, not on the score. There is no
+        # model the registry will serve, so a passing report cannot be evidence
+        # about "whatever is live" -- nothing is.
+        #
+        # The gate is still asked first, without an expected candidate, so that a
+        # report that is stale or that failed a required safety case is refused
+        # with that reason. `candidate_unresolved` is true in every one of those
+        # cases and is the least useful thing to tell an operator.
+        try:
+            gate.check(report, target="canary")
+        except PromotionRefused as refused:
+            return False, ", ".join(refused.reason_codes)
+        return False, "candidate_unresolved"
+
     try:
-        decision = gate.check(get_eval_report(), target="canary")
+        decision = gate.check(
+            report,
+            target="canary",
+            expected_candidate=expected,
+            expected_case_set=default_case_set_hash(),
+            min_samples=default_case_count(),
+        )
     except PromotionRefused as refused:
         return False, ", ".join(refused.reason_codes)
-    # No promotion path knows the identity of the candidate it is promoting, so
-    # the gate cannot compare one. It says so in the reason rather than
-    # reporting a plain pass: an unbound score is a score about *a* model.
-    return True, ", ".join(decision.reason_codes)
+    return True, ", ".join(decision.reason_codes) or "eval_gate_passed"
 
 
 @router.post("/generate")
@@ -733,8 +796,14 @@ async def run_evals(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     await _enforce_rate_limit(user)
     from ai.evals.runner import run_and_publish
 
+    # Bind the report to what the registry will actually serve. A score filed
+    # without a candidate is refused by the gate at promotion time, so filing one
+    # here would be spending model calls to produce unusable evidence. When the
+    # registry names nothing (the pointer is quarantined, say), the report is
+    # filed unbound and the gate's refusal says `candidate_unresolved`.
+    candidate, digest = _serving_candidate()
     try:
-        report = run_and_publish()
+        report = run_and_publish(candidate=candidate, artifact_digest=digest)
     except Exception as exc:
         logger.error("run_evals: suite could not run (%s)", exc)
         raise HTTPException(status_code=503, detail=f"eval suite could not run: {exc}") from None

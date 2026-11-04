@@ -144,6 +144,11 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
   `tests/unit/test_order_intent_reconciliation.py`.
 * **kill-switch** — deactivation requires the configured token and an audit
   record. Row `kill_switch_deactivation_token`.
+* **eval-provenance** — the promotion gate compares the candidate and the case
+  set now, because `_serving_candidate()` reads `ModelRegistry.active_version()`
+  and `/evals/run` binds the report at creation. An unbound 0.99 refuses
+  `candidate_unresolved`; so does every promotion on this tree, whose registry
+  pointer is `quarantined`. Row `eval_report_is_bound_to_its_candidate`.
 * **generated-code** — two doors, both shut:
   `strategies/dynamic_registry.py::_sandbox_marker_is_genuine` accepted an
   environment marker without checking `argv[0]`, and `brain/llm_agent.py` loaded
@@ -159,7 +164,6 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
 | `authorized-scan` | Two halves on committed data; the scope check is code, the target authorisation is an owner artefact |
 | `calibration-store` | Rows are durable and bounded, but carry no model identity, so a reading cannot say which model it calibrates |
 | `contaminated-model` | `ml/saved_models/registry.json` still points at a quarantined artifact; that is the owner's pointer to move |
-| `eval-provenance` | The report records what it scored; no call site yet names the candidate it is promoting |
 | `inference-contract` | The contract is in `docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md`; `PredictionResult` does not carry its fields |
 | `model-load-gate` | The age gate refuses inference; the artifact it refuses is the owner's to retrain |
 | `runner-network` | No published ports, no host network and no socket mount, each pinned by a test; the internal bridge topology is infrastructure |

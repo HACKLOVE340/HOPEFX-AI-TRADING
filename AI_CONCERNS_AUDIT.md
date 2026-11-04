@@ -25,6 +25,7 @@ to read for current behaviour. This table follows those status lines.
 | Dossier | Status | Since |
 | --- | --- | --- |
 | `drift-reference` | `fixed` | 2026-11-03 |
+| `eval-provenance` | `fixed` | 2026-11-04 |
 | `fixed-jobs` | `fixed` | 2026-11-04 |
 | `gateway-auth` | `fixed` | 2026-11-04 |
 | `generated-code` | `fixed` | 2026-11-04 |
@@ -38,12 +39,12 @@ to read for current behaviour. This table follows those status lines.
 | `authorized-scan` | `partially_fixed` | 2026-11-04 |
 | `calibration-store` | `partially_fixed` | 2026-11-04 |
 | `contaminated-model` | `partially_fixed` | 2026-11-04 |
-| `eval-provenance` | `partially_fixed` | 2026-11-04 |
+
 | `inference-contract` | `partially_fixed` | 2026-11-04 |
 | `model-load-gate` | `partially_fixed` | 2026-11-04 |
 | `runner-network` | `partially_fixed` | 2026-11-04 |
 
-10 closed, 8 partially fixed, 0 open.
+11 closed, 7 partially fixed, 0 open.
 Every `partially_fixed` entry names what is still missing, in the dossier itself;
 the open ones are operations on committed data or on infrastructure that this
 repository cannot perform for itself.
@@ -1058,7 +1059,7 @@ Fail closed on the durable audit boundary without expanding job capability: make
 
 ### eval-provenance — Evaluation report provenance binding and candidate promotion
 
-**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
 
 **Update 2026-11-04 — the report now says what it scored, and the gate refuses a
 mismatch.** `SuiteReport` carries an optional `EvalProvenance`: a SHA-256 of the
@@ -1076,14 +1077,46 @@ supplied, a report with no provenance (`no_provenance`), no candidate
 the decision reports `bound`. `tests/unit/test_eval_report_is_bound_to_a_candidate.py`
 (13 cases) covers each refusal, the round trip, and that an older stored payload
 decodes as *unbound* rather than silently bounded.
-**Still open, and stated rather than papered over:** neither promotion path knows
-the identity of the candidate it is promoting, so no call site can supply an
-expected candidate yet — the gate therefore permits on score and returns
-`candidate_unbound` in the reason, and `_eval_gate_allows` surfaces exactly that
-string instead of a bare `eval_gate_passed`. Canonical inference-config and
-dataset hashes and the minimum-sample policy remain the owner decisions this
-dossier named; inventing them here would have bound a report to a value nobody
-chose.
+**Closed 2026-11-04 — the promotion path now names the candidate.** The paragraph
+that stood here said no call site could supply an expected candidate, so the gate
+permitted on score and reported `candidate_unbound`. It was accurate, and it was
+the defect: a sentence about the hole rather than a decision about it. Owner
+directive 11 settles the question that was being deferred — reference an option
+and take the default — and the repository already owns the identity, so it is
+taken from there rather than invented:
+
+* `api/safe_agent_platform.py::_serving_candidate` reads
+  `ModelRegistry.active_version()` and returns `(name, sha256)`. That method
+  already refuses a quarantined, retired or missing pointer, so "the registry
+  will not name a servable model" arrives as `(None, None)` rather than as an
+  exception or a guess.
+* `_eval_gate_allows` passes `expected_candidate`, `expected_case_set` and
+  `min_samples`. The case set comes from `ai/evals/runner.default_case_set_hash()`,
+  computed from the same normalised list `run_default_suite` executes, so the two
+  cannot drift apart when a case is reworded; the sample floor is
+  `default_case_count()`, because a partial run is not a cheaper run of the suite.
+* `/api/safe-agent-platform/evals/run` binds the report at creation with the same
+  identity, so the model calls it spends produce evidence the gate can accept.
+* Refusal order is `no_eval_report`, then the gate's own refusals (stale report,
+  failed required case, score), then `candidate_unresolved`, then the identity,
+  case-set and sample refusals. `candidate_unresolved` is true in all of those
+  cases and is the least useful thing to tell an operator.
+
+**The consequence on this tree, stated rather than left to be discovered:**
+`ml/saved_models/registry.json` points at `xgb_horizon5_v3`, which is
+`quarantined`, so `active_version()` names nothing and canary promotion now
+refuses `candidate_unresolved` even for a 0.99 report. That is the correct
+answer — a model nothing serves cannot be promoted — and it is the `OWNER`
+finding `MODEL-166-DAYS-OLD` / the contaminated-pointer item, not a new defect.
+Two tests that asserted "a clean high score permits canary promotion" were
+rewritten to supply a servable candidate and a bound report; both keep their real
+assertion, and `docs/GATE_EVIDENCE.toml` row `eval_report_is_bound_to_its_candidate`
+now cites the API-level tests and both mutations that prove them.
+
+Remaining owner decisions this dossier named — canonical inference-config and
+dataset hashes — are still owner decisions, and are now the difference between a
+bound report and a *fully* specified one rather than a permission to promote
+anything.
 
 **Root cause.**
 The report schema and promotion gate were designed around aggregate score/case/freshness evidence rather than an immutable evaluation-to-candidate identity. Evaluation execution resolves a provider chain at runtime but discards the resolved chain and request configuration; candidate gates and ModelRegistry promotion are separate contracts with no common report/candidate key or exact-match check. Consequently, a fresh high-scoring report can be reused for another provider/model/artifact/config/dataset, and a one-sample or wrong-window report can satisfy the current gate.

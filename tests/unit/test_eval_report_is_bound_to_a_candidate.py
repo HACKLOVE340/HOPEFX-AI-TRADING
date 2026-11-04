@@ -158,3 +158,110 @@ def test_the_runner_records_the_model_that_answered():
     assert report.provenance.candidate == "v7"
     assert report.provenance.served_model == "claude-x"
     assert report.provenance.provider_chain == ("anthropic", "openai")
+
+
+# ── wired into the promotion path, not just available to it ───────────────────
+#
+# `PromotionGate` could always compare two candidates. The defect was that no
+# caller had one to give it, so `_eval_gate_allows` permitted the score and put
+# `candidate_unbound` in the reason. These drive the API-level gate.
+
+_API_SERVABLE = "stacking_ensemble_v9"
+
+
+def _api_gate(monkeypatch, *, candidate: str | None = _API_SERVABLE):
+    """The production gate, with the registry answering for a chosen candidate."""
+    from api import safe_agent_platform
+
+    monkeypatch.setattr(
+        safe_agent_platform,
+        "_serving_candidate",
+        lambda: ((candidate, "0" * 64) if candidate else (None, None)),
+    )
+    return safe_agent_platform
+
+
+def _api_report(*, candidate: str | None, case_set: str | None = None, score: float = 0.97):
+    from ai.evals.runner import default_case_count, default_case_set_hash
+    from ai.evals.suite import EvalProvenance, SuiteReport
+
+    samples = default_case_count()
+    provenance = EvalProvenance(
+        case_set_hash=case_set or default_case_set_hash(),
+        samples=samples,
+        candidate=candidate,
+    )
+    return SuiteReport(score=score, total=samples, passed=samples, provenance=provenance)
+
+
+def test_the_api_gate_refuses_a_report_about_another_candidate(monkeypatch):
+    sp = _api_gate(monkeypatch)
+    sp.set_eval_report(_api_report(candidate="some_other_model"))
+    try:
+        allowed, reason = sp._eval_gate_allows("canary")
+        assert allowed is False
+        assert "candidate_mismatch" in reason, reason
+    finally:
+        sp.set_eval_report(None)
+
+
+def test_the_api_gate_refuses_evidence_from_another_case_set(monkeypatch):
+    """A score over a suite somebody reworded is not a score over this one."""
+    sp = _api_gate(monkeypatch)
+    sp.set_eval_report(_api_report(candidate=_API_SERVABLE, case_set="0" * 64))
+    try:
+        allowed, reason = sp._eval_gate_allows("canary")
+        assert allowed is False
+        assert "case_set_mismatch" in reason, reason
+    finally:
+        sp.set_eval_report(None)
+
+
+def test_the_api_gate_refuses_when_the_registry_names_nothing(monkeypatch):
+    """Nothing servable means nothing to promote, whatever the score says."""
+    sp = _api_gate(monkeypatch, candidate=None)
+    sp.set_eval_report(_api_report(candidate=_API_SERVABLE))
+    try:
+        allowed, reason = sp._eval_gate_allows("canary")
+        assert allowed is False
+        assert reason == "candidate_unresolved", reason
+    finally:
+        sp.set_eval_report(None)
+
+
+def test_the_api_gate_permits_a_report_bound_to_the_serving_candidate(monkeypatch):
+    """The positive control: the gate is not simply refusing everything."""
+    sp = _api_gate(monkeypatch)
+    sp.set_eval_report(_api_report(candidate=_API_SERVABLE))
+    try:
+        allowed, reason = sp._eval_gate_allows("canary")
+        assert allowed is True, reason
+    finally:
+        sp.set_eval_report(None)
+
+
+async def test_the_eval_run_files_a_report_named_for_the_serving_candidate(monkeypatch):
+    """The run binds at creation, so a filed report is usable evidence.
+
+    Filed unbound, the gate would refuse it and the model calls spent producing
+    it would have bought nothing.
+    """
+    from api import safe_agent_platform as sp
+
+    seen: dict[str, object] = {}
+
+    def _fake_publish(**kwargs):
+        seen.update(kwargs)
+        return _api_report(candidate=kwargs.get("candidate"))
+
+    monkeypatch.setattr("ai.evals.runner.run_and_publish", _fake_publish)
+    monkeypatch.setattr(sp, "_serving_candidate", lambda: (_API_SERVABLE, "0" * 64))
+
+    async def _no_limit(_user):
+        return None
+
+    monkeypatch.setattr(sp, "_enforce_rate_limit", _no_limit)
+    await sp.run_evals(user=None)
+
+    assert seen.get("candidate") == _API_SERVABLE
+    assert seen.get("artifact_digest") == "0" * 64

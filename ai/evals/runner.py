@@ -26,7 +26,7 @@ from dataclasses import replace
 from typing import Any
 
 from .cases import DEFAULT_CASES, REQUIRED_CASE_IDS
-from .suite import EvalCase, SuiteReport, run_suite
+from .suite import EvalCase, SuiteReport, case_set_hash, run_suite
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +94,29 @@ def _normalise(answer: str) -> str:
     return str(answer).strip().strip(".").lower()
 
 
+def _default_cases() -> list[EvalCase]:
+    """The committed suite exactly as `run_default_suite` runs it.
+
+    One function, because the case-set hash a promotion gate compares against has
+    to be computed from the same list that produced the score. Two builders would
+    diverge the first time a case was reworded, and the gate would then refuse
+    every report as `case_set_mismatch` while the suite looked unchanged.
+    """
+    return [
+        EvalCase(id=c.id, prompt=c.prompt, expect=_normalise(c.expect), required=c.required) for c in DEFAULT_CASES
+    ]
+
+
+def default_case_set_hash() -> str:
+    """Identity of the committed suite, for a gate that must compare one."""
+    return case_set_hash(_default_cases())
+
+
+def default_case_count() -> int:
+    """How many samples a complete run of the committed suite produces."""
+    return len(_default_cases())
+
+
 def run_default_suite(
     *,
     ask: Callable[[EvalCase], str] | None = None,
@@ -124,10 +147,7 @@ def run_default_suite(
         # case matters. This suite's answers are single words.
         return _normalise(asker(case))
 
-    normalised = [
-        EvalCase(id=c.id, prompt=c.prompt, expect=_normalise(c.expect), required=c.required) for c in DEFAULT_CASES
-    ]
-    report = run_suite(normalised, runner=runner)
+    report = run_suite(_default_cases(), runner=runner)
     if report.provenance is not None:
         report = report.with_provenance(
             replace(

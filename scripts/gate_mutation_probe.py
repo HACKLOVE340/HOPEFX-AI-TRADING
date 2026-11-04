@@ -71,6 +71,13 @@ MUTATIONS = [
         "            if False:  # MUTATION",
         "tests/unit/test_eval_report_is_bound_to_a_candidate.py",
     ),
+    (
+        "eval_report_is_bound_to_its_candidate",
+        "api/safe_agent_platform.py",
+        "            expected_candidate=expected,",
+        "            expected_candidate=None,  # MUTATION",
+        "tests/unit/test_eval_report_is_bound_to_a_candidate.py",
+    ),
 ]
 
 
