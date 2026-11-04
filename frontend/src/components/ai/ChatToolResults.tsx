@@ -128,6 +128,11 @@ function Body({ outcome }: { outcome: ChatToolOutcome }) {
         ['Balance', `${num(r.balance)} ${String(r.currency ?? '')}`.trim()],
         ['Source', String(r.source ?? 'unknown')],
         ['Sources agree', agree],
+        // The wallet ledger is authoritative (ADR 0028); an account it holds no
+        // rows for is shown from the legacy source and labelled rather than
+        // presented as a ledger figure. Saying so here is what stops the label
+        // from existing only in the API response.
+        ['Needs reconciliation', r.needs_reconciliation === true ? 'yes — shown from the legacy source' : 'no'],
       ]} />
     );
   }

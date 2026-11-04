@@ -328,6 +328,28 @@ class WalletManager:
         with self._lock:
             return self._restore_from_ledger(user_id)
 
+    def has_ledger_history(self, user_id: str) -> bool:
+        """True when the ledger holds at least one row for this user.
+
+        This is the question reconciliation turns on. "The wallet says 0.00" and
+        "the ledger has never recorded anything for this user" are different
+        facts: the first is a measured balance, the second is a ledger that
+        cannot yet speak for the account. Reading the second as the first is how
+        a user with funds in the broker is shown an empty wallet, so callers get
+        to ask which one they are looking at.
+
+        In-process history counts. The in-memory mode used by paper trading and
+        tests writes movements to ``_transaction_history`` and has no database
+        to ask, and a wallet created and credited in that mode has a real
+        history even though ``_load_balance_from_db`` returns nothing.
+        """
+        if self._transaction_history.get(user_id):
+            return True
+        return (
+            self._load_balance_from_db(user_id, WalletType.SUBSCRIPTION) is not None
+            or self._load_balance_from_db(user_id, WalletType.COMMISSION) is not None
+        )
+
     def get_balance(self, user_id: str, wallet_type: str | None = None) -> dict:
         """
         Get wallet balance(s)

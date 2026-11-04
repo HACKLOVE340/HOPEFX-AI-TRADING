@@ -2988,15 +2988,56 @@ def _p_balance_source_split() -> tuple[str, str]:
     if marker not in src:
         return UNVERIFIED, "get_balance is not in api/billing.py on this tree"
 
-    body = src[src.index(marker) : src.index(marker) + 6000]
+    body = src[src.index(marker) : src.index(marker) + 9000]
     reads_broker = 'getattr(app_state, "broker"' in body or 'app_state, "broker"' in body
     reports_split = "ledger_balance" in body and "sources_agree" in body
     # The shown number comes from the ledger only if `balance` is assigned from it.
     derives_from_ledger = "balance = " in body and "wallet_manager.get_balance" in body.split("ledger_balance")[0]
 
-    # The ledger path exists, but only behind WITHDRAWAL_DEBITS_LEDGER (default off).
-    # Calling it FIXED would claim the shown number matches the refusal for every
-    # user today, which it does not: the ledger holds no seeded balances yet.
+    # Owner decision 2026-11-04: the wallet ledger is authoritative. Measured,
+    # not remembered — three markers, because "reports the ledger" (the old
+    # PARTIAL) and "shows the ledger" are different states and used to read
+    # alike, which is the F176 shape this register exists to refuse:
+    #
+    #   1. a maturity check decides before the legacy sources are read;
+    #   2. the ledger path labels itself `source: wallet_ledger` and
+    #      `ledger_authoritative`;
+    #   3. an immature ledger is labelled `needs_reconciliation` rather than
+    #      passed off as a real balance, so the fallback is visible.
+    #
+    # The reconciliation itself is a separate file, and it has to exist and be
+    # idempotent for the seeding claim to be true; a probe that only read this
+    # function would call the finding fixed with nothing able to seed a ledger.
+    ledger_first = "if ledger_mature:" in body and '"source": "wallet_ledger"' in body
+    labels_fallback = "needs_reconciliation" in body and "ledger_authoritative" in body
+    # Read through `_read` like every other file this probe consults, so the
+    # starvation harness in test_no_probe_reports_fixed_when_it_scanned_nothing
+    # can empty it. A direct Path read would have been invisible to that harness.
+    recon = _read("payments/wallet_reconciliation.py")
+    has_reconciliation = (
+        "def apply(" in recon
+        and "has_ledger_history" in recon
+        and "opening_balance" in recon
+    )
+    if ledger_first and labels_fallback and has_reconciliation:
+        return (
+            PARTIAL,
+            "the shown balance is the wallet ledger's subscription figure for every account the ledger "
+            "holds history for, which is the same figure a withdrawal is checked against, and the broker "
+            "is not consulted on that path. An account with no ledger history is labelled "
+            "needs_reconciliation and falls back to the legacy figure rather than being shown a 0.00 the "
+            "ledger cannot vouch for. payments/wallet_reconciliation.py seeds the opening balances — "
+            "idempotent, attributed, refusing an unestablished figure — and "
+            "scripts/wallet_reconciliation.py --readiness is the gate. What remains is running it against "
+            "production figures and then flipping WITHDRAWAL_DEBITS_LEDGER, which needs the broker "
+            "balances only the operator can read",
+        )
+    if ledger_first or has_reconciliation:
+        return (
+            PARTIAL,
+            "the ledger became authoritative on one side only: the display path and the reconciliation "
+            "tooling do not both hold, so a user can still be shown a number a withdrawal will not honour",
+        )
     gated_on_flag = "_balance_from_ledger(" in body and "withdrawals_debit_ledger()" in body
     if gated_on_flag:
         return (

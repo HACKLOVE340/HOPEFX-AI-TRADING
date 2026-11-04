@@ -106,6 +106,20 @@ MUTATIONS = [
         "        if False:  # MUTATION",
         "tests/unit/test_prediction_contract_is_the_provenance.py",
     ),
+    (
+        "balance_shown_is_the_ledger_the_withdrawal_checks",
+        "api/billing.py",
+        "    if ledger_mature:",
+        "    if False:  # MUTATION",
+        "tests/unit/test_the_balance_says_where_it_came_from.py",
+    ),
+    (
+        "opening_balance_reconciliation_is_idempotent",
+        "payments/wallet_reconciliation.py",
+        "        if wallet_manager.has_ledger_history(seed.user_id):",
+        "        if False:  # MUTATION",
+        "tests/unit/test_wallet_reconciliation_seeds_opening_balances.py",
+    ),
 ]
 
 

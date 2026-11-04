@@ -787,3 +787,53 @@ def test_malformed_training_timestamp_is_unverified(tmp_path, monkeypatch):
 
     assert status == cr.UNVERIFIED, f"malformed trained_at was accepted: {status} — {evidence}"
     assert "trained_at" in evidence
+
+
+def test_the_balance_probe_needs_both_the_display_path_and_the_reconciliation():
+    """BALANCE-SOURCE-SPLIT is closed by two halves that must both be present.
+
+    The display half makes the wallet ledger authoritative; the reconciliation
+    half makes it possible to seed existing balances. Marking the finding on
+    either one alone would claim a user whose ledger has no history is safe when
+    nothing can create that history — so the probe must report a distinct,
+    weaker sentence when only one half is there.
+    """
+    cr = _register_module()
+    real_read = cr._read
+    billing_source = real_read("api/billing.py")
+    assert "if ledger_mature:" in billing_source, "the probe is about to test a tree it does not understand"
+
+    try:
+        # Half the fix: the reconciliation module stands, the display path does
+        # not prefer the ledger.
+        cr._read = (
+            lambda rel: billing_source.replace("if ledger_mature:", "if False:")
+            if rel == "api/billing.py"
+            else real_read(rel)
+        )
+        status, evidence = cr._p_balance_source_split()
+    finally:
+        cr._read = real_read
+
+    assert status != cr.FIXED
+    assert "one side only" in evidence, f"one half present read as the whole fix: {evidence!r}"
+
+
+def test_the_balance_probe_reports_partial_and_names_what_remains():
+    cr = _register_module()
+    status, evidence = cr._p_balance_source_split()
+
+    assert status == cr.PARTIAL, evidence
+    assert "WITHDRAWAL_DEBITS_LEDGER" in evidence, "the remaining flip is not named"
+    assert "needs_reconciliation" in evidence, "the labelled fallback is not reported"
+
+
+def test_the_balance_probe_says_unverified_when_it_cannot_read_the_route():
+    cr = _register_module()
+    real_read = cr._read
+    try:
+        cr._read = lambda rel: ""
+        status, evidence = cr._p_balance_source_split()
+    finally:
+        cr._read = real_read
+    assert status == cr.UNVERIFIED, evidence
