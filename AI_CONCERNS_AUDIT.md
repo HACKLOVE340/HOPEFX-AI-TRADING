@@ -1226,11 +1226,21 @@ acknowledged yet), failing (with the failure count and last error), or in memory
 an installed sink refusing every write reports `audit_durable: true` and
 `audit_health.state: "unhealthy"` — and
 `frontend/src/test/audit_durability_is_measured.test.tsx` pins all four states
-plus the older-server fallback. **Still open here:** a durable head/sequence
-borrowed from the compliance store (what the API reports is this process's
-counters, labelled `process_sequence`), a retention policy, and coupling a
-risk-sensitive action to the acknowledgement — the money-moving AI actions remain
-intentionally refused, so there is no such caller to gate yet.
+plus the older-server fallback. **Update 2026-11-04 — the head is read from the store.** `sink_health()` reported
+`process_sequence`, a counter that resets with the process, beside state and
+retention as though all three described the trail. `ai/gateway/audit.py` now
+reads `max(sequence_number)` from `audit_log` and reports it as `durable_head`
+with `durable_head_error`. An empty table is a measured `0`; an unreadable store
+is `None` with the reason, because an unreadable head reported as `0` is the
+reassuring answer produced by never looking. Both numbers are reported
+separately, so a restart visibly moves one and not the other
+(`tests/unit/test_audit_health_reports_the_durable_head.py`, 4 cases; row
+`ai_audit_head_comes_from_the_store`).
+
+**Still open here:** a retention policy for the persisted AI-call rows (the
+in-memory ring has one; the table has none), and coupling a risk-sensitive action
+to the acknowledgement — the money-moving AI actions remain intentionally
+refused, so there is no such caller to gate yet.
 
 **Root cause.**
 The audit callback contract is fire-and-forget: audit.record_call treats the sink as a side effect, ComplianceManager.log_ai_call drops the underlying success bool, and the startup component is optional. A DB commit is available in one configured path, but outages/no storage become volatile memory while the model result or dependent request proceeds. The gateway's 500-entry ring is a read cache, not a durable acknowledgement, and there is no durable outbox/retry/sequence-health contract.

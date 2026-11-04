@@ -84,6 +84,26 @@ def durable_sink_installed() -> bool:
     return _SINK is not None
 
 
+def _read_durable_head() -> tuple[int | None, str]:
+    """The highest `sequence_number` committed to the audit log, or why not.
+
+    Read from the store rather than counted here: this module's counters are
+    process-local and reset on restart, which is exactly the confusion the
+    dossier was about.
+    """
+    try:
+        from sqlalchemy import func
+
+        from database.connection import SessionLocal
+        from database.models import AuditLogEntry
+
+        with SessionLocal() as session:
+            head = session.query(func.max(AuditLogEntry.sequence_number)).scalar()
+        return (int(head) if head is not None else 0), ""
+    except Exception as exc:  # reported, never raised from a health read
+        return None, f"{type(exc).__name__}: {exc}"
+
+
 def sink_health() -> dict[str, Any]:
     """Return observed sink health without equating configuration with durability.
 
@@ -93,6 +113,7 @@ def sink_health() -> dict[str, Any]:
     acknowledgement. Retention and process sequence are explicitly local and
     must not be mistaken for the compliance store's durable sequence.
     """
+    durable_head = _read_durable_head()
     configured = _SINK is not None
     with _STATUS_LOCK:
         if not configured:
@@ -113,6 +134,14 @@ def sink_health() -> dict[str, Any]:
             "process_sequence": _WRITE_ATTEMPTS,
             "retained_records": len(_RECORDS),
             "retention_limit": _LIMIT,
+            # What the compliance store actually holds, as opposed to what this
+            # process has attempted. `process_sequence` is a counter that resets
+            # with the process; a reader that took it for the audit head would
+            # believe the trail was short after a restart and that a missing
+            # record had never been written. Reported as None, with the reason,
+            # when it cannot be read -- an unreadable head is not a head of 0.
+            "durable_head": durable_head[0],
+            "durable_head_error": durable_head[1],
         }
 
 
