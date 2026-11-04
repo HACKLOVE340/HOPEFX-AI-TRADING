@@ -103,6 +103,23 @@ class TestPredictLive:
         assert out["model_used"] in {"regime_specific", "global_fallback"}
         assert out["latency_ms"] >= 0
 
+    def test_an_absent_sentiment_reading_is_none_not_neutral(self, fitted, orch):
+        """`get_ml_features()` returning {} means no reading arrived.
+
+        The payload used to say `sentiment_score: 0.0` — a neutral news reading,
+        which is a measurement — for a key the orchestrator never sent. A
+        measured 0.0 still comes through as 0.0; only the absence changed.
+        """
+        model, ohlcv, _ = fitted
+        out = model.predict_live(ohlcv)
+        assert out["sentiment_score"] is None
+        assert out["macro_impact"] is None
+        assert out["sentiment_scale"] == pytest.approx(1.0)
+
+        with mock.patch.object(orch, "get_ml_features", return_value={"news_sentiment_score": 0.0}):
+            neutral = model.predict_live(ohlcv)
+        assert neutral["sentiment_score"] == pytest.approx(0.0)
+
     def test_live_prediction_with_extra_features(self, fitted, orch):
         model, _, X = fitted
         out = model.predict_live(X, extra_features=X)
@@ -214,6 +231,20 @@ class TestPredictWithOrchestrator:
         assert len(out["predictions"]) == 10
         assert set(np.unique(out["predictions"])) <= {0, 1}
         assert np.all((out["probabilities"] >= 0) & (out["probabilities"] <= 1))
+
+    def test_an_absent_sentiment_reading_is_none_not_neutral(self, fitted, orch):
+        """`get_ml_features()` returning {} means no reading arrived.
+
+        The payload used to say `sentiment_score: 0.0`, which is a neutral news
+        reading — a measurement — for a key the orchestrator never sent. The
+        nudge applied is 1.0 either way (no shrink), and that is the honest
+        difference: no reading, no nudge, nothing claimed.
+        """
+        model, _, X = fitted
+        out = model.predict_with_orchestrator(X.iloc[-10:])
+        assert out["sentiment_score"] is None
+        assert out["macro_impact"] is None
+        assert out["sentiment_scale"] == pytest.approx(1.0)
 
     def test_sentiment_nudge_scales_probabilities(self, fitted, orch):
         model, _, X = fitted
