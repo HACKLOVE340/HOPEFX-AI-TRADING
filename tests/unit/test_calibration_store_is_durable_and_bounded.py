@@ -22,7 +22,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from ai.core import calibration
-from database.models import Base, CalibrationObservation
+from database.models import CalibrationObservation
 
 pytestmark = pytest.mark.unit
 
