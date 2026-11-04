@@ -205,12 +205,22 @@ row `recurring_tasks_are_visible_and_priced`, mutation
 `recurring_tasks_are_visible_and_priced` **PROVEN**. The owner's decision is now
 a choice between named rows instead of a search through eight files.
 
-**Measured this pass.** `pytest tests/unit` at commit `853239f`: **31 224
-passed, 118 skipped, 1 xfailed, 0 failed**, 49m46s, with the owner-gated
-skill-ledger test deselected by name (it fails identically before this work).
-Earlier runs of the same suite at `6cd6663` (31 192), `ed74327` (31 193) and
-`6d0e581` (31 212) were green as well, so every commit in this pass has a
-measured verdict rather than only the last one. `adr --check`: 34 records, 34
+**Measured this pass.** `pytest tests/unit` at commit `5300591`: **31 312 passed,
+1 failed**, 49m05s, with the owner-gated skill-ledger test deselected by name (it
+fails identically before this work). The failure was
+`test_the_baseline_covers_every_packaged_model`: `advanced_oos.dc7454d8b0ca.pkl`
+was on disk and absent from the committed integrity baseline, so the baseline that
+gates `pickle.load` did not cover every artifact the machine would load. Fixed by
+regenerating it with the repository's own `ml._record_checksums()`, and the seven
+test files that read that baseline re-ran green (**142 passed**). Two things worth
+noting rather than hiding: the regenerated file drops a stale
+`rl/hopefx_ppo.zip` key because the top-level generator is deliberately
+non-recursive and `rl/` keeps its own baseline, and the newly listed artifact is
+gitignored like every other `.pkl` here, so this baseline is a per-machine
+artefact check rather than a shipped manifest.
+
+Earlier runs of the same suite were green at every commit of the pass: `6cd6663`
+(31 192), `ed74327` (31 193), `6d0e581` (31 212), `853239f` (31 224). `adr --check`: 34 records, 34
 outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
 `gate_mutation_probe`: **24 mutations, all 24 red**, run over the whole list
 twice on this pass rather than the new ones only — the tool refuses to start from
