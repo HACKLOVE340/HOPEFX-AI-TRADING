@@ -685,6 +685,39 @@ export type AgentThread = {
   messages: AgentThreadRow[];
 };
 
+/** One recurring task, as `ai/schedules.py` reports it. */
+export interface RecurringTask {
+  key: string;
+  title: string;
+  env_var: string;
+  default: string;
+  on_by_default: boolean;
+  opt_in: boolean;
+  on: boolean;
+  interval_seconds: number | null;
+  interval_human: string | null;
+  /** `module` when the loop answered for itself, `default`/`environment` otherwise. */
+  interval_source: string;
+  spends_model_calls: boolean;
+  dispatches_paid_work: boolean;
+  entry_point: string | null;
+  depends_on: string;
+  what_it_does: string;
+}
+
+export interface RecurringTasksInventory {
+  generated_at: string;
+  tasks: RecurringTask[];
+  totals: {
+    tasks: number;
+    on: number;
+    off: number;
+    spending_now: string[];
+    dispatches_paid_work: string[];
+  };
+  cost_note: string;
+}
+
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
@@ -739,6 +772,12 @@ export const aiCoreApi = {
     api.post('/safe-platform/generate', payload),
   generateJobs:   ()               => api.get('/safe-platform/generate/jobs'),
   supervisorTasks: ()              => api.get('/safe-platform/supervisor/tasks'),
+  /**
+   * Every recurring task with the interval the running code applies and whether
+   * it spends. Read-only: the inventory reports and cannot start, stop or
+   * re-time a loop, which is why the panel has no controls on it.
+   */
+  schedules:      ()               => api.get<RecurringTasksInventory>('/safe-platform/schedules'),
   cancelGenerate: (jobId: string)  => api.post(`/safe-platform/generate/${jobId}/cancel`, {}),
 };
 

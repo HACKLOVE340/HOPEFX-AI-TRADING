@@ -30,7 +30,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash,
+  Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash, Clock,
   Coins, Database, KeyRound, Layers3, Radio, RefreshCw, ScrollText, ShieldCheck, XCircle,
 } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '../components';
@@ -48,6 +48,7 @@ import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { AgentThreadView } from '../components/ai/AgentThreadView';
+import { RecurringTasksPanel } from '../components/ai/RecurringTasksPanel';
 import { WidgetWorkspace } from '../components/ai/WidgetWorkspace';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
@@ -552,6 +553,16 @@ export const AICore: React.FC = () => {
           note="What one specialist handed to another, read from the agent bus in this operator's scope. An empty thread means nothing has been handed off yet; a hand-off that reached no subscriber says so."
         >
           <AgentThreadView />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Recurring tasks"
+          icon={Clock}
+          note="Every loop this deployment runs again and again, the interval the running code applies, and whether it spends model calls. Read-only: this panel reports and cannot start, stop or re-time anything."
+        >
+          <RecurringTasksPanel />
         </Section>
       )}
 

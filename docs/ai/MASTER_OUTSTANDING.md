@@ -215,9 +215,10 @@ outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
 `gate_mutation_probe`: **24 mutations, all 24 red**, run over the whole list
 twice on this pass rather than the new ones only — the tool refuses to start from
 a dirty tree and restores every file, and the tree was clean both times. The
-frontend was re-measured at `41f07da`: `npx vitest run` → **263 files, 3 566
-tests passed**, unchanged from the previous pass because no frontend file
-changed, and said so rather than assumed.
+frontend was re-measured twice: **263 files / 3 566 tests** at `41f07da` (nothing
+in it had changed, and the doc says so rather than implying a re-verification
+changed something), then **264 files / 3 575 tests** after the recurring-tasks
+panel landed, with `npx vite build` clean.
 
 **A gate caught this pass's own work, which is worth recording.** The new
 `/safe-platform/schedules` endpoint shipped without a capability row, and
