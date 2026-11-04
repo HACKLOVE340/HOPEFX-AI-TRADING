@@ -51,10 +51,14 @@ jobs:
           python-version: '3.11'
 
       - name: Install
+        # From the hashed lock, not the ranged requirements file: a runner that
+        # installs whatever PyPI serves that morning is a different machine from
+        # the one whose numbers the register records.
         run: |
           python -m venv .venv
-          .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install -r requirements-ci.txt
+          .venv/bin/pip install --upgrade --retries 5 --timeout 60 pip
+          .venv/bin/pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+          .venv/bin/pip install --retries 5 --timeout 60 pytest pytest-asyncio pytest-cov hypothesis
 
       - name: Gate evidence
         run: .venv/bin/python scripts/gate_evidence.py --check

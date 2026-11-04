@@ -3580,6 +3580,16 @@ def _p_density_cannot_reach() -> tuple[str, str]:
     # baseline — two definitions of one number drift at the first edit, which
     # is how the page-shell ratchet came to print "37 of 72" against a real
     # population of 63.
+    # A liveness check, and it exists because of Rule 2 applied to this probe.
+    # `count_split` reads the tree itself rather than through the register's
+    # starved readers, so the gate that audits "no probe reports FIXED from a
+    # scan that matched nothing" could not starve it: on a moved `frontend/src`
+    # it would return 0 and 0 and this would report FIXED. The glob is read
+    # through `_glob`, which that harness does starve, and an empty answer is
+    # UNKNOWN rather than clean.
+    if not _glob("frontend/src/**/*.tsx"):
+        return ("UNKNOWN", "no .tsx files were found under frontend/src — the scan matched nothing")
+
     from scripts.frontend_size_ratchet import count_split
 
     token_uses, literal_sizes, literal_space = count_split(ROOT)

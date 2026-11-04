@@ -37,7 +37,7 @@ import os
 from collections.abc import Callable
 from datetime import datetime, timezone
 
-from ai.chat import policy as chat_policy
+from api.chat_commands import decide as decide_chat_command, file_request
 
 _ASKED = (
     "Asked, and nothing has run.\n\n"
@@ -202,21 +202,23 @@ class TelegramBot:
         for name, handler in cmds.items():
             self._app.add_handler(CommandHandler(name, self._guard(handler)))
 
-    def _identity(self, update) -> chat_policy.ChatIdentity | None:
-        """The owner behind this update, or None. Never falls through.
+    def _owners(self) -> dict[str, str]:
+        """`platform:sender -> operator`, for the shared allowlist rule.
 
-        Uses the shared rule in `ai/chat/policy.py` so Slack and Discord, when
-        they are added, cannot answer a different question than this one does.
+        Read through `api.chat_commands`, not `ai.chat.policy`: the package
+        register lets a channel adapter import `api`, and a second copy of this
+        map inside the adapter is how two answers to "is this the owner?" start to
+        disagree.
         """
-        owners = {f"telegram:{cid}": self.operator for cid in self.allowed_ids if self.operator}
-        try:
-            return chat_policy.authorise(
-                platform="telegram",
-                sender_id=str(update.effective_chat.id),
-                owners=owners,
-            )
-        except chat_policy.ChatDenied:
-            return None
+        return {f"telegram:{cid}": self.operator for cid in self.allowed_ids if self.operator}
+
+    def _decide(self, update, text: str):
+        return decide_chat_command(
+            platform="telegram",
+            sender_id=str(update.effective_chat.id),
+            text=text,
+            owners=self._owners(),
+        )
 
     def _guard(self, fn: Callable) -> Callable:
         """Wrap a handler with the allowlist and the command's approval tier.
@@ -231,8 +233,8 @@ class TelegramBot:
         """
 
         async def wrapper(update, context):
-            identity = self._identity(update)
-            if identity is None:
+            decision = self._decide(update, getattr(update.message, "text", "") or "")
+            if decision.identity is None:
                 logger.warning(
                     "telegram: refused a command from chat %s (not on the allowlist)",
                     getattr(update.effective_chat, "id", "?"),
@@ -240,20 +242,17 @@ class TelegramBot:
                 await update.message.reply_text("⛔ Unauthorized.")
                 return
 
-            name = (getattr(update.message, "text", "") or "").split(" ", 1)[0].lstrip("/").split("@", 1)[0]
-            command = chat_policy.classify(name)
-            decision = chat_policy.gate(command) if command else "refuse"
-            if decision == "ask":
-                queued = self._file_approval_request(identity, command)
+            if decision.gate == "ask" and decision.command is not None:
+                queued = file_request(decision.identity, decision.command)
                 queued_line = (
                     "It is in your review queue." if queued
                     else "It could not be stored durably, so treat this as not filed."
                 )
                 await update.message.reply_text(
-                    _ASKED.format(name=command.name, queued_line=queued_line)
+                    _ASKED.format(name=decision.command.name, queued_line=queued_line)
                 )
                 return
-            if decision == "refuse":
+            if decision.gate == "refuse":
                 await update.message.reply_text(
                     "That command is not one this bot may run. Nothing has happened."
                 )
@@ -261,30 +260,6 @@ class TelegramBot:
             await fn(update, context)
 
         return wrapper
-
-    def _file_approval_request(self, identity: chat_policy.ChatIdentity, command: chat_policy.Command) -> bool:
-        """Put the request in the operator's review queue. Never runs the command.
-
-        Returns whether the row was stored durably — the reply says which, so a
-        person is not told to look for an approval that was not written.
-        """
-        try:
-            from ai.core import review_store
-
-            result = review_store.create_task(
-                identity.operator,
-                title=f"Chat request: {command.name}",
-                rationale=(
-                    f"{identity.platform} command /{command.name} from {identity.sender_id}: "
-                    f"{command.summary}. Asked from a chat message, which is not an approval."
-                ),
-                source=f"chat:{identity.platform}",
-                evidence_digest=None,
-            )
-            return bool(result.get("durable"))
-        except Exception:
-            logger.exception("telegram: could not file the approval request for /%s", command.name)
-            return False
 
     async def _cmd_start(self, update, context):
         await update.message.reply_text(f"👋 *HOPEFX AI Trading Bot*\n\n{_COMMANDS}", parse_mode="Markdown")

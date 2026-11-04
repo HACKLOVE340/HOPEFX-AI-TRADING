@@ -15,7 +15,14 @@ import pytest
 
 from ai.gateway import audit
 from ai.tools.bus import ToolBus
-from core.ai_tool_permissions import ToolPermission, ToolPermissionRegistry, ToolRisk
+from core.ai_tool_permissions import (
+    ApprovalInvocationContext,
+    ToolPermission,
+    ToolPermissionRegistry,
+    ToolRisk,
+    parameters_hash,
+)
+from persistence.approval_store import DurableApprovalStore
 
 ROOT = Path(__file__).parents[2]
 PRODUCTION_ROOTS = (ROOT / "ai/gateway", ROOT / "api", ROOT / "ai/tools", ROOT / "execution")
@@ -69,15 +76,39 @@ def test_gateway_has_no_legacy_direct_record_callers() -> None:
     assert not offenders, "legacy unclassified audit callers remain: " + ", ".join(offenders)
 
 
-def test_consequential_tool_is_refused_before_handler_when_audit_sink_is_down() -> None:
-    registry = ToolPermissionRegistry([ToolPermission("paper_order", "v1", ToolRisk.PAPER_TRADING)], version="test-v1")
+def test_consequential_tool_is_refused_before_handler_when_audit_sink_is_down(tmp_path) -> None:
+    """A consequential dispatch cannot complete without an acknowledged audit row.
+
+    Since the owner's 2026-11-04 decision (reads run free; every write asks) a
+    `paper_trading` tool needs a bound approval before it reaches this point, so
+    the test supplies one: otherwise it would refuse earlier and prove the
+    approval rule rather than the audit rule — which is what it did when the tier
+    rule landed, and why this case is written against the audit as its subject.
+    """
+    registry = ToolPermissionRegistry(
+        [ToolPermission("paper_order", "v1", ToolRisk.PAPER_TRADING)],
+        version="test-v1",
+        approval_store=DurableApprovalStore(tmp_path / "approvals.sqlite3"),
+    )
     calls: list[str] = []
     bus = ToolBus(registry)
     bus.register("paper_order", lambda: calls.append("ran"), allowed_actions={"paper_order"})
+    approval = registry.issue_approval(
+        "paper_order", parameters={}, requester="paper-test", scope="account:paper"
+    )
+    context = ApprovalInvocationContext(
+        requester="paper-test", scope="account:paper", parameters_hash=parameters_hash({})
+    )
     audit.set_durable_sink(lambda _entry: False)
 
     with pytest.raises(audit.AuditPersistenceUnavailable):
-        bus.invoke("paper_order", operator="paper-test", allowed_actions={"paper_order"})
+        bus.invoke(
+            "paper_order",
+            operator="paper-test",
+            allowed_actions={"paper_order"},
+            approved=approval,
+            approval_context=context,
+        )
 
     assert calls == [], "a consequential tool ran without durable audit acknowledgement"
     assert audit.sink_health()["state"] == "unhealthy"

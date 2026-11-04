@@ -105,6 +105,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/advanced/ab-tests/{test_id}` | JWT |  | Advanced Trading |
 | `GET` | `/api/advanced/correlation` | JWT | Return a rolling Pearson correlation matrix for the default symbol set. | Advanced Trading |
 | `GET` | `/api/advanced/cot-sentiment` | JWT | Return CFTC Commitment of Traders data for gold (COMEX). | Advanced Trading |
+| `GET` | `/api/ai-core/agent-thread` | JWT | The last `limit` agent-bus messages in this operator's scope. | AI Core agent thread |
 | `GET` | `/api/ai-core/budget` | JWT | Spend against the ceilings. Scope depends on the caller's role. | AI Core |
 | `GET` | `/api/ai-core/cache` | JWT | The response cache, or an honest zero when no deployment installed one. | AI Core |
 | `GET` | `/api/ai-core/calls` | JWT | Recent model calls, newest first. Prompts are digests, never text. | AI Core |
