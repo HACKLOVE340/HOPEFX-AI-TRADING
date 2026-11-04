@@ -16,6 +16,38 @@ This static audit identifies **multiple confirmed control defects in code and co
 
 These are **control and integrity findings, not evidence that a financial loss occurred**. No tests, training jobs, live services, broker calls, production traffic, or orders were run. Where a defect requires a particular deployment configuration or runtime failure, that dependency is stated explicitly.
 
+### Where this stands on 2026-11-04
+
+The findings below are the audit as written on 2026-10-10 against a different
+commit; each dossier carries its own dated `Update` paragraph, which is the part
+to read for current behaviour. This table follows those status lines.
+
+| Dossier | Status | Since |
+| --- | --- | --- |
+| `drift-reference` | `fixed` | 2026-11-03 |
+| `fixed-jobs` | `fixed` | 2026-11-04 |
+| `gateway-auth` | `fixed` | 2026-11-04 |
+| `generated-code` | `fixed` | 2026-11-04 |
+| `kill-switch` | `fixed` | 2026-11-04 |
+| `online-learning` | `fixed` | 2026-11-04 |
+| `order-intent` | `fixed` | 2026-11-04 |
+| `risk-state` | `fixed` | 2026-11-04 |
+| `tool-approval` | `fixed` | 2026-11-04 |
+| `trading-pause` | `fixed` | 2026-11-04 |
+| `ai-audit` | `partially_fixed` | 2026-11-04 |
+| `authorized-scan` | `partially_fixed` | 2026-11-04 |
+| `calibration-store` | `partially_fixed` | 2026-11-04 |
+| `contaminated-model` | `partially_fixed` | 2026-11-04 |
+| `eval-provenance` | `partially_fixed` | 2026-11-04 |
+| `inference-contract` | `partially_fixed` | 2026-11-04 |
+| `model-load-gate` | `partially_fixed` | 2026-11-04 |
+| `runner-network` | `partially_fixed` | 2026-11-04 |
+
+10 closed, 8 partially fixed, 0 open.
+Every `partially_fixed` entry names what is still missing, in the dossier itself;
+the open ones are operations on committed data or on infrastructure that this
+repository cannot perform for itself.
+
 ### Priority recommendation
 
 Before enabling or continuing unattended live execution, remediate and test the P1 order-routing, journaling, risk-state, inference-quality, model-registry, evaluation-provenance, and code-isolation controls. Make every safety decision fail closed on missing state, ambiguous broker outcomes, unavailable audit storage, missing calibration/provenance, or feature/model contract mismatch. Treat the open PR fixes as unmerged until CI and an integration review confirm them.
@@ -1086,7 +1118,7 @@ Failing-first: define one typed immutable evaluation provenance contract carried
 
 ### ai-audit — AI gateway audit sink durability and fail-closed acknowledgement
 
-**Status:** `partially_fixed` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
 
 **Update 2026-11-04 — the read surface now reports acknowledgement, not configuration.**
 `sink_health()` already measured what the source evidence above said nobody
