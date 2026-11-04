@@ -152,7 +152,10 @@ def test_canary_is_allowed_with_a_passing_report() -> None:
     try:
         allowed, reason = sp._eval_gate_allows("canary")
         assert allowed is True
-        assert reason == "eval_gate_passed"
+        # The report names no candidate, and no promotion path knows one, so the
+        # gate permits the score and says plainly that it is unbound. Reporting
+        # a bare "eval_gate_passed" would claim a comparison nobody made.
+        assert reason == "eval_gate_passed, candidate_unbound"
     finally:
         sp.set_eval_report(None)
 

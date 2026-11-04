@@ -236,6 +236,30 @@ def create_api_app(trading_app=None) -> Any | None:
                 "POLYGON_API_KEY) — live tick stream disabled."
             )
 
+        # ── AI calibration record: use the shared database, or say it does not ──
+        # Nothing called `calibration.configure_storage` at boot, so the record of
+        # stated confidences and their outcomes lived in process memory and was
+        # lost on every restart. Wire it here, and log the scope either way —
+        # "process_local" is an acceptable dev posture and a serious production
+        # one, and the difference is only visible if somebody writes it down.
+        try:
+            from ai.core import calibration as _calibration
+
+            if _calibration.configure_from_database():
+                _cal_scope = _calibration.storage_status()
+                logger.info(
+                    "AI calibration record: scope=%s verified=%s",
+                    _cal_scope.get("scope"),
+                    _cal_scope.get("verified"),
+                )
+            else:
+                logger.warning(
+                    "AI calibration record is process-local (%s) — confidences and outcomes will not survive a restart",
+                    _calibration.storage_status().get("error") or "no session factory",
+                )
+        except Exception as _cal_exc:
+            logger.warning("AI calibration storage wiring skipped: %s", _cal_exc)
+
         # ── Weekly performance report scheduler ───────────────────────────────
         _scheduler = None
         try:

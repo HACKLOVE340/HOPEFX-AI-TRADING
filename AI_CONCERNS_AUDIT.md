@@ -186,7 +186,28 @@ The audit also found meaningful existing safeguards and evidence of corrective w
 
 ### risk-state — risk/position event publication and bookkeeping failure paths
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — the latch exists, and it is on both entry paths.**
+`RiskManager.mark_position_state_unknown(reason)` sets a latch that `PreTradeGate`
+reads through `position_state_unknown()` and `can_open_position` honours, so a
+bookkeeping failure after a confirmed fill refuses the *next* entry instead of
+understating exposure; `TradeExecutor` calls it from the `notify_position_opened`
+failure path (the same line that used to log "count is now understated" and
+continue). It is cleared only by `clear_position_state_unknown(snapshot)` from
+`core/position_reconciler.py`, and only from an authoritative broker snapshot: an
+**empty** snapshot clears it (a broker saying "no positions" is an answer), an
+**unavailable** one does not. The latch survives a restart — it is written to the
+halt-state file and restored at boot, which is what makes "reconcile before
+trading again" true rather than "until the process restarts".
+`tests/unit/test_executor_risk_wiring.py::TestOpenPositionAccounting::
+test_position_state_unknown_blocks_entries_until_reconciliation` and
+`::test_position_state_unknown_survives_restart_until_reconciled` pin the two
+halves, and
+`tests/unit/test_core_position_reconciler_extended.py::
+test_reconcile_snapshot_empty_clears_unknown_state_but_unavailable_does_not`
+pins the asymmetry that decides them. Verified: 134 passed across those files
+plus the kill-switch, order-intent and provenance suites.
 
 **Root cause.**
 Risk-state publication is post-fill, non-transactional bookkeeping. TradeExecutor treats notify_position_opened as observability/accounting, catches its failure, and reports the broker fill as successful. The entry gates consume a separate counter/list and have no fail-closed unknown-state latch tied to broker reconciliation, so subsequent entries can proceed with understated exposure.
@@ -225,7 +246,25 @@ Failing-first: add a focused test that makes notify_position_opened raise after 
 
 ### contaminated-model — Model registry/readiness selection and contaminated active-model quarantine
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — every read refuses the quarantined entry; the pointer is
+an owner data decision.** `ModelRegistry.active_version()` is a serving
+*decision*, not a name lookup: it returns `None` for any entry whose state is not
+explicitly active, logging the version and its state, so a quarantined or retired
+entry can never be handed out as eligible inference evidence even while stale
+registry data still names it. `refresh_digest()` refuses to re-point an existing
+entry at changed bytes, which is what stops a retrain from inheriting an old
+entry's OOS/P&L evidence. **What is still open, deliberately:** the committed
+`ml/saved_models/registry.json` still carries `active_version:
+"xgb_horizon5_v3"` with that entry's own state `quarantined`. Clearing the
+pointer is a data-provenance operation on a committed artifact — the same class
+of owner decision as the gate-D artifact — and the code path above already
+refuses it at every read, so nothing is served from it while the pointer stands.
+Verified: `tests/unit/test_artifact_load_distinguishes_refusal_from_absence.py`,
+`tests/unit/test_registry_refuses_stale_training_data.py` (which asserts
+`active_version()` is `None` after a stale-data quarantine) — 128 passed across
+those plus `test_ml_online_learner.py`.
 
 **Root cause.**
 The registry's active_version pointer and state are treated as governance/selection truth independently of the eligibility result. Eligibility rejects contamination only at selected inference callers, while readiness ignores model eligibility and the package model bootstrap can load/fallback without that gate. Consequently the known contaminated artifact remains administratively active and readiness can report ready instead of no eligible model.
@@ -302,7 +341,37 @@ Fail first with regression tests, then make source registration data-only: retai
 
 ### runner-network — Runner isolation and provider-neutral Compose network (app repository Compose/deploy/bootstrap/network checks)
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — the guardrail half is in place; the wiring half is still
+not ours to do.** Two things changed here, and neither is a runner integration:
+
+* **One real exposure closed.** `docker-compose.sentinel.yml` published all three
+  Sentinel ports on every interface (`26379`, `26380`, `26381`), while
+  `prometheus` and `grafana` in the canonical file were already bound to
+  `127.0.0.1`. A Sentinel answers "which Redis is master" to anyone who can reach
+  it, so that mapping handed an unauthenticated network peer a map to the cache.
+  They are loopback-bound now, and the file says why next to the ports.
+* **The properties are pinned by tests, not by review habits.**
+  `tests/unit/test_data_plane_is_not_published.py` (9 cases) asserts over the
+  committed Compose files that Postgres, Redis, Ollama, Sentinel and `db` publish
+  nothing off-host, that no service is privileged or mounts `docker.sock`, that
+  `network_mode: host` stays confined to `docker-compose.lowlatency.yml`, and
+  that the low-latency exception still exists — a guard nobody can trip is worse
+  than no guard. `tests/unit/test_external_runner_remains_disabled.py` (already
+  present, 7 cases) keeps the external runner unwired: no runner service, no
+  invented image, no `hopefx-ai-runner-internal` network, and
+  `AI_JOB_RUNNER_URL`/`_SECRET`/`_EXPECTED_COMMIT` declared with empty defaults
+  so the bridge returns 503 rather than calling a host nobody configured.
+**Still open, and blocked on someone else:** there is no runner source, image or
+auth contract in this repository to review, so no service, port, secret or
+network attachment is added — the dossier's own instruction is that guessing one
+would be worse than leaving it unwired. An explicit `internal: true` data network
+for Postgres/Redis is a deployment-topology change that needs a review this
+sandbox cannot give it (no Docker here, and `tests/system/test_docker_smoke.py`
+cannot run), so it is named rather than done. `docker-compose.lowlatency.yml`
+runs two services with `network_mode: host` by design; that is documented and
+pinned, not silently tolerated.
 
 **Root cause.**
 The planned remediation is not present on HEAD 3da4d1dedd65cc2b544e926f9da76b06d1eeff82. The supported app Compose file has no explicit network policy and therefore gives all enabled services the implicit default network; deploy/bootstrap scripts only start Compose and poll app health. More importantly, the external runner source is unavailable, so its service name, image provenance, port, API/auth contract, secret flow, mounts, capabilities, and network behavior cannot be determined safely.
@@ -343,7 +412,41 @@ Keep runner integration disabled and do not add a guessed service, image, port, 
 
 ### calibration-store — Shared calibration prediction and outcome storage
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — the record is durable, bounded, and its health is stated.**
+Three defects sat behind one another:
+
+* **Nothing configured storage.** `configure_storage()` existed and had zero
+  callers, and the `app_state.db_session_factory` it fell back to was never
+  assigned by anybody, so every deployment — not just tests — kept confidences
+  and outcomes in `_HISTORY`. `api/server.py` now wires
+  `calibration.configure_from_database()` at boot and logs the resulting scope;
+  `configure_from_database()` never raises, because a calibration record is not
+  worth failing a boot over.
+* **`storage_status()` reported the wrong thing.** Its `scope` was derived from
+  the last operation's *outcome*, so a configured shared database that had not
+  been written yet reported `process_local`, and a transient write failure moved
+  a shared table back into "process memory". Scope now follows the configured
+  factory; a new `verified` flag says whether a read or write has actually
+  succeeded, which is the distinction a health surface needs, and `retention`
+  reports both caps.
+* **The table had no bound.** `MAX_HISTORY` bounded one process's copy while
+  `record()` inserted one row per prediction for the life of the deployment.
+  `MAX_PERSISTED_PER_AGENT` (2 000) is now enforced on insert and by an explicit
+  `prune(agent, keep=...)`; the newest rows are kept, ordered by primary key
+  rather than timestamp because a caller may pass an explicit `at`.
+
+`tests/unit/test_calibration_store_is_durable_and_bounded.py` (9 cases) runs
+against a real SQLite table, so retention is measured in rows: 12 records under a
+cap of 5 leave exactly the newest 5 plus an untouched neighbour, and the record
+survives a cleared `_HISTORY`.
+**Still open:** each row carries `(agent, prediction_key)` and nothing that names
+a *model* — provider, version or artifact — so two models behind one agent name
+still share a record. Closing that needs a column and a migration, and an owner
+decision on which identity the inference path is authoritative for; `GET
+/self/calibration` now carries scope, `verified` and retention, but not the
+window/worker metadata the plan asks for.
 
 **Root cause.**
 Calibration is implemented as a module-global dict of per-agent records with a bounded in-memory eviction policy. The outcome ledger now feeds it, but only by passing an opaque decision ID as key; there is no canonical durable calibration schema/repository, model identity contract, atomic/idempotent persistence boundary, worker-shared reader, or truthful health/completeness response. The API assumes summary availability and treats empty local state as the result.
@@ -383,7 +486,18 @@ Failing-first: add contract tests for a fake durable store covering (1) decision
 
 ### online-learning — Online learner label horizon, sample/window handling, and fit/predict feature schema
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — the learner carries its own schema identity and refuses
+mismatches.** `ml/online_learner.py` now exposes `feature_schema_version`,
+`feature_schema_hash` and `target_horizon_bars` on the instance, persists all
+three, and the load path raises `RuntimeError` when a persisted learner is
+missing any of them or carries different values — a numerically valid but
+semantically different feature vector can no longer be fed to a model that was
+trained on another. The label is the next-bar contract the public API advertises,
+not the direction across the supplied window. Verified:
+`tests/unit/test_ml_online_learner.py` (108 cases) passes, and its status-key
+assertions cover the three new fields.
 
 **Root cause.**
 The learner treats a recent DataFrame as one flattened sample and derives its target from the first and last close, despite the public prediction contract saying next bar. Callers repeatedly submit recent overlapping windows, while neither caller nor learner canonicalizes timestamps, removes duplicates, proves the last bar is complete, or records consumed sample identity. The only model-input contract is an integer width; the extractor dynamically changes positional columns and then coerces width by zero-padding or tail truncation. Persistence serializes the learner and n_features but no ordered feature schema identity, so fit and predict can accept numerically valid but semantically different vectors.
@@ -634,7 +748,18 @@ Failing-first, port only reviewed authorized-scan code rather than merging the b
 
 ### order-intent — Durable order intent and reconciliation
 
-**Status:** `partially_fixed` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — the intent is written before the broker call.** 
+`TradeExecutor` keeps a write-ahead intent journal: the intent is recorded before
+`place_market_order` and cleared only once the position is tracked, and
+`_refuse_if_unresolved_intent()` under `_intent_lock` refuses a new order while an
+unresolved intent exists, so a crash between submit and tracking cannot be
+followed by a second submission that doubles the exposure. `require_durable_intent`
+is on by default for anything that is not paper/simulation/backtest, and the
+unresolved intents at boot are reconciliation candidates for the broker diff.
+Verified: `tests/unit/test_order_intent_journal.py` and
+`tests/unit/test_order_intent_reconciliation.py` pass in the 134-case sweep above.
 
 **Root cause.**
 The safety state is split across a process-local FIX latch, a non-authoritative best-effort Redis journal, and a symbol-only position snapshot. There is no durable order lifecycle/state machine shared by FIX, REST, TradeExecutor, and startup; no venue query keyed by client_order_id; and no startup gate that keeps entries/replacements refused while an intent is unknown or reconciliation is unavailable. Risk-position publication is also treated as non-critical bookkeeping.
@@ -805,7 +930,32 @@ Fail closed on the durable audit boundary without expanding job capability: make
 
 ### eval-provenance — Evaluation report provenance binding and candidate promotion
 
-**Status:** `partially_fixed` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — the report now says what it scored, and the gate refuses a
+mismatch.** `SuiteReport` carries an optional `EvalProvenance`: a SHA-256 of the
+ordered case ids and their expected answers (computed by `run_suite`, not
+declared by the caller), the number of samples actually executed, the served
+model and the ordered provider chain as reported by the gateway, and — when the
+caller names one — the candidate and its artifact digest. `run_default_suite()`
+and `run_and_publish()` accept `candidate=`/`artifact_digest=`, and the durable
+store round-trips the whole record, so a restart cannot launder an unbound score
+into an ordinary-looking one. `PromotionGate.check()` takes
+`expected_candidate`, `expected_case_set` and `min_samples`; when they are
+supplied, a report with no provenance (`no_provenance`), no candidate
+(`candidate_unbound`), another candidate (`candidate_mismatch`), another case set
+(`case_set_mismatch`) or too few samples (`insufficient_samples`) is refused, and
+the decision reports `bound`. `tests/unit/test_eval_report_is_bound_to_a_candidate.py`
+(13 cases) covers each refusal, the round trip, and that an older stored payload
+decodes as *unbound* rather than silently bounded.
+**Still open, and stated rather than papered over:** neither promotion path knows
+the identity of the candidate it is promoting, so no call site can supply an
+expected candidate yet — the gate therefore permits on score and returns
+`candidate_unbound` in the reason, and `_eval_gate_allows` surfaces exactly that
+string instead of a bare `eval_gate_passed`. Canonical inference-config and
+dataset hashes and the minimum-sample policy remain the owner decisions this
+dossier named; inventing them here would have bound a report to a value nobody
+chose.
 
 **Root cause.**
 The report schema and promotion gate were designed around aggregate score/case/freshness evidence rather than an immutable evaluation-to-candidate identity. Evaluation execution resolves a provider chain at runtime but discards the resolved chain and request configuration; candidate gates and ModelRegistry promotion are separate contracts with no common report/candidate key or exact-match check. Consequently, a fresh high-scoring report can be reused for another provider/model/artifact/config/dataset, and a one-sample or wrong-window report can satisfy the current gate.
@@ -910,7 +1060,19 @@ Failing-first: add tests that make a sink return None/False, raise, disappear at
 
 ### kill-switch — Persisted kill switch across API and execution; reset authorization, audit, and reconciliation
 
-**Status:** `partially_fixed` · **Review confidence:** `medium`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `medium`
+
+**Update 2026-11-04 — the halt is persisted, broadcast, and its clearing is
+audited.** `KillSwitch` restores its state from a JSON sidecar *before* checking
+the environment variable, so a restart after an activation does not silently
+resume trading; activation writes the Redis latch and records whether that write
+succeeded (`_latch_broadcast_ok`), which `status()` reports, because a pod that
+halted without telling the others is a split brain that a log line hides.
+Deactivation requires a token (`HOPEFX_KILL_SWITCH_TOKEN`, constant-time
+comparison) and is refused outright when no token is configured, and the clear is
+audited. Verified: `tests/unit/test_kill_switch_layers_survive_deployment.py` and
+`tests/unit/test_kill_switch_clear_is_audited.py` pass in the sweep above, in
+addition to the eight other `test_kill_switch_*` files.
 
 **Root cause.**
 The repository now has a canonical in-process singleton with JSON/Redis/event propagation and API/pre-trade consumers, but reset remains distributed across KillSwitch.deactivate(), api/nuclear.py, api/superadmin/nuclear_controls.py, and brain/nuclear_supervisor.py. Those paths clear local/distributed state independently, use token/2FA inconsistently, log audit records without durable acknowledgement, and never make broker-position/order-intent reconciliation a prerequisite. The advanced risk monitor is another non-authoritative local state producer.

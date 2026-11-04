@@ -437,10 +437,13 @@ def _eval_gate_allows(environment: str) -> tuple[bool, str]:
         required_case_ids=REQUIRED_CASE_IDS,
     )
     try:
-        gate.check(get_eval_report(), target="canary")
+        decision = gate.check(get_eval_report(), target="canary")
     except PromotionRefused as refused:
         return False, ", ".join(refused.reason_codes)
-    return True, "eval_gate_passed"
+    # No promotion path knows the identity of the candidate it is promoting, so
+    # the gate cannot compare one. It says so in the reason rather than
+    # reporting a plain pass: an unbound score is a score about *a* model.
+    return True, ", ".join(decision.reason_codes)
 
 
 @router.post("/generate")
@@ -743,6 +746,10 @@ async def run_evals(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
         "passed": report.passed,
         "failed_case_ids": list(report.failed_case_ids),
         "ran_at": report.ran_at,
+        # What this score is evidence about. `candidate` is null until a caller
+        # names one, and the gate's reason says `candidate_unbound` rather than
+        # letting the report look like it was checked against something.
+        "provenance": report.provenance.as_dict() if report.provenance is not None else None,
         # What the gate would now do with it — the reason an operator ran this.
         "canary_promotion_allowed": allowed,
         "gate_reason": reason,

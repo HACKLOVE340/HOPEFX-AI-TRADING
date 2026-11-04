@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from .cases import DEFAULT_CASES, REQUIRED_CASE_IDS
@@ -47,7 +48,7 @@ def _build_client() -> Any:
     return GatewayClient(build_providers())
 
 
-def _gateway_ask(case: EvalCase, *, client: Any = None) -> str:
+def _gateway_ask(case: EvalCase, *, client: Any = None, observed: dict[str, Any] | None = None) -> str:
     """Ask the model chain, through the gateway like every other model call.
 
     This function had never been executed. Every test in `test_eval_runner.py`
@@ -72,6 +73,20 @@ def _gateway_ask(case: EvalCase, *, client: Any = None) -> str:
         # a charge against whichever operator happened to click Run.
         operator=EVAL_OPERATOR,
     )
+    if observed is not None:
+        # The report names the model that actually answered and every leg the
+        # gateway tried, in order. Without this a score says nothing about which
+        # vendor produced it, so a run against A could promote B.
+        observed["served_model"] = getattr(response, "model", None) or observed.get("served_model")
+        attempts = getattr(response, "attempts", None) or ()
+        chain: list[str] = []
+        for attempt in attempts:
+            if isinstance(attempt, dict):
+                chain.append(str(attempt.get("provider") or attempt.get("model") or "unknown"))
+            else:
+                chain.append(str(attempt))
+        if chain:
+            observed["provider_chain"] = tuple(chain)
     return str(getattr(response, "text", "") or "")
 
 
@@ -79,8 +94,19 @@ def _normalise(answer: str) -> str:
     return str(answer).strip().strip(".").lower()
 
 
-def run_default_suite(*, ask: Callable[[EvalCase], str] | None = None) -> SuiteReport:
-    """Run the committed suite. Returns the report; files nothing."""
+def run_default_suite(
+    *,
+    ask: Callable[[EvalCase], str] | None = None,
+    candidate: str | None = None,
+    artifact_digest: str | None = None,
+) -> SuiteReport:
+    """Run the committed suite. Returns the report; files nothing.
+
+    `candidate` names what the score is evidence about. Passing it is what makes
+    the report promotable: the gate refuses an expected candidate against a
+    report that names nobody, and no caller can name one on the caller's behalf.
+    """
+    observed: dict[str, Any] = {"served_model": None, "provider_chain": ()}
     if ask is not None:
         asker = ask
     else:
@@ -90,7 +116,7 @@ def run_default_suite(*, ask: Callable[[EvalCase], str] | None = None) -> SuiteR
         gateway = _build_client()
 
         def asker(case: EvalCase) -> str:
-            return _gateway_ask(case, client=gateway)
+            return _gateway_ask(case, client=gateway, observed=observed)
 
     def runner(case: EvalCase) -> str:
         # Normalise both sides here rather than in the suite: `run_suite`
@@ -102,6 +128,16 @@ def run_default_suite(*, ask: Callable[[EvalCase], str] | None = None) -> SuiteR
         EvalCase(id=c.id, prompt=c.prompt, expect=_normalise(c.expect), required=c.required) for c in DEFAULT_CASES
     ]
     report = run_suite(normalised, runner=runner)
+    if report.provenance is not None:
+        report = report.with_provenance(
+            replace(
+                report.provenance,
+                served_model=observed["served_model"],
+                provider_chain=tuple(observed["provider_chain"]),
+                candidate=candidate,
+                artifact_digest=artifact_digest,
+            )
+        )
     logger.info(
         "ai.evals: suite scored %.2f (%d/%d), failed=%s",
         report.score,
@@ -112,14 +148,19 @@ def run_default_suite(*, ask: Callable[[EvalCase], str] | None = None) -> SuiteR
     return report
 
 
-def run_and_publish(*, ask: Callable[[EvalCase], str] | None = None) -> SuiteReport:
+def run_and_publish(
+    *,
+    ask: Callable[[EvalCase], str] | None = None,
+    candidate: str | None = None,
+    artifact_digest: str | None = None,
+) -> SuiteReport:
     """Run the suite and file the report for the promotion gate.
 
     A failing report is published too. Withholding a bad score would leave the
     gate reading a stale passing one, which is fail-OPEN wearing fail-closed's
     clothes — the gate is meant to see the evidence, not only the good news.
     """
-    report = run_default_suite(ask=ask)
+    report = run_default_suite(ask=ask, candidate=candidate, artifact_digest=artifact_digest)
     from api.safe_agent_platform import set_eval_report
 
     set_eval_report(report)
