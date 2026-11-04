@@ -105,6 +105,70 @@ array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
 
+## AI concerns audit — 2026-11-04
+
+`AI_CONCERNS_AUDIT.md` carried eighteen dossiers, each one a finding of the shape
+this repository keeps finding: a control that exists, is documented accurately,
+and never refuses anything. Ten are now closed with a test that supplies the
+defect, a `docs/GATE_EVIDENCE.toml` row, and a mutation proving the row's test
+can fail. Eight are `partially_fixed`, and each one names its own remainder
+below rather than leaving a reader to assume there is none.
+
+**Closed, with the evidence each one cites.** Full detail, including the root
+cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index.
+
+* **drift-reference** — the monitor rebuilt its reference window from the feed it
+  was judging, and an empty report read green. `DriftReport.reference_status` is
+  now `measured`/`approximated`/`unmeasured`, and nothing-checked is
+  `unmeasured`. `tests/unit/test_drift_monitor.py::TestReferenceProvenance`.
+* **tool-approval** — approval was advisory on the tool path.
+  `tests/unit/test_ai_tool_permissions.py`.
+* **gateway-auth** — the gateway checked that a key existed, not whose it was.
+  `tests/unit/test_gateway_auth.py`.
+* **trading-pause** — `api/trading.py::_check_trading_paused` read the flag
+  through `ConfigStore.get()`, which swallows a store outage and returns its
+  default, so an unreachable store read as "not paused". It now asks for the
+  value *and* whether anything answered. Row `engine_pause_gate_fails_closed`;
+  `tests/unit/test_pause_gate_is_fail_closed.py`.
+* **fixed-jobs** — rows `shared_ai_job_owner_and_cancel`, `ai_job_terminal_truth`
+  and `admin_job_start_requires_an_audit_row`: a start whose audit did not commit
+  is refused before `_spawn`.
+* **risk-state** — `MonteCarloRiskEngine.add_asset` never fitted the copula, so
+  `calculate_portfolio_risk` returned all zeros from its own first guard with two
+  assets added. Row `risk_copula_fitted_on_add_asset`.
+* **online-learning** — a leading gap in the 24-bar window was zero-filled,
+  inventing a price of zero; it is now refused.
+  `tests/unit/test_ml_online_learner.py`.
+* **order-intent** — the intent is written before the broker is asked, and a
+  write that fails stops the order. `tests/unit/test_order_intent_journal.py`,
+  `tests/unit/test_order_intent_reconciliation.py`.
+* **kill-switch** — deactivation requires the configured token and an audit
+  record. Row `kill_switch_deactivation_token`.
+* **generated-code** — two doors, both shut:
+  `strategies/dynamic_registry.py::_sandbox_marker_is_genuine` accepted an
+  environment marker without checking `argv[0]`, and `brain/llm_agent.py` loaded
+  model-authored Python in-process. Rows
+  `generated_code_compiles_only_in_the_sandbox_process` and
+  `agent_never_loads_model_authored_code_in_process`.
+
+**The eight remainders, stated plainly.**
+
+| Dossier | What is actually still missing |
+|---|---|
+| `ai-audit` | The AI Core header now reports acknowledgement rather than configuration, and a job start is refused when its audit does not commit; nothing yet alarms on a sink that is installed and failing |
+| `authorized-scan` | Two halves on committed data; the scope check is code, the target authorisation is an owner artefact |
+| `calibration-store` | Rows are durable and bounded, but carry no model identity, so a reading cannot say which model it calibrates |
+| `contaminated-model` | `ml/saved_models/registry.json` still points at a quarantined artifact; that is the owner's pointer to move |
+| `eval-provenance` | The report records what it scored; no call site yet names the candidate it is promoting |
+| `inference-contract` | The contract is in `docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md`; `PredictionResult` does not carry its fields |
+| `model-load-gate` | The age gate refuses inference; the artifact it refuses is the owner's to retrain |
+| `runner-network` | No published ports, no host network and no socket mount, each pinned by a test; the internal bridge topology is infrastructure |
+
+**Not done, and deliberately.** The five `OWNER` entries in
+`docs/audit/CORRECTION_REGISTER.md` are untouched: a venue, a billing account, a
+retrain, a credential rotation and a scope decision are not repository changes.
+`DENSITY-CANNOT-REACH` is the register's only `OPEN` item and is not closed here.
+
 ## Verification pass — 2026-10-21
 
 **Capability count corrected by code.** `ai/hub/capabilities.py` declares 233 rows
