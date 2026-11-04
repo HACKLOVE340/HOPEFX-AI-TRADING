@@ -113,7 +113,7 @@ const CorrelationDashboard: React.FC = () => {
         </div>
       ) : (!corr && !cot) ? (
         <div style={{ ...s.dim, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
-          <div style={{ fontSize: 36 }}><Link2 size="1em" aria-hidden /></div>
+          <div ><Link2 size={36} aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>Correlation data unavailable</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Ensure the data layer is running, then retry.</div>
           <button onClick={load}
@@ -142,7 +142,7 @@ const CorrelationDashboard: React.FC = () => {
                     Not enough price history to correlate
                   </div>
                   {corr.note && (
-                    <div style={{ fontSize:12.5, color:'var(--text-muted)', lineHeight:1.55 }}>{corr.note}</div>
+                    <div style={{ fontSize:'var(--fs-caption)', color:'var(--text-muted)', lineHeight:1.55 }}>{corr.note}</div>
                   )}
                   {(corr.symbols_missing_data ?? []).length > 0 && (
                     <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)' }}>
@@ -156,7 +156,7 @@ const CorrelationDashboard: React.FC = () => {
                     onClick={() => navigate('/settings')}
                     style={{ alignSelf:'flex-start', marginTop: 'var(--space-4)', padding:'6px 14px',
                              background:'rgba(59,130,246,0.15)', border:'1px solid rgba(59,130,246,0.4)',
-                             borderRadius:8, color:'var(--link)', fontSize:12.5, fontWeight:700, cursor:'pointer' }}
+                             borderRadius:8, color:'var(--link)', fontSize:'var(--fs-caption)', fontWeight:700, cursor:'pointer' }}
                   >
                     Connect a broker
                   </button>
@@ -221,12 +221,12 @@ const CorrelationDashboard: React.FC = () => {
           {cotErr && !cot && (
             <div style={{ ...s.card }}>
               <div style={s.cardTitle}>COT Sentiment</div>
-              <div style={{ fontSize:12.5, color:'var(--text-dim)', padding:'12px 0' }}>{cotErr}</div>
+              <div style={{ fontSize:'var(--fs-caption)', color:'var(--text-dim)', padding:'12px 0' }}>{cotErr}</div>
               <button
                 onClick={load}
                 style={{ padding:'6px 14px', background:'rgba(59,130,246,0.15)',
                          border:'1px solid rgba(59,130,246,0.4)', borderRadius:8,
-                         color:'var(--link)', fontSize:12.5, fontWeight:700, cursor:'pointer' }}
+                         color:'var(--link)', fontSize:'var(--fs-caption)', fontWeight:700, cursor:'pointer' }}
               >
                 Retry
               </button>

@@ -3586,7 +3586,18 @@ def _p_density_cannot_reach() -> tuple[str, str]:
 
     unreachable = literal_sizes + literal_space
     if unreachable == 0:
-        return ("FIXED", f"every size reaches the token layer ({token_uses} token uses)")
+        # Reached 2026-11-04: ADR 0029 bound every numeric spacing key to
+        # `var(--dsp-*)` (1,045 retired), ADR 0030 added the five between-step
+        # type sizes plus `--fs-title-lg` and took the last 109 (73 by the
+        # parser codemod, 27 icon wrappers, 9 by hand). The figure below is
+        # measured every run, so this is a report and not a memory: add one
+        # inline pixel and the probe returns to PARTIAL.
+        return (
+            "FIXED",
+            f"every size reaches the token layer — {literal_sizes} inline fontSize and "
+            f"{literal_space} numeric spacing utilities against {token_uses} token-reading "
+            f"utilities (ADR 0029/0030, 2026-11-04)",
+        )
 
     # The spacing half is closed (2026-11-04): `tailwind.config.ts` binds every
     # numeric key the application uses to `var(--dsp-*)`, which is byte-identical

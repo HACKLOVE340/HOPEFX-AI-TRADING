@@ -8740,7 +8740,8 @@ flipping `WITHDRAWAL_DEBITS_LEDGER` — the broker balances it needs are only re
 by an operator, so the finding stays open with that exact remainder rather than
 being marked fixed by the refactor. ADR 0028, outcome 0028.
 
-**`DENSITY-CANNOT-REACH` — spacing half closed, status `PARTIAL`.** Every numeric
+**`DENSITY-CANNOT-REACH` — spacing half closed, status `PARTIAL` (superseded later
+the same day: see "the type scale closes density" below).** Every numeric
 spacing key the application uses is bound to `var(--dsp-*)` in
 `tailwind.config.ts`, byte-identical at the default tier, which retired 1,045 of
 1,154 unreachable sizes with no call-site edits. 109 inline `fontSize` literals
@@ -8749,7 +8750,44 @@ the literal or a role decision that moves a pixel at the default tier. The ratch
 baseline now holds that count. ADR 0029, outcome 0029. The correction register has
 no `OPEN` entry left.
 
-**Still open after this pass:** the two `PARTIAL` remainders above, the four `OWNER`
-rows (all owner artefacts: a venue, a billing account, a retrain, a credential
+### 2026-11-04 — the type scale closes density
+
+`DENSITY-CANNOT-REACH` is `FIXED`, measured: **0 inline `fontSize` literals and 0
+numeric spacing utilities against 53 token-reading utilities**, and the register's
+probe returns `FIXED` from that measurement rather than from a note in a file.
+
+The 109 literals the spacing pass left were not convertible under the anchor,
+because each sat *between* type-scale steps. The owner chose to add the exact steps
+rather than round: `--fs-nano` 10, `--fs-tiny` 11, `--fs-small` 12, `--fs-caption`
+12.5, `--fs-body-lg` 14 and `--fs-title-lg` 25, equal to the literal they replace at
+`promax` so the default tier does not move, and scaling at `ultra`/`comfortable` the
+way `--fs-body` already did.
+
+`frontend/scripts/fontsize_to_tokens.cjs` did the rewrite with the TypeScript parser,
+because text cannot tell a React style object from a `recharts` option object:
+73 literals and 27 icon wrappers in one pass, 9 by hand (6 function-returned badge
+styles the parser puts outside any style context, 2 icon wrappers, 1 title).
+Two defects were caught while writing its refusals, before it ran: an untyped object
+literal is not provably a style (that lane is now *ambiguous* — reported and
+blocking, converted by nobody), and `as CSSProperties` / a `CSSProperties` return
+type are style contexts that the first walk missed. The icon lane converts
+`<div style={{fontSize: N}}><Icon size="1em"/></div>` to `<Icon size={N}/>` for
+N ≥ 28: same pixels, no inheritance, and the wrapper that existed only to carry the
+size is gone.
+
+Reaching zero exposed a second defect, the one `frontend_emoji_ratchet.py` hit at
+F175: `load_baseline` returned `{}` both for "absent" and for "records zero", so the
+first clean tree was refused with "run --adopt", which had already been run. `None`
+now means absent, `{}` means recorded zero, and a truncated write (no `files` map)
+fails closed.
+
+ADR 0030, outcome 0030, gate row `type_scale_reaches_every_literal` with its
+mutation, `tests/unit/test_fontsize_codemod_only_touches_styles.py` (16 cases against
+throwaway trees via `--root`) and two new ratchet cases. `docs/FRONTEND_SIZE_DEBT.json`
+now records `"files": {}`; the ratchet has no slack, so the next inline pixel blocks
+immediately.
+
+**Still open after this pass:** the balance run (an operator must supply the broker
+figures), the four `OWNER` rows (a venue, a billing account, a retrain, a credential
 rotation), `runner-network` (the external runner has no source, image or auth
 contract in this repository to review), and the BOPS parity rows.

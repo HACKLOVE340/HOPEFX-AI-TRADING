@@ -181,7 +181,7 @@ const Profile: React.FC = () => {
   if (!profile) return (
     <PageShell {...shell}>
       <div style={{ textAlign: 'center', padding: '60px 24px', color: 'var(--text-muted)' }}>
-        <div style={{ fontSize: 48, marginBottom: 'var(--space-16)' }}><User size="1em" aria-hidden /></div>
+        <div style={{ marginBottom: 'var(--space-16)' }}><User size={48} aria-hidden /></div>
         <div style={{ fontSize: 'var(--fs-title)', fontWeight: 600, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
           Profile not found
         </div>

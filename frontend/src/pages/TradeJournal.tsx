@@ -335,7 +335,7 @@ const TradeJournal: React.FC = () => {
           {loading ? <div style={s.empty}>Loading…</div> :
            trades.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '48px 24px' }}>
-              <div style={{ fontSize: 36, marginBottom: 'var(--space-12)' }}><NotebookPen size="1em" aria-hidden /></div>
+              <div style={{ marginBottom: 'var(--space-12)' }}><NotebookPen size={36} aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No journal entries yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto', lineHeight: 1.6 }}>
                 Journal entries are created automatically when you close a trade.

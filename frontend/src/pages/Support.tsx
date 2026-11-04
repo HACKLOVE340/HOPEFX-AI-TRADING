@@ -139,7 +139,7 @@ export default function Support(): React.ReactElement {
           type="button" data-testid="new-ticket"
           onClick={() => { setComposing(true); setSelected(null); setError(null); }}
           style={{
-            marginLeft: 'auto', padding: '6px 13px', fontSize: 12.5, borderRadius: 6, fontWeight: 600,
+            marginLeft: 'auto', padding: '6px 13px', fontSize: 'var(--fs-caption)', borderRadius: 6, fontWeight: 600,
             border: `1px solid ${C.accent}`, background: C.accent, color: C.onAccent, cursor: 'pointer',
           }}
         >
@@ -170,7 +170,7 @@ export default function Support(): React.ReactElement {
             <div data-testid="no-tickets" style={{ padding: '28px 18px', textAlign: 'center' }}>
               <LifeBuoy size={22} aria-hidden="true" style={{ color: C.accent }} />
               <p style={{ margin: '8px 0 4px', fontWeight: 600 }}>No tickets yet.</p>
-              <p style={{ margin: 0, color: C.muted, fontSize: 12.5 }}>
+              <p style={{ margin: 0, color: C.muted, fontSize: 'var(--fs-caption)' }}>
                 Ask us anything about your account, the platform or a trade that did not behave.
               </p>
             </div>
@@ -214,7 +214,7 @@ export default function Support(): React.ReactElement {
 
               {error ? (
                 <p data-testid="compose-error" style={{
-                  margin: '0 0 12px', padding: '9px 12px', borderRadius: 6, fontSize: 12.5,
+                  margin: '0 0 12px', padding: '9px 12px', borderRadius: 6, fontSize: 'var(--fs-caption)',
                   background: C.urgentBg, border: `1px solid ${C.urgent}`, color: C.urgentText,
                 }}>{error}</p>
               ) : null}
@@ -250,7 +250,7 @@ export default function Support(): React.ReactElement {
                 </span>
                 <button
                   type="button" onClick={() => { setComposing(false); setError(null); }}
-                  style={{ ...panel, padding: '6px 12px', fontSize: 12.5, color: C.muted, cursor: 'pointer' }}
+                  style={{ ...panel, padding: '6px 12px', fontSize: 'var(--fs-caption)', color: C.muted, cursor: 'pointer' }}
                 >
                   Cancel
                 </button>
@@ -268,7 +268,7 @@ export default function Support(): React.ReactElement {
                   }}
                   disabled={open.isPending}
                   style={{
-                    padding: '6px 13px', fontSize: 12.5, borderRadius: 6, fontWeight: 600,
+                    padding: '6px 13px', fontSize: 'var(--fs-caption)', borderRadius: 6, fontWeight: 600,
                     border: `1px solid ${C.accent}`, background: C.accent, color: C.onAccent, cursor: 'pointer',
                   }}
                 >
@@ -294,7 +294,7 @@ export default function Support(): React.ReactElement {
 
               {current.needs_human && !resolved ? (
                 <p data-testid="human-coming" style={{
-                  margin: '12px 14px 0', padding: '10px 12px', borderRadius: 6, fontSize: 12.5,
+                  margin: '12px 14px 0', padding: '10px 12px', borderRadius: 6, fontSize: 'var(--fs-caption)',
                   background: C.selectedBg, border: `1px solid ${C.border}`, color: C.text,
                 }}>
                   <UserCheck size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 'var(--space-6)', color: C.waiting }} />
@@ -331,7 +331,7 @@ export default function Support(): React.ReactElement {
               <div style={{ marginTop: 'auto', borderTop: `1px solid ${C.border}`, padding: 'var(--space-14)' }}>
                 {error ? (
                   <p data-testid="reply-error" style={{
-                    margin: '0 0 10px', padding: '8px 11px', borderRadius: 6, fontSize: 12.5,
+                    margin: '0 0 10px', padding: '8px 11px', borderRadius: 6, fontSize: 'var(--fs-caption)',
                     background: C.urgentBg, border: `1px solid ${C.urgent}`, color: C.urgentText,
                   }}>{error}</p>
                 ) : null}
@@ -356,7 +356,7 @@ export default function Support(): React.ReactElement {
                     onClick={() => { if (reply.trim()) say.mutate({ id: current.id, body: reply.trim() }); }}
                     disabled={say.isPending}
                     style={{
-                      padding: '6px 13px', fontSize: 12.5, borderRadius: 6, fontWeight: 600,
+                      padding: '6px 13px', fontSize: 'var(--fs-caption)', borderRadius: 6, fontWeight: 600,
                       border: `1px solid ${C.accent}`, background: C.accent, color: C.onAccent, cursor: 'pointer',
                     }}
                   >

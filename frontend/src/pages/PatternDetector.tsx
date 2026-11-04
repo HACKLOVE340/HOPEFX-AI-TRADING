@@ -361,7 +361,7 @@ const PatternDetector: React.FC = () => {
           data.note ? (
             /* Detection never ran — say so, rather than reporting a clean negative. */
             <div style={s.center}>
-              <span style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><TrendingDown size="1em" aria-hidden /></span>
+              <span style={{ marginBottom: 'var(--space-12)' }}><TrendingDown size={32} aria-hidden /></span>
               <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 Insufficient price history for{' '}
                 <strong style={{ color: '#fde68a' }}>{data.symbol}</strong> / {timeframe}
@@ -387,7 +387,7 @@ const PatternDetector: React.FC = () => {
             </div>
           ) : (
             <div style={s.center}>
-              <span style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><Search size="1em" aria-hidden /></span>
+              <span style={{ marginBottom: 'var(--space-12)' }}><Search size={32} aria-hidden /></span>
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 420, lineHeight: 1.7 }}>
                 No patterns detected above{' '}
                 <strong style={{ color: 'var(--text-dim)' }}>{Math.round(minConf * 100)}%</strong>{' '}

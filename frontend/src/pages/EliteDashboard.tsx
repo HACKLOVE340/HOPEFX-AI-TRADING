@@ -58,7 +58,7 @@ function badgeStyle(color: string): React.CSSProperties {
     display: 'inline-block',
     padding: '2px 8px',
     borderRadius: 10,
-    fontSize: 11,
+    fontSize: 'var(--fs-tiny)',
     fontWeight: 700,
     background: color + '22',
     color,
@@ -508,7 +508,7 @@ const EliteDashboard: React.FC = () => {
   if (!isElite) {
     return (
       <div style={s.gate}>
-        <div style={{ fontSize: 48, marginBottom: 'var(--space-16)' }}><Star size="1em" aria-hidden /></div>
+        <div style={{ marginBottom: 'var(--space-16)' }}><Star size={48} aria-hidden /></div>
         <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--warn)', marginBottom: 'var(--space-8)' }}>
           Elite Plan Required
         </div>

@@ -162,7 +162,7 @@ function sessionChip(session: string): React.CSSProperties {
   const c = SESSION_COLOURS[session] ?? tokenColor('--text-muted');
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
-    color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
+    color: c, fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 7px',
     textTransform: 'capitalize', whiteSpace: 'nowrap',
   };
 }
@@ -677,7 +677,7 @@ const TCADashboard: React.FC = () => {
 
         {filteredRecords.length === 0 ? (
           <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--sp-5)' }}>
-            <div style={{ fontSize: 36 }}><BarChart3 size="1em" aria-hidden /></div>
+            <div ><BarChart3 size={36} aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>
               {records.length === 0 ? 'No fill records yet' : 'No records match the current filters'}
             </div>
@@ -764,15 +764,15 @@ const pg: Record<string, React.CSSProperties> = {
   },
   btn: {
     background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 6,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '6px 14px',
   },
   btnCsv: {
     background: '#0f2a1a', border: '1px solid #166534', borderRadius: 6,
-    color: tokenColor('--gain'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    color: tokenColor('--gain'), cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '6px 14px',
   },
   btnDanger: {
     background: '#2d0a0a', border: '1px solid #7f1d1d', borderRadius: 6,
-    color: tokenColor('--loss'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    color: tokenColor('--loss'), cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '6px 14px',
   },
   alertBanner: {
     alignItems: 'center', background: '#ef444422', border: '1px solid #ef4444',
@@ -781,7 +781,7 @@ const pg: Record<string, React.CSSProperties> = {
   },
   errorBanner: {
     background: '#f9731622', border: '1px solid #f97316', borderRadius: 8,
-    color: '#fdba74', fontSize: 12, padding: '10px 16px',
+    color: '#fdba74', fontSize: 'var(--fs-small)', padding: '10px 16px',
   },
   kpiGrid: {
     display: 'grid', gap: 'var(--sp-5)',
@@ -801,12 +801,12 @@ const pg: Record<string, React.CSSProperties> = {
     display: 'flex', justifyContent: 'space-between',
     flexWrap: 'wrap', gap: 'var(--sp-4)', padding: '12px 16px',
   },
-  panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 13, fontWeight: 700 },
+  panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 'var(--fs-body)', fontWeight: 700 },
   badge: {
     background: tokenColor('--border-strong'), borderRadius: 10, color: tokenColor('--text-dim'),
-    fontSize: 11, fontWeight: 700, padding: '2px 8px',
+    fontSize: 'var(--fs-tiny)', fontWeight: 700, padding: '2px 8px',
   },
-  empty: { color: tokenColor('--text-muted'), fontSize: 12, padding: '24px 16px', textAlign: 'center' },
+  empty: { color: tokenColor('--text-muted'), fontSize: 'var(--fs-small)', padding: '24px 16px', textAlign: 'center' },
   sessionRow: {
     alignItems: 'center', borderBottom: '1px solid #0f172a',
     display: 'flex', justifyContent: 'space-between', padding: '10px 16px',
@@ -815,9 +815,9 @@ const pg: Record<string, React.CSSProperties> = {
     borderBottom: '1px solid #1e293b', display: 'flex',
     justifyContent: 'space-between', padding: '10px 16px',
   },
-  table: { borderCollapse: 'collapse', fontSize: 12, width: '100%' },
+  table: { borderCollapse: 'collapse', fontSize: 'var(--fs-small)', width: '100%' },
   th: {
-    background: tokenColor('--sunken'), color: tokenColor('--text-muted'), fontSize: 10, fontWeight: 700,
+    background: tokenColor('--sunken'), color: tokenColor('--text-muted'), fontSize: 'var(--fs-nano)', fontWeight: 700,
     letterSpacing: 0.5, padding: '8px 12px', textAlign: 'left',
     textTransform: 'uppercase', whiteSpace: 'nowrap',
   },
@@ -830,19 +830,19 @@ const pg: Record<string, React.CSSProperties> = {
   rowOdd:  { background: '#0f172a55' },
   brokerBadge: {
     background: '#1e3a5f', border: '1px solid #1d4ed8', borderRadius: 4,
-    color: '#93c5fd', fontSize: 11, fontWeight: 700, padding: '2px 7px',
+    color: '#93c5fd', fontSize: 'var(--fs-tiny)', fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {
     background: '#ef444422', border: '1px solid #ef4444', borderRadius: 10,
-    color: tokenColor('--loss'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: tokenColor('--loss'), fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 8px',
   },
   okPill: {
     background: '#16a34a22', border: '1px solid #16a34a', borderRadius: 10,
-    color: tokenColor('--gain'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: tokenColor('--gain'), fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 8px',
   },
   select: {
     background: tokenColor('--sunken'), border: '1px solid #334155', borderRadius: 6,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '4px 8px',
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '4px 8px',
   },
   pageBtn: {
     background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 4,

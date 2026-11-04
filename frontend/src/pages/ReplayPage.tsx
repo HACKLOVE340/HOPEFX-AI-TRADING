@@ -382,7 +382,7 @@ const ReplayPage: React.FC = () => {
           {!isLoading && !isError && sessions.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 'var(--space-40)', textAlign: 'center' }}>
-              <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><TrendingUp size="1em" aria-hidden /></div>
+              <div style={{ marginBottom: 'var(--space-12)' }}><TrendingUp size={32} aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No replay sessions</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>Create a session to replay historical market data</div>
               <button onClick={() => setShowCreate(true)}

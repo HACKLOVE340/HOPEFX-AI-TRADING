@@ -75,8 +75,8 @@ const StrategyBuilder: React.FC = () => {
     }
   };
 
-  const labelStyle: React.CSSProperties = { fontSize: 12, color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-4)' };
-  const inputStyle: React.CSSProperties = { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 13, boxSizing: 'border-box' };
+  const labelStyle: React.CSSProperties = { fontSize: 'var(--fs-small)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-4)' };
+  const inputStyle: React.CSSProperties = { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)', boxSizing: 'border-box' };
 
   return (
     <PageShell title="Strategy Builder" width="standard">

@@ -239,6 +239,24 @@
     --fs-head:     21px;  /* page heading                                   */
     --fs-hero:     28px;  /* the one number the screen is about             */
 
+    /* Five steps added 2026-11-04, each equal at this tier to the literal it
+       replaces: 10, 11, 12, 12.5 and 14. They exist because those literals sat
+       BETWEEN the steps above, so a codemod could only reach them by rounding
+       them, and rounding moves every page at the default density. Equal-at-
+       default is the whole safety argument — DENSITY-CANNOT-REACH, ADR 0030.
+
+       The small end is deliberately crowded. A 10px caption and a 10.5px micro
+       are different intents in this interface, and the alternative was to move
+       109 call sites by half a pixel each. At `ultra` the tiers converge at the
+       smallest sizes (10 and 10.5 both land on 10), which is what "dense"
+       means at that end of the scale rather than a bug. */
+    --fs-nano:     10px;  /* the smallest type the interface uses           */
+    --fs-tiny:     11px;  /* dense micro-labels, badge counts               */
+    --fs-small:    12px;  /* compact body in dense tables                   */
+    --fs-caption: 12.5px;  /* captions and helper lines                      */
+    --fs-body-lg:  14px;  /* body where a line is read rather than scanned  */
+    --fs-title-lg: 25px;  /* a page title above --fs-head, below --fs-hero  */
+
     /* Numeric spacing, density-aware. This is the scale Tailwind's numeric
        utilities (p-4, gap-2, px-3 …) now read, and it exists because of
        DENSITY-CANNOT-REACH: `data-density` is stamped on every route and used to
@@ -637,9 +655,15 @@
   }
 
   [data-density="ultra"] {
+    --fs-nano:     9px;
     --fs-micro:   10px;
+    --fs-tiny:    10px;
     --fs-label:   11px;
+    --fs-small:   11px;
+    --fs-caption: 11.5px;
     --fs-body:    12px;
+    --fs-body-lg: 12.5px;
+    --fs-title-lg:   23px;
     --fs-value: 13.5px;
     --fs-title:   15px;
     --fs-head:    19px;
@@ -678,9 +702,15 @@
   }
 
   [data-density="comfortable"] {
+    --fs-nano:    11px;
     --fs-micro:   11px;
+    --fs-tiny:    12px;
     --fs-label: 12.5px;
+    --fs-small:   13px;
+    --fs-caption: 13.5px;
     --fs-body:    15px;
+    --fs-body-lg: 16px;
+    --fs-title-lg:   29px;
     --fs-value:   17px;
     --fs-title:   19px;
     --fs-head:    24px;

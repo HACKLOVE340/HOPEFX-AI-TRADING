@@ -293,7 +293,7 @@ const PriceAlerts: React.FC = () => {
         loading ? <div style={s.empty}>Loading…</div> :
         alerts.length === 0 ? (
           <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
-            <div style={{ fontSize: 36 }}><Bell size="1em" aria-hidden /></div>
+            <div ><Bell size={36} aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>No alerts yet</div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Use the form above to create your first price alert.</div>
             <button onClick={() => navigate('/watchlist')}

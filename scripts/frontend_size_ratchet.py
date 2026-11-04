@@ -352,11 +352,22 @@ def display_split(root: Path) -> dict[str, int]:
     return split
 
 
-def load_baseline(root: Path) -> dict[str, int]:
+def load_baseline(root: Path) -> dict[str, int] | None:
+    """The recorded counts, or `None` when nothing is recorded.
+
+    `None` and `{}` are different facts and the check must be able to tell them
+    apart. `None` means the file is absent — or present but without a `files`
+    map, which is a truncated write rather than a record — and the check
+    refuses. `{}` is the record of a tree that reached genuine zero, which is
+    the terminal state of a ratchet, not a missing one.
+    """
     path = root / BASELINE_REL
     if not path.exists():
-        return {}
-    return dict(json.loads(path.read_text(encoding="utf-8")).get("files", {}))
+        return None
+    files = json.loads(path.read_text(encoding="utf-8")).get("files")
+    if not isinstance(files, dict):
+        return None
+    return dict(files)
 
 
 def adopt(root: Path) -> int:
@@ -398,7 +409,13 @@ def check(root: Path) -> int:
     current = count_sizes(root)
     baseline = load_baseline(root)
 
-    if not baseline:
+    # `None`, not falsy: a baseline that exists and holds `"files": {}` is the
+    # record of a tree at genuine zero — the state this repository reached on
+    # 2026-11-04 when the last inline size became a token — and `if not
+    # baseline` used to refuse it with "run --adopt", which had already been
+    # run. The same defect was found and fixed in `frontend_emoji_ratchet.py`
+    # (F175) when the emoji count reached zero.
+    if baseline is None:
         print("frontend_size_ratchet: no baseline — run --adopt", file=sys.stderr)
         return 1
 

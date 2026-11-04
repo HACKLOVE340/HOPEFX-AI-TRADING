@@ -677,7 +677,7 @@ const RefundPolicyPanel: React.FC = () => {
         }}
       >
         <AlertTriangle size={16} color="var(--warn)" style={{ flexShrink: 0, marginTop: 'var(--space-1)' }} aria-hidden="true" />
-        <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', lineHeight: 1.6 }}>
           Once a payout has settled a sale, the creator&rsquo;s share has left the platform.
           If that sale is then refunded, this setting decides where the money comes back from.
           {note && <><br />{note}</>}
@@ -750,7 +750,7 @@ const RefundPolicyPanel: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 'var(--space-4)', lineHeight: 1.6 }}>
+                  <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', marginTop: 'var(--space-4)', lineHeight: 1.6 }}>
                     {opt.description}
                   </div>
                 </div>
@@ -774,7 +774,7 @@ const RefundPolicyPanel: React.FC = () => {
         {msg && (
           <span
             role={msgOk ? 'status' : 'alert'}
-            style={{ fontSize: 12.5, color: msgOk ? 'var(--gain)' : 'var(--loss)' }}
+            style={{ fontSize: 'var(--fs-caption)', color: msgOk ? 'var(--gain)' : 'var(--loss)' }}
           >
             {msg}
           </span>

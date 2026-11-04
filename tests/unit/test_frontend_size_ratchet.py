@@ -159,19 +159,59 @@ def test_the_committed_baseline_still_describes_the_tree():
     1,154 sizes and left 33 files — the fix tripped a tripwire written for a
     broken scan.
 
-    So the floor is now the property that actually holds: the scan still reads
-    the tree (a large token population, which RISES as debt falls), and debt is
-    still found somewhere. A scan that found nothing at all — a moved directory,
-    a glob that stopped matching — fails both.
+    That night the last 33 went too: the type scale gained the five exact steps
+    the codemod could not round to, `fontsize_to_tokens.cjs` converted 73
+    literals and 27 `size="1em"` icon wrappers, and every remaining size was
+    hand-assigned. Debt reached genuine zero, so "debt is still found somewhere"
+    is no longer the property that holds. The liveness floor is now the token
+    population — 53 token-reading utilities and rising as debt falls — which a
+    moved directory or a glob that stopped matching fails while a clean tree
+    passes. The zero itself is asserted, because a ratchet that cannot tell
+    "clean" from "not scanning" is the exact failure this file exists to catch.
     """
     mod = _load()
     counts = mod.count_sizes(REPO)
-    tokens, _sizes, _space = mod.count_split(REPO)
+    tokens, sizes, space = mod.count_split(REPO)
     assert tokens > 40, "the scan stopped finding the frontend's token-reading utilities"
-    assert counts, "the scan found no debt at all, which is a broken scan rather than a clean tree"
+    assert sizes + space == sum(counts.values())
     baseline = json.loads((REPO / mod.BASELINE_REL).read_text(encoding="utf-8"))
     assert baseline["_total"] == sum(baseline["files"].values())
+    assert baseline["files"] == {}, (
+        "the size debt is recorded as non-zero again; that is a regression unless the "
+        "baseline was adopted deliberately"
+    )
     assert mod.check(REPO) == 0
+
+
+def test_a_baseline_at_genuine_zero_passes_rather_than_asking_to_adopt(tmp_path, capsys):
+    """An adopted zero is a record; a missing file is not.
+
+    `load_baseline` returns `{}` both for "file absent" and for a file holding
+    `{"files": {}}`, so the old `if not baseline` guard refused the tree this
+    repository actually reached on 2026-11-04 — zero inline sizes — with
+    "run --adopt", which had already been run. `frontend_emoji_ratchet.py` hit
+    the identical defect (F175); the fix is the same one: `None` for absent,
+    `{}` for recorded zero.
+    """
+    mod = _load()
+    root = _tree(tmp_path, {"pages/A.tsx": NONE})
+    assert mod.adopt(root) == 0
+    recorded = json.loads((root / mod.BASELINE_REL).read_text(encoding="utf-8"))
+    assert recorded["files"] == {}
+    assert mod.check(root) == 0, capsys.readouterr().err
+    assert "no baseline" not in capsys.readouterr().err
+
+
+def test_a_baseline_without_a_files_map_is_treated_as_missing(tmp_path, capsys):
+    """A truncated write must fail closed, not read as a clean tree."""
+    mod = _load()
+    root = _tree(tmp_path, {"pages/A.tsx": NONE})
+    baseline = root / mod.BASELINE_REL
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    baseline.write_text("{}\n", encoding="utf-8")
+    assert mod.load_baseline(root) is None
+    assert mod.check(root) == 1
+    assert "no baseline" in capsys.readouterr().err
 
 
 # ── the display band ─────────────────────────────────────────────────────────
@@ -264,21 +304,28 @@ def test_the_split_sums_to_the_band(tmp_path):
     assert sum(split.values()) == len(mod.display_band(root))
 
 
-def test_the_live_tree_has_a_display_band_at_all():
-    """The sanity floor, same as the one above: a classifier that matched
-    nothing would report a clean split and agree with every conclusion.
+def test_the_live_tree_has_no_display_band_left():
+    """The band is closed on the live tree; the classifier is not.
 
-    It asserted `{"glyph", "type"}` until the eleven typographic sites were
-    converted, at which point the live tree stopped containing a `type` site and
-    a passing test went red for the fix working. That assertion was never the
-    floor — that BOTH outcomes are reachable is proved by the fixtures above,
-    where they can be constructed. What this holds is that the scan ran.
+    This test used to assert `len(band) >= 20` and call itself the sanity floor:
+    a classifier matching nothing reports a clean split and agrees with every
+    conclusion. It was right to be suspicious, and wrong about where the risk
+    lives. What proved the scan ran was that real files contained real bands.
+
+    On 2026-11-04 the last band sites were converted — 27 `size="1em"` icon
+    wrappers became `<Icon size={N}/>`, and the typographic ones took
+    `--fs-display-sm/-display/-display-lg` — so the live band is genuinely zero.
+    A floor that demanded twenty would now go red for the fix working, which is
+    the second time this test has done that. The classifier's behaviour is held
+    by the fixtures above, where every outcome is constructible; the scan's
+    liveness is held by the token floor in the test before this one. What is
+    left for this test is the fact itself: the band is empty, and a band site
+    appearing again is a regression that `check` will block.
     """
     mod = _load()
     band = mod.display_band(REPO)
-    assert len(band) >= 20
-    assert {s.kind for s in band} <= {"glyph", "icon", "type"}
-    assert band, "the display band is empty — the scan matched nothing"
+    assert band == [], f"the display band reopened: {band}"
+    assert mod.display_split(REPO) == {"glyph": 0, "icon": 0, "type": 0}
 
 
 # ── prose is not debt ────────────────────────────────────────────────────────

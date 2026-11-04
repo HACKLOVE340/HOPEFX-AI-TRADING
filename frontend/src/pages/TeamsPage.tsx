@@ -362,7 +362,7 @@ const TeamsPage: React.FC = () => {
           {!isLoading && teams.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 'var(--space-40)', textAlign: 'center' }}>
-              <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><Users size="1em" aria-hidden /></div>
+              <div style={{ marginBottom: 'var(--space-12)' }}><Users size={32} aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No teams yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Create a team to collaborate with other traders</div>
             </div>

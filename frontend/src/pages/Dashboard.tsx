@@ -988,23 +988,23 @@ const s: Record<string, React.CSSProperties> = {
   page:       { padding: '12px', maxWidth: 1280, margin: '0 auto', width: '100%' },
   header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-16)' },
   heading:    { fontSize: 'var(--fs-head)', fontWeight: 700, color: tokenColor('--text-strong'), margin: 0 },
-  subheading: { fontSize: 13, color: tokenColor('--text-muted'), margin: '2px 0 0' },
+  subheading: { fontSize: 'var(--fs-body)', color: tokenColor('--text-muted'), margin: '2px 0 0' },
 
   // Ticker: no overflow here — wrapper div handles scroll
   ticker:       { display: 'flex', gap: 0, background: tokenColor('--sunken'), borderRadius: 10, border: '1px solid #1e293b' },
   tickerItem:   { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 110, padding: '10px 14px', borderRight: '1px solid #1e293b' },
-  tickerSymbol: { fontSize: 10, color: tokenColor('--text-muted'), fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' },
+  tickerSymbol: { fontSize: 'var(--fs-nano)', color: tokenColor('--text-muted'), fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' },
   tickerPrice:  { fontSize: 'var(--fs-value)', fontWeight: 700, color: tokenColor('--text-strong'), margin: '3px 0' },
-  tickerChange: { fontSize: 12, fontWeight: 600 },
+  tickerChange: { fontSize: 'var(--fs-small)', fontWeight: 600 },
 
   // Stats row: see `.stat-row` in index.css. It is a class, not a style here,
   // because the column count has to follow the width of the row's own
   // container, and an inline style cannot carry a container query.
   statCard:          { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '10px 12px' },
   statCardHighlight: { border: '1px solid #3b82f6', boxShadow: '0 0 12px rgba(59,130,246,0.15)' },
-  statLabel:         { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' },
+  statLabel:         { fontSize: 'var(--fs-nano)', color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' },
   statValue:         { fontSize: 'var(--fs-title)', fontWeight: 700, color: tokenColor('--text-strong') },
-  statSub:           { fontSize: 11, color: tokenColor('--text-dim'), marginTop: 'var(--space-2)' },
+  statSub:           { fontSize: 'var(--fs-tiny)', color: tokenColor('--text-dim'), marginTop: 'var(--space-2)' },
 
   card:       { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 'var(--space-12)' },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' },
@@ -1013,33 +1013,33 @@ const s: Record<string, React.CSSProperties> = {
   // reader to move between its seven regions (F173). `margin: 0` and the
   // explicit size neutralise the h2 defaults, so this is a semantic change with
   // no visual one.
-  cardTitle:  { fontSize: 11, fontWeight: 600, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, margin: 0 },
+  cardTitle:  { fontSize: 'var(--fs-tiny)', fontWeight: 600, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, margin: 0 },
 
   // twoCol: single column on mobile, 2 cols on sm+ — achieved via className
   twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' },
 
   table: { width: '100%', borderCollapse: 'collapse' },
-  th:    { textAlign: 'left', fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid #334155', whiteSpace: 'nowrap' },
+  th:    { textAlign: 'left', fontSize: 'var(--fs-nano)', color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid #334155', whiteSpace: 'nowrap' },
   tr:    { borderBottom: '1px solid #0f172a' },
-  td:    { padding: '9px 8px', fontSize: 13, color: tokenColor('--text'), whiteSpace: 'nowrap' },
-  empty: { color: tokenColor('--text-muted'), fontSize: 13, margin: '8px 0' },
+  td:    { padding: '9px 8px', fontSize: 'var(--fs-body)', color: tokenColor('--text'), whiteSpace: 'nowrap' },
+  empty: { color: tokenColor('--text-muted'), fontSize: 'var(--fs-body)', margin: '8px 0' },
 
   // signalGrid: single col on mobile, 2 cols on sm+
   signalGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 'var(--space-10)' },
   signalCard:   { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
   signalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-8)' },
   signalSymbol: { fontSize: 'var(--fs-body)', fontWeight: 700, color: tokenColor('--text') },
-  signalBadge:  { fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 4, letterSpacing: 0.5 },
+  signalBadge:  { fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, letterSpacing: 0.5 },
   signalRow:    { display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-4)' },
-  signalKey:    { fontSize: 11, color: tokenColor('--text-muted'), minWidth: 72 },
-  signalVal:    { fontSize: 12, fontWeight: 600, color: tokenColor('--text') },
+  signalKey:    { fontSize: 'var(--fs-tiny)', color: tokenColor('--text-muted'), minWidth: 72 },
+  signalVal:    { fontSize: 'var(--fs-small)', fontWeight: 600, color: tokenColor('--text') },
 
   mlGrid:    { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(160px, 100%), 1fr))', gap: 'var(--space-10)' },
   mlCard:    { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
-  mlName:    { fontSize: 13, fontWeight: 600, color: tokenColor('--text'), marginBottom: 'var(--space-10)' },
+  mlName:    { fontSize: 'var(--fs-body)', fontWeight: 600, color: tokenColor('--text'), marginBottom: 'var(--space-10)' },
   mlMetrics: { display: 'flex', gap: 'var(--space-16)' },
   mlMetric:  { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
-  mlKey:     { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5 },
+  mlKey:     { fontSize: 'var(--fs-nano)', color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5 },
   mlVal:     { fontSize: 'var(--fs-value)', fontWeight: 700, color: tokenColor('--text-strong') },
 };
 

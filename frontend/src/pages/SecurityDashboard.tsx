@@ -407,7 +407,7 @@ function intentChipStyle(intent: string): React.CSSProperties {
     border: `1px solid ${colour}`,
     borderRadius: 12,
     color: colour,
-    fontSize: 11,
+    fontSize: 'var(--fs-tiny)',
     fontWeight: 700,
     padding: '3px 10px',
     textTransform: 'capitalize',

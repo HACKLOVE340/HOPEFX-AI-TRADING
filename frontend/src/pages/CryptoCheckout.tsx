@@ -532,7 +532,7 @@ const CryptoCheckout: React.FC = () => {
                 <div style={{ width: 180, height: 180, background: 'var(--surface)', border: '1px solid var(--border-strong)',
                   borderRadius: 8, display: 'flex', flexDirection: 'column', alignItems: 'center',
                   justifyContent: 'center', gap: 'var(--space-8)' }}>
-                  <span style={{ fontSize: 32 }}><Camera size="1em" aria-hidden /></span>
+                  <span ><Camera size={32} aria-hidden /></span>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textAlign: 'center', padding: '0 12px' }}>
                     QR unavailable — copy address below
                   </div>
@@ -590,7 +590,7 @@ const CryptoCheckout: React.FC = () => {
           className="mb-4"
         />
         <div style={{ ...st.card, textAlign: 'center', padding: '40px 32px' }}>
-          <div style={{ fontSize: 48, marginBottom: 'var(--space-16)' }}><Hourglass size="1em" aria-hidden /></div>
+          <div style={{ marginBottom: 'var(--space-16)' }}><Hourglass size={48} aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-title)', fontWeight: 600, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
             Waiting for blockchain confirmations
           </div>
@@ -628,7 +628,7 @@ const CryptoCheckout: React.FC = () => {
       >
 
         <div style={{ ...st.card, textAlign: 'center', padding: '48px 32px' }}>
-          <div style={{ fontSize: 56, marginBottom: 'var(--space-16)' }}><CheckCircle2 size="1em" aria-hidden /></div>
+          <div style={{ marginBottom: 'var(--space-16)' }}><CheckCircle2 size={56} aria-hidden /></div>
           <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
             Payment confirmed!
           </h2>
@@ -665,7 +665,7 @@ const CryptoCheckout: React.FC = () => {
       <div style={{ ...st.card, textAlign: 'center', padding: '40px 32px' }}>
         {addressError ? (
           <>
-            <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><AlertTriangle size="1em" aria-hidden /></div>
+            <div style={{ marginBottom: 'var(--space-12)' }}><AlertTriangle size={32} aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--loss)', marginBottom: 'var(--space-8)' }}>
               Failed to generate deposit address
             </div>

@@ -228,7 +228,7 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
     padding: '48px 32px', textAlign: 'center',
     background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14,
   }}>
-    <div style={{ fontSize: 40, marginBottom: 'var(--space-16)' }}><Lock size="1em" aria-hidden /></div>
+    <div style={{ marginBottom: 'var(--space-16)' }}><Lock size={40} aria-hidden /></div>
     <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
       {requiredPlan.charAt(0).toUpperCase() + requiredPlan.slice(1)} Plan Required
     </div>

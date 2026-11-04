@@ -4303,6 +4303,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0030-the-type-scale-gains-the-exact-sizes-the-literals-were.md"
+tier = "T2"
+subject = "0030-the-type-scale-gains-the-exact-sizes-the-literals-were"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4509,6 +4516,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0029.md"
 tier = "T2"
 subject = "0029"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0030.md"
+tier = "T2"
+subject = "0030"
 owner = ""
 state = "draft"
 

@@ -261,7 +261,7 @@ const TwoFactorSetup: React.FC = () => {
           ]}
         />
         <div style={{ ...s.card, textAlign: 'center', padding: '48px 32px' }}>
-          <div style={{ fontSize: 40, marginBottom: 'var(--space-16)' }}><Wrench size="1em" aria-hidden /></div>
+          <div style={{ marginBottom: 'var(--space-16)' }}><Wrench size={40} aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text)', marginBottom: 'var(--space-8)' }}>
             2FA is not available
           </div>
@@ -387,7 +387,7 @@ const TwoFactorSetup: React.FC = () => {
                   borderRadius: 8, display: 'flex', flexDirection: 'column',
                   alignItems: 'center', justifyContent: 'center', padding: 'var(--space-12)', gap: 'var(--space-8)',
                 }}>
-                  <span style={{ fontSize: 32 }}><Camera size="1em" aria-hidden /></span>
+                  <span ><Camera size={32} aria-hidden /></span>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textAlign: 'center' }}>
                     QR image unavailable — use manual entry below
                   </div>

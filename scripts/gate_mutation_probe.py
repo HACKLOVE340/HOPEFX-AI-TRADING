@@ -141,6 +141,13 @@ MUTATIONS = [
         "        pass  # MUTATION",
         "tests/unit/test_no_credential_reaches_a_model.py",
     ),
+    (
+        "type_scale_reaches_every_literal",
+        "frontend/scripts/fontsize_to_tokens.cjs",
+        "  if (check && (totals.converted || totals.icons || totals.unmapped.length || totals.ambiguous.length))\n    return 1;",
+        "  if (check && (totals.converted || totals.icons || totals.unmapped.length || totals.ambiguous.length))\n    return 0;  // MUTATION",
+        "tests/unit/test_fontsize_codemod_only_touches_styles.py",
+    ),
 ]
 
 

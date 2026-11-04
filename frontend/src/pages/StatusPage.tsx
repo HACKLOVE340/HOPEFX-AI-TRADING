@@ -261,7 +261,7 @@ const StatusPage: React.FC = () => {
     return (
       <PageShell {...shell}>
         <div style={{ ...styles.banner, background: 'var(--loss)', border: '1px solid var(--loss)' }}>
-          <span style={{ fontSize: 32 }}><XCircle size="1em" aria-hidden /></span>
+          <span ><XCircle size={32} aria-hidden /></span>
           <div>
             <div style={styles.bannerTitle}>Status unavailable</div>
             <div style={styles.bannerSub}>{error ?? 'No data received from the API.'}</div>
@@ -289,7 +289,7 @@ const StatusPage: React.FC = () => {
         background: STATUS_BG[status],
         border: `1px solid ${STATUS_BORDER[status]}`,
       }}>
-        <span style={{ fontSize: 32 }}>{(() => { const I = STATUS_ICON[status] ?? HelpCircle; return <I size="1em" aria-hidden />; })()}</span>
+        <span>{(() => { const I = STATUS_ICON[status] ?? HelpCircle; return <I size={32} aria-hidden />; })()}</span>
         <div>
           <div style={styles.bannerTitle}>{STATUS_TEXT[status]}</div>
           <div style={styles.bannerSub}>
@@ -350,7 +350,7 @@ const StatusPage: React.FC = () => {
                     : 'Live trading is blocked'}
                 </div>
                 {liveGate.reason && (
-                  <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.55, color: 'var(--text-dim)' }}>
+                  <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-caption)', lineHeight: 1.55, color: 'var(--text-dim)' }}>
                     {liveGate.reason}
                   </p>
                 )}

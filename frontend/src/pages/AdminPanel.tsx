@@ -202,7 +202,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
   const inputStyle: React.CSSProperties = {
     width: '100%', padding: '8px 12px', background: 'var(--surface)',
     border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)',
-    fontSize: 13, boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit',
+    fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit',
   };
 
   const BROADCAST_COLORS: Record<string, string> = {
@@ -368,13 +368,13 @@ const AdminPanel: React.FC = () => {
   const sectionHeader: React.CSSProperties = {
     padding: '14px 20px',
     borderBottom: '1px solid var(--border-strong)',
-    fontSize: 13, fontWeight: 700, color: 'var(--text-dim)',
+    fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)',
     textTransform: 'uppercase', letterSpacing: '0.06em',
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
   };
   const rowStyle: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
-    padding: '12px 20px', borderBottom: '1px solid var(--hairline)', fontSize: 13,
+    padding: '12px 20px', borderBottom: '1px solid var(--hairline)', fontSize: 'var(--fs-body)',
   };
 
   return (
