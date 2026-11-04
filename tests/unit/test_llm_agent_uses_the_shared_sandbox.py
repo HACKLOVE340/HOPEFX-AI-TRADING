@@ -122,12 +122,17 @@ def test_with_the_gate_off_nothing_is_compiled_at_all(monkeypatch):
 
 
 @pytest.mark.slow
-def test_with_the_gate_on_a_well_formed_strategy_compiles(monkeypatch):
+def test_with_the_gate_on_a_well_formed_strategy_is_validated_not_loaded(monkeypatch):
     """A containment layer that refuses every strategy is an outage.
 
     This asserts the gate ON, because with it off the function returns before
     the sandbox runs — an earlier version of this test passed for exactly that
     reason and proved nothing about containment.
+
+    What the gate buys is the sandbox check, and nothing more: the source is
+    screened, instantiated inside the bounded child, and then *not* re-imported
+    into this process. The old assertion here (`instance is not None`) was
+    pinning the re-import, which is the execution this sandbox exists to avoid.
     """
     import importlib
 
@@ -137,8 +142,8 @@ def test_with_the_gate_on_a_well_formed_strategy_compiles(monkeypatch):
     importlib.reload(llm_agent)
     try:
         instance, error = llm_agent._compile_strategy(GOOD_STRATEGY)
-        assert instance is not None, error
-        assert error is None
+        assert instance is None, "generated code must not be loaded into the trading process"
+        assert error == llm_agent._VALIDATED_NOT_LOADED
     finally:
         monkeypatch.delenv("LLM_CODE_EXECUTION_ENABLED", raising=False)
         importlib.reload(llm_agent)

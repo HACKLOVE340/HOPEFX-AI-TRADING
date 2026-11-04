@@ -301,7 +301,45 @@ Failing-first, without training or promoting any replacement: (1) add tests that
 
 ### generated-code — Model-authored strategy code execution boundary
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — both escape hatches are shut.** The boundary had two
+doors, and the tests only covered one of them:
+
+* **The sandbox marker was ambient.** `_compile_strategy` compiled and `exec`'d
+  caller source whenever `HOPEFX_SANDBOX` was set, and the marker's own comment
+  in `ai/sandbox/runner.py` says it "must never be present in the trading process
+  environment" — nothing checked. A developer who ran a dry run in one shell and
+  started the API from it, or a Compose line copied by hand, put model code
+  inside the trading server. `_sandbox_marker_is_genuine()` now requires the
+  process to *be* the runner's `candidate.py`, so a leaked variable in `uvicorn`,
+  `gunicorn`, `celery` or `pytest` authorizes nothing. Compilation still refuses
+  outright in the serving process: `_DYNAMIC_STRATEGY_EXECUTION_ENABLED` is
+  `False`, is not read from the environment, and registration therefore stops at
+  `DRAFT` with the dry-run report retained for a human.
+* **The agent re-imported what it had just sandboxed.** `brain/llm_agent.py`
+  smoke-tested generated source inside `ai/sandbox` and then imported the same
+  bytes into the parent to get a strategy object for the backtest — so
+  `LLM_CODE_EXECUTION_ENABLED=true` made the sandbox a formality. The parent
+  load is gone: a validated candidate is returned as *code* (with
+  `execution="static_only"` and a notice saying it was not loaded), and anything
+  that genuinely needs to run it does so in a bounded child, as
+  `backtesting/strategy_dry_run.py` already does through the same runner.
+
+`tests/unit/test_generated_code_never_runs_in_the_trading_process.py` (6 cases)
+sets the marker under four different `argv[0]`s and asserts the refusal, checks
+the runner script is the only process the marker means anything to, asserts the
+agent returns `_VALIDATED_NOT_LOADED` with no instance, and asserts the
+parent-side loader is gone. The two existing tests that pinned the old behaviour
+(`test_llm_agent_uses_the_shared_sandbox.py` and `test_llm_sandbox.py`) now state
+in place why they assert `instance is None`. Verified: 175 passed across the
+seven sandbox/strategy/agent suites, and the deploy route still answers
+`validated_not_activated` for a strategy whose dry run passes.
+**Unchanged by design:** no isolated runner exists to hand execution to, so
+dynamic strategies remain DRAFT-only. That is the dossier's prescribed end
+state, not a deferral — the conditions for re-enabling are kernel/container
+isolation, a dedicated UID, no application or broker secrets, no host/database
+mounts, no egress, and IPC-only results.
 
 **Root cause.**
 The lifecycle still conflates source validation/dry-run with permission to create a live runtime object. DynamicStrategyRegistry accepts arbitrary source and executes it in the API/trading process; LLMAgent has a second explicit opt-in parent-process re-import path. The execution-boundary policy only evaluates ResearchCandidate objects when one is supplied, while the normal API registration calls at api/dynamic_strategies.py:144-150 and api/brain.py:529-535 do not supply a candidate, so PAPER activation can proceed after in-process compilation. AST filtering, restricted builtins, admin auth, dry-run success, and a Python subprocess are defense-in-depth controls, not the required isolation boundary.
@@ -707,7 +745,22 @@ Make the pause read availability-aware without changing general ConfigStore.get 
 
 ### authorized-scan — PR #370 authorized-scan enable/disable state and audit atomicity; corrupt-versus-missing findings preservation; production app:app router registration and 2FA auth
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) — the two remaining halves are owner operations on committed data · **Review confidence:** `high`
+
+**Update 2026-11-04 — what is left here is not code.** Both open halves are
+operations on committed artifacts that this repository's audit trail already
+attributes to an owner decision, and neither is a defect in a code path:
+
+* the corrupt-versus-missing distinction needs the committed
+  `data/XAUUSD_40Y.csv` repaired or quarantined — a data-provenance operation, in
+  the same class as the gate-D artifact, and rewriting the bytes locally would
+  destroy the evidence of the corruption;
+* the authorized-scan router registration and 2FA posture is settled in
+  `security/authorized_scan/api.py` (mounted, 2FA-gated), but PR #370 should not
+  be merged wholesale and re-deriving its intent needs the owner's review of that
+  PR's scope rather than a silent reimplementation.
+
+Nothing in this pass changed them, and no code was written to look like it did.
 
 **Root cause.**
 The PR implementation has three independent integration/control defects: state-file persistence and newline audit append are separate operations with no transaction/rollback, generic JSON defaults erase the distinction between absent and corrupt evidence, and the router was mounted only in api/server.py:create_api_app while the canonical deployed app is app.py:app through core/router_registry.py. The current HEAD did not merge the PR feature at all, so none of these findings can be marked fixed on this HEAD.
@@ -800,7 +853,22 @@ Failing-first tests should require that a live TradeExecutor refuses without a d
 
 ### inference-contract — Typed, measured inference and quality gates
 
-**Status:** `partially_fixed` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — verified state, re-read against the source.** The typed
+refusal half of this dossier is in place and pinned: the predictors expose a
+frozen `PredictionResult`, the probability policy refuses rather than returning a
+number it cannot stand behind (`tests/unit/test_probability_policy_refusals.py`,
+18 cases), and an all-unmeasured ensemble reports `consensus="unmeasured"` with
+`prediction=None`/`confidence=None` instead of an empty average
+(`tests/unit/test_mtf_ensemble_leakage.py`, `test_robust_predictor_branches.py`,
+`test_unified_macro_probability.py`). **Still open:** the dossier's single frozen
+contract carrying provider/model/chain and artifact identity *beside* the
+refusal reason is not one type yet — identity lives in the model registry and in
+the new eval provenance rather than on `PredictionResult` — and the calibrator is
+still applied without a binding to the model that produced the confidence.
+Closing that needs the identity contract this dossier lists under Dependencies,
+and inventing a canonical form for it is what the fail-closed requirement forbids.
 
 **Root cause.**
 There are multiple independently callable inference implementations with incompatible return semantics. InferenceEngine has newer refusal/measurement metadata, while core/signal_engine continues to call legacy/hybrid predictors returning scalar probabilities and neutral/base-confidence fallbacks. Calibration, class-label interpretation, feature completeness, drift/data-quality evidence, and registry eligibility are consequently advisory or path-dependent rather than enforced at the execution boundary.
@@ -837,7 +905,25 @@ Failing-first: add tests at the core _compute_ml_probability-to-_execute_if_appr
 
 ### model-load-gate — Configured model loading/reload, artifact digest and registry identity, and candidate CI calibration-quality gates
 
-**Status:** `partially_fixed` · **Review confidence:** `high`
+**Status:** `partially_fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — verified state, re-read against the source.**
+`ML_MODEL_DIR` is a real read location now (it was ignored in favour of a path
+computed from `__file__`, so a retrain wrote artifacts nothing served), the
+loader verifies the registry entry's `sha256` against the bytes on disk before
+installation, and a digest mismatch refuses instead of serving
+(`ml/inference_engine.py::_model_sha256`, the registry check that returns a
+refusal reason rather than `None`), with `Registry.active_version()` refusing any
+entry whose state is not explicitly active. `tests/unit/`
+`test_artifact_load_distinguishes_refusal_from_absence.py`,
+`test_model_loaders_reach_the_integrity_gate.py`,
+`test_live_model_serving_provenance.py`, `test_ml_model_dir_resolution.py` and
+`test_ml_verify_model.py` pass. **Still open:** the candidate CI gate
+(`scripts/ci/gate_candidate_model.py`) still accepts a small metric set without
+finite-bounded Brier/ECE fields, a minimum sample floor, or an exact
+artifact/provider/dataset identity match — those thresholds are the owner
+decision the dossier names, and the committed quarantined pointer remains a
+provenance operation for the owner (see `contaminated-model`).
 
 **Root cause.**
 The remediation has added integrity and eligibility components but preserves availability-oriented fallback semantics and incomplete reload wiring. ML_MODEL_DIR is treated as a preferred search location rather than an authoritative serving contract, the hourly trainer treats reload failure as log-only, and registry metadata is not the complete identity of the configured artifact/evaluation. Separately, candidate CI validates directional/trade metrics but never requires the already-available calibration report or binds it to the candidate artifact and evaluation provenance.

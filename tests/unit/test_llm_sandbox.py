@@ -182,11 +182,20 @@ class TestSafeCode:
         assert not _blocked(code)
 
     def test_compile_strategy_safe_code(self):
+        """Safe code is *validated*, and deliberately not loaded into this process.
+
+        This used to assert `instance is not None` — the parent re-imported the
+        generated module to get a strategy object, so a deployment with the flag
+        on executed model-written Python in the trading process. The sandbox
+        result is the evidence; the instance in-process was the hazard.
+        """
+        from brain import llm_agent
+
         code = "class GeneratedStrategy:\n    def signal(self, data):\n        return 1.0\n"
         instance, err = _compile_strategy(code)
-        assert err is None, f"Safe code was rejected: {err}"
-        assert instance is not None
-        assert instance.signal([1, 2, 3]) == 1.0
+        assert instance is None
+        assert err == llm_agent._VALIDATED_NOT_LOADED, f"Safe code was rejected: {err}"
+        assert "banned" not in err.lower()
 
     def test_compile_strategy_blocked_code(self):
         code = "import os\nclass GeneratedStrategy:\n    pass\n"
