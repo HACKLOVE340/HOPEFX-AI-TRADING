@@ -184,6 +184,27 @@ def test_the_requirement_also_holds_on_the_streaming_path(monkeypatch):
     assert hosted.calls == 0
 
 
+def test_the_requirement_covers_embeddings_too(monkeypatch):
+    """An embedding is a prompt: the text leaves the machine and the vector is the record."""
+    monkeypatch.setenv("AI_ZERO_RETENTION", "1")
+    _chain(("openai", "text-embedding-3-large"), monkeypatch=monkeypatch)
+
+    class _Embedder:
+        calls = 0
+
+        def embed(self, *, model: str, texts: list[str], timeout_s: float) -> object:
+            _Embedder.calls += 1
+            return type("R", (), {"vectors": [[0.1, 0.2]], "cost_usd": 0.0})
+
+    client = GatewayClient(providers={"openai": _Embedder()})
+
+    with pytest.raises(NoProviderAvailable) as raised:
+        client.embed_sync(["the desk is long"], operator="op-1")
+
+    assert "retention_not_zero" in str(raised.value)
+    assert _Embedder.calls == 0
+
+
 def test_an_unreadable_posture_is_treated_as_not_permitted(monkeypatch):
     """Fail closed: a policy that cannot be read is not a policy that allows."""
     monkeypatch.setenv("AI_ZERO_RETENTION", "1")

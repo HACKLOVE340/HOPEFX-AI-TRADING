@@ -183,6 +183,43 @@ blocking.
 retrain, a credential rotation and a scope decision are not repository changes.
 `DENSITY-CANNOT-REACH` is the register's only `OPEN` item and is not closed here.
 
+## Verification pass — 2026-11-04 (BOPS rows 5, 7, 12, 15)
+
+**What this pass closed.** Four BOPS rows that were recorded as partial or missing,
+each with a control that can fail:
+
+| Row | What shipped | Evidence |
+|---|---|---|
+| 7 — memory per workspace, across channels | `workspace_id` + `channel` on every entry, narrowed reads, `recall_across_channels`, `memory_ops.recall_workspace` | ADR 0033 · 19 cases · gate row `memory_is_scoped_to_a_workspace_and_a_channel` · mutation `memory_workspace_scoping` **PROVEN** |
+| 15 — zero retention | `ai/gateway/retention.py` per-leg posture, enforced on `call_sync`, `stream_sync` and `embed_sync`, cache bypassed, refusals named | ADR 0034 · 14 cases · gate row `zero_retention_is_enforced_on_the_legs` · mutation `retention_requirement_is_enforced` **PROVEN** |
+| 12 — draw and edit pictures | Verified the workbench generates text; `image_generation_status()` answers from the adapters and `/chat/capabilities` reports images per capability instead of implying otherwise | 6 cases in `test_image_capability_is_a_probe_not_a_claim.py` |
+| 5 — voice in the app | The memory half is measured (a dictated turn is attributed); the browser round-trip is **not** claimed, because no microphone exists in CI | BOPS row 5 |
+
+Row 11 was re-read rather than changed: both recurring tasks already refuse a
+typo, start one interval in, and consult the ceiling. What is still missing is a
+single screen listing every recurring task and its spend — said in the row.
+
+**Measured this pass.** `pytest tests/unit`: **31 192 passed, 118 skipped, 1
+xfailed, 0 failed**, 47m10s, with the owner-gated skill-ledger test deselected by
+name (it fails identically before this work). `adr --check`: 34 records, 34
+outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
+`gate_mutation_probe --list`: 23 mutations, the two new ones run by hand and both
+red. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
+FIXED 98. `docs_registry`: 709 documents, 21 unowned. `doc_metrics --check`: 45
+figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
+56 claims, 0 stale, and the documented skill count is now checked against the
+directories on disk (71; `ls` shows 74 and three are not skills).
+
+**Dependency warnings, read rather than quoted.** `pip-audit` on the CI lock: 2
+advisories in 1 package (`ecdsa 0.19.2`, no fix published), reached through
+`hdwallet`. `npm audit` on the installed frontend tree: 20 advisories, 18
+moderate and 2 low, all dev tooling, 0 critical. The owner has three options and
+no default: `docs/audit/2026-11-04-dependency-advisories.md`.
+
+**Still queued, and that is the measurement.** The self-hosted workflow ran on
+this push and went **queued** in 4 seconds with no runner registered —
+`gh run list` shows it. That is F95's remaining half and a machine, not a commit.
+
 ## Verification pass — 2026-10-21
 
 **Capability count corrected by code.** `ai/hub/capabilities.py` declares 233 rows

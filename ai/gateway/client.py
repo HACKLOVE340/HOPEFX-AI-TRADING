@@ -906,6 +906,12 @@ class GatewayClient:
         A vendor with no embeddings API raises `provider_unavailable`, which
         falls through -- the chain reaches one that can embed instead of failing
         the request, which is what that inline `if` was approximating.
+
+        An embedding is a prompt: the texts leave the machine and the vector is
+        the vendor's record of them. So the retention requirement applies here
+        too, with the same rule and the same attempt reason -- a deployment that
+        asked for zero retention and had its text embedded by a standard vendor
+        has been breached through the one call nobody counted as a conversation.
         """
         if not texts:
             raise ValueError("embedding needs at least one text")
@@ -931,6 +937,16 @@ class GatewayClient:
             embed = getattr(provider, "embed", None)
             if embed is None:
                 attempts.append({"provider": leg.provider, "reason": "provider_unavailable"})
+                continue
+            retention_ok, retention_reason = _leg_permits_retention(leg.provider, provider)
+            if not retention_ok:
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": retention_reason})
+                logger.info(
+                    "ai.gateway: %s/%s excluded from embedding by the retention requirement (%s)",
+                    leg.provider,
+                    leg.model,
+                    retention_reason,
+                )
                 continue
             reservation = _hold_paid_attempt(operator, leg, texts=texts)
             billed = reservation.estimated_usd if reservation is not None else 0.0

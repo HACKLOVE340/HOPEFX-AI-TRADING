@@ -94,6 +94,33 @@ The finding is `OWNER` and closes when a run on this repository completes on a
 registered runner. Record the run id in `docs/ai/MASTER_OUTSTANDING.md` — a green
 badge is not evidence, a run id with a hostname in its summary is.
 
+## What this looks like before it is done — measured 2026-11-04
+
+The workflow is not a theory. On the push of commit `6cd6663` to
+`arena/d4139f7a-hopefx-ai-trading`:
+
+```
+$ gh run list --branch arena/d4139f7a-hopefx-ai-trading --limit 1
+queued  Close BOPS rows 5, 7, 12 and 15: …  Gates (self-hosted)  push  41838201642  4s
+```
+
+**Queued in four seconds with no runner.** That is the expected shape and it is
+the honest one: nothing claimed to run, and GitHub says so instead of a green
+tick over an empty job. An earlier workflow in this repository was cancelled
+after 15m24s for the same reason — there was no machine to run it on.
+
+So the two states this runbook distinguishes are:
+
+| `gh run list` says | What it means |
+|---|---|
+| `queued` | No runner holds the `hopefx` label. Steps 1–3 are not done. |
+| `in_progress` then `completed success` | A machine took the job. Record the run id and the hostname here. |
+| `completed failure` on the install step | The runner cannot reach `pypi.org`, or the lock is stale. |
+
+Until the first row stops happening, every green number in this repository comes
+from a local run and is labelled as such in `docs/ai/MASTER_OUTSTANDING.md` —
+which is not the same claim as "CI passed", and is not written as one.
+
 ## If something goes wrong
 
 - **Job queued forever.** The `hopefx` label is missing (step 3), or the runner is
