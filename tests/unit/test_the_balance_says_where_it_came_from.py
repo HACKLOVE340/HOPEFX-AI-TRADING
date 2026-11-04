@@ -316,3 +316,37 @@ def test_a_nonzero_mapping_account_still_reads(monkeypatch):
 
     assert result["balance"] == 77.5
     assert result["frozen"] == 2.25
+
+
+def test_a_raising_ledger_is_unknown_not_empty_and_does_not_fail_the_request(monkeypatch):
+    """A ledger that raises has told us nothing, which is not "empty".
+
+    `_ledger_view` used to have no guard after the rewrite: a wallet manager that
+    raised would have taken the whole balance page down, or — worse, if the guard
+    were placed differently — been read as a zero. It reports unknown and the
+    legacy sources answer.
+    """
+    from core.app_state import app_state
+
+    from api import billing
+
+    class _RaisingLedger:
+        def get_wallet(self, user_id):
+            raise RuntimeError("ledger connection refused")
+
+    class _Broker:
+        @staticmethod
+        async def get_account():
+            return SimpleNamespace(balance=250.0, margin_used=0.0)
+
+    monkeypatch.setattr(app_state, "wallet_manager", _RaisingLedger(), raising=False)
+    monkeypatch.setattr(app_state, "broker", _Broker(), raising=False)
+    monkeypatch.setattr(
+        billing, "_get_subscription_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")), raising=False
+    )
+
+    result = _balance()
+
+    assert result["balance"] == 250.0
+    assert result["ledger_balance"] is None
+    assert result["needs_reconciliation"] is True

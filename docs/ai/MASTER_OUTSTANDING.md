@@ -2377,7 +2377,7 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 671 registered · **0 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 671 registered · **7 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |

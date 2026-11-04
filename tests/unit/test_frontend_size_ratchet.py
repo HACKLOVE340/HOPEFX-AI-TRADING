@@ -151,10 +151,24 @@ def test_the_register_and_the_ratchet_count_the_same_population():
 
 
 def test_the_committed_baseline_still_describes_the_tree():
-    """The sanity floor, against the repository itself."""
+    """The sanity floor, against the repository itself.
+
+    This floor used to be "more than 50 files carry debt", which doubled as the
+    check that the scan still finds the frontend. It did until 2026-11-04, when
+    binding the numeric spacing keys to `var(--dsp-*)` retired 1,045 of the
+    1,154 sizes and left 33 files — the fix tripped a tripwire written for a
+    broken scan.
+
+    So the floor is now the property that actually holds: the scan still reads
+    the tree (a large token population, which RISES as debt falls), and debt is
+    still found somewhere. A scan that found nothing at all — a moved directory,
+    a glob that stopped matching — fails both.
+    """
     mod = _load()
     counts = mod.count_sizes(REPO)
-    assert len(counts) > 50, "the scan stopped finding the frontend"
+    tokens, _sizes, _space = mod.count_split(REPO)
+    assert tokens > 40, "the scan stopped finding the frontend's token-reading utilities"
+    assert counts, "the scan found no debt at all, which is a broken scan rather than a clean tree"
     baseline = json.loads((REPO / mod.BASELINE_REL).read_text(encoding="utf-8"))
     assert baseline["_total"] == sum(baseline["files"].values())
     assert mod.check(REPO) == 0

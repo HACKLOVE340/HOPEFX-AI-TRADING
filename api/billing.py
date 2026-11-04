@@ -928,12 +928,20 @@ def _ledger_view(user_id: str) -> tuple[float | None, bool, bool]:
     wallet_manager = getattr(app_state, "wallet_manager", None)
     if wallet_manager is None:
         return None, False, False
-    wallet = wallet_manager.get_wallet(user_id)
-    if wallet is None:
+    try:
+        wallet = wallet_manager.get_wallet(user_id)
+        if wallet is None:
+            return None, False, False
+        balance = wallet_manager.get_balance(user_id)["subscription_balance"]
+        cents = float(Decimal(str(balance)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        mature = bool(wallet_manager.has_ledger_history(user_id))
+    except Exception as exc:
+        # A ledger that raises has told us nothing about this account, which is
+        # not the same as telling us it is empty. Report unknown and let the
+        # legacy sources answer, rather than failing the request: the balance
+        # page must still render, and `balance_known` carries the caveat.
+        logger.warning("Balance: wallet ledger read failed for user=%s: %s", user_id, exc)
         return None, False, False
-    balance = wallet_manager.get_balance(user_id)["subscription_balance"]
-    cents = float(Decimal(str(balance)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
-    mature = bool(wallet_manager.has_ledger_history(user_id))
     return cents, True, mature
 
 
