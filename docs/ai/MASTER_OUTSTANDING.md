@@ -8709,13 +8709,17 @@ signal engine asks the blocking question, which is why the contract change and t
 one had to land together — the old `passed is True` test had become unsatisfiable
 and was silently refusing every prediction.
 
-**Verification for this pass.** `tests/unit` targeted sweeps: 199 inference,
-decision and paper-runner tests; 63 guard/drift/quality tests; 54 signal-engine
-tests. `adr --check`: 27 records, 27 outcomes (18 observed, 9 pending), 0 problems.
-`gate_evidence --check`: 41 gates, 41 proven, 0 unproven, and every runtime-guard
-row's evidence resolves. `correction_register --check`: OPEN 1, PARTIAL 2, OWNER 4,
-FIXED 97. The full-suite sweep is unchanged from the last recorded baseline
-(31 009 passed) and is re-run before this is called done.
+**Verification for this pass.** Full `tests/unit` sweep, after every change in this
+section: **31,084 passed, 118 skipped, 1 xfailed, 0 failed, 1 deselected** by name
+(the owner-gated skill-ledger case, which fails identically before this work). That
+is 31,009 at the previous baseline plus the 75 cases added here. Frontend: 262 test
+files, 3,561 tests, `vite build` clean. `adr --check`: 29 records, 29 outcomes
+(19 observed, 10 pending), 0 problems. `gate_evidence --check`: 41 gates, 41 proven,
+0 unproven, and every runtime-guard row's evidence resolves.
+`scripts/gate_mutation_probe.py`: 16 mutations, every cited test file red under its
+own. `correction_register --check`: **OPEN 0**, PARTIAL 3, OWNER 4, FIXED 97.
+`docs_registry`, `docs_freshness`, `doc_metrics`, `api_documentation_generator`:
+0 blocking.
 
 **`ai-audit` — closed.** The remainder was "nothing yet alarms on a sink that is
 installed and failing". `sink_health()` already reported `unhealthy`, which is a
