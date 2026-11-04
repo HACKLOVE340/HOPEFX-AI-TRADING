@@ -42,9 +42,9 @@ capability. Current state after this pass:
 | 1 | Phone calls to a bot | Flagged, not live | A number and a vendor account (owner), then consent and recording rules per jurisdiction. Adapter and signed webhook exist and are off |
 | 2 | Texts to a bot | Outbound only | Same vendor as row 1, plus US A2P 10DLC registration (owner) |
 | 3 | Email to a bot, it replies | Missing | A mailbox provider and a domain (owner) |
-| 4 | Slack / Telegram / Discord commands | Outbound only | Which bot apps to create (owner), then an owner-id allowlist and commands routed through the tool bus's approval tiers |
+| 4 | Slack / Telegram / Discord commands | **Partial** — Telegram wired (2026-11-04) | The policy, the allowlist and the tier routing are built (`ai/chat/policy.py`); Slack and Discord need the owner to create the apps, and no app credential exists here |
 | 5 | Voice in the app | Partial | A browser pass end to end; no code is known missing |
-| 6 | Specialists that hand work to each other | Partial | Wire the orchestrator to a live conversation and add a thread view |
+| 6 | Specialists that hand work to each other | **Partial** — thread built (2026-11-04) | The bus keeps a scoped thread and the AI Core page renders it; the orchestrator still has no caller from a live chat conversation |
 | 7 | Memory per workspace, across channels | Partial | Per-workspace scoping and cross-channel recall, verified |
 | 8 | Connect apps (~1,400) | Missing | A connector provider (owner) |
 | 9 | Company/people/phone lookups | Missing | A data provider (owner), and a decision on whether people lookups are permitted at all |
@@ -52,10 +52,28 @@ capability. Current state after this pass:
 | 11 | Routines, reminders, watches | Partial | Turning the schedules on starts paid model calls — an owner decision per schedule |
 | 12 | Draw and edit pictures in the chat | Partial | Verify what `GenerationWorkbench` calls; an image provider and a cost decision (owner) |
 | 13 | Secrets kept out of the model's reach | **Present** (2026-11-04) | Closed — see below |
-| 14 | Reads run at once, sends ask first | Partial | Connect `actionPolicy.ts` to the real action surface; needs a decision on what the presence may do |
+| 14 | Reads run at once, sends ask first | **Present** (2026-11-04) | Closed — every tier above read needs a bound approval, and the chat surface classifies through the same tiers |
 | 15 | Zero data retention option | Missing | Follows the provider choice |
 
-**Row 13, closed this pass.** The row's own next step was "add a test that proves it",
+**Row 14, closed this pass.** The open question was what the presence may do, and the
+owner answered: reads run free, every write, send or payment asks. The rule is one
+expression — `ToolPermissionRegistry._requires_approval` is true for any tier above
+`read_only` — so a `paper_trading` tool (a paper order, a de-risk proposal, a
+code-change proposal) now refuses without a registry-issued reference bound to the
+exact parameters. `frontend/src/hub/actionPolicy.ts` already had the vocabulary and
+gained its caller; `ai/chat/policy.py` now classifies a chat command through the same
+tiers, so a message cannot be a cheaper path than the app. ADR 0031, outcome 0031.
+
+**Rows 4 and 6, advanced this pass.** Row 4's Telegram bot had both halves backwards:
+the allowlist failed open when unset (the default) and `/pause` `/resume` `/stop`
+wrote with no tier, with `/stop` closing every open position. The policy module, the
+fail-closed allowlist and the "asks" path are built; Slack and Discord remain the
+owner's to create, and are the only thing missing from the row. Row 6's thread is
+built end to end — a bounded per-operator ring on the bus, a scoped read endpoint,
+and `AgentThreadView` on the AI Core Overview tab — leaving the orchestrator's
+live-conversation caller as the remainder. ADR 0032, outcome 0032.
+
+**Row 13, closed earlier this pass.** The row's own next step was "add a test that proves it",
 and the test could not exist without a control. `ai/gateway/credential_guard.py` refuses
 a model request whose prompt carries a credential, at `ModelRequest.__post_init__` —
 the one choke point every text call passes through. It checks key shapes (sk-…, ghp_…,
@@ -74,9 +92,9 @@ plus gate row `no_credential_reaches_a_model` with its mutation.
    AgentPhone adapter and the introspection webhook are written and off; the schedules
    and the image workbench are written and unverified. Nothing here needs new
    architecture, only credentials and a browser pass.
-3. **Rows 6, 7, 14 — code, and can start now.** Thread view, per-workspace memory
-   scoping, and binding `actionPolicy` to the action surface. Row 14 needs a decision on
-   what the presence may do unattended; the other two do not.
+3. **Row 7 — code, and can start now.** Per-workspace memory scoping and cross-channel
+   recall, verified. (Row 14 was closed with the owner's decision; row 6's thread is
+   built and its remaining half is the orchestrator's live-conversation caller.)
 4. **Row 10 — not a repository change.** Cloud desktops and screen streaming are
    infrastructure, and pretending otherwise is the thing this document exists to avoid.
 
