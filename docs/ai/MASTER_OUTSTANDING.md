@@ -205,8 +205,9 @@ skill-ledger test deselected by name (it fails identically before this work). An
 earlier run of the same suite at `6cd6663` measured 31 192 passed / 0 failed, so
 the embedding change that landed between them is covered by both. `adr --check`: 34 records, 34
 outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
-`gate_mutation_probe --list`: 23 mutations, the two new ones run by hand and both
-red. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
+`gate_mutation_probe`: **23 mutations, all 23 red**, run over the whole list on
+this pass rather than the two new ones only — the tool refuses to start from a
+dirty tree and restores every file, and the tree was clean afterwards. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
 FIXED 98. `docs_registry`: 709 documents, 21 unowned. `doc_metrics --check`: 45
 figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
 56 claims, 0 stale, and the documented skill count is now checked against the
