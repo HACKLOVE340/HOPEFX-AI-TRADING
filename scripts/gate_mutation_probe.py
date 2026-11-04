@@ -92,6 +92,13 @@ MUTATIONS = [
         "  data:\n    internal: false  # MUTATION",
         "tests/unit/test_data_plane_is_not_published.py",
     ),
+    (
+        "quality_gate_blocks_measured_not_unmeasured",
+        "ml/model_quality_gate.py",
+        "        return tuple(code for code in self.reason_codes if code not in unmeasured_codes)",
+        "        return self.reason_codes  # MUTATION",
+        "tests/unit/test_model_quality_distinguishes_unmeasured_from_failed.py",
+    ),
 ]
 
 

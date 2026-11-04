@@ -106,11 +106,26 @@ _MODEL_MAX_AGE_DAYS = float(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
 _STALE_MODEL_BLOCK: bool = os.getenv("STALE_MODEL_BLOCK", "true").lower() == "true"
 
 # ── Feature drift guard ───────────────────────────────────────────────────────
-# Warn (and optionally block) when live feature means deviate from training
-# means by more than DRIFT_Z_THRESHOLD standard deviations.
-# Default: 4.0 (warn only).  Set DRIFT_BLOCK=true to block on drift.
-_DRIFT_Z_THRESHOLD = float(os.getenv("DRIFT_Z_THRESHOLD", "4.0"))
-_DRIFT_BLOCK = os.getenv("DRIFT_BLOCK", "false").lower() == "true"
+# Block when live feature means deviate from training means by more than
+# DRIFT_Z_THRESHOLD standard deviations.
+#
+# Default: blocking, at 3.0 — ADR 0019, accepted 2026-11-04. Four of the five
+# surfaces that deploy this system already set `DRIFT_BLOCK=true`, and the chart
+# ArgoCD syncs already sets the threshold to 3.0; the code default was the
+# outlier, and a guard that is off where it is developed is a guard nobody
+# watches. `DRIFT_BLOCK=false` remains available and is now a deliberate
+# statement rather than the default nobody chose.
+#
+# What made blocking safe was separating absence from drift, and that is in
+# `_check_feature_drift`: a feature whose live value is exactly zero while the
+# training mean is not is *imputed*, recorded separately, and excluded from the
+# z-score. Measured before the separation (scripts/drift_guard_report.py): 103 of
+# 176 features were zero-filled and 12 of the 14 over the threshold were among
+# them, so blocking then would have halted trading for a dead feed and reported
+# `feature_drift`. A dead feed is now an absence ERROR and a degraded
+# data-quality reading, and distribution change is what the drift gate acts on.
+_DRIFT_Z_THRESHOLD = float(os.getenv("DRIFT_Z_THRESHOLD", "3.0"))
+_DRIFT_BLOCK = os.getenv("DRIFT_BLOCK", "true").lower() == "true"
 
 # ── Model quality gate ────────────────────────────────────────────────────────
 # `ml/model_quality_gate.py` is consulted on every predict(). It was built
@@ -128,14 +143,14 @@ _MIN_DATA_QUALITY = float(os.getenv("MIN_DATA_QUALITY", "0.3"))
 # absent, so every prediction today is served uncalibrated. Defaulting to 0.0
 # keeps that tolerated and *recorded* rather than silently unnoticed.
 _MIN_CALIBRATION = float(os.getenv("MIN_CALIBRATION", "0.0"))
-# Live/production-like serving fails closed by default. Local/test environments
-# retain an explicit advisory default for development, while core.signal_engine
-# independently requires a passing quality snapshot before its order gate.
-_LOCAL_QUALITY_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing", "local"})
-_QUALITY_BLOCK_DEFAULT = (
-    "false" if os.getenv("APP_ENV", "development").strip().lower() in _LOCAL_QUALITY_ENVIRONMENTS else "true"
-)
-_MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", _QUALITY_BLOCK_DEFAULT).lower() == "true"
+# Fails closed by default, everywhere — ADR 0019 rider 1. It used to depend on
+# `APP_ENV`, so the same build blocked in production and warned in development,
+# and nothing said which one a given run had taken. The escape hatch is the flag
+# itself: `MODEL_QUALITY_BLOCK=false` is a statement an operator makes on the
+# record, not an implicit consequence of the environment name. The underlying
+# reason the rider exists is the drift gate: this gate reads the same z-score, so
+# leaving one on and the other off made the two disagree about one prediction.
+_MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", "true").lower() == "true"
 # Rolling window of recent feature vectors for drift detection
 _DRIFT_WINDOW = int(os.getenv("DRIFT_WINDOW", "50"))
 # Fraction of the live feature vector that must be present in the training
@@ -448,6 +463,7 @@ class InferenceEngine:
         # otherwise reports indistinguishably from 'no drift' (S4-05).
         self._drift_stats_available: bool = False
         self._drift_stats_warned: bool = False
+        self._quality_unmeasured_warned: bool = False
         # How much of the live feature vector the training stats actually cover.
         # A stats file whose feature names do not match what the model produces
         # leaves the guard measuring nothing while looking healthy, so coverage
@@ -1328,8 +1344,23 @@ class InferenceEngine:
                 "model quality gate could not be evaluated and MODEL_QUALITY_BLOCK=true — "
                 "an unmeasured gate is not a passed gate"
             )
-        if not snapshot.passed:
-            raise RuntimeError("model quality gate failed: " + ", ".join(snapshot.reason_codes))
+        # A *measured* failure blocks. An unmeasured signal is reported and does
+        # not, because on this platform the calibrator is absent and the data
+        # layer has no tick on most calls: refusing those would turn one absence
+        # into a total inference outage, which is the same mistake the drift gate
+        # made by scoring zero-filled features. The two states were one code
+        # (`..._UNAVAILABLE_OR_BELOW_THRESHOLD`) until the gate separated them.
+        if snapshot.blocking_reasons:
+            raise RuntimeError("model quality gate failed: " + ", ".join(snapshot.blocking_reasons))
+        if snapshot.unmeasured and not getattr(self, "_quality_unmeasured_warned", False):
+            logger.warning(
+                "InferenceEngine: model quality UNMEASURED (%s). Not counted as a pass — the "
+                "gate reports it on every prediction and the evidence payload carries "
+                "`model_quality_unmeasured`. Blocking acts on measured signals only; measured "
+                "degradation still refuses.",
+                ", ".join(snapshot.unmeasured),
+            )
+            self._quality_unmeasured_warned = True
 
     def _check_feature_drift(self, X_row: pd.DataFrame | None) -> bool:
         """
@@ -2005,6 +2036,11 @@ class InferenceEngine:
             "data_quality_state": ("valid" if quality.data_quality_ok else "degraded") if quality else "unmeasured",
             "model_quality_passed": bool(quality.passed) if quality else None,
             "model_quality_reasons": list(quality.reason_codes) if quality else [],
+            # Signals that were never measured, separated from the ones that
+            # were measured and failed. Without this a consumer reading
+            # `model_quality_passed: false` cannot tell a drifting model from an
+            # absent calibrator, and those call for opposite responses.
+            "model_quality_unmeasured": list(quality.unmeasured) if quality else [],
         }
         evidence_hash = hashlib.sha256(
             json.dumps(evidence_payload, sort_keys=True, separators=(",", ":")).encode()

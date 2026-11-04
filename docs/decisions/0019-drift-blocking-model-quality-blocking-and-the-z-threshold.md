@@ -1,6 +1,6 @@
 # 0019. Drift blocking, model quality blocking, and the z threshold
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-09-13
 
 ## Context
