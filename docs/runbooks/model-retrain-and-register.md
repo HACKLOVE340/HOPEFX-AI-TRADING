@@ -17,8 +17,36 @@ trade again would restore exactly the behaviour the fix removed.
 ## 1. Train
 
 ```bash
-python scripts/retrain_model.py --symbol XAU_USD --timeframe H1 --years 8
+# The offline path, and the only one that produces a promotable candidate.
+python scripts/retrain_horizon5.py --years 6 --oos-years 2
 ```
+
+**Corrected 2026-11-04, by running it.** This section used to name
+`scripts/retrain_model.py --symbol XAU_USD --timeframe H1 --years 8`. With no H1
+CSV beside it, that script falls back to Yahoo Finance and fails on the TLS
+handshake — which is how an offline build discovers it never had a local path
+there. If you do need the RF/XGB pair, it loads cached data only when handed a
+file explicitly:
+
+```bash
+python scripts/retrain_model.py --symbol XAU_USD --timeframe D1 --years 8 \
+    --csv data/XAUUSD_50Y.csv
+```
+
+That pair is not the active model, so it does not close this finding.
+
+Two refusals you should meet rather than route around:
+
+- **`--years 6`, not the default 50.** The default window reaches back past
+  `ml.cached_series.CLEAN_SINCE` (2020-01-01) and `ml/train_advanced.py` refuses
+  the 441 malformed bars in `XAUUSD_40Y.csv` rather than dropping them. Narrow the
+  window; do not set `TRAIN_ALLOW_CORRUPT_HISTORY`.
+- **A retrain is not a promotion.** `ml/model_registry.py::promote` refuses any
+  model whose `data_end` is older than `MODEL_MAX_AGE_DAYS`, and the cached
+  history currently ends 2026-03-25. Register the artifact as a staging candidate
+  (`register(..., state="staging")`), keep the shipped bytes where they are, and
+  record the refusal — see `docs/ml/CANDIDATE_2026-11-04.md` for a worked example.
+  The fix at that point is a **backfill**, not another training run.
 
 It loads the H1 OHLCV history, trains Random Forest and XGBoost (and LSTM only if
 TensorFlow is available — an absent LSTM is reported, not silently skipped), writes

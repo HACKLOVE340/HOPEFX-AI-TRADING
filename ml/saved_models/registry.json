@@ -211,6 +211,25 @@
       "timeframe_s": 86400,
       "target_horizon_bars": 5,
       "evaluation_status": "measured_but_contaminated"
+    },
+    "xgb_horizon5_v4_candidate": {
+      "name": "xgb_horizon5_v4_candidate",
+      "file": "ml/saved_models/candidates/advanced_oos.73c9958fc098.pkl",
+      "sha256": "73c9958fc0989518d9b3e7cdd67e1649bb3d3dd27aba69f110e85c0b81bd0a91",
+      "registered_at": "2026-11-04T20:07:27.566795+00:00",
+      "promoted_at": null,
+      "state": "staging",
+      "oos_accuracy": 0.5488,
+      "oos_auc": 0.0,
+      "oos_p_value": 0.0202,
+      "sharpe_gate_passed": false,
+      "n_trades": null,
+      "feature_count": 224,
+      "notes": "Candidate trained 2026-11-04 with scripts/retrain_horizon5.py --years 6 --oos-years 2 on the cached XAUUSD_40Y.csv (data ends 2026-03-18). Registered as staging, never promoted: docs/ml/CANDIDATE_2026-11-04.md lists the four gates that refuse it, beginning with the training data's own age.",
+      "data_end": "2026-03-18",
+      "symbol": "XAUUSD",
+      "timeframe_s": 86400,
+      "target_horizon_bars": 5
     }
   },
   "authoritative_version": "xgb_horizon5_v3"

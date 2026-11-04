@@ -220,6 +220,39 @@ in it had changed, and the doc says so rather than implying a re-verification
 changed something), then **264 files / 3 575 tests** after the recurring-tasks
 panel landed, with `npx vite build` clean.
 
+**`SEC-ROTATE` closed, by making it measurable rather than by asserting it.** Both
+credentials are recorded as rotated on 2026-11-04 in
+`docs/security/CREDENTIAL_ROTATIONS.toml` — the superadmin credential with where it
+lived and who confirmed the superseded value stopped working, the Vercel token with
+its deletion. The probe reads that file, checks the tree **first** (a `vck_`-shaped
+value anywhere still reports `OPEN`, because that is an exposure and not a
+documentation gap), and closes the finding itself. The runbook used to ask for the
+record in prose here; a record only a person can read can only be closed by a
+person declaring it, which is how a rotation becomes a memory.
+
+**`MODEL-166-DAYS-OLD` was worked and did not close, because the fit was never the
+problem.** The owner chose retrain-and-register, and the retrain ran
+(`scripts/retrain_horizon5.py --years 6 --oos-years 2`): horizon 5, 224 features,
+OOS accuracy 0.5488 over a holdout ending 2026-03-18. `promote()` refused it with
+`StaleTrainingDataError` — the newest cached bar is 2026-03-25, 224 days old
+against the 30-day limit the gate applies to `data_end`. Three further gates refuse
+it too (0.5488 below the 0.60 floor, no base-rate or AUC bound measured, no P&L
+reconciliation snapshot). The artifact is registered as a staging candidate and
+kept at `ml/saved_models/candidates/advanced_oos.73c9958fc098.pkl`; the shipped
+bytes and the authoritative registry entry are untouched, so the platform still
+ships the 131-day-old model and still refuses inference on it. **New finding
+`DATA-STALE-HISTORY`** names the real blocker, with a probe that reads the last bar
+of each cached history (not its mtime) against the same `MODEL_MAX_AGE_DAYS` the
+registry gate uses, so a refreshed file turns both green together. What closes it
+is a backfill from a reachable data source, not another training run.
+`docs/ml/CANDIDATE_2026-11-04.md` is the worked record.
+
+The runbook was also wrong in a way only running it reveals: it documented
+`scripts/retrain_model.py --timeframe H1`, which has no local H1 file and falls
+back to Yahoo Finance, which is unreachable here. Corrected to the offline path,
+with the `--csv` form for the RF/XGB pair and the reason a retrain is not a
+promotion.
+
 **The capability screen's four remaining rows were read.** `capability_callers.py`
 flags a live capability whose symbol is never named a second time; it found four,
 and all four are false positives of symbol matching — a route handler the router
@@ -239,8 +272,8 @@ now returns non-zero on an uninspected row or a stale proof. Gate row
 failed the full sweep on it. The row was added as `_VIEW` (the inventory reports
 and cannot start, stop or re-time anything) and the suite went green at
 `6d0e581`. That is the control doing the job it was built for, found by the suite
-rather than by a reviewer. `correction_register --check`: 104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
-FIXED 98. `docs_registry`: 711 documents, 23 unowned. `doc_metrics --check`: 48
+rather than by a reviewer. `correction_register --check`: 105 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
+FIXED 99. `docs_registry`: 712 documents, 23 unowned. `doc_metrics --check`: 48
 figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
 56 claims, 0 stale, and the documented skill count is now checked against the
 directories on disk (71; `ls` shows 74 and three are not skills).
@@ -2451,7 +2484,7 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 159 screened · **4 flagged · 4 inspected · 0 needing inspection** (2026-11-04; all four are symbol-matching false positives, recorded with a proof that expires) |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 711 registered · **23 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 712 registered · **23 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
@@ -8970,7 +9003,7 @@ Frontend: **263 test files, 3,566 tests**, `tsc --noEmit` clean, `vite build` cl
 `gate_evidence --check`: 41 discovered gates, 41 proven, 0 unproven, and every
 runtime-guard row (24 of them) resolves its evidence. `gate_mutation_probe.py`:
 **21 mutations**, every cited test file red under its own defect. `correction_register
---check`: **104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 · UNVERIFIED 0 · FIXED 98**,
+--check`: **105 findings · OPEN 0 · PARTIAL 2 · OWNER 4 · UNVERIFIED 0 · FIXED 99**,
 and the document agrees with the probes. `docs_registry` (704 documents),
 `docs_freshness`, `doc_metrics` (43 stated figures, 0 drifted) and
 `api_documentation_generator` (1,215 endpoints): 0 blocking.

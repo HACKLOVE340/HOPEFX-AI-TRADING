@@ -184,6 +184,20 @@ MUTATIONS = [
         "tests/unit/test_memory_is_scoped_to_a_workspace.py",
     ),
     (
+        "sec_rotation_record_closes_the_finding",
+        "scripts/correction_register.py",
+        "        if hits:",
+        "        if False:  # MUTATION",
+        "tests/unit/test_credentials_rotated_and_recorded.py",
+    ),
+    (
+        "market_data_freshness_is_measured",
+        "scripts/correction_register.py",
+        '        if age > limit:\n            return OWNER, (\n                f"the newest cached price history',
+        '        if False:  # MUTATION\n            return OWNER, (\n                f"the newest cached price history',
+        "tests/unit/test_market_data_freshness_is_measured.py",
+    ),
+    (
         "capability_caller_explanations_expire",
         "scripts/capability_callers.py",
         '        return entry.proof_text in path.read_text(encoding="utf-8", errors="replace")',

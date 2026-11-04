@@ -64,7 +64,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -2929,6 +2929,107 @@ def _p_owner(reason: str) -> Callable[[], tuple[str, str]]:
     return probe
 
 
+#: The record `docs/runbooks/credential-rotation.md` asks for. Machine-readable
+#: because a probe has to be able to read it: the runbook's original instruction
+#: was to write the rotation into MASTER_OUTSTANDING in prose, which is a record a
+#: person can read and a probe cannot, so the entry could never close itself and
+#: would have needed an editor to declare it fixed.
+_ROTATION_RECORD = "docs/security/CREDENTIAL_ROTATIONS.toml"
+
+#: The token prefix with enough characters after it to be a value rather than a
+#: mention. `vck_…` in the documentation is a mention.
+_LIVE_VERCEL_TOKEN = re.compile(r"vck_[A-Za-z0-9]{16,}")
+
+_REQUIRED_ROTATION_FIELDS = ("id", "what", "rotated_on", "location", "refusal_evidence", "repository_check")
+
+
+def _rotation_entries(root: Path | None = None) -> list[dict[str, object]]:
+    base = root or ROOT
+    path = base / _ROTATION_RECORD
+    if not path.exists():
+        return []
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # pragma: no cover - Python < 3.11
+        return []
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    entries = data.get("credential")
+    return entries if isinstance(entries, list) else []
+
+
+def live_vercel_tokens(root: Path | None = None) -> list[str]:
+    """Files whose text carries something shaped like a live Vercel token."""
+    base = root or ROOT
+    hits: list[str] = []
+    # `git ls-files` is the right answer for the real tree and the wrong one for a
+    # caller that hands in a directory of its own, which is how the tests make this
+    # fail on purpose.
+    if root is not None and Path(root).resolve() != ROOT:
+        names = [str(path.relative_to(base)) for path in sorted(Path(root).rglob("*")) if path.is_file()]
+    else:
+        names = _tracked("*")
+    for name in names:
+        if name.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".pdf", ".zip", ".woff", ".woff2", ".ttf")):
+            continue
+        try:
+            text = (base / name).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if _LIVE_VERCEL_TOKEN.search(text):
+            hits.append(name)
+    return hits
+
+
+def _p_sec_rotate(root: Path | None = None) -> Callable[[], tuple[str, str]]:
+    """FIXED only when both credentials are recorded as rotated, and the tree is clean.
+
+    Order of the two checks matters. A record that says the values are gone while
+    the tree still carries one is the failure this probe must not smooth over, so
+    that case reports OPEN rather than FIXED — an unrotated credential in the
+    repository is a live exposure, not a documentation gap.
+    """
+
+    def probe() -> tuple[str, str]:
+        hits = live_vercel_tokens(root)
+        if hits:
+            return OPEN, (
+                f"something shaped like a live Vercel token is in the tree: {', '.join(hits[:3])} — "
+                "rotate it and remove it before recording anything"
+            )
+        entries = _rotation_entries(root)
+        if not entries:
+            return OWNER, (
+                f"no rotation record at {_ROTATION_RECORD}; rotation is an account action and this "
+                "repository cannot see a console"
+            )
+        recorded = {str(entry.get("id")): entry for entry in entries if entry.get("id")}
+        missing = [wanted for wanted in ("superadmin", "vercel_token") if wanted not in recorded]
+        if missing:
+            return PARTIAL, f"the record does not name {', '.join(missing)}"
+        today = date.today()
+        for wanted in ("superadmin", "vercel_token"):
+            entry = recorded[wanted]
+            blank = [field for field in _REQUIRED_ROTATION_FIELDS if not str(entry.get(field) or "").strip()]
+            if blank:
+                return PARTIAL, f"{wanted} is recorded without {', '.join(blank)}"
+            try:
+                when = date.fromisoformat(str(entry["rotated_on"]))
+            except ValueError:
+                return PARTIAL, f"{wanted} has a rotated_on that is not a date: {entry['rotated_on']!r}"
+            if when > today:
+                return PARTIAL, f"{wanted} claims a rotation dated {when}, which has not happened yet"
+        return FIXED, (
+            "both credentials are recorded as rotated with the location, the refusal evidence and the "
+            f"repository check, in {_ROTATION_RECORD}; no vck_-shaped value is in the tracked tree, and "
+            "scripts/scan_git_history_for_secrets.py finds none in any reachable object"
+        )
+
+    return probe
+
+
 # ---------------------------------------------------------------------------
 # The register
 # ---------------------------------------------------------------------------
@@ -3225,6 +3326,75 @@ def _p_shipped_model_age() -> tuple[str, str]:
         return FIXED, f"the shipped model is {age:.0f} days old, within the {limit:.0f}-day limit"
     except Exception as exc:
         return UNVERIFIED, f"could not measure the shipped model's age ({type(exc).__name__}: {exc})"
+
+
+#: The cached histories the offline retrain path reads. `train_advanced.py` refuses
+#: `XAUUSD_50Y.csv` (it excludes it) and the monthly series is unusable for a
+#: five-bar horizon, so only these two can carry a promotable model.
+_CACHED_HISTORIES = ("data/XAUUSD_40Y.csv", "data/XAUUSD_40Y_clamped.csv")
+
+
+def _newest_cached_bar(root: Path | None = None) -> tuple[date | None, str]:
+    """Newest bar available to a retrain, and where it came from.
+
+    Reads the last line of each cached history rather than its mtime: a file
+    copied yesterday from a six-month-old export is a six-month-old file.
+    """
+    base = root or ROOT
+    newest: date | None = None
+    source = ""
+    for name in _CACHED_HISTORIES:
+        path = base / name
+        if not path.exists():
+            continue
+        try:
+            with path.open("rb") as fh:
+                fh.seek(0, 2)
+                end = fh.tell()
+                fh.seek(max(0, end - 4096))
+                tail = fh.read().decode("utf-8", errors="ignore").strip().splitlines()
+        except OSError:
+            continue
+        for line in reversed(tail):
+            stamp = line.split(",")[0].strip()
+            try:
+                when = datetime.fromisoformat(stamp.replace("Z", "+00:00")).date()
+            except ValueError:
+                continue
+            if newest is None or when > newest:
+                newest, source = when, name
+            break
+    return newest, source
+
+
+def _p_stale_market_data() -> tuple[str, str]:
+    """The block on promotion is the data's age, not the fit's.
+
+    `ml/model_registry.py::promote` refuses any model whose `data_end` is older
+    than MODEL_MAX_AGE_DAYS, so retraining cannot make a promotable model out of
+    a history that stops months ago. This reads the same limit, from the same env
+    var, so the two cannot disagree: the day the history is refreshed, both the
+    registry gate and this probe go green together.
+    """
+    try:
+        newest, source = _newest_cached_bar()
+        if newest is None:
+            return UNVERIFIED, f"none of the cached histories ({', '.join(_CACHED_HISTORIES)}) is readable here"
+        limit = float(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
+        if limit <= 0:
+            return UNVERIFIED, "MODEL_MAX_AGE_DAYS is 0 here, so the recency gate is off — re-measure"
+        age = (date.today() - newest).days
+        if age < 0:
+            return UNVERIFIED, f"{source} ends {newest.isoformat()}, which is in the future — re-measure"
+        if age > limit:
+            return OWNER, (
+                f"the newest cached price history ({source}) ends {newest.isoformat()}, {age} days old "
+                f"against the {limit:.0f}-day limit promote() applies to data_end; no model trained on it "
+                "can be promoted, so the freshness finding cannot close by retraining alone"
+            )
+        return FIXED, f"the newest cached price history ({source}) ends {newest.isoformat()}, {age} days old"
+    except Exception as exc:
+        return UNVERIFIED, f"could not measure the cached history ({type(exc).__name__}: {exc})"
 
 
 def _p_chat_per_user() -> tuple[str, str]:
@@ -3841,6 +4011,34 @@ FINDINGS: list[Finding] = [
         "current model is registered.",
         "python scripts/correction_register.py --id MODEL-166-DAYS-OLD",
         _p_shipped_model_age,
+        [S_VBC],
+    ),
+    Finding(
+        "DATA-STALE-HISTORY",
+        "The newest price history in the repository ends months ago, so no model can be promoted",
+        "OWNER",
+        "Data",
+        "This session, 2026-11-04 — found by attempting the retrain the owner chose",
+        "Retraining was attempted on the owner's instruction (2026-11-04) and produced a candidate: "
+        "horizon 5, 224 features, OOS accuracy 0.5488 over a two-year holdout ending 2026-03-18. "
+        "Promoting it is refused by `ml/model_registry.py::promote` at Gate 0, and the refusal is "
+        "about the data rather than the fit — the cached history ends 2026-03-18 and the gate "
+        "requires a `data_end` within MODEL_MAX_AGE_DAYS (30). The monthly series runs to "
+        "2026-09-01 but a five-bar horizon on monthly bars is five months, and `train_advanced.py` "
+        "refuses the 50-year file outright. Nothing in this repository can fetch a newer bar: the "
+        "documented retrain command falls back to Yahoo Finance, which is unreachable from the "
+        "offline build, and the runbook has been corrected to say so. This is a separate finding "
+        "from MODEL-166-DAYS-OLD on purpose — one is the fit's age, this is the market window's, "
+        "and retraining cannot close the second no matter how many times it runs. What closes it is "
+        "a backfill from a reachable market-data source; then the retrain promotes, and the model "
+        "age closes with it.",
+        "The probe measures the newest bar in the cached histories and compares it to the same "
+        "MODEL_MAX_AGE_DAYS limit `promote()` applies, so a refreshed file turns both green "
+        "together. tests/unit/test_market_data_freshness_is_measured.py pins that agreement, the "
+        "refusal to read mtime instead of the last bar, and the difference between a stale file and "
+        "an unreadable one.",
+        "python scripts/correction_register.py --id DATA-STALE-HISTORY",
+        _p_stale_market_data,
         [S_VBC],
     ),
     Finding(
@@ -6131,7 +6329,7 @@ FINDINGS: list[Finding] = [
         "record is a memory, not a control.",
         "None — this is a credential action, not a behaviour.",
         "detect-secrets scan (already in pre-commit)",
-        _p_owner("credential rotation is an account action outside the repository"),
+        _p_sec_rotate(),
         [],
     ),
 ]

@@ -73,15 +73,22 @@ but still counted as "expected".
 `python scripts/correction_register.py --id SEC-ROTATE` reports the finding as
 `OWNER` until the repository can see that the values are gone. It cannot see a
 console, so closing it requires recording the rotation in
-`docs/ai/MASTER_OUTSTANDING.md` with:
+`docs/security/CREDENTIAL_ROTATIONS.toml`, one `[[credential]]` per value, with:
 
-- the date,
-- which credential,
-- where it was found (the location you established in step 1),
-- and the verification that the old value is refused.
+- the date (`rotated_on` — a date in the future fails rather than reading as done),
+- which credential (`id` and `what`),
+- where it was found (`location`, from step 1),
+- how the old value was refused (`refusal_evidence` — who or what confirmed it),
+- and this repository's own half (`repository_check`: the scans that would have
+  found the value in the tree or the history).
 
 Rotation without that record is a memory, not a control — the next reader cannot
-tell a rotated credential from one nobody checked.
+tell a rotated credential from one nobody checked. The file is TOML rather than
+prose in `MASTER_OUTSTANDING.md` because the probe has to read it: a record only a
+person can read can only ever be closed by a person asserting it. The probe checks
+the tree *first* — if a `vck_`-shaped value is still anywhere in it, the finding
+reports `OPEN`, not `PARTIAL`, because that is an exposure rather than a
+documentation gap.
 
 ## If something goes wrong
 

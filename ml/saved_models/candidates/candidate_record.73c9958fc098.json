@@ -1,0 +1,21 @@
+{
+  "artifact": "ml/saved_models/candidates/advanced_oos.73c9958fc098.pkl",
+  "artifact_sha256": "73c9958fc0989518d9b3e7cdd67e1649bb3d3dd27aba69f110e85c0b81bd0a91",
+  "trained_at": "2026-11-04T20:05:47.147175+00:00",
+  "data_end": "2026-03-18",
+  "training_years": 6,
+  "oos_years": 2,
+  "oos_accuracy": 0.5488,
+  "oos_f1": 0.6286,
+  "oos_p_value": 0.0202,
+  "horizon": 5,
+  "feature_count": 224,
+  "promoted": false,
+  "not_promoted_because": [
+    "Gate 0 (training-data recency): the newest cached price history ends 2026-03-18, 231 days before the 30-day MODEL_MAX_AGE_DAYS limit. Promotion refuses a model trained on it, and no fresher history exists in this repository or is reachable from it.",
+    "Gate 1 (statistical quality): OOS accuracy 0.5488 is below REGISTRY_MIN_OOS_ACC 0.60.",
+    "Gate 1b (skill over the base rate): no oos_majority_baseline_accuracy and no oos_auc_ci_low were measured for this window, and a missing one fails closed.",
+    "Gate 2 (P&L reconciliation): no broker reconciliation snapshot exists, and this model has no trade-bound ledger."
+  ],
+  "note": "Trained on the documented offline path (scripts/retrain_horizon5.py --years 6 --oos-years 2, cached XAUUSD_40Y.csv, horizon 5). Kept as a candidate: it is a fresh fit on stale data, and registering it as serving would have replaced one unverified model with another."
+}

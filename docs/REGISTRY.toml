@@ -4632,6 +4632,12 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/ml/CANDIDATE_2026-11-04.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/model_performance.md"
 tier = "T2"
 subject = "model_performance"
