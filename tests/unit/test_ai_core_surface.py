@@ -207,6 +207,50 @@ def test_presence_returns_measured_risk_and_market_evidence() -> None:
         assert block["source"]
 
 
+def test_summary_separates_a_configured_audit_sink_from_an_acknowledging_one() -> None:
+    """`audit_durable` says a writer is installed. `audit_health` says it works.
+
+    The AI Core header rendered only the first, so a deployment whose audit
+    writes were all failing looked exactly like one whose writes were committed.
+    Both now reach the page, and this pins that they can disagree.
+    """
+    from ai.gateway import audit
+
+    audit.set_durable_sink(lambda entry: False)  # installed, and refusing every write
+    audit.record_low_impact_call(
+        operator="op-super",
+        role="superadmin",
+        prompt="hello",
+        attempts=[{"provider": "anthropic", "reason": None}],
+        served_by="anthropic",
+        model="claude-opus-5",
+        latency_ms=12.0,
+        cost_usd=0.001,
+        tokens_in=3,
+        tokens_out=5,
+    )
+
+    durability = _client("superadmin", sub="op-super").get("/api/ai-core/summary").json()["durability"]
+    assert durability["audit_durable"] is True
+    health = durability["audit_health"]
+    assert health["state"] == "unhealthy"
+    assert health["last_write_acknowledged"] is False
+    assert health["write_failures"] >= 1
+    assert health["retention_limit"] > 0
+    # The two readings are not the same reading.
+    assert health["state"] != "healthy"
+
+
+def test_summary_reports_a_sink_that_has_not_written_yet_as_unknown_not_healthy() -> None:
+    from ai.gateway import audit
+
+    audit.set_durable_sink(lambda entry: True)
+    health = _client("superadmin", sub="op-super").get("/api/ai-core/summary").json()["durability"]["audit_health"]
+    assert health["configured"] is True
+    assert health["last_write_acknowledged"] is None
+    assert health["state"] == "unknown"
+
+
 def test_presence_reports_the_job_pool_it_measured() -> None:
     """The Agents panel's `running` comes from the pool, not from a default.
 

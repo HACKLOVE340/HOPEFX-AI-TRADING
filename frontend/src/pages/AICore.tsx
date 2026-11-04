@@ -50,6 +50,7 @@ import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { WidgetWorkspace } from '../components/ai/WidgetWorkspace';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
+import { auditDurabilitySentence, type AuditSinkHealth } from '../lib/audit_durability';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
 
@@ -172,7 +173,10 @@ interface Summary {
    *  server, or a partial response, still renders the rest of the header. */
   durability?: {
     budget_shared: boolean;
+    /** A sink is INSTALLED. Whether it acknowledged a write is `audit_health`. */
     audit_durable: boolean;
+    /** What the sink's own writes returned — the measurement, when there is one. */
+    audit_health?: AuditSinkHealth | null;
     eval_report_shared: boolean;
     /** null when the eval schedule is off, which is the default. */
     eval_schedule_hours: number | null;
@@ -437,9 +441,14 @@ export const AICore: React.FC = () => {
                         // false" tells an operator nothing they can act on; "the
                         // ceiling resets on restart" tells them the number in
                         // the settings form is not the number that binds.
+                        // The audit line comes from the sink's own acknowledgements
+                        // when it has any: `audit_durable` only says a writer is
+                        // installed, and a configured writer whose writes fail is
+                        // exactly the state this line exists to expose.
+                        const auditLine = auditDurabilitySentence(d.audit_durable, d.audit_health);
                         const perProcess = [
                           !d.budget_shared && 'the spend ceiling resets on restart and each worker holds its own full allowance',
-                          !d.audit_durable && 'the call audit trail is in memory and is lost on restart',
+                          auditLine,
                           !d.eval_report_shared && 'the promotion gate forgets its eval report on restart, and a worker that did not run the suite refuses promotion',
                         ].filter(Boolean) as string[];
                         return perProcess.length === 0 ? (

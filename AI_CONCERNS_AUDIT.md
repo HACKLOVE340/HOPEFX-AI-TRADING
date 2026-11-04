@@ -427,7 +427,28 @@ Write failing-first unit tests before implementation: a timestamped fixture with
 
 ### tool-approval — Tool requires_approval enforcement, risk-tier policy, registration consistency, and approval tests
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — all three findings are closed, and the fork is gone.**
+The registry now enforces `requires_approval` independently of risk
+(`ToolPermissionRegistry._requires_approval` is `permission.requires_approval or
+risk in {LIVE_TRADING, IRREVERSIBLE}`), and an approval-gated tool refuses
+anything but a registry-issued `ApprovalRef` bound to the exact action,
+canonical parameter digest, requester and scope — a bare `approved=True` is
+never authority. Duplicate names raise `duplicate tool permission` at
+construction instead of silently overwriting (`tests/unit/test_ai_tool_permissions.py`
+covers the flag on a PAPER tool, every tier, and duplicates). The ToolBus calls
+`review` before dispatch and re-checks `approval_required` immediately before
+handing the call to a handler, consuming the approval there. **The independent
+catalog in `api/superadmin/ai_operations.py` is removed**: the review surface now
+builds from `ai.departments.permission_registry()` — the same object the bus is
+built from — so it lists the 96 registered actions (12 of them approval-gated)
+rather than three hand-written names at a version nothing enforced, and it
+returns 503 rather than an empty catalog if that registry cannot be constructed.
+`tests/unit/test_superadmin_ai_operations_routes.py` now selects its cases from
+the registry by risk and approval flag, pins that the listed catalog equals the
+registry's, and pins that `live.order` — a name the old fork reviewed and no
+department ever registered — is `tool_not_registered`.
 
 **Root cause.**
 ToolPermissionRegistry treats risk as the sole approval source even though ToolPermission separately stores requires_approval; ToolBus trusts that incomplete review. The registry constructor also uses silent last-write-wins name deduplication, while api/superadmin/ai_operations.py maintains a second unvalidated permission catalog.
@@ -784,6 +805,27 @@ Failing-first: define one typed immutable evaluation provenance contract carried
 ### ai-audit — AI gateway audit sink durability and fail-closed acknowledgement
 
 **Status:** `partially_fixed` · **Review confidence:** `high`
+
+**Update 2026-11-04 — the read surface now reports acknowledgement, not configuration.**
+`sink_health()` already measured what the source evidence above said nobody
+measured (configured / state / last acknowledgement / attempts / acknowledgements
+/ failures / last error / retention), and `/api/ai-core/summary` has carried it as
+`durability.audit_health` beside the legacy `audit_durable` boolean. The AI Core
+header rendered only the boolean, so the one state this dossier is about — a
+writer installed and its writes failing — rendered identically to a healthy
+trail: "spend, audit trail and eval report all survive a restart". The header now
+reads the acknowledgement and names the consequence
+(`frontend/src/lib/audit_durability.ts`): durable, unproven (installed, no write
+acknowledged yet), failing (with the failure count and last error), or in memory.
+`tests/unit/test_ai_core_surface.py` pins that the two readings can disagree —
+an installed sink refusing every write reports `audit_durable: true` and
+`audit_health.state: "unhealthy"` — and
+`frontend/src/test/audit_durability_is_measured.test.tsx` pins all four states
+plus the older-server fallback. **Still open here:** a durable head/sequence
+borrowed from the compliance store (what the API reports is this process's
+counters, labelled `process_sequence`), a retention policy, and coupling a
+risk-sensitive action to the acknowledgement — the money-moving AI actions remain
+intentionally refused, so there is no such caller to gate yet.
 
 **Root cause.**
 The audit callback contract is fire-and-forget: audit.record_call treats the sink as a side effect, ComplianceManager.log_ai_call drops the underlying success bool, and the startup component is optional. A DB commit is available in one configured path, but outages/no storage become volatile memory while the model result or dependent request proceeds. The gateway's 500-entry ring is a read cache, not a durable acknowledgement, and there is no durable outbox/retry/sequence-health contract.

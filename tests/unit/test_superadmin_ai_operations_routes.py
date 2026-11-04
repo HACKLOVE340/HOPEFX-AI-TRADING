@@ -84,32 +84,68 @@ def test_an_anonymous_caller_is_refused(method, path) -> None:
 # ── Permission listing and review ─────────────────────────────────────────────
 
 
+def _canonical():
+    from ai.departments import permission_registry
+
+    return permission_registry()
+
+
+def _first_tool(*, risk: str, approval: bool) -> str:
+    """A real registered tool, chosen by the property the test is about."""
+    registry = _canonical()
+    for name in registry.tool_names():
+        permission = registry.permission(name)
+        if permission is not None and permission.risk.value == risk and registry.approval_required(name) is approval:
+            return name
+    raise AssertionError(f"no {risk} tool with approval={approval} is registered")
+
+
 def test_permissions_list_the_registered_tools_and_version() -> None:
+    """The catalog is the department registry the ToolBus is built from.
+
+    It used to be a second, hand-written list of three tools at
+    `permissions-2026-09-05` — a review surface for a catalog nothing executed,
+    unable to answer for the 96 actions that exist and able to answer for tools
+    that do not.
+    """
     body = _client("superadmin").get("/superadmin/ai-operations/permissions").json()
-    assert body["version"] == "permissions-2026-09-05"
-    assert body["tools"] == sorted(["market.read", "paper.order", "live.order"])
+    registry = _canonical()
+    assert body["version"] == registry.version
+    assert body["tools"] == list(registry.tool_names())
+    assert len(body["tools"]) > 3
+    assert body["approval_required"] == [n for n in body["tools"] if registry.approval_required(n)]
+    assert body["approval_required"], "the listed tools must say which need a human approval"
+
+
+def test_the_fork_catalog_is_gone() -> None:
+    """`live.order` was never a department action; the old list reviewed it anyway."""
+    body = (
+        _client("superadmin")
+        .post("/superadmin/ai-operations/permissions/review", json={"tool_name": "live.order"})
+        .json()
+    )
+    assert body["reason_codes"] == ["tool_not_registered"]
 
 
 def test_a_read_only_tool_is_allowed_on_review() -> None:
+    name = _first_tool(risk="read_only", approval=False)
     body = (
         _client("superadmin")
-        .post(
-            "/superadmin/ai-operations/permissions/review",
-            json={"tool_name": "market.read", "approved": True},
-        )
+        .post("/superadmin/ai-operations/permissions/review", json={"tool_name": name, "approved": True})
         .json()
     )
     assert body["allowed"] is True
-    assert body["permission_version"] == "permissions-2026-09-05"
+    assert body["permission_version"] == _canonical().version
 
 
 def test_a_live_order_is_never_allowed_through_this_surface() -> None:
     """The safety boundary: live trading stays off, whatever the caller asks."""
     client = _client("superadmin")
+    name = _first_tool(risk="live_trading", approval=True)
     for payload in (
-        {"tool_name": "live.order"},
-        {"tool_name": "live.order", "approved": True},
-        {"tool_name": "live.order", "approved": True, "live_mode": True},
+        {"tool_name": name},
+        {"tool_name": name, "approved": True},
+        {"tool_name": name, "approved": True, "live_mode": True},
     ):
         body = client.post("/superadmin/ai-operations/permissions/review", json=payload).json()
         assert body["allowed"] is False, payload
@@ -118,11 +154,12 @@ def test_a_live_order_is_never_allowed_through_this_surface() -> None:
 
 def test_a_bare_approval_flag_does_not_authorise_a_live_order() -> None:
     """`approved=True` alone is not authority; only a registry-issued ref is."""
+    name = _first_tool(risk="live_trading", approval=True)
     body = (
         _client("superadmin")
         .post(
             "/superadmin/ai-operations/permissions/review",
-            json={"tool_name": "live.order", "approved": True, "live_mode": True},
+            json={"tool_name": name, "approved": True, "live_mode": True},
         )
         .json()
     )
@@ -132,12 +169,10 @@ def test_a_bare_approval_flag_does_not_authorise_a_live_order() -> None:
 
 def test_paper_trading_is_allowed_without_live_approval() -> None:
     """Paper orders are not live trading; the live gate does not apply to them."""
+    name = _first_tool(risk="paper_trading", approval=False)
     body = (
         _client("superadmin")
-        .post(
-            "/superadmin/ai-operations/permissions/review",
-            json={"tool_name": "paper.order"},
-        )
+        .post("/superadmin/ai-operations/permissions/review", json={"tool_name": name})
         .json()
     )
     assert body["allowed"] is True
@@ -155,7 +190,7 @@ def test_an_unregistered_tool_is_denied_with_a_reason() -> None:
     assert body == {
         "allowed": False,
         "reason_codes": ["tool_not_registered"],
-        "permission_version": "permissions-2026-09-05",
+        "permission_version": _canonical().version,
     }
 
 

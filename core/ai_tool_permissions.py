@@ -419,6 +419,14 @@ class ToolPermissionRegistry:
         except (ApprovalStorageError, TypeError, ValueError):
             return False
 
+    def tool_names(self) -> tuple[str, ...]:
+        """Every registered tool name, sorted.
+
+        Public because a review surface that reached into `_permissions` was
+        one refactor away from silently listing nothing.
+        """
+        return tuple(sorted(self._permissions))
+
     def permission(self, tool_name: str) -> ToolPermission | None:
         """The registered permission for `tool_name`, or None. Read-only."""
         return self._permissions.get(tool_name)
