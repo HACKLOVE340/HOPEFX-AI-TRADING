@@ -38,20 +38,36 @@ module's to change:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 __all__ = [
+    "AUTO_RECONCILE_ENV",
+    "AUTO_RECONCILE_DRY_RUN_ENV",
     "OPENING_BALANCE_TYPE",
     "LegacyBalance",
     "OpeningSeed",
     "ReconciliationReport",
     "apply",
+    "auto_reconcile",
+    "broker_label",
     "plan",
     "readiness",
 ]
+
+#: Automatic reconciliation: the owner's answer to `BALANCE-SOURCE-SPLIT`, second
+#: half. The operator step (export, review, `--apply`, then flip a flag) needed the
+#: broker balances only the operator could read — which meant the split stayed open
+#: until somebody remembered. The ledger is instead seeded the first time a balance
+#: is read, from whichever broker answered, and the write is the same one-time,
+#: attributed, idempotent write the script performs.
+AUTO_RECONCILE_ENV = "WALLET_AUTO_RECONCILE"
+AUTO_RECONCILE_DRY_RUN_ENV = "WALLET_AUTO_RECONCILE_DRY_RUN"
+
+_TRUE = ("true", "1", "yes")
 
 #: Transaction type written for a seeded opening balance. Named rather than
 #: inlined so the ledger can be queried for "how was this balance established".
@@ -81,6 +97,10 @@ class LegacyBalance:
     amount: Decimal | None
     source: str
     detail: str = ""
+    #: Which concrete thing answered — a broker class, not the word "broker".
+    #: Recorded on the ledger row so "where did this balance come from" has an
+    #: answer after the process that read it is gone.
+    attribution: str = ""
 
     @property
     def established(self) -> bool:
@@ -96,6 +116,21 @@ class OpeningSeed:
     source: str
     skip_reason: str = ""
     detail: str = ""
+    attribution: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "user_id": self.user_id,
+            "amount": str(self.amount) if self.amount is not None else None,
+            "source": self.source,
+            "attribution": self.attribution,
+            "reference": self.reference,
+        }
+
+    @property
+    def reference(self) -> str:
+        """What the ledger row will cite, broker class included when known."""
+        return f"reconciliation:{self.source}" + (f":{self.attribution}" if self.attribution else "")
 
     @property
     def will_apply(self) -> bool:
@@ -173,6 +208,7 @@ def plan(
                     source=candidate.source,
                     skip_reason="no source established this balance",
                     detail=candidate.detail,
+                    attribution=candidate.attribution,
                 )
             )
             continue
@@ -203,6 +239,7 @@ def plan(
                 amount=amount,
                 source=candidate.source,
                 detail=candidate.detail,
+                attribution=candidate.attribution,
             )
         )
     return seeds
@@ -237,7 +274,7 @@ def apply(wallet_manager: Any, seeds: Sequence[OpeningSeed]) -> ReconciliationRe
                 seed.amount,
                 transaction_type=OPENING_BALANCE_TYPE,
                 method="reconciliation",
-                reference=f"reconciliation:{seed.source}",
+                reference=seed.reference,
             )
         except Exception as exc:  # pragma: no cover - wallet call is guarded
             report.failed.append((seed, str(exc)))
@@ -247,6 +284,71 @@ def apply(wallet_manager: Any, seeds: Sequence[OpeningSeed]) -> ReconciliationRe
         else:
             report.failed.append((seed, message))
     return report
+
+
+def broker_label(broker: Any) -> str:
+    """The broker's class name, for attribution; empty when there is no broker.
+
+    "broker" is enough to say a broker answered. It is not enough to say *which*,
+    and an OANDA balance and a MetaTrader balance are different claims about the
+    same account. The class name is the cheapest honest attribution available
+    without asking the venue itself.
+    """
+    if broker is None:
+        return ""
+    name = type(broker).__name__
+    return name if name and name != "object" else ""
+
+
+def auto_reconcile(
+    wallet_manager: Any,
+    candidates: Iterable[LegacyBalance],
+    *,
+    apply_writes: bool | None = None,
+    dry_run: bool | None = None,
+) -> dict[str, Any]:
+    """Seed unattributed balances now, from whatever source answered.
+
+    Runs the same `plan` + `apply` the script runs, for one account at a time,
+    from the read path. The properties that made the script safe are the ones
+    that make this safe, and they are not re-implemented here:
+
+    * idempotent — `apply` re-checks history before every write, so a second read
+      writes nothing, and a crash between reads is fixed by reading again;
+    * attributed — the row cites the source and, where known, the broker class;
+    * refusing — a balance no source established is never seeded, because an
+      unattributed opening balance is indistinguishable from invented money.
+
+    ``dry_run`` reports what would be written and writes nothing, so an operator
+    can watch the first read without moving money. Both switches default from the
+    environment and can be overridden per call by the tests.
+    """
+    enabled = (
+        apply_writes
+        if apply_writes is not None
+        else os.getenv(AUTO_RECONCILE_ENV, "true").strip().lower() in _TRUE
+    )
+    observing = (
+        dry_run
+        if dry_run is not None
+        else os.getenv(AUTO_RECONCILE_DRY_RUN_ENV, "false").strip().lower() in _TRUE
+    )
+    seeds = plan(wallet_manager, candidates)
+    result: dict[str, Any] = {
+        "enabled": enabled,
+        "dry_run": observing,
+        "would_write": [s.as_dict() for s in seeds if s.will_apply],
+        "written": 0,
+        "skipped": [{"user_id": s.user_id, "reason": s.skip_reason} for s in seeds if s.skip_reason],
+        "failed": [],
+    }
+    if not enabled or observing:
+        return result
+    report = apply(wallet_manager, [s for s in seeds if s.will_apply])
+    result["written"] = report.written
+    result["failed"] = [{"user_id": s.user_id, "error": err} for s, err in report.failed]
+    result["skipped"].extend({"user_id": s.user_id, "reason": s.skip_reason} for s in report.skipped)
+    return result
 
 
 def readiness(wallet_manager: Any, user_ids: Sequence[str]) -> dict[str, Any]:

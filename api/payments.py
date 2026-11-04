@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from api.auth import TokenPayload, get_current_user, require_kyc
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
 from monetization.payment_processor import to_cents
-from payments.withdrawal_mode import withdrawals_debit_ledger
+from payments.withdrawal_mode import resolve_withdrawal_mode, withdrawals_debit_ledger
 
 # ── Withdrawal rate limit ─────────────────────────────────────────────────────
 # Enforced via Depends() on the /withdraw route so it appears in OpenAPI docs
@@ -896,14 +896,27 @@ def _refuse_withdrawal_above_ledger_balance(user: TokenPayload, amount: float) -
         )
 
 
-def _withdrawal_received_message(amount: float, reference: str) -> str:
+def _wallet_manager():
+    """The wired wallet ledger, or None. Never raises."""
+    from core.app_state import app_state
+
+    return getattr(app_state, "wallet_manager", None)
+
+
+def _withdrawal_received_message(amount: float, reference: str, user: TokenPayload | None = None) -> str:
     """What the caller is told about a withdrawal request, stated as it actually is.
 
     No payout is sent by this endpoint (FIAT_PROVIDER is not configured), so the
     message must not say the money is on its way. It says what the ledger did:
     deducted when the ledger is on, not deducted when it is off.
+
+    The decision is resolved per account rather than read from the raw flag,
+    because the sentence has to match what the debit path actually did. Reading
+    the flag here while `_debit_wallet_for_withdrawal` decided per account is how
+    a receipt ends up saying "deducted" about a request that was not.
     """
-    if withdrawals_debit_ledger():
+    decided, _why = resolve_withdrawal_mode(_wallet_manager(), getattr(user, "sub", None))
+    if decided:
         outcome = "The amount has been deducted from your wallet balance and is awaiting processing."
     else:
         outcome = "It is awaiting processing; no funds have been deducted from your wallet."
@@ -928,12 +941,11 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
     honours HOPEFX_REQUIRE_AML_STRICT, the second cannot be bypassed by a future
     caller that forgets the first. Do not delete either.
     """
-    if not withdrawals_debit_ledger():
+    wallet_manager = _wallet_manager()
+    decided, why = resolve_withdrawal_mode(wallet_manager, user.sub)
+    if not decided:
+        logger.info("Withdrawal not debited against the ledger for user=%s: %s", user.sub, why)
         return
-
-    from core.app_state import app_state
-
-    wallet_manager = getattr(app_state, "wallet_manager", None)
     if wallet_manager is None:
         logger.critical(
             "WITHDRAWAL_DEBITS_LEDGER is on but no wallet ledger is wired — refusing "
@@ -1005,6 +1017,9 @@ async def fiat_withdraw(
         req.destination,
         reference,
     )
+    # Resolved once, after the debit attempt, so the receipt describes this
+    # request rather than the process's opinion of the flag.
+    deducted, deducted_why = resolve_withdrawal_mode(_wallet_manager(), user.sub)
     return {
         "status": "pending",
         "reference": reference,
@@ -1012,6 +1027,7 @@ async def fiat_withdraw(
         "amount_usd": req.amount,
         # No payout is sent by this endpoint, so no arrival time is promised. Whether the
         # balance was reduced is stated explicitly, so a client need not infer it.
-        "balance_deducted": withdrawals_debit_ledger(),
-        "message": _withdrawal_received_message(req.amount, reference),
+        "balance_deducted": deducted,
+        "balance_deducted_reason": deducted_why,
+        "message": _withdrawal_received_message(req.amount, reference, user),
     }

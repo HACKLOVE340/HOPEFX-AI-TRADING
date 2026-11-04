@@ -945,6 +945,16 @@ def _ledger_view(user_id: str) -> tuple[float | None, bool, bool]:
     return cents, True, mature
 
 
+def _broker_label(broker: object) -> str:
+    """The broker's class name, so the balance can say which venue answered."""
+    try:
+        from payments.wallet_reconciliation import broker_label
+
+        return broker_label(broker)
+    except Exception:  # pragma: no cover - attribution must never break a read
+        return ""
+
+
 @router.get("/balance")
 async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     """
@@ -1005,6 +1015,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     frozen: float | None = None
     pending: float | None = None
     source: str | None = None
+    broker_class = ""
     failures: list[str] = []
 
     # ── The wallet ledger is authoritative (owner decision, 2026-11-04) ───────
@@ -1066,6 +1077,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
                 balance = _account_field(account, "balance")
                 frozen = _account_field(account, "margin_used")
                 source = "broker"
+                broker_class = _broker_label(broker)
         else:
             failures.append("broker: not configured")
     except Exception as exc:
@@ -1085,11 +1097,50 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         logger.warning("Balance: subscription lookup failed for user=%s: %s", user.sub, exc)
         failures.append(f"subscription_manager: {exc}")
 
+    # ── Seed the ledger from what just answered (owner decision, 2026-11-04) ──
+    # The operator step this used to need — read the broker by hand, export,
+    # review, apply — was the reason the split stayed open: it needed figures only
+    # an operator could see. The same one-time write now happens here, from
+    # whichever broker just answered, attributed to its class, idempotent, and
+    # only when a source actually established the figure. A ledger that can speak
+    # for the account already returned above, so this path is reached at most once
+    # per account.
+    reconciled: dict | None = None
+    if source == "broker" and balance is not None and not ledger_mature:
+        from decimal import Decimal as _Decimal
+
+        from payments.wallet_reconciliation import LegacyBalance, auto_reconcile
+
+        wallet_manager = getattr(__import__("core.app_state", fromlist=["app_state"]).app_state, "wallet_manager", None)
+        if wallet_manager is not None:
+            try:
+                reconciled = auto_reconcile(
+                    wallet_manager,
+                    [
+                        LegacyBalance(
+                            user_id=user.sub,
+                            amount=_Decimal(str(balance)),
+                            source="broker",
+                            detail="read at balance time",
+                            attribution=broker_class,
+                        )
+                    ],
+                )
+            except Exception as exc:  # pragma: no cover - reconciliation is not the read path's job to fail
+                logger.warning("Balance: auto-reconciliation failed for user=%s: %s", user.sub, exc)
+                failures.append(f"reconciliation: {exc}")
+            else:
+                # Re-read: if the seed landed, the ledger can speak now, and the
+                # number shown must be the ledger's rather than the broker's.
+                ledger_balance, wallet_exists, ledger_mature = _ledger_view(user.sub)
+                if ledger_mature and ledger_balance is not None:
+                    balance = ledger_balance
+                    source = "wallet_ledger"
+
     # The ledger was already read above. It is reported alongside the legacy
     # figure so the disagreement is measurable, and so the reconciliation has a
     # target: a `needs_reconciliation: true` response is exactly the set of
-    # accounts `scripts/wallet_reconciliation.py` has to seed before
-    # WITHDRAWAL_DEBITS_LEDGER can be turned on.
+    # accounts that still have no attributed opening balance.
     if ledger_balance is not None and source is None:
         balance = ledger_balance
         source = "wallet_ledger"
@@ -1112,7 +1163,11 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         "balance_known": source is not None,
         "source": source,
         "ledger_balance": ledger_balance,
-        "ledger_authoritative": False,
+        # True when this read seeded the ledger, false when the ledger still
+        # cannot speak for the account. It used to be hardcoded False, which
+        # after auto-reconciliation would have labelled a seeded ledger as
+        # non-authoritative in the same response that took its number.
+        "ledger_authoritative": ledger_mature,
         "ledger_mature": ledger_mature,
         "wallet_exists": wallet_exists,
         "sources_agree": None
@@ -1121,6 +1176,11 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         # This account's ledger cannot speak for it yet. The shown number is the
         # legacy figure; it is labelled rather than passed off as the ledger's.
         "needs_reconciliation": not ledger_mature,
+        # Present only when this read seeded the ledger, so a client can tell a
+        # number that was always the ledger's from one that became the ledger's
+        # during the request.
+        "reconciled_now": reconciled,
+        "broker_class": broker_class or None,
     }
 
 

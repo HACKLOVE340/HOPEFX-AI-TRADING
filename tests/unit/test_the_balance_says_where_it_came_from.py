@@ -194,12 +194,15 @@ def test_a_mature_ledger_is_the_balance_and_the_only_source_consulted(sync_db_en
     assert result.get("needs_reconciliation") is False
 
 
-def test_an_immature_ledger_falls_back_labelled_and_asks_for_reconciliation(monkeypatch):
+def test_an_immature_ledger_adopts_the_broker_figure_on_the_first_read(monkeypatch):
     """A ledger with no rows cannot speak for an account, and 0.00 would misinform.
 
-    The fallback is not silent: `needs_reconciliation` marks exactly the accounts
-    the opening-balance reconciliation has to seed before
-    WITHDRAWAL_DEBITS_LEDGER can be turned on.
+    It used to fall back to the broker figure and label the account
+    `needs_reconciliation`, leaving an operator to seed it later. Owner decision
+    2026-11-04 removed that queue: the read seeds the ledger from the figure the
+    broker just gave, attributed to the broker's class, and the number shown is
+    then the ledger's — the same one a withdrawal is refused against. The
+    figure itself is unchanged; only where it is stored and who vouches for it.
     """
     from core.app_state import app_state
     from payments.wallet import WalletManager
@@ -220,9 +223,12 @@ def test_an_immature_ledger_falls_back_labelled_and_asks_for_reconciliation(monk
     result = _balance()
 
     assert result["balance"] == 500.0, "an unseeded ledger overrode the only figure there is"
-    assert result["source"] == "broker"
-    assert result["ledger_authoritative"] is False
-    assert result["needs_reconciliation"] is True
+    assert result["source"] == "wallet_ledger", "the read seeds the ledger and then reads it"
+    assert result["ledger_authoritative"] is True
+    assert result["needs_reconciliation"] is False
+    assert result["reconciled_now"] is not None
+    assert result["reconciled_now"]["written"] == 1
+    assert result["reconciled_now"]["would_write"][0]["reference"].startswith("reconciliation:broker")
 
 
 # ── money rounding ───────────────────────────────────────────────────────────

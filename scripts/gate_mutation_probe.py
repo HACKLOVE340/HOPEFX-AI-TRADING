@@ -184,6 +184,20 @@ MUTATIONS = [
         "tests/unit/test_memory_is_scoped_to_a_workspace.py",
     ),
     (
+        "the_ledger_seeds_itself_and_the_flag_follows_the_rows",
+        "payments/wallet_reconciliation.py",
+        '        if wallet_manager.has_ledger_history(user_id):\n            seeds.append(',
+        '        if False:  # MUTATION\n            seeds.append(',
+        "tests/unit/test_balance_reconciliation_is_automatic.py",
+    ),
+    (
+        "the_balance_probe_needs_both_halves",
+        "scripts/correction_register.py",
+        '    flag_follows_rows = "resolve_withdrawal_mode(" in payments_src',
+        '    flag_follows_rows = True  # MUTATION',
+        "tests/unit/test_correction_register_gate.py",
+    ),
+    (
         "sec_rotation_record_closes_the_finding",
         "scripts/correction_register.py",
         "        if hits:",

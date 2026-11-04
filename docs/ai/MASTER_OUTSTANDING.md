@@ -220,6 +220,27 @@ in it had changed, and the doc says so rather than implying a re-verification
 changed something), then **264 files / 3 575 tests** after the recurring-tasks
 panel landed, with `npx vite build` clean.
 
+**`BALANCE-SOURCE-SPLIT` closed by deleting the human from the middle of it.** The
+finding had one step left for months and that step was not code: seed the ledger
+from broker figures only an operator could read, then flip
+`WITHDRAWAL_DEBITS_LEDGER`. Owner decision 2026-11-04: reconcile automatically
+from whatever broker is connected. So `get_balance` seeds the ledger on the first
+read, from the figure the broker just gave, citing
+`reconciliation:broker:<ClassName>`; a second read writes nothing, and a figure no
+source established is never seeded. The withdrawal gate stopped reading a global
+flag and now resolves per account — an explicit env value wins either way,
+otherwise an account with ledger history is debited against it and an account
+without keeps the legacy path instead of being refused against rows that do not
+exist. `ADR 0036`, outcome observed.
+
+Three defects came out of rewriting the tests that pinned the old contract, which
+is the part worth recording: the "flag defaults to off and nothing is debited" case
+failed in exactly the place it mattered (a funded account writing a debit row with
+no flag set), `ledger_authoritative` stayed hardcoded `False` in the response that
+had just taken the ledger's number, and the register probe needed its second half
+before it could claim `FIXED` — with `api/payments.py` unreadable it still reports
+`PARTIAL`.
+
 **`SEC-ROTATE` closed, by making it measurable rather than by asserting it.** Both
 credentials are recorded as rotated on 2026-11-04 in
 `docs/security/CREDENTIAL_ROTATIONS.toml` — the superadmin credential with where it
@@ -272,8 +293,8 @@ now returns non-zero on an uninspected row or a stale proof. Gate row
 failed the full sweep on it. The row was added as `_VIEW` (the inventory reports
 and cannot start, stop or re-time anything) and the suite went green at
 `6d0e581`. That is the control doing the job it was built for, found by the suite
-rather than by a reviewer. `correction_register --check`: 105 findings · OPEN 0 · PARTIAL 2 · OWNER 4 ·
-FIXED 99. `docs_registry`: 712 documents, 23 unowned. `doc_metrics --check`: 48
+rather than by a reviewer. `correction_register --check`: 105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 ·
+FIXED 100. `docs_registry`: 714 documents, 25 unowned. `doc_metrics --check`: 48
 figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
 56 claims, 0 stale, and the documented skill count is now checked against the
 directories on disk (71; `ls` shows 74 and three are not skills).
@@ -2484,7 +2505,7 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 159 screened · **4 flagged · 4 inspected · 0 needing inspection** (2026-11-04; all four are symbol-matching false positives, recorded with a proof that expires) |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 712 registered · **23 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 714 registered · **25 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
@@ -9003,7 +9024,7 @@ Frontend: **263 test files, 3,566 tests**, `tsc --noEmit` clean, `vite build` cl
 `gate_evidence --check`: 41 discovered gates, 41 proven, 0 unproven, and every
 runtime-guard row (24 of them) resolves its evidence. `gate_mutation_probe.py`:
 **21 mutations**, every cited test file red under its own defect. `correction_register
---check`: **105 findings · OPEN 0 · PARTIAL 2 · OWNER 4 · UNVERIFIED 0 · FIXED 99**,
+--check`: **105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 · UNVERIFIED 0 · FIXED 100**,
 and the document agrees with the probes. `docs_registry` (704 documents),
 `docs_freshness`, `doc_metrics` (43 stated figures, 0 drifted) and
 `api_documentation_generator` (1,215 endpoints): 0 blocking.

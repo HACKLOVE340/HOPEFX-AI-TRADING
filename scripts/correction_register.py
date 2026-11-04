@@ -3120,6 +3120,31 @@ def _p_balance_source_split() -> tuple[str, str]:
         and "has_ledger_history" in recon
         and "opening_balance" in recon
     )
+    # The second half of the owner's decision, 2026-11-04: the operator step is
+    # gone and the flag applies itself per account. Measured as three separate
+    # facts, because "wired a call" and "the two paths now agree" are not the
+    # same claim: the read path seeds from what answered, the seed names the
+    # broker class, and the withdrawal path resolves the gate per account
+    # instead of reading a global flag.
+    payments_src = _read("api/payments.py")
+    auto_seeds = "auto_reconcile(" in body and "LegacyBalance(" in body and "broker_class" in body
+    attributes_broker = "def broker_label(" in recon and "attribution" in recon
+    flag_follows_rows = "resolve_withdrawal_mode(" in payments_src and "has_ledger_history" in _read(
+        "payments/withdrawal_mode.py"
+    )
+    if ledger_first and labels_fallback and has_reconciliation and auto_seeds and attributes_broker and flag_follows_rows:
+        return (
+            FIXED,
+            "one number from one source: the display reads the wallet ledger whenever it holds history, and "
+            "seeds it on the first read from whichever broker answered, attributed to that broker's class "
+            "(reconciliation:broker:<Class>) and idempotent — a second read writes nothing, and a figure no "
+            "source established is never seeded. The withdrawal gate now follows the rows instead of a global "
+            "flag: an explicit WITHDRAWAL_DEBITS_LEDGER wins either way, and otherwise an account with ledger "
+            "history is debited against it while an account without keeps the legacy path rather than being "
+            "refused against rows that do not exist. The operator export, review and apply step that kept this "
+            "open is no longer on the path; scripts/wallet_reconciliation.py --readiness remains the aggregate "
+            "view, and WALLET_AUTO_RECONCILE_DRY_RUN=true watches the first read without writing",
+        )
     if ledger_first and labels_fallback and has_reconciliation:
         return (
             PARTIAL,

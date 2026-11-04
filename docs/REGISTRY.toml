@@ -4351,6 +4351,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read.md"
+tier = "T2"
+subject = "0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4599,6 +4606,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0035.md"
 tier = "T2"
 subject = "0035"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0036.md"
+tier = "T2"
+subject = "0036"
 owner = ""
 state = "draft"
 
