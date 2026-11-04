@@ -3717,6 +3717,12 @@ state = "archived"
 note = "Point-in-time local integration-gate evidence; it does not prove deployed isolation, production caller wiring, or hosted CI."
 
 [[document]]
+path = "docs/audit/2026-11-04-gate-backfill.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
 tier = "T3"
 owner = "hacklove340"

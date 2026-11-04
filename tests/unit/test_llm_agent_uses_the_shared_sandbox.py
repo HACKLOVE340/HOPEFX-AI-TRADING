@@ -171,3 +171,70 @@ def test_with_the_gate_on_a_networking_strategy_is_refused(monkeypatch):
     finally:
         monkeypatch.delenv("LLM_CODE_EXECUTION_ENABLED", raising=False)
         importlib.reload(llm_agent)
+
+
+# ── the screen that runs when nothing may execute ─────────────────────────────
+#
+# `_compile_strategy` answers `_EXEC_DISABLED` *before* it screens the AST, so on
+# the default path the only screen between model output and the user is
+# `_static_check_strategy`. A mutation that made it accept everything left every
+# test in this file green, which is the definition of an unproven control. These
+# two tests fail against that mutation.
+
+_COMPLETE_STRATEGY = (
+    "class GeneratedStrategy(BaseStrategy):\n"
+    "    def analyze(self, data):\n"
+    "        return {}\n"
+    "    def generate_signal(self, analysis):\n"
+    "        return None\n"
+)
+
+
+def test_the_static_check_refuses_what_the_sandbox_would_have_refused(monkeypatch):
+    """Injected defects: a banned import, a missing base, a missing method."""
+    import importlib
+
+    from brain import llm_agent
+
+    monkeypatch.delenv("LLM_CODE_EXECUTION_ENABLED", raising=False)
+    importlib.reload(llm_agent)
+
+    networking = "import socket\n" + _COMPLETE_STRATEGY
+    assert llm_agent._static_check_strategy(networking) is not None, (
+        "a banned import passed the screen that runs when nothing may execute"
+    )
+
+    no_base = _COMPLETE_STRATEGY.replace("(BaseStrategy)", "")
+    assert llm_agent._static_check_strategy(no_base) is not None
+
+    missing_method = _COMPLETE_STRATEGY.replace(
+        "    def analyze(self, data):\n        return {}\n", ""
+    )
+    error = llm_agent._static_check_strategy(missing_method)
+    assert error is not None and "analyze" in error, "a missing required method passed"
+
+    assert llm_agent._static_check_strategy(_COMPLETE_STRATEGY) is None, (
+        "the positive control must pass, or the refusals above prove nothing"
+    )
+
+
+async def test_the_agent_with_the_gate_shut_returns_no_strategy_for_unsafe_code(monkeypatch):
+    """The call site, not just the function: the refusal must reach the result."""
+    import importlib
+
+    from brain import llm_agent
+
+    monkeypatch.delenv("LLM_CODE_EXECUTION_ENABLED", raising=False)
+    importlib.reload(llm_agent)
+
+    unsafe = "import subprocess\n" + _COMPLETE_STRATEGY
+    agent = llm_agent.LLMAgent(backend="gateway", max_iterations=1, enable_rag=False)
+
+    async def _stub(*_args, **_kwargs):
+        return unsafe, None
+
+    monkeypatch.setattr(agent, "_call_llm", _stub)
+    result = await agent.generate_strategy("write a strategy")
+
+    assert result.success is False
+    assert result.strategy_code == "", "unsafe generated code was handed back as a strategy"

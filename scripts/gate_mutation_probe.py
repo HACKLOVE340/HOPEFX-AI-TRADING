@@ -1,0 +1,123 @@
+"""Prove that a gate row's cited test can actually fail.
+
+Rule 1 says a control ships with evidence it can fail. Rule 4 says evidence that
+resolves is not evidence that runs: a `GATE_EVIDENCE.toml` row is checked by
+`scripts/gate_evidence.py` only for whether its citation *resolves*, so a row
+can cite a test that passes against the broken code. `gate_evidence.py` says so
+itself, and three of the seven dead controls found in this repository had tests
+that passed against the broken code.
+
+This tool closes that gap for one row at a time, by hand. It mutates the guard,
+runs the cited tests, requires them to go red, and restores the file in a
+`finally` block. It is NOT part of the suite: it edits tracked source in place,
+and it is slow enough that running it on every push would buy less than the full
+suite already does.
+
+    python scripts/gate_mutation_probe.py            # every mutation below
+    python scripts/gate_mutation_probe.py --list     # names only
+
+It refuses to start from a dirty tree, because an interrupted run plus a dirty
+tree is a source file nobody can tell apart from an edit.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
+
+MUTATIONS = [
+    (
+        "engine_pause_gate_fails_closed",
+        "api/trading.py",
+        'value, readable = config_store.get_with_status("engine_paused")',
+        'value, readable = config_store.get("engine_paused", "0"), True',
+        "tests/unit/test_pause_gate_is_fail_closed.py",
+    ),
+    (
+        "admin_job_start_requires_an_audit_row",
+        "api/admin_jobs.py",
+        'return bool(_audit(user, "admin_job.start", detail))',
+        "return True",
+        "tests/unit/test_admin_job_audit_is_required.py",
+    ),
+    (
+        "generated_code_compiles_only_in_the_sandbox_process",
+        "strategies/dynamic_registry.py",
+        'return os.path.basename(sys.argv[0] or "") == "candidate.py"',
+        "return True",
+        "tests/unit/test_generated_code_never_runs_in_the_trading_process.py",
+    ),
+    (
+        "agent_never_loads_model_authored_code_in_process",
+        "brain/llm_agent.py",
+        "def _static_check_strategy(code: str) -> str | None:",
+        "def _static_check_strategy(code: str) -> str | None:\n    return None  # MUTATION",
+        "tests/unit/test_llm_agent_uses_the_shared_sandbox.py",
+    ),
+    (
+        "calibration_history_is_durable_and_bounded",
+        "ai/core/calibration.py",
+        "def _prune(agent: str, *, session: Any, model: Any, keep: int | None = None) -> int:",
+        "def _prune(agent: str, *, session: Any, model: Any, keep: int | None = None) -> int:\n    return 0  # MUTATION",
+        "tests/unit/test_calibration_store_is_durable_and_bounded.py",
+    ),
+    (
+        "eval_report_is_bound_to_its_candidate",
+        "ai/evals/gate.py",
+        "            if provenance.candidate != expected_candidate:",
+        "            if False:  # MUTATION",
+        "tests/unit/test_eval_report_is_bound_to_a_candidate.py",
+    ),
+]
+
+
+def _tree_is_dirty() -> bool:
+    proc = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=False)
+    return bool(proc.stdout.strip())
+
+
+def main() -> int:
+    if "--list" in sys.argv:
+        for gate, rel, _old, _new, test in MUTATIONS:
+            print(f"{gate}\t{rel}\t{test}")
+        return 0
+    if _tree_is_dirty():
+        print("refusing to mutate a dirty tree: commit or stash first", file=sys.stderr)
+        return 2
+    failures: list[str] = []
+    for gate, rel, old, new, test in MUTATIONS:
+        path = ROOT / rel
+        original = path.read_text()
+        if original.count(old) != 1:
+            failures.append(f"{gate}: mutation anchor appears {original.count(old)} times in {rel}")
+            continue
+        mutated = original.replace(old, new)
+        try:
+            path.write_text(mutated)
+            proc = subprocess.run(
+                [str(ROOT / ".venv/bin/python"), "-m", "pytest", test, "-x", "-q", "-p", "no:cacheprovider"],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=900,
+            )
+            tail = (proc.stdout or proc.stderr).strip().splitlines()[-1:] or [""]
+            if proc.returncode == 0:
+                failures.append(f"{gate}: {test} still PASSED against the mutation — the row is not proven")
+                print(f"UNPROVEN  {gate}: {test} passed mutated ({tail[0]})")
+            else:
+                print(f"PROVEN    {gate}: {test} went red ({tail[0]})")
+        finally:
+            path.write_text(original)
+    if failures:
+        print("\n".join(failures), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
