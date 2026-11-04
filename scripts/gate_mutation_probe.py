@@ -186,8 +186,8 @@ MUTATIONS = [
     (
         "venue_evidence_refuses_more_than_it_records",
         "scripts/record_venue_evidence.py",
-        '        raise Refused(f"cannot normalise side {value!r}; expected buy/long or sell/short")',
-        '        return "sell"  # MUTATION',
+        '    raise Refused(f"cannot normalise side {value!r}; expected buy/long or sell/short")',
+        '    return "sell"  # MUTATION',
         "tests/unit/test_venue_evidence_recorder.py",
     ),
     (
