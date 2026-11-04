@@ -167,15 +167,24 @@ def test_a_bare_approval_flag_does_not_authorise_a_live_order() -> None:
     assert "human_approval_required" in body["reason_codes"]
 
 
-def test_paper_trading_is_allowed_without_live_approval() -> None:
-    """Paper orders are not live trading; the live gate does not apply to them."""
-    name = _first_tool(risk="paper_trading", approval=False)
+def test_a_paper_tool_asks_for_an_approval_but_never_for_live_mode() -> None:
+    """Paper orders are not live trading — and they are still a write.
+
+    The live-mode gate does not apply to them, which is what this case used to
+    assert. Since the owner's 2026-11-04 decision (BOPS row 14: reads run free,
+    every write asks) it also needs a bound approval, and the reason it refuses
+    without one must be the approval and not `live_tool_requires_live_mode`:
+    folding the two together would tell an operator to switch on live trading to
+    place a paper order.
+    """
+    name = _first_tool(risk="paper_trading", approval=True)
     body = (
         _client("superadmin")
-        .post("/superadmin/ai-operations/permissions/review", json={"tool_name": name})
+        .post("/superadmin/ai-operations/permissions/review", json={"tool_name": name, "live_mode": True})
         .json()
     )
-    assert body["allowed"] is True
+    assert body["allowed"] is False
+    assert body["reason_codes"] == ["human_approval_required"]
 
 
 def test_an_unregistered_tool_is_denied_with_a_reason() -> None:

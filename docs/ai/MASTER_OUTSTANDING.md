@@ -8787,7 +8787,66 @@ throwaway trees via `--root`) and two new ratchet cases. `docs/FRONTEND_SIZE_DEB
 now records `"files": {}`; the ratchet has no slack, so the next inline pixel blocks
 immediately.
 
+### 2026-11-04 — the presence may read, and must ask to write
+
+BOPS rows 4, 6 and 14, all three on the owner's decision "reads run free; every
+write, send or payment asks" (ADR 0031).
+
+**Row 14 — `Present`.** The rule is one expression:
+`ToolPermissionRegistry._requires_approval` returns true for any tier above
+`READ_ONLY`, so a `paper_trading` tool — a paper order, a de-risk proposal, a
+code-change proposal — now refuses with `human_approval_required` and runs only
+with a registry-issued reference bound to the exact parameters. Before this, the
+approval came from a per-tool flag, and the audit found registrations that did not
+set it. One route test changed its expectation rather than its behaviour: it
+asserted a paper tool is allowed without an approval, and now asserts the refusal
+*and* that the reason is the approval rather than
+`live_tool_requires_live_mode` — folding those together would tell an operator to
+switch on live trading to place a paper order.
+
+**Row 4 — `Partial`, Telegram wired.** `notifications/telegram_bot.py` got both
+halves backwards. Its allowlist failed open —
+`if self.allowed_ids and update.effective_chat.id not in self.allowed_ids` skips
+the check exactly when the list is empty, and it is empty unless
+`TELEGRAM_CHAT_ID` is set, so an unconfigured bot answered any chat that found it.
+And `/pause` `/resume` `/stop` wrote with no tier: `/stop` closes every open
+position from a chat message. `ai/chat/policy.py` now classifies each command once
+against the server's own tiers; `authorise()` refuses an empty owner map,
+`start()` refuses to run without an allowlist, an allowlisted chat with no
+configured operator is refused, `resume`/`stop` file a review task and reply
+"Asked, and nothing has run", and `pause` runs because it only reduces exposure —
+written down, because an unwritten exception is the next reviewer's surprise. 22
+cases. Slack and Discord are still the owner's decision: the policy is shared, the
+adapters are not built, and no app credentials exist in this repository.
+
+**Row 6 — `Partial`, the thread is built.** `AgentBus` keeps a bounded (200),
+per-operator ring written by `publish()` and by `deliver_remote()` — a hand-off
+received from another worker is part of the same conversation. A rejected
+(expired) publish is not recorded: it delivered nothing, and showing it would
+invent a handoff. `GET /api/ai-core/agent-thread` takes the operator from the token
+and says `scope: "in-process"` rather than implying the other workers. The UI half
+is `AgentThreadView`, mounted on the AI Core Overview tab: sender → recipient, the
+recommended action, the evidence references, and `delivered`/`failed` as
+measurements, so a hand-off nobody received says so. 14 backend cases, 5 frontend
+cases. With `API_WORKERS > 1` the view is one worker's traffic, and the response
+says so.
+
+**`BALANCE-SOURCE-SPLIT` — the operator step now has a tool.** The remainder was
+"run reconciliation against production figures, then flip
+`WITHDRAWAL_DEBITS_LEDGER`", and the figures live inside the running process
+because the broker is a per-account object. `scripts/wallet_reconciliation.py
+--export-figures PATH` reads each account's broker balance out of the account
+registry and writes the `--from-json` file the write mode consumes, plus a report
+of every account it could not read and why. It writes no ledger row, resolves no
+new account (an export that connects brokers is not an export), and leaves an
+unreadable figure out of the file rather than writing 0.00 — 13 cases, including
+that a genuine zero *is* a figure and a timeout is not. The finding stays open
+until the owner runs it and flips the flag: that is an operator step, not a code
+step, and calling it fixed from here would be the collapse this register keeps
+finding elsewhere.
+
 **Still open after this pass:** the balance run (an operator must supply the broker
 figures), the four `OWNER` rows (a venue, a billing account, a retrain, a credential
 rotation), `runner-network` (the external runner has no source, image or auth
-contract in this repository to review), and the BOPS parity rows.
+contract in this repository to review), and the remaining BOPS parity rows
+(2, 3, 5, 7, 8, 9, 10, 11, 12, 15).

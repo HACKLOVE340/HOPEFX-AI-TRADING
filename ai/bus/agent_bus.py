@@ -59,6 +59,7 @@ import asyncio
 import logging
 import threading
 import uuid
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -79,6 +80,15 @@ WILDCARD = "*"
 _FANOUT_NOT_INSTALLED = (
     "in-process only: cross-worker fan-out is not installed, so subscribers in other API workers did not receive this"
 )
+
+#: How many published messages are kept per operator for the thread view.
+#:
+#: The bus is a transport, not a store — but a hand-off with no record is the
+#: defect the module docstring names ("nothing records that the handoff
+#: happened"), and the UI half of BOPS row 6 is a thread a person can read. A
+#: bounded ring is enough for that and small enough that an operator's traffic
+#: cannot grow the process. It is per operator, like everything else here.
+THREAD_LIMIT = 200
 
 
 @dataclass(frozen=True)
@@ -126,6 +136,10 @@ class AgentBus:
         # degraded local event-bus path refuse to echo this process's own
         # fan-out back into its subscribers.
         self._origin = uuid.uuid4().hex
+        #: operator -> recent published messages, oldest first. Operator first,
+        #: for the same reason the subscriptions are: a lookup that forgets the
+        #: scope finds nothing rather than finding everybody's traffic.
+        self._threads: dict[str, deque[dict[str, Any]]] = {}
 
     # -- subscription ----------------------------------------------------------
 
@@ -278,7 +292,49 @@ class AgentBus:
 
         subject = topic or message.recipient
         delivered, failed = self._dispatch(message, operator=operator, topic=subject)
-        return Delivery(delivered=delivered, failed=failed, fanout=self._fan_out(operator, message))
+        delivery = Delivery(delivered=delivered, failed=failed, fanout=self._fan_out(operator, message))
+        self._record(operator, message, subject=subject, delivery=delivery)
+        return delivery
+
+    # -- the thread ------------------------------------------------------------
+
+    def _record(self, operator: str, message: AgentMessage, *, subject: str, delivery: Delivery) -> None:
+        """Keep a bounded, per-operator record of what the bus carried."""
+        row = {
+            "message_id": message.message_id,
+            "task_id": message.task_id,
+            "correlation_id": message.correlation_id,
+            "sender": message.sender,
+            "recipient": message.recipient,
+            "topic": subject,
+            "priority": message.priority,
+            "status": message.status,
+            "confidence": message.confidence,
+            "evidence": list(message.evidence),
+            "recommended_action": message.recommended_action,
+            "timestamp": message.timestamp,
+            "delivered": delivery.delivered,
+            "failed": list(delivery.failed),
+            "fanout": delivery.fanout,
+        }
+        with self._lock:
+            ring = self._threads.setdefault(operator, deque(maxlen=THREAD_LIMIT))
+            ring.append(row)
+
+    def thread(self, *, operator: str, limit: int = 50) -> list[dict[str, Any]]:
+        """The last `limit` messages published in `operator`'s scope, oldest first.
+
+        An empty list is returned for an operator with no traffic. It is not an
+        error: a new operator has no thread yet, and reporting that as a failure
+        would make an empty workspace look like a broken one.
+        """
+        if not operator or not operator.strip():
+            raise ValueError("a thread read needs an operator; an unscoped read is a read of everybody's messages")
+        if limit <= 0:
+            raise ValueError("limit must be positive")
+        with self._lock:
+            rows = list(self._threads.get(operator, ()))
+        return rows[-min(limit, THREAD_LIMIT) :]
 
     def _dispatch(self, message: AgentMessage, *, operator: str, topic: str) -> tuple[int, tuple[str, ...]]:
         """Call every matching subscriber. One broken one must not stop the rest,
@@ -356,7 +412,12 @@ class AgentBus:
         fields = {k: v for k, v in payload.items() if k not in {"type", "_trace", "_trace_context", "_agent_origin"}}
         message = AgentMessage.from_dict(fields)
         delivered, failed = self._dispatch(message, operator=operator, topic=message.recipient)
-        return Delivery(delivered=delivered, failed=failed, fanout="received from another worker")
+        delivery = Delivery(delivered=delivered, failed=failed, fanout="received from another worker")
+        # A hand-off that arrived from another worker is part of the same
+        # conversation, so it goes in the thread too — otherwise the view would
+        # show only the messages this process happened to publish.
+        self._record(operator, message, subject=message.recipient, delivery=delivery)
+        return delivery
 
 
 _BUS: AgentBus | None = None

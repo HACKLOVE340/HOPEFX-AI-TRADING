@@ -438,7 +438,21 @@ class ToolPermissionRegistry:
 
     @staticmethod
     def _requires_approval(permission: ToolPermission) -> bool:
-        return permission.requires_approval or permission.risk in {ToolRisk.LIVE_TRADING, ToolRisk.IRREVERSIBLE}
+        """A tool at any tier above read needs a durable human approval.
+
+        Owner decision, 2026-11-04 (BOPS row 14): reads run free; every write,
+        send or payment asks. Before this, only a tool registered with
+        `approval=True` — or one at `live_trading` / `irreversible` risk — needed
+        an approval, so a `paper_trading` tool that moved paper state, or a
+        `propose_fix` that writes a change record, could dispatch through the bus
+        with no approval at all. The tier is what the registry already classifies
+        by, so the rule is the tier: a registration cannot forget to opt in.
+
+        `READ_ONLY` is exactly "reading runs at once". Everything else is a write
+        in the sense the decision means — including a paper order, because paper
+        money is still state a person did not ask to move.
+        """
+        return permission.requires_approval or permission.risk is not ToolRisk.READ_ONLY
 
     def review(
         self,

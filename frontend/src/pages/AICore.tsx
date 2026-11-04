@@ -31,7 +31,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash,
-  Coins, Database, KeyRound, Layers3, RefreshCw, ScrollText, ShieldCheck, XCircle,
+  Coins, Database, KeyRound, Layers3, Radio, RefreshCw, ScrollText, ShieldCheck, XCircle,
 } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '../components';
 import { PageShell } from '../components/system/PageShell';
@@ -47,6 +47,7 @@ import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
+import { AgentThreadView } from '../components/ai/AgentThreadView';
 import { WidgetWorkspace } from '../components/ai/WidgetWorkspace';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
@@ -541,6 +542,16 @@ export const AICore: React.FC = () => {
           note="Model output is grounded on an allowlisted evidence projection. Writes create only operator-scoped review records; tools are fixed read-only ToolBus actions; speech, haptics, and avatar form are opt-in presentation controls."
         >
           <GovernedActionPanel data={defensiveIntelligence.data} />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Specialist thread"
+          icon={Radio}
+          note="What one specialist handed to another, read from the agent bus in this operator's scope. An empty thread means nothing has been handed off yet; a hand-off that reached no subscriber says so."
+        >
+          <AgentThreadView />
         </Section>
       )}
 

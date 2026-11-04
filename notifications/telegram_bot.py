@@ -37,6 +37,14 @@ import os
 from collections.abc import Callable
 from datetime import datetime, timezone
 
+from ai.chat import policy as chat_policy
+
+_ASKED = (
+    "Asked, and nothing has run.\n\n"
+    "/{name} changes state, so it needs an approval record — a chat message is not one. "
+    "{queued_line} Approve it in the app under AI Core → review tasks."
+)
+
 UTC = timezone.utc
 from typing import Any
 
@@ -68,6 +76,7 @@ class TelegramBot:
         token: str | None = None,
         allowed_chat_ids: list[int] | None = None,
         app_state: Any | None = None,
+        operator: str = "",
     ):
         self.token = token or os.getenv("TELEGRAM_BOT_TOKEN", "")
         raw_ids = os.getenv("TELEGRAM_CHAT_ID", os.getenv("TELEGRAM_ALLOWED_IDS", ""))
@@ -75,6 +84,10 @@ class TelegramBot:
             self.allowed_ids: list[int] = allowed_chat_ids
         else:
             self.allowed_ids = [int(x.strip()) for x in raw_ids.split(",") if x.strip().lstrip("-").isdigit()]
+        # Which operator the allowed chats act for. A chat id on the allowlist
+        # with no operator would have nowhere to attribute a write, so a write
+        # from it is refused (`_identity`), not attributed to "the system".
+        self.operator = operator or os.getenv("TELEGRAM_OPERATOR", "")
         self.app_state = app_state
         self._app = None  # telegram.ext.Application
         self._paused = False
@@ -86,9 +99,24 @@ class TelegramBot:
         return bool(self.token)
 
     async def start(self):
-        """Start the bot (non-blocking — runs as background task)."""
+        """Start the bot (non-blocking — runs as background task).
+
+        Refuses to start with an empty allowlist. The previous behaviour was to
+        start and authorise everybody: `if self.allowed_ids and ...` skips the
+        check entirely when the list is empty, and the list is empty by default,
+        so an unconfigured bot answered any chat that found it. A bot with no
+        allowlist is not a bot with no restrictions — it is a bot with no owner,
+        and it does not start.
+        """
         if not self.is_configured():
             logger.warning("Telegram bot not started: TELEGRAM_BOT_TOKEN not set")
+            return
+        if not self.allowed_ids:
+            logger.error(
+                "Telegram bot not started: no allowlist configured. Set TELEGRAM_CHAT_ID "
+                "(or TELEGRAM_ALLOWED_IDS) to the owner's chat id — an empty allowlist "
+                "would authorise every chat that can reach the bot."
+            )
             return
         try:
             from telegram.ext import Application
@@ -174,16 +202,89 @@ class TelegramBot:
         for name, handler in cmds.items():
             self._app.add_handler(CommandHandler(name, self._guard(handler)))
 
+    def _identity(self, update) -> chat_policy.ChatIdentity | None:
+        """The owner behind this update, or None. Never falls through.
+
+        Uses the shared rule in `ai/chat/policy.py` so Slack and Discord, when
+        they are added, cannot answer a different question than this one does.
+        """
+        owners = {f"telegram:{cid}": self.operator for cid in self.allowed_ids if self.operator}
+        try:
+            return chat_policy.authorise(
+                platform="telegram",
+                sender_id=str(update.effective_chat.id),
+                owners=owners,
+            )
+        except chat_policy.ChatDenied:
+            return None
+
     def _guard(self, fn: Callable) -> Callable:
-        """Wrap a handler to enforce allowed_ids check."""
+        """Wrap a handler with the allowlist and the command's approval tier.
+
+        Two refusals happen here, before the handler runs:
+
+        *   a sender that is not the owner gets one line and no data;
+        *   a command whose tier says "ask" files a review task and runs nothing.
+
+        The handler is only reached for `view` commands and for `pause`, which
+        only ever reduces exposure (see `ai/chat/policy.py`).
+        """
 
         async def wrapper(update, context):
-            if self.allowed_ids and update.effective_chat.id not in self.allowed_ids:
+            identity = self._identity(update)
+            if identity is None:
+                logger.warning(
+                    "telegram: refused a command from chat %s (not on the allowlist)",
+                    getattr(update.effective_chat, "id", "?"),
+                )
                 await update.message.reply_text("⛔ Unauthorized.")
+                return
+
+            name = (getattr(update.message, "text", "") or "").split(" ", 1)[0].lstrip("/").split("@", 1)[0]
+            command = chat_policy.classify(name)
+            decision = chat_policy.gate(command) if command else "refuse"
+            if decision == "ask":
+                queued = self._file_approval_request(identity, command)
+                queued_line = (
+                    "It is in your review queue." if queued
+                    else "It could not be stored durably, so treat this as not filed."
+                )
+                await update.message.reply_text(
+                    _ASKED.format(name=command.name, queued_line=queued_line)
+                )
+                return
+            if decision == "refuse":
+                await update.message.reply_text(
+                    "That command is not one this bot may run. Nothing has happened."
+                )
                 return
             await fn(update, context)
 
         return wrapper
+
+    def _file_approval_request(self, identity: chat_policy.ChatIdentity, command: chat_policy.Command) -> bool:
+        """Put the request in the operator's review queue. Never runs the command.
+
+        Returns whether the row was stored durably — the reply says which, so a
+        person is not told to look for an approval that was not written.
+        """
+        try:
+            from ai.core import review_store
+
+            result = review_store.create_task(
+                identity.operator,
+                title=f"Chat request: {command.name}",
+                rationale=(
+                    f"{identity.platform} command /{command.name} from {identity.sender_id}: "
+                    f"{command.summary}. Asked from a chat message, which is not an approval."
+                ),
+                source=f"chat:{identity.platform}",
+                evidence_digest=None,
+            )
+            return bool(result.get("durable"))
+        except Exception:
+            logger.exception("telegram: could not file the approval request for /%s", command.name)
+            return False
 
     async def _cmd_start(self, update, context):
         await update.message.reply_text(f"👋 *HOPEFX AI Trading Bot*\n\n{_COMMANDS}", parse_mode="Markdown")

@@ -658,6 +658,33 @@ export type AiCoreJobCatalog = {
   execution_kits: AiCoreExecutionKit[];
 };
 
+/** One hand-off between specialists, as the bus recorded it. */
+export type AgentThreadRow = {
+  message_id: string;
+  task_id: string;
+  correlation_id: string;
+  sender: string;
+  recipient: string;
+  topic: string;
+  priority: string;
+  status: string;
+  confidence: number;
+  evidence: string[];
+  recommended_action: string;
+  timestamp: number;
+  delivered: number;
+  failed: string[];
+  fanout: string;
+};
+
+export type AgentThread = {
+  operator: string;
+  limit: number;
+  scope: string;
+  count: number;
+  messages: AgentThreadRow[];
+};
+
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
@@ -692,6 +719,8 @@ export const aiCoreApi = {
     api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
   safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
   presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
+  /** The agent-bus thread: what specialists handed to each other, scoped to this operator. */
+  agentThread:    (limit = 50)  => api.get<AgentThread>('/ai-core/agent-thread', { params: { limit } }),
   /** Local fixed-kit catalog and runner availability; never submit its identities from the browser. */
   jobCatalog:     ()               => api.get<AiCoreJobCatalog>('/ai-core/jobs/catalog'),
   /** Backend resolves kit identity and fixed parameters; browser sends only job, opaque reference and operator. */
