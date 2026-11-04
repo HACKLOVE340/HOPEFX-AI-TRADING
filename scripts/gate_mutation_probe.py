@@ -127,6 +127,20 @@ MUTATIONS = [
         "        '4': '1rem',  // MUTATION",
         "tests/unit/test_numeric_spacing_reaches_the_density_scale.py",
     ),
+    (
+        "audit_sink_failure_alarms",
+        "ai/gateway/audit.py",
+        "        should_fire = _CONSECUTIVE_FAILURES >= _ALARM_AFTER and not _ALARMED",
+        "        should_fire = False  # MUTATION",
+        "tests/unit/test_audit_sink_failure_alarms.py",
+    ),
+    (
+        "no_credential_reaches_a_model",
+        "ai/gateway/client.py",
+        "        assert_no_credentials(self.prompt)",
+        "        pass  # MUTATION",
+        "tests/unit/test_no_credential_reaches_a_model.py",
+    ),
 ]
 
 

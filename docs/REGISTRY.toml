@@ -2688,6 +2688,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/reference-realisation-2026-11-04.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
 tier = "T3"
 owner = "hacklove340"

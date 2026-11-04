@@ -8717,7 +8717,35 @@ row's evidence resolves. `correction_register --check`: OPEN 1, PARTIAL 2, OWNER
 FIXED 97. The full-suite sweep is unchanged from the last recorded baseline
 (31 009 passed) and is re-run before this is called done.
 
-**Still open after this pass:** `BALANCE-SOURCE-SPLIT` (wallet ledger authoritative
-plus a one-time opening-balance reconciliation), `DENSITY-CANNOT-REACH` (codemod to
-tokens), `ai-audit` (alarm on a failing sink), `runner-network` (external runner has
-no source in this repository), the four `OWNER` rows, and the BOPS parity rows.
+**`ai-audit` — closed.** The remainder was "nothing yet alarms on a sink that is
+installed and failing". `sink_health()` already reported `unhealthy`, which is a
+fact a reader learns only by asking — the same shape as the audit trail that was a
+500-row ring buffer while the documentation promised a regulatory record. A failed
+or unacknowledged write now fires once per episode through registered hooks and a
+CRITICAL log, clears on the next acknowledged write, never fails the audited call,
+and is reported as `durability.audit_alarm.alerting` on `/api/ai-core/summary` so a
+monitor has a field to watch. Row `audit_sink_failure_alarms`, 8 cases plus an API
+case.
+
+**`BALANCE-SOURCE-SPLIT` — code half closed, status `PARTIAL` on purpose.** The
+wallet ledger is authoritative for the display, an unseeded ledger is labelled
+`needs_reconciliation` instead of shown as a zero, and
+`payments/wallet_reconciliation.py` seeds opening balances idempotently and
+attributed. What remains is running that against production figures and then
+flipping `WITHDRAWAL_DEBITS_LEDGER` — the broker balances it needs are only readable
+by an operator, so the finding stays open with that exact remainder rather than
+being marked fixed by the refactor. ADR 0028, outcome 0028.
+
+**`DENSITY-CANNOT-REACH` — spacing half closed, status `PARTIAL`.** Every numeric
+spacing key the application uses is bound to `var(--dsp-*)` in
+`tailwind.config.ts`, byte-identical at the default tier, which retired 1,045 of
+1,154 unreachable sizes with no call-site edits. 109 inline `fontSize` literals
+remain; they sit between type-scale steps, so each needs either a new step equal to
+the literal or a role decision that moves a pixel at the default tier. The ratchet
+baseline now holds that count. ADR 0029, outcome 0029. The correction register has
+no `OPEN` entry left.
+
+**Still open after this pass:** the two `PARTIAL` remainders above, the four `OWNER`
+rows (all owner artefacts: a venue, a billing account, a retrain, a credential
+rotation), `runner-network` (the external runner has no source, image or auth
+contract in this repository to review), and the BOPS parity rows.

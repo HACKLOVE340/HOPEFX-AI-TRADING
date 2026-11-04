@@ -241,6 +241,38 @@ def test_summary_separates_a_configured_audit_sink_from_an_acknowledging_one() -
     assert health["state"] != "healthy"
 
 
+def test_summary_reports_the_audit_alarm_not_just_the_health_reading() -> None:
+    """The dossier's remainder: a sink that is installed and failing must ALARM.
+
+    `audit_health` is a fact a reader has to go and ask for. `audit_alarm` is the
+    state a monitor can watch without knowing this codebase, and it is derived
+    from the write itself rather than from configuration.
+    """
+    from ai.gateway import audit
+
+    audit.clear_alarms_for_testing()
+    audit.set_durable_sink(lambda entry: False)
+    audit.record_low_impact_call(
+        operator="op-super",
+        role="superadmin",
+        prompt="hello",
+        attempts=[{"provider": "anthropic", "reason": None}],
+        served_by="anthropic",
+        model="claude-opus-5",
+        latency_ms=12.0,
+        cost_usd=0.001,
+        tokens_in=3,
+        tokens_out=5,
+    )
+
+    alarm = _client("superadmin", sub="op-super").get("/api/ai-core/summary").json()["durability"]["audit_alarm"]
+
+    assert alarm["alerting"] is True
+    assert alarm["consecutive_failures"] >= 1
+    assert alarm["alarms_fired"] >= 1
+    assert alarm["last_failure"]
+
+
 def test_summary_reports_a_sink_that_has_not_written_yet_as_unknown_not_healthy() -> None:
     from ai.gateway import audit
 

@@ -162,6 +162,13 @@ class ModelRequest:
     def __post_init__(self) -> None:
         if not self.prompt.strip():
             raise ValueError("a model request needs a prompt")
+        # Every text call to every provider passes through here, so this is the
+        # boundary where "no secret reaches a model" stops being a claim about a
+        # vault and becomes a check on the thing that is actually sent. Fails
+        # closed: the caller redacts, the request does not proceed.
+        from ai.gateway.credential_guard import assert_no_credentials
+
+        assert_no_credentials(self.prompt)
         if not isinstance(self.require_durable_audit, bool):
             raise TypeError("require_durable_audit must be boolean")
         if self.max_cache_age_s is not None and (not math.isfinite(self.max_cache_age_s) or self.max_cache_age_s < 0):

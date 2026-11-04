@@ -670,6 +670,11 @@ async def ai_core_summary(user: TokenPayload = Depends(_viewer)) -> dict[str, An
             # Keep the legacy configured-sink boolean for response compatibility;
             # this richer observation distinguishes configured from acknowledged.
             "audit_health": audit.sink_health(),
+            # The alarm, not just the reading. `audit_health` is a field a reader
+            # has to ask for; `audit_alarm.alerting` is the state a monitor can
+            # watch, and it is the answer to the dossier's remainder ("nothing
+            # yet alarms on a sink that is installed and failing").
+            "audit_alarm": audit.alarm_state(),
             "eval_report_shared": eval_store.store_is_shared(),
             # None means the schedule is off, which is the default and a
             # legitimate choice — every eval case is a paid model call.
