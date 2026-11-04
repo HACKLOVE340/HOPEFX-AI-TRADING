@@ -8712,14 +8712,15 @@ and was silently refusing every prediction.
 **Verification for this pass.** Full `tests/unit` sweep, after every change in this
 section: **31,084 passed, 118 skipped, 1 xfailed, 0 failed, 1 deselected** by name
 (the owner-gated skill-ledger case, which fails identically before this work). That
-is 31,009 at the previous baseline plus the 75 cases added here. Frontend: 262 test
-files, 3,561 tests, `vite build` clean. `adr --check`: 29 records, 29 outcomes
-(19 observed, 10 pending), 0 problems. `gate_evidence --check`: 41 gates, 41 proven,
-0 unproven, and every runtime-guard row's evidence resolves.
-`scripts/gate_mutation_probe.py`: 16 mutations, every cited test file red under its
-own. `correction_register --check`: **OPEN 0**, PARTIAL 3, OWNER 4, FIXED 97.
-`docs_registry`, `docs_freshness`, `doc_metrics`, `api_documentation_generator`:
-0 blocking.
+is 31,009 at the previous baseline plus the 75 cases added here. Superseded by the
+sweep recorded at the end of this document (**31,154 passed, 1 failed — that same
+owner-gated case**). Frontend: 262 test files, 3,561 tests, `vite build` clean.
+`adr --check`: 29 records, 29 outcomes (19 observed, 10 pending), 0 problems.
+`gate_evidence --check`: 41 gates, 41 proven, 0 unproven, and every runtime-guard
+row's evidence resolves. `scripts/gate_mutation_probe.py`: 16 mutations, every cited
+test file red under its own. `correction_register --check`: **OPEN 0**, PARTIAL 3,
+OWNER 4, FIXED 97. `docs_registry`, `docs_freshness`, `doc_metrics`,
+`api_documentation_generator`: 0 blocking.
 
 **`ai-audit` — closed.** The remainder was "nothing yet alarms on a sink that is
 installed and failing". `sink_health()` already reported `unhealthy`, which is a
@@ -8879,6 +8880,32 @@ problem rather than the same one.
 every write, send or payment asks (ADR 0031). The department names, the VPS
 figures, the customisation scope and the build sequencing remain open and remain
 the owner's; none of them is engineering's to default.
+
+**Verification for this pass** (2026-11-04, every change in the three sections
+above). Full `tests/unit` sweep: **31,154 passed, 118 skipped, 1 xfailed, 1 failed**
+in 47 minutes. The one failure is `test_component_skill_weighting.py::
+test_the_committed_ledger_agrees_with_the_rule_and_the_code`, the owner-gated
+skill-ledger case that fails identically at every commit in this repository because
+it needs a ledger only the owner's data can write — it is the only deselected case
+in the gate workflow, by name. That is 31,084 at the previous baseline plus the 70
+cases added here (16 codemod, 2 ratchet, 14 agent-thread, 22 chat policy, 13 broker
+export, 2 tool-permission, 1 route).
+
+Frontend: **263 test files, 3,566 tests**, `tsc --noEmit` clean, `vite build` clean.
+`adr --check`: **32 records, 32 outcomes** (22 observed, 10 pending), 0 problems.
+`gate_evidence --check`: 41 discovered gates, 41 proven, 0 unproven, and every
+runtime-guard row (24 of them) resolves its evidence. `gate_mutation_probe.py`:
+**21 mutations**, every cited test file red under its own defect. `correction_register
+--check`: **104 findings · OPEN 0 · PARTIAL 2 · OWNER 4 · UNVERIFIED 0 · FIXED 98**,
+and the document agrees with the probes. `docs_registry` (704 documents),
+`docs_freshness`, `doc_metrics` (43 stated figures, 0 drifted) and
+`api_documentation_generator` (1,215 endpoints): 0 blocking.
+
+Six defects in this pass's own work were found by those gates and fixed before this
+sweep: `notifications` importing `ai` (the package register allows `api`), the
+density probe reporting `FIXED` without a liveness check once the tree reached zero,
+an audit test that proved the approval rule instead of the audit rule, a workflow
+installing the unhashed requirements file, and a stale generated endpoint document.
 
 **Still open after this pass:** the balance run (an operator must supply the broker
 figures — now with a tool that captures them), the four `OWNER` rows above (all
