@@ -80,8 +80,20 @@ _SIZE_RE = re.compile(r"fontSize:\s*[0-9]")
 
 # Tailwind's numeric spacing utilities. `p-card`, `gap-grid` and the rest of the
 # token-reading classes are the goal, not the debt, so only the numeric forms
-# are counted.
-_SPACE_RE = re.compile(r"\b(?:p|px|py|gap)-[0-9]+\b")
+# are counted — and only those the config does not already route through the
+# density scale. See `_mapped_numeric_keys`.
+_SPACE_RE = re.compile(r"\b(?:p|px|py|gap)-([0-9]+(?:\.[0-9]+)?)\b")
+
+# The Tailwind config binds a numeric key to the density scale like this:
+#
+#     '4': 'var(--dsp-4)',
+#
+# When it does, `p-4` compiles to `padding: var(--dsp-4)` and the density tiers
+# can move it — which is the whole defect this ratchet holds. A key that is NOT
+# bound is still a fixed rem, so it is still counted, and adding `p-9` to the
+# application without adding `'9'` to the config blocks here rather than
+# silently landing outside the cascade.
+_DSP_BINDING_RE = re.compile(r"'([0-9]+(?:\.[0-9]+)?)':\s*'var\(--dsp-")
 
 # The utilities that DO read the token layer. Counted for the report, never
 # against the baseline: this is the number that should rise.
@@ -121,12 +133,31 @@ def _frontend_src(root: Path) -> Path:
     return root / "frontend" / "src"
 
 
+def _mapped_numeric_keys(root: Path) -> frozenset[str]:
+    """Numeric spacing keys the Tailwind config routes through `var(--dsp-*)`.
+
+    Empty when the config cannot be read, which makes every numeric utility
+    count as unreachable — the conservative direction. A missing config must not
+    read as "all bound".
+    """
+    config = root / "frontend" / "tailwind.config.ts"
+    try:
+        return frozenset(_DSP_BINDING_RE.findall(config.read_text(encoding="utf-8")))
+    except OSError:
+        return frozenset()
+
+
+def _unreachable_space(code: str, mapped: frozenset[str]) -> int:
+    return sum(1 for key in _SPACE_RE.findall(code) if key not in mapped)
+
+
 def count_sizes(root: Path) -> dict[str, int]:
     """Map repo-relative path -> unreachable-size count, omitting files with none."""
     src = _frontend_src(root)
     counts: dict[str, int] = {}
     if not src.is_dir():
         return counts
+    mapped = _mapped_numeric_keys(root)
     for path in sorted(src.rglob("*")):
         if not path.is_file() or path.suffix not in SCANNED_SUFFIXES:
             continue
@@ -135,7 +166,7 @@ def count_sizes(root: Path) -> dict[str, int]:
         except (UnicodeDecodeError, OSError):
             continue
         code = _code(text)
-        n = len(_SIZE_RE.findall(code)) + len(_SPACE_RE.findall(code))
+        n = len(_SIZE_RE.findall(code)) + _unreachable_space(code, mapped)
         if n:
             counts[path.relative_to(root).as_posix()] = n
     return counts
@@ -151,6 +182,7 @@ def count_split(root: Path) -> tuple[int, int, int]:
     tokens = sizes = space = 0
     if not src.is_dir():
         return (0, 0, 0)
+    mapped = _mapped_numeric_keys(root)
     for path in sorted(src.rglob("*.tsx")):
         try:
             text = path.read_text(encoding="utf-8")
@@ -159,7 +191,7 @@ def count_split(root: Path) -> tuple[int, int, int]:
         code = _code(text)
         tokens += len(_TOKEN_RE.findall(code))
         sizes += len(_SIZE_RE.findall(code))
-        space += len(_SPACE_RE.findall(code))
+        space += _unreachable_space(code, mapped)
     return (tokens, sizes, space)
 
 

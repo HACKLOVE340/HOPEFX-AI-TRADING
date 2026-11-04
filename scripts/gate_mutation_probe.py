@@ -120,6 +120,13 @@ MUTATIONS = [
         "        if False:  # MUTATION",
         "tests/unit/test_wallet_reconciliation_seeds_opening_balances.py",
     ),
+    (
+        "numeric_spacing_reads_the_density_scale",
+        "frontend/tailwind.config.ts",
+        "        '4': 'var(--dsp-4)',",
+        "        '4': '1rem',  // MUTATION",
+        "tests/unit/test_numeric_spacing_reaches_the_density_scale.py",
+    ),
 ]
 
 

@@ -3587,6 +3587,26 @@ def _p_density_cannot_reach() -> tuple[str, str]:
     unreachable = literal_sizes + literal_space
     if unreachable == 0:
         return ("FIXED", f"every size reaches the token layer ({token_uses} token uses)")
+
+    # The spacing half is closed (2026-11-04): `tailwind.config.ts` binds every
+    # numeric key the application uses to `var(--dsp-*)`, which is byte-identical
+    # to the rem it replaced at the default tier and follows `[data-density]`
+    # everywhere else. That retired 1,045 of the 1,154. What is left is inline
+    # `fontSize`, and it is a different kind of decision: each of these sits
+    # between two type-scale steps, so converting one either needs a new step
+    # equal to it (a scale-shape decision) or moves a pixel at the default tier
+    # (which the anchor forbids).
+    if literal_space == 0 and literal_sizes:
+        return (
+            "PARTIAL",
+            f"{literal_space} numeric spacing utilities remain unreachable — every numeric spacing key "
+            f"the application uses is bound to var(--dsp-*) in tailwind.config.ts, byte-identical at the "
+            f"default tier. {literal_sizes} inline fontSize literals still cannot reach the cascade, and "
+            f"these are not substitutions: they sit between type-scale steps (12.5, 12, 11, 10), so each "
+            f"needs either a new step equal to the literal or a role decision that moves it at the default "
+            f"tier. The scale-shape decision is the owner's; the ratchet baseline now holds the remaining "
+            f"count so it cannot grow while that is decided",
+        )
     return (
         "OPEN",
         f"{token_uses} token-reading utilities against {literal_sizes} inline fontSize "

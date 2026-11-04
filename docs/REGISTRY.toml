@@ -4290,6 +4290,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0029-numeric-spacing-reads-the-density-scale.md"
+tier = "T2"
+subject = "0029-numeric-spacing-reads-the-density-scale"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4489,6 +4496,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0028.md"
 tier = "T2"
 subject = "0028"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0029.md"
+tier = "T2"
+subject = "0029"
 owner = ""
 state = "draft"
 
