@@ -205,12 +205,12 @@ row `recurring_tasks_are_visible_and_priced`, mutation
 `recurring_tasks_are_visible_and_priced` **PROVEN**. The owner's decision is now
 a choice between named rows instead of a search through eight files.
 
-**Measured this pass.** `pytest tests/unit` at commit `6d0e581`: **31 212
-passed, 118 skipped, 1 xfailed, 0 failed**, 47m47s, with the owner-gated
-skill-ledger test deselected by name (it fails identically before this work). Two
-earlier runs of the same suite at `6cd6663` (31 192) and `ed74327` (31 193) were
-green as well, so every commit in this pass has a measured verdict rather than
-only the last one. `adr --check`: 34 records, 34
+**Measured this pass.** `pytest tests/unit` at commit `853239f`: **31 224
+passed, 118 skipped, 1 xfailed, 0 failed**, 49m46s, with the owner-gated
+skill-ledger test deselected by name (it fails identically before this work).
+Earlier runs of the same suite at `6cd6663` (31 192), `ed74327` (31 193) and
+`6d0e581` (31 212) were green as well, so every commit in this pass has a
+measured verdict rather than only the last one. `adr --check`: 34 records, 34
 outcomes, 24 observed. `gate_evidence --check`: 41 gates, 41 proven.
 `gate_mutation_probe`: **24 mutations, all 24 red**, run over the whole list
 twice on this pass rather than the new ones only — the tool refuses to start from
