@@ -234,6 +234,18 @@ in it had changed, and the doc says so rather than implying a re-verification
 changed something), then **264 files / 3 575 tests** after the recurring-tasks
 panel landed, with `npx vite build` clean.
 
+**`DATA-STALE-HISTORY` now has a one-command path instead of a request.** The block
+is that the newest cached bar is 2026-03-25 and this build reaches no market-data
+host, which made "refresh the history" sound like something only the owner could
+arrange. `scripts/import_price_history.py` turns it into a merge: any CSV exported
+from anywhere is validated bar by bar, appended only where it is newer than the
+cache, backed up, and recorded with its source path and sha256. It refuses an
+inverted or out-of-envelope bar, a duplicated day, and an export overlapping the
+cached range beyond its boundary day — two versions of one day is a manual
+decision, not a merge rule. The trainers' own integrity check is untouched: an
+import that would introduce a malformed bar is refused here rather than found by a
+training run that will not start.
+
 **The last `PARTIAL` is waiting on one order, and the recorder for it exists.**
 `F61/F107` cannot close by reading source: the OANDA adapter is written, maps
 sides and is guarded at both startup paths, and none of that proves the venue books

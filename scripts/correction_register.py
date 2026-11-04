@@ -4098,7 +4098,7 @@ FINDINGS: list[Finding] = [
         "offline build, and the runbook has been corrected to say so. This is a separate finding "
         "from MODEL-166-DAYS-OLD on purpose — one is the fit's age, this is the market window's, "
         "and retraining cannot close the second no matter how many times it runs. What closes it is "
-        "a backfill from a reachable market-data source; then the retrain promotes, and the model "
+        "a backfill from a reachable market-data source — `scripts/import_price_history.py` now merges a newer export with the same refusals the trainers apply, so any CSV from outside this build can be used; then the retrain promotes, and the model "
         "age closes with it.",
         "The probe measures the newest bar in the cached histories and compares it to the same "
         "MODEL_MAX_AGE_DAYS limit `promote()` applies, so a refreshed file turns both green "

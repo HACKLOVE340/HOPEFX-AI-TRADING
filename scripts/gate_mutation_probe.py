@@ -184,6 +184,13 @@ MUTATIONS = [
         "tests/unit/test_memory_is_scoped_to_a_workspace.py",
     ),
     (
+        "price_history_import_refuses_bad_bars",
+        "scripts/import_price_history.py",
+        '        if high < low:\n            raise Refused(',
+        '        if False:  # MUTATION\n            raise Refused(',
+        "tests/unit/test_price_history_import_refuses_bad_bars.py",
+    ),
+    (
         "venue_evidence_refuses_more_than_it_records",
         "scripts/record_venue_evidence.py",
         '    raise Refused(f"cannot normalise side {value!r}; expected buy/long or sell/short")',

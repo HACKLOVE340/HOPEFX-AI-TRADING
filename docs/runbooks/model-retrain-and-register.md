@@ -60,6 +60,26 @@ Two things to check in the output, not afterwards:
 - **any symbol or timeframe it could not load.** A model trained on three of five
   symbols is a partial artefact and the manifest should say so.
 
+## 1b. If the history itself is stale
+
+The retrain above can only be as fresh as `data/XAUUSD_40Y.csv`, and promotion
+refuses a model whose `data_end` is older than `MODEL_MAX_AGE_DAYS`. When
+`python scripts/correction_register.py --id DATA-STALE-HISTORY` reports an old
+last bar, import a newer export instead of retraining again:
+
+```bash
+python scripts/import_price_history.py export.csv                       # dry run
+python scripts/import_price_history.py export.csv --apply               # merge
+python scripts/retrain_horizon5.py --years 6 --oos-years 2              # then retrain
+```
+
+The importer appends only bars newer than the cached last one, refuses a bar
+outside its own OHLC envelope, refuses a duplicated day, and refuses an export
+that overlaps the cached range by more than its boundary day — two versions of one
+day is a manual decision, not a merge rule. It backs the file up and records the
+source path and sha256 in `data/XAUUSD_40Y.provenance.json`. It does not relax the
+trainers' own integrity check; that still runs, and still refuses.
+
 ## 2. Read the manifest before registering anything
 
 ```bash

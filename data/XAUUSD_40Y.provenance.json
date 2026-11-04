@@ -1,0 +1,16 @@
+[
+  {
+    "imported_at": "2026-11-04T00:00:00+00:00",
+    "tool": "scripts/import_price_history.py",
+    "source": null,
+    "source_sha256": null,
+    "target": "data/XAUUSD_40Y.csv",
+    "backup": null,
+    "bars_added": 0,
+    "range": {
+      "from": null,
+      "to": null
+    },
+    "note": "No import has been made. This file exists so the runbook's reference resolves and so the absence of an import is a recorded fact rather than a missing file: the cached history ends 2026-03-25, and DATA-STALE-HISTORY is open on that. scripts/import_price_history.py appends the first real entry here."
+  }
+]
