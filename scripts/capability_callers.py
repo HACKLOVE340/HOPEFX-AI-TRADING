@@ -37,6 +37,8 @@ sweep that cannot find something it knows is there has not measured anything.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import argparse
 import re
 import subprocess
@@ -279,6 +281,96 @@ def _module_is_reached(evidence: str, *, repo: Path) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class Explains:
+    """One flagged row that was inspected, with the evidence that says why.
+
+    `proof_file` and `proof_text` are the part that makes this a control rather
+    than a comment. The substring has to be in the file *now*; rename the route,
+    change the call site, delete the constructor, and the explanation expires and
+    `--check` fails. An explanation nobody can falsify is how a screen becomes a
+    list of things everyone has agreed not to look at.
+    """
+
+    capability: str
+    why: str
+    proof_file: str
+    proof_text: str
+
+
+#: Flagged rows that were read, and what the reading found. Every one of these is
+#: a false positive of symbol matching — the tool looks for a second textual use
+#: of the symbol and these all have exactly one by construction (a route handler
+#: registered by a decorator, a helper called only from its own module, a class
+#: built by a factory, a record constructed inside its own function).
+#:
+#: Nothing is demoted and nothing is removed from the flagged list. The screen
+#: still counts them; this only records that somebody looked and what they saw.
+EXPLAINED: tuple[Explains, ...] = (
+    Explains(
+        capability="vision.no_retention",
+        why=(
+            "the locator is a route handler: `@router.post('/vision/interpret')` hands it to the "
+            "router, which is the caller. The consent check runs before the frame is decoded and "
+            "the frame is never written anywhere."
+        ),
+        proof_file="api/safe_agent_platform.py",
+        proof_text='@router.post("/vision/interpret")',
+    ),
+    Explains(
+        capability="vision.pointing",
+        why=(
+            "the locator is called from `trackFromHands` in the same module, which "
+            "`frontend/src/hub/handGestureSource.ts` imports. One textual use, and it is a real one."
+        ),
+        proof_file="frontend/src/hub/landmarks.ts",
+        proof_text="const point = pointingPoint(frame, viewport, mirrored);",
+    ),
+    Explains(
+        capability="arch.discovery_is_not_capability",
+        why=(
+            "the locator is a class built and served by `describe_app()`, which `ai/agent/loop.py` "
+            "imports to give the model the route catalogue."
+        ),
+        proof_file="ai/agent/loop.py",
+        proof_text="from ai.hub.app_surface import describe_app",
+    ),
+    Explains(
+        capability="improve.honest_cycle_report",
+        why=(
+            "the locator is constructed by `run_cycle()` at five return points; the loop that calls "
+            "it is opt-in (`AI_IMPROVE_CYCLE_HOURS`), which is why it reads as dormant rather than "
+            "absent — and why the schedule inventory reports it as off."
+        ),
+        proof_file="ai/improve/cycle.py",
+        proof_text="return CycleReport(ran=False, reason=why)",
+    ),
+)
+
+
+def explanation_holds(entry: Explains, repo: Path | None = None) -> bool:
+    """Whether an explanation's own evidence is still true on this tree."""
+    base = repo or REPO
+    path = base / entry.proof_file
+    if not path.exists():
+        return False
+    try:
+        return entry.proof_text in path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def unexplained(rows: list[Row], repo: Path | None = None) -> list[Row]:
+    """Flagged rows nobody has inspected, plus explained rows whose evidence is stale."""
+    known = {entry.capability for entry in EXPLAINED if explanation_holds(entry, repo)}
+    return [row for row in rows if row.uncalled and row.capability not in known]
+
+
+def stale_explanations(repo: Path | None = None) -> list[Explains]:
+    """Explanations whose proof is gone. Each one must be re-inspected, not believed."""
+    return [entry for entry in EXPLAINED if not explanation_holds(entry, repo)]
+
+
 def assert_sweep_works(repo: Path | None = None) -> int:
     """Prove the sweep can find something before believing anything it says.
 
@@ -332,8 +424,15 @@ def sweep(repo: Path | None = None) -> list[Row]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Capability caller screen (Group 3 Ch 13).")
-    parser.add_argument("--check", action="store_true")
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help=(
+            "non-zero when a flagged row has no recorded inspection, or when a recorded one "
+            "has gone stale. Reads no verdicts from the screen itself."
+        ),
+    )
+    args = parser.parse_args(argv)
 
     try:
         control = assert_sweep_works()
@@ -373,10 +472,29 @@ def main(argv: list[str] | None = None) -> int:
         "symbol really is dead",
     )
 
+    inspected = [r for r in flagged if r.capability in {e.capability for e in EXPLAINED}]
+    if inspected:
+        print(f"INSPECTED  ({len(inspected)})  — read above; the screen still counts them")
+        for r in sorted(inspected, key=lambda r: r.capability):
+            entry = next(e for e in EXPLAINED if e.capability == r.capability)
+            print(f"  §{r.section:<4} {r.capability:<38} {entry.why}")
+        print()
+
+    stale = stale_explanations()
+    for entry in stale:
+        print(f"STALE EXPLANATION: {entry.capability} — its proof is gone from {entry.proof_file}; inspect it again")
+    if stale:
+        print()
+
+    needs_inspection = unexplained(rows)
     if flagged:
         print("This is a SCREEN, not a verdict. Symbol matching misses aliases and dynamic")
         print("lookup, so each row is one to inspect rather than one to demote — including")
         print("the symbol-only ones, which are lower priority and not dismissed.")
+        print(f"{len(flagged)} flagged · {len(inspected) - len(stale)} inspected · {len(needs_inspection)} needing inspection")
+
+    if args.check and (stale or needs_inspection):
+        return 1
     return 0
 
 

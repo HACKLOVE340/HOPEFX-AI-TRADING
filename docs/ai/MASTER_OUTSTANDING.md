@@ -220,6 +220,19 @@ in it had changed, and the doc says so rather than implying a re-verification
 changed something), then **264 files / 3 575 tests** after the recurring-tasks
 panel landed, with `npx vite build` clean.
 
+**The capability screen's four remaining rows were read.** `capability_callers.py`
+flags a live capability whose symbol is never named a second time; it found four,
+and all four are false positives of symbol matching — a route handler the router
+calls (`vision_interpret`), a helper its own module calls (`pointingPoint` from
+`trackFromHands`), a class its factory builds (`AppSurface` via `describe_app`),
+and a record its own function constructs (`CycleReport` in `run_cycle`, behind an
+opt-in loop). Each inspection is recorded with a proof — a substring that must
+still be in a file — so a rename expires the explanation and `--check` fails. The
+screen still counts all four as flagged; only the "needing inspection" number
+dropped, from 4 to 0. `--check` was previously an argument that did nothing, and
+now returns non-zero on an uninspected row or a stale proof. Gate row
+`capability_caller_explanations_expire` with its mutation.
+
 **A gate caught this pass's own work, which is worth recording.** The new
 `/safe-platform/schedules` endpoint shipped without a capability row, and
 `test_ai_control_plane_authorization.py::test_every_endpoint_is_classified`
@@ -2437,7 +2450,7 @@ The full repository matrix remains tracked on draft PR #355.
 | Source | What it measures | Reading on 2026-10-30 |
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
-| `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
+| `scripts/capability_callers.py` | Live rows with no production caller | 159 screened · **4 flagged · 4 inspected · 0 needing inspection** (2026-11-04; all four are symbol-matching false positives, recorded with a proof that expires) |
 | `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 711 registered · **23 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |

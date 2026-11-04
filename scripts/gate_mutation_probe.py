@@ -184,6 +184,13 @@ MUTATIONS = [
         "tests/unit/test_memory_is_scoped_to_a_workspace.py",
     ),
     (
+        "capability_caller_explanations_expire",
+        "scripts/capability_callers.py",
+        '        return entry.proof_text in path.read_text(encoding="utf-8", errors="replace")',
+        "        return True  # MUTATION",
+        "tests/unit/test_capability_caller_screen_explains_but_never_dismisses.py",
+    ),
+    (
         "recurring_tasks_are_visible_and_priced",
         "ai/schedules.py",
         '            return resolved(), "module"',
