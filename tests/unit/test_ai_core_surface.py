@@ -207,6 +207,74 @@ def test_presence_returns_measured_risk_and_market_evidence() -> None:
         assert block["source"]
 
 
+def test_presence_reports_the_job_pool_it_measured() -> None:
+    """The Agents panel's `running` comes from the pool, not from a default.
+
+    `panelField.agents` only draws a count when `typeof activeAgents === 'number'`,
+    so this endpoint is the only thing that can make that panel say anything. The
+    contract is: a measured pool reports its count, an unmeasured one reports
+    null *and* says so, and it is never silently zero.
+    """
+    body = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()
+    agents = body["agents"]
+    assert agents["value"]["actions_declared"] >= 0
+    pool = agents["value"]["job_pool"]
+    assert isinstance(pool["measured"], bool)
+    running = agents["value"]["running"]
+    if pool["measured"]:
+        assert isinstance(running, int) and running >= 0
+        assert running == pool["running"]
+        assert "job_pool_unmeasured" not in agents["reason_codes"]
+    else:
+        assert running is None
+        assert pool["reason"]
+        assert "job_pool_unmeasured" in agents["reason_codes"]
+
+
+def test_presence_reports_an_unobserved_job_pool_as_null_not_zero(monkeypatch) -> None:
+    """An absent runner must not read as an idle one."""
+    import api.ai_core as module
+
+    monkeypatch.setattr(
+        module,
+        "_read_job_pool",
+        lambda: {"measured": False, "metric": "jobs", "reason": "runner_unavailable"},
+    )
+    agents = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["agents"]
+    assert agents["value"]["running"] is None
+    assert agents["value"]["job_pool"]["measured"] is False
+    assert "job_pool_unmeasured" in agents["reason_codes"]
+
+
+def test_presence_market_reports_only_the_symbol_the_feed_quoted(monkeypatch) -> None:
+    """`symbol` is what arrived; `requested_symbol` is what the plane asked for.
+
+    The presence plane showed `XAUUSD` with no quote behind it, which is the
+    ticker equivalent of a job pool reported idle while nobody was watching. The
+    Market panel keys off this field, so it has to be the measurement.
+    """
+    import sys
+    from types import SimpleNamespace
+
+    orchestrator = sys.modules["data_layer.orchestrator"]
+
+    monkeypatch.setattr(
+        orchestrator, "get_feed_outage_status", lambda: {"state": "healthy", "age_s": 0.5, "sources_up": 2, "sources_total": 2}
+    )
+    monkeypatch.setattr(orchestrator, "get_display_quote", lambda symbol: None)
+    missing = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+    assert missing["value"]["symbol"] is None
+    assert missing["value"]["requested_symbol"] == "XAUUSD"
+    assert missing["value"]["available"] is False
+
+    quote = SimpleNamespace(symbol="XAUUSD", source="test-feed", market_live=True)
+    monkeypatch.setattr(orchestrator, "get_display_quote", lambda symbol: quote)
+    quoted = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+    assert quoted["status"] == "healthy"
+    assert quoted["value"]["symbol"] == "XAUUSD"
+    assert quoted["value"]["market_live"] is True
+
+
 def test_presence_marks_provider_route_unavailable_when_no_provider_is_reachable(monkeypatch) -> None:
     from ai.gateway import providers
 

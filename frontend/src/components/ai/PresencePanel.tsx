@@ -64,6 +64,30 @@ export interface PresencePanelProps {
    */
   riskHeadroom?: number | null;
   /**
+   * How many tasks the job pool is running, from the runner's own snapshot.
+   *
+   * Null or absent means the pool was not observed. The Agents panel then says
+   * so instead of drawing `0 running`, which would be an idle pool the plane
+   * never measured — the same rule `riskHeadroom` above follows.
+   */
+  activeAgents?: number | null;
+  /**
+   * The symbol the feed has actually quoted, not the one the plane asked for.
+   * Null means no subscription has produced a quote yet, and the Market panel
+   * says that rather than showing a ticker nobody observed.
+   */
+  marketSymbol?: string | null;
+  /**
+   * The data layer's verdict on the feed (`market.value.freshness` on
+   * `/api/ai-core/presence`), or null when the endpoint could not be read.
+   *
+   * `feedStale` below is this client's watchdog and needs a tick to compare
+   * against; a process that has never received one reads as fresh while the
+   * server reports an outage. Anything but `healthy` marks the plane stale, the
+   * same rule `hub/presenceSources.ts` already applies to the same field.
+   */
+  feedFreshness?: string | null;
+  /**
    * Whether those inputs have actually arrived.
    *
    * The greeting waits for this. Without it the panel greeted at mount with
@@ -97,7 +121,17 @@ export function budgetAlert(budget: AiBudgetReading | null | undefined): Presenc
   };
 }
 
-export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom, onOpenPath, aiBudget }) => {
+export const PresencePanel: React.FC<PresencePanelProps> = ({
+  providersReachable,
+  ready = true,
+  onExit,
+  riskHeadroom,
+  activeAgents = null,
+  marketSymbol = null,
+  feedFreshness = null,
+  onOpenPath,
+  aiBudget,
+}) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
    * The one signal that must reach the presence.
@@ -115,6 +149,29 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
    */
   const killSwitch = useStore(selectKillSwitch);
   const feedStale = useStore((s) => s.feedStale);
+  const lastDataAt = useStore((s) => s.lastDataAt);
+
+  /**
+   * How old the last update is, ticked only while the feed is stale.
+   *
+   * `PlaneFacts.feedAgeSeconds` was never supplied either, so a stale panel said
+   * *"the time of the last update was not recorded"* while the store was holding
+   * that timestamp all along. `humanAge` then reports it in the operator's units.
+   * The interval exists only in the state that reads it — a live plane does not
+   * re-render once a second to show a number it does not display.
+   */
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!feedStale) return undefined;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [feedStale]);
+
+  const feedAgeSeconds = useMemo(
+    () => (feedStale && lastDataAt != null ? Math.max(0, Math.round((nowMs - lastDataAt) / 1000)) : undefined),
+    [feedStale, lastDataAt, nowMs],
+  );
   const jobs = useStore(selectAiJobs);
   const voice = useVoice();
 
@@ -784,17 +841,40 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   // Measured facts for the ambient field. Anything this page does not measure
   // is left out rather than defaulted, so a panel says it is blind instead of
   // showing a green dot it did not earn.
+  // Two measurements, one panel. The server's pool reading is authoritative and
+  // arrives as a number or null; the live job stream is this client's own
+  // observation, and a job it can see running is running whatever the pool says.
+  // The stream is only ever used to claim that work exists — never to claim the
+  // pool is idle, because a stream with no jobs in it is not evidence of an
+  // idle orchestrator.
+  const agentsRunning = useMemo(
+    () => (typeof activeAgents === 'number' ? activeAgents : jobCounts.running > 0 ? jobCounts.running : null),
+    [activeAgents, jobCounts.running],
+  );
+
   const planeFacts = useMemo<PlaneFacts>(
     () => ({
       feedStale,
+      // Undefined unless there is a real timestamp behind it; `stateReason` then
+      // keeps the honest "not recorded" sentence instead of claiming 0s.
+      feedAgeSeconds,
       // The page counts reachable providers; the field only needs to know
       // whether any answered. `undefined` stays undefined — unmeasured.
       providersReachable: providersReachable === undefined ? undefined : providersReachable > 0,
       ready,
       riskHeadroom: riskHeadroom ?? null,
       routeName: mode.name,
+      // Both arrive measured from `/api/ai-core/presence`, or stay null. The
+      // field is what decides whether that is enough to draw a panel: it asks
+      // `typeof activeAgents === 'number'` and a truthy `marketSymbol`, so an
+      // unobserved pool and an unquoted symbol reach the same `empty`.
+      activeAgents: agentsRunning,
+      marketSymbol,
+      // `undefined` when the endpoint has not answered, which is not the same
+      // as `healthy` — an unread verdict must not freshen the plane.
+      feedFreshness: feedFreshness ?? undefined,
     }),
-    [feedStale, providersReachable, ready, riskHeadroom, mode.name],
+    [feedStale, feedAgeSeconds, providersReachable, ready, riskHeadroom, mode.name, agentsRunning, marketSymbol, feedFreshness],
   );
 
   return (

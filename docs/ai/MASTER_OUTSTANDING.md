@@ -45,10 +45,12 @@ they are not equally trustworthy, so they are separated:
 
 **Built 2026-11-03: the AI Presence command center, and what it still does not know.** The approved composition is wired into `/ai-core` (`frontend/src/hub/presence/`, documented in `docs/ai/PRESENCE_COMMAND_CENTER.md`). It is recorded here rather than only in the changelog because two of its panels are honest about a gap that is not a rendering gap:
 
-* **Agents** — no agent count reaches the AI plane. `PlaneFacts.activeAgents` exists and the panel says *"The orchestrator has not reported agent state here"*; the fix is a backend field on the summary the page already polls, not a widget.
-* **Market** — no symbol subscription. `PlaneFacts.marketSymbol` exists and the panel says which subscription is missing.
+* **Agents** — *closed:* `/presence` now carries `agents.value.running` from the job pool (`agent_health(runner=get_runner())`), with `job_pool` and a `job_pool_unmeasured` reason when the runner is absent, and `PresencePanel` passes it into `PlaneFacts.activeAgents`. A client-observed running job also counts; an empty stream never claims an idle pool.
+* **Market** — *closed:* `/presence` carries `market.value.symbol`, the symbol the quote arrived with (`null` when none has) beside `requested_symbol`, and the panel shows the measured one. It previously defaulted to `XAUUSD` with no quote behind it, which is the ticker equivalent of an idle pool nobody watched.
 
-Neither is faked, and both stay on this list until a real measurement fills them. The panel field's other states (`refused`, `locked`, `stale`, `error`, `empty`, `loading`) are exercised by `frontend/src/test/presence_command_center.test.tsx`.
+The plane also stopped trusting its own watchdog alone: the endpoint's `market.value.freshness` reaches `PlaneFacts.feedFreshness`, so a process that has never received a tick cannot read the feed as fresh while the data layer reports an outage.
+
+Neither is faked: an unmeasured pool and unquoted symbol still render their reason, and `frontend/src/test/presence_agents_and_market_are_measured.test.tsx` holds both directions. The panel field's other states (`refused`, `locked`, `stale`, `error`, `empty`, `loading`) are exercised by `frontend/src/test/presence_command_center.test.tsx`.
 
 **Fixed 2026-11-03: four API surfaces that resolved on paper and failed on the wire.** All four were found by running the dev server and asking it, not by reading it.
 

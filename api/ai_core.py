@@ -700,6 +700,32 @@ def _presence_block(
     }
 
 
+def _read_job_pool() -> dict[str, Any]:
+    """How many tasks this process is actually running.
+
+    The presence plane's Agents panel had no number to show: the endpoint
+    reported how many department actions are DECLARED and IMPLEMENTED, which is
+    a fact about the directory, not about work in flight. `ai/telemetry/agents.py`
+    already measures the pool from the runner's own snapshot and, crucially,
+    reports an absent runner as unmeasured rather than as an idle pool — so this
+    reads it through that owner instead of counting something itself.
+
+    Never raises: a plane that cannot read the pool says so.
+    """
+    try:
+        from ai.jobs.runner import get_runner
+        from ai.telemetry.agents import agent_health
+
+        pool = agent_health(runner=get_runner()).get("jobs") or {}
+        return pool if isinstance(pool, dict) else {}
+    except Exception as exc:  # reporting must not take the page down
+        return {
+            "measured": False,
+            "metric": "jobs",
+            "reason": f"the job pool could not be read: {type(exc).__name__}",
+        }
+
+
 async def _read_presence_risk(user: TokenPayload) -> tuple[str, dict[str, Any], list[str], str]:
     """Join the existing prop-firm and account risk owners into 0..1 headroom."""
     source = "/api/risk/prop-firm-status + /api/trading/risk"
@@ -764,7 +790,13 @@ def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
             "sources_total": feed.get("sources_total", 0),
             "source": quote.source if quote else None,
             "market_live": bool(quote and quote.market_live),
-            "symbol": quote.symbol if quote else "XAUUSD",
+            # The MEASURED symbol, or None. It used to default to "XAUUSD" when
+            # there was no quote at all, so the presence plane showed a symbol
+            # subscription it had never observed — the same defect as an idle
+            # pool reported for an absent runner. `requested_symbol` is what the
+            # plane asks for, which is a fact about the request, not the feed.
+            "symbol": quote.symbol if quote else None,
+            "requested_symbol": "XAUUSD",
         }
         if state == "healthy" and quote is not None and quote.market_live:
             return "healthy", value, [], source
@@ -775,7 +807,15 @@ def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
         logger.info("Presence market evidence unavailable: %s", type(exc).__name__)
         return (
             "unavailable",
-            {"available": False, "freshness": "outage", "age_s": None, "sources_up": 0, "sources_total": 0},
+            {
+                "available": False,
+                "freshness": "outage",
+                "age_s": None,
+                "sources_up": 0,
+                "sources_total": 0,
+                "symbol": None,
+                "requested_symbol": "XAUUSD",
+            },
             ["market_snapshot_unavailable"],
             source,
         )
@@ -804,8 +844,19 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
         declared = len(all_actions())
         implemented = len(implemented_actions())
         agent_status = "healthy" if declared > 0 and implemented == declared else "degraded"
-        agent_value: dict[str, Any] = {"actions_declared": declared, "actions_implemented": implemented}
+        pool = _read_job_pool()
+        # `running` is None when the pool was not measured — the same rule as
+        # everywhere else on this endpoint: an unobserved pool is not idle.
+        running = pool.get("running") if pool.get("measured") is True else None
+        agent_value: dict[str, Any] = {
+            "actions_declared": declared,
+            "actions_implemented": implemented,
+            "running": running,
+            "job_pool": pool,
+        }
         agent_reasons: list[str] = [] if agent_status == "healthy" else ["actions_not_fully_implemented"]
+        if running is None:
+            agent_reasons.append("job_pool_unmeasured")
     except Exception:
         agent_status = "unavailable"
         agent_value = {"actions_declared": None, "actions_implemented": None}

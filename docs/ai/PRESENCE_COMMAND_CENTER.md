@@ -107,17 +107,30 @@ updating; the time of the last update was not recorded"* rather than *"0s ago"*.
 | Fact | Source in `PresencePanel` | Panel |
 | --- | --- | --- |
 | `feedStale` | the page's feed subscription | Presence, Market |
+| `feedAgeSeconds` | `store.lastDataAt`, ticked while stale | Presence, Market (`"Last refreshed 2m ago"`) |
+| `feedFreshness` | `/presence` → `market.value.freshness` | Presence, Market (anything but `healthy` is stale) |
 | `providersReachable` | summary query, `count > 0` | Model route |
 | `ready` | whether those inputs arrived | Model route (`loading` until then) |
 | `riskHeadroom` | measured constraints, `null` when unmeasured | Risk |
 | `routeName` | the active mode's name | Model route (value) |
-| `activeAgents` | **not available on this page** | Agents → `empty` |
-| `marketSymbol` | **not available on this page** | Market → `empty` |
+| `activeAgents` | `/presence` → `agents.value.running`, else the live job stream | Agents |
+| `marketSymbol` | `/presence` → `market.value.symbol` (a quoted symbol) | Market |
 
-The last two are the honest gap. The composition shows those two panels saying
-which measurement is missing; it does not invent telemetry. Closing that gap is
-the next work item, and it is a backend question (does `/ai-core` have an agent
-count and a symbol subscription to report?) rather than a rendering one.
+The last two used to read **not available on this page**, and both panels said
+so. They were a backend gap, not a rendering one, and they are closed:
+
+* `agents.value.running` is the job pool's own count from
+  `ai.telemetry.agents.agent_health(runner=get_runner())`. When the runner is
+  absent the block reports `measured: false` with a reason and `running: null`,
+  and the panel keeps saying it has not been told — an unobserved pool is never
+  drawn as `0 running`. `PresencePanel` will also pass a job the live stream can
+  see running, because that is a measurement too, but it never uses an empty
+  stream to claim the pool is idle.
+* `market.value.symbol` is the symbol a quote actually arrived with, and `null`
+  when none has. `requested_symbol` names the subscription (`XAUUSD`) so the two
+  facts stay distinguishable: the plane knows what it asked for even when the
+  feed has not answered.
+
 
 ## 5. Tests
 

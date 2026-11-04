@@ -125,7 +125,7 @@ export const AMBIENT_TITLES = ['Presence', 'Model route', 'Agents', 'Risk', 'Mar
 export type SourceStatus =
   | { state: 'ok' }
   | { state: 'loading' }
-  | { state: 'stale'; ageSeconds?: number }
+  | { state: 'stale'; ageSeconds?: number; reason?: string }
   | { state: 'refused'; reason: string }
   | { state: 'empty'; reason: string }
   | { state: 'error'; reason: string };
@@ -178,14 +178,26 @@ export function panelStateOf(status: SourceStatus, locked = false): PanelState {
 export interface PlaneFacts {
   feedStale?: boolean;
   feedAgeSeconds?: number;
+  /**
+   * The data layer's own verdict on the feed, as `/api/ai-core/presence` reports
+   * it (`market.value.freshness`). Anything but `healthy` is treated as stale.
+   *
+   * This exists because `feedStale` above is the *client's* watchdog: it needs a
+   * `lastDataAt` to compare against, so a process that has never received a
+   * tick at all reads as fresh while the server is reporting an outage.
+   * `hub/presenceSources.ts` already refuses to call the feed fresh unless the
+   * server says `healthy`; without this field the AI Core plane could disagree
+   * with the presence overlay about the same feed.
+   */
+  feedFreshness?: string;
   providersReachable?: boolean;
   ready?: boolean;
   riskHeadroom?: number | null;
   /** Named route the AI is currently answering on, when one is known. */
   routeName?: string;
-  /** Number of agents the orchestrator reports running, when reported. */
+  /** Number of tasks the job pool reports running, when it was measured. */
   activeAgents?: number | null;
-  /** Symbol the plane is subscribed to, when a subscription exists. */
+  /** Symbol the feed has actually quoted. Null until a quote arrives. */
   marketSymbol?: string | null;
 }
 
@@ -214,11 +226,23 @@ export function sourcesFromPlane(facts: PlaneFacts = {}): AmbientSources {
     riskHeadroom,
     activeAgents,
     marketSymbol,
+    feedFreshness,
   } = facts;
 
-  const presence: SourceStatus = feedStale
-    ? { state: 'stale', ageSeconds: feedAgeSeconds }
-    : { state: 'ok' };
+  // Two independent measurements of the same question, ORed so the plane can
+  // over-report a stale feed but never under-report one: the client watchdog,
+  // and the data layer's own verdict.
+  const serverStale = typeof feedFreshness === 'string' && feedFreshness !== 'healthy';
+  const stale: SourceStatus | null =
+    feedStale || serverStale
+      ? {
+          state: 'stale',
+          ageSeconds: feedAgeSeconds,
+          reason: serverStale ? `The data layer reports the feed as ${feedFreshness}.` : undefined,
+        }
+      : null;
+
+  const presence: SourceStatus = stale ?? { state: 'ok' };
 
   const modelRoute: SourceStatus = !ready
     ? { state: 'loading' }
@@ -238,11 +262,11 @@ export function sourcesFromPlane(facts: PlaneFacts = {}): AmbientSources {
       ? { state: 'ok' }
       : { state: 'empty', reason: 'No measured risk headroom on this plane.' };
 
-  const market: SourceStatus = !marketSymbol
-    ? { state: 'empty', reason: 'No symbol subscription on the AI plane.' }
-    : feedStale
-      ? { state: 'stale', ageSeconds: feedAgeSeconds }
-      : { state: 'ok' };
+  // An outage outranks a missing symbol: the operator needs to know why there is
+  // no quote, and "the feed is down" is a better answer than "nothing arrived".
+  const market: SourceStatus = stale ?? (marketSymbol
+    ? { state: 'ok' }
+    : { state: 'empty', reason: 'No market quote has arrived on the AI plane.' });
 
   return { presence, modelRoute, agents, risk, market };
 }
@@ -266,10 +290,12 @@ export function stateReason(status: SourceStatus, label: string): string | undef
   switch (status.state) {
     case 'stale':
       // An unrecorded age is not zero seconds. Saying "0s ago" would be a
-      // measurement the plane never made.
-      return typeof status.ageSeconds === 'number'
-        ? `Last refreshed ${humanAge(status.ageSeconds)} ago. Values are old.`
-        : 'This feed has stopped updating; the time of the last update was not recorded.';
+      // measurement the plane never made — so the server's own reason, when it
+      // gave one, is preferred to a timestamp nobody has.
+      if (typeof status.ageSeconds === 'number') {
+        return `Last refreshed ${humanAge(status.ageSeconds)} ago. Values are old.`;
+      }
+      return status.reason ?? 'This feed has stopped updating; the time of the last update was not recorded.';
     case 'refused':
       return status.reason;
     case 'empty':

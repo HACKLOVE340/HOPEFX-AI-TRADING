@@ -182,6 +182,14 @@ interface PresenceSnapshot {
   presence: { status: string; value: { providers_reachable: number; providers_total: number; reasoning_primary: string | null } };
   risk: { status: string; value: { headroom: number | null } };
   budget: { status: string; value: { headroom_usd: number; ceiling_usd: number } };
+  /**
+   * The job pool, measured from the runner's own snapshot. `running` is null
+   * when the pool was not observed — an unobserved pool is not an idle one, and
+   * the plane's Agents panel says so rather than drawing a zero.
+   */
+  agents?: { status: string; value: { running?: number | null; job_pool?: { measured?: boolean; running?: number; queued?: number; reason?: string } } };
+  /** `symbol` is the MEASURED symbol, null when no quote has arrived. */
+  market?: { status: string; value: { symbol?: string | null; requested_symbol?: string; freshness?: string } };
 }
 interface ChainLeg { position: number; provider: string; model: string; reachable: boolean; local: boolean }
 interface ChainRole { role: string; legs: ChainLeg[]; usable_legs: number; fallback_available: boolean; primary_reachable: boolean }
@@ -368,6 +376,9 @@ export const AICore: React.FC = () => {
             providersReachable={p?.presence.value.providers_reachable}
             ready={presenceSnapshot.isSuccess}
             riskHeadroom={p?.risk.value.headroom ?? null}
+            activeAgents={typeof p?.agents?.value.running === 'number' ? p.agents.value.running : null}
+            marketSymbol={p?.market?.value.symbol ?? null}
+            feedFreshness={p?.market?.value.freshness ?? null}
             onExit={() => setTab('Overview')}
             onOpenPath={(path) => navigate(path)}
             aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
