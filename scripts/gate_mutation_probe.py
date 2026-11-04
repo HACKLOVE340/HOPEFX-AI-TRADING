@@ -184,6 +184,13 @@ MUTATIONS = [
         "tests/unit/test_memory_is_scoped_to_a_workspace.py",
     ),
     (
+        "recurring_tasks_are_visible_and_priced",
+        "ai/schedules.py",
+        '            return resolved(), "module"',
+        '            return None, "module"  # MUTATION',
+        "tests/unit/test_every_recurring_task_is_visible_and_priced.py",
+    ),
+    (
         "retention_requirement_is_enforced",
         "ai/gateway/client.py",
         "        return retention.permits(provider_key, provider)",

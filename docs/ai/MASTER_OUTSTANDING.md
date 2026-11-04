@@ -169,6 +169,7 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
 | `contaminated-model` | `ml/saved_models/registry.json` still points at a quarantined artifact; that is the owner's pointer to move |
 | `inference-contract` | The contract is in `docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md`; `PredictionResult` does not carry its fields |
 | `model-load-gate` | The age gate refuses inference; the artifact it refuses is the owner's to retrain |
+| `recurring-task-inventory` | Closed 2026-11-04: `ai/schedules.py` + `GET /safe-platform/schedules` list every recurring task with its live interval and spend character; what remains is the owner's budget decision, which the inventory states it cannot make |
 | `runner-network` | The data plane is now on an `internal: true` bridge with Postgres and Redis off `default` (pinned in both deployments), and nothing is published; what remains is the external runner itself, which has no source, image or auth contract in this repository to review |
 
 **Verification after this pass.** `pytest tests/unit`: 31 009 passed, 118
@@ -195,9 +196,14 @@ each with a control that can fail:
 | 12 — draw and edit pictures | Verified the workbench generates text; `image_generation_status()` answers from the adapters and `/chat/capabilities` reports images per capability instead of implying otherwise | 6 cases in `test_image_capability_is_a_probe_not_a_claim.py` |
 | 5 — voice in the app | The memory half is measured (a dictated turn is attributed); the browser round-trip is **not** claimed, because no microphone exists in CI | BOPS row 5 |
 
-Row 11 was re-read rather than changed: both recurring tasks already refuse a
-typo, start one interval in, and consult the ceiling. What is still missing is a
-single screen listing every recurring task and its spend — said in the row.
+Row 11 was the gap nobody had closed: the per-schedule decision was enforced by
+each loop separately, and an operator could not see the set. `ai/schedules.py`
+(served at `GET /safe-platform/schedules`) now lists all ten recurring tasks with
+the interval the running code applies, whether each spends model calls, whether
+it dispatches work that does, and the function that starts it — 19 cases, gate
+row `recurring_tasks_are_visible_and_priced`, mutation
+`recurring_tasks_are_visible_and_priced` **PROVEN**. The owner's decision is now
+a choice between named rows instead of a search through eight files.
 
 **Measured this pass.** `pytest tests/unit` at commit `ed74327`: **31 193
 passed, 118 skipped, 1 xfailed, 0 failed**, 48m14s, with the owner-gated

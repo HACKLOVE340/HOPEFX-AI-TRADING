@@ -722,6 +722,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/proposals/{proposal_id}/checkpoint` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/proposals/{proposal_id}/rollback` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/research/request` | JWT |  | Safe Agent Platform |
+| `GET` | `/api/safe-platform/schedules` | JWT | Every recurring task, whether it is on, and whether it spends. | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/conflicts/resolve` | JWT | Weigh a real multi-agent disagreement; never average it into consensus. | Safe Agent Platform |
 | `GET` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |

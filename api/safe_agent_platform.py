@@ -1795,6 +1795,21 @@ async def integration_action(
     }
 
 
+@router.get("/schedules")
+async def schedules(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """Every recurring task, whether it is on, and whether it spends.
+
+    BOPS row 11's remaining half: the per-schedule decision was already enforced
+    by each loop (off unless set, one interval late, ceiling consulted), but an
+    operator could not see the set of them in one place — so "which of these am I
+    paying for?" needed eight files. `ai/schedules.py` reports rather than
+    schedules; a second scheduler would be a second place for a loop to live.
+    """
+    from ai.schedules import inventory
+
+    return inventory()
+
+
 @router.get("/chat/capabilities")
 async def chat_capabilities(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     """What the chat can actually do, asked of the things that do it.
