@@ -171,6 +171,13 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
 | `model-load-gate` | The age gate refuses inference; the artifact it refuses is the owner's to retrain |
 | `runner-network` | The data plane is now on an `internal: true` bridge with Postgres and Redis off `default` (pinned in both deployments), and nothing is published; what remains is the external runner itself, which has no source, image or auth contract in this repository to review |
 
+**Verification after this pass.** `pytest tests/unit`: 31 009 passed, 118
+skipped, 1 xfailed, 0 failed, with the owner-gated skill-ledger test deselected by
+name (it fails identically before this work). `gate_evidence --check`: 41 gates,
+41 proven. `scripts/gate_mutation_probe.py`: nine mutations, every cited test file
+red under its own. `docs_freshness`, `docs_metrics` and `docs_registry`: 0
+blocking.
+
 **Not done, and deliberately.** The five `OWNER` entries in
 `docs/audit/CORRECTION_REGISTER.md` are untouched: a venue, a billing account, a
 retrain, a credential rotation and a scope decision are not repository changes.
