@@ -1,0 +1,103 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+#
+# The gate of record, on a runner this repository controls.
+#
+# F95: GitHub-hosted runners never start. Every run is created, every job ends in
+# one to three seconds with `runner_id: 0` and an empty runner name, and the job
+# log 404s because nothing ran — the billing signature. Sixty-eight red checks on
+# one PR read as sixty-eight defects and are none of them code.
+#
+# The owner's decision (2026-11-04) was a self-hosted runner. Until a machine
+# registers with the labels below, this workflow is the same silence with a
+# different reason: the job stays queued. `docs/runbooks/ci-self-hosted-runner.md`
+# is how that is fixed, and how the first green run is verified rather than
+# assumed.
+name: Gates (self-hosted)
+
+on:
+  push:
+    branches: [main, develop, arena/d4139f7a-hopefx-ai-trading]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: gates-self-hosted-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    # `hopefx` is the label the runbook tells the operator to register. A runner
+    # without it does not pick this job up, and the job queues rather than
+    # silently skipping — a skipped gate that reports success is worse than a
+    # queued one that reports nothing.
+    runs-on: [self-hosted, linux, x64, hopefx]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -r requirements-ci.txt
+
+      - name: Gate evidence
+        run: .venv/bin/python scripts/gate_evidence.py --check
+
+      - name: Mutations (every cited test must go red under its own defect)
+        run: .venv/bin/python scripts/gate_mutation_probe.py
+
+      - name: ADRs
+        run: .venv/bin/python scripts/adr.py --check
+
+      - name: Correction register
+        run: .venv/bin/python scripts/correction_register.py --check
+
+      - name: Docs registry, freshness and metrics
+        run: |
+          .venv/bin/python scripts/docs_registry.py --check
+          .venv/bin/python scripts/docs_freshness.py --check
+          .venv/bin/python scripts/doc_metrics.py --check
+
+      - name: Unit suite
+        # The owner-gated skill-ledger case fails identically on every commit in
+        # this repository (it needs a skill ledger that is only written where the
+        # owner's data lives); it is deselected by name everywhere else, and a
+        # distinct failure here is still a failure.
+        run: |
+          .venv/bin/python -m pytest tests/unit -q \
+            --deselect tests/unit/test_component_skill_weighting.py
+
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vitest run
+          npx vite build
+
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "### Gates (self-hosted)"
+            echo ""
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- runner: \`$(hostname)\` — this is the machine that ran it"
+            echo "- finished: \`$(date -u +%FT%TZ)\`"
+          } >> "$GITHUB_STEP_SUMMARY"

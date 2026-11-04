@@ -4310,6 +4310,20 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0031-reads-run-free-every-write-send-or-payment-asks.md"
+tier = "T2"
+subject = "0031-reads-run-free-every-write-send-or-payment-asks"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read.md"
+tier = "T2"
+subject = "0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4527,6 +4541,20 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/decisions/outcomes/0031.md"
+tier = "T2"
+subject = "0031"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0032.md"
+tier = "T2"
+subject = "0032"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/design/trader-book-reference.md"
 tier = "T2"
 subject = "trader-book-reference"
@@ -4620,12 +4648,40 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/runbooks/balance-source-split.md"
+tier = "T2"
+subject = "balance-source-split"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/ci-self-hosted-runner.md"
+tier = "T2"
+subject = "ci-self-hosted-runner"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/credential-rotation.md"
+tier = "T2"
+subject = "credential-rotation"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/runbooks/database-restore.md"
 tier = "T2"
 subject = "database-restore"
 owner = "hacklove340"
 state = "active"
 note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
+
+[[document]]
+path = "docs/runbooks/model-retrain-and-register.md"
+tier = "T2"
+subject = "model-retrain-and-register"
+owner = ""
+state = "draft"
 
 [[document]]
 path = "docs/runbooks/rollback-state-recovery.md"

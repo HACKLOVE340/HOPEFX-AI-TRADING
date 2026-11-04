@@ -195,9 +195,14 @@ def collect_broker_figures(
             # arithmetic can recover from, and it would pass a `is not None` test.
             skipped.append({"user_id": user, "reason": "broker balance is not a finite number"})
             continue
+        # The owner's answer to "which venue" was "any connected broker", so the
+        # source names the broker rather than a venue chosen in advance: a figure
+        # is attributed to the class that answered, and a mixed estate stays
+        # readable in `--from-json`.
+        kind = type(broker).__name__ or "unknown"
         figures[user] = {
             "amount": str(amount),
-            "source": "broker",
+            "source": f"broker:{kind}",
             "detail": f"read from the account registry at {datetime.now(UTC).isoformat()}",
         }
     return figures, skipped
@@ -235,15 +240,32 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PATH",
         help="read each account's broker balance into a --from-json file; writes no ledger row",
     )
+    parser.add_argument(
+        "--all-users",
+        action="store_true",
+        help="with --export-figures: every user the account registry knows, instead of a list",
+    )
     args = parser.parse_args(argv)
 
     users = _users_from_args(args)
-    if not users:
-        parser.error("no users given — pass --users or --users-file")
+    if not users and not (args.export_figures and args.all_users):
+        parser.error("no users given — pass --users or --users-file (or --all-users with --export-figures)")
 
     if args.export_figures:
         # Before the wallet check: the export writes no ledger row, so it must
         # work in a process that has brokers but no ledger wired in.
+        if args.all_users:
+            from core.account_registry import get_account_registry
+
+            known = get_account_registry().known_user_ids()
+            if not known:
+                print(
+                    "The account registry knows no users, so there is nothing to export. "
+                    "An empty file here would look like a complete capture of no accounts.",
+                    file=sys.stderr,
+                )
+                return 1
+            users = list(known)
         return export_broker_figures(users, args.export_figures)
 
     from core.app_state import app_state

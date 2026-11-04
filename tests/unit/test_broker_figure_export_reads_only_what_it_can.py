@@ -54,7 +54,10 @@ def _export(users, brokers, tmp_path: Path):
 def test_a_read_balance_becomes_a_figure(tmp_path):
     figures, skipped = _export(["u1"], {"u1": _Broker(1234.56)}, tmp_path)
     assert figures["u1"]["amount"] == "1234.56"
-    assert figures["u1"]["source"] == "broker"
+    # The source names the broker that answered: the owner's answer was "any
+    # connected broker", so a figure is attributed to the class, not to a venue
+    # decided in advance.
+    assert figures["u1"]["source"] == "broker:_Broker"
     assert skipped == []
 
 
@@ -114,7 +117,7 @@ def test_the_export_is_the_file_the_write_mode_consumes(tmp_path, monkeypatch):
 
     candidates = module._legacy_figures(["u1"], str(path))
     assert candidates[0].amount == Decimal("1234.56")
-    assert candidates[0].source == "broker"
+    assert candidates[0].source == "broker:_Broker"
 
 
 def test_export_refuses_when_it_read_nothing(tmp_path, monkeypatch, capsys):

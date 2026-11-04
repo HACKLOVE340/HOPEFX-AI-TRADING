@@ -3823,7 +3823,9 @@ FINDINGS: list[Finding] = [
         "may retrain and register a model, deliberately change the limit with its rationale "
         "recorded, or use `MODEL_MAX_AGE_DAYS=0` only in a non-trading deployment. This entry "
         "remains OWNER while the measured age exceeds the limit and cannot be closed by editing "
-        "a document.",
+        "a document. **Owner decision 2026-11-04: retrain and register rather than raise the "
+        "limit.** `docs/runbooks/model-retrain-and-register.md` is the path, and it ends at the "
+        "probe above closing this entry by itself.",
         "No test — a test asserting the model is fresh would fail for a true reason and be "
         "deleted. The probe measures the shipped artifact directly, so it closes itself when a "
         "current model is registered.",
@@ -4383,9 +4385,16 @@ FINDINGS: list[Finding] = [
         "68 defects: **none of them is a code failure, and a green PR is currently "
         "unreachable by any change to this repository.** A week-old batch of the same "
         "failures (SHAs e55fcc37 and 067086ea, 2026-09-06) shows the identical 1-3 second "
-        "signature, so nothing has executed in at least that long either.",
+        "signature, so nothing has executed in at least that long either.\n\n"
+        "**Owner decision 2026-11-04: a self-hosted runner**, rather than waiting for the "
+        "billing state to change. `.github/workflows/gates-self-hosted.yml` runs the same "
+        "checks the local sweep runs, listed so a failure names its gate; "
+        "`docs/runbooks/ci-self-hosted-runner.md` provisions the machine, registers the "
+        "`hopefx` label the job asks for, and verifies the first run by the hostname in its "
+        "summary. Until a runner registers, this job queues — which is a label mismatch to "
+        "fix, not a defect in this repository.",
         "None — this is an account setting, not a behaviour.",
-        "Observe a green `ci.yml` run on a fresh push.",
+        "A `gates-self-hosted` run whose summary names the machine that ran it.",
         _p_owner("account-level; no repository change can clear it"),
         [S_VBC],
     ),
@@ -5942,7 +5951,11 @@ FINDINGS: list[Finding] = [
         "settings return to scope — theme, department visibility, notification thresholds, "
         "default autonomy per department — dropped from later spec drafts and distinct from "
         "the per-action autonomy dial. (d) Sequence the AI Gateway, internal MCP tool bus, "
-        "response cache, guardrails-as-pipeline and formalised evals.",
+        "response cache, guardrails-as-pipeline and formalised evals.\n\n"
+        "**Settled 2026-11-04 — the one of the four this work needed:** what the presence may "
+        "do. Reads run free; every write, send or payment asks, enforced at the tool bus tier "
+        "and classified the same way for a chat message (ADR 0031). The other four remain "
+        "open, and none of them is engineering's to default.",
         "None — these are scope decisions. Each becomes a plan once chosen.",
         "docs/audit/plans/2026-09-05-ai-core.md",
         _p_owner("scope and hardware questions the owner has not answered"),
@@ -6100,7 +6113,12 @@ FINDINGS: list[Finding] = [
         "session. It was never written "
         "to disk or into any commit — verified — but it left the machine, so it must be "
         "rotated. The tracked working tree reads as placeholders; `prop_firm_mode.json` "
-        "and `.env.example` are committed deliberately and must stay placeholder-only.",
+        "and `.env.example` are committed deliberately and must stay placeholder-only. "
+        "**Owner decision 2026-11-04: rotate both now, superadmin first.** "
+        "`docs/runbooks/credential-rotation.md` carries the order (the higher authority "
+        "first, and revoke before issuing a replacement), the verification that the old "
+        "value is refused, and the record that closes this entry — rotation without that "
+        "record is a memory, not a control.",
         "None — this is a credential action, not a behaviour.",
         "detect-secrets scan (already in pre-commit)",
         _p_owner("credential rotation is an account action outside the repository"),

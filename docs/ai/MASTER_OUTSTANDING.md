@@ -8845,8 +8845,44 @@ until the owner runs it and flips the flag: that is an operator step, not a code
 step, and calling it fixed from here would be the collapse this register keeps
 finding elsewhere.
 
+### 2026-11-04 — the four `OWNER` rows now have decisions and runbooks
+
+The owner was asked, and answered all four. Each row stays `OWNER` — none of them
+can be closed by a commit, and pretending otherwise is the collapse this register
+keeps finding — but each now has a written path instead of a paragraph.
+
+**`F95` (CI) — self-hosted runner.** `.github/workflows/gates-self-hosted.yml` runs
+the same checks the local sweep runs, listed step by step so a failure names its
+gate, on a runner labelled `hopefx`. `docs/runbooks/ci-self-hosted-runner.md`
+provisions the machine (4 vCPU / 8 GB, measured against a suite that takes ~45
+minutes on 2 vCPU), registers the label, and verifies the first run **by the
+hostname in its summary** — because `runner_id: 0` with an empty runner name is
+what proved nothing ran before. Until a runner registers the job queues, and the
+runbook says that is a label mismatch to fix, not a defect in this repository.
+
+**`MODEL-166-DAYS-OLD` — retrain and register.**
+`docs/runbooks/model-retrain-and-register.md` runs the trainer, requires the
+manifest's `trained_at` before registering (an artefact whose age cannot be
+measured is unmeasured, not fresh), checks the artefact against its manifest
+digest, and ends at the probe closing the entry by itself. It says explicitly what
+not to do: register a fresh model that is worse, to satisfy a freshness gate.
+
+**`SEC-ROTATE` — rotate both, superadmin first.**
+`docs/runbooks/credential-rotation.md` orders it (higher authority first; revoke
+before issuing a replacement), requires the old value to be refused afterwards,
+and names the record that closes the entry. The superadmin credential's location is
+still unconfirmed, and the runbook treats finding it as part of the job rather than
+a reason to wait — including the case that it is committed, which is a second
+problem rather than the same one.
+
+**`AI-SCOPE` — one of four settled.** What the presence may do: reads run free,
+every write, send or payment asks (ADR 0031). The department names, the VPS
+figures, the customisation scope and the build sequencing remain open and remain
+the owner's; none of them is engineering's to default.
+
 **Still open after this pass:** the balance run (an operator must supply the broker
-figures), the four `OWNER` rows (a venue, a billing account, a retrain, a credential
-rotation), `runner-network` (the external runner has no source, image or auth
-contract in this repository to review), and the remaining BOPS parity rows
-(2, 3, 5, 7, 8, 9, 10, 11, 12, 15).
+figures — now with a tool that captures them), the four `OWNER` rows above (all
+four now have a runbook and a decision, and close on an operator action),
+`runner-network` (the external runner has no source, image or auth contract in this
+repository to review), and the remaining BOPS parity rows (2, 3, 5, 7, 8, 9, 10, 11,
+12, 15).
