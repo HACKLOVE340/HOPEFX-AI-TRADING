@@ -701,7 +701,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/risk/prop-firm/daily-stats` | JWT | Daily P&L stats for prop firm | Risk / Prop Firm |
 | `GET` | `/api/risk/prop-firm/history` | JWT | Prop firm challenge history | Risk / Prop Firm |
 | `POST` | `/api/safe-platform/approvals` | JWT |  | Safe Agent Platform |
-| `GET` | `/api/safe-platform/chat/capabilities` | JWT |  | Safe Agent Platform |
+| `GET` | `/api/safe-platform/chat/capabilities` | JWT | What the chat can actually do, asked of the things that do it. | Safe Agent Platform |
 | `GET` | `/api/safe-platform/diagnostics/graph` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/diagnostics/run` | JWT |  | Safe Agent Platform |
 | `GET` | `/api/safe-platform/diagnostics/runs/{run_id}` | JWT | Retrieve a diagnostic run by the id run_diagnostics returned. | Safe Agent Platform |

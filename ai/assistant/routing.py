@@ -55,6 +55,38 @@ def providers() -> dict[str, Any]:
         return {}
 
 
+#: BOPS row 12: what the chat can do with a picture, answered per capability.
+#:
+#: Understanding and generation are different capabilities and only one of them
+#: is built. The workbench generates TEXT (charts are drawn from data the
+#: platform already holds); there is no image-synthesis leg in the gateway, no
+#: adapter declares one, and `api/ai_core.py` states the refusal boundary in the
+#: same words. So this reports what the adapters actually expose rather than a
+#: constant: add an adapter with `supports_image_generation = True` and the
+#: answer changes with it, which is what makes the "no" a measurement.
+IMAGE_GENERATION_HELP = (
+    "No image-generation model is configured. Drawing a picture needs a vendor that synthesises "
+    "images (or a local diffusion model); the gateway routes text and vision requests only. "
+    "Charts and diagrams are drawn from platform data instead, and an attached image can still be read."
+)
+
+
+def image_generation_status() -> dict[str, Any]:
+    """Whether any configured adapter can synthesise an image, and why not.
+
+    Text-to-image is reported per adapter that was actually built, so an
+    unconfigured deployment and one whose image vendor is missing a key give
+    different answers.
+    """
+    built = providers()
+    capable = sorted(name for name, adapter in built.items() if getattr(adapter, "supports_image_generation", False))
+    return {
+        "available": bool(capable),
+        "providers": capable,
+        "detail": None if capable else IMAGE_GENERATION_HELP,
+    }
+
+
 def answerable_providers() -> frozenset[str]:
     """Vendor names that hold an adapter right now."""
     return frozenset(providers())
@@ -102,8 +134,14 @@ def routing_status() -> dict[str, Any]:
          "vision": {"available": bool, "provider": str|None, "model": str|None},
          "local": {"ready": bool},
          "egress": {"state": str, "hosted_allowed": bool, "detail": str},
+         "retention": {"required": bool, "declared_providers": [str], ...},
          "detail": str|None}
+
+    Each chain entry also carries `retention` (that leg's posture) and
+    `retention_permitted`, because "configured" and "allowed to answer" stopped
+    being the same fact when a deployment turned the requirement on.
     """
+    from ai.gateway import retention
     from ai.gateway.chain import DEFAULT_CHAINS, _local_is_ready, egress_policy_state, resolve_chain
 
     built = providers()
@@ -111,7 +149,16 @@ def routing_status() -> dict[str, Any]:
     for role in DEFAULT_CHAINS:
         try:
             chains[role] = [
-                {"provider": leg.provider, "model": leg.model, "ready": leg.provider in built}
+                {
+                    "provider": leg.provider,
+                    "model": leg.model,
+                    "ready": leg.provider in built,
+                    # Row 15's control, shown per leg: a leg listed as ready but
+                    # excluded by the retention requirement is a different fact
+                    # from one that is ready and will answer.
+                    "retention": retention.posture_of(leg.provider, built.get(leg.provider)),
+                    "retention_permitted": retention.permits(leg.provider, built.get(leg.provider))[0],
+                }
                 for leg in resolve_chain(role)
             ]
         except Exception as exc:
@@ -147,6 +194,7 @@ def routing_status() -> dict[str, Any]:
             "model": sight.model if sight else None,
         },
         "local": {"ready": local_ready},
+        "retention": retention.state(),
         "egress": {
             "state": egress.get("state"),
             "hosted_allowed": bool(egress.get("hosted_allowed")),
@@ -157,7 +205,9 @@ def routing_status() -> dict[str, Any]:
 
 
 __all__ = [
+    "IMAGE_GENERATION_HELP",
     "NO_MODEL_HELP",
+    "image_generation_status",
     "VISION_HELP",
     "answerable_providers",
     "can_answer",

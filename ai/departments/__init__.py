@@ -490,7 +490,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "memory_ops": Department(
         key="memory_ops",
         title="Memory",
-        status="recalling: tiers, durability, retention — read side only",
+        status="recalling: tiers, workspaces, channels, retention — read side only",
         agents=("Recall Warden",),
         actions=(
             _action(
@@ -499,6 +499,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 ToolRisk.READ_ONLY,
                 "One operator's memory across the tiers, bounded, and never another operator's.",
                 memory_ops.recall_memory,
+            ),
+            _action(
+                "memory_ops",
+                "recall_workspace",
+                ToolRisk.READ_ONLY,
+                "One workspace's memory, grouped by the channel each fact arrived on.",
+                memory_ops.recall_workspace,
             ),
             _action(
                 "memory_ops",

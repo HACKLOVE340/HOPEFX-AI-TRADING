@@ -292,7 +292,9 @@ every task, always.** Not "when it seems worth it" — every time. They exist
 because this codebase has cost real money to get wrong, and each one encodes a
 class of mistake already made here.
 
-`.claude/skills/` holds **71** skills (`licenses/` is not one). All of them are
+`.claude/skills/` holds **71** skills (`licenses/`, `_vendor/` and `README.md` are
+not skills, so `ls` shows 74 entries; `scripts/verify_skill_claims.py` checks this
+number against the directories on disk). All of them are
 listed below. An earlier version of this file listed only thirteen "the ones
 that earn their keep most often" — that was wrong in a way that mattered: a
 skill nobody can see is a skill nobody loads, and the omitted 48 included every

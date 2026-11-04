@@ -580,7 +580,11 @@ want to override. See `ARCHITECTURE.md` — WORDMAP.json section for details.
 
 ## Agent Skills
 
-**71 skills are installed** in `.claude/skills/`. CLAUDE.md carries the full
+**71 skills are installed** in `.claude/skills/` — `ls` there shows 74 entries,
+and the three that are not skills are `README.md`, `_vendor/` and `licenses/`.
+Counting `ls` and calling it a drift has already cost one pass; the arithmetic is
+written down here and `python scripts/verify_skill_claims.py` checks the number
+against the directories on disk. CLAUDE.md carries the full
 list grouped by when to reach for each; `.claude/skills/README.md` carries the
 provenance, licences, and local patches. This section previously said "two
 skills are installed", naming only the two below — that was wrong in the way

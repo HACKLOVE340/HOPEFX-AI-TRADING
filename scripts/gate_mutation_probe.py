@@ -176,6 +176,20 @@ MUTATIONS = [
         "  if (check && (totals.converted || totals.icons || totals.unmapped.length || totals.ambiguous.length))\n    return 0;  // MUTATION",
         "tests/unit/test_fontsize_codemod_only_touches_styles.py",
     ),
+    (
+        "memory_workspace_scoping",
+        "ai/memory/tiers.py",
+        "    if workspace_id is not None:\n        if str(row.get(\"workspace_id\") or row.get(\"operator\") or \"\") != workspace_id:",
+        "    if False:  # MUTATION\n        if str(row.get(\"workspace_id\") or row.get(\"operator\") or \"\") != workspace_id:",
+        "tests/unit/test_memory_is_scoped_to_a_workspace.py",
+    ),
+    (
+        "retention_requirement_is_enforced",
+        "ai/gateway/client.py",
+        "        return retention.permits(provider_key, provider)",
+        "        return True, \"not_required\"  # MUTATION",
+        "tests/unit/test_zero_retention_is_enforced_not_assumed.py",
+    ),
 ]
 
 

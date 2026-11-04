@@ -1797,6 +1797,25 @@ async def integration_action(
 
 @router.get("/chat/capabilities")
 async def chat_capabilities(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """What the chat can actually do, asked of the things that do it.
+
+    `images` used to be absent, which left the workbench free to imply that a
+    "draw me a chart" prompt produced a picture. It produces text and a chart
+    the page draws from platform data; text-to-image is not built. The answer is
+    computed from the built adapters (BOPS row 12), so it cannot drift from what
+    the gateway would actually do.
+    """
+    from ai.assistant.routing import image_generation_status, routing_status
+
+    try:
+        images = image_generation_status()
+    except Exception as exc:  # a capability read must never fail the page
+        images = {"available": False, "providers": [], "detail": f"image capability unreadable ({type(exc).__name__})"}
+    try:
+        vision = dict(routing_status().get("vision") or {})
+    except Exception as exc:
+        vision = {"available": False, "detail": f"vision routing unreadable ({type(exc).__name__})"}
+
     return {
         "streaming": True,
         "voice": "available_if_configured",
@@ -1805,6 +1824,17 @@ async def chat_capabilities(_: TokenPayload = Depends(_admin)) -> dict[str, Any]
         "tool_trace": True,
         "external_research": "connector_required",
         "dangerous_actions": "human_approval_required",
+        "images": {
+            "understanding": vision,
+            "generation": images,
+            "editing": {
+                "available": False,
+                "detail": (
+                    "Editing an attached image needs a model that returns an image; "
+                    "no configured adapter does. Reading one is supported."
+                ),
+            },
+        },
     }
 
 

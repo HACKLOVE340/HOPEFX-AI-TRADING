@@ -32,6 +32,7 @@ from typing import Any, Protocol
 
 from ai.cache.store import ResponseCache
 from ai.gateway import audit, breakers, budget
+from ai.gateway import retention
 from ai.gateway.chain import ChainLeg, resolve_chain, should_fall_through
 from ai.guardrails.input import screen_input
 from ai.guardrails.output import GuardrailViolation, StreamScanner, scan_output, validate_output
@@ -239,6 +240,33 @@ def _leg_sees_images(provider: Any, model: str) -> bool:
     return True
 
 
+def _leg_permits_retention(provider_key: str, provider: Any) -> tuple[bool, str]:
+    """Whether a prompt may be sent to this leg under the retention requirement.
+
+    Mirrors `_leg_sees_images`: a leg that cannot honour the requirement is
+    SKIPPED and named, never used with the requirement quietly dropped. The
+    policy itself lives in `ai/gateway/retention.py` so the routing status and
+    the enforcement cannot disagree.
+    """
+    try:
+        return retention.permits(provider_key, provider)
+    except Exception as exc:  # a policy probe must never become a bypass
+        logger.warning("ai.gateway: retention posture unreadable for %s (%s); skipping it", provider_key, exc)
+        return False, "retention_unknown"
+
+
+def _cache_is_permitted() -> bool:
+    """Whether the shared response cache may hold this deployment's answers.
+
+    Under a zero-retention requirement the cache is the one place this platform
+    would keep an answer verbatim, so it is bypassed in both directions: nothing
+    is served from it and nothing is written to it. Serving a stored answer under
+    a requirement about not storing answers would be the requirement failing at
+    home.
+    """
+    return not retention.is_required()
+
+
 class GatewayClient:
     """Routes a request along its role's chain and records what happened."""
 
@@ -292,7 +320,7 @@ class GatewayClient:
         # Screening still runs first: a prompt the guardrail rejects must be
         # rejected whether or not something like it was asked before.
         cache_model = self._cache_model(request.role)
-        hit = self._cache_lookup(request, cache_model, operator=operator)
+        hit = self._cache_lookup(request, cache_model, operator=operator) if _cache_is_permitted() else None
         if hit is not None:
             self._audit_cache_hit(request, operator, cache_model)
             return hit
@@ -344,6 +372,16 @@ class GatewayClient:
             if request.images and not _leg_sees_images(provider, leg.model):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
                 logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
+                continue
+            retention_ok, retention_reason = _leg_permits_retention(leg.provider, provider)
+            if not retention_ok:
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": retention_reason})
+                logger.info(
+                    "ai.gateway: %s/%s excluded by the retention requirement (%s); trying the next leg",
+                    leg.provider,
+                    leg.model,
+                    retention_reason,
+                )
                 continue
             remaining = deadline - time.perf_counter()
             if remaining <= 0:
@@ -456,7 +494,8 @@ class GatewayClient:
                 provider_call_ms=provider_call_ms,
                 execution_path="buffered",
             )
-            self._cache_store(request, served, operator=operator)
+            if _cache_is_permitted():
+                self._cache_store(request, served, operator=operator)
             return served
 
         self._audit(request, operator, attempts, None, None, started, 0.0, 0, 0)
@@ -516,7 +555,7 @@ class GatewayClient:
         screen_input(request.prompt)
 
         cache_model = self._cache_model(request.role)
-        hit = self._cache_lookup(request, cache_model, operator=operator)
+        hit = self._cache_lookup(request, cache_model, operator=operator) if _cache_is_permitted() else None
         if hit is not None:
             self._audit_cache_hit(request, operator, cache_model)
             # One piece. A cached answer has no arrival to follow, and pretending
@@ -559,6 +598,16 @@ class GatewayClient:
             if request.images and not _leg_sees_images(provider, leg.model):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
                 logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
+                continue
+            retention_ok, retention_reason = _leg_permits_retention(leg.provider, provider)
+            if not retention_ok:
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": retention_reason})
+                logger.info(
+                    "ai.gateway: %s/%s excluded by the retention requirement (%s); trying the next leg",
+                    leg.provider,
+                    leg.model,
+                    retention_reason,
+                )
                 continue
 
             if time.perf_counter() >= deadline:
@@ -840,7 +889,8 @@ class GatewayClient:
                 output_tokens_per_second=timing["output_tokens_per_second"],
                 execution_path=timing["execution_path"],
             )
-            self._cache_store(request, response, operator=operator)
+            if _cache_is_permitted():
+                self._cache_store(request, response, operator=operator)
             if on_complete is not None:
                 on_complete(response)
         return completed, False
