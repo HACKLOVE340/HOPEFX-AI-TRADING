@@ -169,7 +169,7 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
 | `contaminated-model` | `ml/saved_models/registry.json` still points at a quarantined artifact; that is the owner's pointer to move |
 | `inference-contract` | The contract is in `docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md`; `PredictionResult` does not carry its fields |
 | `model-load-gate` | The age gate refuses inference; the artifact it refuses is the owner's to retrain |
-| `runner-network` | No published ports, no host network and no socket mount, each pinned by a test; the internal bridge topology is infrastructure |
+| `runner-network` | The data plane is now on an `internal: true` bridge with Postgres and Redis off `default` (pinned in both deployments), and nothing is published; what remains is the external runner itself, which has no source, image or auth contract in this repository to review |
 
 **Not done, and deliberately.** The five `OWNER` entries in
 `docs/audit/CORRECTION_REGISTER.md` are untouched: a venue, a billing account, a

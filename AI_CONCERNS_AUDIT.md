@@ -444,15 +444,36 @@ not ours to do.** Two things changed here, and neither is a runner integration:
   invented image, no `hopefx-ai-runner-internal` network, and
   `AI_JOB_RUNNER_URL`/`_SECRET`/`_EXPECTED_COMMIT` declared with empty defaults
   so the bridge returns 503 rather than calling a host nobody configured.
+* **The data plane has a boundary now, not only an unpublished port.** The
+  sentence that stood here said an `internal: true` network for Postgres/Redis
+  was a topology change needing a review this sandbox could not give it, so it
+  was named rather than done. Owner directive 11 is the answer to that: recommend
+  the option and take the default. `internal: true` on a dedicated bridge is the
+  default Compose hardening, and leaving the files unwired was a decision by
+  omission either way.
+
+  `docker-compose.yml` and `deployments/docker-compose.hostinger.yml` now declare
+  `networks: {default, data}`, with `data: {internal: true}`. `postgres` and
+  `redis` attach to `data` alone; `app`, `trading`, `celery-worker` and
+  `celery-beat` attach to both, because they serve the web surface and talk to the
+  data plane. `nginx`, `prometheus`, `grafana` and `alertmanager` stay on
+  `default`, so no web-facing service has a route to the database or the cache.
+  Unpublishing a port stops the world reaching in; it does not stop the other
+  containers on the default bridge reaching sideways, and that was the half
+  missing.
+
+  `tests/unit/test_data_plane_is_not_published.py` pins all four properties in
+  both files (17 cases). **What this does not prove:** there is no Docker in this
+  sandbox, so the isolation is asserted from the parsed Compose documents, not
+  observed. `tests/system/test_docker_smoke.py` has to run somewhere with a
+  daemon, and that is recorded here rather than implied.
+
 **Still open, and blocked on someone else:** there is no runner source, image or
-auth contract in this repository to review, so no service, port, secret or
+auth contract in this repository to review, so no runner service, port, secret or
 network attachment is added — the dossier's own instruction is that guessing one
-would be worse than leaving it unwired. An explicit `internal: true` data network
-for Postgres/Redis is a deployment-topology change that needs a review this
-sandbox cannot give it (no Docker here, and `tests/system/test_docker_smoke.py`
-cannot run), so it is named rather than done. `docker-compose.lowlatency.yml`
-runs two services with `network_mode: host` by design; that is documented and
-pinned, not silently tolerated.
+would be worse than leaving it unwired. `docker-compose.lowlatency.yml` runs two
+services with `network_mode: host` by design; that is documented and pinned, not
+silently tolerated.
 
 **Root cause.**
 The planned remediation is not present on HEAD 3da4d1dedd65cc2b544e926f9da76b06d1eeff82. The supported app Compose file has no explicit network policy and therefore gives all enabled services the implicit default network; deploy/bootstrap scripts only start Compose and poll app health. More importantly, the external runner source is unavailable, so its service name, image provenance, port, API/auth contract, secret flow, mounts, capabilities, and network behavior cannot be determined safely.

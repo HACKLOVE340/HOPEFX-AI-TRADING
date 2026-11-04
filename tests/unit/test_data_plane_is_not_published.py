@@ -95,3 +95,78 @@ def test_the_low_latency_exception_is_still_the_only_one():
         "docker-compose.lowlatency.yml no longer uses host networking — if that was "
         "deliberate, delete this test rather than leaving a guard nobody can trip"
     )
+
+
+# ── the network the data plane sits on ───────────────────────────────────────
+#
+# An unpublished port stops the world reaching in. It does not stop the other
+# containers on the default bridge reaching sideways, which is every service in
+# the file. `internal: true` on a dedicated bridge closes that route, and the
+# services that need the data plane are explicitly attached to it.
+
+
+def _canonical() -> dict:
+    parsed = yaml.safe_load(CANONICAL.read_text(encoding="utf-8"))
+    assert isinstance(parsed, dict), "docker-compose.yml is not a Compose document"
+    return parsed
+
+
+#: Every committed deployment that runs its own Postgres and Redis. Both are
+#: pinned, because a second deployment file that skips the boundary is the same
+#: defect in a different directory -- and the one nobody reads.
+_DATA_PLANE_FILES = (CANONICAL, HOSTINGER)
+
+
+def _networks_of(service: dict) -> list[str]:
+    attached = service.get("networks") or []
+    if isinstance(attached, dict):
+        return list(attached)
+    return list(attached)
+
+
+@pytest.mark.parametrize("compose_path", _DATA_PLANE_FILES, ids=lambda p: p.name)
+def test_the_data_network_is_internal(compose_path):
+    if not compose_path.exists():
+        pytest.skip(f"{compose_path.name} is not present in this checkout")
+    networks = yaml.safe_load(compose_path.read_text(encoding="utf-8")).get("networks") or {}
+    assert "data" in networks, (
+        "the canonical Compose file has no dedicated data network, so Postgres and Redis share the "
+        "default bridge with every web-facing service"
+    )
+    assert networks["data"].get("internal") is True, (
+        "the data network is not `internal: true`, so a container on it can egress and the isolation "
+        "is only an unpublished port"
+    )
+
+
+@pytest.mark.parametrize("compose_path", _DATA_PLANE_FILES, ids=lambda p: p.name)
+def test_the_stateful_services_sit_only_on_the_data_network(compose_path):
+    if not compose_path.exists():
+        pytest.skip(f"{compose_path.name} is not present in this checkout")
+    services = yaml.safe_load(compose_path.read_text(encoding="utf-8"))["services"]
+    for name in ("postgres", "redis"):
+        attached = _networks_of(services[name])
+        assert attached == ["data"], f"{name} is attached to {attached}; it must sit on `data` alone"
+
+
+@pytest.mark.parametrize("compose_path", _DATA_PLANE_FILES, ids=lambda p: p.name)
+def test_the_services_that_need_the_database_sit_on_both(compose_path):
+    """Both, not one: they serve the web surface and they talk to the data plane."""
+    if not compose_path.exists():
+        pytest.skip(f"{compose_path.name} is not present in this checkout")
+    services = yaml.safe_load(compose_path.read_text(encoding="utf-8"))["services"]
+    for name in ("app", "trading", "celery-worker", "celery-beat"):
+        attached = _networks_of(services[name])
+        assert set(attached) == {"default", "data"}, f"{name} is attached to {attached}"
+
+
+@pytest.mark.parametrize("compose_path", _DATA_PLANE_FILES, ids=lambda p: p.name)
+def test_no_service_that_serves_the_web_reaches_the_data_plane(compose_path):
+    """A web-facing service on `data` would be a route around the boundary."""
+    if not compose_path.exists():
+        pytest.skip(f"{compose_path.name} is not present in this checkout")
+    services = yaml.safe_load(compose_path.read_text(encoding="utf-8"))["services"]
+    for name in ("nginx", "prometheus", "grafana", "alertmanager"):
+        if name not in services:
+            continue
+        assert "data" not in _networks_of(services[name]), f"{name} must not be attached to `data`"

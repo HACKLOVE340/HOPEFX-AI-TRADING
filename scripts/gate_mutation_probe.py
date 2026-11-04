@@ -85,6 +85,13 @@ MUTATIONS = [
         "            expected_candidate=None,  # MUTATION",
         "tests/unit/test_eval_report_is_bound_to_a_candidate.py",
     ),
+    (
+        "data_plane_has_an_internal_network",
+        "docker-compose.yml",
+        "  data:\n    internal: true",
+        "  data:\n    internal: false  # MUTATION",
+        "tests/unit/test_data_plane_is_not_published.py",
+    ),
 ]
 
 
