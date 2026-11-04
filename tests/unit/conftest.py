@@ -206,6 +206,33 @@ _PRODUCTION_MODEL_FILES = ("ml/saved_models/registry.json", "ml/saved_models/cur
 
 
 @pytest.fixture(autouse=True)
+def _pause_store_answers(monkeypatch, request):
+    """Give the trading-pause gate a readable store, unless a test says otherwise.
+
+    `_check_trading_paused` now fails closed when the shared store cannot be
+    read (503), because `ConfigStore.get()` used to swallow the outage and
+    return its default. A unit-test process has neither a database session
+    factory nor a Redis, so every order path would refuse — correctly, and for
+    a reason none of those tests are about.
+
+    This stands in for the store, it does not disable the gate: the value is
+    still read, and answering "paused" still blocks. The gate's own tests
+    (`tests/unit/test_pause_gate_is_fail_closed.py`) remove this stub and drive
+    the real method, including the unreadable case.
+    """
+    from core.config_store import config_store
+
+    state: dict[str, object] = {}
+
+    def _read(key: str) -> tuple[object | None, bool]:
+        return state.get(key), True
+
+    monkeypatch.setattr(config_store, "get_with_status", _read)
+    request.node._pause_state = state  # type: ignore[attr-defined]
+    return state
+
+
+@pytest.fixture(autouse=True)
 def _production_model_registry_is_untouched(request):
     """Fail the test that rewrites the committed model registry, and restore it.
 

@@ -240,6 +240,37 @@ class ConfigStore:
 
         return default
 
+    def get_with_status(self, key: str) -> tuple[Any | None, bool]:
+        """Read a key and say whether any store answered at all.
+
+        `get()` returns its default for both "the store says there is no value"
+        and "the store could not be read", which is fine for display and unsafe
+        for a switch that must fail closed. DB first, because `set()` treats the
+        DB as the source of truth; Redis second, for the case where the DB cannot
+        be opened at all. `(None, False)` means nobody answered, which is not the
+        same as an absent value.
+        """
+        session = self._db_session()
+        if session is not None:
+            try:
+                from database.models import ConfigStore as ConfigStoreModel
+
+                record = session.query(ConfigStoreModel).filter(ConfigStoreModel.key == key).first()
+                return (None if record is None else json.loads(record.value_json)), True
+            except Exception as exc:
+                logger.warning("ConfigStore.get_with_status DB read failed: %s", exc)
+            finally:
+                session.close()
+
+        r = self._redis()
+        if r is not None:
+            try:
+                raw = r.get(self._redis_key(key))
+                return (None if raw is None else json.loads(raw)), True
+            except Exception as exc:
+                logger.warning("ConfigStore.get_with_status Redis read failed: %s", exc)
+        return None, False
+
     def read_with_status(self, key: str) -> tuple[Any | None, bool]:
         """Read an egress policy from the durable source with availability proof.
 

@@ -537,24 +537,24 @@ Failing first, add APIGateway unit tests for missing exp, expired exp, missing/w
 
 ### trading-pause — Trading pause-store failure behavior: pause-state reads and entry-submission call graph
 
-**Status:** `open` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
 
-**Update 2026-11-04 — verified, and one half is still open.** Confirmed in
-`api/trading.py`: `_check_trading_paused()` is called on the order path before
-the idempotency claim, returns 503 `Trading is paused by an administrator.` when
-the flag is `1`, and carries an `except` that returns 503
-`Trading halted — pause state unavailable`. **That except cannot fire.**
-`core.config_store.ConfigStore.get()` swallows Redis and DB failures internally
-and returns its `default`, so an outage yields the string `"0"` and the order
-proceeds — the fail-closed branch is unreachable, and no test in
-`tests/unit/` mentions `engine_paused` at all, so nothing would have noticed.
-`ConfigStore.read_with_status()` already exists (added for the egress policy)
-and distinguishes "absent, store available" from "store unavailable"; the
-pause gate does not use it. Closing this needs a decision the audit cannot make
-on its own: `_db_session()` returns None unless `app_state.db_session_factory`
-is set, so a strict status-aware read makes every order 503 in a process with no
-durable store — correct, and a change to local/test behaviour that should be
-made deliberately, with the order-path suites updated in the same change.
+**Update 2026-11-04 — closed, both halves.** The order gate now reads the pause
+state through `ConfigStore.get_with_status()`, which answers with the value *and*
+whether any store could be read; `(None, False)` is a halt, not permission, and a
+value of `1` is a halt. `ConfigStore.get()` — which swallowed Redis and DB
+failures and returned its default, making the old "pause state unavailable"
+branch unreachable — is no longer on this path. `POST /engine/pause` and
+`/engine/resume` write the shared flag **first** and return 503 when it was not
+persisted (previously they ignored `set()`'s result and answered `{"ok": true}`
+regardless), and they report `engine_config_persisted` plus a warning when only
+the config document failed to save. `tests/unit/test_pause_gate_is_fail_closed.py`
+(11 cases) drives the real method against an unreadable store, a raising store,
+`1`, `"0"`/absent, and a missing store object, and covers the endpoints; the
+earlier test that patched `get` to raise is kept and re-pointed. The unit-test
+process has no database and no Redis, so `tests/unit/conftest.py` supplies a
+readable stand-in store — for the gate's own tests it is removed, which is why
+those are the ones that pin the refusal.
 
 **Root cause.**
 The pause gate treats inability to read authoritative pause state as permission to continue, both because _check_trading_paused catches and suppresses errors and because ConfigStore.get returns the same default for backend outage and a proven-missing key. In addition, the direct ExecutionEngine submission path does not consume this pause gate at all, so API-level placement cannot establish a system-wide pause invariant.
@@ -747,7 +747,26 @@ Failing-first: add a test that sets ML_MODEL_DIR to an empty/unreadable director
 
 ### fixed-jobs — fixed admin job authorization, argv validation, execution isolation, and audit
 
-**Status:** `partially_fixed` · **Review confidence:** `high`
+**Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
+
+**Update 2026-11-04 — the audit boundary is fail-closed, and runs are attributed.**
+`_log_superadmin_action` now returns whether the hash-chained row committed
+(False when it fell back to logger-only), and `require_superadmin_audit` raises
+`AuditUnavailable` for callers that must not proceed unaudited.
+`api/admin_jobs.py` uses the reported result: a run's start row must be committed
+**before** the process exists, or the run and its active marker are removed and
+the endpoint answers 503 — an audit writer that raises is treated the same way,
+so a refused start cannot leave a job marked active. `_Run` carries the
+initiating superadmin, so finish and cancel rows name that operator instead of
+`system`, and cancel reports `audit_acknowledged` beside the result.
+`tests/unit/test_admin_job_audit_is_required.py` (5 cases) injects an audit that
+returns False, an audit that raises, and the helper's own False/raise, and
+asserts the process never starts and the run is not left behind; the two existing
+admin-job suites now state in place why their stand-in must return True.
+**Still open, unchanged and named:** run state is in-process, so lifecycle
+evidence does not survive a restart (A26's acknowledged limitation), and the
+demonstrated bound on a child is time/output/process-group, not a CPU or
+filesystem quota.
 
 **Root cause.**
 The authorization and fixed-argv controls are implemented, but the shared superadmin audit helper retains a deliberate logger-only fallback. Because admin_jobs delegates to that helper, the security-critical audit requirement is advisory rather than a durable prerequisite/postcondition; in-process run state further prevents lifecycle evidence from surviving restart.

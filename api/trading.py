@@ -110,27 +110,52 @@ def _check_kill_switch() -> None:
 def _check_trading_paused() -> None:
     """Raise HTTP 503 when an administrator has paused trading (soft halt).
 
-    Pause state is set by the superadmin /engine/pause endpoint via the shared
+    Pause state is set by the superadmin /engine/pause endpoint in the shared
     config store. This is a softer, easily-reversible halt distinct from the
-    kill switch — but it must still block new order placement, which it did
-    not before (the engine_status flag was never read on the order path).
+    kill switch — but it must still block new order placement.
+
+    **A store that cannot be read is a halt, not permission.** This used
+    `config_store.get("engine_paused", "0")`, and `get()` swallows Redis and DB
+    failures and returns its default, so an outage read as `"0"` and the order
+    proceeded while the branch below that returns "pause state unavailable" was
+    unreachable. It now asks for the value *and* whether anything answered
+    (`ConfigStore.get_with_status`), and refuses when nothing did.
     """
     try:
         from core.config_store import config_store
+    except Exception as exc:  # pragma: no cover - an import failure is still a refusal
+        logger.error("Trading pause check unavailable — blocking order: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — pause state unavailable",
+        ) from exc
 
-        if config_store is not None and str(config_store.get("engine_paused", "0")) == "1":
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Trading is paused by an administrator.",
-            )
-    except HTTPException:
-        raise
+    if config_store is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — no shared pause store is configured",
+        )
+
+    try:
+        value, readable = config_store.get_with_status("engine_paused")
     except Exception as exc:  # nosec B110 — an unavailable pause store is unsafe to treat as unpaused
         logger.error("Trading pause check unavailable — blocking order: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Trading halted — pause state unavailable",
         ) from exc
+
+    if not readable:
+        logger.error("Trading pause check unavailable — blocking order: no store answered")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — pause state unavailable",
+        )
+    if value is not None and str(value) == "1":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading is paused by an administrator.",
+        )
 
 
 # ---------------------------------------------------------------------------
