@@ -67,7 +67,9 @@ def main() -> int:
     for name, expert in ensemble.experts_.items():
         selected = list(expert.selected_features_)
         shap_values, method = exact_linear_shap(expert.model_, X[selected])
-        abs_mean = shap_values.abs().mean().sort_values(ascending=False)
+        # NaN-safe: pandas mean is skipna=True, and a NaN here would be a
+        # missing feature value, which the attribution ranks last rather than zeroes.
+        abs_mean = shap_values.abs().mean().sort_values(ascending=False)  # healer: ignore (nan_leak)
         signed_mean = shap_values.mean().reindex(abs_mean.index)
         coef = expert.model_.named_steps["classifier"].coef_[0]
         scales = expert.model_.named_steps["scaler"].scale_

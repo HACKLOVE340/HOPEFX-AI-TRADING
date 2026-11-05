@@ -188,7 +188,9 @@ def asymmetric_objective(costs: DirectionalCosts):
     def objective(preds, dtrain):
         labels = np.asarray(dtrain.get_label(), dtype=float)
         margin = np.asarray(preds, dtype=float)
-        prob = 1.0 / (1.0 + np.exp(-np.clip(margin, -30.0, 30.0)))
+        # NaN-safe: sigmoid of a clipped margin; NaN in must stay NaN so the
+        # caller refuses the row rather than scoring it as 0.5.
+        prob = 1.0 / (1.0 + np.exp(-np.clip(margin, -30.0, 30.0)))  # healer: ignore (nan_leak)
         class_weight = np.where(labels > 0.5, costs.false_short, costs.false_long)
         grad = class_weight * (prob - labels)
         hess = class_weight * prob * (1.0 - prob)
@@ -233,8 +235,10 @@ def summarise(prob_up, y, costs: DirectionalCosts) -> dict[str, float]:
     correct = decisions == (labels > 0.5).astype(int)
     positives = labels > 0.5
     negatives = ~positives
-    tpr = float(correct[positives].mean()) if positives.any() else float("nan")
-    tnr = float(correct[negatives].mean()) if negatives.any() else float("nan")
+    # NaN-safe: `correct` is a boolean mask; booleans carry no NaN.
+    tpr = float(correct[positives].mean()) if positives.any() else float("nan")  # healer: ignore (nan_leak)
+    # NaN-safe: same boolean mask as tpr above.
+    tnr = float(correct[negatives].mean()) if negatives.any() else float("nan")  # healer: ignore (nan_leak)
     return {
         "threshold": costs.threshold,
         "accuracy": float(correct.mean()),

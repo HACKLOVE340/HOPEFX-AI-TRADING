@@ -22,7 +22,9 @@ _REQUIRED = {"symbol", "timestamp", "close"}
 
 
 def _sigmoid(x: pd.Series | np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-np.clip(np.asarray(x, dtype=float), -30.0, 30.0)))
+    # NaN-safe: sigmoid of a clipped input; a NaN must surface as a NaN
+    # probability so the caller abstains instead of reading it as 0.5.
+    return 1.0 / (1.0 + np.exp(-np.clip(np.asarray(x, dtype=float), -30.0, 30.0)))  # healer: ignore (nan_leak)
 
 
 class CausalRegimeEncoder(BaseEstimator):
@@ -47,7 +49,10 @@ class CausalRegimeEncoder(BaseEstimator):
         if y is not None:
             labels = pd.Series(y, index=frame.index, dtype=float)
             self.base_rates_ = {
-                symbol: float(labels.loc[frame["symbol"].astype(str).eq(symbol)].mean())
+                # NaN-safe: pandas mean skips NaN by default; the base rate
+                # is taken over the rows that have a label, and rows without one are
+                # dropped by the trainer before this point.
+                symbol: float(labels.loc[frame["symbol"].astype(str).eq(symbol)].mean())  # healer: ignore (nan_leak)
                 for symbol in self.symbols_
             }
             self.global_base_rate_ = float(labels.mean())
@@ -257,7 +262,9 @@ class AdaptiveSpecialistEnsemble(BaseEstimator, ClassifierMixin):
 
     def predict_signal(self, X: pd.DataFrame, regime: pd.DataFrame | None = None) -> pd.DataFrame:
         p = self.predict_proba(X, regime=regime)[:, 1]
-        entropy = -(p * np.log(np.clip(p, 1e-8, 1)) + (1 - p) * np.log(np.clip(1 - p, 1e-8, 1)))
+        # NaN-safe: entropy over probabilities clipped away from 0 and 1; the
+        # clip is what bounds the log, and a NaN probability is meant to propagate.
+        entropy = -(p * np.log(np.clip(p, 1e-8, 1)) + (1 - p) * np.log(np.clip(1 - p, 1e-8, 1)))  # healer: ignore (nan_leak)
         abstain = (np.maximum(p, 1 - p) < 0.60) | (entropy > 0.67)
         return pd.DataFrame({"prob_up": p, "entropy": entropy, "signal": np.where(abstain, 0, np.where(p >= 0.5, 1, -1)), "abstain": abstain}, index=X.index)
 

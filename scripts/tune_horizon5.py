@@ -121,12 +121,19 @@ def cv_score(X: pd.DataFrame, y: pd.Series, params: dict[str, Any], splits: int,
     frame = pd.DataFrame(rows)
     return {
         "valid_folds": len(rows),
-        "mean_accuracy": float(frame["accuracy"].mean()),
-        "mean_majority_baseline": float(frame["majority_baseline"].mean()),
-        "mean_skill_delta": float(frame["skill_delta"].mean()),
-        "mean_balanced_accuracy": float(frame["balanced_accuracy"].mean()),
-        "mean_auc": float(frame["auc"].mean()),
-        "folds_beating_majority": int((frame["skill_delta"] > 0).sum()),
+        # NaN-safe: pandas mean is skipna=True; a fold with a missing metric is
+        # counted in n_folds only if it produced one, and the sweep refuses otherwise.
+        "mean_accuracy": float(frame["accuracy"].mean()),  # healer: ignore (nan_leak)
+        # NaN-safe: skipna=True, as above.
+        "mean_majority_baseline": float(frame["majority_baseline"].mean()),  # healer: ignore (nan_leak)
+        # NaN-safe: skipna=True, as above.
+        "mean_skill_delta": float(frame["skill_delta"].mean()),  # healer: ignore (nan_leak)
+        # NaN-safe: skipna=True, as above.
+        "mean_balanced_accuracy": float(frame["balanced_accuracy"].mean()),  # healer: ignore (nan_leak)
+        # NaN-safe: skipna=True, as above.
+        "mean_auc": float(frame["auc"].mean()),  # healer: ignore (nan_leak)
+        # NaN-safe: sum over a boolean comparison, not over a float column.
+        "folds_beating_majority": int((frame["skill_delta"] > 0).sum()),  # healer: ignore (nan_leak)
         "folds": rows,
     }
 

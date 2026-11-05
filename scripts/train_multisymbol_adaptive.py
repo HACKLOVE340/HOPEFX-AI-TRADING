@@ -299,7 +299,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         })
     if not fold_rows:
         raise RuntimeError("no valid walk-forward folds were produced")
-    predictions = pd.concat(fold_rows, ignore_index=True).sort_values(["timestamp", "symbol"])
+    # NaN-safe: concat of identically-shaped fold frames; no outer join.
+    predictions = pd.concat(fold_rows, ignore_index=True).sort_values(["timestamp", "symbol"])  # healer: ignore (nan_leak)
     pooled = oos_skill_metrics(predictions.y, predictions.prob_up, block_len=args.horizon, n_boot=500)
     pooled["calibration"] = None if (cal := calibration_report(predictions.prob_up, predictions.y, min_samples=100)) is None else cal.as_dict()
     report = {

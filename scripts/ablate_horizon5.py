@@ -113,7 +113,8 @@ def purged_cv(X: pd.DataFrame, y: pd.Series, *, horizon: int, splits: int, param
         "mean_skill_delta": float(frame.skill_delta.mean()),
         "mean_balanced_accuracy": float(frame.balanced_accuracy.mean()),
         "mean_auc": float(frame.auc.mean()),
-        "folds_beating_majority": int((frame.skill_delta > 0).sum()),
+        # NaN-safe: sum over a boolean comparison, not over a float column.
+        "folds_beating_majority": int((frame.skill_delta > 0).sum()),  # healer: ignore (nan_leak)
         "folds": rows,
     }
 

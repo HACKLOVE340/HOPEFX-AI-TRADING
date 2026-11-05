@@ -337,6 +337,32 @@ points (0.5225). Decision rule: keep. Objective: not a substitute for ranking. T
 two figures are `docs/ml/presentation-multisymbol-adaptive.md` and `docs/ml/figures/`, drawn from
 the archived reports by `scripts/plot_multisymbol_findings.py`.
 
+**The 2026-11-05 history refresh moved every baseline, and three committed artefacts still
+encoded the old window.** The import appended 187 bars (newest 2026-10-30, recorded in
+`data/XAUUSD_40Y.provenance.json`), which is a fix, and it invalidated three things that were
+true of the data it replaced. (1) **Gate M now fails**: on 756 refreshed OOS bars the ML scores
+0.5833 against the trend rule's 0.5952, a lift of **−0.0119**, so `ml/saved_models/ab_baseline_report.json`
+records `ml_beats_baseline: false`. The gate was left failing — the CI job `gate-m-ml-edge` still
+enforces it, the unit test that runs the same A/B is `xfail(strict=True)` naming
+`docs/AB_ML_VS_BASELINE.md` §"Re-measurement 2026-11-05", and the numbers are in that document
+including the awkward part: the ML is **less accurate and more profitable** (Sharpe 3.03 against
+2.86, mean return per trade 0.00553 against 0.00523). A gate that reads only accuracy cannot see
+that, which is the same argument the asymmetric-loss work made from the other direction.
+(2) **The component-skill ledger could not be re-measured at all**, and that predates the
+refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
+plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the
+committed ledger had drifted from the strategy sources changed in `ff381e8` with no way to
+regenerate it short of overriding the gate. It now loads the documented clean span (7 years) and
+has been re-measured on it: **28 components, one with skill** — `SMCICTStrategy`, weight 0.0026,
+AUC 0.5124 with a Bonferroni bound of 0.5026 over m=11. That is the first non-zero weight in the
+ledger, and 0.0026 is not a mandate to trade on it. (3) `test_the_committed_series_reports_itself_stale`
+asserted the 40Y file was months old; it is six days old now, so the assertion moved to the 5Y
+extract, which is genuinely 226 days old, and a new test pins what the refreshed file must say
+about its own import. Separately, `ml/cached_series.py::describe()` crashed with `AttributeError`
+on any file whose provenance sidecar is a list rather than an object — which is the shape
+`import_price_history.py` writes — so the one caller asking what happened to the data got a
+traceback instead of an answer. It reads both shapes now.
+
 **The last `PARTIAL` is waiting on one order, and the recorder for it exists.** The block
 is that the newest cached bar is 2026-03-25 and this build reaches no market-data
 host, which made "refresh the history" sound like something only the owner could

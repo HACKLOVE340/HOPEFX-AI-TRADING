@@ -68,9 +68,10 @@ This A/B is enforced in CI by **Gate M** (`scripts/ci/gate_m_ml_edge.py`, job
 `quarterly_retrain.yml`). It re-runs the A/B on the pinned dataset and **fails
 the build** if the ML stops beating the rule baseline:
 
-- `AB_MIN_LIFT` (default `0.0`) — ML accuracy must be ≥ baseline. Observed lift
-  is ~+0.03, so the 0.0 floor leaves ~3pp of headroom and is not flaky (the A/B
-  is deterministic: fixed `random_state`, committed CSV).
+- `AB_MIN_LIFT` (default `0.0`) — ML accuracy must be ≥ baseline. The 0.0 floor
+  is not flaky — the A/B is deterministic (fixed `random_state`, committed CSV) —
+  but it is not headroom either: see the re-measurement below, where the lift is
+  **negative**.
 - `AB_MIN_ML_ACC` (default `0.52`) — ML accuracy sanity floor.
 
 A feature/label/model change that silently erodes the ML edge will now turn the
@@ -80,3 +81,34 @@ build red instead of shipping quietly.
 (`ml/saved_models/ab_baseline_report.json`) is gitignored; re-run the command
 above to regenerate it.*
 </content>
+
+## Re-measurement 2026-11-05 — the gate now fails, and that is the gate working
+
+The cached history was refreshed on 2026-11-05 (`scripts/import_price_history.py`
+appended 187 bars; newest bar 2026-10-30, recorded in
+`data/XAUUSD_40Y.provenance.json`). That moved the OOS window, so the A/B above
+no longer describes today's data. Re-run on the refreshed file, horizon 5,
+`--oos-years 3`, 756 OOS bars:
+
+| Strategy | Directional accuracy | Trade Sharpe | Mean return per trade | Trades |
+|---|---|---|---|---|
+| Rule baseline (EMA20/50) | **59.5%** | 2.86 | 0.00523 | 756 |
+| ML (calibrated XGB) | 58.3% | **3.03** | **0.00553** | 756 |
+
+Lift is **−0.0119**: the ML is 1.2 points *less* accurate than the trend rule on
+the refreshed window, so Gate M fails (`ml/saved_models/ab_baseline_report.json`
+records `ml_beats_baseline: false`). The earlier "+0.03, 3pp of headroom" was
+measured on the window that ended 2026-03-25 and does not carry over.
+
+Note the disagreement inside the table, because it is the point of the next
+paragraph: the ML is less accurate and *more* profitable (higher Sharpe, higher
+mean return per trade). A directional classifier can be worse at labelling bars
+and still better at trading them, and a gate that reads only accuracy cannot see
+that. It is also one window of 756 bars, so neither number settles anything.
+
+Nothing here was tuned to make the gate green. The unit test that runs the real
+A/B is marked `xfail(strict=True)` and names this section, the CI job
+`gate-m-ml-edge` still fails, and the finding is recorded in
+`docs/ai/MASTER_OUTSTANDING.md` §A0 beside the other fifty-eight refusals. The
+owner's choice is whether to keep the accuracy floor (and stop shipping the ML),
+pin the A/B to a fixed window, or gate on post-cost trade economics instead.

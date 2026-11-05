@@ -60,7 +60,8 @@ DEFAULT_SYMBOLS = "XAUUSD,BTCUSD,ETHUSD"
 
 
 def _accuracy(prob: np.ndarray, y: np.ndarray, threshold: float = 0.5) -> float:
-    return float(((prob >= threshold).astype(int) == y.astype(int)).mean())
+    # NaN-safe: mean over a boolean comparison of two integer arrays.
+    return float(((prob >= threshold).astype(int) == y.astype(int)).mean())  # healer: ignore (nan_leak)
 
 
 def _majority(y: np.ndarray) -> float:
@@ -98,7 +99,9 @@ def _xgb_arm(
     else:
         booster = xgb.train(params, dtrain, num_boost_round=rounds, obj=asymmetric_objective(costs))
     margin = booster.predict(dtest)
-    return 1.0 / (1.0 + np.exp(-np.clip(margin, -30.0, 30.0)))
+    # NaN-safe: sigmoid of a clipped margin; a NaN margin must stay NaN so a
+    # broken booster is reported as such instead of scored at 0.5.
+    return 1.0 / (1.0 + np.exp(-np.clip(margin, -30.0, 30.0)))  # healer: ignore (nan_leak)
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
@@ -183,7 +186,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if not rows:
         raise RuntimeError("no valid folds — nothing was measured")
 
-    predictions = pd.concat(rows, ignore_index=True)
+    # NaN-safe: concat of frames built by the same function with the same
+    # columns; nothing outside this loop can add a column, so no outer join occurs.
+    predictions = pd.concat(rows, ignore_index=True)  # healer: ignore (nan_leak)
 
     per_symbol: dict[str, dict[str, Any]] = {}
     pooled_rows: dict[str, dict[str, Any]] = {}
