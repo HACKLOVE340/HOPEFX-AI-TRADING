@@ -30,6 +30,13 @@ ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
 
 MUTATIONS = [
     (
+        "ai_core_spec_department_table_matches_the_code",
+        "docs/audit/AI_CORE_SPEC.md",
+        "| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **partial** | 4/6 |",
+        "| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **running** | 6/6 |",
+        "tests/unit/test_ai_core_spec_department_table_matches_the_code.py",
+    ),
+    (
         "department_state_is_measured_not_typed",
         "ai/departments/__init__.py",
         "if implemented == len(self.actions):",

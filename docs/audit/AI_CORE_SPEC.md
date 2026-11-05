@@ -79,7 +79,20 @@ approvals, security alerts.
 **Net: 5 of 9 need real architectural work, 1 needs formalising, 1 needs a
 merge step, 1 already matches, 1 needs an exception.**
 
+*Added 2026-11-04, not inside the spec: this table is the reading of 2026-09-04
+and four of its "missing"/"loose" verdicts have since been built — 4 AI Gateway,
+5 Inference economics, 6 Evals and 7 Guardrails all exist and each has a plan
+task recorded DONE. `AI_CORE_SPEC.md` keeps the original assessment because a
+spec that quietly rewrites its own gaps cannot be checked against; §13 carries
+where each stands.*
+
 ## 4. Department directory — two clusters, one AI Core
+
+*The states below — "watch: OANDA disconnected", "active", "draft-only" — are
+the words the spec was written with. Which departments actually run is measured,
+not written: §13c is the table the code has to match, and `state` in
+`ai/departments/__init__.py` is derived from whether each declared action has a
+handler.*
 
 ### Cluster A — Trading Core
 
@@ -265,3 +278,41 @@ record. Summarised here because §12 is the spec and this is the answer to it:
 
 **Still needed from you:** where the exposure in item 6 was seen, if not here;
 and the item 4 report, run on the machine that runs the app.
+
+### §13c. Department state, measured 2026-11-04
+
+One row per department, generated from the code rather than typed. The third
+column is the sentence a person wrote (`status`); the fourth and fifth are
+measurements — `state` is derived from whether each declared action has a
+handler, and the last column counts them. The two disagree on purpose, and where
+they disagree the measurement is the truth: `corporate_finance` says "mostly
+wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/6`.
+
+| Department | Title | Written status | Measured state | Handlers |
+|---|---|---|---|---|
+| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **partial** | 4/6 |
+| `risk_compliance` | Risk & Compliance | active | **partial** | 2/4 |
+| `research_intelligence` | Research & Intelligence | active | **running** | 4/4 |
+| `platform_engineering` | Platform Engineering | reviewing: credential rotation pending | **partial** | 4/5 |
+| `news_intelligence` | News Intelligence | reading: headlines and geopolitical severity | **running** | 2/2 |
+| `voice_interface` | Voice | reporting: provider configuration and turn rules | **running** | 2/2 |
+| `notification_ops` | Notification | watching: severity, escalation, interruption | **running** | 3/3 |
+| `data_ops` | Data | validating: acquisition, freshness, cross-source agreement | **running** | 2/2 |
+| `system_ops` | System | reporting: host resources, vendor reachability, recent failures | **running** | 3/3 |
+| `vision_ops` | Vision | reading: images it is given, never images it goes and takes | **running** | 2/2 |
+| `memory_ops` | Memory | recalling: tiers, workspaces, channels, retention — read side only | **running** | 4/4 |
+| `assistant` | Assistant (chat tools) | active | **running** | 6/6 |
+| `design` | Design | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `marketing_content` | Marketing & Content | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `social_comms` | Social & Comms | draft-only: deterministic skills wired, the rest declared | **planned** | 0/6 |
+| `corporate_finance` | Corporate Finance | mostly wired: five of six actions handled, pitch_deck declared | **partial** | 5/6 |
+| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **partial** | 3/6 |
+
+**18 departments · 79 declared actions · 49
+implemented · 9 running.** `running_departments()` returns exactly
+the nine in bold, and `GET /api/ai-core/departments` serves them as `drawable`.
+`tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives
+every row from `DEPARTMENTS` and fails on a one-character difference, so this
+table cannot go stale quietly. (It also caught `corporate_finance`'s status
+sentence, which still claimed nothing was wired when five of six actions were.)

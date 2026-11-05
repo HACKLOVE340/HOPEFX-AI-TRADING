@@ -794,7 +794,11 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "corporate_finance": Department(
         key="corporate_finance",
         title="Corporate Finance",
-        status="draft-only: deterministic skills wired, the rest declared",
+        # Five of six handlers, not "draft-only". The sentence was copied from
+        # the other Business Operations departments when all six were stubs and
+        # outlived the work: `state` said `partial 5/6` beside a label that said
+        # nothing was wired, and a reader trusts the sentence.
+        status="mostly wired: five of six actions handled, pitch_deck declared",
         agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
