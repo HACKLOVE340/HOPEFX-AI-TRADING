@@ -42,13 +42,23 @@ def main() -> int:
     parser.add_argument("--report", default="ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/walk_forward_report.json")
     parser.add_argument("--output", default="/tmp/arena-multisymbol-attribution.json")
     parser.add_argument("--cutoff", default="2026-10-30")
+    parser.add_argument(
+        "--feature-set",
+        default=None,
+        help="Which feature builder produced the bundle. Defaults to the one the report records; "
+        "hard-coding `baseline` meant the macro/institutional bundle was attributed against a "
+        "different feature matrix than it was fitted on, which fails loudly or, worse, lines up "
+        "by coincidence.",
+    )
     args = parser.parse_args()
 
     import joblib
     bundle = joblib.load(args.model)
     symbols = [str(s) for s in bundle["symbols"]]
     panel, missing = load_approved_panel(symbols, args.cutoff)
-    X, y, regime = build_features(panel, bundle["horizon"], feature_set="baseline")
+    report = json.loads(Path(args.report).read_text())
+    feature_set = args.feature_set or report.get("feature_set") or "baseline"
+    X, y, regime = build_features(panel, bundle["horizon"], feature_set=feature_set)
     ensemble = bundle["ensemble"]
 
     expert_reports: dict[str, dict] = {}
@@ -103,7 +113,6 @@ def main() -> int:
         perm_rows.append({"feature": feature, "mean_auc_loss": float(np.mean(losses)), "std_auc_loss": float(np.std(losses))})
     perm_rows.sort(key=lambda row: row["mean_auc_loss"], reverse=True)
 
-    report = json.loads(Path(args.report).read_text())
     pooled = {}
     for feature, values in pooled_shap.items():
         pooled[feature] = float(sum(values))
@@ -112,6 +121,7 @@ def main() -> int:
         "schema_version": 1,
         "model": args.model,
         "source_report": args.report,
+        "feature_set": feature_set,
         "symbols": symbols,
         "missing_approved_exports": missing,
         "oos_reference": {

@@ -30,6 +30,13 @@ ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
 
 MUTATIONS = [
     (
+        "directional_costs_are_measured_and_the_threshold_follows_them",
+        "ml/asymmetric_objective.py",
+        "return self.false_long / (self.false_long + self.false_short)",
+        "return 0.5",
+        "tests/unit/test_asymmetric_objective_costs_the_right_side.py",
+    ),
+    (
         "price_import_provenance_is_named_in_the_evidence",
         "scripts/correction_register.py",
         'if source.startswith("/tmp/") or source.startswith("/var/tmp/"):',

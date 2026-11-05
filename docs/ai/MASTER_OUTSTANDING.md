@@ -315,6 +315,28 @@ a feature set carrying information this one lacks (funding, positioning, venue f
 account-operational evidence a directional classifier cannot produce, or a deliberate policy change
 with its reason written down. Re-running the same search is not on that list.
 
+**The multi-symbol adaptive model is the fifty-ninth to sixty-first attempt, and the asymmetric
+objective is the sixty-second — none promoted, and the last one refuted its own premise.**
+Purged expanding walk-forward over eight symbols, `evaluated_not_promoted`:
+baseline features **0.5081** against a same-window majority baseline of **0.5214** (AUC 0.5040,
+lower bound 0.4990), macro+institutional features **0.5124** against the same 0.5214 (AUC 0.5033,
+lower bound 0.4986). Six of eight symbols then seven of eight sit below their own constant
+predictor. The drag is concentrated rather than uniform — BTCUSD −5.41 pp and GBPUSD −2.08 pp
+contribute about equally to a pool in which BTCUSD is a sixth of the rows, so dropping the worst
+symbol would not fix the pool — and gold under the macro+institutional features is the only symbol
+in either model whose per-symbol AUC lower bound clears 0.5 (0.5253, lower bound 0.5076, accuracy
+still 1.89 pp under always-long). The asymmetric objective then priced the two directional
+mistakes per symbol from each fold's fit window instead of typing priors: a false long costs
+**1.00** of a missed entry in gold, **0.96** in bitcoin, **0.77** in ethereum, **0.95** pooled, so
+the cost-optimal threshold lands at 0.499, 0.491, 0.436 and 0.486. The asymmetry the experiment
+was built on is four percent between gold and crypto, smaller than the fold-to-fold variation, and
+no arm beats the 0.5480 baseline at either threshold: the adaptive ensemble gains 2.1 points
+(0.4964 → 0.5173) by moving off 0.5, the symmetric booster scores exactly the baseline by
+predicting UP for 100% of rows, and the asymmetric objective breaks that habit at a cost of 2.5
+points (0.5225). Decision rule: keep. Objective: not a substitute for ranking. The talk and the
+two figures are `docs/ml/presentation-multisymbol-adaptive.md` and `docs/ml/figures/`, drawn from
+the archived reports by `scripts/plot_multisymbol_findings.py`.
+
 **The last `PARTIAL` is waiting on one order, and the recorder for it exists.** The block
 is that the newest cached bar is 2026-03-25 and this build reaches no market-data
 host, which made "refresh the history" sound like something only the owner could

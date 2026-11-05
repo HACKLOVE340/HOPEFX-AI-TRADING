@@ -2834,6 +2834,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/architecture/ARENA_MULTI_REGIME_MULTISYMBOL_ADAPTIVE.md"
+tier = "T2"
+subject = "arena_multi_regime_multisymbol_adaptive"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/architecture/capability-adapters.md"
 tier = "T2"
 subject = "capability-adapter-architecture"
@@ -4663,6 +4670,13 @@ note = "Interim repository-maintainer custodian; subject-specific stewardship re
 path = "docs/ml/CANDIDATE_2026-11-04.md"
 tier = "T3"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/ml/presentation-multisymbol-adaptive.md"
+tier = "T2"
+subject = "presentation-multisymbol-adaptive"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]

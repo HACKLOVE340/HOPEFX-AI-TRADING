@@ -172,6 +172,34 @@ def build_macro_institutional_features(panel: pd.DataFrame, horizon: int) -> tup
     return X.loc[valid].copy(), y.loc[valid].astype(int).copy(), regime_all.loc[X.loc[valid].index].copy()
 
 
+def _calibration_tail(rows: pd.DataFrame, fraction: float, *, min_rows: int = 30, max_share: float = 0.5) -> pd.Index:
+    """The chronological calibration tail, sized PER SYMBOL.
+
+    This was `groupby(...).tail(max(30, int(fraction * len(train_frame))))`, where
+    `train_frame` is every symbol's rows pooled. On a panel whose symbols start in
+    different decades — gold in 1999, BTCUSD in 2019 — the pooled tail is longer
+    than a late-listed symbol's entire history, so that symbol is consumed whole
+    by the calibration set and contributes nothing to the fit. Measured on this
+    repo's panel: BTCUSD and ETHUSD kept 10 rows each for fitting in the last
+    fold while XAUUSD kept 4,348, and the archived per-symbol crypto results were
+    produced by a model that had barely seen crypto.
+
+    Sized per symbol, floored at `min_rows`, and capped at `max_share` of that
+    symbol's rows so a short history still contributes a fit.
+    """
+    if not 0 < fraction < 1:
+        raise ValueError("calibration fraction must be between 0 and 1")
+    if max_share <= 0 or max_share >= 1:
+        raise ValueError("max_share must be between 0 and 1")
+    picks: list = []
+    for _, frame in rows.groupby("symbol", sort=False):
+        share = min(int(fraction * len(frame)), int(max_share * len(frame)))
+        size = max(min_rows, share)
+        size = min(size, len(frame))
+        picks.extend(frame.tail(size).index.tolist())
+    return pd.Index(picks)
+
+
 def _purge_tail(rows: pd.DataFrame, horizon: int) -> pd.DataFrame:
     if horizon <= 0:
         return rows
@@ -250,7 +278,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         train_frame = meta.loc[train_idx]
         # Reserve a chronological calibration tail per symbol and leave a full
         # horizon embargo between fit and calibration.
-        cal_idx = train_frame.groupby("symbol", sort=False, group_keys=False).tail(max(30, int(args.calibration_fraction * len(train_frame)))).index
+        cal_idx = _calibration_tail(train_frame, args.calibration_fraction)
         cal_idx = _purge_tail(train_frame.loc[cal_idx], args.horizon).index
         fit_idx = train_frame.index.difference(cal_idx)
         if len(fit_idx) < 100 or len(cal_idx) < 30:
