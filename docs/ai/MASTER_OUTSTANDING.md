@@ -225,10 +225,11 @@ outcomes, 26 observed, 11 pending. `gate_evidence --check`: 41 discovered gates,
 proven, and every runtime-guard row resolves its evidence — this pass added a
 runtime-guard row (`department_state_is_measured_not_typed`) that is validated
 but not counted in the 41, because the 41 are the gates discovery can see.
-`gate_mutation_probe`: **34 tuples** — **33 PROVEN** over the whole list at
-`9b8cbca` rather than the new ones only, then the 34th alone at `40fd71b`. The
-tool refuses to start from a dirty tree and restores every file; a full re-run
-after the 34th is the next pass's first job, not a claim made here. One of them, the venue
+`gate_mutation_probe`: **35 tuples** — **33 PROVEN** over the whole list at
+`9b8cbca` rather than the new ones only, then the 34th (the spec's department
+table) and the 35th (the import's provenance line) each proven alone after it.
+The tool refuses to start from a dirty tree and restores every file; a full
+re-run of all 35 is the next pass's first job, not a claim made here. One of them, the venue
 recorder's, first reported `mutation anchor appears 0 times`: the entry had been
 written with eight spaces of indentation against a line with four. It refused to
 test nothing, which is why the other thirty mean something. The
