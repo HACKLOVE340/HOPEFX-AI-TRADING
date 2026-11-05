@@ -264,3 +264,56 @@ def test_a_retired_alias_still_resolves_to_its_artifact(name):
     """Retiring a row is bookkeeping; the bytes are still on disk and still checked."""
     manifest = _manifest()["versions"]
     assert Path(manifest[name]["file"]).exists()
+
+
+# ── the HTTP surface says it too ────────────────────────────────────────────
+
+
+def test_ml_health_payload_carries_the_serving_answer():
+    """`model_loaded` is not `promoted`, and the health payload now says both."""
+    from api.ml import _serving_state
+
+    serving = _serving_state()
+    assert serving["promoted"] is None
+    assert serving["pointer"] == "xgb_horizon5_v3"
+    assert serving["pointer_state"] == "quarantined"
+    assert "gate" in serving["reason"].lower()
+    assert serving["paper"]["version"] == "xgb_horizon5_v3"
+
+
+def test_ml_health_response_schema_accepts_the_serving_block():
+    from api.ml import MLHealthResponse
+
+    payload = MLHealthResponse(
+        status="degraded",
+        model_loaded=True,
+        model_id="xgb_horizon5_v3",
+        feature_count=0,
+        oos_accuracy=None,
+        last_trained_at=None,
+        predict_count=0,
+        fallback_count=0,
+        last_latency_ms=0.0,
+        calibrator_available=False,
+        online_learning_enabled=False,
+        mtf_fusion_enabled=False,
+        threshold_long=0.58,
+        threshold_short=0.42,
+        checked_at="2026-11-05T00:00:00Z",
+        serving={"promoted": None, "reason": "no version passes the promotion gate"},
+    ).model_dump()
+    assert payload["model_loaded"] is True
+    assert payload["serving"]["promoted"] is None
+
+
+def test_a_registry_failure_is_reported_rather_than_crashing_health(monkeypatch):
+    import ml.model_registry as registry_mod
+    from api.ml import _serving_state
+
+    def boom():
+        raise RuntimeError("registry unreadable")
+
+    monkeypatch.setattr(registry_mod, "get_registry", boom)
+    serving = _serving_state()
+    assert serving["promoted"] is None
+    assert "could not be read" in serving["reason"]

@@ -445,6 +445,10 @@ class MLHealthResponse(BaseModel):
     threshold_short: float
     signal_filter: dict[str, Any] = Field(default_factory=dict)
     pipeline: dict[str, Any] = Field(default_factory=dict)
+    #: Whether anything is *promoted*, which is not the same question as whether
+    #: a model is loaded. `model_loaded` answered the second and was read as the
+    #: first.
+    serving: dict[str, Any] = Field(default_factory=dict)
     checked_at: str
 
 
@@ -1094,6 +1098,22 @@ def _ml_health_feature_count_from_predictor() -> int:
     return 0
 
 
+def _serving_state() -> dict[str, Any]:
+    """The registry's serving answer, or a stated absence — never a guess.
+
+    A reader that gets `{}` has been told nothing; a reader that gets this dict
+    knows whether a model is promoted, which pointer was refused and in what
+    state, and what paper inference is using under what caveat.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        return get_registry().serving_state()
+    except Exception as exc:  # the health payload must still be produced
+        logger.warning("ml_health: the model registry could not be read: %s", exc)
+        return {"promoted": None, "reason": f"the model registry could not be read: {type(exc).__name__}"}
+
+
 @router.get(
     "/health",
     response_model=MLHealthResponse,
@@ -1154,6 +1174,7 @@ async def ml_health(user: TokenPayload = Depends(get_current_user)):
             threshold_short=engine_health.get("threshold_short", 0.42),
             signal_filter=engine_health.get("signal_filter", {}),
             pipeline=engine_health.get("pipeline", {}),
+            serving=_serving_state(),
             checked_at=engine_health.get("checked_at", checked_at),
         )
         # Enrich with real live trade performance from TradeRepository
@@ -1218,6 +1239,7 @@ async def ml_health(user: TokenPayload = Depends(get_current_user)):
         threshold_short=0.42,
         signal_filter={},
         pipeline={},
+        serving=_serving_state(),
         checked_at=checked_at,
     )
     if not model_loaded:

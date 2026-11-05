@@ -46,6 +46,40 @@ const renderPanel = () => {
   );
 };
 
+describe('ML model panel — serving identity', () => {
+  it('says when nothing is promoted and names the paper substitute', async () => {
+    const { mlExtendedApi } = await import('../hooks/useApi');
+    vi.mocked(mlExtendedApi.health).mockResolvedValueOnce({
+      data: {
+        status: 'degraded',
+        model_loaded: true,
+        serving: {
+          promoted: null,
+          pointer: 'xgb_horizon5_v3',
+          pointer_state: 'quarantined',
+          paper: { version: 'xgb_horizon5_v3', label: 'paper-only' },
+        },
+      },
+    } as never);
+    const { container } = renderPanel();
+    await waitFor(() => expect(container.textContent).toContain('No model is promoted'));
+    expect(container.textContent).toContain('xgb_horizon5_v3 is quarantined');
+    expect(container.textContent).toContain('Paper inference uses xgb_horizon5_v3 under a recorded caveat');
+    const banner = container.querySelector('[data-testid="ml-serving"]');
+    expect(banner?.getAttribute('data-promoted')).toBe('false');
+  });
+
+  it('says which model is promoted when one is', async () => {
+    const { mlExtendedApi } = await import('../hooks/useApi');
+    vi.mocked(mlExtendedApi.health).mockResolvedValueOnce({
+      data: { status: 'ok', model_loaded: true, serving: { promoted: 'xgb_horizon5_v9' } },
+    } as never);
+    const { container } = renderPanel();
+    await waitFor(() => expect(container.textContent).toContain('Serving xgb_horizon5_v9'));
+    expect(container.querySelector('[data-testid="ml-serving"]')?.getAttribute('data-promoted')).toBe('true');
+  });
+});
+
 describe('ML model panel — partial payload regression', () => {
   it('keeps metrics, features, and models renderable when nullable fields are absent', async () => {
     const { container } = renderPanel();
