@@ -12,5 +12,19 @@
       "to": null
     },
     "note": "No import has been made. This file exists so the runbook's reference resolves and so the absence of an import is a recorded fact rather than a missing file: the cached history ends 2026-03-25, and DATA-STALE-HISTORY is open on that. scripts/import_price_history.py appends the first real entry here."
+  },
+  {
+    "imported_at": "2026-11-05T02:52:46.571964+00:00",
+    "tool": "scripts/import_price_history.py",
+    "source": "/tmp/export.csv",
+    "source_sha256": "9f81b528a4c8b52d4328e7f32e036568910c18e90493ae93707c18af611bb783",
+    "target": "/home/ubuntu/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv",
+    "backup": "/home/ubuntu/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv.bak-20261105T025246Z",
+    "bars_added": 187,
+    "range": {
+      "from": "2026-03-26",
+      "to": "2026-10-30"
+    },
+    "note": "Appended, never interpolated. Each bar is the file's, validated by the importer against its own OHLC envelope; the trainers' own corruption check still runs at training time."
   }
 ]
