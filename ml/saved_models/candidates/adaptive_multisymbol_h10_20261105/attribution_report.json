@@ -1,0 +1,419 @@
+{
+  "schema_version": 1,
+  "model": "ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/adaptive_multisymbol_bundle.joblib",
+  "source_report": "ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/walk_forward_report.json",
+  "symbols": [
+    "AUDUSD",
+    "BTCUSD",
+    "ETHUSD",
+    "EURUSD",
+    "GBPUSD",
+    "USDCHF",
+    "USDJPY",
+    "XAUUSD"
+  ],
+  "missing_approved_exports": [],
+  "oos_reference": {
+    "auc": 0.4998,
+    "auc_ci_low": 0.4932,
+    "accuracy": 0.503,
+    "majority_baseline": 0.5214
+  },
+  "attribution_method": "exact_linear_shap_log_odds_mean_background",
+  "warning": "Attribution explains the fitted candidate and is not independent OOS evidence.",
+  "pooled_weighted_mean_abs_shap": [
+    {
+      "feature": "distance_atr",
+      "weighted_mean_abs_shap": 0.015877482595119986
+    },
+    {
+      "feature": "regime_vol",
+      "weighted_mean_abs_shap": 0.010468285331191655
+    },
+    {
+      "feature": "liquidity_state",
+      "weighted_mean_abs_shap": 0.009847532252412253
+    },
+    {
+      "feature": "volume_z20",
+      "weighted_mean_abs_shap": 0.008150836120004942
+    },
+    {
+      "feature": "volatility_state",
+      "weighted_mean_abs_shap": 0.008121508105086675
+    },
+    {
+      "feature": "liquidity_score",
+      "weighted_mean_abs_shap": 0.006419865617363011
+    },
+    {
+      "feature": "momentum_10",
+      "weighted_mean_abs_shap": 0.0059344284086638825
+    },
+    {
+      "feature": "entropy_20",
+      "weighted_mean_abs_shap": 0.0051183854983221045
+    },
+    {
+      "feature": "atr_20",
+      "weighted_mean_abs_shap": 0.003771383702441163
+    },
+    {
+      "feature": "zscore_20",
+      "weighted_mean_abs_shap": 0.0037162895586887704
+    },
+    {
+      "feature": "rsi_14",
+      "weighted_mean_abs_shap": 0.0033928013369667713
+    },
+    {
+      "feature": "vol_ratio_10_60",
+      "weighted_mean_abs_shap": 0.002554901448804799
+    },
+    {
+      "feature": "trend_state",
+      "weighted_mean_abs_shap": 0.0008434738265074671
+    }
+  ],
+  "experts": {
+    "trend": {
+      "selected_features": [
+        "momentum_10",
+        "trend_state"
+      ],
+      "top_shap_abs_mean": [
+        {
+          "feature": "momentum_10",
+          "mean_abs_shap": 0.02373771363465553,
+          "mean_signed_shap": -1.8812108279215266e-19
+        },
+        {
+          "feature": "trend_state",
+          "mean_abs_shap": 0.0033738953060298686,
+          "mean_signed_shap": -1.8812108279215266e-19
+        }
+      ],
+      "coefficient_importance": [
+        {
+          "feature": "momentum_10",
+          "standardized_abs_coefficient": 0.050201004339169235,
+          "standardized_coefficient": 0.050201004339169235,
+          "raw_scale_adjusted_abs_coefficient": 0.9746458838206487
+        },
+        {
+          "feature": "trend_state",
+          "standardized_abs_coefficient": 0.015282475741921753,
+          "standardized_coefficient": 0.015282475741921753,
+          "raw_scale_adjusted_abs_coefficient": 0.08262304250115562
+        }
+      ]
+    },
+    "mean_reversion": {
+      "selected_features": [
+        "zscore_20",
+        "distance_atr",
+        "rsi_14"
+      ],
+      "top_shap_abs_mean": [
+        {
+          "feature": "distance_atr",
+          "mean_abs_shap": 0.026152904675340836,
+          "mean_signed_shap": -5.64363248376458e-19
+        },
+        {
+          "feature": "zscore_20",
+          "mean_abs_shap": 0.014865158234755082,
+          "mean_signed_shap": -2.4690892116470034e-19
+        },
+        {
+          "feature": "rsi_14",
+          "mean_abs_shap": 0.013571205347867085,
+          "mean_signed_shap": 1.8812108279215266e-19
+        }
+      ],
+      "coefficient_importance": [
+        {
+          "feature": "distance_atr",
+          "standardized_abs_coefficient": 0.052187125575937056,
+          "standardized_coefficient": 0.052187125575937056,
+          "raw_scale_adjusted_abs_coefficient": 0.015752592748938723
+        },
+        {
+          "feature": "rsi_14",
+          "standardized_abs_coefficient": 0.027657388865964902,
+          "standardized_coefficient": 0.027657388865964902,
+          "raw_scale_adjusted_abs_coefficient": 6.545971679793023
+        },
+        {
+          "feature": "zscore_20",
+          "standardized_abs_coefficient": 0.017342546930464168,
+          "standardized_coefficient": 0.017342546930464168,
+          "raw_scale_adjusted_abs_coefficient": 0.013257297762837825
+        }
+      ]
+    },
+    "volatility_transition": {
+      "selected_features": [
+        "distance_atr",
+        "vol_ratio_10_60",
+        "atr_20",
+        "regime_vol",
+        "volume_z20",
+        "volatility_state"
+      ],
+      "top_shap_abs_mean": [
+        {
+          "feature": "distance_atr",
+          "mean_abs_shap": 0.037357025705139116,
+          "mean_signed_shap": -7.524843311686107e-19
+        },
+        {
+          "feature": "regime_vol",
+          "mean_abs_shap": 0.019533491752170517,
+          "mean_signed_shap": -3.0569675953724807e-19
+        },
+        {
+          "feature": "volatility_state",
+          "mean_abs_shap": 0.016551080686257248,
+          "mean_signed_shap": -2.30448326420387e-18
+        },
+        {
+          "feature": "atr_20",
+          "mean_abs_shap": 0.015085534809764652,
+          "mean_signed_shap": -7.524843311686107e-19
+        },
+        {
+          "feature": "volume_z20",
+          "mean_abs_shap": 0.006923882010567723,
+          "mean_signed_shap": -1.1463628482646802e-19
+        },
+        {
+          "feature": "vol_ratio_10_60",
+          "mean_abs_shap": 0.006313405761279689,
+          "mean_signed_shap": -1.4696959593136927e-19
+        }
+      ],
+      "coefficient_importance": [
+        {
+          "feature": "distance_atr",
+          "standardized_abs_coefficient": 0.07454452252318303,
+          "standardized_coefficient": 0.07454452252318303,
+          "raw_scale_adjusted_abs_coefficient": 0.0225011339868321
+        },
+        {
+          "feature": "atr_20",
+          "standardized_abs_coefficient": 0.028245903879775446,
+          "standardized_coefficient": 0.028245903879775446,
+          "raw_scale_adjusted_abs_coefficient": 1.5513421257548892
+        },
+        {
+          "feature": "volatility_state",
+          "standardized_abs_coefficient": 0.02696016544242014,
+          "standardized_coefficient": 0.02696016544242014,
+          "raw_scale_adjusted_abs_coefficient": 0.05659751591272182
+        },
+        {
+          "feature": "regime_vol",
+          "standardized_abs_coefficient": 0.025341746120036618,
+          "standardized_coefficient": -0.025341746120036618,
+          "raw_scale_adjusted_abs_coefficient": 0.11377943966434026
+        },
+        {
+          "feature": "volume_z20",
+          "standardized_abs_coefficient": 0.008895415832444034,
+          "standardized_coefficient": 0.008895415832444034,
+          "raw_scale_adjusted_abs_coefficient": 0.008495757615893244
+        },
+        {
+          "feature": "vol_ratio_10_60",
+          "standardized_abs_coefficient": 0.008090566177533858,
+          "standardized_coefficient": 0.008090566177533858,
+          "raw_scale_adjusted_abs_coefficient": 0.027086614295002052
+        }
+      ]
+    },
+    "defensive": {
+      "selected_features": [
+        "vol_ratio_10_60",
+        "regime_vol",
+        "volume_z20",
+        "liquidity_score",
+        "entropy_20",
+        "volatility_state",
+        "liquidity_state"
+      ],
+      "top_shap_abs_mean": [
+        {
+          "feature": "liquidity_state",
+          "mean_abs_shap": 0.039390129009649014,
+          "mean_signed_shap": -5.784723295858694e-18
+        },
+        {
+          "feature": "liquidity_score",
+          "mean_abs_shap": 0.025679462469452043,
+          "mean_signed_shap": -3.6448459790979575e-19
+        },
+        {
+          "feature": "volume_z20",
+          "mean_abs_shap": 0.025679462469452043,
+          "mean_signed_shap": -3.6448459790979575e-19
+        },
+        {
+          "feature": "regime_vol",
+          "mean_abs_shap": 0.022339649572596102,
+          "mean_signed_shap": -3.0569675953724807e-19
+        },
+        {
+          "feature": "entropy_20",
+          "mean_abs_shap": 0.020473541993288418,
+          "mean_signed_shap": 2.257452993505832e-18
+        },
+        {
+          "feature": "volatility_state",
+          "mean_abs_shap": 0.01593495173408945,
+          "mean_signed_shap": -9.641205493097823e-19
+        },
+        {
+          "feature": "vol_ratio_10_60",
+          "mean_abs_shap": 0.0039062000339395065,
+          "mean_signed_shap": -7.642418988431202e-20
+        }
+      ],
+      "coefficient_importance": [
+        {
+          "feature": "liquidity_state",
+          "standardized_abs_coefficient": 0.06547239419354048,
+          "standardized_coefficient": -0.06547239419354048,
+          "raw_scale_adjusted_abs_coefficient": 0.11474582176261403
+        },
+        {
+          "feature": "entropy_20",
+          "standardized_abs_coefficient": 0.03748664761337588,
+          "standardized_coefficient": 0.03748664761337588,
+          "raw_scale_adjusted_abs_coefficient": 3.1991674057616906
+        },
+        {
+          "feature": "volume_z20",
+          "standardized_abs_coefficient": 0.03299153519236329,
+          "standardized_coefficient": 0.03299153519236329,
+          "raw_scale_adjusted_abs_coefficient": 0.03150927305143425
+        },
+        {
+          "feature": "liquidity_score",
+          "standardized_abs_coefficient": 0.03299153519236329,
+          "standardized_coefficient": 0.03299153519236329,
+          "raw_scale_adjusted_abs_coefficient": 0.03150927305143425
+        },
+        {
+          "feature": "regime_vol",
+          "standardized_abs_coefficient": 0.028982310744130442,
+          "standardized_coefficient": -0.028982310744130442,
+          "raw_scale_adjusted_abs_coefficient": 0.13012485647299923
+        },
+        {
+          "feature": "volatility_state",
+          "standardized_abs_coefficient": 0.025956548893193765,
+          "standardized_coefficient": 0.025956548893193765,
+          "raw_scale_adjusted_abs_coefficient": 0.054490622179579666
+        },
+        {
+          "feature": "vol_ratio_10_60",
+          "standardized_abs_coefficient": 0.005005756175390629,
+          "standardized_coefficient": 0.005005756175390629,
+          "raw_scale_adjusted_abs_coefficient": 0.016758899661946828
+        }
+      ]
+    }
+  },
+  "diagnostic_suffix": {
+    "rows": 15108,
+    "base_auc_in_sample_diagnostic": 0.5028095799106916,
+    "permutation_importance": [
+      {
+        "feature": "volatility_state",
+        "mean_auc_loss": 0.006367400465480048,
+        "std_auc_loss": 0.000812342094846444
+      },
+      {
+        "feature": "liquidity_state",
+        "mean_auc_loss": 0.0037056423121296644,
+        "std_auc_loss": 0.0006712055984799038
+      },
+      {
+        "feature": "vol_ratio_10_60",
+        "mean_auc_loss": 0.000828285101714954,
+        "std_auc_loss": 0.0001395818702510438
+      },
+      {
+        "feature": "trend_state",
+        "mean_auc_loss": 0.0007973976770074831,
+        "std_auc_loss": 7.603847000260554e-05
+      },
+      {
+        "feature": "liquidity_score",
+        "mean_auc_loss": 0.0006836369521212952,
+        "std_auc_loss": 0.0005475734297419949
+      },
+      {
+        "feature": "momentum_10",
+        "mean_auc_loss": 0.00010970605054949623,
+        "std_auc_loss": 0.0009776602326898648
+      },
+      {
+        "feature": "atr_20",
+        "mean_auc_loss": 8.427593461609225e-07,
+        "std_auc_loss": 0.00040913035308187863
+      },
+      {
+        "feature": "ret_1",
+        "mean_auc_loss": 0.0,
+        "std_auc_loss": 0.0
+      },
+      {
+        "feature": "ret_5",
+        "mean_auc_loss": 0.0,
+        "std_auc_loss": 0.0
+      },
+      {
+        "feature": "correlation_state",
+        "mean_auc_loss": 0.0,
+        "std_auc_loss": 0.0
+      },
+      {
+        "feature": "prior_shift_state",
+        "mean_auc_loss": 0.0,
+        "std_auc_loss": 0.0
+      },
+      {
+        "feature": "entropy_20",
+        "mean_auc_loss": -0.0005213674707445678,
+        "std_auc_loss": 0.0007988042424619553
+      },
+      {
+        "feature": "volume_z20",
+        "mean_auc_loss": -0.0007006689417043596,
+        "std_auc_loss": 0.0002666099724231455
+      },
+      {
+        "feature": "zscore_20",
+        "mean_auc_loss": -0.0007492189521490408,
+        "std_auc_loss": 0.00030629811096314003
+      },
+      {
+        "feature": "rsi_14",
+        "mean_auc_loss": -0.001210927311976917,
+        "std_auc_loss": 0.0006850525180650188
+      },
+      {
+        "feature": "regime_vol",
+        "mean_auc_loss": -0.0015344820732563862,
+        "std_auc_loss": 0.0014815715910130689
+      },
+      {
+        "feature": "distance_atr",
+        "mean_auc_loss": -0.0019364134537277478,
+        "std_auc_loss": 0.0008507214907564543
+      }
+    ]
+  }
+}

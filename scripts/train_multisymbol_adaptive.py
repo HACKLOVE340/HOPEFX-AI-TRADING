@@ -55,6 +55,7 @@ def load_approved_panel(symbols: list[str], cutoff: str) -> tuple[pd.DataFrame, 
                         {
                             "symbol": symbol,
                             "timestamp": ts,
+                            "open": float(row["open"]),
                             "close": float(row["close"]),
                             "high": float(row["high"]),
                             "low": float(row["low"]),
@@ -69,7 +70,11 @@ def load_approved_panel(symbols: list[str], cutoff: str) -> tuple[pd.DataFrame, 
     return panel, missing
 
 
-def build_features(panel: pd.DataFrame, horizon: int) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
+def build_features(panel: pd.DataFrame, horizon: int, feature_set: str = "baseline") -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
+    if feature_set == "macro_institutional":
+        return build_macro_institutional_features(panel, horizon)
+    if feature_set != "baseline":
+        raise ValueError(f"unknown feature set: {feature_set}")
     work = panel.copy()
     grouped = work.groupby("symbol", sort=False)
     close = work["close"]
@@ -105,6 +110,66 @@ def build_features(panel: pd.DataFrame, horizon: int) -> tuple[pd.DataFrame, pd.
     y = work["y"]
     valid = X.notna().all(axis=1) & y.notna()
     return X.loc[valid].copy(), y.loc[valid].astype(int).copy(), regime.loc[valid].copy()
+
+
+def build_macro_institutional_features(panel: pd.DataFrame, horizon: int) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
+    """Build an alternative feature set from local macro CSVs and OHLCV proxies.
+
+    ``features_extended`` computes order-flow and institutional features from
+    bar data (buy/sell pressure, delta, VWAP stack, absorption and divergence).
+    Macro history is loaded only from the repository's local CSV cache; no
+    network fallback is permitted in this experiment. Target labels are rebuilt
+    here from the same raw close series as the baseline path.
+    """
+    from ml.features_extended import build_extended_features
+    from ml.macro_features import _load_macro_from_csv
+
+    work = panel.sort_values(["symbol", "timestamp"], kind="mergesort").copy()
+    grouped = work.groupby("symbol", sort=False)
+    work["y"] = grouped["close"].shift(-horizon).gt(work["close"]).astype(float)
+    work.loc[grouped.tail(horizon).index, "y"] = np.nan
+    regime_input = work[["symbol", "timestamp", "close", "high", "low", "volume"]]
+    encoder = CausalRegimeEncoder().fit(regime_input, y=work["y"])
+    regime_all = encoder.transform(regime_input, y=work["y"])
+    start = work["timestamp"].min().to_pydatetime()
+    end = work["timestamp"].max().to_pydatetime()
+    macro = _load_macro_from_csv(start, end)
+    if macro.empty:
+        raise RuntimeError("macro_institutional feature set requires non-empty local macro CSV history")
+
+    macro_prefixes = ("macro_", "of_", "inst_")
+    matrices: list[pd.DataFrame] = []
+    labels: list[pd.Series] = []
+    row_ids: list[int] = []
+    for symbol, group in work.groupby("symbol", sort=False):
+        local = group.set_index("timestamp")[["open", "high", "low", "close", "volume"]].sort_index()
+        extended, _ = build_extended_features(
+            local,
+            macro_df=macro,
+            horizon=horizon,
+            use_filtered_target=False,
+            smoke=True,
+            drop_unlabelled=True,
+        )
+        selected = [c for c in extended.columns if c.startswith(macro_prefixes)]
+        if not selected:
+            raise RuntimeError(f"no macro/order-flow/institutional columns were produced for {symbol}")
+        extended = extended.loc[:, selected].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+        timestamp_to_row = {pd.Timestamp(ts): int(idx) for idx, ts in zip(group.index, group["timestamp"])}
+        ids = [timestamp_to_row.get(pd.Timestamp(ts)) for ts in extended.index]
+        keep = [i is not None for i in ids]
+        ids = [i for i, ok in zip(ids, keep) if ok]
+        extended = extended.iloc[np.flatnonzero(keep)]
+        matrices.append(extended.reset_index(drop=True))
+        row_ids.extend(ids)
+        labels.append(work.loc[ids, "y"].reset_index(drop=True))
+
+    X = pd.concat(matrices, ignore_index=True)
+    y = pd.concat(labels, ignore_index=True)
+    X.index = pd.Index(row_ids)
+    y.index = pd.Index(row_ids)
+    valid = X.notna().all(axis=1) & y.notna()
+    return X.loc[valid].copy(), y.loc[valid].astype(int).copy(), regime_all.loc[X.loc[valid].index].copy()
 
 
 def _purge_tail(rows: pd.DataFrame, horizon: int) -> pd.DataFrame:
@@ -163,7 +228,7 @@ def _metrics(rows: pd.DataFrame, *, key: str, min_calibration: int = 30) -> dict
 def run(args: argparse.Namespace) -> dict[str, Any]:
     requested = [s.strip().replace("_", "") for s in args.symbols.split(",") if s.strip()]
     panel, missing = load_approved_panel(requested, args.cutoff)
-    X, y, regime = build_features(panel, args.horizon)
+    X, y, regime = build_features(panel, args.horizon, feature_set=args.feature_set)
     meta = panel.loc[X.index, ["symbol", "timestamp"]].copy()
     dates = np.array(sorted(meta.timestamp.unique()))
     if len(dates) < args.splits + 1:
@@ -213,6 +278,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "schema_version": 1,
         "status": "evaluated_not_promoted",
         "protocol": "purged expanding multi-symbol walk-forward; symbol/regime isotonic calibration fit only on mature calibration tails",
+        "feature_set": args.feature_set,
         "requested_symbols": requested,
         "trained_symbols": sorted(predictions.symbol.unique().tolist()),
         "missing_approved_exports": missing,
@@ -231,7 +297,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     artifact = out / "adaptive_multisymbol_bundle.joblib"
     final_ensemble = AdaptiveSpecialistEnsemble().fit(X, y, regime=regime)
     encoder = CausalRegimeEncoder().fit(panel.loc[X.index, ["symbol", "timestamp", "close", "high", "low", "volume"]], y=y)
-    joblib.dump({"encoder": encoder, "ensemble": final_ensemble, "features": list(FEATURES), "symbols": requested, "horizon": args.horizon}, artifact)
+    joblib.dump({"encoder": encoder, "ensemble": final_ensemble, "features": list(X.columns), "symbols": requested, "horizon": args.horizon}, artifact)
     report["artifact"] = str(artifact)
     (out / "walk_forward_report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
     if args.register:
@@ -257,6 +323,7 @@ def main() -> int:
     parser.add_argument("--symbols", default="AUDUSD,BTCUSD,ETHUSD,EURUSD,GBPUSD,USDCHF,USDJPY,XAUUSD")
     parser.add_argument("--cutoff", default="2026-10-30")
     parser.add_argument("--horizon", type=int, default=10)
+    parser.add_argument("--feature-set", choices=("baseline", "macro_institutional"), default="baseline")
     parser.add_argument("--splits", type=int, default=4)
     parser.add_argument("--calibration-fraction", type=float, default=0.20)
     parser.add_argument("--output-dir", default="/tmp/arena-multisymbol-adaptive")
