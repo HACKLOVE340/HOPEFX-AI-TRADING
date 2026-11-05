@@ -16,6 +16,8 @@ platform — a sentiment number that no feed produced.
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -42,6 +44,46 @@ def _default_manager() -> Any:
     return manager
 
 
+def _await(value: Any) -> Any:
+    """Resolve a coroutine from synchronous code, without stealing a running loop.
+
+    `NewsFeedManager.get_latest` is `async`. This handler is not, because the
+    tool bus calls handlers synchronously, so the two had never met: the handler
+    asked for `get_recent` and then `latest`, neither of which the manager has,
+    and every call returned `'NewsFeedManager' object has no attribute 'latest'`
+    — a declared action that could not succeed, reporting a bug as a reason.
+    """
+    if not inspect.isawaitable(value):
+        return value
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(value)
+    # Called from inside a loop: run the coroutine on its own loop in a thread
+    # rather than raising "cannot be called from a running event loop".
+    import concurrent.futures
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, value).result()
+
+
+def _headlines(source: Any, limit: int) -> list[Any]:
+    """The manager's real API, plus the two shapes a test double may expose."""
+    get_recent = getattr(source, "get_recent", None)
+    if callable(get_recent):
+        return list(get_recent(limit=limit) or [])
+    latest = getattr(source, "latest", None)
+    if callable(latest):
+        return list(latest(limit) or [])
+    get_latest = getattr(source, "get_latest", None)
+    if callable(get_latest):
+        return list(_await(get_latest(limit=limit)) or [])
+    raise AttributeError(
+        "the news manager has no readable headline method "
+        f"({type(source).__name__} has none of get_latest/get_recent/latest)"
+    )
+
+
 def fetch_headlines(
     *,
     limit: int = 10,
@@ -51,10 +93,26 @@ def fetch_headlines(
     """Recent headlines, as the feed manager already has them."""
     try:
         source = (manager or _default_manager)()
-        items = source.get_recent(limit=limit) if hasattr(source, "get_recent") else source.latest(limit)
+        items = _headlines(source, limit)
     except Exception as exc:
         logger.info("ai.departments.news: headlines unavailable: %s", exc)
         return _unavailable(str(exc))
+
+    if not items:
+        # An empty list is "no news" and "no feed configured" at once. They are
+        # different facts, and only one of them is reassuring.
+        health = getattr(source, "health_summary", None)
+        summary = health() if callable(health) else None
+        if isinstance(summary, dict) and summary:
+            configured = [
+                name for name, row in summary.items() if not isinstance(row, dict) or row.get("configured") is not False
+            ]
+            if not configured:
+                return _unavailable(
+                    "no news feed is configured ("
+                    + ", ".join(sorted(summary))
+                    + ") — this is not the same as there being no news"
+                )
 
     return {
         "available": True,
