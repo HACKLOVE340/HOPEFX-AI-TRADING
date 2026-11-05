@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "diagnostic_scenario": {
+    "horizon": 10,
+    "filtered_target": false,
+    "feature_family": "volatility",
+    "feature_count": 28,
+    "prior_oos_start": "2024-10-30",
+    "prior_oos_end": "2026-10-30"
+  },
+  "overall_reproduction": {
+    "oos_n": 529,
+    "oos_accuracy": 0.5577,
+    "oos_balanced_accuracy": 0.5821,
+    "oos_base_rate": 0.5803,
+    "oos_majority_class": 1,
+    "oos_majority_baseline_accuracy": 0.5803,
+    "oos_always_up_accuracy": 0.5803,
+    "oos_always_down_accuracy": 0.4197,
+    "oos_predicted_up_rate": 0.3611,
+    "oos_prior_shift": -0.2193,
+    "oos_prior_shift_flagged": true,
+    "oos_p_value_vs_majority": 0.864511,
+    "oos_auc": 0.5981,
+    "oos_auc_ci_low": 0.5141,
+    "oos_auc_ci_high": 0.6848,
+    "oos_auc_ci_method": "moving-block bootstrap, block=10, n_boot=1000, 95% percentile, seed=42"
+  },
+  "regime_subperiods": [
+    {
+      "period_end": "2025-04-30",
+      "n": 123,
+      "label_up_rate": 0.7073170731707317,
+      "predicted_up_rate": 0.5203252032520326,
+      "accuracy": 0.5853658536585366,
+      "majority_baseline": 0.7073170731707317,
+      "skill_delta": -0.12195121951219512,
+      "auc": 0.6213282247765006
+    },
+    {
+      "period_end": "2025-10-31",
+      "n": 129,
+      "label_up_rate": 0.6434108527131783,
+      "predicted_up_rate": 0.3333333333333333,
+      "accuracy": 0.5658914728682171,
+      "majority_baseline": 0.6434108527131783,
+      "skill_delta": -0.07751937984496127,
+      "auc": 0.7205343111576742
+    },
+    {
+      "period_end": "2026-04-30",
+      "n": 128,
+      "label_up_rate": 0.6640625,
+      "predicted_up_rate": 0.2734375,
+      "accuracy": 0.5625,
+      "majority_baseline": 0.6640625,
+      "skill_delta": -0.1015625,
+      "auc": 0.6580027359781121
+    },
+    {
+      "period_end": "2026-10-31",
+      "n": 147,
+      "label_up_rate": 0.35374149659863946,
+      "predicted_up_rate": 0.3333333333333333,
+      "accuracy": 0.5170068027210885,
+      "majority_baseline": 0.6462585034013606,
+      "skill_delta": -0.12925170068027214,
+      "auc": 0.4386639676113361
+    }
+  ],
+  "top_feature_importances": [
+    {
+      "feature": "regime_vol_regime",
+      "importance": 0.08529532700777054
+    },
+    {
+      "feature": "inst_poc_dist_atr",
+      "importance": 0.06444693356752396
+    },
+    {
+      "feature": "vol_of_vol",
+      "importance": 0.046037979423999786
+    },
+    {
+      "feature": "inst_vah_dist_atr",
+      "importance": 0.045923009514808655
+    },
+    {
+      "feature": "vol_ratio_10_60",
+      "importance": 0.04459814354777336
+    },
+    {
+      "feature": "ri_vol_adj_mom",
+      "importance": 0.042998358607292175
+    },
+    {
+      "feature": "regime_vol",
+      "importance": 0.04055391997098923
+    },
+    {
+      "feature": "parkinson_vol",
+      "importance": 0.0396418422460556
+    },
+    {
+      "feature": "ri_bb_pct",
+      "importance": 0.039475422352552414
+    },
+    {
+      "feature": "garch_proxy",
+      "importance": 0.03874311223626137
+    },
+    {
+      "feature": "rvol_10",
+      "importance": 0.03871235251426697
+    },
+    {
+      "feature": "ri_bb_width",
+      "importance": 0.038600508123636246
+    },
+    {
+      "feature": "of_buy_vol",
+      "importance": 0.03727724403142929
+    },
+    {
+      "feature": "rvol_20",
+      "importance": 0.0362049899995327
+    },
+    {
+      "feature": "inst_val_dist_atr",
+      "importance": 0.03483858332037926
+    },
+    {
+      "feature": "ri_bb_width_z20",
+      "importance": 0.03396580368280411
+    },
+    {
+      "feature": "ri_bb_squeeze",
+      "importance": 0.03251073136925697
+    },
+    {
+      "feature": "rvol_60",
+      "importance": 0.03217048943042755
+    },
+    {
+      "feature": "rvol_5",
+      "importance": 0.03187350928783417
+    },
+    {
+      "feature": "volume_z20",
+      "importance": 0.031694263219833374
+    },
+    {
+      "feature": "of_vol_surge",
+      "importance": 0.030129721388220787
+    },
+    {
+      "feature": "vol_ratio_5_20",
+      "importance": 0.028546350076794624
+    },
+    {
+      "feature": "ri_bb_expansion",
+      "importance": 0.028323417529463768
+    },
+    {
+      "feature": "ri_trend_vol_confirm",
+      "importance": 0.0275789275765419
+    },
+    {
+      "feature": "hl_spread",
+      "importance": 0.024977177381515503
+    },
+    {
+      "feature": "of_sell_vol",
+      "importance": 0.02488192543387413
+    },
+    {
+      "feature": "of_vol_surge_flag",
+      "importance": 0.0
+    },
+    {
+      "feature": "vol_regime",
+      "importance": 0.0
+    }
+  ],
+  "forward_holdout": {
+    "status": "blocked",
+    "reason": "no valid post-OOS bars are available; wait for a fresh approved export",
+    "prior_oos_end": "2026-10-30",
+    "dataset_last_bar": "2026-10-30",
+    "today_utc": "2026-11-05",
+    "post_oos_rows": 0,
+    "post_oos_sample_dates": [],
+    "future_dated_rows_present": false
+  },
+  "interpretation": [
+    "The 0.598 AUC is a ranking result on the already-used OOS window, not a new forward validation.",
+    "Accuracy remains below the same-window majority baseline, with a flagged negative prior shift.",
+    "A new forward holdout is blocked until an approved export adds bars strictly after the prior OOS end."
+  ]
+}
