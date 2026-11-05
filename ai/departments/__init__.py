@@ -85,11 +85,39 @@ class Department:
     memory: tuple[str, ...]
     awareness: tuple[str, ...]
 
+    @property
+    def actions_implemented(self) -> int:
+        return sum(1 for a in self.actions if a.handler is not None)
+
+    @property
+    def state(self) -> str:
+        """running, partial or planned — measured from handlers, never typed.
+
+        Owner decision 2026-11-04 (`AI-SCOPE` a): only a department with working
+        loops is shown as running. `status` is a sentence somebody wrote ("draft-
+        only: deterministic skills, no LLM"); this is derived from whether each
+        declared action has a handler, so a department cannot be labelled running
+        while half its buttons do nothing.
+
+        ``running``   every declared action has a handler;
+        ``partial``   some do;
+        ``planned``   none do.
+        """
+        if not self.actions:
+            return "planned"
+        implemented = self.actions_implemented
+        if implemented == len(self.actions):
+            return "running"
+        return "partial" if implemented else "planned"
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "key": self.key,
             "title": self.title,
             "status": self.status,
+            "state": self.state,
+            "actions_declared": len(self.actions),
+            "actions_implemented": self.actions_implemented,
             "agents": list(self.agents),
             "memory": list(self.memory),
             "awareness": list(self.awareness),
@@ -1052,6 +1080,11 @@ def build_tool_bus(*, live_mode: bool = False):
     return bus
 
 
+def running_departments() -> tuple[str, ...]:
+    """The departments with a working loop for every action they declare."""
+    return tuple(key for key, dept in DEPARTMENTS.items() if dept.state == "running")
+
+
 def directory() -> list[dict[str, Any]]:
     """The department directory, for the read-only AI Core surface."""
     return [d.as_dict() for d in DEPARTMENTS.values()]
@@ -1065,6 +1098,7 @@ __all__ = [
     "DepartmentAction",
     "action_by_name",
     "all_actions",
+    "running_departments",
     "build_tool_bus",
     "default_approval_store",
     "directory",

@@ -2870,6 +2870,102 @@ def _p_ai_surface() -> tuple[str, str]:
     )
 
 
+#: The record `AI-SCOPE`'s four answers live in. Numbered, so a later answer
+#: cannot quietly replace this one — it needs a new record.
+_AI_SCOPE_ADR = "docs/decisions/0037-*.md"
+
+
+def _p_ai_scope() -> tuple[str, str]:
+    """Four scope questions, answered — measured by what the answers built.
+
+    A scope decision leaves two kinds of trace, and this probe wants both. The
+    first is the record, because an answer that only exists in a chat message is
+    a preference the next person will re-litigate. The second is the code answer
+    (a) forced: `Department.state` must be DERIVED from the handlers.
+
+    The derivation is repeated here from `dept.actions` rather than read from
+    `dept.state`, deliberately. A `state` property that started returning the
+    typed `status` would satisfy every structural check and be the exact defect
+    the answer exists to prevent, so the probe would pass on a file it should
+    fail. Re-deriving means the property is compared against its own definition.
+    """
+    # Read through the module's starvable helpers rather than pathlib directly:
+    # a probe that reads the real tree while `_starved()` is in force reports a
+    # clean result from a scan the harness removed, which is the exact rule
+    # `test_no_probe_reports_fixed_when_it_scanned_nothing` exists to catch.
+    records = _glob(_AI_SCOPE_ADR)
+    if not records:
+        return _named(
+            OPEN,
+            "no record of the four AI-scope answers — three of them were unanswerable "
+            "without this work, and all four have now been answered, so the absence is a "
+            "gap in the record rather than an unanswered question",
+        )
+
+    text = _read(records[0])
+    if not re.search(r"(?mi)^-\s*Status:\s*accepted", text):
+        return _named(OPEN, f"{records[0]} is not accepted — an answer nobody committed to")
+
+    answers = {
+        "a": "only the departments that run are drawn",
+        "b": "provider inference until the machine is known",
+        "c": "customisable settings stay out of v1",
+        "d": "gateway → guardrails → evals → cache → mcp tool bus",
+    }
+    lowered = text.lower()
+    missing = sorted(letter for letter, phrase in answers.items() if phrase not in lowered)
+    if missing:
+        return _named(
+            OPEN,
+            f"{records[0]} does not answer ({', '.join(missing)}) — a record that answers "
+            "three of four reads like a record that answered all four",
+        )
+
+    from ai.departments import DEPARTMENTS, directory, running_departments
+
+    derived: dict[str, str] = {}
+    for key, dept in DEPARTMENTS.items():
+        handled = sum(1 for action in dept.actions if action.handler is not None)
+        if not dept.actions:
+            derived[key] = "planned"
+        elif handled == len(dept.actions):
+            derived[key] = "running"
+        else:
+            derived[key] = "partial" if handled else "planned"
+
+    expected_running = tuple(k for k, state in derived.items() if state == "running")
+    measured_running = tuple(running_departments())
+    rows = directory()
+    wrong_state = sorted(
+        row["key"] for row in rows if row.get("key") in derived and row.get("state") != derived[row["key"]]
+    )
+    running_with_gaps = sorted(
+        row["key"] for row in rows if row.get("state") == "running" and row.get("actions_implemented") != row.get("actions_declared")
+    )
+
+    if measured_running != expected_running or wrong_state or running_with_gaps:
+        detail = []
+        if measured_running != expected_running:
+            detail.append(
+                f"`running_departments()` returns {len(measured_running)} where the handlers support "
+                f"{len(expected_running)}"
+            )
+        if wrong_state:
+            detail.append(f"{len(wrong_state)} row(s) disagree with their own handlers: {', '.join(wrong_state[:4])}")
+        if running_with_gaps:
+            detail.append(f"{len(running_with_gaps)} department(s) read running with unimplemented actions")
+        return _named(PARTIAL, "; ".join(detail) + " — the drawing would show a department that does not run")
+
+    declared = sum(len(dept.actions) for dept in DEPARTMENTS.values())
+    implemented = sum(dept.actions_implemented for dept in DEPARTMENTS.values())
+    return _named(
+        FIXED,
+        f"four answers recorded in {records[0]} and re-derived here: {len(DEPARTMENTS)} departments, "
+        f"{declared} declared actions, {implemented} implemented, {len(expected_running)} running — a "
+        "department's state comes from its handlers, so no typed label can make one drawable",
+    )
+
+
 def _p_tier_skip() -> tuple[str, str]:
     """An affiliate clearing two tiers at once is granted only one.
 
@@ -6222,27 +6318,34 @@ FINDINGS: list[Finding] = [
     Finding(
         "AI-SCOPE",
         "AI Core scope questions the owner has not settled",
-        "OWNER",
+        "P2",
         "AI authority",
         "docs/audit/REMEDIATION_PLAN.md — AI Core section",
-        "Four decisions, none of which engineering should default. (a) Confirm the six "
-        "Business Operations department names before rebuilding Figma — the Starter-plan "
-        "rate limit makes iteration expensive and the current file is already out of date. "
-        "(b) Confirm VPS RAM/VRAM before locking a local model size, and settle F178/F98 "
-        "first so 'what is deployed' is a known quantity. (c) Decide whether customizable "
-        "settings return to scope — theme, department visibility, notification thresholds, "
-        "default autonomy per department — dropped from later spec drafts and distinct from "
-        "the per-action autonomy dial. (d) Sequence the AI Gateway, internal MCP tool bus, "
-        "response cache, guardrails-as-pipeline and formalised evals.\n\n"
-        "**Settled 2026-11-04 — the one of the four this work needed:** what the presence may "
-        "do. Reads run free; every write, send or payment asks, enforced at the tool bus tier "
-        "and classified the same way for a chat message (ADR 0031). The other four remain "
-        "open, and none of them is engineering's to default.",
-        "None — these are scope decisions. Each becomes a plan once chosen.",
-        "docs/audit/plans/2026-09-05-ai-core.md",
-        _p_owner("scope and hardware questions the owner has not answered"),
+        "Four questions the spec asked and engineering could not answer on the owner's "
+        "behalf. (a) Which Business Operations department names to lock before rebuilding "
+        "Figma; (b) how large a local model may be, which needs the VPS RAM/VRAM; (c) "
+        "whether the customisable settings return to scope; (d) what order the Gateway, "
+        "guardrails, evals, cache and MCP tool bus are built in.\n\n"
+        "**All four answered 2026-11-04 (ADR 0037), and one of them changed code the same "
+        "day.** (a) Only the departments that actually run are drawn: no six names are "
+        "locked, the Figma rebuild waits, and `Department.state` is derived from whether "
+        "each declared action has a handler rather than typed. (b) Provider inference until "
+        "the app box is measured — `LOCAL_MODEL_TIER` stays unset. (c) Customisable "
+        "settings stay out of v1; only the per-action autonomy dial survives, because it is "
+        "the one of the five that the tool bus enforces. (d) Gateway → guardrails → evals → "
+        "cache → MCP tool bus.\n\n"
+        "What is still blocked is not a decision: (b) needs `scripts/vps_capability_report.py` "
+        "run on the machine that holds the venv and the broker connections (F95's machine), "
+        "and image generation (§12 item 5) follows it rather than being a separate choice. "
+        "The fourth answer needs no measurement — the next increment taken under it is the "
+        "test of whether it holds.",
+        "Tests that pin each derived state and the running set, and a record naming all four "
+        "answers so the probe can tell an answered question from a forgotten one.",
+        "python scripts/correction_register.py --id AI-SCOPE",
+        _p_ai_scope,
         [],
     ),
+
     Finding(
         "AFF-TIER",
         "A level upgrade advances one tier per conversion",

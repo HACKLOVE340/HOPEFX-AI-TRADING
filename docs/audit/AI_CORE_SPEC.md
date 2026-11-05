@@ -243,12 +243,25 @@ where each stands. Detail and evidence live in `AI_CORE_SPEC_INTAKE.md`.
 
 | # | Status | Where it stands |
 |---|--------|-----------------|
-| 1 | **Prerequisite done, build not started** | The load-bearing piece — per-agent scope "enforced at the tool layer, not just prompted" — is now enforced: `enforce_agent_action` plus the two acceptance tests the intake demanded before any agent code (F260). The Gateway, MCP bus, cache and Evals pipelines remain unbuilt. |
-| 2 | **Confirmed** | The six in §4 stand: Design · Marketing & Content · Social & Comms · Corporate Finance · Legal · Client & Operations. "Growth & Business Intelligence" stays folded into Marketing and Corporate Finance. Figma can be rebuilt against this list. |
-| 3 | **Confirmed** | Two clusters as described in §4 — Trading Core inner ring, Business Operations outer — with the centre AI Core node and the four-part anatomy strip beneath the hub (§11 "Planned, not built"). |
-| 4 | **Measurable now** | `scripts/vps_capability_report.py` reports the machine's RAM, VRAM, CPU count and the largest tier §8's own table supports, and prints the `LOCAL_MODEL_TIER` value to set. **Run it on the VPS.** It reports; it does not guess, because an oversized local model does not degrade gracefully — it fails to load or swaps the box to a standstill. |
-| 5 | **Blocked on 4, not independent** | §5 already says self-hosted SDXL "needs real GPU headroom (§8)". So this is not a free choice: if the report in item 4 shows no GPU, self-hosted SDXL is not an option and the external API is the only path. Measure first, then this decides itself. |
+| 1 | **Built, and ordered for extension (2026-11-04)** | All five exist: `ai/gateway/`, `ai/guardrails/`, `ai/evals/`, `ai/cache/store.py`, `ai/tools/bus.py` — the plan records each DONE at a commit (`docs/audit/plans/2026-09-05-ai-core.md`, Tasks 7–12), and `ToolBus.invoke` is what gave the per-agent scope enforcement its first production caller (F260). The owner's answer (ADR 0037) sets the order in which they may be **extended** — **gateway → guardrails → evals → cache → MCP tool bus** — because that is the order the pipeline runs in. The bus is last because it is the only one of the five that can act: a capability added there before the guardrails knows about it is a faster route around them. |
+| 2 | **Superseded 2026-11-04 — no names locked** | The six names in §4 were confirmed against a draft, and the draft is not what runs. Measured 2026-11-04: of the eighteen departments, nine have a handler for every action they declare, eight have some and one (`social_comms`, 0/6) has none. The owner's answer (ADR 0037) is to draw only the departments that run, so the Figma rebuild waits and no six names are locked. `ai/departments/__init__.py` now derives `state` from the handlers rather than taking a typed label, so the drawing cannot claim a department it does not have. |
+| 3 | **Deferred with item 2** | The two clusters are the right shape (§4), but a layout is drawn against a department list and item 2 no longer has one. Drawing an outer ring of nine Business Operations nodes of which three have no loop would be drawing the draft again, more expensively. The orbit rebuild follows the first department gaining its loop, not the rate-limit window. |
+| 4 | **Answered: infer until measured** | Owner answer (b), ADR 0037: provider inference now, a local size locked only when the machine's real RAM/VRAM is known. Nothing is pinned — `LOCAL_MODEL_TIER` stays unset — and `ai/local_model.py::best_tier` already chooses from measured `total_ram_gib()` / `total_vram_gib()` rather than a constant. `scripts/vps_capability_report.py` prints the value to set. **Run it on the machine that holds the venv, the data and the broker connections** — the same box F95's CI runner needs. An oversized local model does not degrade gracefully; it fails to load or swaps the box to a standstill. |
+| 5 | **Follows item 4, not independent** | §5 already says self-hosted SDXL "needs real GPU headroom (§8)". So this is not a free choice: if the report in item 4 shows no GPU, self-hosted SDXL is not an option and the external API is the only path. Measure first, then this decides itself. |
 | 6 | **Not found in this repository; rotation still required** | `scripts/scan_git_history_for_secrets.py` scanned 4,301 unique text blobs across all 194 commits against 13 patterns with no legitimate placeholder form — zero matches. No credential of a recognised format was ever committed here. That does not make it safe: the exposure may have been elsewhere, and removing a secret from history does not un-leak it. **Rotation is still the fix**, and the tool that would have destroyed every credential while reporting success now refuses (F262). |
 
+### §13b. The owner's four answers, 2026-11-04
+
+Recorded in full, with the options and their costs, in
+`docs/decisions/0037-the-ai-surface-is-scoped-to-what-runs.md` and its outcome
+record. Summarised here because §12 is the spec and this is the answer to it:
+
+| §12 item | Answer |
+|---|---|
+| 2 and 3 (names, layout) | **Only the departments that run are drawn.** No six names are locked, the Figma rebuild waits, and department state is derived from handlers — 9 of 18 run, 8 are partial, `social_comms` is planned. |
+| 4 (local model size) | **Provider inference until the box is measured.** No tier pinned; the inference reads RAM/VRAM at runtime. |
+| — (customisable settings) | **Out of v1**, except the per-action autonomy dial, which is the only one of the five that the tool bus actually enforces. |
+| 1 (build order) | **Gateway → guardrails → evals → cache → MCP tool bus.** |
+
 **Still needed from you:** where the exposure in item 6 was seen, if not here;
-and the item 4 report, run on the VPS.
+and the item 4 report, run on the machine that runs the app.

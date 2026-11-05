@@ -30,6 +30,13 @@ ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
 
 MUTATIONS = [
     (
+        "department_state_is_measured_not_typed",
+        "ai/departments/__init__.py",
+        "if implemented == len(self.actions):",
+        "if implemented >= 0:",
+        "tests/unit/test_departments_say_which_are_running.py",
+    ),
+    (
         "engine_pause_gate_fails_closed",
         "api/trading.py",
         'value, readable = config_store.get_with_status("engine_paused")',

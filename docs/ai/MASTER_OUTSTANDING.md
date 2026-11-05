@@ -9050,10 +9050,31 @@ still unconfirmed, and the runbook treats finding it as part of the job rather t
 a reason to wait — including the case that it is committed, which is a second
 problem rather than the same one.
 
-**`AI-SCOPE` — one of four settled.** What the presence may do: reads run free,
-every write, send or payment asks (ADR 0031). The department names, the VPS
-figures, the customisation scope and the build sequencing remain open and remain
-the owner's; none of them is engineering's to default.
+**`AI-SCOPE` — all four settled, one of them in code the same day.** The fifth
+question this entry always carried — what the presence may do — was answered
+earlier: reads run free, every write, send or payment asks (ADR 0031). The owner
+answered the remaining four on 2026-11-04 (ADR 0037):
+
+- **Departments (spec §12 items 2 and 3): draw only what runs.** No six Business
+  Operations names are locked; the Figma rebuild waits. `Department.state` is now
+  derived from the handlers — 18 departments, 79 declared actions, 49 implemented,
+  9 running — so a label cannot put a department on a dashboard. `design` reads
+  "draft-only" and is `partial`, which is the pair of facts the drawing needed and
+  the label alone could not carry.
+- **Local model (item 4): infer until the box is measured.** No tier is pinned;
+  `best_tier` reads RAM/VRAM at runtime and `LOCAL_MODEL_TIER` stays unset.
+- **Customisable settings: out of v1**, except the per-action autonomy dial — the
+  one of the five that the tool bus enforces.
+- **Build order (item 1): gateway → guardrails → evals → cache → MCP tool bus.**
+  All five are built (plan Tasks 7–12), so the order governs how they are
+  extended: a new model route meets the gateway first, the guardrails wrap it
+  before the evals score it, the evals decide what may be cached, and the tool bus
+  — the one that can act — gains capability last.
+
+The probes that report this do so by re-deriving department state from the
+handlers rather than reading the property, and by requiring all four answers in
+the record — a record that answered three of four reads like one that answered
+all four.
 
 **Verification for this pass** (2026-11-04, every change in the three sections
 above). Full `tests/unit` sweep: **31,154 passed, 118 skipped, 1 xfailed, 1 failed**
