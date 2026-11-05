@@ -220,12 +220,14 @@ gitignored like every other `.pkl` here, so this baseline is a per-machine
 artefact check rather than a shipped manifest.
 
 Earlier runs of the same suite were green at every commit of the pass: `6cd6663`
-(31 192), `ed74327` (31 193), `6d0e581` (31 212), `853239f` (31 224). `adr --check`: 36 records, 36
-outcomes, 26 observed. `gate_evidence --check`: 41 discovered gates, 41 proven, and
-every runtime-guard row resolves its evidence.
-`gate_mutation_probe`: **31 mutations, all 31 red**, run over the whole list at
-`b17bfaf` rather than the new ones only — the tool refuses to start from a dirty
-tree and restores every file, and the tree was clean. One of them, the venue
+(31 192), `ed74327` (31 193), `6d0e581` (31 212), `853239f` (31 224). `adr --check`: 37 records, 37
+outcomes, 26 observed, 11 pending. `gate_evidence --check`: 41 discovered gates, 41
+proven, and every runtime-guard row resolves its evidence — this pass added a
+runtime-guard row (`department_state_is_measured_not_typed`) that is validated
+but not counted in the 41, because the 41 are the gates discovery can see.
+`gate_mutation_probe`: **33 tuples, all 33 PROVEN**, run over the whole list at
+`9b8cbca` rather than the new one only — the tool refuses to start
+from a dirty tree and restores every file, and the tree was clean. One of them, the venue
 recorder's, first reported `mutation anchor appears 0 times`: the entry had been
 written with eight spaces of indentation against a line with four. It refused to
 test nothing, which is why the other thirty mean something. The
@@ -233,6 +235,23 @@ frontend was re-measured twice: **263 files / 3 566 tests** at `41f07da` (nothin
 in it had changed, and the doc says so rather than implying a re-verification
 changed something), then **264 files / 3 575 tests** after the recurring-tasks
 panel landed, with `npx vite build` clean.
+
+**Measured for the AI-SCOPE pass (2026-11-04, at `9b8cbca`).** `pytest tests/unit
+-k "department or correction_register or ai_scope or gate_evidence or adr_ or
+docs_registry_ or doc_metrics"` — the set that can see these files — **433
+passed, 16 skipped** in 5m13s. The full sweep was not re-run; the last one stands
+at `b17bfaf` (31 312 passed, 1 owner-gated failure) and is not claimed here as
+fresh. `correction_register --check`: **105 findings · OPEN 0 · PARTIAL 1 ·
+OWNER 3 · UNVERIFIED 0 · FIXED 101**, document agrees — the OWNER count fell from
+four to three and FIXED rose from 100 to 101, because `AI-SCOPE` is now measured.
+`docs_registry --check`: 716 documents, 25 without an owner against a baseline of
+75 (both new records were given an owner rather than inflating the baseline).
+`doc_metrics --check`: 13 living documents, 47 stated figures, 0 drifted.
+`docs_freshness --check`: 0 blocking. The department figures in this pass were
+re-derived rather than carried forward, and the re-derivation disagreed with the
+working notes: **18 departments, 79 declared actions, 49 implemented, 9 running**
+— not the 97/67 quoted while the change was being written. The derived figure is
+the one that is quoted everywhere now, because it is the one a test re-measures.
 
 **`DATA-STALE-HISTORY` now has a one-command path instead of a request.** The block
 is that the newest cached bar is 2026-03-25 and this build reaches no market-data
