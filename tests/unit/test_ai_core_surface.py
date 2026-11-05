@@ -340,7 +340,7 @@ def test_presence_market_reports_only_the_symbol_the_feed_quoted(monkeypatch) ->
     monkeypatch.setattr(orchestrator, "get_display_quote", lambda symbol: None)
     missing = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
     assert missing["value"]["symbol"] is None
-    assert missing["value"]["requested_symbol"] == "XAUUSD"
+    assert "XAUUSD" in missing["value"]["requested_symbols"]
     assert missing["value"]["available"] is False
 
     quote = SimpleNamespace(symbol="XAUUSD", source="test-feed", market_live=True)
@@ -349,6 +349,90 @@ def test_presence_market_reports_only_the_symbol_the_feed_quoted(monkeypatch) ->
     assert quoted["status"] == "healthy"
     assert quoted["value"]["symbol"] == "XAUUSD"
     assert quoted["value"]["market_live"] is True
+
+
+def test_the_market_plane_asks_about_the_universe_not_one_ticker(monkeypatch) -> None:
+    """The regime reading covers eight symbols; the market plane covered one.
+
+    A panel that names XAUUSD and calls it "the market" is a claim about the
+    platform drawn from a sample of one — and the previous wire format could only
+    ever hold one answer, so even a correct feed could not show a partial one.
+    """
+    import sys
+    from types import SimpleNamespace
+
+    orchestrator = sys.modules["data_layer.orchestrator"]
+    monkeypatch.setattr(
+        orchestrator,
+        "get_feed_outage_status",
+        lambda: {"state": "healthy", "age_s": 0.5, "sources_up": 2, "sources_total": 2},
+    )
+
+    asked: list[str] = []
+
+    def quote_for(symbol):
+        asked.append(symbol)
+        if symbol == "EURUSD":
+            return None
+        return SimpleNamespace(symbol=symbol, source="test-feed", market_live=True)
+
+    monkeypatch.setattr(orchestrator, "get_display_quote", quote_for)
+    market = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+
+    assert len(asked) == len(set(asked)) > 1, f"asked about {asked}"
+    assert "XAUUSD" in asked
+    universe = market["value"]["requested_symbols"]
+    assert sorted(asked) == sorted(universe)
+    assert market["value"]["universe_size"] == len(universe)
+    if "EURUSD" in asked:
+        assert market["value"]["live_count"] == len(universe) - 1
+    assert market["status"] == "degraded"
+    assert "market_partial_coverage" in market["reason_codes"]
+    # Every symbol is a row, including the one that never answered.
+    rows = {row["symbol"]: row for row in market["value"]["symbols"]}
+    assert rows["EURUSD"]["quoted"] is False
+    assert rows["XAUUSD"]["live"] is True
+
+
+def test_the_market_universe_can_be_overridden(monkeypatch) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    import api.ai_core as module
+
+    orchestrator = sys.modules["data_layer.orchestrator"]
+    monkeypatch.setenv("PRESENCE_MARKET_SYMBOLS", " eurusd , gbpusd ")
+    monkeypatch.setattr(
+        orchestrator,
+        "get_feed_outage_status",
+        lambda: {"state": "healthy", "age_s": 0.1, "sources_up": 1, "sources_total": 1},
+    )
+    asked: list[str] = []
+    monkeypatch.setattr(
+        orchestrator,
+        "get_display_quote",
+        lambda symbol: asked.append(symbol) or SimpleNamespace(symbol=symbol, source="f", market_live=True),
+    )
+    assert module._presence_market_symbols() == ["EURUSD", "GBPUSD"]
+    market = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+    assert asked == ["EURUSD", "GBPUSD"]
+    assert market["status"] == "healthy"
+    assert market["value"]["universe_size"] == 2
+
+
+def test_an_unreadable_approved_universe_falls_back_to_the_stream(monkeypatch) -> None:
+    """A missing export directory must not leave the plane with no symbols."""
+    import api.ai_core as module
+    import ml.approved_exports as exports
+
+    monkeypatch.delenv("PRESENCE_MARKET_SYMBOLS", raising=False)
+    monkeypatch.setenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD,NAS100")
+
+    def boom(*_args, **_kwargs):
+        raise OSError("exports unreadable")
+
+    monkeypatch.setattr(exports, "approved_symbols", boom)
+    assert module._presence_market_symbols() == ["XAUUSD", "NAS100"]
 
 
 def test_presence_marks_provider_route_unavailable_when_no_provider_is_reachable(monkeypatch) -> None:

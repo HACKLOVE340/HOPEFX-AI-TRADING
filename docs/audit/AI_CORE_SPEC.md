@@ -298,7 +298,7 @@ wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/
 | `voice_interface` | Voice | reporting: provider configuration and turn rules | **running** | 2/2 |
 | `notification_ops` | Notification | watching: severity, escalation, interruption | **running** | 3/3 |
 | `data_ops` | Data | validating: acquisition, freshness, cross-source agreement | **running** | 2/2 |
-| `system_ops` | System | reporting: host resources, vendor reachability, recent failures | **running** | 3/3 |
+| `system_ops` | System | reporting: host resources, vendor reachability, recent failures, what is serving inference | **running** | 4/4 |
 | `vision_ops` | Vision | reading: images it is given, never images it goes and takes | **running** | 2/2 |
 | `memory_ops` | Memory | recalling: tiers, workspaces, channels, retention — read side only | **running** | 4/4 |
 | `assistant` | Assistant (chat tools) | active | **running** | 6/6 |
@@ -309,7 +309,7 @@ wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/
 | `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
 | `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **partial** | 3/6 |
 
-**18 departments · 79 declared actions · 49
+**18 departments · 80 declared actions · 50
 implemented · 9 running.** `running_departments()` returns exactly
 the nine in bold, and `GET /api/ai-core/departments` serves them as `drawable`.
 `tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives

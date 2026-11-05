@@ -785,34 +785,93 @@ async def _read_presence_risk(user: TokenPayload) -> tuple[str, dict[str, Any], 
         return "unknown", {"available": None, "headroom": None}, ["risk_snapshot_unavailable"], source
 
 
+#: The market plane surveys the approved universe, not one ticker. The regime
+#: reading already covers eight symbols; a presence panel that names XAUUSD
+#: alone is a claim about the platform drawn from a sample of one. Override with
+#: `PRESENCE_MARKET_SYMBOLS` where a deployment streams a different set.
+_PRESENCE_SYMBOLS_ENV = "PRESENCE_MARKET_SYMBOLS"
+
+
+def _presence_market_symbols() -> list[str]:
+    """The symbols the market plane asks about — approved universe first."""
+    import os
+
+    raw = os.getenv(_PRESENCE_SYMBOLS_ENV, "").strip()
+    if raw:
+        return [s.strip().upper() for s in raw.split(",") if s.strip()]
+    try:
+        from ml.approved_exports import approved_symbols
+
+        universe = approved_symbols(os.getenv("REGIME_DETECT_TIMEFRAME", "H1"))
+    except Exception as exc:  # an unreadable export directory is not a crash
+        logger.info("Presence market universe unavailable: %s", type(exc).__name__)
+        universe = []
+    if universe:
+        return universe
+    # Nothing approved is on disk. Fall back to what the signal engine streams,
+    # which is a fact about the deployment rather than a symbol picked here.
+    stream = os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD")
+    return [s.strip().upper() for s in stream.split(",") if s.strip()]
+
+
 def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
-    """Read market freshness through the data-layer public surface only."""
+    """Read market freshness across the universe, through the public surface only.
+
+    One quote used to stand for the whole market: the plane asked the data layer
+    for XAUUSD and reported the answer as "the market". Every symbol is now asked
+    separately, and a partial feed is visible as partial — `live_count` out of
+    `universe_size`, with the per-symbol rows behind it.
+    """
     source = "/api/data-layer/feed-status"
+    requested = _presence_market_symbols()
     try:
         from data_layer.orchestrator import get_display_quote, get_feed_outage_status
 
         feed = get_feed_outage_status()
-        quote = get_display_quote("XAUUSD")
         state = str(feed.get("state", "outage"))
+        rows: list[dict[str, Any]] = []
+        for symbol in requested:
+            try:
+                quote = get_display_quote(symbol)
+            except Exception as exc:  # one symbol's failure is not the market's
+                rows.append({"symbol": symbol, "quoted": False, "live": False, "source": None,
+                             "price": None, "error": type(exc).__name__})
+                continue
+            rows.append(
+                {
+                    "symbol": quote.symbol if quote else symbol,
+                    "requested": symbol,
+                    "quoted": quote is not None,
+                    "live": bool(quote and quote.market_live),
+                    "source": quote.source if quote else None,
+                    "price": getattr(quote, "last", None) if quote else None,
+                }
+            )
+        quoted = [row for row in rows if row["quoted"]]
+        live = [row for row in rows if row["live"]]
         value = {
-            "available": quote is not None,
+            "available": bool(quoted),
+            "market_live": bool(live),
             "freshness": state,
             "age_s": feed.get("age_s"),
             "sources_up": feed.get("sources_up", 0),
             "sources_total": feed.get("sources_total", 0),
-            "source": quote.source if quote else None,
-            "market_live": bool(quote and quote.market_live),
-            # The MEASURED symbol, or None. It used to default to "XAUUSD" when
-            # there was no quote at all, so the presence plane showed a symbol
-            # subscription it had never observed — the same defect as an idle
-            # pool reported for an absent runner. `requested_symbol` is what the
-            # plane asks for, which is a fact about the request, not the feed.
-            "symbol": quote.symbol if quote else None,
-            "requested_symbol": "XAUUSD",
+            # The MEASURED symbol: the first one the feed actually answered for,
+            # or None. It used to default to "XAUUSD" when no quote had arrived —
+            # a subscription the plane had never observed, the ticker equivalent
+            # of an idle pool reported for an absent runner.
+            "symbol": (live[0]["symbol"] if live else quoted[0]["symbol"] if quoted else None),
+            "requested_symbols": requested,
+            "universe_size": len(requested),
+            "quoted_count": len(quoted),
+            "live_count": len(live),
+            "symbols": rows,
         }
-        if state == "healthy" and quote is not None and quote.market_live:
+        if state == "healthy" and live:
+            if len(live) < len(requested):
+                return "degraded", value, ["market_partial_coverage"], source
             return "healthy", value, [], source
-        if state == "degraded" or quote is not None:
+        if state == "degraded" or quoted:
             return "degraded", value, ["market_feed_degraded"], source
         return "unavailable", value, ["market_feed_outage"], source
     except Exception as exc:
@@ -826,7 +885,11 @@ def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
                 "sources_up": 0,
                 "sources_total": 0,
                 "symbol": None,
-                "requested_symbol": "XAUUSD",
+                "requested_symbols": requested,
+                "universe_size": len(requested),
+                "quoted_count": 0,
+                "live_count": 0,
+                "symbols": [],
             },
             ["market_snapshot_unavailable"],
             source,

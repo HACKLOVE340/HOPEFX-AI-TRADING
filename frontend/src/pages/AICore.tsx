@@ -194,8 +194,22 @@ interface PresenceSnapshot {
    * the plane's Agents panel says so rather than drawing a zero.
    */
   agents?: { status: string; value: { running?: number | null; job_pool?: { measured?: boolean; running?: number; queued?: number; reason?: string } } };
-  /** `symbol` is the MEASURED symbol, null when no quote has arrived. */
-  market?: { status: string; value: { symbol?: string | null; requested_symbol?: string; freshness?: string } };
+  /**
+   * `symbol` is the MEASURED symbol, null when no quote has arrived. The plane
+   * surveys the approved universe now, so `live_count`/`universe_size` say how
+   * much of it actually answered — one live symbol out of eight is not a market.
+   */
+  market?: {
+    status: string;
+    value: {
+      symbol?: string | null;
+      requested_symbols?: string[];
+      universe_size?: number;
+      quoted_count?: number;
+      live_count?: number;
+      freshness?: string;
+    };
+  };
 }
 interface ChainLeg { position: number; provider: string; model: string; reachable: boolean; local: boolean }
 interface ChainRole { role: string; legs: ChainLeg[]; usable_legs: number; fallback_available: boolean; primary_reachable: boolean }
@@ -324,6 +338,19 @@ export const AICore: React.FC = () => {
   const s = summary.data;
   const p = presenceSnapshot.data;
 
+  // The measured symbol plus how much of the surveyed universe answered behind
+  // it: "XAUUSD (1/8 live)". A single live ticker labelled as the market is the
+  // reading this panel used to give, and it was true of one symbol.
+  const marketLabel = (() => {
+    const symbol = p?.market?.value.symbol ?? null;
+    if (!symbol) return null;
+    const live = p?.market?.value.live_count;
+    const size = p?.market?.value.universe_size;
+    return typeof live === 'number' && typeof size === 'number' && size > 1
+      ? `${symbol} (${live}/${size} live)`
+      : symbol;
+  })();
+
   /*
    * On the standard shell, inside the instrument surface.
    *
@@ -383,7 +410,7 @@ export const AICore: React.FC = () => {
             ready={presenceSnapshot.isSuccess}
             riskHeadroom={p?.risk.value.headroom ?? null}
             activeAgents={typeof p?.agents?.value.running === 'number' ? p.agents.value.running : null}
-            marketSymbol={p?.market?.value.symbol ?? null}
+            marketSymbol={marketLabel}
             feedFreshness={p?.market?.value.freshness ?? null}
             onExit={() => setTab('Overview')}
             onOpenPath={(path) => navigate(path)}
