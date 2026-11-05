@@ -15,9 +15,9 @@
   ],
   "missing_approved_exports": [],
   "oos_reference": {
-    "auc": 0.5033,
-    "auc_ci_low": 0.4986,
-    "accuracy": 0.5124,
+    "auc": 0.5015,
+    "auc_ci_low": 0.4963,
+    "accuracy": 0.4994,
     "majority_baseline": 0.5214
   },
   "attribution_method": "exact_linear_shap_log_odds_mean_background",
@@ -25,295 +25,295 @@
   "pooled_weighted_mean_abs_shap": [
     {
       "feature": "inst_dist_vah",
-      "weighted_mean_abs_shap": 0.06126508904892068
+      "weighted_mean_abs_shap": 0.0612650890478472
     },
     {
       "feature": "inst_va_width",
-      "weighted_mean_abs_shap": 0.05171946674598002
+      "weighted_mean_abs_shap": 0.05171946674490864
     },
     {
       "feature": "inst_vwap50_dev",
-      "weighted_mean_abs_shap": 0.05106741543481965
+      "weighted_mean_abs_shap": 0.05106741543494165
     },
     {
       "feature": "inst_vwap50_dev_z",
-      "weighted_mean_abs_shap": 0.050427306022614686
+      "weighted_mean_abs_shap": 0.050427306022009455
     },
     {
       "feature": "inst_poc_dist_atr",
-      "weighted_mean_abs_shap": 0.048583256667373155
+      "weighted_mean_abs_shap": 0.04858325666799815
     },
     {
       "feature": "of_buy_pressure",
-      "weighted_mean_abs_shap": 0.04423597493814957
+      "weighted_mean_abs_shap": 0.04423597493584887
     },
     {
       "feature": "inst_vah_dist_atr",
-      "weighted_mean_abs_shap": 0.04185518550090626
+      "weighted_mean_abs_shap": 0.04185518550163222
     },
     {
       "feature": "inst_buy_pressure_10",
-      "weighted_mean_abs_shap": 0.0409060126466965
+      "weighted_mean_abs_shap": 0.04090601264470302
     },
     {
       "feature": "of_buy_pressure_z20",
-      "weighted_mean_abs_shap": 0.030111329644903127
+      "weighted_mean_abs_shap": 0.030111329645137568
     },
     {
       "feature": "inst_val_dist_atr",
-      "weighted_mean_abs_shap": 0.028225019328384372
+      "weighted_mean_abs_shap": 0.028225019328411184
     },
     {
       "feature": "of_vw_mom_10",
-      "weighted_mean_abs_shap": 0.02753468809156117
+      "weighted_mean_abs_shap": 0.02753468808934199
     },
     {
       "feature": "inst_dist_poc",
-      "weighted_mean_abs_shap": 0.027503334342778088
+      "weighted_mean_abs_shap": 0.02750333434253216
     },
     {
       "feature": "inst_above_vwap100",
-      "weighted_mean_abs_shap": 0.02717519036191901
+      "weighted_mean_abs_shap": 0.027175190362764848
     },
     {
       "feature": "inst_of_divergence_z",
-      "weighted_mean_abs_shap": 0.025718164617167888
+      "weighted_mean_abs_shap": 0.02571816461794461
     },
     {
       "feature": "of_vw_mom_20",
-      "weighted_mean_abs_shap": 0.024612946829318694
+      "weighted_mean_abs_shap": 0.024612946829179878
     },
     {
       "feature": "inst_vwap20_slope",
-      "weighted_mean_abs_shap": 0.021787616333311676
+      "weighted_mean_abs_shap": 0.02178761633377885
     },
     {
       "feature": "inst_above_vwap20",
-      "weighted_mean_abs_shap": 0.02003508579737254
+      "weighted_mean_abs_shap": 0.020035085796278627
     },
     {
       "feature": "inst_dist_val",
-      "weighted_mean_abs_shap": 0.016833639448320198
+      "weighted_mean_abs_shap": 0.01683363944812052
     },
     {
       "feature": "macro_gold_tailwind",
-      "weighted_mean_abs_shap": 0.016538644318807066
+      "weighted_mean_abs_shap": 0.016538644319358864
     },
     {
       "feature": "inst_vwap100_dev",
-      "weighted_mean_abs_shap": 0.016015094178469625
+      "weighted_mean_abs_shap": 0.01601509417886321
     },
     {
       "feature": "macro_vix_level",
-      "weighted_mean_abs_shap": 0.01376432275464027
+      "weighted_mean_abs_shap": 0.013764322755807823
     },
     {
       "feature": "inst_of_divergence",
-      "weighted_mean_abs_shap": 0.012853563396654088
+      "weighted_mean_abs_shap": 0.012853563397977516
     },
     {
       "feature": "inst_buy_stack_3",
-      "weighted_mean_abs_shap": 0.0123091774961999
+      "weighted_mean_abs_shap": 0.012309177495243653
     },
     {
       "feature": "of_cum_delta_z20",
-      "weighted_mean_abs_shap": 0.011492380265569785
+      "weighted_mean_abs_shap": 0.011492380266223283
     },
     {
       "feature": "macro_dxy_z60",
-      "weighted_mean_abs_shap": 0.010471012157813056
+      "weighted_mean_abs_shap": 0.010471012157990374
     },
     {
       "feature": "inst_va_position",
-      "weighted_mean_abs_shap": 0.009331149184254104
+      "weighted_mean_abs_shap": 0.009331149181935157
     },
     {
       "feature": "inst_vwap20_accel",
-      "weighted_mean_abs_shap": 0.008901413563777192
+      "weighted_mean_abs_shap": 0.008901413563894508
     },
     {
       "feature": "macro_curve_inverted",
-      "weighted_mean_abs_shap": 0.008067479904571748
+      "weighted_mean_abs_shap": 0.008067479904522258
     },
     {
       "feature": "macro_gold_headwind",
-      "weighted_mean_abs_shap": 0.00792607515746368
+      "weighted_mean_abs_shap": 0.007926075158094716
     },
     {
       "feature": "inst_cum_delta_20_z",
-      "weighted_mean_abs_shap": 0.007405825369246917
+      "weighted_mean_abs_shap": 0.007405825368322725
     },
     {
       "feature": "inst_above_vwap50",
-      "weighted_mean_abs_shap": 0.006943543087396012
+      "weighted_mean_abs_shap": 0.006943543083484619
     },
     {
       "feature": "of_delta_z20",
-      "weighted_mean_abs_shap": 0.006191757397573909
+      "weighted_mean_abs_shap": 0.006191757395985102
     },
     {
       "feature": "inst_buy_stacked",
-      "weighted_mean_abs_shap": 0.006107173888752037
+      "weighted_mean_abs_shap": 0.00610717388870913
     },
     {
       "feature": "of_vol_surge_flag",
-      "weighted_mean_abs_shap": 0.005997694085713196
+      "weighted_mean_abs_shap": 0.005997694085767995
     },
     {
       "feature": "inst_absorption_z",
-      "weighted_mean_abs_shap": 0.00561139442766582
+      "weighted_mean_abs_shap": 0.005611394427406557
     },
     {
       "feature": "inst_absorption_ratio",
-      "weighted_mean_abs_shap": 0.0052749825407834685
+      "weighted_mean_abs_shap": 0.005274982540139754
     },
     {
       "feature": "inst_vwap_stack_bull",
-      "weighted_mean_abs_shap": 0.0051627299836976255
+      "weighted_mean_abs_shap": 0.005162729982977631
     },
     {
       "feature": "inst_cum_delta_50",
-      "weighted_mean_abs_shap": 0.004108242698113931
+      "weighted_mean_abs_shap": 0.004108242698643699
     },
     {
       "feature": "of_tape_streak",
-      "weighted_mean_abs_shap": 0.00399191410988718
+      "weighted_mean_abs_shap": 0.003991914110235394
     },
     {
       "feature": "of_vol_surge",
-      "weighted_mean_abs_shap": 0.0038627965623042933
+      "weighted_mean_abs_shap": 0.0038627965621708116
     },
     {
       "feature": "of_vwap_dev",
-      "weighted_mean_abs_shap": 0.003634934306978114
+      "weighted_mean_abs_shap": 0.003634934306975751
     },
     {
       "feature": "inst_vwap20_dev",
-      "weighted_mean_abs_shap": 0.003634934306978114
+      "weighted_mean_abs_shap": 0.003634934306975751
     },
     {
       "feature": "macro_risk_off_score",
-      "weighted_mean_abs_shap": 0.003585031949565242
+      "weighted_mean_abs_shap": 0.0035850319502796816
     },
     {
       "feature": "inst_sell_stack_3",
-      "weighted_mean_abs_shap": 0.003494901783960819
+      "weighted_mean_abs_shap": 0.003494901783613309
     },
     {
       "feature": "macro_yield_spread",
-      "weighted_mean_abs_shap": 0.002967180994652474
+      "weighted_mean_abs_shap": 0.0029671809942417426
     },
     {
       "feature": "inst_smi_z20",
-      "weighted_mean_abs_shap": 0.0029643000462513088
+      "weighted_mean_abs_shap": 0.002964300046492637
     },
     {
       "feature": "of_sell_vol",
-      "weighted_mean_abs_shap": 0.00263283068220249
-    },
-    {
-      "feature": "inst_pressure_imbalance",
-      "weighted_mean_abs_shap": 0.00228619132488481
+      "weighted_mean_abs_shap": 0.0026328306822456463
     },
     {
       "feature": "inst_buy_pressure_20",
-      "weighted_mean_abs_shap": 0.0022861913248846287
+      "weighted_mean_abs_shap": 0.002286191324455449
+    },
+    {
+      "feature": "inst_pressure_imbalance",
+      "weighted_mean_abs_shap": 0.0022861913244553007
     },
     {
       "feature": "macro_vix_spike",
-      "weighted_mean_abs_shap": 0.0021223637868519403
+      "weighted_mean_abs_shap": 0.002122363786755004
     },
     {
       "feature": "of_absorption_z20",
-      "weighted_mean_abs_shap": 0.002015029854537035
+      "weighted_mean_abs_shap": 0.0020150298545754098
     },
     {
       "feature": "macro_vix_z20",
-      "weighted_mean_abs_shap": 0.0017262016807056179
+      "weighted_mean_abs_shap": 0.0017262016805126026
     },
     {
       "feature": "inst_sell_stacked",
-      "weighted_mean_abs_shap": 0.0014563435880019441
+      "weighted_mean_abs_shap": 0.0014563435879224292
     },
     {
       "feature": "macro_dxy_z20",
-      "weighted_mean_abs_shap": 0.0013542661737365694
+      "weighted_mean_abs_shap": 0.0013542661738819883
     },
     {
       "feature": "of_buy_vol",
-      "weighted_mean_abs_shap": 0.0013497160616006486
+      "weighted_mean_abs_shap": 0.00134971606161465
     },
     {
       "feature": "of_vwap_dev_z20",
-      "weighted_mean_abs_shap": 0.0013329960644321908
+      "weighted_mean_abs_shap": 0.0013329960643674958
     },
     {
       "feature": "inst_vwap20_dev_z",
-      "weighted_mean_abs_shap": 0.0013329960644321908
+      "weighted_mean_abs_shap": 0.0013329960643674958
     },
     {
       "feature": "macro_gold_etf_ret",
-      "weighted_mean_abs_shap": 0.0011418329912070441
+      "weighted_mean_abs_shap": 0.0011418329911059718
     },
     {
       "feature": "inst_cum_delta_20",
-      "weighted_mean_abs_shap": 0.0010381704101161827
+      "weighted_mean_abs_shap": 0.0010381704102732957
     },
     {
       "feature": "of_cum_delta_20",
-      "weighted_mean_abs_shap": 0.0010381704101161827
+      "weighted_mean_abs_shap": 0.0010381704102732957
     },
     {
       "feature": "macro_vix_ret",
-      "weighted_mean_abs_shap": 0.0007977163910019517
-    },
-    {
-      "feature": "macro_yield_10y_chg",
-      "weighted_mean_abs_shap": 0.0007709723927478982
+      "weighted_mean_abs_shap": 0.0007977163909399168
     },
     {
       "feature": "macro_real_rate_proxy",
-      "weighted_mean_abs_shap": 0.0007709723927477608
+      "weighted_mean_abs_shap": 0.0007709723927946977
+    },
+    {
+      "feature": "macro_yield_10y_chg",
+      "weighted_mean_abs_shap": 0.0007709723927946977
     },
     {
       "feature": "inst_bearish_delta_div",
-      "weighted_mean_abs_shap": 0.0007704077333389383
+      "weighted_mean_abs_shap": 0.000770407733335912
     },
     {
       "feature": "macro_yield_5y_chg",
-      "weighted_mean_abs_shap": 0.0005663309154344781
+      "weighted_mean_abs_shap": 0.0005663309154733436
     },
     {
       "feature": "macro_dxy_ret",
-      "weighted_mean_abs_shap": 0.0005542617656251436
+      "weighted_mean_abs_shap": 0.0005542617654997669
     },
     {
       "feature": "inst_high_absorption",
-      "weighted_mean_abs_shap": 0.0004856095350223466
+      "weighted_mean_abs_shap": 0.0004856095349593203
     },
     {
       "feature": "macro_yield_spread_chg",
-      "weighted_mean_abs_shap": 0.0004199709139218412
+      "weighted_mean_abs_shap": 0.0004199709139285257
     },
     {
       "feature": "inst_smi",
-      "weighted_mean_abs_shap": 0.00025625762772041744
+      "weighted_mean_abs_shap": 0.00025625762771848475
     },
     {
       "feature": "of_delta",
-      "weighted_mean_abs_shap": 0.0002521021216043609
+      "weighted_mean_abs_shap": 0.000252102121627003
     },
     {
       "feature": "inst_bullish_delta_div",
-      "weighted_mean_abs_shap": 0.0002118926451878528
+      "weighted_mean_abs_shap": 0.0002118926452370078
     },
     {
       "feature": "inst_smi_ma10",
-      "weighted_mean_abs_shap": 0.0001395363158610434
+      "weighted_mean_abs_shap": 0.00013953631583416278
     },
     {
       "feature": "of_absorption",
-      "weighted_mean_abs_shap": 0.00013184098849290413
+      "weighted_mean_abs_shap": 0.00013184098851033537
     },
     {
       "feature": "macro_wgc_investment_chg",
@@ -466,367 +466,367 @@
       "top_shap_abs_mean": [
         {
           "feature": "inst_dist_vah",
-          "mean_abs_shap": 0.12253017809784136,
-          "mean_signed_shap": 4.541357813675558e-18
+          "mean_abs_shap": 0.1225301780956944,
+          "mean_signed_shap": 0.0
         },
         {
           "feature": "inst_va_width",
-          "mean_abs_shap": 0.10343893349196004,
-          "mean_signed_shap": -6.0551437515674104e-18
+          "mean_abs_shap": 0.10343893348981728,
+          "mean_signed_shap": 0.0
         },
         {
           "feature": "inst_vwap50_dev",
-          "mean_abs_shap": 0.1021348308696393,
+          "mean_abs_shap": 0.1021348308698833,
           "mean_signed_shap": 1.5137859378918526e-18
         },
         {
           "feature": "inst_vwap50_dev_z",
-          "mean_abs_shap": 0.10085461204522937,
-          "mean_signed_shap": -3.098530591622386e-18
+          "mean_abs_shap": 0.10085461204401891,
+          "mean_signed_shap": -3.3941919076168885e-18
         },
         {
           "feature": "of_buy_pressure",
-          "mean_abs_shap": 0.08847194987629914,
+          "mean_abs_shap": 0.08847194987169774,
           "mean_signed_shap": 5.676697267094447e-19
         },
         {
           "feature": "inst_buy_pressure_10",
-          "mean_abs_shap": 0.081812025293393,
-          "mean_signed_shap": -1.5137859378918526e-18
+          "mean_abs_shap": 0.08181202528940604,
+          "mean_signed_shap": -7.568929689459263e-19
         },
         {
           "feature": "inst_poc_dist_atr",
-          "mean_abs_shap": 0.07620916991440099,
+          "mean_abs_shap": 0.0762091699156523,
           "mean_signed_shap": 1.1353394534188895e-18
         },
         {
           "feature": "inst_vah_dist_atr",
-          "mean_abs_shap": 0.07300403377110154,
-          "mean_signed_shap": -1.1353394534188895e-18
+          "mean_abs_shap": 0.07300403377255553,
+          "mean_signed_shap": -1.324562695655371e-18
         },
         {
           "feature": "of_buy_pressure_z20",
-          "mean_abs_shap": 0.06022265928980625,
-          "mean_signed_shap": 1.5973102596602997e-18
+          "mean_abs_shap": 0.060222659290275135,
+          "mean_signed_shap": 1.6061800991401348e-18
         },
         {
           "feature": "of_vw_mom_10",
-          "mean_abs_shap": 0.05506937618312234,
-          "mean_signed_shap": -3.7844648447296315e-19
+          "mean_abs_shap": 0.05506937617868398,
+          "mean_signed_shap": -2.8383486335472236e-19
         },
         {
           "feature": "inst_dist_poc",
-          "mean_abs_shap": 0.055006668685556176,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.05500666868506432,
+          "mean_signed_shap": 7.568929689459263e-19
         },
         {
           "feature": "inst_above_vwap100",
-          "mean_abs_shap": 0.05435038072383802,
-          "mean_signed_shap": 1.797620801246575e-18
+          "mean_abs_shap": 0.054350380725529696,
+          "mean_signed_shap": -4.162911329202595e-18
         },
         {
           "feature": "inst_of_divergence_z",
-          "mean_abs_shap": 0.051436329234335776,
-          "mean_signed_shap": -7.746326479055965e-19
+          "mean_abs_shap": 0.05143632923588922,
+          "mean_signed_shap": -8.101120058249368e-19
         },
         {
           "feature": "of_vw_mom_20",
-          "mean_abs_shap": 0.04922589365863739,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.049225893658359755,
+          "mean_signed_shap": -1.1353394534188895e-18
         },
         {
           "feature": "inst_vwap20_slope",
-          "mean_abs_shap": 0.04357523266662335,
-          "mean_signed_shap": 7.568929689459263e-19
+          "mean_abs_shap": 0.0435752326675577,
+          "mean_signed_shap": 3.7844648447296315e-19
         },
         {
           "feature": "inst_val_dist_atr",
-          "mean_abs_shap": 0.04349831248423251,
-          "mean_signed_shap": 1.8922324223648158e-19
+          "mean_abs_shap": 0.043498312484286206,
+          "mean_signed_shap": 3.7844648447296315e-19
         },
         {
           "feature": "inst_above_vwap20",
-          "mean_abs_shap": 0.04007017159474508,
-          "mean_signed_shap": -1.7030091801283344e-18
+          "mean_abs_shap": 0.040070171592557255,
+          "mean_signed_shap": 1.6083975590100934e-18
         },
         {
           "feature": "inst_dist_val",
-          "mean_abs_shap": 0.033667278896640396,
-          "mean_signed_shap": 1.5137859378918526e-18
+          "mean_abs_shap": 0.03366727889624104,
+          "mean_signed_shap": 3.0275718757837052e-18
         },
         {
           "feature": "macro_gold_tailwind",
-          "mean_abs_shap": 0.03307728863761413,
-          "mean_signed_shap": 2.8383486335472236e-19
+          "mean_abs_shap": 0.03307728863871773,
+          "mean_signed_shap": 4.257522950320836e-19
         },
         {
           "feature": "inst_vwap100_dev",
-          "mean_abs_shap": 0.03203018835693925,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.03203018835772642,
+          "mean_signed_shap": 1.5137859378918526e-18
         },
         {
           "feature": "macro_vix_level",
-          "mean_abs_shap": 0.02752864550928054,
-          "mean_signed_shap": -9.461162111824079e-19
+          "mean_abs_shap": 0.027528645511615647,
+          "mean_signed_shap": 1.1353394534188895e-18
         },
         {
           "feature": "inst_of_divergence",
-          "mean_abs_shap": 0.025707126793308176,
-          "mean_signed_shap": 4.257522950320836e-19
-        },
-        {
-          "feature": "inst_buy_stack_3",
-          "mean_abs_shap": 0.0246183549923998,
-          "mean_signed_shap": 2.8383486335472236e-19
-        },
-        {
-          "feature": "of_cum_delta_z20",
-          "mean_abs_shap": 0.02298476053113957,
-          "mean_signed_shap": -6.268019899083453e-19
-        },
-        {
-          "feature": "macro_dxy_z60",
-          "mean_abs_shap": 0.020942024315626112,
+          "mean_abs_shap": 0.02570712679595503,
           "mean_signed_shap": 3.0748776863428256e-19
         },
         {
+          "feature": "inst_buy_stack_3",
+          "mean_abs_shap": 0.024618354990487305,
+          "mean_signed_shap": -7.568929689459263e-19
+        },
+        {
+          "feature": "of_cum_delta_z20",
+          "mean_abs_shap": 0.022984760532446566,
+          "mean_signed_shap": -6.149755372685651e-19
+        },
+        {
+          "feature": "macro_dxy_z60",
+          "mean_abs_shap": 0.02094202431598075,
+          "mean_signed_shap": 1.0880336428597692e-18
+        },
+        {
           "feature": "inst_va_position",
-          "mean_abs_shap": 0.018662298368508207,
-          "mean_signed_shap": 7.568929689459263e-19
+          "mean_abs_shap": 0.018662298363870313,
+          "mean_signed_shap": 7.095871583868059e-20
         },
         {
           "feature": "inst_vwap20_accel",
-          "mean_abs_shap": 0.017802827127554384,
-          "mean_signed_shap": 1.289822491026017e-19
+          "mean_abs_shap": 0.017802827127789016,
+          "mean_signed_shap": 9.498119776323392e-20
         },
         {
           "feature": "macro_curve_inverted",
-          "mean_abs_shap": 0.016134959809143496,
-          "mean_signed_shap": 9.461162111824079e-20
+          "mean_abs_shap": 0.016134959809044516,
+          "mean_signed_shap": -3.50062998137491e-18
         },
         {
           "feature": "macro_gold_headwind",
-          "mean_abs_shap": 0.01585215031492736,
-          "mean_signed_shap": 1.2772568850962507e-18
+          "mean_abs_shap": 0.01585215031618943,
+          "mean_signed_shap": -1.3718685062144915e-18
         },
         {
           "feature": "inst_cum_delta_20_z",
-          "mean_abs_shap": 0.014811650738493835,
-          "mean_signed_shap": 2.128761475160418e-19
+          "mean_abs_shap": 0.01481165073664545,
+          "mean_signed_shap": 2.1878937383593186e-19
         },
         {
           "feature": "inst_above_vwap50",
-          "mean_abs_shap": 0.013887086174792024,
-          "mean_signed_shap": 8.041987795050467e-19
+          "mean_abs_shap": 0.013887086166969239,
+          "mean_signed_shap": -7.095871583868059e-20
         },
         {
           "feature": "of_delta_z20",
-          "mean_abs_shap": 0.012383514795147817,
-          "mean_signed_shap": -1.2269944613771854e-19
+          "mean_abs_shap": 0.012383514791970205,
+          "mean_signed_shap": -1.315692856175536e-19
         },
         {
           "feature": "inst_buy_stacked",
-          "mean_abs_shap": 0.012214347777504074,
-          "mean_signed_shap": -1.4664801273327323e-18
+          "mean_abs_shap": 0.01221434777741826,
+          "mean_signed_shap": -2.3652905279560197e-20
         },
         {
           "feature": "inst_absorption_z",
-          "mean_abs_shap": 0.01122278885533164,
-          "mean_signed_shap": 1.7739678959670148e-19
+          "mean_abs_shap": 0.011222788854813114,
+          "mean_signed_shap": 1.907015488164541e-19
         },
         {
           "feature": "inst_absorption_ratio",
-          "mean_abs_shap": 0.010549965081566937,
-          "mean_signed_shap": -1.8922324223648158e-19
+          "mean_abs_shap": 0.010549965080279508,
+          "mean_signed_shap": 5.676697267094447e-19
         },
         {
           "feature": "inst_vwap_stack_bull",
-          "mean_abs_shap": 0.010325459967395251,
-          "mean_signed_shap": 8.041987795050467e-19
-        },
-        {
-          "feature": "inst_cum_delta_50",
-          "mean_abs_shap": 0.008216485396227862,
-          "mean_signed_shap": 2.128761475160418e-19
-        },
-        {
-          "feature": "of_tape_streak",
-          "mean_abs_shap": 0.00798382821977436,
-          "mean_signed_shap": 4.257522950320836e-19
-        },
-        {
-          "feature": "of_vwap_dev",
-          "mean_abs_shap": 0.007269868613956228,
-          "mean_signed_shap": 4.7305810559120394e-20
-        },
-        {
-          "feature": "inst_vwap20_dev",
-          "mean_abs_shap": 0.007269868613956228,
-          "mean_signed_shap": 4.7305810559120394e-20
-        },
-        {
-          "feature": "macro_risk_off_score",
-          "mean_abs_shap": 0.007170063899130484,
-          "mean_signed_shap": 2.3652905279560197e-20
-        },
-        {
-          "feature": "inst_sell_stack_3",
-          "mean_abs_shap": 0.006989803567921638,
+          "mean_abs_shap": 0.010325459965955262,
           "mean_signed_shap": -4.7305810559120394e-20
         },
         {
+          "feature": "inst_cum_delta_50",
+          "mean_abs_shap": 0.008216485397287398,
+          "mean_signed_shap": 9.461162111824079e-20
+        },
+        {
+          "feature": "of_tape_streak",
+          "mean_abs_shap": 0.007983828220470788,
+          "mean_signed_shap": 1.6557033695692138e-19
+        },
+        {
+          "feature": "of_vwap_dev",
+          "mean_abs_shap": 0.007269868613951502,
+          "mean_signed_shap": -4.7305810559120394e-20
+        },
+        {
+          "feature": "inst_vwap20_dev",
+          "mean_abs_shap": 0.007269868613951502,
+          "mean_signed_shap": -4.7305810559120394e-20
+        },
+        {
+          "feature": "macro_risk_off_score",
+          "mean_abs_shap": 0.007170063900559363,
+          "mean_signed_shap": -4.0209938975252335e-19
+        },
+        {
+          "feature": "inst_sell_stack_3",
+          "mean_abs_shap": 0.006989803567226618,
+          "mean_signed_shap": -4.257522950320836e-19
+        },
+        {
           "feature": "inst_smi_z20",
-          "mean_abs_shap": 0.0059286000925026176,
-          "mean_signed_shap": 2.3468116957063633e-20
+          "mean_abs_shap": 0.005928600092985274,
+          "mean_signed_shap": 2.2174598699587685e-20
         },
         {
           "feature": "of_vol_surge_flag",
-          "mean_abs_shap": 0.005325390724572375,
-          "mean_signed_shap": 1.4191743167736118e-19
-        },
-        {
-          "feature": "inst_pressure_imbalance",
-          "mean_abs_shap": 0.00457238264976962,
-          "mean_signed_shap": 7.095871583868059e-20
+          "mean_abs_shap": 0.005325390724682228,
+          "mean_signed_shap": 4.7305810559120394e-20
         },
         {
           "feature": "inst_buy_pressure_20",
-          "mean_abs_shap": 0.004572382649769257,
-          "mean_signed_shap": 7.095871583868059e-20
+          "mean_abs_shap": 0.004572382648910898,
+          "mean_signed_shap": 9.461162111824079e-20
+        },
+        {
+          "feature": "inst_pressure_imbalance",
+          "mean_abs_shap": 0.004572382648910601,
+          "mean_signed_shap": 1.1826452639780099e-19
         },
         {
           "feature": "macro_yield_spread",
-          "mean_abs_shap": 0.0044598206927033285,
-          "mean_signed_shap": -3.7844648447296315e-19
+          "mean_abs_shap": 0.004459820691882288,
+          "mean_signed_shap": -5.913226319890049e-21
         },
         {
           "feature": "macro_vix_spike",
-          "mean_abs_shap": 0.004244727573703881,
-          "mean_signed_shap": -1.1116865481393293e-18
+          "mean_abs_shap": 0.004244727573510008,
+          "mean_signed_shap": -6.445416688680154e-19
         },
         {
           "feature": "of_vol_surge",
-          "mean_abs_shap": 0.0041594287388526585,
-          "mean_signed_shap": 7.391532899862562e-20
+          "mean_abs_shap": 0.00415942873858508,
+          "mean_signed_shap": 7.982855531851567e-20
         },
         {
           "feature": "of_absorption_z20",
-          "mean_abs_shap": 0.00403005970907407,
-          "mean_signed_shap": -1.3304759219752612e-20
+          "mean_abs_shap": 0.0040300597091508196,
+          "mean_signed_shap": -1.0348146059807586e-20
         },
         {
           "feature": "macro_vix_z20",
-          "mean_abs_shap": 0.0034524033614112357,
-          "mean_signed_shap": 6.061056977887301e-20
+          "mean_abs_shap": 0.003452403361025205,
+          "mean_signed_shap": 1.3304759219752612e-20
         },
         {
           "feature": "inst_sell_stacked",
-          "mean_abs_shap": 0.0029126871760038883,
-          "mean_signed_shap": 1.3009097903758108e-19
+          "mean_abs_shap": 0.0029126871758448584,
+          "mean_signed_shap": 3.666200318331831e-19
         },
         {
           "feature": "macro_dxy_z20",
-          "mean_abs_shap": 0.002708532347473139,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.0027085323477639765,
+          "mean_signed_shap": 7.391532899862562e-20
         },
         {
           "feature": "of_vwap_dev_z20",
-          "mean_abs_shap": 0.0026659921288643817,
-          "mean_signed_shap": -5.3588613524003577e-20
+          "mean_abs_shap": 0.0026659921287349917,
+          "mean_signed_shap": -5.469734345898296e-20
         },
         {
           "feature": "inst_vwap20_dev_z",
-          "mean_abs_shap": 0.0026659921288643817,
-          "mean_signed_shap": -5.3588613524003577e-20
+          "mean_abs_shap": 0.0026659921287349917,
+          "mean_signed_shap": -5.469734345898296e-20
         },
         {
           "feature": "macro_gold_etf_ret",
-          "mean_abs_shap": 0.0022836659824140883,
-          "mean_signed_shap": 1.0348146059807586e-20
+          "mean_abs_shap": 0.0022836659822119436,
+          "mean_signed_shap": -2.3652905279560197e-20
         },
         {
           "feature": "inst_cum_delta_20",
-          "mean_abs_shap": 0.0020763408202323654,
-          "mean_signed_shap": 1.1826452639780099e-20
+          "mean_abs_shap": 0.0020763408205465915,
+          "mean_signed_shap": 2.6609518439505225e-20
         },
         {
           "feature": "of_cum_delta_20",
-          "mean_abs_shap": 0.0020763408202323654,
-          "mean_signed_shap": 1.1826452639780099e-20
+          "mean_abs_shap": 0.0020763408205465915,
+          "mean_signed_shap": 2.6609518439505225e-20
         },
         {
           "feature": "of_sell_vol",
-          "mean_abs_shap": 0.001955883214147604,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.0019558832142343727,
+          "mean_signed_shap": 4.7305810559120394e-20
         },
         {
           "feature": "macro_vix_ret",
-          "mean_abs_shap": 0.0015954327820039034,
-          "mean_signed_shap": 1.958756218463579e-20
-        },
-        {
-          "feature": "macro_yield_10y_chg",
-          "mean_abs_shap": 0.0015419447854957964,
-          "mean_signed_shap": -3.806639443429219e-20
+          "mean_abs_shap": 0.0015954327818798336,
+          "mean_signed_shap": 1.552221908971138e-20
         },
         {
           "feature": "macro_real_rate_proxy",
-          "mean_abs_shap": 0.0015419447854955217,
-          "mean_signed_shap": -3.6218511209326556e-20
+          "mean_abs_shap": 0.0015419447855893954,
+          "mean_signed_shap": -1.2196029284773227e-20
+        },
+        {
+          "feature": "macro_yield_10y_chg",
+          "mean_abs_shap": 0.0015419447855893954,
+          "mean_signed_shap": -1.2196029284773227e-20
         },
         {
           "feature": "inst_bearish_delta_div",
-          "mean_abs_shap": 0.0015408154666778765,
-          "mean_signed_shap": -2.128761475160418e-19
+          "mean_abs_shap": 0.001540815466671824,
+          "mean_signed_shap": 2.6609518439505225e-20
         },
         {
           "feature": "of_buy_vol",
-          "mean_abs_shap": 0.0013469978244423258,
+          "mean_abs_shap": 0.00134699782447008,
           "mean_signed_shap": -2.3652905279560197e-20
         },
         {
           "feature": "macro_yield_5y_chg",
-          "mean_abs_shap": 0.0011326618308689562,
-          "mean_signed_shap": 2.7718248374484606e-21
+          "mean_abs_shap": 0.0011326618309466872,
+          "mean_signed_shap": 4.250131417420973e-21
         },
         {
           "feature": "macro_dxy_ret",
-          "mean_abs_shap": 0.0011085235312502872,
-          "mean_signed_shap": -1.1087299349793842e-21
+          "mean_abs_shap": 0.0011085235309995338,
+          "mean_signed_shap": 2.9566131599450246e-21
         },
         {
           "feature": "inst_high_absorption",
-          "mean_abs_shap": 0.0009712190700446932,
-          "mean_signed_shap": 9.461162111824079e-20
+          "mean_abs_shap": 0.0009712190699186406,
+          "mean_signed_shap": 2.3652905279560197e-19
         },
         {
           "feature": "macro_yield_spread_chg",
-          "mean_abs_shap": 0.000700218835213237,
-          "mean_signed_shap": -6.83716793237287e-21
+          "mean_abs_shap": 0.0007002188352264166,
+          "mean_signed_shap": -1.4783065799725123e-21
         },
         {
           "feature": "inst_smi",
-          "mean_abs_shap": 0.0005125152554408349,
-          "mean_signed_shap": -8.546459915466088e-22
+          "mean_abs_shap": 0.0005125152554369695,
+          "mean_signed_shap": -3.8285830567256864e-21
         },
         {
           "feature": "of_delta",
-          "mean_abs_shap": 0.0005042042432087218,
-          "mean_signed_shap": -4.250131417420973e-21
+          "mean_abs_shap": 0.000504204243254006,
+          "mean_signed_shap": -2.7718248374484606e-21
         },
         {
           "feature": "inst_bullish_delta_div",
-          "mean_abs_shap": 0.0004237852903757056,
-          "mean_signed_shap": -3.843597107928532e-20
+          "mean_abs_shap": 0.0004237852904740156,
+          "mean_signed_shap": -3.252274475939527e-20
         },
         {
           "feature": "inst_smi_ma10",
-          "mean_abs_shap": 0.0002790726317220868,
-          "mean_signed_shap": -3.926751853051986e-22
+          "mean_abs_shap": 0.00027907263166832556,
+          "mean_signed_shap": -1.3628138784121598e-21
         },
         {
           "feature": "of_absorption",
-          "mean_abs_shap": 0.00026368197698580827,
+          "mean_abs_shap": 0.00026368197702067073,
           "mean_signed_shap": 5.913226319890049e-21
         },
         {
@@ -903,441 +903,441 @@
       "coefficient_importance": [
         {
           "feature": "inst_dist_vah",
-          "standardized_abs_coefficient": 0.22872525416237496,
-          "standardized_coefficient": 0.22872525416237496,
-          "raw_scale_adjusted_abs_coefficient": 3.7453432995333413
+          "standardized_abs_coefficient": 0.2287252541583673,
+          "standardized_coefficient": 0.2287252541583673,
+          "raw_scale_adjusted_abs_coefficient": 3.7453432994677165
         },
         {
           "feature": "inst_va_width",
-          "standardized_abs_coefficient": 0.21935077903451305,
-          "standardized_coefficient": 0.21935077903451305,
-          "raw_scale_adjusted_abs_coefficient": 2.381907348300155
+          "standardized_abs_coefficient": 0.2193507790299692,
+          "standardized_coefficient": 0.2193507790299692,
+          "raw_scale_adjusted_abs_coefficient": 2.3819073482508135
         },
         {
           "feature": "inst_vwap50_dev",
-          "standardized_abs_coefficient": 0.20501453246668275,
-          "standardized_coefficient": -0.20501453246668275,
-          "raw_scale_adjusted_abs_coefficient": 3.22208260788713
+          "standardized_abs_coefficient": 0.20501453246717258,
+          "standardized_coefficient": -0.20501453246717258,
+          "raw_scale_adjusted_abs_coefficient": 3.2220826078948286
         },
         {
           "feature": "inst_dist_poc",
-          "standardized_abs_coefficient": 0.1450377376972926,
-          "standardized_coefficient": -0.1450377376972926,
-          "raw_scale_adjusted_abs_coefficient": 1.449960395527934
+          "standardized_abs_coefficient": 0.14503773769599573,
+          "standardized_coefficient": -0.14503773769599573,
+          "raw_scale_adjusted_abs_coefficient": 1.449960395514969
         },
         {
           "feature": "inst_vwap50_dev_z",
-          "standardized_abs_coefficient": 0.11796160927461105,
-          "standardized_coefficient": 0.11796160927461105,
-          "raw_scale_adjusted_abs_coefficient": 0.09076959606113895
+          "standardized_abs_coefficient": 0.11796160927319528,
+          "standardized_coefficient": 0.11796160927319528,
+          "raw_scale_adjusted_abs_coefficient": 0.09076959606004953
         },
         {
           "feature": "inst_poc_dist_atr",
-          "standardized_abs_coefficient": 0.10312402757986669,
-          "standardized_coefficient": 0.10312402757986669,
-          "raw_scale_adjusted_abs_coefficient": 0.03158669734902986
+          "standardized_abs_coefficient": 0.10312402758155992,
+          "standardized_coefficient": 0.10312402758155992,
+          "raw_scale_adjusted_abs_coefficient": 0.03158669734954849
         },
         {
           "feature": "inst_buy_pressure_10",
-          "standardized_abs_coefficient": 0.10275601517914058,
-          "standardized_coefficient": 0.10275601517914058,
-          "raw_scale_adjusted_abs_coefficient": 1.1099076057322526
+          "standardized_abs_coefficient": 0.10275601517413296,
+          "standardized_coefficient": 0.10275601517413296,
+          "raw_scale_adjusted_abs_coefficient": 1.1099076056781634
         },
         {
           "feature": "of_buy_pressure",
-          "standardized_abs_coefficient": 0.10183135921523932,
-          "standardized_coefficient": -0.10183135921523932,
-          "raw_scale_adjusted_abs_coefficient": 0.35627200577092044
+          "standardized_abs_coefficient": 0.1018313592099431,
+          "standardized_coefficient": -0.1018313592099431,
+          "raw_scale_adjusted_abs_coefficient": 0.3562720057523909
         },
         {
           "feature": "inst_dist_val",
-          "standardized_abs_coefficient": 0.0975489751144378,
-          "standardized_coefficient": -0.0975489751144378,
-          "raw_scale_adjusted_abs_coefficient": 0.6774412239461193
+          "standardized_abs_coefficient": 0.0975489751132807,
+          "standardized_coefficient": -0.0975489751132807,
+          "raw_scale_adjusted_abs_coefficient": 0.6774412239380836
         },
         {
           "feature": "inst_vah_dist_atr",
-          "standardized_abs_coefficient": 0.09647659170208439,
-          "standardized_coefficient": -0.09647659170208439,
-          "raw_scale_adjusted_abs_coefficient": 0.03108284980083262
+          "standardized_abs_coefficient": 0.09647659170400588,
+          "standardized_coefficient": -0.09647659170400588,
+          "raw_scale_adjusted_abs_coefficient": 0.03108284980145169
         },
         {
           "feature": "inst_vwap20_slope",
-          "standardized_abs_coefficient": 0.09407613449571225,
-          "standardized_coefficient": 0.09407613449571225,
-          "raw_scale_adjusted_abs_coefficient": 5.027876782588546
+          "standardized_abs_coefficient": 0.09407613449772946,
+          "standardized_coefficient": 0.09407613449772946,
+          "raw_scale_adjusted_abs_coefficient": 5.027876782696356
         },
         {
           "feature": "macro_gold_tailwind",
-          "standardized_abs_coefficient": 0.07489426215870398,
-          "standardized_coefficient": 0.07489426215870398,
-          "raw_scale_adjusted_abs_coefficient": 0.12560170792096212
+          "standardized_abs_coefficient": 0.07489426216120278,
+          "standardized_coefficient": 0.07489426216120278,
+          "raw_scale_adjusted_abs_coefficient": 0.12560170792515274
         },
         {
           "feature": "of_buy_pressure_z20",
-          "standardized_abs_coefficient": 0.06946166902956338,
-          "standardized_coefficient": 0.06946166902956338,
-          "raw_scale_adjusted_abs_coefficient": 0.0713170011163793
+          "standardized_abs_coefficient": 0.06946166903010419,
+          "standardized_coefficient": 0.06946166903010419,
+          "raw_scale_adjusted_abs_coefficient": 0.07131700111693455
         },
         {
           "feature": "of_vw_mom_10",
-          "standardized_abs_coefficient": 0.06904156147491766,
-          "standardized_coefficient": -0.06904156147491766,
-          "raw_scale_adjusted_abs_coefficient": 0.34705154240802816
+          "standardized_abs_coefficient": 0.06904156146935321,
+          "standardized_coefficient": -0.06904156146935321,
+          "raw_scale_adjusted_abs_coefficient": 0.3470515423800573
         },
         {
           "feature": "inst_vwap100_dev",
-          "standardized_abs_coefficient": 0.06835345714567527,
-          "standardized_coefficient": 0.06835345714567527,
-          "raw_scale_adjusted_abs_coefficient": 0.6842914896322738
+          "standardized_abs_coefficient": 0.0683534571473551,
+          "standardized_coefficient": 0.0683534571473551,
+          "raw_scale_adjusted_abs_coefficient": 0.6842914896490908
         },
         {
           "feature": "inst_of_divergence_z",
-          "standardized_abs_coefficient": 0.062269805418905116,
-          "standardized_coefficient": -0.062269805418905116,
-          "raw_scale_adjusted_abs_coefficient": 0.05320416665856975
+          "standardized_abs_coefficient": 0.062269805420785744,
+          "standardized_coefficient": -0.062269805420785744,
+          "raw_scale_adjusted_abs_coefficient": 0.053204166660176584
         },
         {
           "feature": "of_vw_mom_20",
-          "standardized_abs_coefficient": 0.0621180246769237,
-          "standardized_coefficient": 0.0621180246769237,
-          "raw_scale_adjusted_abs_coefficient": 0.4192750512421027
+          "standardized_abs_coefficient": 0.06211802467657336,
+          "standardized_coefficient": 0.06211802467657336,
+          "raw_scale_adjusted_abs_coefficient": 0.419275051239738
         },
         {
           "feature": "inst_val_dist_atr",
-          "standardized_abs_coefficient": 0.056246170776632305,
-          "standardized_coefficient": -0.056246170776632305,
-          "raw_scale_adjusted_abs_coefficient": 0.01826732727562445
+          "standardized_abs_coefficient": 0.05624617077670174,
+          "standardized_coefficient": -0.05624617077670174,
+          "raw_scale_adjusted_abs_coefficient": 0.018267327275647
         },
         {
           "feature": "inst_above_vwap100",
-          "standardized_abs_coefficient": 0.05443798907763682,
-          "standardized_coefficient": 0.05443798907763682,
-          "raw_scale_adjusted_abs_coefficient": 0.10905147729782584
+          "standardized_abs_coefficient": 0.05443798907933123,
+          "standardized_coefficient": 0.05443798907933123,
+          "raw_scale_adjusted_abs_coefficient": 0.10905147730122013
         },
         {
           "feature": "macro_dxy_z60",
-          "standardized_abs_coefficient": 0.04925082183917077,
-          "standardized_coefficient": 0.04925082183917077,
-          "raw_scale_adjusted_abs_coefficient": 0.08521818752796174
+          "standardized_abs_coefficient": 0.0492508218400048,
+          "standardized_coefficient": 0.0492508218400048,
+          "raw_scale_adjusted_abs_coefficient": 0.08521818752940487
         },
         {
           "feature": "inst_vwap20_accel",
-          "standardized_abs_coefficient": 0.04240563451384344,
-          "standardized_coefficient": -0.04240563451384344,
-          "raw_scale_adjusted_abs_coefficient": 3.0663951044578033
+          "standardized_abs_coefficient": 0.042405634514402324,
+          "standardized_coefficient": -0.042405634514402324,
+          "raw_scale_adjusted_abs_coefficient": 3.0663951044982167
         },
         {
           "feature": "inst_above_vwap20",
-          "standardized_abs_coefficient": 0.040104021709990174,
-          "standardized_coefficient": -0.040104021709990174,
-          "raw_scale_adjusted_abs_coefficient": 0.08027580084165574
+          "standardized_abs_coefficient": 0.04010402170780051,
+          "standardized_coefficient": -0.04010402170780051,
+          "raw_scale_adjusted_abs_coefficient": 0.0802758008372727
         },
         {
           "feature": "macro_vix_level",
-          "standardized_abs_coefficient": 0.036446733102487555,
-          "standardized_coefficient": -0.036446733102487555,
-          "raw_scale_adjusted_abs_coefficient": 0.004485470810571497
+          "standardized_abs_coefficient": 0.03644673310557913,
+          "standardized_coefficient": -0.03644673310557913,
+          "raw_scale_adjusted_abs_coefficient": 0.004485470810951975
         },
         {
           "feature": "inst_of_divergence",
-          "standardized_abs_coefficient": 0.03421109066497928,
-          "standardized_coefficient": 0.03421109066497928,
-          "raw_scale_adjusted_abs_coefficient": 0.051007667884995646
+          "standardized_abs_coefficient": 0.034211090668501726,
+          "standardized_coefficient": 0.034211090668501726,
+          "raw_scale_adjusted_abs_coefficient": 0.05100766789024751
         },
         {
           "feature": "macro_curve_inverted",
-          "standardized_abs_coefficient": 0.033886083399880335,
-          "standardized_coefficient": -0.033886083399880335,
-          "raw_scale_adjusted_abs_coefficient": 0.14233275592455288
+          "standardized_abs_coefficient": 0.033886083399672466,
+          "standardized_coefficient": -0.033886083399672466,
+          "raw_scale_adjusted_abs_coefficient": 0.14233275592367978
         },
         {
           "feature": "inst_buy_stack_3",
-          "standardized_abs_coefficient": 0.029433341675409945,
-          "standardized_coefficient": -0.029433341675409945,
-          "raw_scale_adjusted_abs_coefficient": 0.034464851340034186
+          "standardized_abs_coefficient": 0.029433341673123392,
+          "standardized_coefficient": -0.029433341673123392,
+          "raw_scale_adjusted_abs_coefficient": 0.03446485133735675
         },
         {
           "feature": "of_cum_delta_z20",
-          "standardized_abs_coefficient": 0.02766637017967174,
-          "standardized_coefficient": -0.02766637017967174,
-          "raw_scale_adjusted_abs_coefficient": 0.02183992808618349
+          "standardized_abs_coefficient": 0.02766637018124495,
+          "standardized_coefficient": -0.02766637018124495,
+          "raw_scale_adjusted_abs_coefficient": 0.021839928087425384
         },
         {
           "feature": "macro_gold_headwind",
-          "standardized_abs_coefficient": 0.027225699894604726,
-          "standardized_coefficient": 0.027225699894604726,
-          "raw_scale_adjusted_abs_coefficient": 0.06284172325684598
+          "standardized_abs_coefficient": 0.027225699896772298,
+          "standardized_coefficient": 0.027225699896772298,
+          "raw_scale_adjusted_abs_coefficient": 0.06284172326184911
         },
         {
           "feature": "macro_vix_spike",
-          "standardized_abs_coefficient": 0.023418195964188704,
-          "standardized_coefficient": 0.023418195964188704,
-          "raw_scale_adjusted_abs_coefficient": 0.2583967487640716
+          "standardized_abs_coefficient": 0.02341819596311911,
+          "standardized_coefficient": 0.02341819596311911,
+          "raw_scale_adjusted_abs_coefficient": 0.25839674875226964
         },
         {
           "feature": "inst_buy_stacked",
-          "standardized_abs_coefficient": 0.02329261819524031,
-          "standardized_coefficient": 0.02329261819524031,
-          "raw_scale_adjusted_abs_coefficient": 0.08883750033521741
+          "standardized_abs_coefficient": 0.023292618195076664,
+          "standardized_coefficient": 0.023292618195076664,
+          "raw_scale_adjusted_abs_coefficient": 0.08883750033459326
         },
         {
           "feature": "inst_cum_delta_50",
-          "standardized_abs_coefficient": 0.022914519637841357,
-          "standardized_coefficient": -0.022914519637841357,
-          "raw_scale_adjusted_abs_coefficient": 1.1625984086894313e-08
+          "standardized_abs_coefficient": 0.02291451964079624,
+          "standardized_coefficient": -0.02291451964079624,
+          "raw_scale_adjusted_abs_coefficient": 1.1625984088393512e-08
         },
         {
           "feature": "of_vol_surge_flag",
-          "standardized_abs_coefficient": 0.02142914111455516,
-          "standardized_coefficient": 0.02142914111455516,
-          "raw_scale_adjusted_abs_coefficient": 0.1724598673252815
+          "standardized_abs_coefficient": 0.021429141114997205,
+          "standardized_coefficient": 0.021429141114997205,
+          "raw_scale_adjusted_abs_coefficient": 0.17245986732883906
         },
         {
           "feature": "inst_va_position",
-          "standardized_abs_coefficient": 0.020198415032425036,
-          "standardized_coefficient": -0.020198415032425036,
-          "raw_scale_adjusted_abs_coefficient": 0.048816498136898
+          "standardized_abs_coefficient": 0.02019841502740539,
+          "standardized_coefficient": -0.02019841502740539,
+          "raw_scale_adjusted_abs_coefficient": 0.04881649812476628
         },
         {
           "feature": "inst_absorption_z",
-          "standardized_abs_coefficient": 0.017661415994269427,
-          "standardized_coefficient": -0.017661415994269427,
-          "raw_scale_adjusted_abs_coefficient": 0.019369460684710325
+          "standardized_abs_coefficient": 0.017661415993453413,
+          "standardized_coefficient": -0.017661415993453413,
+          "raw_scale_adjusted_abs_coefficient": 0.019369460683815395
         },
         {
           "feature": "inst_cum_delta_20_z",
-          "standardized_abs_coefficient": 0.01731973427816561,
-          "standardized_coefficient": -0.01731973427816561,
-          "raw_scale_adjusted_abs_coefficient": 0.013396131361623213
+          "standardized_abs_coefficient": 0.017319734276004237,
+          "standardized_coefficient": -0.017319734276004237,
+          "raw_scale_adjusted_abs_coefficient": 0.013396131359951477
         },
         {
           "feature": "of_delta_z20",
-          "standardized_abs_coefficient": 0.015339624467070923,
-          "standardized_coefficient": 0.015339624467070923,
-          "raw_scale_adjusted_abs_coefficient": 0.01560982272929549
+          "standardized_abs_coefficient": 0.015339624463134771,
+          "standardized_coefficient": 0.015339624463134771,
+          "raw_scale_adjusted_abs_coefficient": 0.015609822725290006
         },
         {
           "feature": "of_vwap_dev",
-          "standardized_abs_coefficient": 0.01402235021634136,
-          "standardized_coefficient": 0.01402235021634136,
-          "raw_scale_adjusted_abs_coefficient": 0.39004300230040095
+          "standardized_abs_coefficient": 0.014022350216332243,
+          "standardized_coefficient": 0.014022350216332243,
+          "raw_scale_adjusted_abs_coefficient": 0.3900430023001474
         },
         {
           "feature": "inst_vwap20_dev",
-          "standardized_abs_coefficient": 0.01402235021634136,
-          "standardized_coefficient": 0.01402235021634136,
-          "raw_scale_adjusted_abs_coefficient": 0.39004300230040095
+          "standardized_abs_coefficient": 0.014022350216332243,
+          "standardized_coefficient": 0.014022350216332243,
+          "raw_scale_adjusted_abs_coefficient": 0.3900430023001474
         },
         {
           "feature": "inst_absorption_ratio",
-          "standardized_abs_coefficient": 0.014013949840090153,
-          "standardized_coefficient": 0.014013949840090153,
-          "raw_scale_adjusted_abs_coefficient": 0.0004818450440488993
+          "standardized_abs_coefficient": 0.014013949838380006,
+          "standardized_coefficient": 0.014013949838380006,
+          "raw_scale_adjusted_abs_coefficient": 0.0004818450439900989
         },
         {
           "feature": "inst_above_vwap50",
-          "standardized_abs_coefficient": 0.01389656236532975,
-          "standardized_coefficient": 0.01389656236532975,
-          "raw_scale_adjusted_abs_coefficient": 0.02781209004435249
+          "standardized_abs_coefficient": 0.013896562357501632,
+          "standardized_coefficient": 0.013896562357501632,
+          "raw_scale_adjusted_abs_coefficient": 0.027812090028685572
         },
         {
           "feature": "macro_risk_off_score",
-          "standardized_abs_coefficient": 0.01308726888093378,
-          "standardized_coefficient": 0.01308726888093378,
-          "raw_scale_adjusted_abs_coefficient": 0.03280910717461983
+          "standardized_abs_coefficient": 0.013087268883541866,
+          "standardized_coefficient": 0.013087268883541866,
+          "raw_scale_adjusted_abs_coefficient": 0.03280910718115816
         },
         {
           "feature": "inst_vwap_stack_bull",
-          "standardized_abs_coefficient": 0.011116217919337923,
-          "standardized_coefficient": 0.011116217919337923,
-          "raw_scale_adjusted_abs_coefficient": 0.008774026721205808
+          "standardized_abs_coefficient": 0.011116217917787656,
+          "standardized_coefficient": 0.011116217917787656,
+          "raw_scale_adjusted_abs_coefficient": 0.008774026719982182
         },
         {
           "feature": "macro_vix_z20",
-          "standardized_abs_coefficient": 0.00986305796929396,
-          "standardized_coefficient": -0.00986305796929396,
-          "raw_scale_adjusted_abs_coefficient": 0.01928420418228865
+          "standardized_abs_coefficient": 0.009863057968191122,
+          "standardized_coefficient": -0.009863057968191122,
+          "raw_scale_adjusted_abs_coefficient": 0.019284204180132384
         },
         {
           "feature": "of_tape_streak",
-          "standardized_abs_coefficient": 0.00968234572863976,
-          "standardized_coefficient": -0.00968234572863976,
-          "raw_scale_adjusted_abs_coefficient": 0.004180565264594337
+          "standardized_abs_coefficient": 0.009682345729484346,
+          "standardized_coefficient": -0.009682345729484346,
+          "raw_scale_adjusted_abs_coefficient": 0.004180565264959005
         },
         {
           "feature": "inst_sell_stack_3",
-          "standardized_abs_coefficient": 0.008778147651049612,
-          "standardized_coefficient": 0.008778147651049612,
-          "raw_scale_adjusted_abs_coefficient": 0.010396532905001796
+          "standardized_abs_coefficient": 0.00877814765017677,
+          "standardized_coefficient": 0.00877814765017677,
+          "raw_scale_adjusted_abs_coefficient": 0.010396532903968032
         },
         {
           "feature": "macro_gold_etf_ret",
-          "standardized_abs_coefficient": 0.008102974203657392,
-          "standardized_coefficient": -0.008102974203657392,
-          "raw_scale_adjusted_abs_coefficient": 2.0060193702374853
+          "standardized_abs_coefficient": 0.008102974202940138,
+          "standardized_coefficient": -0.008102974202940138,
+          "raw_scale_adjusted_abs_coefficient": 2.0060193700599176
         },
         {
           "feature": "macro_yield_spread",
-          "standardized_abs_coefficient": 0.008057025984817,
-          "standardized_coefficient": -0.008057025984817,
-          "raw_scale_adjusted_abs_coefficient": 0.05985761789729442
+          "standardized_abs_coefficient": 0.008057025983333724,
+          "standardized_coefficient": -0.008057025983333724,
+          "raw_scale_adjusted_abs_coefficient": 0.059857617886274805
         },
         {
           "feature": "inst_smi_z20",
-          "standardized_abs_coefficient": 0.007516410931858772,
-          "standardized_coefficient": 0.007516410931858772,
-          "raw_scale_adjusted_abs_coefficient": 0.007732683552524866
+          "standardized_abs_coefficient": 0.007516410932470694,
+          "standardized_coefficient": 0.007516410932470694,
+          "raw_scale_adjusted_abs_coefficient": 0.007732683553154395
         },
         {
           "feature": "macro_dxy_z20",
-          "standardized_abs_coefficient": 0.007101414041026932,
-          "standardized_coefficient": -0.007101414041026932,
-          "raw_scale_adjusted_abs_coefficient": 0.012976508200556664
+          "standardized_abs_coefficient": 0.007101414041789469,
+          "standardized_coefficient": -0.007101414041789469,
+          "raw_scale_adjusted_abs_coefficient": 0.012976508201950059
         },
         {
           "feature": "of_absorption_z20",
-          "standardized_abs_coefficient": 0.006476523300275496,
-          "standardized_coefficient": 0.006476523300275496,
-          "raw_scale_adjusted_abs_coefficient": 0.006771014370769915
+          "standardized_abs_coefficient": 0.006476523300398836,
+          "standardized_coefficient": 0.006476523300398836,
+          "raw_scale_adjusted_abs_coefficient": 0.006771014370898863
         },
         {
           "feature": "inst_sell_stacked",
-          "standardized_abs_coefficient": 0.0064089314138248725,
-          "standardized_coefficient": -0.0064089314138248725,
-          "raw_scale_adjusted_abs_coefficient": 0.02820378529181016
+          "standardized_abs_coefficient": 0.006408931413474949,
+          "standardized_coefficient": -0.006408931413474949,
+          "raw_scale_adjusted_abs_coefficient": 0.028203785290270254
         },
         {
           "feature": "macro_vix_ret",
-          "standardized_abs_coefficient": 0.006129830965334609,
-          "standardized_coefficient": 0.006129830965334609,
-          "raw_scale_adjusted_abs_coefficient": 0.20928911885102294
+          "standardized_abs_coefficient": 0.0061298309648579186,
+          "standardized_coefficient": 0.0061298309648579186,
+          "raw_scale_adjusted_abs_coefficient": 0.20928911883474743
         },
         {
           "feature": "inst_cum_delta_20",
-          "standardized_abs_coefficient": 0.00606692303695818,
-          "standardized_coefficient": 0.00606692303695818,
-          "raw_scale_adjusted_abs_coefficient": 5.096935336852826e-09
+          "standardized_abs_coefficient": 0.006066923037876327,
+          "standardized_coefficient": 0.006066923037876327,
+          "raw_scale_adjusted_abs_coefficient": 5.09693533762418e-09
         },
         {
           "feature": "of_cum_delta_20",
-          "standardized_abs_coefficient": 0.00606692303695818,
-          "standardized_coefficient": 0.00606692303695818,
-          "raw_scale_adjusted_abs_coefficient": 5.096935336852826e-09
+          "standardized_abs_coefficient": 0.006066923037876327,
+          "standardized_coefficient": 0.006066923037876327,
+          "raw_scale_adjusted_abs_coefficient": 5.09693533762418e-09
         },
         {
           "feature": "inst_high_absorption",
-          "standardized_abs_coefficient": 0.0059478084850673844,
-          "standardized_coefficient": -0.0059478084850673844,
-          "raw_scale_adjusted_abs_coefficient": 0.07284952873384506
-        },
-        {
-          "feature": "inst_pressure_imbalance",
-          "standardized_abs_coefficient": 0.0057681621954568975,
-          "standardized_coefficient": 0.0057681621954568975,
-          "raw_scale_adjusted_abs_coefficient": 0.04126752743205769
+          "standardized_abs_coefficient": 0.00594780848429543,
+          "standardized_coefficient": -0.00594780848429543,
+          "raw_scale_adjusted_abs_coefficient": 0.07284952872439006
         },
         {
           "feature": "inst_buy_pressure_20",
-          "standardized_abs_coefficient": 0.0057681621954564395,
-          "standardized_coefficient": 0.0057681621954564395,
-          "raw_scale_adjusted_abs_coefficient": 0.08253505486410882
+          "standardized_abs_coefficient": 0.005768162194373601,
+          "standardized_coefficient": 0.005768162194373601,
+          "raw_scale_adjusted_abs_coefficient": 0.08253505484861479
+        },
+        {
+          "feature": "inst_pressure_imbalance",
+          "standardized_abs_coefficient": 0.005768162194373225,
+          "standardized_coefficient": 0.005768162194373225,
+          "raw_scale_adjusted_abs_coefficient": 0.0412675274243047
         },
         {
           "feature": "of_vol_surge",
-          "standardized_abs_coefficient": 0.005723236144289586,
-          "standardized_coefficient": -0.005723236144289586,
-          "raw_scale_adjusted_abs_coefficient": 0.011780227534120719
+          "standardized_abs_coefficient": 0.0057232361439214065,
+          "standardized_coefficient": -0.0057232361439214065,
+          "raw_scale_adjusted_abs_coefficient": 0.01178022753336289
         },
         {
           "feature": "of_sell_vol",
-          "standardized_abs_coefficient": 0.005537113214021392,
-          "standardized_coefficient": -0.005537113214021392,
-          "raw_scale_adjusted_abs_coefficient": 1.8542151788835613e-08
+          "standardized_abs_coefficient": 0.0055371132142670336,
+          "standardized_coefficient": -0.0055371132142670336,
+          "raw_scale_adjusted_abs_coefficient": 1.854215178965819e-08
         },
         {
           "feature": "macro_yield_10y_chg",
-          "standardized_abs_coefficient": 0.0052400121518588584,
-          "standardized_coefficient": 0.0052400121518588584,
-          "raw_scale_adjusted_abs_coefficient": 0.22993111165524074
+          "standardized_abs_coefficient": 0.0052400121521769365,
+          "standardized_coefficient": 0.0052400121521769365,
+          "raw_scale_adjusted_abs_coefficient": 0.22993111166919797
         },
         {
           "feature": "macro_real_rate_proxy",
-          "standardized_abs_coefficient": 0.005240012151857924,
-          "standardized_coefficient": 0.005240012151857924,
-          "raw_scale_adjusted_abs_coefficient": 0.22993111165519975
+          "standardized_abs_coefficient": 0.0052400121521769365,
+          "standardized_coefficient": 0.0052400121521769365,
+          "raw_scale_adjusted_abs_coefficient": 0.22993111166919797
         },
         {
           "feature": "inst_bearish_delta_div",
-          "standardized_abs_coefficient": 0.004374002480266478,
-          "standardized_coefficient": 0.004374002480266478,
-          "raw_scale_adjusted_abs_coefficient": 0.02483347047213542
+          "standardized_abs_coefficient": 0.004374002480249297,
+          "standardized_coefficient": 0.004374002480249297,
+          "raw_scale_adjusted_abs_coefficient": 0.024833470472037877
         },
         {
           "feature": "macro_yield_5y_chg",
-          "standardized_abs_coefficient": 0.003990082110543563,
-          "standardized_coefficient": 0.003990082110543563,
-          "raw_scale_adjusted_abs_coefficient": 0.1592311883868744
+          "standardized_abs_coefficient": 0.003990082110817389,
+          "standardized_coefficient": 0.003990082110817389,
+          "raw_scale_adjusted_abs_coefficient": 0.1592311883978019
         },
         {
           "feature": "macro_dxy_ret",
-          "standardized_abs_coefficient": 0.003980381053873331,
-          "standardized_coefficient": -0.003980381053873331,
-          "raw_scale_adjusted_abs_coefficient": 2.420870887732177
+          "standardized_abs_coefficient": 0.00398038105297295,
+          "standardized_coefficient": -0.00398038105297295,
+          "raw_scale_adjusted_abs_coefficient": 2.4208708871845643
         },
         {
           "feature": "of_buy_vol",
-          "standardized_abs_coefficient": 0.0036832378564009907,
-          "standardized_coefficient": -0.0036832378564009907,
-          "raw_scale_adjusted_abs_coefficient": 1.2487568662178095e-08
+          "standardized_abs_coefficient": 0.0036832378564768823,
+          "standardized_coefficient": -0.0036832378564768823,
+          "raw_scale_adjusted_abs_coefficient": 1.2487568662435396e-08
         },
         {
           "feature": "inst_smi",
-          "standardized_abs_coefficient": 0.0035653036456956954,
-          "standardized_coefficient": -0.0035653036456956954,
-          "raw_scale_adjusted_abs_coefficient": 8.810975020860317e-06
+          "standardized_abs_coefficient": 0.003565303645668806,
+          "standardized_coefficient": -0.003565303645668806,
+          "raw_scale_adjusted_abs_coefficient": 8.810975020793863e-06
         },
         {
           "feature": "of_vwap_dev_z20",
-          "standardized_abs_coefficient": 0.003161296017988409,
-          "standardized_coefficient": -0.003161296017988409,
-          "raw_scale_adjusted_abs_coefficient": 0.002523862762434736
+          "standardized_abs_coefficient": 0.0031612960178349797,
+          "standardized_coefficient": -0.0031612960178349797,
+          "raw_scale_adjusted_abs_coefficient": 0.0025238627623122437
         },
         {
           "feature": "inst_vwap20_dev_z",
-          "standardized_abs_coefficient": 0.003161296017988409,
-          "standardized_coefficient": -0.003161296017988409,
-          "raw_scale_adjusted_abs_coefficient": 0.002523862762434736
+          "standardized_abs_coefficient": 0.0031612960178349797,
+          "standardized_coefficient": -0.0031612960178349797,
+          "raw_scale_adjusted_abs_coefficient": 0.0025238627623122437
         },
         {
           "feature": "of_absorption",
-          "standardized_abs_coefficient": 0.0030524708252823883,
-          "standardized_coefficient": 0.0030524708252823883,
-          "raw_scale_adjusted_abs_coefficient": 1.1409189174744487e-12
+          "standardized_abs_coefficient": 0.003052470825685968,
+          "standardized_coefficient": 0.003052470825685968,
+          "raw_scale_adjusted_abs_coefficient": 1.1409189176252942e-12
         },
         {
           "feature": "macro_yield_spread_chg",
-          "standardized_abs_coefficient": 0.002508521321349358,
-          "standardized_coefficient": 0.002508521321349358,
-          "raw_scale_adjusted_abs_coefficient": 0.32383018422661874
+          "standardized_abs_coefficient": 0.002508521321396574,
+          "standardized_coefficient": 0.002508521321396574,
+          "raw_scale_adjusted_abs_coefficient": 0.323830184232714
         },
         {
           "feature": "inst_smi_ma10",
-          "standardized_abs_coefficient": 0.0019159625374100013,
-          "standardized_coefficient": -0.0019159625374100013,
-          "raw_scale_adjusted_abs_coefficient": 4.8834831863490926e-05
+          "standardized_abs_coefficient": 0.0019159625370409044,
+          "standardized_coefficient": -0.0019159625370409044,
+          "raw_scale_adjusted_abs_coefficient": 4.8834831854083236e-05
         },
         {
           "feature": "of_delta",
-          "standardized_abs_coefficient": 0.0017790768775613791,
-          "standardized_coefficient": 0.0017790768775613791,
-          "raw_scale_adjusted_abs_coefficient": 5.58093571977037e-09
+          "standardized_abs_coefficient": 0.0017790768777211639,
+          "standardized_coefficient": 0.0017790768777211639,
+          "raw_scale_adjusted_abs_coefficient": 5.5809357202716125e-09
         },
         {
           "feature": "inst_bullish_delta_div",
-          "standardized_abs_coefficient": 0.001313217650426551,
-          "standardized_coefficient": -0.001313217650426551,
-          "raw_scale_adjusted_abs_coefficient": 0.008138746844483178
+          "standardized_abs_coefficient": 0.0013132176507311918,
+          "standardized_coefficient": -0.0013132176507311918,
+          "raw_scale_adjusted_abs_coefficient": 0.00813874684637121
         },
         {
           "feature": "macro_wgc_investment_chg",
@@ -1518,367 +1518,367 @@
       "top_shap_abs_mean": [
         {
           "feature": "inst_dist_vah",
-          "mean_abs_shap": 0.12253017809784136,
-          "mean_signed_shap": 4.541357813675558e-18
+          "mean_abs_shap": 0.1225301780956944,
+          "mean_signed_shap": 0.0
         },
         {
           "feature": "inst_va_width",
-          "mean_abs_shap": 0.10343893349196004,
-          "mean_signed_shap": -6.0551437515674104e-18
+          "mean_abs_shap": 0.10343893348981728,
+          "mean_signed_shap": 0.0
         },
         {
           "feature": "inst_vwap50_dev",
-          "mean_abs_shap": 0.1021348308696393,
+          "mean_abs_shap": 0.1021348308698833,
           "mean_signed_shap": 1.5137859378918526e-18
         },
         {
           "feature": "inst_vwap50_dev_z",
-          "mean_abs_shap": 0.10085461204522937,
-          "mean_signed_shap": -3.098530591622386e-18
+          "mean_abs_shap": 0.10085461204401891,
+          "mean_signed_shap": -3.3941919076168885e-18
         },
         {
           "feature": "of_buy_pressure",
-          "mean_abs_shap": 0.08847194987629914,
+          "mean_abs_shap": 0.08847194987169774,
           "mean_signed_shap": 5.676697267094447e-19
         },
         {
           "feature": "inst_buy_pressure_10",
-          "mean_abs_shap": 0.081812025293393,
-          "mean_signed_shap": -1.5137859378918526e-18
+          "mean_abs_shap": 0.08181202528940604,
+          "mean_signed_shap": -7.568929689459263e-19
         },
         {
           "feature": "inst_poc_dist_atr",
-          "mean_abs_shap": 0.07620916991440099,
+          "mean_abs_shap": 0.0762091699156523,
           "mean_signed_shap": 1.1353394534188895e-18
         },
         {
           "feature": "inst_vah_dist_atr",
-          "mean_abs_shap": 0.07300403377110154,
-          "mean_signed_shap": -1.1353394534188895e-18
+          "mean_abs_shap": 0.07300403377255553,
+          "mean_signed_shap": -1.324562695655371e-18
         },
         {
           "feature": "of_buy_pressure_z20",
-          "mean_abs_shap": 0.06022265928980625,
-          "mean_signed_shap": 1.5973102596602997e-18
+          "mean_abs_shap": 0.060222659290275135,
+          "mean_signed_shap": 1.6061800991401348e-18
         },
         {
           "feature": "of_vw_mom_10",
-          "mean_abs_shap": 0.05506937618312234,
-          "mean_signed_shap": -3.7844648447296315e-19
+          "mean_abs_shap": 0.05506937617868398,
+          "mean_signed_shap": -2.8383486335472236e-19
         },
         {
           "feature": "inst_dist_poc",
-          "mean_abs_shap": 0.055006668685556176,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.05500666868506432,
+          "mean_signed_shap": 7.568929689459263e-19
         },
         {
           "feature": "inst_above_vwap100",
-          "mean_abs_shap": 0.05435038072383802,
-          "mean_signed_shap": 1.797620801246575e-18
+          "mean_abs_shap": 0.054350380725529696,
+          "mean_signed_shap": -4.162911329202595e-18
         },
         {
           "feature": "inst_of_divergence_z",
-          "mean_abs_shap": 0.051436329234335776,
-          "mean_signed_shap": -7.746326479055965e-19
+          "mean_abs_shap": 0.05143632923588922,
+          "mean_signed_shap": -8.101120058249368e-19
         },
         {
           "feature": "of_vw_mom_20",
-          "mean_abs_shap": 0.04922589365863739,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.049225893658359755,
+          "mean_signed_shap": -1.1353394534188895e-18
         },
         {
           "feature": "inst_vwap20_slope",
-          "mean_abs_shap": 0.04357523266662335,
-          "mean_signed_shap": 7.568929689459263e-19
+          "mean_abs_shap": 0.0435752326675577,
+          "mean_signed_shap": 3.7844648447296315e-19
         },
         {
           "feature": "inst_val_dist_atr",
-          "mean_abs_shap": 0.04349831248423251,
-          "mean_signed_shap": 1.8922324223648158e-19
+          "mean_abs_shap": 0.043498312484286206,
+          "mean_signed_shap": 3.7844648447296315e-19
         },
         {
           "feature": "inst_above_vwap20",
-          "mean_abs_shap": 0.04007017159474508,
-          "mean_signed_shap": -1.7030091801283344e-18
+          "mean_abs_shap": 0.040070171592557255,
+          "mean_signed_shap": 1.6083975590100934e-18
         },
         {
           "feature": "inst_dist_val",
-          "mean_abs_shap": 0.033667278896640396,
-          "mean_signed_shap": 1.5137859378918526e-18
+          "mean_abs_shap": 0.03366727889624104,
+          "mean_signed_shap": 3.0275718757837052e-18
         },
         {
           "feature": "macro_gold_tailwind",
-          "mean_abs_shap": 0.03307728863761413,
-          "mean_signed_shap": 2.8383486335472236e-19
+          "mean_abs_shap": 0.03307728863871773,
+          "mean_signed_shap": 4.257522950320836e-19
         },
         {
           "feature": "inst_vwap100_dev",
-          "mean_abs_shap": 0.03203018835693925,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.03203018835772642,
+          "mean_signed_shap": 1.5137859378918526e-18
         },
         {
           "feature": "macro_vix_level",
-          "mean_abs_shap": 0.02752864550928054,
-          "mean_signed_shap": -9.461162111824079e-19
+          "mean_abs_shap": 0.027528645511615647,
+          "mean_signed_shap": 1.1353394534188895e-18
         },
         {
           "feature": "inst_of_divergence",
-          "mean_abs_shap": 0.025707126793308176,
-          "mean_signed_shap": 4.257522950320836e-19
-        },
-        {
-          "feature": "inst_buy_stack_3",
-          "mean_abs_shap": 0.0246183549923998,
-          "mean_signed_shap": 2.8383486335472236e-19
-        },
-        {
-          "feature": "of_cum_delta_z20",
-          "mean_abs_shap": 0.02298476053113957,
-          "mean_signed_shap": -6.268019899083453e-19
-        },
-        {
-          "feature": "macro_dxy_z60",
-          "mean_abs_shap": 0.020942024315626112,
+          "mean_abs_shap": 0.02570712679595503,
           "mean_signed_shap": 3.0748776863428256e-19
         },
         {
+          "feature": "inst_buy_stack_3",
+          "mean_abs_shap": 0.024618354990487305,
+          "mean_signed_shap": -7.568929689459263e-19
+        },
+        {
+          "feature": "of_cum_delta_z20",
+          "mean_abs_shap": 0.022984760532446566,
+          "mean_signed_shap": -6.149755372685651e-19
+        },
+        {
+          "feature": "macro_dxy_z60",
+          "mean_abs_shap": 0.02094202431598075,
+          "mean_signed_shap": 1.0880336428597692e-18
+        },
+        {
           "feature": "inst_va_position",
-          "mean_abs_shap": 0.018662298368508207,
-          "mean_signed_shap": 7.568929689459263e-19
+          "mean_abs_shap": 0.018662298363870313,
+          "mean_signed_shap": 7.095871583868059e-20
         },
         {
           "feature": "inst_vwap20_accel",
-          "mean_abs_shap": 0.017802827127554384,
-          "mean_signed_shap": 1.289822491026017e-19
+          "mean_abs_shap": 0.017802827127789016,
+          "mean_signed_shap": 9.498119776323392e-20
         },
         {
           "feature": "macro_curve_inverted",
-          "mean_abs_shap": 0.016134959809143496,
-          "mean_signed_shap": 9.461162111824079e-20
+          "mean_abs_shap": 0.016134959809044516,
+          "mean_signed_shap": -3.50062998137491e-18
         },
         {
           "feature": "macro_gold_headwind",
-          "mean_abs_shap": 0.01585215031492736,
-          "mean_signed_shap": 1.2772568850962507e-18
+          "mean_abs_shap": 0.01585215031618943,
+          "mean_signed_shap": -1.3718685062144915e-18
         },
         {
           "feature": "inst_cum_delta_20_z",
-          "mean_abs_shap": 0.014811650738493835,
-          "mean_signed_shap": 2.128761475160418e-19
+          "mean_abs_shap": 0.01481165073664545,
+          "mean_signed_shap": 2.1878937383593186e-19
         },
         {
           "feature": "inst_above_vwap50",
-          "mean_abs_shap": 0.013887086174792024,
-          "mean_signed_shap": 8.041987795050467e-19
+          "mean_abs_shap": 0.013887086166969239,
+          "mean_signed_shap": -7.095871583868059e-20
         },
         {
           "feature": "of_delta_z20",
-          "mean_abs_shap": 0.012383514795147817,
-          "mean_signed_shap": -1.2269944613771854e-19
+          "mean_abs_shap": 0.012383514791970205,
+          "mean_signed_shap": -1.315692856175536e-19
         },
         {
           "feature": "inst_buy_stacked",
-          "mean_abs_shap": 0.012214347777504074,
-          "mean_signed_shap": -1.4664801273327323e-18
+          "mean_abs_shap": 0.01221434777741826,
+          "mean_signed_shap": -2.3652905279560197e-20
         },
         {
           "feature": "inst_absorption_z",
-          "mean_abs_shap": 0.01122278885533164,
-          "mean_signed_shap": 1.7739678959670148e-19
+          "mean_abs_shap": 0.011222788854813114,
+          "mean_signed_shap": 1.907015488164541e-19
         },
         {
           "feature": "inst_absorption_ratio",
-          "mean_abs_shap": 0.010549965081566937,
-          "mean_signed_shap": -1.8922324223648158e-19
+          "mean_abs_shap": 0.010549965080279508,
+          "mean_signed_shap": 5.676697267094447e-19
         },
         {
           "feature": "inst_vwap_stack_bull",
-          "mean_abs_shap": 0.010325459967395251,
-          "mean_signed_shap": 8.041987795050467e-19
-        },
-        {
-          "feature": "inst_cum_delta_50",
-          "mean_abs_shap": 0.008216485396227862,
-          "mean_signed_shap": 2.128761475160418e-19
-        },
-        {
-          "feature": "of_tape_streak",
-          "mean_abs_shap": 0.00798382821977436,
-          "mean_signed_shap": 4.257522950320836e-19
-        },
-        {
-          "feature": "of_vwap_dev",
-          "mean_abs_shap": 0.007269868613956228,
-          "mean_signed_shap": 4.7305810559120394e-20
-        },
-        {
-          "feature": "inst_vwap20_dev",
-          "mean_abs_shap": 0.007269868613956228,
-          "mean_signed_shap": 4.7305810559120394e-20
-        },
-        {
-          "feature": "macro_risk_off_score",
-          "mean_abs_shap": 0.007170063899130484,
-          "mean_signed_shap": 2.3652905279560197e-20
-        },
-        {
-          "feature": "inst_sell_stack_3",
-          "mean_abs_shap": 0.006989803567921638,
+          "mean_abs_shap": 0.010325459965955262,
           "mean_signed_shap": -4.7305810559120394e-20
         },
         {
+          "feature": "inst_cum_delta_50",
+          "mean_abs_shap": 0.008216485397287398,
+          "mean_signed_shap": 9.461162111824079e-20
+        },
+        {
+          "feature": "of_tape_streak",
+          "mean_abs_shap": 0.007983828220470788,
+          "mean_signed_shap": 1.6557033695692138e-19
+        },
+        {
+          "feature": "of_vwap_dev",
+          "mean_abs_shap": 0.007269868613951502,
+          "mean_signed_shap": -4.7305810559120394e-20
+        },
+        {
+          "feature": "inst_vwap20_dev",
+          "mean_abs_shap": 0.007269868613951502,
+          "mean_signed_shap": -4.7305810559120394e-20
+        },
+        {
+          "feature": "macro_risk_off_score",
+          "mean_abs_shap": 0.007170063900559363,
+          "mean_signed_shap": -4.0209938975252335e-19
+        },
+        {
+          "feature": "inst_sell_stack_3",
+          "mean_abs_shap": 0.006989803567226618,
+          "mean_signed_shap": -4.257522950320836e-19
+        },
+        {
           "feature": "inst_smi_z20",
-          "mean_abs_shap": 0.0059286000925026176,
-          "mean_signed_shap": 2.3468116957063633e-20
+          "mean_abs_shap": 0.005928600092985274,
+          "mean_signed_shap": 2.2174598699587685e-20
         },
         {
           "feature": "of_vol_surge_flag",
-          "mean_abs_shap": 0.005325390724572375,
-          "mean_signed_shap": 1.4191743167736118e-19
-        },
-        {
-          "feature": "inst_pressure_imbalance",
-          "mean_abs_shap": 0.00457238264976962,
-          "mean_signed_shap": 7.095871583868059e-20
+          "mean_abs_shap": 0.005325390724682228,
+          "mean_signed_shap": 4.7305810559120394e-20
         },
         {
           "feature": "inst_buy_pressure_20",
-          "mean_abs_shap": 0.004572382649769257,
-          "mean_signed_shap": 7.095871583868059e-20
+          "mean_abs_shap": 0.004572382648910898,
+          "mean_signed_shap": 9.461162111824079e-20
+        },
+        {
+          "feature": "inst_pressure_imbalance",
+          "mean_abs_shap": 0.004572382648910601,
+          "mean_signed_shap": 1.1826452639780099e-19
         },
         {
           "feature": "macro_yield_spread",
-          "mean_abs_shap": 0.0044598206927033285,
-          "mean_signed_shap": -3.7844648447296315e-19
+          "mean_abs_shap": 0.004459820691882288,
+          "mean_signed_shap": -5.913226319890049e-21
         },
         {
           "feature": "macro_vix_spike",
-          "mean_abs_shap": 0.004244727573703881,
-          "mean_signed_shap": -1.1116865481393293e-18
+          "mean_abs_shap": 0.004244727573510008,
+          "mean_signed_shap": -6.445416688680154e-19
         },
         {
           "feature": "of_vol_surge",
-          "mean_abs_shap": 0.0041594287388526585,
-          "mean_signed_shap": 7.391532899862562e-20
+          "mean_abs_shap": 0.00415942873858508,
+          "mean_signed_shap": 7.982855531851567e-20
         },
         {
           "feature": "of_absorption_z20",
-          "mean_abs_shap": 0.00403005970907407,
-          "mean_signed_shap": -1.3304759219752612e-20
+          "mean_abs_shap": 0.0040300597091508196,
+          "mean_signed_shap": -1.0348146059807586e-20
         },
         {
           "feature": "macro_vix_z20",
-          "mean_abs_shap": 0.0034524033614112357,
-          "mean_signed_shap": 6.061056977887301e-20
+          "mean_abs_shap": 0.003452403361025205,
+          "mean_signed_shap": 1.3304759219752612e-20
         },
         {
           "feature": "inst_sell_stacked",
-          "mean_abs_shap": 0.0029126871760038883,
-          "mean_signed_shap": 1.3009097903758108e-19
+          "mean_abs_shap": 0.0029126871758448584,
+          "mean_signed_shap": 3.666200318331831e-19
         },
         {
           "feature": "macro_dxy_z20",
-          "mean_abs_shap": 0.002708532347473139,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.0027085323477639765,
+          "mean_signed_shap": 7.391532899862562e-20
         },
         {
           "feature": "of_vwap_dev_z20",
-          "mean_abs_shap": 0.0026659921288643817,
-          "mean_signed_shap": -5.3588613524003577e-20
+          "mean_abs_shap": 0.0026659921287349917,
+          "mean_signed_shap": -5.469734345898296e-20
         },
         {
           "feature": "inst_vwap20_dev_z",
-          "mean_abs_shap": 0.0026659921288643817,
-          "mean_signed_shap": -5.3588613524003577e-20
+          "mean_abs_shap": 0.0026659921287349917,
+          "mean_signed_shap": -5.469734345898296e-20
         },
         {
           "feature": "macro_gold_etf_ret",
-          "mean_abs_shap": 0.0022836659824140883,
-          "mean_signed_shap": 1.0348146059807586e-20
+          "mean_abs_shap": 0.0022836659822119436,
+          "mean_signed_shap": -2.3652905279560197e-20
         },
         {
           "feature": "inst_cum_delta_20",
-          "mean_abs_shap": 0.0020763408202323654,
-          "mean_signed_shap": 1.1826452639780099e-20
+          "mean_abs_shap": 0.0020763408205465915,
+          "mean_signed_shap": 2.6609518439505225e-20
         },
         {
           "feature": "of_cum_delta_20",
-          "mean_abs_shap": 0.0020763408202323654,
-          "mean_signed_shap": 1.1826452639780099e-20
+          "mean_abs_shap": 0.0020763408205465915,
+          "mean_signed_shap": 2.6609518439505225e-20
         },
         {
           "feature": "of_sell_vol",
-          "mean_abs_shap": 0.001955883214147604,
-          "mean_signed_shap": 0.0
+          "mean_abs_shap": 0.0019558832142343727,
+          "mean_signed_shap": 4.7305810559120394e-20
         },
         {
           "feature": "macro_vix_ret",
-          "mean_abs_shap": 0.0015954327820039034,
-          "mean_signed_shap": 1.958756218463579e-20
-        },
-        {
-          "feature": "macro_yield_10y_chg",
-          "mean_abs_shap": 0.0015419447854957964,
-          "mean_signed_shap": -3.806639443429219e-20
+          "mean_abs_shap": 0.0015954327818798336,
+          "mean_signed_shap": 1.552221908971138e-20
         },
         {
           "feature": "macro_real_rate_proxy",
-          "mean_abs_shap": 0.0015419447854955217,
-          "mean_signed_shap": -3.6218511209326556e-20
+          "mean_abs_shap": 0.0015419447855893954,
+          "mean_signed_shap": -1.2196029284773227e-20
+        },
+        {
+          "feature": "macro_yield_10y_chg",
+          "mean_abs_shap": 0.0015419447855893954,
+          "mean_signed_shap": -1.2196029284773227e-20
         },
         {
           "feature": "inst_bearish_delta_div",
-          "mean_abs_shap": 0.0015408154666778765,
-          "mean_signed_shap": -2.128761475160418e-19
+          "mean_abs_shap": 0.001540815466671824,
+          "mean_signed_shap": 2.6609518439505225e-20
         },
         {
           "feature": "of_buy_vol",
-          "mean_abs_shap": 0.0013469978244423258,
+          "mean_abs_shap": 0.00134699782447008,
           "mean_signed_shap": -2.3652905279560197e-20
         },
         {
           "feature": "macro_yield_5y_chg",
-          "mean_abs_shap": 0.0011326618308689562,
-          "mean_signed_shap": 2.7718248374484606e-21
+          "mean_abs_shap": 0.0011326618309466872,
+          "mean_signed_shap": 4.250131417420973e-21
         },
         {
           "feature": "macro_dxy_ret",
-          "mean_abs_shap": 0.0011085235312502872,
-          "mean_signed_shap": -1.1087299349793842e-21
+          "mean_abs_shap": 0.0011085235309995338,
+          "mean_signed_shap": 2.9566131599450246e-21
         },
         {
           "feature": "inst_high_absorption",
-          "mean_abs_shap": 0.0009712190700446932,
-          "mean_signed_shap": 9.461162111824079e-20
+          "mean_abs_shap": 0.0009712190699186406,
+          "mean_signed_shap": 2.3652905279560197e-19
         },
         {
           "feature": "macro_yield_spread_chg",
-          "mean_abs_shap": 0.000700218835213237,
-          "mean_signed_shap": -6.83716793237287e-21
+          "mean_abs_shap": 0.0007002188352264166,
+          "mean_signed_shap": -1.4783065799725123e-21
         },
         {
           "feature": "inst_smi",
-          "mean_abs_shap": 0.0005125152554408349,
-          "mean_signed_shap": -8.546459915466088e-22
+          "mean_abs_shap": 0.0005125152554369695,
+          "mean_signed_shap": -3.8285830567256864e-21
         },
         {
           "feature": "of_delta",
-          "mean_abs_shap": 0.0005042042432087218,
-          "mean_signed_shap": -4.250131417420973e-21
+          "mean_abs_shap": 0.000504204243254006,
+          "mean_signed_shap": -2.7718248374484606e-21
         },
         {
           "feature": "inst_bullish_delta_div",
-          "mean_abs_shap": 0.0004237852903757056,
-          "mean_signed_shap": -3.843597107928532e-20
+          "mean_abs_shap": 0.0004237852904740156,
+          "mean_signed_shap": -3.252274475939527e-20
         },
         {
           "feature": "inst_smi_ma10",
-          "mean_abs_shap": 0.0002790726317220868,
-          "mean_signed_shap": -3.926751853051986e-22
+          "mean_abs_shap": 0.00027907263166832556,
+          "mean_signed_shap": -1.3628138784121598e-21
         },
         {
           "feature": "of_absorption",
-          "mean_abs_shap": 0.00026368197698580827,
+          "mean_abs_shap": 0.00026368197702067073,
           "mean_signed_shap": 5.913226319890049e-21
         },
         {
@@ -1955,441 +1955,441 @@
       "coefficient_importance": [
         {
           "feature": "inst_dist_vah",
-          "standardized_abs_coefficient": 0.22872525416237496,
-          "standardized_coefficient": 0.22872525416237496,
-          "raw_scale_adjusted_abs_coefficient": 3.7453432995333413
+          "standardized_abs_coefficient": 0.2287252541583673,
+          "standardized_coefficient": 0.2287252541583673,
+          "raw_scale_adjusted_abs_coefficient": 3.7453432994677165
         },
         {
           "feature": "inst_va_width",
-          "standardized_abs_coefficient": 0.21935077903451305,
-          "standardized_coefficient": 0.21935077903451305,
-          "raw_scale_adjusted_abs_coefficient": 2.381907348300155
+          "standardized_abs_coefficient": 0.2193507790299692,
+          "standardized_coefficient": 0.2193507790299692,
+          "raw_scale_adjusted_abs_coefficient": 2.3819073482508135
         },
         {
           "feature": "inst_vwap50_dev",
-          "standardized_abs_coefficient": 0.20501453246668275,
-          "standardized_coefficient": -0.20501453246668275,
-          "raw_scale_adjusted_abs_coefficient": 3.22208260788713
+          "standardized_abs_coefficient": 0.20501453246717258,
+          "standardized_coefficient": -0.20501453246717258,
+          "raw_scale_adjusted_abs_coefficient": 3.2220826078948286
         },
         {
           "feature": "inst_dist_poc",
-          "standardized_abs_coefficient": 0.1450377376972926,
-          "standardized_coefficient": -0.1450377376972926,
-          "raw_scale_adjusted_abs_coefficient": 1.449960395527934
+          "standardized_abs_coefficient": 0.14503773769599573,
+          "standardized_coefficient": -0.14503773769599573,
+          "raw_scale_adjusted_abs_coefficient": 1.449960395514969
         },
         {
           "feature": "inst_vwap50_dev_z",
-          "standardized_abs_coefficient": 0.11796160927461105,
-          "standardized_coefficient": 0.11796160927461105,
-          "raw_scale_adjusted_abs_coefficient": 0.09076959606113895
+          "standardized_abs_coefficient": 0.11796160927319528,
+          "standardized_coefficient": 0.11796160927319528,
+          "raw_scale_adjusted_abs_coefficient": 0.09076959606004953
         },
         {
           "feature": "inst_poc_dist_atr",
-          "standardized_abs_coefficient": 0.10312402757986669,
-          "standardized_coefficient": 0.10312402757986669,
-          "raw_scale_adjusted_abs_coefficient": 0.03158669734902986
+          "standardized_abs_coefficient": 0.10312402758155992,
+          "standardized_coefficient": 0.10312402758155992,
+          "raw_scale_adjusted_abs_coefficient": 0.03158669734954849
         },
         {
           "feature": "inst_buy_pressure_10",
-          "standardized_abs_coefficient": 0.10275601517914058,
-          "standardized_coefficient": 0.10275601517914058,
-          "raw_scale_adjusted_abs_coefficient": 1.1099076057322526
+          "standardized_abs_coefficient": 0.10275601517413296,
+          "standardized_coefficient": 0.10275601517413296,
+          "raw_scale_adjusted_abs_coefficient": 1.1099076056781634
         },
         {
           "feature": "of_buy_pressure",
-          "standardized_abs_coefficient": 0.10183135921523932,
-          "standardized_coefficient": -0.10183135921523932,
-          "raw_scale_adjusted_abs_coefficient": 0.35627200577092044
+          "standardized_abs_coefficient": 0.1018313592099431,
+          "standardized_coefficient": -0.1018313592099431,
+          "raw_scale_adjusted_abs_coefficient": 0.3562720057523909
         },
         {
           "feature": "inst_dist_val",
-          "standardized_abs_coefficient": 0.0975489751144378,
-          "standardized_coefficient": -0.0975489751144378,
-          "raw_scale_adjusted_abs_coefficient": 0.6774412239461193
+          "standardized_abs_coefficient": 0.0975489751132807,
+          "standardized_coefficient": -0.0975489751132807,
+          "raw_scale_adjusted_abs_coefficient": 0.6774412239380836
         },
         {
           "feature": "inst_vah_dist_atr",
-          "standardized_abs_coefficient": 0.09647659170208439,
-          "standardized_coefficient": -0.09647659170208439,
-          "raw_scale_adjusted_abs_coefficient": 0.03108284980083262
+          "standardized_abs_coefficient": 0.09647659170400588,
+          "standardized_coefficient": -0.09647659170400588,
+          "raw_scale_adjusted_abs_coefficient": 0.03108284980145169
         },
         {
           "feature": "inst_vwap20_slope",
-          "standardized_abs_coefficient": 0.09407613449571225,
-          "standardized_coefficient": 0.09407613449571225,
-          "raw_scale_adjusted_abs_coefficient": 5.027876782588546
+          "standardized_abs_coefficient": 0.09407613449772946,
+          "standardized_coefficient": 0.09407613449772946,
+          "raw_scale_adjusted_abs_coefficient": 5.027876782696356
         },
         {
           "feature": "macro_gold_tailwind",
-          "standardized_abs_coefficient": 0.07489426215870398,
-          "standardized_coefficient": 0.07489426215870398,
-          "raw_scale_adjusted_abs_coefficient": 0.12560170792096212
+          "standardized_abs_coefficient": 0.07489426216120278,
+          "standardized_coefficient": 0.07489426216120278,
+          "raw_scale_adjusted_abs_coefficient": 0.12560170792515274
         },
         {
           "feature": "of_buy_pressure_z20",
-          "standardized_abs_coefficient": 0.06946166902956338,
-          "standardized_coefficient": 0.06946166902956338,
-          "raw_scale_adjusted_abs_coefficient": 0.0713170011163793
+          "standardized_abs_coefficient": 0.06946166903010419,
+          "standardized_coefficient": 0.06946166903010419,
+          "raw_scale_adjusted_abs_coefficient": 0.07131700111693455
         },
         {
           "feature": "of_vw_mom_10",
-          "standardized_abs_coefficient": 0.06904156147491766,
-          "standardized_coefficient": -0.06904156147491766,
-          "raw_scale_adjusted_abs_coefficient": 0.34705154240802816
+          "standardized_abs_coefficient": 0.06904156146935321,
+          "standardized_coefficient": -0.06904156146935321,
+          "raw_scale_adjusted_abs_coefficient": 0.3470515423800573
         },
         {
           "feature": "inst_vwap100_dev",
-          "standardized_abs_coefficient": 0.06835345714567527,
-          "standardized_coefficient": 0.06835345714567527,
-          "raw_scale_adjusted_abs_coefficient": 0.6842914896322738
+          "standardized_abs_coefficient": 0.0683534571473551,
+          "standardized_coefficient": 0.0683534571473551,
+          "raw_scale_adjusted_abs_coefficient": 0.6842914896490908
         },
         {
           "feature": "inst_of_divergence_z",
-          "standardized_abs_coefficient": 0.062269805418905116,
-          "standardized_coefficient": -0.062269805418905116,
-          "raw_scale_adjusted_abs_coefficient": 0.05320416665856975
+          "standardized_abs_coefficient": 0.062269805420785744,
+          "standardized_coefficient": -0.062269805420785744,
+          "raw_scale_adjusted_abs_coefficient": 0.053204166660176584
         },
         {
           "feature": "of_vw_mom_20",
-          "standardized_abs_coefficient": 0.0621180246769237,
-          "standardized_coefficient": 0.0621180246769237,
-          "raw_scale_adjusted_abs_coefficient": 0.4192750512421027
+          "standardized_abs_coefficient": 0.06211802467657336,
+          "standardized_coefficient": 0.06211802467657336,
+          "raw_scale_adjusted_abs_coefficient": 0.419275051239738
         },
         {
           "feature": "inst_val_dist_atr",
-          "standardized_abs_coefficient": 0.056246170776632305,
-          "standardized_coefficient": -0.056246170776632305,
-          "raw_scale_adjusted_abs_coefficient": 0.01826732727562445
+          "standardized_abs_coefficient": 0.05624617077670174,
+          "standardized_coefficient": -0.05624617077670174,
+          "raw_scale_adjusted_abs_coefficient": 0.018267327275647
         },
         {
           "feature": "inst_above_vwap100",
-          "standardized_abs_coefficient": 0.05443798907763682,
-          "standardized_coefficient": 0.05443798907763682,
-          "raw_scale_adjusted_abs_coefficient": 0.10905147729782584
+          "standardized_abs_coefficient": 0.05443798907933123,
+          "standardized_coefficient": 0.05443798907933123,
+          "raw_scale_adjusted_abs_coefficient": 0.10905147730122013
         },
         {
           "feature": "macro_dxy_z60",
-          "standardized_abs_coefficient": 0.04925082183917077,
-          "standardized_coefficient": 0.04925082183917077,
-          "raw_scale_adjusted_abs_coefficient": 0.08521818752796174
+          "standardized_abs_coefficient": 0.0492508218400048,
+          "standardized_coefficient": 0.0492508218400048,
+          "raw_scale_adjusted_abs_coefficient": 0.08521818752940487
         },
         {
           "feature": "inst_vwap20_accel",
-          "standardized_abs_coefficient": 0.04240563451384344,
-          "standardized_coefficient": -0.04240563451384344,
-          "raw_scale_adjusted_abs_coefficient": 3.0663951044578033
+          "standardized_abs_coefficient": 0.042405634514402324,
+          "standardized_coefficient": -0.042405634514402324,
+          "raw_scale_adjusted_abs_coefficient": 3.0663951044982167
         },
         {
           "feature": "inst_above_vwap20",
-          "standardized_abs_coefficient": 0.040104021709990174,
-          "standardized_coefficient": -0.040104021709990174,
-          "raw_scale_adjusted_abs_coefficient": 0.08027580084165574
+          "standardized_abs_coefficient": 0.04010402170780051,
+          "standardized_coefficient": -0.04010402170780051,
+          "raw_scale_adjusted_abs_coefficient": 0.0802758008372727
         },
         {
           "feature": "macro_vix_level",
-          "standardized_abs_coefficient": 0.036446733102487555,
-          "standardized_coefficient": -0.036446733102487555,
-          "raw_scale_adjusted_abs_coefficient": 0.004485470810571497
+          "standardized_abs_coefficient": 0.03644673310557913,
+          "standardized_coefficient": -0.03644673310557913,
+          "raw_scale_adjusted_abs_coefficient": 0.004485470810951975
         },
         {
           "feature": "inst_of_divergence",
-          "standardized_abs_coefficient": 0.03421109066497928,
-          "standardized_coefficient": 0.03421109066497928,
-          "raw_scale_adjusted_abs_coefficient": 0.051007667884995646
+          "standardized_abs_coefficient": 0.034211090668501726,
+          "standardized_coefficient": 0.034211090668501726,
+          "raw_scale_adjusted_abs_coefficient": 0.05100766789024751
         },
         {
           "feature": "macro_curve_inverted",
-          "standardized_abs_coefficient": 0.033886083399880335,
-          "standardized_coefficient": -0.033886083399880335,
-          "raw_scale_adjusted_abs_coefficient": 0.14233275592455288
+          "standardized_abs_coefficient": 0.033886083399672466,
+          "standardized_coefficient": -0.033886083399672466,
+          "raw_scale_adjusted_abs_coefficient": 0.14233275592367978
         },
         {
           "feature": "inst_buy_stack_3",
-          "standardized_abs_coefficient": 0.029433341675409945,
-          "standardized_coefficient": -0.029433341675409945,
-          "raw_scale_adjusted_abs_coefficient": 0.034464851340034186
+          "standardized_abs_coefficient": 0.029433341673123392,
+          "standardized_coefficient": -0.029433341673123392,
+          "raw_scale_adjusted_abs_coefficient": 0.03446485133735675
         },
         {
           "feature": "of_cum_delta_z20",
-          "standardized_abs_coefficient": 0.02766637017967174,
-          "standardized_coefficient": -0.02766637017967174,
-          "raw_scale_adjusted_abs_coefficient": 0.02183992808618349
+          "standardized_abs_coefficient": 0.02766637018124495,
+          "standardized_coefficient": -0.02766637018124495,
+          "raw_scale_adjusted_abs_coefficient": 0.021839928087425384
         },
         {
           "feature": "macro_gold_headwind",
-          "standardized_abs_coefficient": 0.027225699894604726,
-          "standardized_coefficient": 0.027225699894604726,
-          "raw_scale_adjusted_abs_coefficient": 0.06284172325684598
+          "standardized_abs_coefficient": 0.027225699896772298,
+          "standardized_coefficient": 0.027225699896772298,
+          "raw_scale_adjusted_abs_coefficient": 0.06284172326184911
         },
         {
           "feature": "macro_vix_spike",
-          "standardized_abs_coefficient": 0.023418195964188704,
-          "standardized_coefficient": 0.023418195964188704,
-          "raw_scale_adjusted_abs_coefficient": 0.2583967487640716
+          "standardized_abs_coefficient": 0.02341819596311911,
+          "standardized_coefficient": 0.02341819596311911,
+          "raw_scale_adjusted_abs_coefficient": 0.25839674875226964
         },
         {
           "feature": "inst_buy_stacked",
-          "standardized_abs_coefficient": 0.02329261819524031,
-          "standardized_coefficient": 0.02329261819524031,
-          "raw_scale_adjusted_abs_coefficient": 0.08883750033521741
+          "standardized_abs_coefficient": 0.023292618195076664,
+          "standardized_coefficient": 0.023292618195076664,
+          "raw_scale_adjusted_abs_coefficient": 0.08883750033459326
         },
         {
           "feature": "inst_cum_delta_50",
-          "standardized_abs_coefficient": 0.022914519637841357,
-          "standardized_coefficient": -0.022914519637841357,
-          "raw_scale_adjusted_abs_coefficient": 1.1625984086894313e-08
+          "standardized_abs_coefficient": 0.02291451964079624,
+          "standardized_coefficient": -0.02291451964079624,
+          "raw_scale_adjusted_abs_coefficient": 1.1625984088393512e-08
         },
         {
           "feature": "of_vol_surge_flag",
-          "standardized_abs_coefficient": 0.02142914111455516,
-          "standardized_coefficient": 0.02142914111455516,
-          "raw_scale_adjusted_abs_coefficient": 0.1724598673252815
+          "standardized_abs_coefficient": 0.021429141114997205,
+          "standardized_coefficient": 0.021429141114997205,
+          "raw_scale_adjusted_abs_coefficient": 0.17245986732883906
         },
         {
           "feature": "inst_va_position",
-          "standardized_abs_coefficient": 0.020198415032425036,
-          "standardized_coefficient": -0.020198415032425036,
-          "raw_scale_adjusted_abs_coefficient": 0.048816498136898
+          "standardized_abs_coefficient": 0.02019841502740539,
+          "standardized_coefficient": -0.02019841502740539,
+          "raw_scale_adjusted_abs_coefficient": 0.04881649812476628
         },
         {
           "feature": "inst_absorption_z",
-          "standardized_abs_coefficient": 0.017661415994269427,
-          "standardized_coefficient": -0.017661415994269427,
-          "raw_scale_adjusted_abs_coefficient": 0.019369460684710325
+          "standardized_abs_coefficient": 0.017661415993453413,
+          "standardized_coefficient": -0.017661415993453413,
+          "raw_scale_adjusted_abs_coefficient": 0.019369460683815395
         },
         {
           "feature": "inst_cum_delta_20_z",
-          "standardized_abs_coefficient": 0.01731973427816561,
-          "standardized_coefficient": -0.01731973427816561,
-          "raw_scale_adjusted_abs_coefficient": 0.013396131361623213
+          "standardized_abs_coefficient": 0.017319734276004237,
+          "standardized_coefficient": -0.017319734276004237,
+          "raw_scale_adjusted_abs_coefficient": 0.013396131359951477
         },
         {
           "feature": "of_delta_z20",
-          "standardized_abs_coefficient": 0.015339624467070923,
-          "standardized_coefficient": 0.015339624467070923,
-          "raw_scale_adjusted_abs_coefficient": 0.01560982272929549
+          "standardized_abs_coefficient": 0.015339624463134771,
+          "standardized_coefficient": 0.015339624463134771,
+          "raw_scale_adjusted_abs_coefficient": 0.015609822725290006
         },
         {
           "feature": "of_vwap_dev",
-          "standardized_abs_coefficient": 0.01402235021634136,
-          "standardized_coefficient": 0.01402235021634136,
-          "raw_scale_adjusted_abs_coefficient": 0.39004300230040095
+          "standardized_abs_coefficient": 0.014022350216332243,
+          "standardized_coefficient": 0.014022350216332243,
+          "raw_scale_adjusted_abs_coefficient": 0.3900430023001474
         },
         {
           "feature": "inst_vwap20_dev",
-          "standardized_abs_coefficient": 0.01402235021634136,
-          "standardized_coefficient": 0.01402235021634136,
-          "raw_scale_adjusted_abs_coefficient": 0.39004300230040095
+          "standardized_abs_coefficient": 0.014022350216332243,
+          "standardized_coefficient": 0.014022350216332243,
+          "raw_scale_adjusted_abs_coefficient": 0.3900430023001474
         },
         {
           "feature": "inst_absorption_ratio",
-          "standardized_abs_coefficient": 0.014013949840090153,
-          "standardized_coefficient": 0.014013949840090153,
-          "raw_scale_adjusted_abs_coefficient": 0.0004818450440488993
+          "standardized_abs_coefficient": 0.014013949838380006,
+          "standardized_coefficient": 0.014013949838380006,
+          "raw_scale_adjusted_abs_coefficient": 0.0004818450439900989
         },
         {
           "feature": "inst_above_vwap50",
-          "standardized_abs_coefficient": 0.01389656236532975,
-          "standardized_coefficient": 0.01389656236532975,
-          "raw_scale_adjusted_abs_coefficient": 0.02781209004435249
+          "standardized_abs_coefficient": 0.013896562357501632,
+          "standardized_coefficient": 0.013896562357501632,
+          "raw_scale_adjusted_abs_coefficient": 0.027812090028685572
         },
         {
           "feature": "macro_risk_off_score",
-          "standardized_abs_coefficient": 0.01308726888093378,
-          "standardized_coefficient": 0.01308726888093378,
-          "raw_scale_adjusted_abs_coefficient": 0.03280910717461983
+          "standardized_abs_coefficient": 0.013087268883541866,
+          "standardized_coefficient": 0.013087268883541866,
+          "raw_scale_adjusted_abs_coefficient": 0.03280910718115816
         },
         {
           "feature": "inst_vwap_stack_bull",
-          "standardized_abs_coefficient": 0.011116217919337923,
-          "standardized_coefficient": 0.011116217919337923,
-          "raw_scale_adjusted_abs_coefficient": 0.008774026721205808
+          "standardized_abs_coefficient": 0.011116217917787656,
+          "standardized_coefficient": 0.011116217917787656,
+          "raw_scale_adjusted_abs_coefficient": 0.008774026719982182
         },
         {
           "feature": "macro_vix_z20",
-          "standardized_abs_coefficient": 0.00986305796929396,
-          "standardized_coefficient": -0.00986305796929396,
-          "raw_scale_adjusted_abs_coefficient": 0.01928420418228865
+          "standardized_abs_coefficient": 0.009863057968191122,
+          "standardized_coefficient": -0.009863057968191122,
+          "raw_scale_adjusted_abs_coefficient": 0.019284204180132384
         },
         {
           "feature": "of_tape_streak",
-          "standardized_abs_coefficient": 0.00968234572863976,
-          "standardized_coefficient": -0.00968234572863976,
-          "raw_scale_adjusted_abs_coefficient": 0.004180565264594337
+          "standardized_abs_coefficient": 0.009682345729484346,
+          "standardized_coefficient": -0.009682345729484346,
+          "raw_scale_adjusted_abs_coefficient": 0.004180565264959005
         },
         {
           "feature": "inst_sell_stack_3",
-          "standardized_abs_coefficient": 0.008778147651049612,
-          "standardized_coefficient": 0.008778147651049612,
-          "raw_scale_adjusted_abs_coefficient": 0.010396532905001796
+          "standardized_abs_coefficient": 0.00877814765017677,
+          "standardized_coefficient": 0.00877814765017677,
+          "raw_scale_adjusted_abs_coefficient": 0.010396532903968032
         },
         {
           "feature": "macro_gold_etf_ret",
-          "standardized_abs_coefficient": 0.008102974203657392,
-          "standardized_coefficient": -0.008102974203657392,
-          "raw_scale_adjusted_abs_coefficient": 2.0060193702374853
+          "standardized_abs_coefficient": 0.008102974202940138,
+          "standardized_coefficient": -0.008102974202940138,
+          "raw_scale_adjusted_abs_coefficient": 2.0060193700599176
         },
         {
           "feature": "macro_yield_spread",
-          "standardized_abs_coefficient": 0.008057025984817,
-          "standardized_coefficient": -0.008057025984817,
-          "raw_scale_adjusted_abs_coefficient": 0.05985761789729442
+          "standardized_abs_coefficient": 0.008057025983333724,
+          "standardized_coefficient": -0.008057025983333724,
+          "raw_scale_adjusted_abs_coefficient": 0.059857617886274805
         },
         {
           "feature": "inst_smi_z20",
-          "standardized_abs_coefficient": 0.007516410931858772,
-          "standardized_coefficient": 0.007516410931858772,
-          "raw_scale_adjusted_abs_coefficient": 0.007732683552524866
+          "standardized_abs_coefficient": 0.007516410932470694,
+          "standardized_coefficient": 0.007516410932470694,
+          "raw_scale_adjusted_abs_coefficient": 0.007732683553154395
         },
         {
           "feature": "macro_dxy_z20",
-          "standardized_abs_coefficient": 0.007101414041026932,
-          "standardized_coefficient": -0.007101414041026932,
-          "raw_scale_adjusted_abs_coefficient": 0.012976508200556664
+          "standardized_abs_coefficient": 0.007101414041789469,
+          "standardized_coefficient": -0.007101414041789469,
+          "raw_scale_adjusted_abs_coefficient": 0.012976508201950059
         },
         {
           "feature": "of_absorption_z20",
-          "standardized_abs_coefficient": 0.006476523300275496,
-          "standardized_coefficient": 0.006476523300275496,
-          "raw_scale_adjusted_abs_coefficient": 0.006771014370769915
+          "standardized_abs_coefficient": 0.006476523300398836,
+          "standardized_coefficient": 0.006476523300398836,
+          "raw_scale_adjusted_abs_coefficient": 0.006771014370898863
         },
         {
           "feature": "inst_sell_stacked",
-          "standardized_abs_coefficient": 0.0064089314138248725,
-          "standardized_coefficient": -0.0064089314138248725,
-          "raw_scale_adjusted_abs_coefficient": 0.02820378529181016
+          "standardized_abs_coefficient": 0.006408931413474949,
+          "standardized_coefficient": -0.006408931413474949,
+          "raw_scale_adjusted_abs_coefficient": 0.028203785290270254
         },
         {
           "feature": "macro_vix_ret",
-          "standardized_abs_coefficient": 0.006129830965334609,
-          "standardized_coefficient": 0.006129830965334609,
-          "raw_scale_adjusted_abs_coefficient": 0.20928911885102294
+          "standardized_abs_coefficient": 0.0061298309648579186,
+          "standardized_coefficient": 0.0061298309648579186,
+          "raw_scale_adjusted_abs_coefficient": 0.20928911883474743
         },
         {
           "feature": "inst_cum_delta_20",
-          "standardized_abs_coefficient": 0.00606692303695818,
-          "standardized_coefficient": 0.00606692303695818,
-          "raw_scale_adjusted_abs_coefficient": 5.096935336852826e-09
+          "standardized_abs_coefficient": 0.006066923037876327,
+          "standardized_coefficient": 0.006066923037876327,
+          "raw_scale_adjusted_abs_coefficient": 5.09693533762418e-09
         },
         {
           "feature": "of_cum_delta_20",
-          "standardized_abs_coefficient": 0.00606692303695818,
-          "standardized_coefficient": 0.00606692303695818,
-          "raw_scale_adjusted_abs_coefficient": 5.096935336852826e-09
+          "standardized_abs_coefficient": 0.006066923037876327,
+          "standardized_coefficient": 0.006066923037876327,
+          "raw_scale_adjusted_abs_coefficient": 5.09693533762418e-09
         },
         {
           "feature": "inst_high_absorption",
-          "standardized_abs_coefficient": 0.0059478084850673844,
-          "standardized_coefficient": -0.0059478084850673844,
-          "raw_scale_adjusted_abs_coefficient": 0.07284952873384506
-        },
-        {
-          "feature": "inst_pressure_imbalance",
-          "standardized_abs_coefficient": 0.0057681621954568975,
-          "standardized_coefficient": 0.0057681621954568975,
-          "raw_scale_adjusted_abs_coefficient": 0.04126752743205769
+          "standardized_abs_coefficient": 0.00594780848429543,
+          "standardized_coefficient": -0.00594780848429543,
+          "raw_scale_adjusted_abs_coefficient": 0.07284952872439006
         },
         {
           "feature": "inst_buy_pressure_20",
-          "standardized_abs_coefficient": 0.0057681621954564395,
-          "standardized_coefficient": 0.0057681621954564395,
-          "raw_scale_adjusted_abs_coefficient": 0.08253505486410882
+          "standardized_abs_coefficient": 0.005768162194373601,
+          "standardized_coefficient": 0.005768162194373601,
+          "raw_scale_adjusted_abs_coefficient": 0.08253505484861479
+        },
+        {
+          "feature": "inst_pressure_imbalance",
+          "standardized_abs_coefficient": 0.005768162194373225,
+          "standardized_coefficient": 0.005768162194373225,
+          "raw_scale_adjusted_abs_coefficient": 0.0412675274243047
         },
         {
           "feature": "of_vol_surge",
-          "standardized_abs_coefficient": 0.005723236144289586,
-          "standardized_coefficient": -0.005723236144289586,
-          "raw_scale_adjusted_abs_coefficient": 0.011780227534120719
+          "standardized_abs_coefficient": 0.0057232361439214065,
+          "standardized_coefficient": -0.0057232361439214065,
+          "raw_scale_adjusted_abs_coefficient": 0.01178022753336289
         },
         {
           "feature": "of_sell_vol",
-          "standardized_abs_coefficient": 0.005537113214021392,
-          "standardized_coefficient": -0.005537113214021392,
-          "raw_scale_adjusted_abs_coefficient": 1.8542151788835613e-08
+          "standardized_abs_coefficient": 0.0055371132142670336,
+          "standardized_coefficient": -0.0055371132142670336,
+          "raw_scale_adjusted_abs_coefficient": 1.854215178965819e-08
         },
         {
           "feature": "macro_yield_10y_chg",
-          "standardized_abs_coefficient": 0.0052400121518588584,
-          "standardized_coefficient": 0.0052400121518588584,
-          "raw_scale_adjusted_abs_coefficient": 0.22993111165524074
+          "standardized_abs_coefficient": 0.0052400121521769365,
+          "standardized_coefficient": 0.0052400121521769365,
+          "raw_scale_adjusted_abs_coefficient": 0.22993111166919797
         },
         {
           "feature": "macro_real_rate_proxy",
-          "standardized_abs_coefficient": 0.005240012151857924,
-          "standardized_coefficient": 0.005240012151857924,
-          "raw_scale_adjusted_abs_coefficient": 0.22993111165519975
+          "standardized_abs_coefficient": 0.0052400121521769365,
+          "standardized_coefficient": 0.0052400121521769365,
+          "raw_scale_adjusted_abs_coefficient": 0.22993111166919797
         },
         {
           "feature": "inst_bearish_delta_div",
-          "standardized_abs_coefficient": 0.004374002480266478,
-          "standardized_coefficient": 0.004374002480266478,
-          "raw_scale_adjusted_abs_coefficient": 0.02483347047213542
+          "standardized_abs_coefficient": 0.004374002480249297,
+          "standardized_coefficient": 0.004374002480249297,
+          "raw_scale_adjusted_abs_coefficient": 0.024833470472037877
         },
         {
           "feature": "macro_yield_5y_chg",
-          "standardized_abs_coefficient": 0.003990082110543563,
-          "standardized_coefficient": 0.003990082110543563,
-          "raw_scale_adjusted_abs_coefficient": 0.1592311883868744
+          "standardized_abs_coefficient": 0.003990082110817389,
+          "standardized_coefficient": 0.003990082110817389,
+          "raw_scale_adjusted_abs_coefficient": 0.1592311883978019
         },
         {
           "feature": "macro_dxy_ret",
-          "standardized_abs_coefficient": 0.003980381053873331,
-          "standardized_coefficient": -0.003980381053873331,
-          "raw_scale_adjusted_abs_coefficient": 2.420870887732177
+          "standardized_abs_coefficient": 0.00398038105297295,
+          "standardized_coefficient": -0.00398038105297295,
+          "raw_scale_adjusted_abs_coefficient": 2.4208708871845643
         },
         {
           "feature": "of_buy_vol",
-          "standardized_abs_coefficient": 0.0036832378564009907,
-          "standardized_coefficient": -0.0036832378564009907,
-          "raw_scale_adjusted_abs_coefficient": 1.2487568662178095e-08
+          "standardized_abs_coefficient": 0.0036832378564768823,
+          "standardized_coefficient": -0.0036832378564768823,
+          "raw_scale_adjusted_abs_coefficient": 1.2487568662435396e-08
         },
         {
           "feature": "inst_smi",
-          "standardized_abs_coefficient": 0.0035653036456956954,
-          "standardized_coefficient": -0.0035653036456956954,
-          "raw_scale_adjusted_abs_coefficient": 8.810975020860317e-06
+          "standardized_abs_coefficient": 0.003565303645668806,
+          "standardized_coefficient": -0.003565303645668806,
+          "raw_scale_adjusted_abs_coefficient": 8.810975020793863e-06
         },
         {
           "feature": "of_vwap_dev_z20",
-          "standardized_abs_coefficient": 0.003161296017988409,
-          "standardized_coefficient": -0.003161296017988409,
-          "raw_scale_adjusted_abs_coefficient": 0.002523862762434736
+          "standardized_abs_coefficient": 0.0031612960178349797,
+          "standardized_coefficient": -0.0031612960178349797,
+          "raw_scale_adjusted_abs_coefficient": 0.0025238627623122437
         },
         {
           "feature": "inst_vwap20_dev_z",
-          "standardized_abs_coefficient": 0.003161296017988409,
-          "standardized_coefficient": -0.003161296017988409,
-          "raw_scale_adjusted_abs_coefficient": 0.002523862762434736
+          "standardized_abs_coefficient": 0.0031612960178349797,
+          "standardized_coefficient": -0.0031612960178349797,
+          "raw_scale_adjusted_abs_coefficient": 0.0025238627623122437
         },
         {
           "feature": "of_absorption",
-          "standardized_abs_coefficient": 0.0030524708252823883,
-          "standardized_coefficient": 0.0030524708252823883,
-          "raw_scale_adjusted_abs_coefficient": 1.1409189174744487e-12
+          "standardized_abs_coefficient": 0.003052470825685968,
+          "standardized_coefficient": 0.003052470825685968,
+          "raw_scale_adjusted_abs_coefficient": 1.1409189176252942e-12
         },
         {
           "feature": "macro_yield_spread_chg",
-          "standardized_abs_coefficient": 0.002508521321349358,
-          "standardized_coefficient": 0.002508521321349358,
-          "raw_scale_adjusted_abs_coefficient": 0.32383018422661874
+          "standardized_abs_coefficient": 0.002508521321396574,
+          "standardized_coefficient": 0.002508521321396574,
+          "raw_scale_adjusted_abs_coefficient": 0.323830184232714
         },
         {
           "feature": "inst_smi_ma10",
-          "standardized_abs_coefficient": 0.0019159625374100013,
-          "standardized_coefficient": -0.0019159625374100013,
-          "raw_scale_adjusted_abs_coefficient": 4.8834831863490926e-05
+          "standardized_abs_coefficient": 0.0019159625370409044,
+          "standardized_coefficient": -0.0019159625370409044,
+          "raw_scale_adjusted_abs_coefficient": 4.8834831854083236e-05
         },
         {
           "feature": "of_delta",
-          "standardized_abs_coefficient": 0.0017790768775613791,
-          "standardized_coefficient": 0.0017790768775613791,
-          "raw_scale_adjusted_abs_coefficient": 5.58093571977037e-09
+          "standardized_abs_coefficient": 0.0017790768777211639,
+          "standardized_coefficient": 0.0017790768777211639,
+          "raw_scale_adjusted_abs_coefficient": 5.5809357202716125e-09
         },
         {
           "feature": "inst_bullish_delta_div",
-          "standardized_abs_coefficient": 0.001313217650426551,
-          "standardized_coefficient": -0.001313217650426551,
-          "raw_scale_adjusted_abs_coefficient": 0.008138746844483178
+          "standardized_abs_coefficient": 0.0013132176507311918,
+          "standardized_coefficient": -0.0013132176507311918,
+          "raw_scale_adjusted_abs_coefficient": 0.00813874684637121
         },
         {
           "feature": "macro_wgc_investment_chg",
@@ -2492,104 +2492,104 @@
       "top_shap_abs_mean": [
         {
           "feature": "inst_poc_dist_atr",
-          "mean_abs_shap": 0.04191468684069063,
-          "mean_signed_shap": 9.461162111824079e-19
+          "mean_abs_shap": 0.041914686840688005,
+          "mean_signed_shap": 4.730581055912039e-19
         },
         {
           "feature": "inst_val_dist_atr",
-          "mean_abs_shap": 0.02590345234507246,
+          "mean_abs_shap": 0.025903452345072325,
           "mean_signed_shap": 0.0
         },
         {
           "feature": "inst_vah_dist_atr",
-          "mean_abs_shap": 0.021412674461421956,
-          "mean_signed_shap": -5.203639161503243e-19
+          "mean_abs_shap": 0.02141267446141782,
+          "mean_signed_shap": -4.730581055912039e-19
         },
         {
           "feature": "of_vol_surge_flag",
-          "mean_abs_shap": 0.006713224678881777,
-          "mean_signed_shap": 3.7844648447296315e-19
+          "mean_abs_shap": 0.006713224678881268,
+          "mean_signed_shap": 1.0407278323006487e-18
         },
         {
           "feature": "of_vol_surge",
-          "mean_abs_shap": 0.003281029546930334,
-          "mean_signed_shap": 6.356718293881803e-20
+          "mean_abs_shap": 0.003281029546931562,
+          "mean_signed_shap": 5.617565003895547e-20
         },
         {
           "feature": "macro_yield_spread",
-          "mean_abs_shap": 0.0029490825932032396,
-          "mean_signed_shap": 1.1235130007791095e-19
+          "mean_abs_shap": 0.0029490825932023948,
+          "mean_signed_shap": -5.913226319890049e-20
         },
         {
           "feature": "of_sell_vol",
-          "mean_abs_shap": 0.002517515761326217,
-          "mean_signed_shap": 9.461162111824079e-20
+          "mean_abs_shap": 0.002517515761325306,
+          "mean_signed_shap": 1.1826452639780099e-19
         },
         {
           "feature": "of_buy_vol",
-          "mean_abs_shap": 0.0016734565872682844,
-          "mean_signed_shap": -2.3652905279560197e-20
+          "mean_abs_shap": 0.0016734565872687816,
+          "mean_signed_shap": 0.0
         },
         {
           "feature": "macro_yield_spread_chg",
-          "mean_abs_shap": 0.00027944598526089074,
-          "mean_signed_shap": -4.619708062414101e-22
+          "mean_abs_shap": 0.0002794459852612696,
+          "mean_signed_shap": -4.11154017554855e-21
         }
       ],
       "coefficient_importance": [
         {
           "feature": "inst_poc_dist_atr",
-          "standardized_abs_coefficient": 0.05671773261165078,
-          "standardized_coefficient": 0.05671773261165078,
-          "raw_scale_adjusted_abs_coefficient": 0.017372535735572653
+          "standardized_abs_coefficient": 0.056717732611647226,
+          "standardized_coefficient": 0.056717732611647226,
+          "raw_scale_adjusted_abs_coefficient": 0.017372535735571563
         },
         {
           "feature": "inst_val_dist_atr",
-          "standardized_abs_coefficient": 0.03349486269917786,
-          "standardized_coefficient": 0.03349486269917786,
-          "raw_scale_adjusted_abs_coefficient": 0.01087828043277549
+          "standardized_abs_coefficient": 0.03349486269917769,
+          "standardized_coefficient": 0.03349486269917769,
+          "raw_scale_adjusted_abs_coefficient": 0.010878280432775432
         },
         {
           "feature": "inst_vah_dist_atr",
-          "standardized_abs_coefficient": 0.028297365837913552,
-          "standardized_coefficient": -0.028297365837913552,
-          "raw_scale_adjusted_abs_coefficient": 0.009116851627751648
+          "standardized_abs_coefficient": 0.028297365837908088,
+          "standardized_coefficient": -0.028297365837908088,
+          "raw_scale_adjusted_abs_coefficient": 0.009116851627749887
         },
         {
           "feature": "of_vol_surge_flag",
-          "standardized_abs_coefficient": 0.02701372470449548,
-          "standardized_coefficient": 0.02701372470449548,
-          "raw_scale_adjusted_abs_coefficient": 0.21740411123311976
+          "standardized_abs_coefficient": 0.02701372470449343,
+          "standardized_coefficient": 0.02701372470449343,
+          "raw_scale_adjusted_abs_coefficient": 0.21740411123310327
         },
         {
           "feature": "of_sell_vol",
-          "standardized_abs_coefficient": 0.007127097204840847,
-          "standardized_coefficient": -0.007127097204840847,
-          "raw_scale_adjusted_abs_coefficient": 2.3866537142730424e-08
+          "standardized_abs_coefficient": 0.007127097204838268,
+          "standardized_coefficient": -0.007127097204838268,
+          "raw_scale_adjusted_abs_coefficient": 2.386653714272179e-08
         },
         {
           "feature": "macro_yield_spread",
-          "standardized_abs_coefficient": 0.005327755692888032,
-          "standardized_coefficient": 0.005327755692888032,
-          "raw_scale_adjusted_abs_coefficient": 0.03958120094387039
+          "standardized_abs_coefficient": 0.005327755692886504,
+          "standardized_coefficient": 0.005327755692886504,
+          "raw_scale_adjusted_abs_coefficient": 0.03958120094385904
         },
         {
           "feature": "of_buy_vol",
-          "standardized_abs_coefficient": 0.004575908395265612,
-          "standardized_coefficient": -0.004575908395265612,
-          "raw_scale_adjusted_abs_coefficient": 1.5514059234162998e-08
+          "standardized_abs_coefficient": 0.004575908395266972,
+          "standardized_coefficient": -0.004575908395266972,
+          "raw_scale_adjusted_abs_coefficient": 1.5514059234167607e-08
         },
         {
           "feature": "of_vol_surge",
-          "standardized_abs_coefficient": 0.0045145879572524045,
-          "standardized_coefficient": -0.0045145879572524045,
-          "raw_scale_adjusted_abs_coefficient": 0.009292447842170258
+          "standardized_abs_coefficient": 0.004514587957254095,
+          "standardized_coefficient": -0.004514587957254095,
+          "raw_scale_adjusted_abs_coefficient": 0.009292447842173736
         },
         {
           "feature": "macro_yield_spread_chg",
-          "standardized_abs_coefficient": 0.001001110191471712,
-          "standardized_coefficient": -0.001001110191471712,
-          "raw_scale_adjusted_abs_coefficient": 0.1292353766246026
+          "standardized_abs_coefficient": 0.0010011101914730693,
+          "standardized_coefficient": -0.0010011101914730693,
+          "raw_scale_adjusted_abs_coefficient": 0.12923537662477783
         }
       ]
     },

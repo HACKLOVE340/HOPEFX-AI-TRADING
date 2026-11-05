@@ -92,7 +92,7 @@
       "n_samples": 68760,
       "n_bins": 10,
       "positive_rate": 0.5214077952297848,
-      "measured_at": "2026-11-05T03:59:33.991476+00:00",
+      "measured_at": "2026-11-05T09:54:19.601036+00:00",
       "single_class": false
     }
   },
@@ -121,7 +121,7 @@
         "n_samples": 9968,
         "n_bins": 10,
         "positive_rate": 0.5207664526484751,
-        "measured_at": "2026-11-05T03:59:34.198473+00:00",
+        "measured_at": "2026-11-05T09:54:19.809920+00:00",
         "single_class": false
       }
     },
@@ -149,7 +149,7 @@
         "n_samples": 4101,
         "n_bins": 10,
         "positive_rate": 0.554011216776396,
-        "measured_at": "2026-11-05T03:59:34.273213+00:00",
+        "measured_at": "2026-11-05T09:54:19.886256+00:00",
         "single_class": false
       }
     },
@@ -177,7 +177,7 @@
         "n_samples": 3796,
         "n_bins": 10,
         "positive_rate": 0.529768177028451,
-        "measured_at": "2026-11-05T03:59:34.337373+00:00",
+        "measured_at": "2026-11-05T09:54:19.953327+00:00",
         "single_class": false
       }
     },
@@ -205,7 +205,7 @@
         "n_samples": 10762,
         "n_bins": 10,
         "positive_rate": 0.5056680914328192,
-        "measured_at": "2026-11-05T03:59:34.578347+00:00",
+        "measured_at": "2026-11-05T09:54:20.160621+00:00",
         "single_class": false
       }
     },
@@ -233,7 +233,7 @@
         "n_samples": 10479,
         "n_bins": 10,
         "positive_rate": 0.5163660654642619,
-        "measured_at": "2026-11-05T03:59:34.786174+00:00",
+        "measured_at": "2026-11-05T09:54:20.392172+00:00",
         "single_class": false
       }
     },
@@ -261,7 +261,7 @@
         "n_samples": 10706,
         "n_bins": 10,
         "positive_rate": 0.49486269381655146,
-        "measured_at": "2026-11-05T03:59:35.000401+00:00",
+        "measured_at": "2026-11-05T09:54:20.615317+00:00",
         "single_class": false
       }
     },
@@ -289,7 +289,7 @@
         "n_samples": 10777,
         "n_bins": 10,
         "positive_rate": 0.5271411338962606,
-        "measured_at": "2026-11-05T03:59:35.227902+00:00",
+        "measured_at": "2026-11-05T09:54:20.841300+00:00",
         "single_class": false
       }
     },
@@ -317,7 +317,7 @@
         "n_samples": 8171,
         "n_bins": 10,
         "positive_rate": 0.5563578509362379,
-        "measured_at": "2026-11-05T03:59:35.404042+00:00",
+        "measured_at": "2026-11-05T09:54:21.016553+00:00",
         "single_class": false
       }
     }
@@ -404,7 +404,7 @@
         "n_samples": 105,
         "n_bins": 10,
         "positive_rate": 0.5619047619047619,
-        "measured_at": "2026-11-05T03:59:35.426995+00:00",
+        "measured_at": "2026-11-05T09:54:21.037420+00:00",
         "single_class": false
       }
     },
@@ -451,7 +451,7 @@
         "n_samples": 332,
         "n_bins": 10,
         "positive_rate": 0.49698795180722893,
-        "measured_at": "2026-11-05T03:59:35.436452+00:00",
+        "measured_at": "2026-11-05T09:54:21.045940+00:00",
         "single_class": false
       }
     },
@@ -498,7 +498,7 @@
         "n_samples": 137,
         "n_bins": 10,
         "positive_rate": 0.5766423357664233,
-        "measured_at": "2026-11-05T03:59:35.444501+00:00",
+        "measured_at": "2026-11-05T09:54:21.052680+00:00",
         "single_class": false
       }
     },
@@ -564,7 +564,7 @@
         "n_samples": 84,
         "n_bins": 10,
         "positive_rate": 0.4166666666666667,
-        "measured_at": "2026-11-05T03:59:35.454648+00:00",
+        "measured_at": "2026-11-05T09:54:21.061461+00:00",
         "single_class": false
       }
     },
@@ -611,7 +611,7 @@
         "n_samples": 93,
         "n_bins": 10,
         "positive_rate": 0.5806451612903226,
-        "measured_at": "2026-11-05T03:59:35.459403+00:00",
+        "measured_at": "2026-11-05T09:54:21.065708+00:00",
         "single_class": false
       }
     },
@@ -658,7 +658,7 @@
         "n_samples": 1989,
         "n_bins": 10,
         "positive_rate": 0.510306686777275,
-        "measured_at": "2026-11-05T03:59:35.496018+00:00",
+        "measured_at": "2026-11-05T09:54:21.099024+00:00",
         "single_class": false
       }
     },
@@ -686,7 +686,7 @@
         "n_samples": 75,
         "n_bins": 10,
         "positive_rate": 0.5333333333333333,
-        "measured_at": "2026-11-05T03:59:35.500253+00:00",
+        "measured_at": "2026-11-05T09:54:21.102806+00:00",
         "single_class": false
       }
     },
@@ -714,7 +714,7 @@
         "n_samples": 7440,
         "n_bins": 10,
         "positive_rate": 0.5037634408602151,
-        "measured_at": "2026-11-05T03:59:35.629887+00:00",
+        "measured_at": "2026-11-05T09:54:21.219959+00:00",
         "single_class": false
       }
     },
@@ -742,7 +742,7 @@
         "n_samples": 105,
         "n_bins": 10,
         "positive_rate": 0.5523809523809524,
-        "measured_at": "2026-11-05T03:59:35.634722+00:00",
+        "measured_at": "2026-11-05T09:54:21.224775+00:00",
         "single_class": false
       }
     },
@@ -770,7 +770,7 @@
         "n_samples": 986,
         "n_bins": 10,
         "positive_rate": 0.5081135902636917,
-        "measured_at": "2026-11-05T03:59:35.654236+00:00",
+        "measured_at": "2026-11-05T09:54:21.243614+00:00",
         "single_class": false
       }
     },
@@ -836,7 +836,7 @@
         "n_samples": 8758,
         "n_bins": 10,
         "positive_rate": 0.5250057090659968,
-        "measured_at": "2026-11-05T03:59:35.805412+00:00",
+        "measured_at": "2026-11-05T09:54:21.385345+00:00",
         "single_class": false
       }
     },
@@ -864,7 +864,7 @@
         "n_samples": 189,
         "n_bins": 10,
         "positive_rate": 0.5608465608465608,
-        "measured_at": "2026-11-05T03:59:35.811554+00:00",
+        "measured_at": "2026-11-05T09:54:21.391113+00:00",
         "single_class": false
       }
     },
@@ -911,7 +911,7 @@
         "n_samples": 34942,
         "n_bins": 10,
         "positive_rate": 0.5253276858794574,
-        "measured_at": "2026-11-05T03:59:36.487796+00:00",
+        "measured_at": "2026-11-05T09:54:22.062993+00:00",
         "single_class": false
       }
     },
@@ -958,7 +958,7 @@
         "n_samples": 399,
         "n_bins": 10,
         "positive_rate": 0.5137844611528822,
-        "measured_at": "2026-11-05T03:59:36.500912+00:00",
+        "measured_at": "2026-11-05T09:54:22.074584+00:00",
         "single_class": false
       }
     },
@@ -1005,7 +1005,7 @@
         "n_samples": 7147,
         "n_bins": 10,
         "positive_rate": 0.519378760319015,
-        "measured_at": "2026-11-05T03:59:36.635783+00:00",
+        "measured_at": "2026-11-05T09:54:22.198483+00:00",
         "single_class": false
       }
     },
@@ -1052,7 +1052,7 @@
         "n_samples": 67,
         "n_bins": 10,
         "positive_rate": 0.5671641791044776,
-        "measured_at": "2026-11-05T03:59:36.640465+00:00",
+        "measured_at": "2026-11-05T09:54:22.203165+00:00",
         "single_class": false
       }
     },
@@ -1080,7 +1080,7 @@
         "n_samples": 612,
         "n_bins": 10,
         "positive_rate": 0.5032679738562091,
-        "measured_at": "2026-11-05T03:59:36.654545+00:00",
+        "measured_at": "2026-11-05T09:54:22.216604+00:00",
         "single_class": false
       }
     },
@@ -1146,7 +1146,7 @@
         "n_samples": 2748,
         "n_bins": 10,
         "positive_rate": 0.5181950509461426,
-        "measured_at": "2026-11-05T03:59:36.711428+00:00",
+        "measured_at": "2026-11-05T09:54:22.270663+00:00",
         "single_class": false
       }
     },
@@ -1174,7 +1174,7 @@
         "n_samples": 75,
         "n_bins": 10,
         "positive_rate": 0.36,
-        "measured_at": "2026-11-05T03:59:36.715863+00:00",
+        "measured_at": "2026-11-05T09:54:22.274753+00:00",
         "single_class": false
       }
     },
@@ -1202,7 +1202,7 @@
         "n_samples": 1005,
         "n_bins": 10,
         "positive_rate": 0.5014925373134328,
-        "measured_at": "2026-11-05T03:59:36.732875+00:00",
+        "measured_at": "2026-11-05T09:54:22.292293+00:00",
         "single_class": false
       }
     },
@@ -1268,7 +1268,7 @@
         "n_samples": 36,
         "n_bins": 10,
         "positive_rate": 0.4722222222222222,
-        "measured_at": "2026-11-05T03:59:36.740253+00:00",
+        "measured_at": "2026-11-05T09:54:22.300151+00:00",
         "single_class": false
       }
     },
@@ -1315,7 +1315,7 @@
         "n_samples": 126,
         "n_bins": 10,
         "positive_rate": 0.5793650793650794,
-        "measured_at": "2026-11-05T03:59:36.746685+00:00",
+        "measured_at": "2026-11-05T09:54:22.306989+00:00",
         "single_class": false
       }
     },
@@ -1362,7 +1362,7 @@
         "n_samples": 527,
         "n_bins": 10,
         "positive_rate": 0.5806451612903226,
-        "measured_at": "2026-11-05T03:59:36.756934+00:00",
+        "measured_at": "2026-11-05T09:54:22.317926+00:00",
         "single_class": false
       }
     },
@@ -1409,7 +1409,7 @@
         "n_samples": 266,
         "n_bins": 10,
         "positive_rate": 0.575187969924812,
-        "measured_at": "2026-11-05T03:59:36.766159+00:00",
+        "measured_at": "2026-11-05T09:54:22.327987+00:00",
         "single_class": false
       }
     },
@@ -1475,7 +1475,7 @@
         "n_samples": 179,
         "n_bins": 10,
         "positive_rate": 0.5698324022346368,
-        "measured_at": "2026-11-05T03:59:36.775576+00:00",
+        "measured_at": "2026-11-05T09:54:22.337971+00:00",
         "single_class": false
       }
     },
@@ -1522,7 +1522,7 @@
         "n_samples": 126,
         "n_bins": 10,
         "positive_rate": 0.6031746031746031,
-        "measured_at": "2026-11-05T03:59:36.781862+00:00",
+        "measured_at": "2026-11-05T09:54:22.344980+00:00",
         "single_class": false
       }
     },
@@ -1551,5 +1551,283 @@
     "OOS accuracy 0.5081 is not above the always-majority baseline 0.5214 on the same window \u2014 a constant predictor does at least as well"
   ],
   "promotion_decision": "blocked: evidence is walk-forward/staged only; no automatic promotion",
-  "artifact": "ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/adaptive_multisymbol_bundle.joblib"
+  "cost_threshold_view": {
+    "basis": "false_long measured per symbol on each fold's fit window from close-to-close returns, false_short normalised to 1.0, break-even P(up) = ratio / (ratio + 1)",
+    "pooled": {
+      "n": 68760,
+      "measured_false_long_ratio": 1.0024539680924704,
+      "threshold_mean": 0.5002583326042837,
+      "accuracy_at_0_5": 0.5081442699243747,
+      "accuracy_at_cost_threshold": 0.5033595113438045,
+      "majority_baseline_accuracy": 0.5214077952297848,
+      "delta_at_0_5": -0.013263525305410084,
+      "delta_at_cost_threshold": -0.018048283885980232,
+      "predicted_up_rate_at_0_5": 0.6142233856893543,
+      "predicted_up_rate_at_cost_threshold": 0.4942262943571844,
+      "beats_majority_at_0_5": false,
+      "beats_majority_at_cost_threshold": false
+    },
+    "per_symbol": {
+      "AUDUSD": {
+        "n": 9968,
+        "measured_false_long_ratio": 1.0012107621340058,
+        "threshold_mean": 0.5001319703526332,
+        "accuracy_at_0_5": 0.5100321027287319,
+        "accuracy_at_cost_threshold": 0.5104333868378812,
+        "majority_baseline_accuracy": 0.5207664526484751,
+        "delta_at_0_5": -0.010734349919743202,
+        "delta_at_cost_threshold": -0.0103330658105939,
+        "predicted_up_rate_at_0_5": 0.6411516853932584,
+        "predicted_up_rate_at_cost_threshold": 0.4621789727126806,
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      },
+      "BTCUSD": {
+        "n": 4101,
+        "measured_false_long_ratio": 0.9112248121930971,
+        "threshold_mean": 0.47669016645949136,
+        "accuracy_at_0_5": 0.49987807851743477,
+        "accuracy_at_cost_threshold": 0.5135332845647403,
+        "majority_baseline_accuracy": 0.554011216776396,
+        "delta_at_0_5": -0.05413313825896121,
+        "delta_at_cost_threshold": -0.04047793221165563,
+        "predicted_up_rate_at_0_5": 0.567910265788832,
+        "predicted_up_rate_at_cost_threshold": 0.7015362106803219,
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      },
+      "ETHUSD": {
+        "n": 3796,
+        "measured_false_long_ratio": 1.0,
+        "threshold_mean": 0.5,
+        "accuracy_at_0_5": 0.49973656480505796,
+        "accuracy_at_cost_threshold": 0.49973656480505796,
+        "majority_baseline_accuracy": 0.529768177028451,
+        "delta_at_0_5": -0.030031612223393067,
+        "delta_at_cost_threshold": -0.030031612223393067,
+        "predicted_up_rate_at_0_5": 0.5558482613277134,
+        "predicted_up_rate_at_cost_threshold": 0.5558482613277134,
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      },
+      "EURUSD": {
+        "n": 10762,
+        "measured_false_long_ratio": 0.9304529730637225,
+        "threshold_mean": 0.48195522005465713,
+        "accuracy_at_0_5": 0.5059468500278759,
+        "accuracy_at_cost_threshold": 0.5089202750418138,
+        "majority_baseline_accuracy": 0.5056680914328192,
+        "delta_at_0_5": 0.0002787585950566607,
+        "delta_at_cost_threshold": 0.0032521836089945966,
+        "predicted_up_rate_at_0_5": 0.6183794833674038,
+        "predicted_up_rate_at_cost_threshold": 0.735829771417952,
+        "beats_majority_at_0_5": true,
+        "beats_majority_at_cost_threshold": true
+      },
+      "GBPUSD": {
+        "n": 10479,
+        "measured_false_long_ratio": 1.013727276482256,
+        "threshold_mean": 0.5033412690447467,
+        "accuracy_at_0_5": 0.49556255367878616,
+        "accuracy_at_cost_threshold": 0.4946082641473423,
+        "majority_baseline_accuracy": 0.5163660654642619,
+        "delta_at_0_5": -0.020803511785475737,
+        "delta_at_cost_threshold": -0.021757801316919567,
+        "predicted_up_rate_at_0_5": 0.6230556350796832,
+        "predicted_up_rate_at_cost_threshold": 0.4558641091707224,
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      },
+      "USDCHF": {
+        "n": 10706,
+        "measured_false_long_ratio": 1.0430779976909117,
+        "threshold_mean": 0.5105355538189478,
+        "accuracy_at_0_5": 0.5073790397907715,
+        "accuracy_at_cost_threshold": 0.5102746123668971,
+        "majority_baseline_accuracy": 0.5051373061834485,
+        "delta_at_0_5": 0.0022417336073229377,
+        "delta_at_cost_threshold": 0.005137306183448542,
+        "predicted_up_rate_at_0_5": 0.5934989725387633,
+        "predicted_up_rate_at_cost_threshold": 0.3776387072669531,
+        "beats_majority_at_0_5": true,
+        "beats_majority_at_cost_threshold": true
+      },
+      "USDJPY": {
+        "n": 10777,
+        "measured_false_long_ratio": 1.0632967945545837,
+        "threshold_mean": 0.5153104237414442,
+        "accuracy_at_0_5": 0.5095109956388605,
+        "accuracy_at_cost_threshold": 0.488169249327271,
+        "majority_baseline_accuracy": 0.5271411338962606,
+        "delta_at_0_5": -0.01763013825740012,
+        "delta_at_cost_threshold": -0.03897188456898959,
+        "predicted_up_rate_at_0_5": 0.6048993226315301,
+        "predicted_up_rate_at_cost_threshold": 0.3513964925303888,
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      },
+      "XAUUSD": {
+        "n": 8171,
+        "measured_false_long_ratio": 0.9977979916435701,
+        "threshold_mean": 0.49919615522577393,
+        "accuracy_at_0_5": 0.5321258107942725,
+        "accuracy_at_cost_threshold": 0.5061803940766124,
+        "majority_baseline_accuracy": 0.5563578509362379,
+        "delta_at_0_5": -0.02423204014196545,
+        "delta_at_cost_threshold": -0.05017745685962549,
+        "predicted_up_rate_at_0_5": 0.6543874678741892,
+        "predicted_up_rate_at_cost_threshold": 0.4727695508505691,
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      }
+    }
+  },
+  "costs_per_fold": [
+    {
+      "fold": 2,
+      "costs": {
+        "EURUSD": {
+          "symbol": "EURUSD",
+          "false_long": 0.9144263038247208,
+          "false_short": 1.0,
+          "threshold": 0.4776503028598394,
+          "rationale": "mean up-move 0.00485, mean down-move 0.00443, up base rate 0.4886 over 3039 bars; false-long is 0.914x false-short (unclamped)"
+        },
+        "GBPUSD": {
+          "symbol": "GBPUSD",
+          "false_long": 1.0452895159987576,
+          "false_short": 1.0,
+          "threshold": 0.51107166385113,
+          "rationale": "mean up-move 0.00508, mean down-move 0.00531, up base rate 0.5069 over 797 bars; false-long is 1.045x false-short (unclamped)"
+        },
+        "USDCHF": {
+          "symbol": "USDCHF",
+          "false_long": 1.0461601104473361,
+          "false_short": 1.0,
+          "threshold": 0.5112796917043907,
+          "rationale": "mean up-move 0.00591, mean down-move 0.00618, up base rate 0.4831 over 797 bars; false-long is 1.046x false-short (unclamped)"
+        },
+        "USDJPY": {
+          "symbol": "USDJPY",
+          "false_long": 1.062419811512013,
+          "false_short": 1.0,
+          "threshold": 0.515132663864941,
+          "rationale": "mean up-move 0.00528, mean down-move 0.00561, up base rate 0.4793 over 797 bars; false-long is 1.062x false-short (unclamped)"
+        }
+      },
+      "unmeasured_symbols_symmetric_fallback": [
+        "AUDUSD",
+        "XAUUSD"
+      ]
+    },
+    {
+      "fold": 3,
+      "costs": {
+        "AUDUSD": {
+          "symbol": "AUDUSD",
+          "false_long": 0.9605990515040193,
+          "false_short": 1.0,
+          "threshold": 0.48995180874290556,
+          "rationale": "mean up-move 0.00505, mean down-move 0.00485, up base rate 0.4892 over 2369 bars; false-long is 0.961x false-short (unclamped)"
+        },
+        "EURUSD": {
+          "symbol": "EURUSD",
+          "false_long": 0.928017957647793,
+          "false_short": 1.0,
+          "threshold": 0.4813326317665562,
+          "rationale": "mean up-move 0.00506, mean down-move 0.00470, up base rate 0.4844 over 6038 bars; false-long is 0.928x false-short (unclamped)"
+        },
+        "GBPUSD": {
+          "symbol": "GBPUSD",
+          "false_long": 0.9894420215711649,
+          "false_short": 1.0,
+          "threshold": 0.497346497582147,
+          "rationale": "mean up-move 0.00485, mean down-move 0.00480, up base rate 0.4976 over 3571 bars; false-long is 0.989x false-short (unclamped)"
+        },
+        "USDCHF": {
+          "symbol": "USDCHF",
+          "false_long": 1.049861539429127,
+          "false_short": 1.0,
+          "threshold": 0.5121621725345931,
+          "rationale": "mean up-move 0.00573, mean down-move 0.00601, up base rate 0.5000 over 3752 bars; false-long is 1.050x false-short (unclamped)"
+        },
+        "USDJPY": {
+          "symbol": "USDJPY",
+          "false_long": 1.0819482080238403,
+          "false_short": 1.0,
+          "threshold": 0.5196806548088014,
+          "rationale": "mean up-move 0.00520, mean down-move 0.00563, up base rate 0.5049 over 3809 bars; false-long is 1.082x false-short (unclamped)"
+        },
+        "XAUUSD": {
+          "symbol": "XAUUSD",
+          "false_long": 0.9522759633141263,
+          "false_short": 1.0,
+          "threshold": 0.4877773333323075,
+          "rationale": "mean up-move 0.00749, mean down-move 0.00714, up base rate 0.5100 over 949 bars; false-long is 0.952x false-short (unclamped)"
+        }
+      },
+      "unmeasured_symbols_symmetric_fallback": [
+        "BTCUSD"
+      ]
+    },
+    {
+      "fold": 4,
+      "costs": {
+        "AUDUSD": {
+          "symbol": "AUDUSD",
+          "false_long": 1.0491369083432216,
+          "false_short": 1.0,
+          "threshold": 0.5119896596813899,
+          "rationale": "mean up-move 0.00522, mean down-move 0.00547, up base rate 0.5134 over 5372 bars; false-long is 1.049x false-short (unclamped)"
+        },
+        "BTCUSD": {
+          "symbol": "BTCUSD",
+          "false_long": 0.904243281116226,
+          "false_short": 1.0,
+          "threshold": 0.4748570154261898,
+          "rationale": "mean up-move 0.02116, mean down-move 0.01914, up base rate 0.5353 over 241 bars; false-long is 0.904x false-short (unclamped)"
+        },
+        "EURUSD": {
+          "symbol": "EURUSD",
+          "false_long": 0.9517232559854065,
+          "false_short": 1.0,
+          "threshold": 0.48763227730505804,
+          "rationale": "mean up-move 0.00487, mean down-move 0.00464, up base rate 0.4894 over 9045 bars; false-long is 0.952x false-short (unclamped)"
+        },
+        "GBPUSD": {
+          "symbol": "GBPUSD",
+          "false_long": 1.0081285844287042,
+          "false_short": 1.0,
+          "threshold": 0.5020239203036435,
+          "rationale": "mean up-move 0.00446, mean down-move 0.00450, up base rate 0.4989 over 6577 bars; false-long is 1.008x false-short (unclamped)"
+        },
+        "USDCHF": {
+          "symbol": "USDCHF",
+          "false_long": 1.0317493364738026,
+          "false_short": 1.0,
+          "threshold": 0.5078133005641594,
+          "rationale": "mean up-move 0.00525, mean down-move 0.00542, up base rate 0.4957 over 6758 bars; false-long is 1.032x false-short (unclamped)"
+        },
+        "USDJPY": {
+          "symbol": "USDJPY",
+          "false_long": 1.0427832709758689,
+          "false_short": 1.0,
+          "threshold": 0.510471808630837,
+          "rationale": "mean up-move 0.00495, mean down-move 0.00516, up base rate 0.5021 over 6815 bars; false-long is 1.043x false-short (unclamped)"
+        },
+        "XAUUSD": {
+          "symbol": "XAUUSD",
+          "false_long": 1.049728924093803,
+          "false_short": 1.0,
+          "threshold": 0.5121306099331618,
+          "rationale": "mean up-move 0.00735, mean down-move 0.00772, up base rate 0.5409 over 3949 bars; false-long is 1.050x false-short (unclamped)"
+        }
+      },
+      "unmeasured_symbols_symmetric_fallback": [
+        "ETHUSD"
+      ]
+    }
+  ],
+  "artifact": "ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/adaptive_multisymbol_bundle.joblib",
+  "oos_predictions": "ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/oos_predictions.csv.gz"
 }

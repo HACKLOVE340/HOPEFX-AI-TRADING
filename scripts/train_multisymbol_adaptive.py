@@ -24,6 +24,7 @@ from sklearn.isotonic import IsotonicRegression
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from ml.asymmetric_objective import measure_costs
 from ml.calibration_metrics import calibration_report  # noqa: E402
 from ml.multisymbol_adaptive import AdaptiveSpecialistEnsemble, CausalRegimeEncoder  # noqa: E402
 from ml.oos_skill import oos_skill_metrics, skill_over_base_rate_check  # noqa: E402
@@ -253,6 +254,81 @@ def _metrics(rows: pd.DataFrame, *, key: str, min_calibration: int = 30) -> dict
     return result
 
 
+def _fold_costs(panel: pd.DataFrame, fit_index: pd.Index) -> dict[str, dict[str, Any]]:
+    """Measure each symbol's two directional costs on this fold's FIT window.
+
+    The fit window and nothing later: a cost measured on the test window is the
+    same defect as a feature computed from it. The ratio is what the decision
+    rule reads, so a missing side or a one-directional window is reported in the
+    rationale rather than quietly defaulted.
+    """
+    window = panel.loc[fit_index]
+    costs: dict[str, dict[str, Any]] = {}
+    for symbol, frame in window.groupby("symbol", sort=True):
+        returns = frame.sort_values("timestamp")["close"].astype(float).pct_change()
+        measured = measure_costs(returns, symbol=str(symbol))
+        costs[str(symbol)] = measured.as_dict
+    return costs
+
+
+def _cost_threshold_view(rows: pd.DataFrame) -> dict[str, Any]:
+    """Score the SAME probabilities at 0.5 and at each row's own break-even.
+
+    `rows` carries `y`, `prob_up` and `cost_false_long` (the measured ratio for
+    that row's symbol on that row's fold). Both thresholds are reported side by
+    side because they can disagree in opposite directions: the ensemble gained
+    2.1 points by moving off 0.5 and still sat under the always-majority
+    baseline, which a single number could not have said.
+    """
+    missing = {"y", "prob_up", "cost_false_long"} - set(rows.columns)
+    if missing:
+        raise ValueError(f"cost-threshold view needs {sorted(missing)}; got {list(rows.columns)}")
+
+    y = rows.y.to_numpy(dtype=int)
+    p = rows.prob_up.to_numpy(dtype=float)
+    ratio = rows.cost_false_long.to_numpy(dtype=float)
+    if not np.all(np.isfinite(ratio)) or np.any(ratio <= 0):
+        raise ValueError("cost_false_long must be finite and positive on every row")
+
+    # `measure_costs` normalises false_short to 1.0, so the break-even is
+    # ratio / (ratio + 1) row by row — the same formula as DirectionalCosts.
+    threshold = ratio / (ratio + 1.0)
+
+    def _summarise(yy: np.ndarray, pp: np.ndarray, th: np.ndarray) -> dict[str, Any]:
+        at_half = (pp >= 0.5).astype(int)
+        at_cost = (pp >= th).astype(int)
+        base = float(max(yy.mean(), 1.0 - yy.mean()))
+        acc_half = float(np.mean(at_half == yy))
+        acc_cost = float(np.mean(at_cost == yy))
+        return {
+            "n": int(yy.size),
+            "measured_false_long_ratio": float(np.mean(th / (1.0 - th))),
+            "threshold_mean": float(np.mean(th)),
+            "accuracy_at_0_5": acc_half,
+            "accuracy_at_cost_threshold": acc_cost,
+            "majority_baseline_accuracy": base,
+            "delta_at_0_5": acc_half - base,
+            "delta_at_cost_threshold": acc_cost - base,
+            "predicted_up_rate_at_0_5": float(np.mean(at_half)),
+            "predicted_up_rate_at_cost_threshold": float(np.mean(at_cost)),
+            "beats_majority_at_0_5": bool(acc_half > base),
+            "beats_majority_at_cost_threshold": bool(acc_cost > base),
+        }
+
+    view: dict[str, Any] = {
+        "basis": (
+            "false_long measured per symbol on each fold's fit window from close-to-close returns, "
+            "false_short normalised to 1.0, break-even P(up) = ratio / (ratio + 1)"
+        ),
+        "pooled": _summarise(y, p, threshold),
+        "per_symbol": {},
+    }
+    for symbol in sorted(rows.symbol.astype(str).unique()):
+        mask = (rows.symbol.astype(str) == symbol).to_numpy()
+        view["per_symbol"][symbol] = _summarise(y[mask], p[mask], threshold[mask])
+    return view
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
     requested = [s.strip().replace("_", "") for s in args.symbols.split(",") if s.strip()]
     panel, missing = load_approved_panel(requested, args.cutoff)
@@ -264,6 +340,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     test_blocks = np.array_split(dates[1:], args.splits)
     fold_rows: list[pd.DataFrame] = []
     fold_reports: list[dict[str, Any]] = []
+    fold_cost_reports: list[dict[str, Any]] = []
     for fold, block in enumerate(test_blocks, start=1):
         if len(block) == 0:
             continue
@@ -292,6 +369,20 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         rows["y"] = y.loc[test_idx].to_numpy()
         rows["prob_up"] = test_p
         rows["regime_code"] = regime.loc[test_idx, "regime_code"].to_numpy()
+        # Costs come from the fit window only, and travel with the row so the
+        # threshold a decision used is recoverable from the persisted scores.
+        measured = _fold_costs(panel, fit_idx)
+        ratios = {symbol: entry["false_long"] for symbol, entry in measured.items()}
+        # A symbol with no rows in the fit window has no measured ratio. Its rows
+        # fall back to symmetric costs — priced as if the two mistakes were equal,
+        # which is the assumption the gate already makes — and are named, so the
+        # report cannot read as though every symbol was measured.
+        unmeasured = sorted(set(rows.symbol.astype(str)) - set(ratios))
+        rows["cost_false_long"] = rows.symbol.astype(str).map(ratios).astype(float).fillna(1.0)
+        rows["fold"] = fold
+        fold_cost_reports.append(
+            {"fold": fold, "costs": measured, "unmeasured_symbols_symmetric_fallback": unmeasured}
+        )
         fold_rows.append(rows)
         fold_reports.append({
             "fold": fold, "train_n": int(len(fit_idx)), "calibration_n": int(len(cal_idx)),
@@ -320,6 +411,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "per_regime": _metrics(predictions, key="regime_code"),
         "gate_evaluation": skill_over_base_rate_check(pooled),
         "promotion_decision": "blocked: evidence is walk-forward/staged only; no automatic promotion",
+        # The promotion gate asks one question at one threshold. This answers the
+        # same question at each market's measured break-even as well, so a
+        # candidate cannot look better than it is by choosing where to stand.
+        "cost_threshold_view": _cost_threshold_view(predictions),
+        "costs_per_fold": fold_cost_reports,
     }
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -328,6 +424,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     encoder = CausalRegimeEncoder().fit(panel.loc[X.index, ["symbol", "timestamp", "close", "high", "low", "volume"]], y=y)
     joblib.dump({"encoder": encoder, "ensemble": final_ensemble, "features": list(X.columns), "symbols": requested, "horizon": args.horizon}, artifact)
     report["artifact"] = str(artifact)
+    # Persist the OOS scores so the cost-threshold view can be re-derived from
+    # what was actually predicted, rather than taken on trust from this report.
+    scores = out / "oos_predictions.csv.gz"
+    with gzip.open(scores, "wt", newline="") as fh:
+        predictions.to_csv(fh, index=False, float_format="%.6f")
+    report["oos_predictions"] = str(scores)
     (out / "walk_forward_report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
     if args.register:
         from ml.model_registry import ModelRegistry

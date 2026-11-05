@@ -30,6 +30,13 @@ ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
 
 MUTATIONS = [
     (
+        "a_candidate_is_scored_at_its_own_break_even",
+        "scripts/train_multisymbol_adaptive.py",
+        "    threshold = ratio / (ratio + 1.0)",
+        "    threshold = np.full_like(ratio, 0.5)  # MUTATION",
+        "tests/unit/test_candidate_is_scored_at_its_own_break_even.py",
+    ),
+    (
         "directional_costs_are_measured_and_the_threshold_follows_them",
         "ml/asymmetric_objective.py",
         "return self.false_long / (self.false_long + self.false_short)",

@@ -4372,6 +4372,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement.md"
+tier = "T2"
+subject = "0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4634,6 +4641,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0037.md"
 tier = "T2"
 subject = "0037"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0038.md"
+tier = "T2"
+subject = "0038"
 owner = "hacklove340"
 state = "draft"
 

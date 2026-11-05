@@ -23,7 +23,13 @@ Figures referenced below:
 
 **On screen:** the pooled numbers. Baseline features: OOS accuracy **0.5081** against a
 same-window always-up baseline of **0.5214**, AUC **0.5040** (lower bound 0.4990).
-Macro/institutional features: **0.5124** against **0.5214**, AUC **0.5033** (lower bound 0.4986).
+Macro/institutional features: **0.4994** against **0.5214**, AUC **0.5015** (lower bound 0.4963).
+
+*Both columns were re-measured on 2026-11-05 after the trainer's per-symbol calibration tail
+landed. The macro variant read 0.5124 in the version of this deck written a day earlier, against
+a report the current code does not reproduce — the report predated the code change. The number
+on the screen is the one the committed code produces; the old one is quoted here so nobody
+reconciles it later against a deck they half remember.*
 
 **Say:**
 
@@ -89,29 +95,33 @@ until it clears both.
 
 | Symbol | Majority baseline | Ensemble (baseline feat.) | Ensemble (macro/inst.) | Best gap | Share of pooled loss |
 |---|---|---|---|---|---|
-| AUDUSD | 0.5208 | 0.5100 | 0.5123 | −0.9 pt | −0.16 pt |
-| BTCUSD | 0.5540 | 0.4999 | 0.5049 | −4.9 pt | −0.30 pt |
-| ETHUSD | 0.5298 | 0.4997 | 0.5076 | −2.2 pt | −0.12 pt |
-| EURUSD | 0.5057 | 0.5059 | 0.4951 | +0.0 pt | −0.17 pt |
-| GBPUSD | 0.5164 | 0.4956 | 0.5187 | +0.2 pt | +0.04 pt |
-| USDCHF | 0.5051 | 0.5074 | 0.5036 | +0.2 pt | −0.01 pt |
-| USDJPY | 0.5271 | 0.5095 | 0.5182 | −0.9 pt | −0.14 pt |
-| XAUUSD | 0.5564 | 0.5321 | 0.5373 | −1.9 pt | −0.22 pt |
+| AUDUSD | 0.5208 | 0.5100 | 0.5089 | −1.1 pt | −0.16 pt |
+| BTCUSD | 0.5540 | 0.4999 | 0.4778 | −5.4 pt | −0.32 pt |
+| ETHUSD | 0.5298 | 0.4997 | 0.4542 | −3.0 pt | −0.17 pt |
+| EURUSD | 0.5057 | 0.5059 | 0.4846 | +0.0 pt | +0.00 pt |
+| GBPUSD | 0.5164 | 0.4956 | 0.4985 | −1.8 pt | −0.32 pt |
+| USDCHF | 0.5051 | 0.5074 | 0.5045 | +0.2 pt | +0.04 pt |
+| USDJPY | 0.5271 | 0.5095 | 0.5009 | −1.8 pt | −0.28 pt |
+| XAUUSD | 0.5564 | 0.5321 | 0.5317 | −2.4 pt | −0.29 pt |
 
 *Best gap* is the better of the two models against that symbol's own always-up baseline.
-*Share of pooled loss* is that gap weighted by the symbol's rows, so the column sums to the
-pooled gap (−1.33 pt for baseline features, −0.90 pt for macro/institutional).
+*Share of pooled loss* weights each symbol's gap by its row count and belongs to the baseline
+feature set, whose pooled gap is −1.33 pt; the macro variant's is −2.20 pt on the same rows.
 
 **Say:**
 
-> "This is the slide that matters. Six of eight symbols lose to predicting 'up' every day,
-> and the two that win do it by two tenths of a point — inside noise. The drag is not evenly
-> distributed, and the last column is the part people skip: bitcoin is the worst symbol by
-> five points but only a sixth of the rows, so it contributes about as much to the pooled loss
-> as GBP and gold do. Dropping bitcoin would not fix the pool; six symbols are still behind.
-> Gold is the one place where the macro/institutional features bought something measurable:
-> plus half a point of accuracy, plus 1.6 points of AUC, and a lower bound of 0.5076 — the
-> only per-symbol AUC lower bound above a half anywhere in the run."
+> "This is the slide that matters. Six of eight symbols lose to predicting 'up' every day on
+> the baseline feature set — seven of eight on the macro set — and the two that win do it by
+> two tenths of a point, inside noise. The drag is not evenly distributed, and the last column
+> is the part people skip: bitcoin is the worst symbol by five points but only a sixth of the
+> rows, so it contributes about as much to the pooled loss as GBP and gold do. Dropping bitcoin
+> would not fix the pool; six symbols are still behind.
+>
+> Where the macro set did buy something is ranking, not accuracy: gold's AUC goes from 0.5095
+> to **0.5365** with a lower bound of 0.5174, and USDJPY goes to 0.5179 with a lower bound of
+> 0.5010 — the only two per-symbol AUC lower bounds above a half anywhere in the run. Both
+> still sit under their own always-up baseline on accuracy, which is the whole problem in one
+> line: they rank better than a coin and decide worse than a constant."
 
 **If asked "why is the drag worst in crypto?"** Answer with the asymmetry, not with a story:
 BTCUSD's baseline is 0.5540 and the model predicted UP for only 25.7% of test rows in the
@@ -120,18 +130,16 @@ drag is the trend multiplied by how often you fight it.
 
 ## Slide 5 — Macro/institutional features: what they bought (6:30–8:00)
 
-**On screen:** pooled accuracy 0.5081 → 0.5124; pooled AUC 0.5040 → 0.5033; XAUUSD accuracy
-0.5321 → 0.5373 and AUC 0.5095 → 0.5253.
+**On screen:** pooled accuracy 0.5081 → **0.4994**; pooled AUC 0.5040 → 0.5015; XAUUSD accuracy
+0.5321 → 0.5317 and AUC 0.5095 → **0.5365** (lower bound 0.5174).
 
 **Say:**
 
-> "Adding macro and institutional features moved pooled accuracy up four tenths of a point,
-> moved pooled AUC *down* — 0.5040 to 0.5033 — and moved gold up half a point of accuracy and
-> 1.6 points of AUC. That last number is the one I would keep. The pooled AUC falling while
-> the pooled accuracy rises is not a contradiction: the extra features change where the
-> decision boundary sits more than how well the probabilities rank, and on this window the
-> better-ranked symbol is gold. Still not a pass: pooled accuracy is 0.5124 against a
-> baseline of 0.5214, and the AUC lower bound is 0.4986."
+> "Adding macro and institutional features made the pool *worse* — 0.5081 down to 0.4994, and
+> AUC 0.5040 down to 0.5015 — and made gold's ranking better, 0.5095 up to 0.5365 with a lower
+> bound of 0.5174. Both of those are true at once and I want to be clear which one I am claiming:
+> the pool got worse and one symbol got a real ranking signal. A model that is better where it
+> is best and worse where it is pooled is a model that should be narrowed, not retrained."
 
 ## Slide 6 — SHAP: institutional microstructure carries it (8:00–9:30)
 
@@ -208,6 +216,26 @@ Three arms, same folds, 13,871 pooled OOS rows, always-up baseline 0.5480:
 >
 > So: the threshold is where the asymmetry belongs, and at these measured magnitudes the
 > asymmetry is too small to move a gate that is 0.9 to 5 points wide. No arm beats 0.5480."
+
+**The eight-symbol answer, which is the one the deck could not give before.** The
+walk-forward now scores its own candidates at their measured break-even as well as at 0.5, on
+the same rows (`cost_threshold_view` in each report; the scores are persisted as
+`oos_predictions.csv.gz` so the number can be re-derived rather than trusted):
+
+| | accuracy at 0.5 | at the measured break-even | mean threshold | always-up |
+|---|---|---|---|---|
+| Baseline features, pooled (68,760 rows) | 0.5081 | **0.5034** | 0.5003 | 0.5214 |
+| Macro/institutional, pooled (68,372 rows) | 0.4994 | 0.4976 | 0.5002 | 0.5214 |
+
+Say this if asked how the larger candidate did:
+
+> "It did what the three-symbol evaluation predicted and then some. The measured costs on the
+> eight-symbol panel are 1.00 pooled — the threshold lands at 0.5003, a third of a point below
+> a half — so moving to it changes almost nothing, and the pooled accuracy goes *down* slightly
+> rather than up. Per symbol it is the same story with more detail: bitcoin gains 1.4 points at
+> its own break-even (0.4999 → 0.5135) and is still six points behind always-up; EUR and CHF
+> beat their baselines at both thresholds by a rounding error. Nothing beats its baseline
+> because of the cost rule, and nothing here is close."
 
 **If asked "so was the loss function pointless?"** No — it converted a tuning guess into a
 measurement, and the measurement is the finding: on daily bars over these symbols, the two

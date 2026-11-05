@@ -319,13 +319,23 @@ with its reason written down. Re-running the same search is not on that list.
 objective is the sixty-second — none promoted, and the last one refuted its own premise.**
 Purged expanding walk-forward over eight symbols, `evaluated_not_promoted`:
 baseline features **0.5081** against a same-window majority baseline of **0.5214** (AUC 0.5040,
-lower bound 0.4990), macro+institutional features **0.5124** against the same 0.5214 (AUC 0.5033,
-lower bound 0.4986). Six of eight symbols then seven of eight sit below their own constant
+lower bound 0.4990), macro+institutional features **0.4994** against the same 0.5214 (AUC 0.5015,
+lower bound 0.4963). Six of eight symbols then seven of eight sit below their own constant
 predictor. The drag is concentrated rather than uniform — BTCUSD −5.41 pp and GBPUSD −2.08 pp
 contribute about equally to a pool in which BTCUSD is a sixth of the rows, so dropping the worst
-symbol would not fix the pool — and gold under the macro+institutional features is the only symbol
-in either model whose per-symbol AUC lower bound clears 0.5 (0.5253, lower bound 0.5076, accuracy
-still 1.89 pp under always-long). The asymmetric objective then priced the two directional
+symbol would not fix the pool. What the macro set bought is ranking and not accuracy: gold's AUC
+goes 0.5095 → **0.5365** with a lower bound of **0.5174**, and USDJPY's goes to 0.5179 with a lower
+bound of 0.5010 — the only two per-symbol AUC lower bounds above a half in the whole run — while
+both still sit under their own always-up baseline on accuracy.
+
+**The macro report was a day older than the code that was supposed to have produced it.** Those
+figures read 0.5124 / 0.5033 and a gold lower bound of 0.5076 in the previous pass, taken from
+`walk_forward_report.json` as committed. Re-running the committed trainer — deterministic, and
+confirmed by reproducing the baseline candidate's 0.5081 / 0.5040 exactly — produces 0.4994 /
+0.5015 instead, because the report predated the per-symbol calibration-tail change that landed
+with it. The committed numbers were not wrong when written; they were no longer reproducible. Both
+reports were regenerated from the committed code, and the deck quotes the reproducible figures and
+says which ones it replaced. The asymmetric objective then priced the two directional
 mistakes per symbol from each fold's fit window instead of typing priors: a false long costs
 **1.00** of a missed entry in gold, **0.96** in bitcoin, **0.77** in ethereum, **0.95** pooled, so
 the cost-optimal threshold lands at 0.499, 0.491, 0.436 and 0.486. The asymmetry the experiment
@@ -333,9 +343,17 @@ was built on is four percent between gold and crypto, smaller than the fold-to-f
 no arm beats the 0.5480 baseline at either threshold: the adaptive ensemble gains 2.1 points
 (0.4964 → 0.5173) by moving off 0.5, the symmetric booster scores exactly the baseline by
 predicting UP for 100% of rows, and the asymmetric objective breaks that habit at a cost of 2.5
-points (0.5225). Decision rule: keep. Objective: not a substitute for ranking. The talk and the
-two figures are `docs/ml/presentation-multisymbol-adaptive.md` and `docs/ml/figures/`, drawn from
-the archived reports by `scripts/plot_multisymbol_findings.py`.
+points (0.5225). Decision rule: keep. Objective: not a substitute for ranking. That decision is
+recorded as [ADR 0038](../decisions/0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement.md)
+— measure the costs, let the threshold follow the measurement, do not reweight the fit — and the
+walk-forward report now carries the answer for the eight-symbol candidate itself rather than for a
+three-symbol proxy: `cost_threshold_view`, scored on each fold's measured costs and persisted with
+`oos_predictions.csv.gz` so it can be re-derived. Its verdict is another refusal. Pooled accuracy
+0.5081 → **0.5034** at a mean threshold of 0.5003 (measured false-long ratio 1.00), and 0.4994 →
+0.4976 for the macro variant. Per symbol the rule helps where the ratio is furthest from 1 and
+nowhere near enough: bitcoin 0.4999 → 0.5135 against a 0.5540 baseline. The talk and the two
+figures are `docs/ml/presentation-multisymbol-adaptive.md` and `docs/ml/figures/`, drawn from the
+archived reports by `scripts/plot_multisymbol_findings.py`.
 
 **Both debts the previous pass left are now paid, in one run each.** `pytest tests/unit` over
 the whole tree: **31 397 passed, 115 skipped, 2 xfailed, 0 failed in 48m00s** at `97d1959` —
