@@ -292,23 +292,28 @@ verified — the register prints that caveat inside its own evidence line instea
 reporting a clean bill of health, and a test pins that it does. And fresh data did
 not produce a servable model: see `MODEL-166-DAYS-OLD`.
 
-**The retrain the owner asked for was done twice and refused twice, on quality.**
-This is the one register entry where the honest answer is "no" rather than "not
-yet". With the history current, a 6y/2y horizon-5 candidate reached OOS accuracy
-**0.5549** against a same-window majority baseline of **0.5549**, balanced
-accuracy 0.5000, AUC 0.495 (lower bound 0.487), and predicted **UP for 100% of
-samples**. A leakage-safe sweep of thirty-plus configurations — ranked on purged
-chronological CV, the winner frozen and evaluated once — reached OOS accuracy
-**0.4534** against the same baseline, AUC 0.4582 with a moving-block lower bound
-of 0.3782 and p=0.99999 against the majority class. Both archives say
-`evaluated_not_promoted` / `blocked`, and registering either would have made the
-age gate green by putting a coin-flip with a bias in front of real orders.
+**The retrain the owner asked for was run fifty-eight ways and refused every time, on quality.**
+This is the one register entry where the honest answer is "no" rather than "not yet". With the
+history current, a 6y/2y horizon-5 candidate reached OOS accuracy **0.5549** against a same-window
+majority baseline of **0.5549**, balanced accuracy 0.5000, AUC 0.495 (lower bound 0.487), and
+predicted **UP for 100% of samples**. A leakage-safe sweep of thirty-plus configurations — ranked on
+purged chronological CV, the winner frozen and evaluated once — reached OOS accuracy **0.4534**
+against the same baseline, AUC 0.4582 with a moving-block lower bound of 0.3782 and p=0.99999
+against the majority class. A 56-scenario ablation across horizons 1/3/5/10, filtered and unfiltered
+targets and seven feature families recorded **0 metric passes**: two scenarios cleared the AUC
+condition and missed the accuracy condition, two did the reverse, and the best of them — horizon 10,
+volatility family, 28 features — ranks at AUC **0.5981** (0.5141..0.6848) and still finishes **2.3
+points below always-up** (0.5577 against 0.5803), with the prior shift flagged and p=0.86 against the
+majority class. All three archives are `evaluated_not_promoted`, and registering any of them would
+have made the age gate green by putting a coin-flip with a bias in front of real orders.
 
-So `MODEL-166-DAYS-OLD` stays OWNER with a sharper question than it had: not
-"will someone retrain", which has been answered twice, but which of three the
-owner wants — a model that clears both gate conditions, trade-level or
-account-operational evidence that price-only features cannot produce, or a
-deliberate policy change with its reason written down.
+The conclusion is narrow and worth stating plainly: on daily price-derived features over this
+window, the ranking that exists is not convertible into accuracy above the base rate, and the
+promotion gate asks for both. So `MODEL-166-DAYS-OLD` stays OWNER with a better question than it
+had. Not "will someone retrain" — answered fifty-eight times — but which of three the owner wants:
+a feature set carrying information this one lacks (funding, positioning, venue flow), trade-level or
+account-operational evidence a directional classifier cannot produce, or a deliberate policy change
+with its reason written down. Re-running the same search is not on that list.
 
 **The last `PARTIAL` is waiting on one order, and the recorder for it exists.** The block
 is that the newest cached bar is 2026-03-25 and this build reaches no market-data
