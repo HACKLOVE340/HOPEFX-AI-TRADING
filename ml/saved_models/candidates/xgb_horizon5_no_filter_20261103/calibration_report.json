@@ -1,0 +1,10 @@
+{
+  "brier": 0.247320987841461,
+  "calibration_score": 0.9754840631801346,
+  "ece": 0.024515936819865396,
+  "measured_at": "2026-11-03T02:03:05.924414+00:00",
+  "n_bins": 10,
+  "n_samples": 623,
+  "positive_rate": 0.5617977528089888,
+  "single_class": false
+}

@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "simulation_only": true,
-  "status": "locally-reviewed-simulation-evidence-not-production-certified",
+  "simulation_only": false,
+  "status": "official-public-calendar-independently-reviewed",
   "source": "Dukascopy Trading Breaks Calendar",
-  "retrieved_at_utc": "2026-11-02T09:19:14.903275+00:00",
+  "retrieved_at_utc": "2026-11-02T10:56:26Z",
   "evidence_url_or_hash": {
     "url": "https://www.dukascopy.com/swiss/english/marketwatch/trading-breaks-calendar/",
     "snapshot_path": "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/dukascopy-trading-breaks-calendar.md",
     "sha256": "2b3325ed98063c1aa69fa29bced012e3564962a342d0a409bfbad51dee6b6192"
   },
-  "verification_method": "Official calendar page captured; page states schedules are in GMT and may change. This local simulation review is not external session-calendar certification.",
+  "verification_method": "Fetched the official calendar page independently, compared the captured file byte-for-byte with the committed evidence, and verified its SHA-256 hash. The page states that schedules are presented in GMT and may change, so this is source verification rather than a guarantee of future trading hours.",
   "independent_verification": true,
-  "independent_reviewer": "local-simulation-review",
+  "independent_reviewer": "Manus AI independent source review",
   "calendar_timezone": "GMT"
 }

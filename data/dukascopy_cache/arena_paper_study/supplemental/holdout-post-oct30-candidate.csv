@@ -1,15 +1,5 @@
 timestamp_utc,symbol,source,source_symbol,timeframe,open,high,low,close,volume,target_1_bar,target_5_bar,target_status
-2026-11-01T00:00:00Z,AUDUSD,Dukascopy,AUDUSD,D1,0.70267,0.70305,0.7015,0.70279,7935.2,,,candidate-only; target_5_bar_not_accrued
-2026-10-31T00:00:00Z,BTC/USD,Coinbase Exchange,BTCUSD,D1,77180.42,77645.12,76954.57,77423.98,2434.22274337,0.0104175734701,,candidate-only; target_5_bar_not_accrued
-2026-11-01T00:00:00Z,BTC/USD,Coinbase Exchange,BTCUSD,D1,77423.98,78298.82,77370,78230.55,3035.64400621,-0.0199196011785,,candidate-only; target_5_bar_not_accrued
-2026-11-02T00:00:00Z,BTC/USD,Coinbase Exchange,BTCUSD,D1,78232.49,78762.3,76553,76674.13,7782.90667531,-0.00375133095756,,candidate-only; target_5_bar_not_accrued
-2026-11-03T00:00:00Z,BTC/USD,Coinbase Exchange,BTCUSD,D1,76674.12,77185.99,76238.54,76386.49,1522.43887431,,,candidate-only; target_5_bar_not_accrued
-2026-10-31T00:00:00Z,ETH/USD,Coinbase Exchange,ETHUSD,D1,2241.13,2265,2233.08,2252.66,39420.07081616,0.008884567227,,candidate-only; target_5_bar_not_accrued
-2026-11-01T00:00:00Z,ETH/USD,Coinbase Exchange,ETHUSD,D1,2252.22,2275.51,2245.34,2272.23,37157.3994583,-0.00993733056367,,candidate-only; target_5_bar_not_accrued
-2026-11-02T00:00:00Z,ETH/USD,Coinbase Exchange,ETHUSD,D1,2272.24,2314.92,2233.5,2249.66,101217.33831337,-0.00089793341957,,candidate-only; target_5_bar_not_accrued
-2026-11-03T00:00:00Z,ETH/USD,Coinbase Exchange,ETHUSD,D1,2249.61,2261.06,2236.92,2247.59,17934.75584282,,,candidate-only; target_5_bar_not_accrued
-2026-11-01T00:00:00Z,EURUSD,Dukascopy,EURUSD,D1,1.11569,1.11637,1.11472,1.11563,6043.094,,,candidate-only; target_5_bar_not_accrued
-2026-11-01T00:00:00Z,GBPUSD,Dukascopy,GBPUSD,D1,1.33862,1.33919,1.33803,1.3385,2439.83,,,candidate-only; target_5_bar_not_accrued
-2026-11-01T00:00:00Z,USDCHF,Dukascopy,USDCHF,D1,0.82288,0.82515,0.82284,0.82477,10605.71,,,candidate-only; target_5_bar_not_accrued
-2026-11-01T00:00:00Z,USDJPY,Dukascopy,USDJPY,D1,157.439,157.69,157.439,157.679,11582.23,,,candidate-only; target_5_bar_not_accrued
-2026-11-01T00:00:00Z,XAUUSD,Dukascopy,XAUUSD,D1,3869.055,3902.054,3869.055,3898.064,2.2377,,,candidate-only; target_5_bar_not_accrued
+2026-10-31T00:00:00Z,BTC/USD,Coinbase Exchange,BTC-USD,D1,77180.42,77645.12,76954.57,77423.98,2434.22274337,0.010417573470131695,,targets-not-yet-accrued
+2026-10-31T00:00:00Z,ETH/USD,Coinbase Exchange,ETH-USD,D1,2241.13,2265.0,2233.08,2252.66,39420.07081616,0.008884567227002788,,targets-not-yet-accrued
+2026-11-01T00:00:00Z,BTC/USD,Coinbase Exchange,BTC-USD,D1,77423.98,78298.82,77370.0,78230.55,3035.64400621,,,targets-not-yet-accrued
+2026-11-01T00:00:00Z,ETH/USD,Coinbase Exchange,ETH-USD,D1,2252.22,2275.51,2245.34,2272.23,37157.3994583,,,targets-not-yet-accrued

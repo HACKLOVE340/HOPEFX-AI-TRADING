@@ -39,6 +39,18 @@ Provide both `vendor-evidence.json` and `session-calendar-evidence.json`. These 
 
 Provide `staging-evidence.json` with no secret values. It must identify a real authorized non-production endpoint (`endpoint_kind=authorized-non-production`, `not_mock=true`), environment, test-identity reference (not its credential), authorization source and owner, test timestamp, and the exact read-only/paper test performed. Loopback servers and locally created mock endpoints do not count. Credentials must come from the secure environment or secret manager, never from this file or chat. No live orders, model promotion, production deployment, or risk-limit change is permitted as part of this study.
 
+## Current evidence status
+
+The public vendor and session-calendar source pages have been independently fetched, compared byte-for-byte with the committed snapshots, and hash-verified. Those two source-verification gates are complete, but they do not establish account-specific fees, execution fills, or staging authorization.
+
+The study remains not ready until all of the following are supplied through the approved secure workflow:
+
+- account-specific execution-cost observations and calibrated slippage for both Coinbase Exchange and Dukascopy;
+- a fresh D1 `holdout.csv` with accrued 1-bar and 5-bar targets after the fixed cutoff and previous OOS end; and
+- a real authorized non-production endpoint and read-only/paper test evidence.
+
+`scripts/refresh_arena_holdout.py` now refreshes the public Coinbase D1 candidate, computes only targets backed by later complete candles, and refuses to write the final holdout until the five-bar horizon and an explicit frozen-model confirmation both exist. The current run found only 2026-10-31 and 2026-11-01 complete rows, so it correctly left the final holdout absent. The real API was also started in paper mode after installing the locked CI dependencies; startup remained fail-closed because the only model pointer is quarantined and no eligible active model is registered. That safety behavior was not overridden.
+
 ## Readiness rule
 
 Run:

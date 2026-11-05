@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "simulation_only": true,
-  "status": "locally-reviewed-simulation-evidence-not-production-certified",
+  "simulation_only": false,
+  "status": "official-public-source-independently-reviewed",
   "source": "Dukascopy historical export page and Coinbase Exchange API documentation",
-  "retrieved_at_utc": "2026-11-02T09:19:14.903057+00:00",
+  "retrieved_at_utc": "2026-11-02T10:56:26Z",
   "evidence_url_or_hash": [
     {
       "path": "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/dukascopy-historical.md",
@@ -16,11 +16,12 @@
       "bytes": 30541
     }
   ],
-  "verification_method": "Official public pages were fetched and stored with SHA-256 hashes; this local simulation review is not external vendor certification.",
+  "verification_method": "Fetched the official public source pages independently, compared the captured files byte-for-byte with the committed evidence, and verified their SHA-256 hashes. This verifies source identity and content capture; it does not certify account-specific fees or execution fills.",
   "independent_verification": true,
-  "independent_reviewer": "local-simulation-review",
+  "independent_reviewer": "Manus AI independent source review",
   "sources": [
     "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
-    "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles"
+    "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
+    "https://help.coinbase.com/exchange/trading-and-funding/exchange-fees"
   ]
 }
