@@ -1306,6 +1306,18 @@ class ModelRegistry:
             or not (entry.get("state") == STATE_RETIRED or is_active_state(entry.get("state")))
         ):
             raise RuntimeError(f"Rollback refused for '{name}': version was not previously promoted")
+        if entry.get("oos_leakage_contaminated") is True:
+            # An emergency restore is for a model that was qualified and has since
+            # misbehaved. A model whose evaluation is recorded as contaminated was
+            # never qualified, and rolling back to it would undo the quarantine at
+            # 3am without re-qualifying a single byte — the exact bypass the
+            # promotion gate exists to close.
+            raise RuntimeError(
+                f"Rollback refused for '{name}': its evaluation is recorded as leakage-contaminated, "
+                "so it was never a qualified model to restore"
+            )
+        if str(entry.get("evidence") or "").strip().lower() == "none":
+            raise RuntimeError(f"Rollback refused for '{name}': no evaluation evidence exists for these bytes")
         if sha256_file(artifact) != entry.get("sha256"):
             raise RuntimeError(f"Rollback refused for '{name}': model artifact checksum has changed")
 
