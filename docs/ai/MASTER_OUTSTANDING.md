@@ -225,9 +225,10 @@ outcomes, 26 observed, 11 pending. `gate_evidence --check`: 41 discovered gates,
 proven, and every runtime-guard row resolves its evidence — this pass added a
 runtime-guard row (`department_state_is_measured_not_typed`) that is validated
 but not counted in the 41, because the 41 are the gates discovery can see.
-`gate_mutation_probe`: **33 tuples, all 33 PROVEN**, run over the whole list at
-`9b8cbca` rather than the new one only — the tool refuses to start
-from a dirty tree and restores every file, and the tree was clean. One of them, the venue
+`gate_mutation_probe`: **34 tuples** — **33 PROVEN** over the whole list at
+`9b8cbca` rather than the new ones only, then the 34th alone at `40fd71b`. The
+tool refuses to start from a dirty tree and restores every file; a full re-run
+after the 34th is the next pass's first job, not a claim made here. One of them, the venue
 recorder's, first reported `mutation anchor appears 0 times`: the entry had been
 written with eight spaces of indentation against a line with four. It refused to
 test nothing, which is why the other thirty mean something. The
@@ -252,6 +253,25 @@ re-derived rather than carried forward, and the re-derivation disagreed with the
 working notes: **18 departments, 79 declared actions, 49 implemented, 9 running**
 — not the 97/67 quoted while the change was being written. The derived figure is
 the one that is quoted everywhere now, because it is the one a test re-measures.
+
+**Measured for the spec-table pass (2026-11-04, at `40fd71b`).** The department
+figures moved into the document that started this thread: `AI_CORE_SPEC.md` §13c
+is one generated row per department, and
+`tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives
+every row and every headline figure from `DEPARTMENTS`, with four negative cases
+so the gate is testing the agreement rather than the regex. Writing it caught
+`corporate_finance`, which still said "draft-only: deterministic skills wired, the
+rest declared" while five of its six actions had handlers — a sentence copied from
+the other Business Operations departments when all six were stubs. `-k
+"departments or ai_core or correction_register or ai_scope"`: **466 passed, 7
+skipped** in 4m44s. `doc_metrics` 0 drifted, `docs_freshness` 0 blocking,
+`docs_registry` 0 blocking (716 documents, 25 unowned against a baseline of 75),
+`correction_register` 105 · OWNER 3 · FIXED 101, document agrees.
+
+The full unit sweep was started at `e3a640b` and **stopped at 10%** (no failures
+to that point) because it was running at roughly ninety minutes on two vCPUs. That
+is a partial run and is labelled as one; the last complete sweep remains
+`b17bfaf`. Nothing in this pass is claimed on the strength of the partial run.
 
 **`DATA-STALE-HISTORY` now has a one-command path instead of a request.** The block
 is that the newest cached bar is 2026-03-25 and this build reaches no market-data
