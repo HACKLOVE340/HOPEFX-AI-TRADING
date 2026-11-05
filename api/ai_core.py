@@ -537,6 +537,11 @@ async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, A
     declared but unhandled looks identical to a working one in every listing
     that omits it — and the tool bus refuses those with `tool_not_implemented`
     rather than a successful no-op, so the page should say which is which.
+
+    `drawable` is the owner's answer of 2026-11-04 (ADR 0037): only a department
+    with a handler for every action it declares is drawn. The full list is still
+    served, because a page that showed only nine tiles and no explanation would
+    read as a product with nine departments rather than one with nine loops.
     """
     try:
         from ai.departments import PERMISSIONS_VERSION, all_actions, directory, implemented_actions
@@ -544,6 +549,7 @@ async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, A
         rows = directory()
         return {
             "departments": rows,
+            "drawable": [row["key"] for row in rows if row.get("state") == "running"],
             "permissions_version": PERMISSIONS_VERSION,
             "actions_declared": len(all_actions()),
             "actions_implemented": len(implemented_actions()),
@@ -552,6 +558,7 @@ async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, A
         logger.warning("ai_core: department directory unavailable (%s)", exc)
         return {
             "departments": [],
+            "drawable": [],
             "permissions_version": "",
             "actions_declared": 0,
             "actions_implemented": 0,

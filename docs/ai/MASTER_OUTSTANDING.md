@@ -9077,9 +9077,10 @@ answered the remaining four on 2026-11-04 (ADR 0037):
 - **Departments (spec §12 items 2 and 3): draw only what runs.** No six Business
   Operations names are locked; the Figma rebuild waits. `Department.state` is now
   derived from the handlers — 18 departments, 79 declared actions, 49 implemented,
-  9 running — so a label cannot put a department on a dashboard. `design` reads
-  "draft-only" and is `partial`, which is the pair of facts the drawing needed and
-  the label alone could not carry.
+  9 running — so a label cannot put a department on a dashboard, and
+  `GET /api/ai-core/departments` serves that set as `drawable` beside the full
+  list. `design` reads "draft-only" and is `partial`, which is the pair of facts
+  the drawing needed and the label alone could not carry.
 - **Local model (item 4): infer until the box is measured.** No tier is pinned;
   `best_tier` reads RAM/VRAM at runtime and `LOCAL_MODEL_TIER` stays unset.
 - **Customisable settings: out of v1**, except the per-action autonomy dial — the
