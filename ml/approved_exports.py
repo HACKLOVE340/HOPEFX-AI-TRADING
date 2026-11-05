@@ -39,7 +39,7 @@ import csv
 import gzip
 from collections import deque
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 
@@ -136,4 +136,167 @@ def coverage(timeframe: str = "H1", root: Path | None = None) -> dict[str, Any]:
     }
 
 
-__all__ = ["APPROVED_DIR", "OHLCV", "approved_symbols", "coverage", "tail_bars"]
+__all__ = [
+    "APPROVED_DIR",
+    "CHART_TIMEFRAMES",
+    "OHLCV",
+    "approved_symbols",
+    "coverage",
+    "export_timeframes",
+    "history_bars",
+    "tail_bars",
+    "timeframe_span",
+]
+
+
+# ── Chart history ────────────────────────────────────────────────────────────
+#
+# The chart asked the price engine, then yfinance, and on a box with no feed and
+# no Yahoo it had nothing to draw — so an operator with fourteen years of approved
+# EURUSD export in the tree saw a 503, or sixty days of Yahoo, and concluded the
+# platform had no history. The exports are the deployment's own data; a chart is
+# exactly what they are for, provided the bars say where they came from and when
+# they stop.
+
+#: Timeframes the chart can ask for, and the export granularity each needs.
+#: Anything finer than `H1` has no export in this repository — that is a fact
+#: about the data, not a fallback to hide.
+CHART_TIMEFRAMES: tuple[str, ...] = ("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M")
+
+#: Finest export granularity that can produce a requested timeframe, best first.
+_RESAMPLE_PLAN: dict[str, tuple[tuple[str, str | None], ...]] = {
+    # requested: ((export timeframe, pandas rule or None meaning "as is"), ...)
+    "1h": (("H1", None),),
+    "4h": (("H4", None), ("H1", "4h")),
+    "1d": (("D1", None), ("H4", "1D"), ("H1", "1D")),
+    "1w": (("W1", None), ("D1", "1W"), ("H4", "1W"), ("H1", "1W")),
+    "1M": (("MN1", None), ("W1", "1ME"), ("D1", "1ME"), ("H1", "1ME")),
+}
+
+#: Roughly how many source bars one requested bar needs, for the tail read.
+_BARS_PER_BAR = {"1h": 1, "4h": 4, "1d": 24, "1w": 120, "1M": 520}
+
+
+def _canonical_timeframe(timeframe: str) -> str:
+    """Normalise the spellings the API and the chart send into one vocabulary."""
+    raw = str(timeframe or "").strip()
+    if not raw:
+        return "1h"
+    # Case carries meaning at this one place: "1M" is a month and "1m" is a
+    # minute, and lowercasing first turned a monthly chart request into an
+    # intraday one that no export can serve.
+    if raw in ("1M", "MN1", "MN", "1MO"):
+        return "1M"
+    lowered = raw.lower()
+    aliases = {
+        "m1": "1m", "1min": "1m",
+        "m5": "5m", "5min": "5m",
+        "m15": "15m", "15min": "15m",
+        "m30": "30m", "30min": "30m",
+        "h1": "1h", "1hour": "1h", "60m": "1h",
+        "h4": "4h", "4hour": "4h",
+        "d1": "1d", "1day": "1d", "daily": "1d",
+        "w1": "1w", "1wk": "1w", "weekly": "1w",
+        "mn1": "1M", "1mo": "1M", "monthly": "1M",
+    }
+    return aliases.get(lowered, lowered)
+
+
+def history_bars(
+    symbol: str,
+    *,
+    timeframe: str = "1h",
+    limit: int = 500,
+    root: Path | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Chart bars for *symbol* from the bundled exports, or a reason there are none.
+
+    Returns ``(bars, meta)``. When bars are returned, ``meta`` carries
+    ``source="bundled_history"``, ``historical_only=True`` and ``as_of`` — the
+    last bar's timestamp. Nothing here claims to be current: the exports end when
+    they end, and a chart that draws them without saying so is the same defect as
+    a stale tick served as live.
+
+    A finer requested timeframe than any export is refused with the reason and
+    the list of timeframes that would work, rather than resampled *up* from daily
+    bars and presented as intraday.
+    """
+    requested = _canonical_timeframe(timeframe)
+    base = root or APPROVED_DIR
+    empty: dict[str, Any] = {
+        "source": "bundled_history",
+        "historical_only": True,
+        "symbol": symbol.upper(),
+        "timeframe": requested,
+        "as_of": None,
+        "export_timeframe": None,
+        "available_timeframes": export_timeframes(symbol, root=base),
+    }
+    plan = _RESAMPLE_PLAN.get(requested)
+    if not plan:
+        empty["reason"] = (
+            f"no bundled export can produce {requested} bars: this repository holds "
+            f"{timeframe_span(symbol, root=base)} and nothing finer than hourly"
+        )
+        return [], empty
+
+    limit = max(int(limit), 1)
+    worst_reason = ""
+    for export_tf, rule in plan:
+        needed = min(limit * _BARS_PER_BAR.get(requested, 1) + 10, 60_000)
+        frame, reason = tail_bars(symbol, bars=needed, timeframe=export_tf, root=base)
+        if frame is None:
+            worst_reason = worst_reason or reason
+            continue
+        if rule:
+            frame = (
+                frame.resample(rule)
+                .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+                .dropna(subset=["open", "close"])
+            )
+        frame = frame.tail(limit)
+        if frame.empty:
+            worst_reason = worst_reason or f"{export_tf} export produced no {requested} bars"
+            continue
+        bars = [
+            {
+                "timestamp": int(cast(pd.Timestamp, ts).timestamp()),
+                "open": round(float(row["open"]), 5),
+                "high": round(float(row["high"]), 5),
+                "low": round(float(row["low"]), 5),
+                "close": round(float(row["close"]), 5),
+                "volume": round(float(row["volume"] or 0.0), 2),
+            }
+            for ts, row in frame.iterrows()
+        ]
+        meta = {
+            **empty,
+            "export_timeframe": export_tf,
+            "resampled": rule,
+            "as_of": bars[-1]["timestamp"],
+            "bars": len(bars),
+        }
+        return bars, meta
+
+    empty["reason"] = worst_reason or f"no bundled export for {symbol.upper()}"
+    return [], empty
+
+
+def export_timeframes(symbol: str, root: Path | None = None) -> list[str]:
+    """Which export granularities exist on disk for *symbol* (``H1``, ``D1``…)."""
+    base = root or APPROVED_DIR
+    symbol = symbol.upper()
+    if not base.is_dir():
+        return []
+    found = []
+    for path in base.glob(f"{symbol}_*.csv.gz"):
+        stem = path.name[: -len(".csv.gz")]
+        found.append(stem.rsplit("_", 1)[-1])
+    return sorted(found)
+
+
+def timeframe_span(symbol: str, root: Path | None = None) -> str:
+    """The coarsest-to-finest sentence about what exists for *symbol*."""
+    found = export_timeframes(symbol, root=root)
+    return ", ".join(found) if found else "no exports"
+

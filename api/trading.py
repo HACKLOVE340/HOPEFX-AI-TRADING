@@ -2927,12 +2927,32 @@ _CSV_FALLBACK_TIMEFRAMES: tuple[str, ...] = ("1d", "1w")
 def _servable_fallback_timeframes(symbol: str) -> tuple[str, ...]:
     """Timeframes this deployment can serve for *symbol* with no live feed.
 
-    Only the bundled gold history qualifies — it is the one source that needs
+    The bundled exports qualify for every symbol in the universe — they need
     neither the price engine nor the network. Everything else depends on a feed
     that is either up or is not, and claiming otherwise would be a promise the
     next request breaks.
     """
-    return _CSV_FALLBACK_TIMEFRAMES if symbol.upper() == "XAUUSD" else ()
+    try:
+        from ml.approved_exports import export_timeframes
+
+        granularities = set(export_timeframes(symbol))
+    except Exception:  # pragma: no cover - defensive: no exports, no promise
+        granularities = set()
+    servable: list[str] = []
+    for chart_tf, export_tf in (
+        ("1h", "H1"),
+        ("4h", "H4"),
+        ("1d", "D1"),
+        ("1w", "W1"),
+        ("1M", "MN1"),
+    ):
+        if export_tf in granularities:
+            servable.append(chart_tf)
+    if symbol.upper() == "XAUUSD":
+        for chart_tf in _CSV_FALLBACK_TIMEFRAMES:
+            if chart_tf not in servable:
+                servable.append(chart_tf)
+    return tuple(servable)
 
 
 def _ohlcv_unavailable_detail(symbol: str, timeframe: str) -> dict:
@@ -3030,6 +3050,46 @@ def _load_gold_history_csv(timeframe: str, limit: int) -> list[dict]:
     except Exception as exc:
         logger.debug("Gold history CSV load failed: %s", exc)
         return []
+
+
+def _bundled_history_bars(symbol: str, timeframe: str, limit: int) -> list[dict]:
+    """Deep chart history from the deployment's own approved exports.
+
+    Every symbol in the universe has an H1 export covering years; the chart asked
+    the price engine, then yfinance, and on a box without a feed or Yahoo it
+    answered 503 while those files sat unread. Serving them is not a fallback to
+    a fake price — it is the platform's own recorded history, marked
+    `historical_only` and carrying `as_of` so nothing downstream mistakes the
+    last exported bar for the current one.
+
+    Returns [] when no export can produce the requested timeframe (anything finer
+    than 1h — the exports hold no minutes, and resampling daily bars up into
+    "intraday" would be a fabrication).
+    """
+    try:
+        from ml.approved_exports import history_bars
+
+        bars, meta = history_bars(symbol, timeframe=timeframe, limit=limit)
+    except Exception as exc:
+        logger.debug("Bundled history unavailable for %s %s: %s", symbol, timeframe, exc)
+        return []
+    if not bars:
+        logger.info(
+            "OHLCV: no bundled history for %s %s — %s", symbol, timeframe, meta.get("reason", "")
+        )
+        return []
+    logger.info(
+        "OHLCV bundled history: %s %s — %d bars (export %s, ends %s)",
+        symbol,
+        timeframe,
+        len(bars),
+        meta.get("export_timeframe"),
+        meta.get("as_of"),
+    )
+    return [
+        {**bar, "source": "bundled_history", "historical_only": True, "as_of": meta.get("as_of")}
+        for bar in bars
+    ]
 
 
 # Symbols that have no yfinance equivalent and are absent from
@@ -3130,6 +3190,14 @@ async def get_ohlcv(
             logger.warning("Price engine OHLCV timed out for %s — falling back to yfinance", symbol)
         except Exception as exc:
             logger.debug("Price engine OHLCV failed for %s: %s — falling back to yfinance", symbol, exc)
+
+    # ── Bundled history (every symbol, local, years deep) ─────────────────────
+    # Before yfinance: these files are in the tree, need no network, and carry
+    # more history than Yahoo's 730-day hourly cap. A live engine result above
+    # still wins — this is the "no feed, but real history exists" path.
+    bundled_bars = _bundled_history_bars(symbol, timeframe, limit)
+    if bundled_bars:
+        return bundled_bars
 
     # ── Direct yfinance fallback ──────────────────────────────────────────────
     # Used when price engine is unavailable or returns flat bars.
@@ -4600,6 +4668,11 @@ async def _get_ohlcv_for_symbol(symbol: str, timeframe: str = "1h", limit: int =
         logger.debug("Price engine OHLCV fetch failed for %s: %s", symbol, exc)
 
     compact = symbol.replace("/", "").replace("_", "").upper()
+
+    # Bundled approved history before yfinance — same rule as /ohlcv.
+    bundled_bars = _bundled_history_bars(compact, timeframe, limit)
+    if bundled_bars:
+        return bundled_bars
 
     # yfinance — same ticker table and "" == no Yahoo source convention as /ohlcv.
     ticker_sym = _yf_ticker_map().get(compact, compact)
