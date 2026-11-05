@@ -25,17 +25,23 @@ REGISTRY = ROOT / "ml" / "saved_models" / "registry.json"
 INCUMBENT_SHA = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"  # pragma: allowlist secret — a model sha256, not a credential
 
 # What the annotation must NOT have changed (values at 5b22f8a6 / 0392f0d3).
+#
+# `advanced_oos_v1`/`v2` read `staging` when this table was written. On
+# 2026-11-05 the owner retired both as aliases of the quarantined artifact (same
+# sha256, worn under three names), so their state is pinned to `retired` here —
+# the identity fields below are still the ones that must never move, and a
+# future re-staging would fail this test rather than pass silently.
 _PROTECTED = {
     "advanced_oos_v1": {
         "sha256": INCUMBENT_SHA,
         "file": "ml/saved_models/advanced_oos.pkl",
-        "state": "staging",
+        "state": "retired",
         "n_trades": 1260,
     },
     "advanced_oos_v2": {
         "sha256": INCUMBENT_SHA,
         "file": "ml/saved_models/advanced_oos.pkl",
-        "state": "staging",
+        "state": "retired",
         "n_trades": 2016,
     },
     "xgb_horizon5_v1": {
@@ -183,3 +189,21 @@ def test_superadmin_status_quotes_the_baseline_with_the_accuracy():
         body = asyncio.run(get_ml_status(user=None))
     assert body["accuracy_baseline"] == pytest.approx(55.16)
     assert body["beats_base_rate"] is False
+
+
+@pytest.mark.parametrize("name", ["advanced_oos_v1", "advanced_oos_v2"])
+def test_the_retired_aliases_say_why_they_were_retired(name):
+    """A state change with no reason is the kind of edit this file exists to stop.
+
+    Retirement is the owner's decision (2026-11-05), not a tidy-up: both rows
+    point at the quarantined artifact, so their metrics are v3's metrics. The row
+    has to carry that, or the next reader sees a retired model and wonders what
+    it once was.
+    """
+    entry = _versions()[name]
+    assert entry["state"] == "retired"
+    assert entry["previous_state"] == "staging"
+    assert "dc7454d8" in entry["retired_reason"]
+    assert "xgb_horizon5_v3" in entry["retired_reason"]
+    assert entry["retired_at"].startswith("2026-11-05")
+    assert entry["authoritative"] is False

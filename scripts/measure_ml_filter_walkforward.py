@@ -238,7 +238,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description="Walk the ML-as-filter split forward")
     ap.add_argument("--csv", type=str, default=None)
-    ap.add_argument("--smoke", action="store_true", help="synthetic data, fast")
+    ap.add_argument("--smoke", action="store_true", help="synthetic data, fast")  # healer: ignore — argparse help text, not production data
     ap.add_argument("--folds", type=int, default=None, help="how many of the anchored folds to run")
     ap.add_argument("--horizon", type=int, default=5)
     ap.add_argument("--oos-years", type=float, default=1.0)
