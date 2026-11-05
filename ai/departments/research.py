@@ -36,8 +36,107 @@ def _unavailable(reason: str, **extra: Any) -> dict[str, Any]:
     return {"available": False, "reason": reason, **extra}
 
 
-def score_regime(*, symbol: str = "XAUUSD", **_: Any) -> dict[str, Any]:
-    """The current market regime for `symbol`, as the router already computes it."""
+#: Bars the detector needs. Read from the same variable the router reads, so the
+#: council and the router cannot disagree about whether a symbol had enough.
+_MIN_BARS_ENV = "REGIME_MIN_BARS"
+_UNIVERSE_BARS = 200
+
+
+def _universe_regimes() -> dict[str, Any]:
+    """Every approved symbol, measured from its own export — observation only.
+
+    The council used to ask about one symbol and report the answer for the
+    platform. The default is now the whole approved universe, and nothing here
+    feeds the live router: a regime read from a file that ends on 2026-10-30 is a
+    statement about the data, not about the market (see
+    `ml/approved_exports.py`, and MASTER_OUTSTANDING §E12 for why the same
+    distinction keeps the cached CSVs out of the price path).
+    """
+    import os
+
+    from ml.approved_exports import approved_symbols, tail_bars
+    from strategies.regime_router import REGIME_UNKNOWN, detect_regime
+
+    timeframe = os.getenv("REGIME_DETECT_TIMEFRAME", "H1")
+    minimum = int(os.getenv(_MIN_BARS_ENV, "50"))
+    universe = approved_symbols(timeframe)
+    if not universe:
+        return _unavailable(
+            f"no_regimes_measured: no approved export at {timeframe} exists for any symbol, "
+            "so the detector was never given bars"
+        )
+
+    measured: list[dict[str, Any]] = []
+    unmeasured: dict[str, str] = {}
+    unclassified: dict[str, str] = {}
+    for symbol in universe:
+        frame, reason = tail_bars(symbol, bars=_UNIVERSE_BARS, timeframe=timeframe)
+        if frame is None:
+            unmeasured[symbol] = reason
+            continue
+        if len(frame) < minimum:
+            unmeasured[symbol] = f"{len(frame)} bars in the export, the detector needs {minimum}"
+            continue
+        regime, confidence = detect_regime(frame)
+        if regime == REGIME_UNKNOWN:
+            # Enough bars and still no classification is a RESULT, not a gap: the
+            # detector looked at 200 real bars and could not name a regime. It is
+            # kept apart from the symbols it never saw, because the council reads
+            # the first as a concern and the second as a missing measurement.
+            unclassified[symbol] = (
+                f"{len(frame)} bars read, detector returned UNKNOWN "
+                f"(confidence {float(confidence):.2f} — it sits between the trend and range thresholds)"
+            )
+            continue
+        measured.append(
+            {
+                "symbol": symbol,
+                "regime": regime,
+                "confidence": round(float(confidence), 4),
+                "bars": int(len(frame)),
+                "as_of": frame.index[-1].isoformat(),
+            }
+        )
+    if not measured:
+        gaps = {**unmeasured, **unclassified}
+        return _unavailable(
+            f"no_regimes_measured: none of {len(universe)} approved symbols could be classified "
+            f"({'; '.join(f'{k}: {v}' for k, v in sorted(gaps.items())[:3])})",
+            universe=universe,
+            unmeasured=unmeasured,
+            unclassified=unclassified,
+        )
+    return {
+        "available": True,
+        "scope": "approved_universe",
+        "timeframe": timeframe,
+        "observation_only": True,
+        "universe": universe,
+        "measured_count": len(measured),
+        "regimes": measured,
+        "unmeasured": unmeasured,
+        "unclassified": unclassified,
+        "as_of": max(row["as_of"] for row in measured),
+    }
+
+
+def score_regime(*, symbol: str | None = None, **_: Any) -> dict[str, Any]:
+    """The current market regime — for one symbol, or for the whole universe.
+
+    `symbol` given: exactly what the live router is using for that symbol, which
+    is `UNKNOWN` when the feed has not supplied enough bars. No symbol: every
+    approved export, measured directly, so the council reports the platform rather
+    than one instrument. The two answers are deliberately different, and each says
+    which it is.
+    """
+    if not symbol:
+        try:
+            return _universe_regimes()
+        except Exception as exc:
+            logger.warning("research.score_regime: universe read failed (%s)", exc)
+            return _unavailable(f"universe_read_failed: {type(exc).__name__}: {exc}")
+
+    symbol = str(symbol)
     try:
         from core.regime_router import get_current_regime
     except Exception as exc:

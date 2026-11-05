@@ -64,6 +64,25 @@ describe('CouncilPanel', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/unavailable/));
   });
 
+  it('says why the disagreement list is empty when a concern stands alone', async () => {
+    // A concern nobody contradicted on the same question leaves the list empty.
+    // An absent section reads as a section that failed to load, so it states the
+    // fact instead: the list is empty because the questions differed, not
+    // because nobody looked.
+    council.mockResolvedValue({
+      data: {
+        ...body,
+        counts: { concern: 1, clear: 2, unknown: 0 },
+        synthesis: { ...body.synthesis, disagreements: [], unresolved: [] },
+      },
+    });
+    renderPanel();
+    await waitFor(() =>
+      expect(screen.getByText(/no department contradicted another on the same question/)).toBeTruthy(),
+    );
+    expect(screen.queryByText(/Disagreements, kept visible/)).toBeNull();
+  });
+
   it('places nodes evenly on the ring, starting at the top', () => {
     const p = ringPositions(4);
     expect(p).toHaveLength(4);
