@@ -358,10 +358,11 @@ archived reports by `scripts/plot_multisymbol_findings.py`.
 **Both debts the previous pass left are now paid, in one run each.** `pytest tests/unit` over
 the whole tree: **31 397 passed, 115 skipped, 2 xfailed, 0 failed in 48m00s** at `97d1959` —
 the first complete sweep since `b17bfaf`, and the nine failures it surfaced are fixed above
-rather than deselected. `scripts/gate_mutation_probe.py` over **the whole list, all 36 tuples,
-in one run**: 36 PROVEN, 0 unproven, exit 0, tree clean afterwards — so the previous pass's
+rather than deselected. `scripts/gate_mutation_probe.py` over **the whole list, all 37 tuples,
+in one run**: 37 PROVEN, 0 unproven, exit 0, tree clean afterwards — so the previous pass's
 "35 tuples, most proven over the whole list and the last two proven alone" is now a single run with
-nothing carried forward, and the asymmetric-objective row added this pass is one of the 36.
+nothing carried forward, and the two rows added in these passes (the asymmetric objective, and the
+candidate scored at its own break-even) are among the 37.
 The two xfails are the 2 known ones: an existing owner-gated ledger case and Gate M's positive
 control, which is strict and named to `docs/AB_ML_VS_BASELINE.md`.
 
