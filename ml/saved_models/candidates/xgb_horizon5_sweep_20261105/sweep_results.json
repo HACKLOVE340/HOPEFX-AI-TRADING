@@ -1,0 +1,3170 @@
+[
+  {
+    "config_id": 1,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4527777777777778,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16249999999999998,
+      "mean_balanced_accuracy": 0.4547155742249294,
+      "mean_auc": 0.43747465770571164,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.22499999999999998,
+          "balanced_accuracy": 0.37777777777777777,
+          "auc": 0.3517037037037037
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.4897179788484136,
+          "auc": 0.5126321974148061
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04999999999999993,
+          "balanced_accuracy": 0.5101809954751131,
+          "auc": 0.5110294117647058
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.41333333333333333,
+          "auc": 0.4385185185185185
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.49111111111111116,
+          "auc": 0.456
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.4461722488038277,
+          "auc": 0.35496411483253587
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 2,
+    "params": {
+      "n_estimators": 150,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45694444444444443,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1583333333333333,
+      "mean_balanced_accuracy": 0.45366077540697275,
+      "mean_auc": 0.44310968258500455,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.24166666666666664,
+          "balanced_accuracy": 0.3511111111111111,
+          "auc": 0.3576296296296296
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.48296122209165687,
+          "auc": 0.5020564042303173
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04999999999999993,
+          "balanced_accuracy": 0.5101809954751131,
+          "auc": 0.520079185520362
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.45555555555555555,
+          "auc": 0.44029629629629635
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.47777777777777775,
+          "auc": 0.47525925925925927
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.44437799043062204,
+          "auc": 0.3633373205741627
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 3,
+    "params": {
+      "n_estimators": 350,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4527777777777778,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1625,
+      "mean_balanced_accuracy": 0.4524210604598275,
+      "mean_auc": 0.4417585106835455,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.22499999999999998,
+          "balanced_accuracy": 0.3733333333333333,
+          "auc": 0.35200000000000004
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.4897179788484136,
+          "auc": 0.5143948296122209
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.05833333333333335,
+          "balanced_accuracy": 0.5028280542986425,
+          "auc": 0.5084841628959276
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.42666666666666664,
+          "auc": 0.4364444444444444
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.46444444444444444,
+          "auc": 0.47170370370370374
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24166666666666664,
+          "balanced_accuracy": 0.45753588516746413,
+          "auc": 0.36752392344497603
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 4,
+    "params": {
+      "n_estimators": 650,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45694444444444443,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15833333333333333,
+      "mean_balanced_accuracy": 0.45829006058613003,
+      "mean_auc": 0.43497648972088104,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.42000000000000004,
+          "auc": 0.3552592592592593
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.425,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.1916666666666667,
+          "balanced_accuracy": 0.4720916568742656,
+          "auc": 0.5167450058754407
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5333333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.033333333333333326,
+          "balanced_accuracy": 0.5248868778280543,
+          "auc": 0.505656108597285
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.43333333333333335,
+          "auc": 0.4361481481481482
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.47777777777777775,
+          "auc": 0.45185185185185184
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.35833333333333334,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.27499999999999997,
+          "balanced_accuracy": 0.4216507177033493,
+          "auc": 0.34419856459330145
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 5,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4680555555555555,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.14722222222222223,
+      "mean_balanced_accuracy": 0.4683568093677126,
+      "mean_auc": 0.4507589932039499,
+      "folds_beating_majority": 1,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.3933333333333333,
+          "auc": 0.3721481481481481
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.45,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.4964747356051704,
+          "auc": 0.5587544065804935
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.575,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.008333333333333304,
+          "balanced_accuracy": 0.5593891402714932,
+          "auc": 0.580316742081448
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.44000000000000006,
+          "auc": 0.42488888888888887
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.4311111111111111,
+          "auc": 0.3973333333333333
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.22499999999999998,
+          "balanced_accuracy": 0.48983253588516745,
+          "auc": 0.37111244019138756
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 6,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4694444444444444,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.14583333333333331,
+      "mean_balanced_accuracy": 0.4696633579888392,
+      "mean_auc": 0.4580415181064999,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.425,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.40222222222222226,
+          "auc": 0.3768888888888889
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.45,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.49236192714453586,
+          "auc": 0.5423031727379555
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5333333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.033333333333333326,
+          "balanced_accuracy": 0.5271493212669683,
+          "auc": 0.5506221719457013
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.45333333333333337,
+          "auc": 0.44
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.46444444444444444,
+          "auc": 0.46044444444444443
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.4,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.23333333333333328,
+          "balanced_accuracy": 0.4784688995215311,
+          "auc": 0.3779904306220096
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 7,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16527777777777777,
+      "mean_balanced_accuracy": 0.45525609070971834,
+      "mean_auc": 0.4401501202106488,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.22499999999999998,
+          "balanced_accuracy": 0.37777777777777777,
+          "auc": 0.3517037037037037
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.48296122209165687,
+          "auc": 0.5323149236192715
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.07500000000000001,
+          "balanced_accuracy": 0.4790723981900452,
+          "auc": 0.479920814479638
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.4488888888888889,
+          "auc": 0.45185185185185184
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.4888888888888889,
+          "auc": 0.47851851851851857
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.45394736842105265,
+          "auc": 0.34659090909090906
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 8,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4486111111111111,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16666666666666666,
+      "mean_balanced_accuracy": 0.451949574050799,
+      "mean_auc": 0.44360963021270594,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.20833333333333331,
+          "balanced_accuracy": 0.37777777777777777,
+          "auc": 0.39081481481481484
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.5020564042303173,
+          "auc": 0.5267332549941246
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04999999999999993,
+          "balanced_accuracy": 0.5079185520361991,
+          "auc": 0.5195135746606334
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.43777777777777777,
+          "auc": 0.4444444444444445
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.4583333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.42444444444444446,
+          "auc": 0.45718518518518525
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.46172248803827753,
+          "auc": 0.3229665071770334
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 9,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4486111111111111,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16666666666666666,
+      "mean_balanced_accuracy": 0.44970677095054534,
+      "mean_auc": 0.4419174578427955,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4088888888888889,
+          "auc": 0.39081481481481484
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.4814923619271445,
+          "auc": 0.5255581668625147
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04999999999999993,
+          "balanced_accuracy": 0.503393665158371,
+          "auc": 0.5141402714932126
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.4288888888888889,
+          "auc": 0.4314074074074074
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.4583333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.4377777777777778,
+          "auc": 0.4397037037037037
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.43779904306220097,
+          "auc": 0.3498803827751196
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 10,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.08,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.46388888888888885,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15138888888888888,
+      "mean_balanced_accuracy": 0.46986582378761677,
+      "mean_auc": 0.4284381577133293,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4177777777777778,
+          "auc": 0.38637037037037036
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.45,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.4882491186839013,
+          "auc": 0.512632197414806
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.06666666666666665,
+          "balanced_accuracy": 0.4796380090497737,
+          "auc": 0.4711538461538462
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.5,
+          "auc": 0.4325925925925926
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.508888888888889,
+          "auc": 0.45837037037037043
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.35,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2833333333333333,
+          "balanced_accuracy": 0.4246411483253589,
+          "auc": 0.3095095693779904
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 11,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.7,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4486111111111111,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16666666666666666,
+      "mean_balanced_accuracy": 0.44613662608715776,
+      "mean_auc": 0.426803007122947,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.22499999999999998,
+          "balanced_accuracy": 0.3733333333333333,
+          "auc": 0.35051851851851856
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4583333333333333,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.15833333333333338,
+          "balanced_accuracy": 0.5032314923619271,
+          "auc": 0.5258519388954171
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.07500000000000001,
+          "balanced_accuracy": 0.4768099547511312,
+          "auc": 0.4929298642533937
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.4222222222222222,
+          "auc": 0.4242962962962963
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.47777777777777775,
+          "auc": 0.4648888888888889
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.423444976076555,
+          "auc": 0.30233253588516745
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 12,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.9,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16527777777777777,
+      "mean_balanced_accuracy": 0.45105828644259116,
+      "mean_auc": 0.44263804376304944,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.425,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.3888888888888889,
+          "auc": 0.39022222222222225
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.4788484136310223,
+          "auc": 0.5402467685076381
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.08333333333333331,
+          "balanced_accuracy": 0.47398190045248867,
+          "auc": 0.5002828054298643
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.4355555555555556,
+          "auc": 0.44503703703703706
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.47333333333333333,
+          "auc": 0.4370370370370371
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.4557416267942584,
+          "auc": 0.34300239234449764
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 13,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.6,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4444444444444445,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1708333333333333,
+      "mean_balanced_accuracy": 0.44693224793574765,
+      "mean_auc": 0.4450014655877939,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.20833333333333331,
+          "balanced_accuracy": 0.4,
+          "auc": 0.3748148148148148
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.4788484136310223,
+          "auc": 0.5458284371327848
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04999999999999993,
+          "balanced_accuracy": 0.503393665158371,
+          "auc": 0.5356334841628959
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.43777777777777777,
+          "auc": 0.4343703703703704
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.46444444444444444,
+          "auc": 0.44562962962962965
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.3333333333333333,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.3,
+          "balanced_accuracy": 0.3971291866028708,
+          "auc": 0.33373205741626794
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 14,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.9,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.44166666666666665,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.17361111111111108,
+      "mean_balanced_accuracy": 0.4453847594764946,
+      "mean_auc": 0.44459535854986115,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.3844444444444444,
+          "auc": 0.37096296296296294
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.4788484136310223,
+          "auc": 0.5249706227967097
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5333333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.033333333333333326,
+          "balanced_accuracy": 0.5294117647058824,
+          "auc": 0.5231900452488688
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.45,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.175,
+          "balanced_accuracy": 0.4,
+          "auc": 0.4275555555555556
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.47111111111111115,
+          "auc": 0.44948148148148137
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.3416666666666667,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.29166666666666663,
+          "balanced_accuracy": 0.40849282296650713,
+          "auc": 0.3714114832535885
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 15,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4375,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.17777777777777778,
+      "mean_balanced_accuracy": 0.43591043465319945,
+      "mean_auc": 0.44671542443516016,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.425,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.3933333333333333,
+          "auc": 0.4023703703703704
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.48707403055229137,
+          "auc": 0.5311398354876615
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.05833333333333335,
+          "balanced_accuracy": 0.5005656108597285,
+          "auc": 0.5268665158371041
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.4583333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.3977777777777778,
+          "auc": 0.42992592592592593
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.4688888888888889,
+          "auc": 0.46044444444444443
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.30833333333333335,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.32499999999999996,
+          "balanced_accuracy": 0.36782296650717705,
+          "auc": 0.32954545454545453
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 16,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45694444444444443,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15833333333333333,
+      "mean_balanced_accuracy": 0.462841130361658,
+      "mean_auc": 0.44180572978080496,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4088888888888889,
+          "auc": 0.39051851851851854
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.4788484136310223,
+          "auc": 0.5149823736780258
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5416666666666666,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.025000000000000022,
+          "balanced_accuracy": 0.5254524886877828,
+          "auc": 0.5364819004524887
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.42000000000000004,
+          "auc": 0.4118518518518518
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.47555555555555556,
+          "auc": 0.4462222222222223
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.4683014354066986,
+          "auc": 0.3507775119617225
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 17,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.0,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16527777777777777,
+      "mean_balanced_accuracy": 0.44949542400477926,
+      "mean_auc": 0.43444973042370627,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.425,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.40222222222222226,
+          "auc": 0.362962962962963
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.4897179788484136,
+          "auc": 0.5185076380728555
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.07500000000000001,
+          "balanced_accuracy": 0.4813348416289593,
+          "auc": 0.5002828054298643
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.4111111111111111,
+          "auc": 0.4278518518518518
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.47777777777777775,
+          "auc": 0.4361481481481482
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.43480861244019137,
+          "auc": 0.360944976076555
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 18,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.1,
+      "scale_pos_weight": 1.0
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4444444444444444,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1708333333333333,
+      "mean_balanced_accuracy": 0.4454490672117539,
+      "mean_auc": 0.43574187693622796,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.3888888888888889,
+          "auc": 0.36592592592592593
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.4571092831962397,
+          "auc": 0.5229142185663924
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.08333333333333331,
+          "balanced_accuracy": 0.4762443438914027,
+          "auc": 0.5065045248868778
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.4444444444444444,
+          "auc": 0.4482962962962963
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.47777777777777775,
+          "auc": 0.43259259259259264
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.4282296650717703,
+          "auc": 0.33821770334928225
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 19,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.44999999999999996,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16527777777777777,
+      "mean_balanced_accuracy": 0.45736438079115427,
+      "mean_auc": 0.4284873654114579,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.22499999999999998,
+          "balanced_accuracy": 0.39111111111111113,
+          "auc": 0.38577777777777783
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.47737955346651,
+          "auc": 0.5232079905992949
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.07500000000000001,
+          "balanced_accuracy": 0.4903846153846154,
+          "auc": 0.4802036199095022
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.4111111111111111,
+          "auc": 0.413925925925926
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.508888888888889,
+          "auc": 0.43377777777777776
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.465311004784689,
+          "auc": 0.33403110047846885
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 20,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 6,
+      "learning_rate": 0.03,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 3,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4527777777777778,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16249999999999998,
+      "mean_balanced_accuracy": 0.44829975527074734,
+      "mean_auc": 0.4386804860132248,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.23333333333333334,
+          "balanced_accuracy": 0.3533333333333334,
+          "auc": 0.3638518518518518
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.4788484136310223,
+          "auc": 0.5108695652173914
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04999999999999993,
+          "balanced_accuracy": 0.498868778280543,
+          "auc": 0.5132918552036199
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.4577777777777778,
+          "auc": 0.4322962962962963
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.4888888888888889,
+          "auc": 0.4654814814814815
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.35833333333333334,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.27499999999999997,
+          "balanced_accuracy": 0.41208133971291866,
+          "auc": 0.34629186602870815
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 21,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.48333333333333334,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.13194444444444442,
+      "mean_balanced_accuracy": 0.49794798474768864,
+      "mean_auc": 0.47045067788040157,
+      "folds_beating_majority": 1,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4355555555555556,
+          "auc": 0.3994074074074075
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.45,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.5047003525264395,
+          "auc": 0.5728554641598119
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.6416666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.07500000000000007,
+          "balanced_accuracy": 0.6408371040723981,
+          "auc": 0.6487556561085973
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5333333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09166666666666667,
+          "balanced_accuracy": 0.4711111111111111,
+          "auc": 0.41333333333333333
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.47555555555555556,
+          "auc": 0.4435555555555556
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.35833333333333334,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.27499999999999997,
+          "balanced_accuracy": 0.4599282296650718,
+          "auc": 0.3447966507177034
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 22,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4708333333333334,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.14444444444444446,
+      "mean_balanced_accuracy": 0.46895070687976864,
+      "mean_auc": 0.45963720906843575,
+      "folds_beating_majority": 1,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.425,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.3977777777777778,
+          "auc": 0.40029629629629626
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.425,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.1916666666666667,
+          "balanced_accuracy": 0.49265569917743834,
+          "auc": 0.5616921269095182
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.6,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.033333333333333326,
+          "balanced_accuracy": 0.5769230769230769,
+          "auc": 0.628393665158371
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.45333333333333337,
+          "auc": 0.40029629629629626
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.45999999999999996,
+          "auc": 0.4408888888888889
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.43301435406698563,
+          "auc": 0.32625598086124397
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 23,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4791666666666667,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1361111111111111,
+      "mean_balanced_accuracy": 0.4941625759851631,
+      "mean_auc": 0.4546451640360085,
+      "folds_beating_majority": 1,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.4066666666666667,
+          "auc": 0.3801481481481481
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.535840188014101,
+          "auc": 0.5619858989424208
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.6083333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.04166666666666663,
+          "balanced_accuracy": 0.6023755656108598,
+          "auc": 0.5777714932126697
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.47777777777777775,
+          "auc": 0.4272592592592593
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.46444444444444444,
+          "auc": 0.42962962962962964
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.47787081339712917,
+          "auc": 0.3510765550239235
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 24,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4791666666666667,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1361111111111111,
+      "mean_balanced_accuracy": 0.4773259420580729,
+      "mean_auc": 0.4562926051200045,
+      "folds_beating_majority": 1,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.20833333333333331,
+          "balanced_accuracy": 0.3866666666666667,
+          "auc": 0.3771851851851852
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.475,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.14166666666666672,
+          "balanced_accuracy": 0.5373090481786134,
+          "auc": 0.5743243243243243
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5833333333333334,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.01666666666666672,
+          "balanced_accuracy": 0.5509049773755657,
+          "auc": 0.5902149321266968
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.47555555555555556,
+          "auc": 0.43259259259259264
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5333333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09166666666666667,
+          "balanced_accuracy": 0.4577777777777778,
+          "auc": 0.42133333333333334
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.4557416267942584,
+          "auc": 0.3421052631578948
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 25,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4680555555555555,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.14722222222222223,
+      "mean_balanced_accuracy": 0.47597019515413647,
+      "mean_auc": 0.4626079523657259,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.44666666666666666,
+          "auc": 0.40651851851851856
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.48707403055229137,
+          "auc": 0.5658049353701526
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5666666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.0,
+          "balanced_accuracy": 0.5633484162895928,
+          "auc": 0.6035067873303167
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.42666666666666664,
+          "auc": 0.4174814814814815
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.47333333333333333,
+          "auc": 0.4151111111111111
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.45873205741626794,
+          "auc": 0.3672248803827751
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 26,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4847222222222222,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.13055555555555556,
+      "mean_balanced_accuracy": 0.48674081514302264,
+      "mean_auc": 0.4707844212170726,
+      "folds_beating_majority": 1,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.45,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.175,
+          "balanced_accuracy": 0.4311111111111111,
+          "auc": 0.40622222222222226
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.48707403055229137,
+          "auc": 0.5478848413631022
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.6,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.033333333333333326,
+          "balanced_accuracy": 0.5882352941176471,
+          "auc": 0.6233031674208145
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.46222222222222226,
+          "auc": 0.43437037037037035
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.4733333333333333,
+          "auc": 0.43792592592592594
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.4,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.23333333333333328,
+          "balanced_accuracy": 0.4784688995215311,
+          "auc": 0.375
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 27,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.44583333333333336,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16944444444444443,
+      "mean_balanced_accuracy": 0.4546230310912636,
+      "mean_auc": 0.4457245515891139,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.23333333333333334,
+          "balanced_accuracy": 0.3888888888888889,
+          "auc": 0.4103703703703704
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.45,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.16666666666666669,
+          "balanced_accuracy": 0.4882491186839013,
+          "auc": 0.5399529964747356
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5333333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.033333333333333326,
+          "balanced_accuracy": 0.5135746606334841,
+          "auc": 0.5458144796380091
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.4511111111111111,
+          "auc": 0.4219259259259259
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.45,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.175,
+          "balanced_accuracy": 0.4355555555555556,
+          "auc": 0.418962962962963
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.35833333333333334,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.27499999999999997,
+          "balanced_accuracy": 0.4503588516746411,
+          "auc": 0.3373205741626794
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 28,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 2,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.46527777777777785,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15,
+      "mean_balanced_accuracy": 0.4673084302529719,
+      "mean_auc": 0.4436494538284819,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.20833333333333331,
+          "balanced_accuracy": 0.39555555555555555,
+          "auc": 0.3807407407407407
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.5399529964747356,
+          "auc": 0.5552291421856639
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.55,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.016666666666666607,
+          "balanced_accuracy": 0.5305429864253394,
+          "auc": 0.5511877828054298
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.4311111111111111,
+          "auc": 0.3964444444444445
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.4688888888888889,
+          "auc": 0.4317037037037037
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.43779904306220097,
+          "auc": 0.3465909090909091
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 29,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4680555555555556,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.14722222222222223,
+      "mean_balanced_accuracy": 0.47517330575918554,
+      "mean_auc": 0.4685589689949406,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4177777777777778,
+          "auc": 0.39822222222222226
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.425,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.1916666666666667,
+          "balanced_accuracy": 0.467978848413631,
+          "auc": 0.5631609870740305
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5666666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.0,
+          "balanced_accuracy": 0.5610859728506787,
+          "auc": 0.5984162895927602
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.44666666666666666,
+          "auc": 0.40829629629629627
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.48444444444444446,
+          "auc": 0.4562962962962963
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.4730861244019139,
+          "auc": 0.38696172248803834
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 30,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4749999999999999,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1402777777777778,
+      "mean_balanced_accuracy": 0.4699386437820279,
+      "mean_auc": 0.46025821912973613,
+      "folds_beating_majority": 1,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.20833333333333331,
+          "balanced_accuracy": 0.38222222222222224,
+          "auc": 0.39911111111111114
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.20833333333333337,
+          "balanced_accuracy": 0.46680376028202114,
+          "auc": 0.5337837837837838
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.575,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.008333333333333304,
+          "balanced_accuracy": 0.5548642533936652,
+          "auc": 0.579185520361991
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5416666666666666,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.08333333333333337,
+          "balanced_accuracy": 0.4955555555555556,
+          "auc": 0.44
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.46444444444444444,
+          "auc": 0.456
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.4557416267942584,
+          "auc": 0.35346889952153104
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 31,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45555555555555555,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1597222222222222,
+      "mean_balanced_accuracy": 0.4666383501872801,
+      "mean_auc": 0.44493725005572715,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.4066666666666667,
+          "auc": 0.3801481481481481
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.475,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.14166666666666672,
+          "balanced_accuracy": 0.5249706227967097,
+          "auc": 0.5511163337250293
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.525,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04166666666666663,
+          "balanced_accuracy": 0.5152714932126696,
+          "auc": 0.5220588235294118
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.4444444444444444,
+          "auc": 0.42488888888888887
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.45333333333333337,
+          "auc": 0.4361481481481481
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.35833333333333334,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.27499999999999997,
+          "balanced_accuracy": 0.45514354066985646,
+          "auc": 0.3552631578947368
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 32,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4763888888888888,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1388888888888889,
+      "mean_balanced_accuracy": 0.47429098236710293,
+      "mean_auc": 0.44776182340843357,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.40444444444444444,
+          "auc": 0.3798518518518519
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4583333333333333,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.15833333333333338,
+          "balanced_accuracy": 0.5196827262044653,
+          "auc": 0.5437720329024678
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5416666666666666,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.025000000000000022,
+          "balanced_accuracy": 0.5209276018099548,
+          "auc": 0.5367647058823529
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.46444444444444444,
+          "auc": 0.41422222222222227
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.4577777777777778,
+          "auc": 0.44533333333333336
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.4,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.23333333333333328,
+          "balanced_accuracy": 0.4784688995215311,
+          "auc": 0.3666267942583732
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 33,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4527777777777778,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1625,
+      "mean_balanced_accuracy": 0.4547949521065015,
+      "mean_auc": 0.4564914202633501,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.45,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.175,
+          "balanced_accuracy": 0.41777777777777775,
+          "auc": 0.40681481481481485
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.4653349001175088,
+          "auc": 0.5337837837837839
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.05833333333333335,
+          "balanced_accuracy": 0.5073529411764706,
+          "auc": 0.5721153846153846
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.1166666666666667,
+          "balanced_accuracy": 0.44222222222222224,
+          "auc": 0.4376296296296296
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.45,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.175,
+          "balanced_accuracy": 0.4355555555555556,
+          "auc": 0.4162962962962963
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.4605263157894737,
+          "auc": 0.3723086124401914
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 34,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.46388888888888885,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15138888888888888,
+      "mean_balanced_accuracy": 0.46302514426824565,
+      "mean_auc": 0.4625546663095233,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.3666666666666667,
+          "auc": 0.38637037037037036
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.48296122209165687,
+          "auc": 0.5158636897767332
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.06666666666666665,
+          "balanced_accuracy": 0.48868778280542985,
+          "auc": 0.5381787330316742
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.4822222222222222,
+          "auc": 0.47644444444444445
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.125,
+          "balanced_accuracy": 0.47555555555555556,
+          "auc": 0.46044444444444443
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.21666666666666662,
+          "balanced_accuracy": 0.4820574162679426,
+          "auc": 0.3980263157894737
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 35,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4486111111111111,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16666666666666666,
+      "mean_balanced_accuracy": 0.45365272256744865,
+      "mean_auc": 0.43690318773710435,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.23333333333333334,
+          "balanced_accuracy": 0.3888888888888889,
+          "auc": 0.4103703703703704
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.4529964747356052,
+          "auc": 0.5032314923619271
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.05833333333333335,
+          "balanced_accuracy": 0.4983031674208145,
+          "auc": 0.48614253393665163
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.46222222222222226,
+          "auc": 0.4077037037037037
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.47333333333333333,
+          "auc": 0.45422222222222225
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.4461722488038277,
+          "auc": 0.3597488038277512
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 36,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 3,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45694444444444443,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15833333333333333,
+      "mean_balanced_accuracy": 0.45642847404154446,
+      "mean_auc": 0.45084302802580273,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4088888888888889,
+          "auc": 0.39022222222222225
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.4897179788484136,
+          "auc": 0.5414218566392478
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5583333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.008333333333333304,
+          "balanced_accuracy": 0.5378959276018099,
+          "auc": 0.5477941176470589
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.18333333333333335,
+          "balanced_accuracy": 0.3977777777777778,
+          "auc": 0.42074074074074075
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.45333333333333337,
+          "auc": 0.434962962962963
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.38333333333333336,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24999999999999994,
+          "balanced_accuracy": 0.4509569377990431,
+          "auc": 0.36991626794258375
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 37,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.46249999999999997,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15277777777777776,
+      "mean_balanced_accuracy": 0.47090354425157227,
+      "mean_auc": 0.45861882957875016,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4177777777777778,
+          "auc": 0.4044444444444445
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.4735605170387779,
+          "auc": 0.5384841363102233
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5416666666666666,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.025000000000000022,
+          "balanced_accuracy": 0.539027149321267,
+          "auc": 0.5463800904977376
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.45555555555555555,
+          "auc": 0.4622222222222222
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.47777777777777775,
+          "auc": 0.4577777777777778
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.46172248803827753,
+          "auc": 0.34240430622009577
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 38,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45694444444444443,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15833333333333333,
+      "mean_balanced_accuracy": 0.457250407177046,
+      "mean_auc": 0.4473900408212787,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.39555555555555555,
+          "auc": 0.3925925925925926
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.2,
+          "balanced_accuracy": 0.47767332549941244,
+          "auc": 0.5273207990599295
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5083333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.05833333333333335,
+          "balanced_accuracy": 0.5028280542986425,
+          "auc": 0.527997737556561
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.525,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.09999999999999998,
+          "balanced_accuracy": 0.4733333333333334,
+          "auc": 0.43703703703703706
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.4222222222222222,
+          "auc": 0.4462222222222223
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24166666666666664,
+          "balanced_accuracy": 0.47188995215311,
+          "auc": 0.35316985645933013
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 39,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4513888888888889,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1638888888888889,
+      "mean_balanced_accuracy": 0.4648815324101365,
+      "mean_auc": 0.4338525676233757,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.4066666666666667,
+          "auc": 0.3801481481481481
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4583333333333333,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.15833333333333338,
+          "balanced_accuracy": 0.49500587544065805,
+          "auc": 0.5384841363102232
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.08333333333333331,
+          "balanced_accuracy": 0.4807692307692308,
+          "auc": 0.4819004524886878
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.42444444444444446,
+          "auc": 0.4020740740740741
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.5111111111111111,
+          "auc": 0.45481481481481484
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.47129186602870815,
+          "auc": 0.3456937799043062
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 40,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.015,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.45555555555555555,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1597222222222222,
+      "mean_balanced_accuracy": 0.45864700641252004,
+      "mean_auc": 0.4424679515692102,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.40444444444444444,
+          "auc": 0.3798518518518519
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.5387779083431258,
+          "auc": 0.5475910693301999
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.07500000000000001,
+          "balanced_accuracy": 0.4745475113122172,
+          "auc": 0.5
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.43333333333333335,
+          "auc": 0.4260740740740741
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.4288888888888889,
+          "auc": 0.434962962962963
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24166666666666664,
+          "balanced_accuracy": 0.47188995215311,
+          "auc": 0.3663277511961723
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 41,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4513888888888889,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1638888888888889,
+      "mean_balanced_accuracy": 0.45444873850211037,
+      "mean_auc": 0.449130588642995,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4083333333333333,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.21666666666666667,
+          "balanced_accuracy": 0.3888888888888889,
+          "auc": 0.3851851851851852
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.425,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.1916666666666667,
+          "balanced_accuracy": 0.467978848413631,
+          "auc": 0.5190951821386603
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5333333333333333,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.033333333333333326,
+          "balanced_accuracy": 0.5180995475113122,
+          "auc": 0.5101809954751131
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.49166666666666664,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.13333333333333336,
+          "balanced_accuracy": 0.43333333333333335,
+          "auc": 0.46014814814814814
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.475,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15000000000000002,
+          "balanced_accuracy": 0.46444444444444444,
+          "auc": 0.4625185185185185
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.45394736842105265,
+          "auc": 0.3576555023923445
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 42,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 1,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4486111111111111,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.16666666666666666,
+      "mean_balanced_accuracy": 0.4489942168465522,
+      "mean_auc": 0.4538039319118312,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.4166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.20833333333333331,
+          "balanced_accuracy": 0.37777777777777777,
+          "auc": 0.38103703703703706
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.425,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.1916666666666667,
+          "balanced_accuracy": 0.4844300822561692,
+          "auc": 0.5376028202115158
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.5666666666666667,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": 0.0,
+          "balanced_accuracy": 0.5542986425339367,
+          "auc": 0.522341628959276
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.4222222222222222,
+          "auc": 0.46518518518518526
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.45,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.175,
+          "balanced_accuracy": 0.4222222222222222,
+          "auc": 0.45481481481481484
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.36666666666666664,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.26666666666666666,
+          "balanced_accuracy": 0.43301435406698563,
+          "auc": 0.36184210526315785
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 43,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 0.75
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.4513888888888889,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.1638888888888889,
+      "mean_balanced_accuracy": 0.4553997090283939,
+      "mean_auc": 0.442468579668371,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.23333333333333334,
+          "balanced_accuracy": 0.3888888888888889,
+          "auc": 0.4103703703703704
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.4583333333333333,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.15833333333333338,
+          "balanced_accuracy": 0.48266745005875444,
+          "auc": 0.5149823736780258
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.08333333333333331,
+          "balanced_accuracy": 0.46945701357466063,
+          "auc": 0.46351809954751133
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.48333333333333334,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.14166666666666666,
+          "balanced_accuracy": 0.4311111111111111,
+          "auc": 0.4361481481481482
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.5111111111111111,
+          "auc": 0.4894814814814815
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.375,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.2583333333333333,
+          "balanced_accuracy": 0.4491626794258373,
+          "auc": 0.340311004784689
+        }
+      ]
+    }
+  },
+  {
+    "config_id": 44,
+    "params": {
+      "n_estimators": 500,
+      "max_depth": 5,
+      "learning_rate": 0.04,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "min_child_weight": 5,
+      "gamma": 0.05,
+      "scale_pos_weight": 1.25
+    },
+    "cv": {
+      "valid_folds": 6,
+      "mean_accuracy": 0.46249999999999997,
+      "mean_majority_baseline": 0.6152777777777778,
+      "mean_skill_delta": -0.15277777777777776,
+      "mean_balanced_accuracy": 0.46272157750216697,
+      "mean_auc": 0.4384091624502963,
+      "folds_beating_majority": 0,
+      "folds": [
+        {
+          "fold": 1,
+          "accuracy": 0.43333333333333335,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.19166666666666665,
+          "balanced_accuracy": 0.4088888888888889,
+          "auc": 0.39022222222222225
+        },
+        {
+          "fold": 2,
+          "accuracy": 0.44166666666666665,
+          "majority_baseline": 0.6166666666666667,
+          "skill_delta": -0.17500000000000004,
+          "balanced_accuracy": 0.48560517038777906,
+          "auc": 0.5211515863689776
+        },
+        {
+          "fold": 3,
+          "accuracy": 0.525,
+          "majority_baseline": 0.5666666666666667,
+          "skill_delta": -0.04166666666666663,
+          "balanced_accuracy": 0.5039592760180995,
+          "auc": 0.5164027149321266
+        },
+        {
+          "fold": 4,
+          "accuracy": 0.4666666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.15833333333333333,
+          "balanced_accuracy": 0.4311111111111111,
+          "auc": 0.4225185185185185
+        },
+        {
+          "fold": 5,
+          "accuracy": 0.5166666666666667,
+          "majority_baseline": 0.625,
+          "skill_delta": -0.10833333333333328,
+          "balanced_accuracy": 0.48444444444444446,
+          "auc": 0.4562962962962963
+        },
+        {
+          "fold": 6,
+          "accuracy": 0.39166666666666666,
+          "majority_baseline": 0.6333333333333333,
+          "skill_delta": -0.24166666666666664,
+          "balanced_accuracy": 0.46232057416267947,
+          "auc": 0.32386363636363635
+        }
+      ]
+    }
+  }
+]
