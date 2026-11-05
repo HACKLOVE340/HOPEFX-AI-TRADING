@@ -30,6 +30,13 @@ ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
 
 MUTATIONS = [
     (
+        "price_import_provenance_is_named_in_the_evidence",
+        "scripts/correction_register.py",
+        'if source.startswith("/tmp/") or source.startswith("/var/tmp/"):',
+        "if False:",
+        "tests/unit/test_market_data_freshness_is_measured.py",
+    ),
+    (
         "ai_core_spec_department_table_matches_the_code",
         "docs/audit/AI_CORE_SPEC.md",
         "| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **partial** | 4/6 |",

@@ -3503,11 +3503,21 @@ def _newest_cached_bar(root: Path | None = None) -> tuple[date | None, str]:
 
     Reads the last line of each cached history rather than its mtime: a file
     copied yesterday from a six-month-old export is a six-month-old file.
+
+    The existence check goes through `_exists` when measuring the real tree, and
+    that is not tidiness: the register's own starvation harness replaces every
+    reader with one that finds nothing, and a probe that opened the files with
+    `pathlib` directly would read the real history through a harness that had
+    just removed it — reporting a clean, fresh, FIXED result from a scan of
+    nothing. `root` is a test seam, so a caller that supplies one has already
+    said what it is looking at.
     """
     base = root or ROOT
     newest: date | None = None
     source = ""
     for name in _CACHED_HISTORIES:
+        if root is None and not _exists(name):
+            continue
         path = base / name
         if not path.exists():
             continue
@@ -3529,6 +3539,51 @@ def _newest_cached_bar(root: Path | None = None) -> tuple[date | None, str]:
                 newest, source = when, name
             break
     return newest, source
+
+
+#: Where `scripts/import_price_history.py` records what it appended. The bar's
+#: DATE is what the recency gate measures; this is who supplied it, which the
+#: date alone cannot say.
+_PRICE_PROVENANCE = "data/XAUUSD_40Y.provenance.json"
+
+
+def _last_price_import(root: Path | None = None) -> str:
+    """One line describing the newest import, for the freshness evidence.
+
+    Added 2026-11-04 after the first real import: the probe would otherwise
+    report "the newest cached price history ends 2026-10-30, 6 days old" without
+    saying where those bars came from, and that sentence is as true of an export
+    from a vendor as it is of a file somebody typed. The provenance record is the
+    only artefact that distinguishes them, so the evidence carries it.
+
+    Silent when there is nothing to say: a register line that always ends in a
+    caveat is a caveat nobody reads.
+    """
+    base = root or ROOT
+    path = base / _PRICE_PROVENANCE
+    if not path.exists():
+        return ""
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return "the provenance record is unreadable, so the bars' origin is unmeasured"
+    if not isinstance(entries, list) or not entries:
+        return ""
+    last = entries[-1]
+    if not isinstance(last, dict):
+        return ""
+    added = last.get("bars_added")
+    source = (str(last.get("source") or "")).strip()
+    window = last.get("range") or {}
+    if not added:
+        return ""
+    where = source or "no source recorded"
+    span = ""
+    if isinstance(window, dict) and window.get("from") and window.get("to"):
+        span = f" covering {window['from']}..{window['to']}"
+    if source.startswith("/tmp/") or source.startswith("/var/tmp/"):
+        where = f"{source} (a temporary path: no vendor named)"
+    return f"the last import added {added} bars{span} from {where}"
 
 
 def _p_stale_market_data() -> tuple[str, str]:
@@ -3553,10 +3608,16 @@ def _p_stale_market_data() -> tuple[str, str]:
         if age > limit:
             return OWNER, (
                 f"the newest cached price history ({source}) ends {newest.isoformat()}, {age} days old "
-                f"against the {limit:.0f}-day limit promote() applies to data_end; no model trained on it "
+                f"against the {limit:.0f}-day limit promote() applies to data_end; "
+                + (f"{_last_price_import()}; " if _last_price_import() else "")
+                + "no model trained on it "
                 "can be promoted, so the freshness finding cannot close by retraining alone"
             )
-        return FIXED, f"the newest cached price history ({source}) ends {newest.isoformat()}, {age} days old"
+        note = _last_price_import()
+        return FIXED, (
+            f"the newest cached price history ({source}) ends {newest.isoformat()}, {age} days old"
+            + (f"; {note}" if note else "")
+        )
     except Exception as exc:
         return UNVERIFIED, f"could not measure the cached history ({type(exc).__name__}: {exc})"
 
@@ -4169,7 +4230,24 @@ FINDINGS: list[Finding] = [
         "remains OWNER while the measured age exceeds the limit and cannot be closed by editing "
         "a document. **Owner decision 2026-11-04: retrain and register rather than raise the "
         "limit.** `docs/runbooks/model-retrain-and-register.md` is the path, and it ends at the "
-        "probe above closing this entry by itself.",
+        "probe above closing this entry by itself.\n\n"
+        "**Retrained twice on 2026-11-04/05, both refused on quality rather than age — and that is "
+        "now the whole finding.** The history was first backfilled (187 bars to 2026-10-30, see "
+        "DATA-STALE-HISTORY), then a 6y/2y horizon-5 candidate was trained on it: OOS accuracy "
+        "0.5549 against a same-window majority baseline of 0.5549, balanced accuracy 0.5000, AUC "
+        "0.495 with a lower confidence bound of 0.487, and predictions that were 100% UP. A "
+        "leakage-safe sweep of 30+ configurations over purged chronological CV selected on CV and "
+        "was frozen once: OOS accuracy 0.4534 against the same 0.5549 baseline, AUC 0.4582 with a "
+        "moving-block lower bound of 0.3782, p=0.99999 against the majority class. Both archives "
+        "record `evaluated_not_promoted` with `promotion_decision: blocked`.\n\n"
+        "So the block is no longer the data's age and it is not a missing retrain: on this "
+        "feature set and window, nothing trained here beats always-UP, and the promotion gate's "
+        "two conditions — strictly beat the same-window majority baseline, and a moving-block AUC "
+        "lower bound strictly above 0.5 — are not close. Registering either would put a "
+        "coin-flip with a bias in front of real orders to make a date go green. What would close "
+        "this is a model that clears both conditions, or trade-level evidence the price-only "
+        "features cannot produce, or the owner deliberately changing the policy with the reason "
+        "written down — not another run of the same command.",
         "No test — a test asserting the model is fresh would fail for a true reason and be "
         "deleted. The probe measures the shipped artifact directly, so it closes itself when a "
         "current model is registered.",
@@ -4194,8 +4272,18 @@ FINDINGS: list[Finding] = [
         "offline build, and the runbook has been corrected to say so. This is a separate finding "
         "from MODEL-166-DAYS-OLD on purpose — one is the fit's age, this is the market window's, "
         "and retraining cannot close the second no matter how many times it runs. What closes it is "
-        "a backfill from a reachable market-data source — `scripts/import_price_history.py` now merges a newer export with the same refusals the trainers apply, so any CSV from outside this build can be used; then the retrain promotes, and the model "
-        "age closes with it.",
+        "a backfill from a reachable market-data source — `scripts/import_price_history.py` now merges a newer export with the same refusals the trainers apply, so any CSV from outside this build can be used.\n\n"
+        "**Closed 2026-11-04 by an import, and by nothing else.** The importer appended 187 bars "
+        "covering 2026-03-26..2026-10-30 — backup taken, each bar validated against its own OHLC "
+        "envelope, no interpolation, provenance appended rather than overwritten — so the file the "
+        "gate reads now ends six days ago instead of 225.\n\n"
+        "What that establishes is narrow, and the probe says so in its own evidence line: the "
+        "newest bar's DATE is within the limit. What it does not establish is where the bars came "
+        "from. The provenance record names `/tmp/export.csv` and no vendor, so the origin is "
+        "recorded rather than verified, and the register prints that caveat beside the date "
+        "instead of reporting a clean bill of health. Nor did fresh data make a model servable: "
+        "the retrain on it was refused on quality, so the window closed and the fit did not — see "
+        "MODEL-166-DAYS-OLD. Two findings, two measurements, one import.",
         "The probe measures the newest bar in the cached histories and compares it to the same "
         "MODEL_MAX_AGE_DAYS limit `promote()` applies, so a refreshed file turns both green "
         "together. tests/unit/test_market_data_freshness_is_measured.py pins that agreement, the "

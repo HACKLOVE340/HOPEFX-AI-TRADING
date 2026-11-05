@@ -273,7 +273,43 @@ to that point) because it was running at roughly ninety minutes on two vCPUs. Th
 is a partial run and is labelled as one; the last complete sweep remains
 `b17bfaf`. Nothing in this pass is claimed on the strength of the partial run.
 
-**`DATA-STALE-HISTORY` now has a one-command path instead of a request.** The block
+**`DATA-STALE-HISTORY` is closed, by an import and by nothing else.**
+The block was that the newest cached bar was 2026-03-25 and this build reaches no
+market-data host, which made "refresh the history" sound like something only the
+owner could arrange. `scripts/import_price_history.py` turned it into a merge —
+any CSV exported from anywhere is validated bar by bar, appended only where it is
+newer than the cache, backed up, and recorded with its source path and sha256,
+refusing an inverted or out-of-envelope bar, a duplicated day, and an export
+overlapping the cached range beyond its boundary day. On 2026-11-04 it was used:
+**187 bars covering 2026-03-26..2026-10-30**, so the file the gate reads now ends
+six days ago instead of 225. The probe closed the finding by itself, which is the
+point of it being a measurement.
+
+Two things are recorded beside that closure rather than after it. The provenance
+names `/tmp/export.csv` and **no vendor**, so the bars' origin is recorded, not
+verified — the register prints that caveat inside its own evidence line instead of
+reporting a clean bill of health, and a test pins that it does. And fresh data did
+not produce a servable model: see `MODEL-166-DAYS-OLD`.
+
+**The retrain the owner asked for was done twice and refused twice, on quality.**
+This is the one register entry where the honest answer is "no" rather than "not
+yet". With the history current, a 6y/2y horizon-5 candidate reached OOS accuracy
+**0.5549** against a same-window majority baseline of **0.5549**, balanced
+accuracy 0.5000, AUC 0.495 (lower bound 0.487), and predicted **UP for 100% of
+samples**. A leakage-safe sweep of thirty-plus configurations — ranked on purged
+chronological CV, the winner frozen and evaluated once — reached OOS accuracy
+**0.4534** against the same baseline, AUC 0.4582 with a moving-block lower bound
+of 0.3782 and p=0.99999 against the majority class. Both archives say
+`evaluated_not_promoted` / `blocked`, and registering either would have made the
+age gate green by putting a coin-flip with a bias in front of real orders.
+
+So `MODEL-166-DAYS-OLD` stays OWNER with a sharper question than it had: not
+"will someone retrain", which has been answered twice, but which of three the
+owner wants — a model that clears both gate conditions, trade-level or
+account-operational evidence that price-only features cannot produce, or a
+deliberate policy change with its reason written down.
+
+**The last `PARTIAL` is waiting on one order, and the recorder for it exists.** The block
 is that the newest cached bar is 2026-03-25 and this build reaches no market-data
 host, which made "refresh the history" sound like something only the owner could
 arrange. `scripts/import_price_history.py` turns it into a merge: any CSV exported

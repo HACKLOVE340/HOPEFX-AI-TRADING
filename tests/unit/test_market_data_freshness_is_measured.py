@@ -18,6 +18,7 @@ leave the other red, and the discrepancy would be blamed on the model.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import importlib.util
 import os
 import pathlib
@@ -181,3 +182,83 @@ def test_the_registry_gate_measures_the_same_thing(register):
 
     assert "MODEL_MAX_AGE_DAYS" in source
     assert "data_end" in source
+
+
+# ── the evidence names where the bars came from ──────────────────────────────
+#
+# A date alone cannot tell a vendor export from a file somebody typed, and the
+# first real import (2026-11-04) arrived as `/tmp/export.csv`. The register line
+# would otherwise have read "ends 2026-10-30, 6 days old" and meant "some bars
+# with those dates exist", which is a weaker claim than it looks.
+
+
+def _provenance(root: pathlib.Path, *entries: dict) -> None:
+    """The record is a list, and its LAST entry is the newest import."""
+    (root / "data").mkdir(parents=True, exist_ok=True)
+    (root / "data/XAUUSD_40Y.provenance.json").write_text(json.dumps(list(entries)), encoding="utf-8")
+
+
+def test_a_named_vendor_is_printed_with_the_window(register, tmp_path):
+    _provenance(
+        tmp_path,
+        {
+            "bars_added": 187,
+            "source": "https://data.vendor.example/xauusd.csv",
+            "range": {"from": "2026-03-26", "to": "2026-10-30"},
+        },
+    )
+    note = register._last_price_import(tmp_path)
+    assert "187 bars" in note
+    assert "2026-03-26..2026-10-30" in note
+    assert "data.vendor.example" in note
+    assert "no vendor named" not in note
+
+
+def test_a_temporary_path_is_labelled_rather_than_quoted_as_authority(register, tmp_path):
+    _provenance(tmp_path, {"bars_added": 187, "source": "/tmp/export.csv", "range": {"from": "a", "to": "b"}})
+    note = register._last_price_import(tmp_path)
+    assert "/tmp/export.csv" in note
+    assert "no vendor named" in note
+
+
+def test_the_placeholder_record_says_nothing(register, tmp_path):
+    """The "no import has been made" record must not read as an import."""
+    _provenance(tmp_path, {"bars_added": 0, "source": None, "range": {"from": None, "to": None}})
+    assert register._last_price_import(tmp_path) == ""
+
+
+def test_an_unreadable_provenance_is_reported_not_skipped(register, tmp_path):
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data/XAUUSD_40Y.provenance.json").write_text("{not json", encoding="utf-8")
+    assert "unreadable" in register._last_price_import(tmp_path)
+
+
+def test_the_probe_carries_the_caveat_into_its_measured_line(register, monkeypatch, tmp_path):
+    _provenance(tmp_path, {"bars_added": 187, "source": "/tmp/export.csv", "range": {"from": "2026-03-26", "to": "2026-10-30"}})
+    monkeypatch.setattr(register, "ROOT", tmp_path)
+    _fake(register, monkeypatch, dt.date.today() - dt.timedelta(days=2))
+    monkeypatch.setenv("MODEL_MAX_AGE_DAYS", "30")
+
+    status, measured = register._p_stale_market_data()
+
+    assert status == register.FIXED
+    assert "187 bars" in measured
+    assert "no vendor named" in measured
+
+
+def test_a_starved_reader_does_not_report_a_fresh_history(register, monkeypatch):
+    """The day the data became fresh, this probe started passing a harness.
+
+    `_newest_cached_bar` opened the files with `pathlib` while the register's
+    starvation test replaced every reader it exports. Nothing was wrong with the
+    measurement and everything was wrong with the harness: a probe that reads
+    around the seam reports a clean result from a scan that was removed.
+    """
+    monkeypatch.setattr(register, "_exists", lambda rel: False)
+    monkeypatch.setenv("MODEL_MAX_AGE_DAYS", "30")
+
+    status, measured = register._p_stale_market_data()
+
+    assert status == register.UNVERIFIED
+    assert status != register.FIXED
+    assert "readable" in measured
