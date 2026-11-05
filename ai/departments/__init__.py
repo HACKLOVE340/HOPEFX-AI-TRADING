@@ -458,7 +458,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "system_ops": Department(
         key="system_ops",
         title="System",
-        status="reporting: host resources, vendor reachability, recent failures",
+        status="reporting: host resources, vendor reachability, recent failures, what is serving inference",
         agents=("Resource Watch", "Service Warden"),
         actions=(
             _action(
@@ -481,6 +481,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 ToolRisk.READ_ONLY,
                 "What has been failing, and separately what nobody counted.",
                 system_ops.recent_failures,
+            ),
+            _action(
+                "system_ops",
+                "model_serving",
+                ToolRisk.READ_ONLY,
+                "What is serving inference, whether anything is promoted, and why not.",
+                system_ops.model_serving,
             ),
         ),
         memory=("resource_pressure", "vendor_outage"),

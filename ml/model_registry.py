@@ -149,6 +149,23 @@ STATE_RETIRED = "retired"
 LEGACY_ACTIVE_STATES: frozenset[str] = frozenset({"production"})
 
 
+#: (pointer, state) refusals already logged in this process — see active_version().
+_REFUSED_POINTERS_LOGGED: set[tuple[str | None, object]] = set()
+
+
+def serving_mode() -> str:
+    """`paper` unless this process has been told to trade live.
+
+    The registry's paper substitute is allowed only in paper mode. Live is
+    opt-in on both flags the platform already reads, so an unset environment
+    resolves to paper — the same default every other trading gate takes.
+    """
+    for flag in ("LIVE_TRADING_ENABLED", "FEATURE_LIVE_TRADING"):
+        if os.getenv(flag, "").strip().lower() == "true":
+            return "live"
+    return "paper"
+
+
 def is_active_state(state: object) -> bool:
     """True when *state* marks the serving model, in current or legacy vocabulary."""
     return state == STATE_ACTIVE or state in LEGACY_ACTIVE_STATES
@@ -1065,6 +1082,13 @@ class ModelRegistry:
         quarantined, retired, or otherwise non-active entry must never be
         returned as eligible inference evidence, even if stale registry data
         still names it in the pointer.
+
+        `None` here is a fact about the model, not a fault in this method: no
+        version currently passes the promotion gate, so nothing is active. Read
+        `serving_state()` for the whole answer — which pointer was refused, why,
+        and what paper inference is using instead. The refusal is logged once per
+        pointer per process: it was logged on every call, and a consumer that
+        asks twice per request turned one true statement into log noise.
         """
         manifest = self._load()
         name = manifest.get("active_version")
@@ -1072,13 +1096,106 @@ class ModelRegistry:
             return None
         entry = manifest["versions"].get(name)
         if not entry or not is_active_state(entry.get("state")):
-            logger.error(
-                "ModelRegistry: refusing non-active serving pointer %r (state=%r)",
-                name,
-                entry.get("state") if entry else None,
-            )
+            state = entry.get("state") if entry else None
+            if (name, state) not in _REFUSED_POINTERS_LOGGED:
+                _REFUSED_POINTERS_LOGGED.add((name, state))
+                logger.warning(
+                    "ModelRegistry: no model is promoted — the serving pointer %r has state=%r. "
+                    "serving_state() names the reason and any labelled paper substitute.",
+                    name,
+                    state,
+                )
             return None
         return entry
+
+    def serving_state(self) -> dict[str, Any]:
+        """One honest answer to "what is serving inference, and why".
+
+        Three facts that were previously scattered across a log line, a doc and
+        a `None`: whether anything is promoted, which pointer was refused and in
+        what state, and what — if anything — paper inference is allowed to use.
+        The registry records the paper block explicitly (`serving.paper`) so the
+        substitute is a decision someone wrote down rather than a fallback a
+        loader invented.
+        """
+        manifest = self._load()
+        pointer = manifest.get("active_version")
+        entry = manifest["versions"].get(pointer) if pointer else None
+        pointer_state = entry.get("state") if isinstance(entry, dict) else None
+        promoted = bool(entry) and is_active_state(pointer_state)
+        served = manifest.get("serving") if isinstance(manifest.get("serving"), dict) else {}
+        paper = served.get("paper") if isinstance(served.get("paper"), dict) else None
+        paper_entry = manifest["versions"].get(paper.get("version")) if paper and paper.get("version") else None
+        if promoted:
+            reason = f"'{pointer}' is active and serving."
+        elif served.get("reason"):
+            reason = str(served["reason"])
+        elif pointer and entry:
+            reason = f"the serving pointer '{pointer}' has state '{pointer_state}', so it is not served as active"
+        elif pointer:
+            reason = f"the serving pointer '{pointer}' names no version in this registry"
+        else:
+            reason = "the registry names no serving pointer"
+        return {
+            "promoted": pointer if promoted else None,
+            "pointer": pointer,
+            "pointer_state": pointer_state,
+            "reason": reason,
+            "assessed_at": served.get("assessed_at"),
+            "paper": (
+                {
+                    "version": paper.get("version"),
+                    "present": paper_entry is not None,
+                    "label": paper.get("label", ""),
+                    "caveat": paper.get("caveat", ""),
+                    "modes": list(paper.get("modes") or []),
+                }
+                if paper
+                else None
+            ),
+        }
+
+    def paper_serving(self, *, mode: str | None = None) -> dict[str, Any] | None:
+        """The labelled model paper inference may use when nothing is promoted.
+
+        Returns `None` — never a substitute nobody recorded — when the registry
+        names no paper block, when the platform is not in a mode the block
+        permits, or when the pointer resolves to a missing entry. The entry comes
+        back with the block's `caveat` attached, so a caller cannot use it
+        without having the reason in hand.
+
+        The gate is the *trading mode* (`modes: ["paper"]`), not `APP_ENV`. A
+        paper deployment usually runs with APP_ENV=production and PAPER_TRADING=true;
+        keying on APP_ENV would let a quarantined model size live risk in exactly
+        the configuration it must never reach.
+        """
+        state = self.serving_state()
+        if state.get("promoted"):
+            return None
+        paper = state.get("paper")
+        if not paper or not paper.get("version") or not paper.get("present"):
+            return None
+        allowed = paper.get("modes") or ["paper"]
+        where = (mode if mode is not None else serving_mode()).strip().lower()
+        if allowed and where not in {str(e).strip().lower() for e in allowed}:
+            return None
+        entry = self.get_version(str(paper["version"]))
+        if not entry:
+            return None
+        return {
+            "version": paper["version"],
+            "entry": entry,
+            "label": paper.get("label", ""),
+            "caveat": paper.get("caveat", ""),
+            "environment": where,
+        }
+
+    def paper_serving_path(self, *, mode: str | None = None) -> Path | None:
+        """The resolved artifact for the labelled paper model, or None."""
+        paper = self.paper_serving(mode=mode)
+        if not paper:
+            return None
+        return self._resolve_artifact(paper["entry"])
 
     def active_path(self) -> Path | None:
         """Return the resolved active artifact path, independent of process cwd."""

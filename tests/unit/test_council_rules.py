@@ -288,6 +288,14 @@ class _Bus:
             "measured": {"security": {"tool_denials": {"measured": True, "value": 0.0}}},
             "unmeasured": {},
         },
+        "system_ops.model_serving": {
+            "available": True,
+            "promoted": "xgb_horizon5_v3",
+            "pointer": "xgb_horizon5_v3",
+            "pointer_state": "active",
+            "reason": "xgb_horizon5_v3 is active and serving.",
+            "paper": None,
+        },
         "memory_ops.memory_health": {"available": True, "durable": True},
         "platform_engineering.scan_secrets": {"available": True, "finding_count": 0},
     }

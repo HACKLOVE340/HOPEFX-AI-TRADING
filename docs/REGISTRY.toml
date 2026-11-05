@@ -4386,6 +4386,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0040-nothing-is-promoted-and-the-registry-says-so.md"
+tier = "T2"
+subject = "0040-nothing-is-promoted-and-the-registry-says-so"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4662,6 +4669,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0039.md"
 tier = "T2"
 subject = "0039"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0040.md"
+tier = "T2"
+subject = "0040"
 owner = "hacklove340"
 state = "draft"
 

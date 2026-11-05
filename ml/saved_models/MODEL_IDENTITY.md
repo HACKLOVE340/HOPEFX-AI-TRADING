@@ -21,13 +21,38 @@ evidence; it is not an independent source of serving metrics.
 | OOS majority baseline | **55.16%** (same window) |
 | OOS AUC | 0.582 |
 | Sharpe evidence | 1.52, `N=2016`, gate recorded as passed |
-| Serving state | **quarantined; no model is promoted by this change** |
+| Serving state | **quarantined — nothing is promoted** |
+| Promoted model | **none**: 0 of 62 scored configurations pass the base-rate gate |
+| Paper substitute | this model, `serving.paper` in the registry, `modes: ["paper"]` only |
 
 The OOS result is marked `measured_but_contaminated`: the evaluation window
 contains synthetic/flat bars and the clean-data result is below its majority
 baseline. No AUC confidence bound is recorded, so the base-rate skill gate
 refuses promotion. The 57.34% figure is evidence about these bytes, not a
 claim of deployable edge.
+
+## What serves, given that nothing is promoted
+
+`active_version` still names this version, and `ModelRegistry.active_version()`
+returns **None** because its state is `quarantined` — a serving pointer is not a
+name lookup. Read `ModelRegistry.serving_state()` for the whole answer:
+
+```bash
+python -c "from ml.model_registry import get_registry; import json; \
+print(json.dumps(get_registry().serving_state(), indent=1))"
+```
+
+It returns `promoted: None`, the refused pointer and its state, the reason no
+version passes, and the `serving.paper` block below. Paper inference is served
+this model — same bytes, same SHA-256 check — and carries the block's `caveat`
+on the predictor (`AdvancedModelPredictor.evidence_caveat`), so a prediction made
+from quarantined bytes cannot be quoted without the sentence saying so. Live
+mode gets nothing: `serving.paper` is `modes: ["paper"]`, and `paper_serving()`
+returns None the moment `LIVE_TRADING_ENABLED` or `FEATURE_LIVE_TRADING` is true.
+
+The council reports this as `system_ops.model_serving`, and `/health` reports it
+as a degraded `ml_model` component rather than "healthy" — a loaded model is not
+a promoted one.
 
 ## MTF ensemble leakage registry evidence
 
@@ -51,6 +76,16 @@ records and explicitly marked `authoritative: false`. They cannot supply
 freshness, identity, or evaluation evidence. An unmarked duplicate with a
 different metric, an artifact hash mismatch, missing timestamps, or a sidecar
 whose `artifact_sha256` disagrees is a fail-closed refusal.
+
+On 2026-11-05 the two rows that sat in `staging` while pointing at this digest
+(`advanced_oos_v1`, `advanced_oos_v2`) were **retired**: the artifact was
+overwritten in place, so those names never held a distinct model, and `staging`
+has to mean "a real candidate awaiting evidence". The three component models
+(`rf_gcf_v1`, `rf_xauusd_v1`, `stacking_ensemble_v1`) were **restored to
+staging** by owner decision — their files are on disk and they were retired only
+because a successor was promoted. Each carries `evidence: none`: the `0.0`
+accuracy recorded at registration was a placeholder, not a measurement, and the
+base-rate gate refuses them for the same reason it refuses everything else.
 
 The model is stale against the default `MODEL_MAX_AGE_DAYS=30` limit because
 its training data ended on 2026-03-25 and its training timestamp is

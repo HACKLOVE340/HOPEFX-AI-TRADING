@@ -363,6 +363,34 @@ async def _check_kill_switch() -> ComponentStatus:
         )
 
 
+def _model_serving_state() -> dict[str, Any]:
+    """The registry's serving answer, flattened for one health line.
+
+    A health probe that reads only the file says "degraded" for a missing model
+    and "healthy" for a loaded one, and neither is the question an operator is
+    asking: is anything promoted, and if not, what is serving instead.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        state = get_registry().serving_state()
+    except Exception as exc:
+        return {"promoted": None, "summary": f"the model registry could not be read ({type(exc).__name__})"}
+    if state.get("promoted"):
+        return {"promoted": state["promoted"], "summary": f"promoted model: {state['promoted']}"}
+    paper = state.get("paper") or {}
+    where = f"{state.get('pointer')} is {state.get('pointer_state')}"
+    if paper.get("version"):
+        return {
+            "promoted": None,
+            "summary": (
+                f"no model is promoted ({where}); paper inference uses {paper['version']} "
+                "under a recorded caveat"
+            ),
+        }
+    return {"promoted": None, "summary": f"no model is promoted ({where}) and none is recorded for paper"}
+
+
 async def _check_ml_model() -> ComponentStatus:
     """Check the selected model is loaded, not merely present on disk."""
     t0 = time.perf_counter()
@@ -385,18 +413,29 @@ async def _check_ml_model() -> ComponentStatus:
             from ml.live_inference import _predictor
 
             loaded_model = getattr(_predictor, "_model", None) if _predictor is not None else None
+            serving = _model_serving_state()
             if loaded_model is None:
                 model_status = "degraded"
                 detail = (
-                    f"{model_path} ({size_kb} KB) exists, but the active predictor "
-                    "has not loaded and verified a model; inference is unverified"
+                    f"{model_path} ({size_kb} KB) exists, but the inference predictor "
+                    f"has not loaded and verified a model; inference is unverified. {serving['summary']}"
                 )
-            else:
+            elif serving["promoted"]:
                 model_status = "healthy"
                 detail = (
                     f"{model_path} ({size_kb} KB); loaded predictor "
                     f"version={getattr(_predictor, 'version', 'unknown')}; "
                     "health probe does not exercise inference"
+                )
+            else:
+                # A loaded model is not a promoted one. Reporting "healthy" here
+                # said the platform's model was fine while nothing had earned the
+                # right to serve; the caveat belongs in the status, not a log line.
+                model_status = "degraded"
+                detail = (
+                    f"{model_path} ({size_kb} KB); loaded predictor "
+                    f"version={getattr(_predictor, 'version', 'unknown')} under a paper caveat. "
+                    f"{serving['summary']}"
                 )
         latency_ms = (time.perf_counter() - t0) * 1000
         return ComponentStatus(

@@ -80,6 +80,7 @@ COUNCIL_ACTIONS: tuple[tuple[str, str], ...] = (
     ("system_ops", "service_health"),
     ("system_ops", "host_resources"),
     ("system_ops", "recent_failures"),
+    ("system_ops", "model_serving"),
     ("memory_ops", "memory_health"),
     ("platform_engineering", "scan_secrets"),
 )
@@ -97,6 +98,7 @@ TOPIC_BY_ACTION: dict[str, str] = {
     "service_health": "model_layer",
     "host_resources": "host_capacity",
     "recent_failures": "failure_counters",
+    "model_serving": "model_serving",
     "memory_health": "memory_store",
     "scan_secrets": "credentials",
 }
@@ -437,6 +439,53 @@ def _rule_host(department: str, action: str, value: dict[str, Any]) -> Reading:
     return Reading(department, action, "clear", "info", summary)
 
 
+def _first_sentence(text: str, limit: int = 220) -> str:
+    """The reason, cut at a sentence boundary — a panel line is not a report."""
+    cleaned = " ".join(str(text or "").split())
+    if not cleaned:
+        return ""
+    head, sep, _ = cleaned.partition(". ")
+    head = head.rstrip()
+    out = head if head.endswith((".", "!", "?")) else head + ("." if sep else "")
+    return out if len(out) <= limit else out[: limit - 1].rstrip() + "…"
+
+
+def _rule_model_serving(department: str, action: str, value: dict[str, Any]) -> Reading:
+    """Whether anything earned the right to serve inference.
+
+    `system_ops.service_health` answers "can this deployment reach its model
+    vendors" and read as "the model layer is offline". It cannot answer whether
+    a model was *promoted*, which is a different fact and the one that decides
+    whether a prediction may size risk. On 2026-11-05 nothing was promoted and
+    every surface said nothing about it.
+    """
+    promoted = value.get("promoted")
+    if promoted:
+        return Reading(department, action, "clear", "info", f"{promoted} is promoted and serving inference")
+    pointer = str(value.get("pointer") or "")
+    state = str(value.get("pointer_state") or "")
+    reason = _first_sentence(str(value.get("reason") or ""))
+    paper = value.get("paper") if isinstance(value.get("paper"), dict) else None
+    where = f"{pointer} is {state}" if pointer and state else (pointer or "the registry names no pointer")
+    why = f" — {reason.rstrip('.')}" if reason else ""
+    if paper and paper.get("version"):
+        return Reading(
+            department,
+            action,
+            "concern",
+            "warning",
+            f"no model is promoted: {where}{why}. Paper inference uses {paper['version']} "
+            "under a recorded caveat, so a prediction from it is not evidence of edge",
+        )
+    return Reading(
+        department,
+        action,
+        "concern",
+        "critical",
+        f"no model is promoted and none is recorded for paper inference: {where}{why}; inference refuses",
+    )
+
+
 def _rule_failures(department: str, action: str, value: dict[str, Any]) -> Reading:
     measured = value.get("measured") or {}
     unmeasured = value.get("unmeasured") or {}
@@ -484,6 +533,7 @@ _RULES: dict[str, Callable[[str, str, dict[str, Any]], Reading]] = {
     "feed_health": _rule_feed,
     "service_health": _rule_service_health,
     "host_resources": _rule_host,
+    "model_serving": _rule_model_serving,
     "recent_failures": _rule_failures,
     "memory_health": _rule_memory,
 }
