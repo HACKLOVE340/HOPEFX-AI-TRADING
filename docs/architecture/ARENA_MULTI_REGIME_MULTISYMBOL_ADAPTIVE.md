@@ -17,13 +17,27 @@ The architecture must treat **symbol, timeframe, horizon, venue/source, and targ
 
 ## 2. Supported instrument universe
 
-The approved D1 source currently contains:
+The repository has a **14-symbol configured training universe** in
+`ml/symbol_universe.py`:
+
+`XAU_USD, XAG_USD, EUR_USD, GBP_USD, USD_JPY, AUD_USD, NZD_USD, USD_CAD,
+USD_CHF, BTC_USD, ETH_USD, CL_F, SI_F, GC_F`.
+
+The currently approved D1 spot/export coverage contains eight symbols:
 
 | Asset family | Symbols |
 |---|---|
 | Precious metal | XAUUSD |
 | Crypto | BTCUSD, ETHUSD |
 | G10 FX | EURUSD, GBPUSD, USDCHF, USDJPY, AUDUSD |
+
+The six configured symbols without a matching approved D1 export at this
+checkpoint are `XAG_USD`, `NZD_USD`, `USD_CAD`, `CL_F`, `SI_F`, and `GC_F`.
+They remain supported by the architecture but are reported as
+`missing_approved_exports` and are not silently replaced with Yahoo futures,
+synthetic data, or another vendor's instrument. `GC_F` is not interchangeable
+with spot `XAUUSD`, and `SI_F`/`CL_F` likewise require their own approved source
+and cost contract.
 
 Coverage is not identical. AUDUSD, EURUSD, GBPUSD, USDCHF, USDJPY, and XAUUSD currently end at 2026-10-30 in the approved D1 exports; BTCUSD and ETHUSD have later rows through 2026-11-01. For a common study cutoff, use 2026-10-30 until every participating symbol has a valid, source-approved panel. Do not use the two later crypto rows as a ten-bar forward holdout: they are insufficiently mature for the target and do not create a comparable cross-symbol evaluation window.
 

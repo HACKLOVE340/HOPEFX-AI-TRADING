@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Purged multi-symbol walk-forward trainer for the adaptive Arena core.
+
+The command defaults to the approved D1 exports and never falls back to
+synthetic or unapproved data. It writes a staging candidate and a complete
+walk-forward report. ``--register`` is explicit and only registers a staging
+entry; this script never promotes a model.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.isotonic import IsotonicRegression
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from ml.calibration_metrics import calibration_report  # noqa: E402
+from ml.multisymbol_adaptive import AdaptiveSpecialistEnsemble, CausalRegimeEncoder  # noqa: E402
+from ml.oos_skill import oos_skill_metrics, skill_over_base_rate_check  # noqa: E402
+from ml.symbol_universe import TRAINING_UNIVERSE  # noqa: E402
+
+APPROVED_DIR = ROOT / "data" / "approved_sources" / "ohlcv"
+FEATURES = (
+    "ret_1", "ret_5", "momentum_10", "zscore_20", "distance_atr", "rsi_14",
+    "vol_ratio_10_60", "atr_20", "regime_vol", "volume_z20", "liquidity_score",
+    "entropy_20", "trend_state", "volatility_state", "liquidity_state",
+    "correlation_state", "prior_shift_state",
+)
+
+
+def load_approved_panel(symbols: list[str], cutoff: str) -> tuple[pd.DataFrame, list[str]]:
+    cutoff_ts = pd.Timestamp(cutoff, tz="UTC")
+    rows: list[dict[str, Any]] = []
+    missing: list[str] = []
+    for symbol in symbols:
+        path = APPROVED_DIR / f"{symbol}_D1.csv.gz"
+        if not path.exists():
+            missing.append(symbol)
+            continue
+        with gzip.open(path, "rt", newline="") as fh:
+            for row in csv.DictReader(fh):
+                ts = pd.Timestamp(row["timestamp_utc"], tz="UTC")
+                if ts <= cutoff_ts:
+                    rows.append(
+                        {
+                            "symbol": symbol,
+                            "timestamp": ts,
+                            "close": float(row["close"]),
+                            "high": float(row["high"]),
+                            "low": float(row["low"]),
+                            "volume": float(row.get("volume") or 0.0),
+                        }
+                    )
+    if not rows:
+        raise RuntimeError("no approved symbol rows available")
+    panel = pd.DataFrame(rows).sort_values(["symbol", "timestamp"], kind="mergesort").reset_index(drop=True)
+    if panel.duplicated(["symbol", "timestamp"]).any():
+        raise RuntimeError("approved panel contains duplicate symbol/timestamp rows")
+    return panel, missing
+
+
+def build_features(panel: pd.DataFrame, horizon: int) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
+    work = panel.copy()
+    grouped = work.groupby("symbol", sort=False)
+    close = work["close"]
+    ret = grouped["close"].pct_change()
+    work["y"] = grouped["close"].shift(-horizon).gt(close).astype(float)
+    work.loc[grouped.tail(horizon).index, "y"] = np.nan
+    work["ret_1"] = ret
+    work["ret_5"] = grouped["close"].pct_change(5)
+    work["momentum_10"] = grouped["close"].pct_change(10)
+    mean20 = grouped["close"].transform(lambda s: s.rolling(20, min_periods=5).mean())
+    std20 = grouped["close"].transform(lambda s: s.rolling(20, min_periods=5).std())
+    work["zscore_20"] = (close - mean20) / std20.replace(0, np.nan)
+    range20 = grouped["high"].transform(lambda s: s.rolling(20, min_periods=5).mean()) - grouped["low"].transform(lambda s: s.rolling(20, min_periods=5).mean())
+    work["atr_20"] = range20 / close.replace(0, np.nan)
+    work["distance_atr"] = (close - mean20) / (close * work["atr_20"].replace(0, np.nan))
+    work["rsi_14"] = grouped["close"].transform(lambda s: s.pct_change().rolling(14, min_periods=5).mean())
+    short_vol = grouped["close"].transform(lambda s: s.pct_change().rolling(10, min_periods=5).std())
+    long_vol = grouped["close"].transform(lambda s: s.pct_change().rolling(60, min_periods=10).std())
+    work["vol_ratio_10_60"] = short_vol / long_vol.replace(0, np.nan)
+    work["entropy_20"] = grouped["close"].transform(lambda s: s.pct_change().rolling(20, min_periods=5).std())
+
+    regime_input = work[["symbol", "timestamp", "close", "high", "low", "volume"]]
+    encoder = CausalRegimeEncoder().fit(regime_input, y=work["y"])
+    regime = encoder.transform(regime_input, y=work["y"])
+    for col in regime.columns:
+        if col != "regime_code":
+            work[col] = pd.to_numeric(regime[col], errors="coerce")
+    # Stable aliases consumed by the specialist feature contract.
+    work["regime_vol"] = work["volatility_score"]
+    work["volume_z20"] = work["liquidity_score"]
+    work["regime_code"] = regime["regime_code"].astype(str)
+    X = work[list(FEATURES)].replace([np.inf, -np.inf], np.nan)
+    y = work["y"]
+    valid = X.notna().all(axis=1) & y.notna()
+    return X.loc[valid].copy(), y.loc[valid].astype(int).copy(), regime.loc[valid].copy()
+
+
+def _purge_tail(rows: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    if horizon <= 0:
+        return rows
+    reverse_rank = rows.groupby("symbol", sort=False).cumcount(ascending=False)
+    return rows.loc[reverse_rank >= horizon]
+
+
+def _fit_calibrators(raw_p: np.ndarray, y: pd.Series, symbols: pd.Series, regimes: pd.Series) -> dict[str, Any]:
+    maps: dict[str, Any] = {"global": None, "symbol": {}, "regime": {}}
+
+    def fit(values: np.ndarray, labels: np.ndarray):
+        if len(values) < 30 or len(np.unique(labels)) < 2:
+            return None
+        model = IsotonicRegression(out_of_bounds="clip")
+        model.fit(values, labels)
+        return model
+
+    maps["global"] = fit(raw_p, y.to_numpy())
+    for symbol in symbols.astype(str).unique():
+        mask = symbols.astype(str).to_numpy() == symbol
+        cal = fit(raw_p[mask], y.to_numpy()[mask])
+        if cal is not None:
+            maps["symbol"][symbol] = cal
+    for regime in regimes.astype(str).unique():
+        mask = regimes.astype(str).to_numpy() == regime
+        cal = fit(raw_p[mask], y.to_numpy()[mask])
+        if cal is not None:
+            maps["regime"][regime] = cal
+    return maps
+
+
+def _apply_calibrators(raw_p: np.ndarray, symbols: pd.Series, regimes: pd.Series, maps: dict[str, Any]) -> np.ndarray:
+    out = np.asarray(raw_p, dtype=float).copy()
+    for i, (symbol, regime) in enumerate(zip(symbols.astype(str), regimes.astype(str))):
+        cal = maps["regime"].get(regime) or maps["symbol"].get(symbol) or maps["global"]
+        if cal is not None:
+            out[i] = float(cal.predict([out[i]])[0])
+    return np.clip(out, 0.0, 1.0)
+
+
+def _metrics(rows: pd.DataFrame, *, key: str, min_calibration: int = 30) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for value, group in rows.groupby(key, sort=True):
+        y = group.y.to_numpy(dtype=int)
+        p = group.prob_up.to_numpy(dtype=float)
+        pred = (p >= 0.5).astype(int)
+        entry = oos_skill_metrics(y, p, preds=pred, block_len=5, n_boot=250)
+        cal = calibration_report(p, y, min_samples=min_calibration)
+        entry["calibration"] = None if cal is None else cal.as_dict()
+        result[str(value)] = entry
+    return result
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    requested = [s.strip().replace("_", "") for s in args.symbols.split(",") if s.strip()]
+    panel, missing = load_approved_panel(requested, args.cutoff)
+    X, y, regime = build_features(panel, args.horizon)
+    meta = panel.loc[X.index, ["symbol", "timestamp"]].copy()
+    dates = np.array(sorted(meta.timestamp.unique()))
+    if len(dates) < args.splits + 1:
+        raise RuntimeError("not enough common dates for requested walk-forward folds")
+    test_blocks = np.array_split(dates[1:], args.splits)
+    fold_rows: list[pd.DataFrame] = []
+    fold_reports: list[dict[str, Any]] = []
+    for fold, block in enumerate(test_blocks, start=1):
+        if len(block) == 0:
+            continue
+        test_start, test_end = pd.Timestamp(block[0]), pd.Timestamp(block[-1])
+        train_mask = meta.timestamp < test_start
+        test_mask = meta.timestamp.between(test_start, test_end)
+        train_idx = meta.index[train_mask]
+        test_idx = meta.index[test_mask]
+        train_idx = _purge_tail(meta.loc[train_idx].assign(row_index=train_idx), args.horizon)["row_index"].to_numpy()
+        if len(train_idx) < 200 or len(test_idx) < 50:
+            continue
+        train_frame = meta.loc[train_idx]
+        # Reserve a chronological calibration tail per symbol and leave a full
+        # horizon embargo between fit and calibration.
+        cal_idx = train_frame.groupby("symbol", sort=False, group_keys=False).tail(max(30, int(args.calibration_fraction * len(train_frame)))).index
+        cal_idx = _purge_tail(train_frame.loc[cal_idx], args.horizon).index
+        fit_idx = train_frame.index.difference(cal_idx)
+        if len(fit_idx) < 100 or len(cal_idx) < 30:
+            continue
+        ensemble = AdaptiveSpecialistEnsemble().fit(X.loc[fit_idx], y.loc[fit_idx], regime=regime.loc[fit_idx])
+        cal_raw = ensemble.predict_proba(X.loc[cal_idx], regime=regime.loc[cal_idx])[:, 1]
+        maps = _fit_calibrators(cal_raw, y.loc[cal_idx], meta.loc[cal_idx, "symbol"], regime.loc[cal_idx, "regime_code"])
+        test_raw = ensemble.predict_proba(X.loc[test_idx], regime=regime.loc[test_idx])[:, 1]
+        test_p = _apply_calibrators(test_raw, meta.loc[test_idx, "symbol"], regime.loc[test_idx, "regime_code"], maps)
+        rows = meta.loc[test_idx].copy()
+        rows["y"] = y.loc[test_idx].to_numpy()
+        rows["prob_up"] = test_p
+        rows["regime_code"] = regime.loc[test_idx, "regime_code"].to_numpy()
+        fold_rows.append(rows)
+        fold_reports.append({
+            "fold": fold, "train_n": int(len(fit_idx)), "calibration_n": int(len(cal_idx)),
+            "test_n": int(len(test_idx)), "test_start": str(test_start.date()), "test_end": str(test_end.date()),
+        })
+    if not fold_rows:
+        raise RuntimeError("no valid walk-forward folds were produced")
+    predictions = pd.concat(fold_rows, ignore_index=True).sort_values(["timestamp", "symbol"])
+    pooled = oos_skill_metrics(predictions.y, predictions.prob_up, block_len=args.horizon, n_boot=500)
+    pooled["calibration"] = None if (cal := calibration_report(predictions.prob_up, predictions.y, min_samples=100)) is None else cal.as_dict()
+    report = {
+        "schema_version": 1,
+        "status": "evaluated_not_promoted",
+        "protocol": "purged expanding multi-symbol walk-forward; symbol/regime isotonic calibration fit only on mature calibration tails",
+        "requested_symbols": requested,
+        "trained_symbols": sorted(predictions.symbol.unique().tolist()),
+        "missing_approved_exports": missing,
+        "configured_training_universe": list(TRAINING_UNIVERSE),
+        "cutoff": args.cutoff,
+        "horizon": args.horizon,
+        "folds": fold_reports,
+        "pooled": pooled,
+        "per_symbol": _metrics(predictions, key="symbol"),
+        "per_regime": _metrics(predictions, key="regime_code"),
+        "gate_evaluation": skill_over_base_rate_check(pooled),
+        "promotion_decision": "blocked: evidence is walk-forward/staged only; no automatic promotion",
+    }
+    out = Path(args.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    artifact = out / "adaptive_multisymbol_bundle.joblib"
+    final_ensemble = AdaptiveSpecialistEnsemble().fit(X, y, regime=regime)
+    encoder = CausalRegimeEncoder().fit(panel.loc[X.index, ["symbol", "timestamp", "close", "high", "low", "volume"]], y=y)
+    joblib.dump({"encoder": encoder, "ensemble": final_ensemble, "features": list(FEATURES), "symbols": requested, "horizon": args.horizon}, artifact)
+    report["artifact"] = str(artifact)
+    (out / "walk_forward_report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    if args.register:
+        from ml.model_registry import ModelRegistry
+        registry = ModelRegistry(Path(args.registry_path))
+        name = args.model_name
+        registry.register(
+            name=name, file_path=artifact, oos_accuracy=pooled["oos_accuracy"], oos_auc=pooled["oos_auc"] or 0.0,
+            oos_p_value=pooled["oos_p_value_vs_majority"], sharpe_gate_passed=False,
+            n_trades=0, feature_count=len(FEATURES), notes="Adaptive multi-symbol staging candidate; never auto-promoted",
+            data_end=args.cutoff, oos_majority_baseline_accuracy=pooled["oos_majority_baseline_accuracy"],
+            oos_auc_ci_low=pooled["oos_auc_ci_low"], oos_balanced_accuracy=pooled["oos_balanced_accuracy"],
+            oos_base_rate=pooled["oos_base_rate"], symbols=requested, timeframe_s=86400,
+            target_horizon_bars=args.horizon,
+        )
+        report["registry"] = {"path": str(args.registry_path), "registered_staging_name": name, "promoted": False}
+        (out / "walk_forward_report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--symbols", default="AUDUSD,BTCUSD,ETHUSD,EURUSD,GBPUSD,USDCHF,USDJPY,XAUUSD")
+    parser.add_argument("--cutoff", default="2026-10-30")
+    parser.add_argument("--horizon", type=int, default=10)
+    parser.add_argument("--splits", type=int, default=4)
+    parser.add_argument("--calibration-fraction", type=float, default=0.20)
+    parser.add_argument("--output-dir", default="/tmp/arena-multisymbol-adaptive")
+    parser.add_argument("--register", action="store_true")
+    parser.add_argument("--registry-path", default="/tmp/arena-multisymbol-registry.json")
+    parser.add_argument("--model-name", default="adaptive_multisymbol_staging")
+    args = parser.parse_args()
+    report = run(args)
+    print(json.dumps({"status": report["status"], "trained_symbols": report["trained_symbols"], "missing": report["missing_approved_exports"], "pooled": report["pooled"], "gate": report["gate_evaluation"]}, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
