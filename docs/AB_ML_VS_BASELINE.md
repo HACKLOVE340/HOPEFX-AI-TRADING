@@ -112,3 +112,53 @@ A/B is marked `xfail(strict=True)` and names this section, the CI job
 `docs/ai/MASTER_OUTSTANDING.md` §A0 beside the other fifty-eight refusals. The
 owner's choice is whether to keep the accuracy floor (and stop shipping the ML),
 pin the A/B to a fixed window, or gate on post-cost trade economics instead.
+
+## Walk-forward 2026-11-05 — the ML earns its keep as a filter, in five of six windows
+
+The section above leaves one reading standing: `ml_filter` at 61.7% accuracy and a
+Sharpe of 3.89. It was measured once, on one split, and a single window cannot tell
+"the filter helps" apart from "this split suited it" — the same mistake that made
+0.5734 look like an edge on a window containing synthetic flat bars.
+
+`scripts/measure_ml_filter_walkforward.py` walks that split forward: the same A/B,
+re-run on frames that each end later than the last (60%, 68%, 76%, 84%, 92% and
+100% of `data/XAUUSD_40Y.csv`), one year of out-of-sample bars behind each, so the
+filter's advantage is a per-fold count rather than a pooled average. On this series,
+horizon 5, 6/6 folds readable (report: `ml/saved_models/ab_filter_walkforward.json`):
+
+| Fold ends at | OOS bars | Rule acc / Sharpe | ML acc / Sharpe | Filter acc / Sharpe | Filter better? |
+|---|---|---|---|---|---|
+| 60% | 252 | 50.8% / −0.22 | 49.6% / 1.27 | 50.5% / 1.05 | yes |
+| 68% | 252 | 44.1% / −1.30 | 45.2% / −0.77 | 40.7% / −1.75 | no |
+| 76% | 252 | 60.7% / 2.37 | 66.3% / 4.73 | 66.5% / 4.24 | yes |
+| 84% | 252 | 54.4% / 1.48 | 53.2% / 0.28 | 59.1% / 1.95 | yes |
+| 92% | 252 | 56.0% / 3.02 | 61.1% / 5.30 | 59.2% / 4.70 | yes |
+| 100% | 252 | 57.5% / 1.13 | 50.4% / 0.81 | 58.5% / 1.79 | yes |
+
+Across the six: the filter beat the rule on trade Sharpe in **5 of 6** and on mean
+return per trade in **5 of 6**; mean Sharpe 2.00 against 1.08, mean return per trade
+0.0036 against 0.0019, mean accuracy 55.7% against 53.9%. The ML *alone* beat the
+rule's accuracy in **3 of 6** — which is the same finding as the −0.0119 above,
+seen from a different direction: as a directional classifier it is roughly a coin
+flip against a trend rule, and as a veto over the rule's trades it adds value.
+
+What this does not say, and the reason nothing changed downstream:
+
+- **One series, one horizon.** Gold daily bars, h=5. The filter was never measured
+  on the eight-symbol panel, on another horizon, or on another asset class.
+- **The losing fold is not a rounding error.** At the 68% anchor the rule was
+  already negative and the filter made it worse (Sharpe −1.75 against −1.30). A
+  filter that only works when the rule works is a different instrument from a
+  filter that protects the rule's drawdown, and this sample cannot separate them.
+- **The agreement rate swings 42%–92%**, so the configuration in the 68% fold keeps
+  ~58% of the rule's trades and the one at 92% keeps 92% of them. The filter is not
+  a fixed rule yet.
+- **916 filter trades in total**, spread over six overlapping training windows.
+
+So Gate M stays red and nothing is promoted: the accuracy floor is unchanged, the
+unit test remains `xfail(strict=True)` naming this document, and `gate-m-ml-edge`
+still fails. What changed is the shape of the search — the next candidate worth
+building is a rule-plus-veto configuration with its own walk-forward on a second
+series and horizon, not another attempt to push a standalone classifier past 59.5%.
+That proposal needs the owner's decision, because re-scoping what Gate M measures
+is a change to the standard, not a result measured against it.

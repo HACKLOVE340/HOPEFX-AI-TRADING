@@ -377,6 +377,19 @@ enforces it, the unit test that runs the same A/B is `xfail(strict=True)` naming
 including the awkward part: the ML is **less accurate and more profitable** (Sharpe 3.03 against
 2.86, mean return per trade 0.00553 against 0.00523). A gate that reads only accuracy cannot see
 that, which is the same argument the asymmetric-loss work made from the other direction.
+
+**The one number in that report that flattered the model has now been walked forward too.**
+`ml_as_filter` — the rule's trades taken only when the ML agrees — scored 0.617 with a Sharpe of
+3.89, and it had been quoted nowhere while the failing gate was quoted everywhere, because one
+supported the decision already taken and the other did not. `scripts/measure_ml_filter_walkforward.py`
+re-ran the same A/B across six anchored windows (252 OOS bars each, horizon 5): the filter beat the
+rule on trade Sharpe in five of six and on mean return per trade in five of six, and the ML *alone*
+beat the rule's accuracy in three of six — the −0.0119 above, seen from the other side. The sixth
+window is the one where the rule was already losing and the filter made it worse. Nothing was
+promoted on it and no gate moved: the accuracy floor is unchanged, `gate-m-ml-edge` still fails,
+and ADR 0041 records why — re-scoping Gate M to risk-adjusted return after seeing the result it
+would admit is the owner's call, not an engineer's. Report: `ml/saved_models/ab_filter_walkforward.json`;
+write-up: `docs/AB_ML_VS_BASELINE.md` § "Walk-forward 2026-11-05".
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the
